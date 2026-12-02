@@ -148,7 +148,8 @@ impl GlueCensus {
 ///
 /// - **The crossing clause.** An edge of either operand stands within
 ///   reach of the circle and is neither a rim riding the circle
-///   ([`crate::rim_wedge::rides`]) nor an edge whose every face the
+///   ([`crate::rim_wedge::rides`]), other than a seam of the glued
+///   carrier lying on it, nor an edge whose every face the
 ///   circle does not cut (a face on the glued face's carrier, or one
 ///   ending on the circle, with a boundary edge riding it). The reach is
 ///   one parting radius `ρ` ([`geom_brep::CoaxialTangent::parting`], the
@@ -216,12 +217,35 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     let own = |body: &Body<T>, e, glued: FaceKey, rim| {
         body.edge(e).is_some_and(|edge| {
-            edge.certified().is_some_and(|curve| riding(curve, rim)) || {
-                let record = edge.record();
-                [record.he_plus, record.he_minus].into_iter().all(|h| {
-                    body.face_of_half_edge(h)
-                        .is_some_and(|face| uncut(body, face, glued, rim))
+            let record = edge.record();
+            let faces = [record.he_plus, record.he_minus].map(|h| body.face_of_half_edge(h));
+            let on_glued_carrier = faces.iter().all(|face| {
+                face.is_some_and(|face| {
+                    face == glued
+                        || matches!(
+                            carrier_pair_decided(body, face, body, glued, band),
+                            Ok(Ok(CarrierVerdict::One { .. }))
+                        )
                 })
+            });
+            let rides = edge.certified().map(|curve| {
+                crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band)
+            });
+            match rides {
+                // A rim the circle runs along is the faces' own, save a
+                // seam of the glued carrier lying on the circle: it
+                // parts the glued face along the circle itself, where the
+                // parting is unbuilt
+                // (`work/tang/a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting.md`).
+                Some(Ok(true)) => !on_glued_carrier,
+                // Off the circle: the faces' own where the circle cuts
+                // none of them.
+                Some(Ok(false)) => faces
+                    .iter()
+                    .all(|face| face.is_some_and(|face| uncut(body, face, glued, rim))),
+                // Whether it rides is undecided in band, or the edge has
+                // no curve: not the faces' own.
+                Some(Err(_)) | None => false,
             }
         })
     };

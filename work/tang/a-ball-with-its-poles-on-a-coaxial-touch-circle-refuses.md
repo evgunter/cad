@@ -45,3 +45,14 @@ refuses rather than faults; the curve's tangent is still owed.
 A vertex on a glued circle is a point of the touch: read it as the
 locus's, both in the shell witness and at the crossing layer, as the
 seams' crossings of the circle already are.
+
+## 2026-12-02 — no longer glued (PR 7987's second delta check)
+
+The glue door's guard (`glue::decided_glue`) now leaves this pose's
+circle unglued. A seam of the glued carrier lying on the circle, or an
+edge whose riding the circle the band leaves undecided, is not the
+faces' own. So every op refuses as main does. The torus's parallel
+refuses `CurvedBooleanUnsupported`; the ball's poles refuse
+`CurvedPierceUnsupported`, in the bore, the rod and on the rod's end,
+at every ε. Building it waits on the parting along the circle (or the
+pole's germ on it) and on widening the guard for it, with a row.

@@ -487,11 +487,12 @@ fn a_hair_off_the_circle_answers_one_kind_in_both_orders() {
 
 /// **A torus whose own parallel edge lies on the circle**: its profile's
 /// vertices at the tube's top and bottom put an edge on the circle the
-/// torus touches the plate along, or the slab it is sunk in. That edge
-/// lies in the plate's face with its walls tangent to it, a parting the
-/// Boolean does not build there: the touch's union, and the nested
-/// pair's outer less inner (its material crescent), refuse typed
-/// (`EdgeInFace`, `Tangent`). Every other op builds at its closed form.
+/// torus touches the plate along, or the slab it is sunk in. That edge is
+/// a seam of the glued carrier lying on the circle: it would part the
+/// torus's face along the circle itself, a parting the Boolean does not
+/// build, so the glue door glues no circle there (`glue::decided_glue`)
+/// and every op refuses as on main (`CurvedBooleanUnsupported`, the
+/// torus).
 #[test]
 fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
     let edged = |z: f64| {
@@ -524,21 +525,14 @@ fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
             let a = at_rest("the torus", a, turned);
             let b = at_rest("the plate", b, turned);
             for (op, got, want) in every_op_both_orders(&a, &b, volumes, tol()) {
-                let label = format!("{name}, turned {turned}, {op}");
-                if parted.contains(&op) {
-                    assert!(
-                        matches!(
-                            got,
-                            Err(topo::BooleanError::EdgeInFace {
-                                gap: topo::EdgeInFaceGap::Tangent,
-                                ..
-                            })
-                        ),
-                        "{label}: the parting refuses typed, got {got:?}"
-                    );
-                    continue;
-                }
-                answers_apart(&label, got, want);
+                let _ = (want, parted);
+                assert!(
+                    matches!(
+                        got,
+                        Err(topo::BooleanError::CurvedBooleanUnsupported { .. })
+                    ),
+                    "{name}, turned {turned}, {op}: refuses as on main, got {got:?}"
+                );
             }
         }
     }
@@ -599,10 +593,11 @@ fn refuses_by_its_order(
 
 /// **A ball with its poles on the circle refuses typed**: the unit ball
 /// poled along `y` puts both pole vertices on the circle it touches an
-/// equal bore or rod along, or on a rod's end rim. In a bore or a rod,
-/// every witness of the ball's shell lies on the other operand's wall
-/// and the fallback cannot place it (`CoincidentShell`); on the rod's
-/// end the pole's touch on the rim refuses at the crossing layer
+/// equal bore or rod along, or on a rod's end rim. The ball's seam
+/// meridian ends on the circle at each pole, and whether it rides the
+/// circle there is no reading the glue door's guard takes as the
+/// faces' own, so no circle is glued (`glue::decided_glue`), and every
+/// op refuses at the crossing layer as on main
 /// (`CurvedPierceUnsupported`). Every op, both orders, at rest and
 /// turned
 /// (`work/tang/a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses.md`).
@@ -622,12 +617,10 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
             let b = at_rest("B", b, turned);
             for (op, got, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
                 let label = format!("{name}, turned {turned}, {op}");
-                let refused = if name == "a rod's end" {
-                    matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. }))
-                } else {
-                    matches!(got, Err(topo::BooleanError::CoincidentShell { .. }))
-                };
-                assert!(refused, "{label}: refuses typed, got {got:?}");
+                assert!(
+                    matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
+                    "{label}: refuses typed, got {got:?}"
+                );
             }
         }
     }

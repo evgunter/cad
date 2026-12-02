@@ -764,9 +764,34 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
             ("the one-face torus", &one),
             ("the seamed torus", &seamed),
         ] {
+            // Inside the run's zero band the plane is tangent to the tube
+            // along its top circle (`geom_brep::coaxial_tangent`). The
+            // glue door glues the circle where no seam of the torus lies
+            // on it (`glue::decided_glue`), so the one-face and seamed
+            // tori build through the glue, while the donut, seamed on
+            // that circle, keeps the on-carrier door. At the band's edge
+            // the door cannot certify the circle's sag and refuses the
+            // pair typed, every torus alike (`TangencyUnsupported`, C8),
+            // where main stopped at the on-carrier door.
+            let (zero, glued) = (band_zero(), name != "the donut");
             for ((op, door), (_, want)) in doors(t, &p).into_iter().zip(&want) {
+                if delta == zero {
+                    assert!(
+                        matches!(&door, Err(e) if e.contains("TangencyUnsupported")),
+                        "δ = {delta}, {name}, {op}: refused at the band's edge, got {door:?}"
+                    );
+                    continue;
+                }
                 assert!(want.is_ok(), "δ = {delta}, the donut, {op}: {want:?}");
-                assert_eq!(&door, want, "δ = {delta}, {name}, {op}");
+                if delta < zero && glued {
+                    assert_eq!(
+                        door,
+                        Ok(TorusDoor::Built),
+                        "δ = {delta}, {name}, {op}: glued"
+                    );
+                } else {
+                    assert_eq!(&door, want, "δ = {delta}, {name}, {op}");
+                }
             }
             for ((op, got), &(_, kind, swap)) in six(t, &p).into_iter().zip(&SIX) {
                 let Ok(got) = got else { continue };
@@ -783,10 +808,16 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
                     BooleanOp::Intersect => meet,
                     BooleanOp::Subtract => first - meet,
                 };
-                let b = &got
-                    .body()
-                    .unwrap_or_else(|| panic!("δ = {delta}, {name}, {op}: empty"))
-                    .body;
+                let Some(b) = got.body() else {
+                    // Glued, a common part below the run's volume
+                    // resolution is the touch's: empty.
+                    assert!(
+                        delta < zero && glued && truth.abs() <= volume_tol(truth),
+                        "δ = {delta}, {name}, {op}: empty against the truth {truth}"
+                    );
+                    continue;
+                };
+                let b = &b.body;
                 assert_eq!(
                     topo::validate_geometric(b, Tol::witness()),
                     Ok(()),
@@ -859,4 +890,11 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
             );
         }
     }
+}
+
+/// The run's zero band.
+fn band_zero() -> f64 {
+    geom_core::Band::linear(Tol::witness())
+        .expect("the band")
+        .zero()
 }
