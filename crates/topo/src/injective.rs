@@ -23203,17 +23203,20 @@ mod presentation_rows {
                 ),
             ),
         ];
+        let mut presented = Vec::new();
         for (re, o, cell) in cases {
             let (b, poly) = two_conics(re, o);
             assert!(simple_loop(&poly), "{o:?}: a simple loop");
             for shared in [0, 1] {
                 let (got, wrong) = on_two_conics(&b, &poly, cell, shared);
-                assert!(
-                    !matches!(got, Read::Of(..)),
-                    "{o:?} in {cell:?}, edge {shared} shared: presented {got:?} ({wrong:?})"
-                );
+                if matches!(got, Read::Of(..)) {
+                    presented.push(format!(
+                        "{o:?} in {cell:?}, edge {shared} shared: {got:?} ({wrong:?})"
+                    ));
+                }
             }
         }
+        assert!(presented.is_empty(), "presented: {presented:#?}");
     }
 
     /// **A curved next edge's run is read up to the columns' far end**
@@ -23341,7 +23344,8 @@ mod presentation_rows {
     /// each side of it, presented from either edge; every presentation by a
     /// curve is read by [`misread`]. The oracle is live: reading the next
     /// edge with no advance test, or its reach over the vertex's piece
-    /// alone, or with its other runs not held apart, each fails it.
+    /// alone, fails it at every seed tried (9 to 42 misread at effort 1),
+    /// and with its other runs not held apart at two seeds of three.
     #[test]
     fn corners_of_two_conics_are_read_as_their_loops_at_random() {
         const FACES: usize = 120;
