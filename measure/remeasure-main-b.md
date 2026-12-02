@@ -166,3 +166,22 @@ refuse on their cone pairs.
 
 **Cause.** Both halves of the title hold on main as the row's 2026-11-24 and
 2026-11-30 sections say; nothing in either test reaches a refusal.
+
+## 4. `the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame` — HOLDS
+
+The tour walk (`demos/tour`, `cargo run --release --example embed_walk`,
+ε 1e-9, `TMP_GATE=1`), 929 s: `remeasure-main-b/walk.txt`.
+
+| witness | verdict | receipt |
+|---|---|---|
+| `lily/lily_lantern` | `Embedded` | cand 14, disc 1,498, refused 0, splits 1,484 |
+| the walk | 82 of 85 hold | the three `bench*` assemblies `Crosses (1v1, 8v1)`, as every walk since the row was filed |
+
+Of the 1,924 gate asks the tour's finishes made, 5 refuse, none in the lily
+stop (three in `hollowtorus`, two `Budget(Pairs)` in `twopeg_apart_q`).
+
+**Cause.** The row's refusal (`3v1 × 12v1` across `19v1`, `Departure`) is
+gone on main, as the collinear-cover lane's 2026-11-23 note predicted from
+PR 7322's joint. The lantern's candidate count is 14 where the row's runs
+read 33, so its body is not the one the row traced; whether the cone-torus
+pair is still a candidate was not printed.
