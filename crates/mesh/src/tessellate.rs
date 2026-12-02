@@ -911,7 +911,7 @@ fn tessellate_impl(
     // the memo answered: what each face splits where it joins the mesh,
     // below.
     let splitting = {
-        let faces: Vec<(FaceKey, bool, Vec<[Option<u32>; 3]>)> = work
+        let faces: Vec<crate::join::CensusFace> = work
             .iter()
             .filter_map(|w| {
                 let placement = w.place.as_ref().ok()?;

@@ -134,6 +134,11 @@ impl Book {
     }
 }
 
+/// A patch as the census reads it: its face, whether that face is curved
+/// (a plane's split moves nothing), and each triangle's corners as shared
+/// ids, `None` for a point of the patch's own.
+pub(crate) type CensusFace = (FaceKey, bool, Vec<[Option<u32>; 3]>);
+
 /// **The census** on shared ids, before any patch is placed: per face, the
 /// sides it has inside (two of its triangles on the side, and no chord of
 /// its own boundary along it) that it splits, in order. A face holding a
@@ -179,7 +184,7 @@ impl Book {
 /// one whose triangulation cannot be joined, rather than reaching
 /// `tessellate::joined`'s check, which reports a lane's own bug.
 pub(crate) fn census(
-    faces: &[(FaceKey, bool, Vec<[Option<u32>; 3]>)],
+    faces: &[CensusFace],
     chords: &[(Side, [FaceKey; 2])],
 ) -> Result<HashMap<FaceKey, Vec<Side>>, TessellateError> {
     let mut carried: HashMap<Side, (usize, Vec<FaceKey>)> = HashMap::new();
