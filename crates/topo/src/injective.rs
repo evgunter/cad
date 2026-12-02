@@ -15423,6 +15423,131 @@ mod presentation_rows {
         );
     }
 
+    /// The cells of the radius-0.7 drum's cap beside its ring of radius
+    /// 0.35, at `u = −0.35` where the disc's window is tangent to the
+    /// ring: the annulus's cell a rounding outside the window, the
+    /// disc's cell inside it that the ring crosses, and the disc's cell
+    /// inside it a little further up that the ring passes beside.
+    const ANNULUS_CELL: ((f64, f64), (f64, f64)) = (
+        (-0.350_683_593_75, -0.350_000_000_000_000_03),
+        (-0.017_773_437_500_000_003, -0.016_406_25),
+    );
+    const CROSSED_CELL: ((f64, f64), (f64, f64)) = (
+        (-0.350_000_000_000_000_03, -0.349_316_406_250_000_04),
+        (-0.019_140_625, -0.017_773_437_500_000_003),
+    );
+    const BESIDE_CELL: ((f64, f64), (f64, f64)) = (
+        (-0.350_000_000_000_000_03, -0.349_316_406_250_000_04),
+        (-0.027_343_75, -0.025_976_562_5),
+    );
+
+    /// **A cell the rim passes beside without meeting is read by the rim
+    /// over its columns** ([`graph_read`]'s step 1): the run nearest the
+    /// cell is read, and `R` spans the gap to it. The annulus's cell a
+    /// rounding outside the ring, where the run's reach over the columns
+    /// ends at `−0.35`, and the disc's cell the ring passes `3.4e−4`
+    /// beside, off the disc: each is presented over `v`, its rectangle
+    /// the cell's columns and the hull of the cell and the ring there.
+    /// Red, `Local` at every depth, if the run read must meet the cell.
+    #[test]
+    fn a_cell_the_rim_passes_beside_is_read_by_the_rim_over_its_columns() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        for (what, plus, (u, v)) in [
+            ("the annulus's cell", false, ANNULUS_CELL),
+            ("the disc's cell beside the ring", true, BESIDE_CELL),
+        ] {
+            match on_disk(&disk(0.35, x, plus, true), u, v) {
+                Read::Of(rx, ry) => {
+                    assert_eq!(ry, v, "{what}: the cell's columns");
+                    assert!(
+                        rx.0 <= u.0 && u.1 <= rx.1,
+                        "{what}: R holds the cell: {rx:?}"
+                    );
+                    let ring = -(0.35_f64.powi(2) - v.1.powi(2)).sqrt();
+                    assert!(
+                        rx.0 <= ring && ring <= rx.1,
+                        "{what}: R reaches the ring at {ring}: {rx:?}"
+                    );
+                }
+                got => panic!("{what} is presented: {got:?}"),
+            }
+        }
+    }
+
+    /// **Across the ring at the window's tangent the drum's pair
+    /// certifies**: the disc's cell the ring crosses against the annulus's
+    /// cell a rounding outside the window, both on the ring, by the graph
+    /// separator. Red, split to the depth floor, if the annulus's cell is
+    /// read by no presentation.
+    #[test]
+    fn the_drums_disc_and_annulus_certify_across_the_ring_at_the_windows_tangent() {
+        let s = floor();
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let local = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let (disc, annulus) = (disk(0.35, x, true, true), disk(0.35, x, false, true));
+        let piece = |boundary, face, (u, v)| Piece {
+            face,
+            surface: &s,
+            whole: false,
+            boundary,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let got = certify_pair(
+            &piece(&disc, face(1), CROSSED_CELL),
+            &piece(&annulus, face(2), ANNULUS_CELL),
+            &near,
+            band(),
+        );
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "the disc and the annulus certify across the ring: {got:?}"
+        );
+    }
+
+    /// **A cell beside the rim is not read past another edge in the gap**:
+    /// the radius-0.7 disk's cell `(0.705, 0.745) × (−0.02, 0.02)`
+    /// beside its rim at `+x`, with a line edge from `(0.7005, 0.019)` up
+    /// out of the columns, between the cell and the rim and clear of the
+    /// cell's own ball. `R` holds the line, so the rim is not the only
+    /// boundary in it: `Local`. Red, presented by the rim alone, if
+    /// step 2 reads only the cell's own local features and not `R`'s.
+    #[test]
+    fn a_cell_beside_the_rim_is_not_read_past_an_edge_in_the_gap() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let (u, v) = ((0.705, 0.745), (-0.02, 0.02));
+        let (from, to) = ((0.7005, 0.019), (0.7005, 0.04));
+        let reach = 0.02_f64.hypot(0.02);
+        assert!(
+            (from.0 - 0.725_f64).hypot(from.1) > reach,
+            "the line is clear of the cell's ball, {reach} about its centre"
+        );
+        let alone = on_disk(&disk(0.7, x, true, true), u, v);
+        assert!(
+            matches!(alone, Read::Of(..)),
+            "without the line, the cell is read by the rim: {alone:?}"
+        );
+        let mut b = disk(0.7, x, true, true);
+        b.edges.push(segment(30, [5, 6], from, to));
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        b.vertices.insert(vertex(5), p(from));
+        b.vertices.insert(vertex(6), p(to));
+        assert_eq!(
+            on_disk(&b.with_runs(), u, v),
+            Read::Local,
+            "the line in the gap"
+        );
+    }
+
     /// A line edge of a face on [`floor`], from `from` to `to`, run
     /// forward.
     fn segment(n: u64, ends: [u64; 2], from: (f64, f64), to: (f64, f64)) -> Rim {

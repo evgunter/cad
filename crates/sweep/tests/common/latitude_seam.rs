@@ -130,22 +130,43 @@ fn chart_line(p: Point3<f64>, q: Point3<f64>, surface: SurfaceKey) -> EdgeCurveS
 /// cap is an annulus beside a disc, every edge a `Chart` image on the
 /// cap's plane and every new face on it.
 pub fn ring_on_cap(body: &mut Body<f64>, h: f64, r: f64, rr: f64) {
+    ring_on_cap_at(body, h, r, rr);
+}
+
+/// [`ring_on_cap`] at any scalar: the ring's points and its two edges
+/// stated at `f64` and lifted, so the two lanes differ in the scalar
+/// and in nothing else.
+pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPolicy>(body: &mut Body<T>, h: f64, r: f64, rr: f64) {
     let tol = Tol::witness();
+    let lift = |p: Point3<f64>| p.map(T::from_f64);
+    let near = |q: Point3<T>, p: Point3<f64>| {
+        [(q.x, p.x), (q.y, p.y), (q.z, p.z)]
+            .iter()
+            .all(|&(a, b)| (a.lo() - b).abs() <= 1e-12 && (a.hi() - b).abs() <= 1e-12)
+    };
     let cap = body
         .faces()
         .find(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Ok(Surface::Plane { frame, .. }) if (frame.origin().y - h).abs() <= 1e-12)
+                Ok(Surface::Plane { frame, .. }) if (frame.origin().y.lo() - h).abs() <= 1e-12)
         })
         .expect("the cap")
         .0;
     let plane = body.get_face(cap).unwrap().surface;
     let rim_a = Point3::new(r, h, 0.0);
     let a = Point3::new(rr, h, 0.0);
-    let va = vertex_at(body, rim_a);
-    let from_a = leaving(body, cap, va);
+    let va = body
+        .vertex_points()
+        .find(|(_, q)| near(*q, rim_a))
+        .unwrap_or_else(|| panic!("no vertex at {rim_a:?}"))
+        .0;
+    let from_a = body
+        .half_edges()
+        .find(|(he, half)| half.start == va && body.face_of_half_edge(*he) == Some(cap))
+        .unwrap_or_else(|| panic!("{cap:?} has no half-edge leaving {va:?}"))
+        .0;
     let normal = match body.face_surface(cap) {
-        Ok(Surface::Plane { frame, .. }) => frame.axis().y.signum(),
+        Ok(Surface::Plane { frame, .. }) => frame.axis().y.lo().signum(),
         _ => unreachable!("the cap is a plane"),
     };
     let spoke = body
@@ -154,8 +175,11 @@ pub fn ring_on_cap(body: &mut Body<f64>, h: f64, r: f64, rr: f64) {
                 he1: from_a,
                 he2: from_a,
             },
-            a,
-            chart_line(rim_a, a, plane),
+            lift(a),
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart(plane),
+                ..EdgeCurveSpec::line_between(lift(rim_a), lift(a))
+            },
             tol,
         )
         .expect("the radial line in from the rim");
@@ -167,13 +191,13 @@ pub fn ring_on_cap(body: &mut Body<f64>, h: f64, r: f64, rr: f64) {
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
             carrier: Curve3::circle(
-                Point3::new(0.0, h, 0.0),
-                Vec3::new(0.0, -normal, 0.0),
-                rr,
-                Vec3::new(1.0, 0.0, 0.0),
+                lift(Point3::new(0.0, h, 0.0)),
+                Vec3::new(0.0, -normal, 0.0).map(T::from_f64),
+                T::from_f64(rr),
+                Vec3::new(1.0, 0.0, 0.0).map(T::from_f64),
             ),
-            param_start: 0.0,
-            param_end: core::f64::consts::TAU,
+            param_start: T::zero(),
+            param_end: T::from_f64(core::f64::consts::TAU),
         },
         FaceSurface::Inherit,
         tol,
