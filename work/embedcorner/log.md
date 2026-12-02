@@ -171,3 +171,9 @@ PR 8029's fix pass at `a7d416c8f3`, every item taken: rows on a periodic chart f
 Reviewer A re-read PR 8029's fix pass at `a7d416c8f3` and **approves** (`review/converging-walls-delta.md` on `embedcorner/review-converging-walls-a`, `013eb37601`): both reviewers' 34 probe tests pass with no wrong admission; the lane's eight mutants and A's four each red a suite row, which closes the first review's MAJOR; `wall_told`, `pieces_of` and `walls_beside` compute what their callers did; the restated premises are true of the code. One undisclosed change, a work bound only (`graph_beside`'s budget now per chart use of a wall), goes into the PR body. The PR merges after PR 8024.
 
 **Where the stack stands:** PR 7974 (the taken-over stuck-typing landing) is the gate; behind it PR 8024 (reach-preamble, accepted), then PRs 8032 (drum-rounding, accepted), 8028 (curve-corner, approved), 8029 (converging-walls, approved) and 8036 (tangent-pair, its last small pass in).
+
+## 2026-12-02 21:17Z: tangent-pair's last pass read; every unit of the stack is accepted (EMBEDCORNER orchestrator)
+
+PR 8036's delta fixes at `11f3d25eb5`, read by me against `b92229082a`: a row (`the_graphs_own_edge_is_no_graph_where_it_does_not_advance_over_its_piece`, the shared arc over a span that turns back and over a half turn, at both radii) reds under the dropped own-edge sign test alone, so that guard is pinned; `graph_slope(advance, rise) -> Option<Interval>` is the one check-then-divide, the run passing both values turned by `away·onward`; the docs separated; the `m·c′ = 0` case stated; EMBED's `five-more…` row's line corrected with a dated note. Kernel, app, corrupt input green; lint inherited. Accepted.
+
+All five units are now accepted (reach-preamble, drum-rounding, curve-corner, converging-walls, tangent-pair). They merge in that order once PR 7974 lands, each with main merged in and retargeted.
