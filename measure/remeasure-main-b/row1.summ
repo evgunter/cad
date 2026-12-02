@@ -1,0 +1,223 @@
+a_ruling_lying_on_a_wall__a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face | {'f:E': 5, 'f:R': 4}
+    3x budget/d40 split:unparted Cylinder:Of(None) x Plane:Pair(Point,Point) 
+    1x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Cylinder:Of(Past) 
+a_ruling_lying_on_a_wall__a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting | {'f:C': 4, 'f:E': 49, 'f:R': 4}
+    4x (no trace line)
+    2x budget/d40 split:unparted Cylinder:Of(None) x Plane:Pair(Point,Point) 
+    2x budget/d40 split:unparted Plane:Pair(Point,Point) x Cylinder:Of(None) 
+a_ruling_lying_on_a_wall__a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders | {'f:E': 66, 'f:R': 18}
+    7x budget/d40 split:unparted Cylinder:Of(None) x Plane:Of(Point) 
+    3x budget/d40 split:unparted Cylinder:Of(Curve(past)) x Plane:Of(Point) 
+    2x refuse/d15 BOTH-STUCK Cylinder:Of(Curve(past)) x Cylinder:Of(Curve(past)) 
+    2x refuse/d5 BOTH-STUCK Cylinder:Of(Curve(past)) x Plane:Structural@beside_curve Circle/unread/o Line/unread/o
+a_ruling_lying_on_a_wall__a_ruling_across_an_ellipse_builds_every_op_but_its_slit | {'f:E': 13, 'f:R': 4}
+    2x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/S Ellipse/unread/S Line/unread/o Line/unread/o ; Ellipse/harm/S Ellipse/harm/S
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Ellipse/harm/S Line/iso/o ; Ellipse/unread/S Ellipse/unread/o
+a_ruling_lying_on_a_wall__two_slanted_bottoms_crossing_on_one_wall_build_every_op | {'f:E': 23, 'f:R': 8}
+    3x refuse/d6 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Of(Curve(past)) Ellipse/harm/S Ellipse/harm/o
+    3x refuse/d6 BOTH-STUCK Cylinder:Of(Curve(past)) x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S
+    1x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/o Ellipse/unread/S ; Line/iso/o Ellipse/harm/S
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/unread/o Ellipse/unread/S
+a_vertex_on_a_grazing_plane__an_unresolved_section_reading_keeps_the_offsets_verdict | {'f:E': 83, 'f:R': 17}
+    17x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Circle/iso/o Ellipse/harm/S Ellipse/harm/S ; Ellipse/unread/S Ellipse/unread/S
+a_vertex_on_a_grazing_plane__the_boolean_reads_a_grazing_vertex_against_its_section | {'f:E': 151, 'f:R': 30}
+    30x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Circle/iso/o Ellipse/harm/S Ellipse/harm/S ; Ellipse/unread/S Ellipse/unread/S
+a_vertex_on_a_grazing_plane__the_split_reads_a_grazing_vertex_against_its_section | {'f:E': 16, 'f:R': 2}
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Circle/iso/o Ellipse/harm/S Ellipse/harm/S ; Ellipse/unread/S Ellipse/unread/S
+bisector_lane_stubs__a_right_angle_stub_builds_every_operation_at_its_closed_form | {'f:E': 66, 'f:R': 30}
+    10x budget/d40 split:unpresented Cylinder:Local@beside_curve x Cylinder:Of(Side) 
+    6x distance/d40 -  
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    4x budget/d40 split:unpresented Cylinder:Local@beside_curve x Cylinder:Of(Curve(run)) 
+bisector_lane_stubs__a_slanted_stub_builds_every_operation_at_the_quadratures_intersection | {'f:E': 6, 'f:R': 16}
+    8x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/unread/S Ellipse/unread/o
+    4x refuse/d1 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/S Circle/unread/o ; Ellipse/harm/S Ellipse/harm/o
+    4x refuse/d1 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Circle/unread/o Ellipse/unread/S ; Ellipse/harm/o Ellipse/harm/S
+bisector_lane_stubs__a_wall_stored_far_off_its_faces_builds_at_the_closed_form | {'f:E': 22, 'f:R': 8}
+    8x budget/d40 split:unpresented Cylinder:Of(Side) x Cylinder:Local@beside_curve 
+bisector_nodes__a_rod_against_a_bore_builds_every_operation | {'f:E': 23, 'f:R': 42}
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Line/iso/o Ellipse/harm/S
+    4x refuse/d1 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Line/unread/o Ellipse/unread/S ; Ellipse/harm/o Ellipse/harm/S
+    3x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+bisector_nodes__a_rod_glued_in_its_bore_answers_alike_in_either_order | {'f:E': 23, 'f:R': 4}
+    2x budget/d40 split:unpresented Plane:Of(Curve(past)) x Cylinder:Local@present_chart_in 
+    2x distance/d40 -  
+bisector_nodes__a_seam_builds_from_twice_root_band_off_a_node | {'f:E': 24, 'f:R': 32}
+    6x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/harm/S Ellipse/harm/o
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
+    3x refuse/d1 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+bisector_nodes__a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it | {'f:E': 48, 'f:R': 96}
+    36x distance/d40 -  
+    24x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Line/iso/o Ellipse/harm/S
+    16x budget/d40 split:unpresented Cylinder:Local@beside_curve x Cylinder:Local@beside_curve 
+    8x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+bisector_nodes__an_edge_near_a_node_crosses_through_the_bisector_planes | {'f:E': 96, 'f:R': 136}
+    19x distance/d40 -  
+    16x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    14x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Line/iso/o Ellipse/harm/S
+    10x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
+bisector_nodes__an_oblique_seam_near_a_node_builds | {'f:E': 24, 'f:R': 32}
+    8x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/S
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Line/iso/o Ellipse/harm/S
+bisector_nodes__equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms | {'f:E': 20, 'f:R': 40}
+    9x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/harm/S Ellipse/harm/o
+    7x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    5x refuse/d3 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+bisector_nodes__slanted_bores_build_every_operation_one_difference_pinched_to_itself | {'f:E': 48, 'f:R': 46}
+    6x refuse/d1 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/unread/S Circle/unread/o
+    5x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/S Circle/unread/o ; Ellipse/harm/S Ellipse/harm/o
+    3x refuse/d1 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/unread/S Line/unread/o
+    3x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Circle/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+bisector_nodes__the_family_re_posed_builds_the_same | {'f:E': 4, 'f:R': 8}
+    3x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/harm/S Ellipse/harm/o
+    2x refuse/d3 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
+bisector_nodes__two_crossing_bores_build_every_operation_at_the_closed_forms | {'f:E': 18, 'f:R': 16}
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/S
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Ellipse/harm/S Line/iso/o
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+crossing_equal_rods__a_rod_cut_obliquely_and_glued_back_is_the_rod | {'f:E': 27, 'f:R': 8}
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/o ; Ellipse/harm/o Line/iso/o
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/o ; Line/iso/o Ellipse/harm/o
+crossing_equal_rods__crossing_rods_at_rest_spins_hold_a_bounded_enclosure | {'f:E': 29, 'f:R': 4}
+    2x budget/d40 split:unpresented Cylinder:Structural@beside_curve x Plane:Of(Point) Ellipse/harm/o Ellipse/harm/o
+    2x refuse/d6 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Of(Curve(past)) Line/unread/o Circle/unread/o
+crossing_equal_rods__crossing_rods_build_past_the_ellipse_edge_copy | {'f:E': 29, 'f:R': 4}
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Ellipse/harm/S Line/iso/o
+    2x refuse/d6 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Of(Curve(past)) Circle/unread/o Line/unread/o
+parallel_cylinder_join__a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew | {'f:E': 63, 'f:R': 6}
+    2x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/o Circle/unread/S
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/S Circle/unread/o
+parallel_cylinder_join__a_seam_lying_on_the_other_wall_joins_along_the_carried_ruling | {'f:E': 22, 'f:R': 6}
+    4x budget/d40 split:unpresented Cylinder:Of(Past) x Cylinder:Local@present_chart_in 
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+parallel_cylinder_join__rods_across_the_wall_join_along_their_rulings | {'f:E': 64, 'f:R': 20}
+    6x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/o Circle/unread/S
+    4x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    4x budget/d40 split:unpresented Plane:Of(Curve(past)) x Cylinder:Local@present_chart_in 
+    2x budget/d40 split:unpresented Cylinder:Of(Side) x Cylinder:Local@present_chart_in 
+parallel_cylinder_join__seams_lying_on_the_walls_read_the_axes_across_the_region | {'f:E': 147, 'f:R': 42}
+    16x budget/d40 split:unpresented Cylinder:Of(Through) x Plane:Structural@beside_curve Circle/unread/o Circle/unread/o
+    10x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/o Circle/unread/S
+    6x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Circle/unread/S Ellipse/unread/o ; Circle/iso/S Nurbs/unread/o
+    4x budget/d40 split:unpresented Cylinder:Of(Past) x Cylinder:Local@present_chart_in 
+parallel_cylinder_join__the_rim_crossing_rods_build_in_every_op | {'f:E': 49, 'f:R': 24}
+    4x refuse/d12 BOTH-STUCK Cylinder:Structural@present_curved x Plane:Structural@beside_curve Ellipse/unread/S Ellipse/unread/o
+    4x distance/d40 -  
+    2x refuse/d13 BOTH-STUCK Cylinder:Structural@present_curved x Plane:Structural@beside_curve Ellipse/unread/S Ellipse/unread/o
+    2x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@present_curved Ellipse/unread/S Ellipse/unread/o
+parallel_cylinder_join__the_walls_join_along_their_carried_rulings | {'f:E': 16, 'f:R': 6}
+    2x budget/d40 split:unpresented Cylinder:Of(Side) x Cylinder:Local@present_chart_in 
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    2x budget/d40 split:unpresented Plane:Of(Curve(past)) x Cylinder:Local@present_chart_in 
+pis_arc_capped_poses__every_tilted_cut_section_face_is_counter_clockwise | {'f:E': 76, 'f:R': 4}
+    2x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/S Line/unread/o ; Ellipse/harm/S Ellipse/harm/o
+    1x refuse/d6 BOTH-STUCK Plane:Of(Curve(past)) x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o
+    1x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/o Line/unread/o ; Line/iso/o Ellipse/harm/o
+pis_arc_capped_poses__every_tilted_cut_wall_reads_its_truth | {'f:E': 76, 'f:R': 4}
+    2x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/S Line/unread/o ; Ellipse/harm/S Ellipse/harm/o
+    1x refuse/d6 BOTH-STUCK Plane:Of(Curve(past)) x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/o
+    1x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/unread/o Line/unread/o ; Line/iso/o Ellipse/harm/o
+ring_carry_through_by_piece__a_concave_band_meters_a_polygonal_ring_off_the_stations | {'f:E': 17, 'f:R': 2}
+    2x budget/d40 split:unpresented Plane:Local@present_plane x Cylinder:Of(Side) 
+ring_carry_through_by_piece__a_curved_mates_ring_refuses_at_the_ladder_gate | {'f:E': 9}
+sheets_part_on_slanted_rims__a_rim_crossing_with_the_inner_plane_steeper_builds | {'f:E': 11}
+sheets_part_on_slanted_rims__rims_crossing_on_tangent_walls_build_every_op | {'f:E': 162, 'f:R': 18}
+    8x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Ellipse/harm/S Line/iso/o ; Ellipse/unread/S Ellipse/unread/o
+    7x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/unread/o Ellipse/unread/S
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/unread/S Ellipse/unread/o
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve Circle/iso/o Ellipse/harm/S ; Line/unread/o Ellipse/unread/S
+verbs_germarms2__every_pose_of_the_family_builds_at_its_closed_form | {'f:E': 120, 'f:R': 240}
+    56x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    48x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    27x refuse/d1 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    24x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+verbs_germarms2__seams_off_the_pinch_build_every_operation_at_the_closed_form | {'f:E': 6, 'f:R': 12}
+    4x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+    2x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/o
+    2x refuse/d1 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+verbs_germarms2_interval__the_meeting_axes_pose_builds_at_the_certified_scalar | {'I:E': 4, 'I:R': 2}
+    2x refuse/d2 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Line/iso/o Ellipse/harm/S ; Ellipse/harm/o Ellipse/harm/S
+a_cone_apex_meets_a_vertex__two_cones_through_one_apex_build_across_the_pose_families | {'f:C': 2, 'f:E': 90, 'f:R': 74}
+    42x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve 
+    16x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve 
+    14x refuse/d1 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve 
+    2x (no trace line)
+a_cone_apex_meets_a_vertex__two_cones_through_one_apex_cross_along_their_common_rulings | {'f:E': 5, 'f:R': 5}
+    3x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve 
+    1x refuse/d1 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve 
+    1x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve 
+a_plane_moved_to_a_cone_apex__a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts | {'f:E': 3}
+a_plane_near_a_needle_cones_apex__a_needle_cone_cut_off_its_apex_lands_its_closed_forms | {'f:E': 13, 'f:R': 5}
+    2x budget/d40 split:unpresented Cone:Structural@unread x Plane:Local@pieces_of 
+    2x budget/d40 split:unpresented Cone:Structural@unread x Plane:Of(Curve) 
+    1x budget/d29 split:unpresented Cone:Structural@unread x Plane:Local@pieces_of 
+reach_cone_root_lane__every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed | {'f:E': 37, 'f:R': 13}
+    6x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve 
+    3x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Cylinder:Structural@beside_curve 
+    2x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve 
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve 
+reach_cone_split__an_upright_cone_splits_at_every_pose_through_its_apex_faces | {'f:E': 492, 'f:R': 102}
+    98x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve 
+    2x budget/d40 split:unpresented Cone:Local@present_line_corner x Plane:Of(Curve(past)) 
+    2x budget/d40 split:unpresented Cone:Local@unread x Plane:Structural@beside_curve 
+reach_probes__a_cone_face_met_on_its_axis_meshes_at_every_delta | {'f:E': 39, 'f:R': 21}
+    6x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve Line/iso/o Ellipse/focal/o ; Ellipse/unread/o Line/unread/o
+    6x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve Line/unread/o Ellipse/unread/S ; Ellipse/focal/o Ellipse/focal/S
+    6x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve Line/iso/o Ellipse/focal/o ; Line/unread/o Ellipse/unread/o
+    3x refuse/d8 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@present_curved Ellipse/focal/S Circle/iso/o
+parallel_cylinder_join__an_island_and_a_turned_pose_join_along_their_rulings | {'f:E': 46, 'f:R': 12}
+    6x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/S Circle/unread/o
+    4x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Local@beside_curve 
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+parallel_cylinder_join__equal_wider_and_nested_rods_join_along_their_rulings | {'f:E': 66, 'f:R': 18}
+    4x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    4x budget/d40 split:unpresented Cylinder:Of(Side) x Cylinder:Local@present_chart_in 
+    4x budget/d40 split:unpresented Plane:Of(Curve(past)) x Cylinder:Local@present_chart_in 
+    2x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/o Circle/unread/S
+parallel_cylinder_join__one_face_walls_read_their_axes_as_an_angle | {'f:E': 56, 'f:R': 12}
+    8x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    2x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/o Circle/unread/S
+    2x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/S Circle/unread/o
+review_fillet_e2_probes__a_ring_of_arcs_of_two_circles_is_metered_arc_by_arc | {'f:E': 14, 'f:R': 8}
+    8x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+ring_carry_through_by_piece__a_lens_ring_beside_a_hole_rim_builds_in_either_order | {'f:E': 18, 'f:R': 18}
+    18x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+ring_carry_through_by_piece__a_ring_refuses_at_its_least_margin_in_either_subtraction_order | {'f:E': 15, 'f:R': 12}
+    6x distance/d40 -  
+    6x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+ring_carry_through_by_piece__a_three_arc_ring_is_metered_arc_by_arc_in_every_subtraction_order | {'f:E': 36, 'f:R': 36}
+    16x distance/d40 -  
+    11x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    9x budget/d40 split:unpresented Cylinder:Local@present_chart_in x Plane:Structural@beside_curve Circle/unread/o Circle/unread/S
+emit_union_seam_rank__crossings_of_one_open_arc_name_apart_by_sense_in_every_member_order | {'f:E': 39, 'f:R': 14}
+    7x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+    5x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Of(None) Circle/unread/o Circle/unread/S
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/S Circle/unread/o
+intent_s6_d_tangency__a_tangent_arc_leaving_the_trace_proves | {'f:E': 7, 'f:R': 2}
+    2x budget/d40 split:unpresented Plane:Structural@beside_curve x Cylinder:Local@present_chart_in Circle/unread/o Circle/unread/S
+m10_di_dual_corpus__at_rest_census_verdicts_match_f64_at_interval | {'I:E': 213, 'f:E': 354}
+m4_pr8_corpus_interval__every_document_evaluates_green_at_interval | {'I:E': 453, 'I:R': 1, 'f:E': 138}
+    1x refuse/d10 split:unparted Cylinder:Of(Side) x Sphere:Of(Corner) 
+review_m5_pr9_doc_probe__the_boss_union_document_row_interval_bit_replay | {'I:E': 8, 'f:E': 2}
+self_intersection_proves_injectivity__a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner | {'I:E': 8, 'I:R': 12, 'f:E': 16, 'f:R': 16}
+    14x refuse/d0 BOTH-STUCK Cone:Structural@beside_curve x Plane:Structural@beside_curve 
+    14x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve 
+self_intersection_proves_injectivity__a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet | {'I:E': 6, 'I:R': 1, 'f:E': 18}
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Plane:Structural@beside_curve 
+self_intersection_proves_injectivity__a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam | {'f:E': 4, 'f:R': 2}
+    2x refuse/d0 BOTH-STUCK Sphere:Structural@beside_curve x Sphere:Structural@beside_curve 
+self_intersection_proves_injectivity__off_axis_sphere_bodies_hold_within_a_small_walk | {'f:E': 46}
+boolean__node_probe_rows__a_piece_of_the_subtraction_built_by_hand_is_a_finished_body | {'f:R': 1}
+    1x refuse/d1 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/S Ellipse/harm/S ; Ellipse/harm/S Ellipse/harm/S
+boolean__node_probe_rows__the_bicylinder_built_by_hand_is_a_finished_body | {'f:R': 1}
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Cylinder:Structural@beside_curve Ellipse/harm/o Ellipse/harm/o ; Ellipse/harm/o Ellipse/harm/o
