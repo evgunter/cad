@@ -344,14 +344,14 @@ impl Quadric {
                 Self::Cylinder {
                     origin: point(origin),
                     axis: unit(axis),
-                    radius: Interval::from_certified(radius),
+                    radius: Interval::from_certified(radius.get()),
                 }
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 Self::Sphere {
                     center: point(center),
-                    radius: Interval::from_certified(radius),
+                    radius: Interval::from_certified(radius.get()),
                 }
             }
             Surface::Cone {

@@ -81,7 +81,7 @@ fn derived(
             &carrier.map_scalar(f),
             f(t0),
             f(t1),
-            &surface.map_scalar(f),
+            &surface.map_scalar(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -131,7 +131,7 @@ fn certifies_projected(
         f(span.0),
         f(span.1),
         &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));

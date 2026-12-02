@@ -469,7 +469,7 @@ fn a_near_circular_tilt_is_the_ellipses_frame_in_band_too() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let region = geom_brep::ExtentBall::fixture(Point3::new(1.0, 0.5, 0.0), 1.0);
     for margin in [clear, in_band] {
@@ -516,7 +516,7 @@ fn a_frame_handed_another_pairs_extent_is_a_desync() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let other = geom::Surface::Cylinder {
         frame: geom::Frame::new(
@@ -524,7 +524,7 @@ fn a_frame_handed_another_pairs_extent_is_a_desync() {
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     for (label, a, c) in [("plane, wall", &p, &wall), ("wall, wall", &wall, &other)] {
         let got = one_loop(pair_section_frame_at(
@@ -562,7 +562,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
             Vec3::new(-phi.sin(), phi.cos(), 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let phi = (4.0 * b.escalate()).asin();
     let (a, c) = (wall(0.0), wall(phi));

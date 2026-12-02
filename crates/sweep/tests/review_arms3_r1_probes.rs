@@ -127,7 +127,7 @@ fn an_unequal_lentil_fillets_to_the_radical_closed_form() {
         .filter_map(|(fk, _)| match source.face_surface(fk) {
             Ok(&Surface::Sphere { frame, radius, .. }) => {
                 let center = frame.origin();
-                Some((center.y, radius))
+                Some((center.y, radius.get()))
             }
             _ => None,
         })

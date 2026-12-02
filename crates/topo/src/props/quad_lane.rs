@@ -157,7 +157,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(Interval::from_certified);
+    let surface = surface.map_scalar(geom_core::lift::Certified);
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
@@ -597,7 +597,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             (
                 origin,
                 quad::RotationalChartQ::Cylinder {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                 },
             )
         }
@@ -606,7 +606,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             (
                 center,
                 quad::RotationalChartQ::Sphere {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                     outward: sense,
                 },
             )

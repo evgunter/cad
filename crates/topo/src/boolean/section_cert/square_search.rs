@@ -122,7 +122,7 @@ impl Wall {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(self.o, self.d, self.e1),
-            radius: self.rc,
+            radius: geom::Radius::fixture(self.rc, geom_core::Tol::witness()),
         }
     }
 }
