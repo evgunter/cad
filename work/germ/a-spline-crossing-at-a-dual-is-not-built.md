@@ -1,7 +1,7 @@
 ---
 id: a-spline-crossing-at-a-dual-is-not-built
 kind: issue
-title: A spline crossing at a dual refuses not-implemented: run the certified search on the value channel and lift each root by the implicit-function tangent
+title: A line's crossing of a spline chart at a dual refuses not-implemented: lift the stored root by the chart's implicit-function tangent
 status: open
 priority: P2
 cost: H

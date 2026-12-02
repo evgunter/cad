@@ -1366,14 +1366,18 @@ form's root is a `T`; a searched root (the ring composite's, a line's
 against a spline chart, a conic's bisected against a cylinder, a cone,
 a sphere or a torus) is a proposal and holds no `T`, only its candidate,
 the bracket the search closed on and its point, on the value channel
-(DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal
-(`Place::decide`, which returns a selection and no scalar) and a dual
-reads the arm's selection as its base does. A proposal becomes a stored
+(DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal through
+one door (`Place::decide`: its answer is a selection, and its closure
+can write nothing a `T` could leave by), or, where its decision joins
+many meetings (point containment's ray, a region's legs), places them
+all on the value channel; a dual reads the arm's selection as its base
+does. A proposal becomes a stored
 `T` through one door, each scalar's own side of it
 (`curve_face::StoresCrossing`, `Place::stored`): where the scalar
 certifies, the candidate is admitted by its check, its point read ON
 the surface within the band's zero, a line's candidate against a chart
-first moved onto the chart inside its bracket; at a dual the base
+first moved toward the chart inside its bracket, a search step ahead of
+the check and never in place of it; at a dual the base
 build's bits are kept and the tangent is the one the equation the root
 solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
 a line's crossing of a spline chart at a dual is not built and refuses
