@@ -203,7 +203,7 @@ struct Case {
 /// across a torus whose tube, ring or cut clearance is under a few
 /// `√(ε·R)` may be set aside wherever it lies. The ceiling on rays set
 /// aside reads only the cases whose thinnest feature is `CLEAR` of that.
-fn random_arcs<T: Decide>(lane: &str, cases: usize) {
+fn random_arcs<T: geom_brep::ScalarLanes>(lane: &str, cases: usize) {
     /// Measured over 1000 seeds a row: clear rays are set aside at
     /// 0.5% (ε = 1e-6), 0.3% (1e-9), 0.2% (1e-12), at most 15% on a
     /// seed; at ε = 1e-6 thinner cases reach 29%.

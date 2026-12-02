@@ -282,7 +282,10 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// its convention or a point on its axis, a sheet's point in the band
     /// of its axis, no path decided
     /// ([`crate::ray_walk::walk`]), or an arc that bounds nothing.
-    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }

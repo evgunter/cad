@@ -2207,6 +2207,22 @@ pub mod bounds_allowlist {
     //! by the trait NAME, so it reads `Decide + CertifiedBounds` as compound
     //! in either operand order, and a **sole** [`CertifiedBounds`](super::CertifiedBounds) does not
     //! fire.
+    //!
+    //! **2026-11-30 (Ev, `[ev]` PR 7898, "sounds good!") — `geom_brep::within_band`**,
+    //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
+    //! "bounded on certifying scalars with both bracket doors", as the
+    //! ruling's final state states it. It decides (its measured miss,
+    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! READ is its callees': limb 2's composite
+    //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
+    //! limb 2's twin, whose reference direction is the coordinate axis
+    //! least along the surface's read on the axis's brackets
+    //! (`pcurve_cache::limb2_twin`), at the same bound. Drop either term and
+    //! neither call compiles: the delegation rule, resting on those
+    //! entries. The rows' file (`within_band/rows.rs`) reads limb 2 alone at
+    //! that bound, the closed forms' retirement gate. No dual reaches it: a
+    //! dual reaches the reader's answer through `ScalarLanes::within_band`
+    //! on its value view (DL5.3's selection), which carries no scalar back.
 }
 
 /// **"May this value enter certified code?"** — the other half of what

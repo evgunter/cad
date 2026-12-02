@@ -121,7 +121,12 @@ fn loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Loop<T>>> {
 }
 
 /// Whether `p` lies definitely outside `face`, on its plane.
-fn outside<T: Decide>(body: &Body<T>, face: FaceKey, p: Point3<T>, band: Band) -> bool {
+fn outside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> bool {
     matches!(
         face_placement(body, face, p, band, REGION_ON_PLANE),
         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out)))
@@ -131,7 +136,7 @@ fn outside<T: Decide>(body: &Body<T>, face: FaceKey, p: Point3<T>, band: Band) -
 /// **Whether the planar faces `a`, `b` are apart where each meets the
 /// other's plane** (module docs), each edge pair read along the world
 /// axes and `proposed`.
-pub(super) fn apart_in_plane<T: Decide>(
+pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
     (x, a): (&Body<T>, FaceKey),
     (y, b): (&Body<T>, FaceKey),
     proposed: &[UnitVec3<T>],
@@ -173,14 +178,18 @@ type Edge<'b, T> = (&'b Body<T>, EdgeKey);
 
 /// A face's levered outward normal ([`planar_axis`]) and its reach
 /// diagonal's length, the scale its in-plane slope is read against.
-fn normal<T: Decide>(body: &Body<T>, f: FaceKey, band: Band) -> Option<(UnitVec3<T>, T)> {
+fn normal<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    band: Band,
+) -> Option<(UnitVec3<T>, T)> {
     let (lo, hi) = super::face_reach(body, f, band)?;
     Some((planar_axis(body, f, band)?, (hi - lo).norm()))
 }
 
 /// The second reading (module docs): `b`, bounded by `lb`, standing on
 /// the plane of `x`'s face `a`, apart from `a` where it meets that plane.
-fn standing<T: Decide>(
+fn standing<T: geom_brep::ScalarLanes>(
     (x, a, la): (&Body<T>, FaceKey, &[Loop<T>]),
     (body, b, lb): (&Body<T>, FaceKey, &[Loop<T>]),
     edges_apart: &dyn Fn(Edge<'_, T>, Edge<'_, T>) -> bool,

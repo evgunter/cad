@@ -1462,7 +1462,7 @@ impl<T: Decide> Quadric<T> {
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn path_parity<T: Decide>(
+pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
     arcs: &[LoopArc<T>],
     arrives_on: Option<usize>,
@@ -2290,7 +2290,7 @@ fn coplanar_apart<T: Decide>(
 /// fails loud ([`refused`]). On the arrival arc (`arrival`), the meeting nearest the
 /// piece's end is the arrival and only the others are read: the last, as
 /// the reading orders them, with no decision of its own.
-fn plane_roots<T: Decide>(
+fn plane_roots<T: geom_brep::ScalarLanes>(
     p: &CircleArc<T>,
     plane: &geom::Frame<T>,
     arrival: bool,
@@ -2403,7 +2403,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
     };
     match why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag),
-        CrossWhy::Pose(PoseRefusal::Meter { .. }) => Refused::Unread,
+        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_)) => Refused::Unread,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
@@ -2421,7 +2421,8 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::Resolvent
                 | Unsettled::CountDisagrees { .. }
                 | Unsettled::AtApex
-                | Unsettled::Crease,
+                | Unsettled::Crease
+                | Unsettled::KernelLimit,
             )
             | MeetFault::Unsupported { .. } => Refused::Unread,
             MeetFault::Desync | MeetFault::Contradiction { .. } | MeetFault::Unwalked(_) => {

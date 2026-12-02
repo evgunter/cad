@@ -397,7 +397,7 @@ pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal
 ///
 /// [`ProgramResolveFault::Expr`] for an expression that does not resolve, and
 /// [`ProgramResolveFault::Trace`] for a step whose trace refuses.
-pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
+pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
     steps: &[ProgramStep],
     env: &VarEnv<T>,
     loop_: u32,
@@ -648,7 +648,7 @@ fn pick<T: geom_core::Real>(
 /// The written crossing along `heading` from `pen`: its length along the
 /// heading, and the face's outward gradient there, in the body's
 /// coordinates.
-fn ray_to<T: Decide>(
+fn ray_to<T: geom_brep::ScalarLanes>(
     face: &TracedFace<T>,
     pen: Point2<T>,
     heading: Vec2<T>,
@@ -672,7 +672,7 @@ fn ray_to<T: Decide>(
 
 /// The written crossing of the arc about `centre` from `pen`, in sketch
 /// coordinates, and the face's outward gradient there, in the body's.
-fn arc_to<T: Decide>(
+fn arc_to<T: geom_brep::ScalarLanes>(
     face: &TracedFace<T>,
     pen: Point2<T>,
     centre: Point2<T>,

@@ -496,7 +496,7 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 ///
 /// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
 /// where the face tree returns an index past its input.
-pub(super) fn overlapping_pairs<T: Decide + Bounds>(
+pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
     site: geom_core::k_stats::QuerySite,
     a: &Body<T>,
     b: &Body<T>,
