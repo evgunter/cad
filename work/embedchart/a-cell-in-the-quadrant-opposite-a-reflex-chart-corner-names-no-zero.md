@@ -61,5 +61,14 @@ presentation; this one is presented and unsigned.
 ## Evidence
 
 - `sweep::all contact11_torus_chart_l::a_notched_half_donut_answers_its_volume`,
-  3 asks, 1 refused (dev opt-level 1, 1.1 s), before and after
-  `embedchart/unparted-vertex` alike.
+  3 asks, 1 refused (dev opt-level 1, 1.1 s), on main.
+- **No witness reaches it since `embedchart/unparted-vertex`.** There
+  the pair `4v1 × 7v5` is certified at a coarse cell by the one shared
+  vertex's path: re-presented against the vertex alone, the torus's
+  side through it is its parallel `v = 0` (the edge `10v3`), held by a
+  sphere through that circle, against the plane's corner at the vertex.
+  The walk no longer splits into the reflex quadrant. Read on past its
+  first refusal (`TMP_READON`), the body's refusals are all
+  `present_chart_in`'s `sides_are_the_faces` now, and none is this
+  cell. The gap stands for a pair the vertex-alone path does not
+  certify; a unit row can reach it directly.
