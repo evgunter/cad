@@ -2856,6 +2856,9 @@ fn present_chart_in<'a>(
     // `work/embed/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`
     // for a face with no implicit.
     if !piece.whole && !sides_are_the_faces(b, Lines::of(piece.surface), &merged, (x, y)) {
+        if tmp_on() && std::env::var_os("TMP_CE").is_some() {
+            tmp_ce(piece, &merged, (x, y), near_edges, near_vertices);
+        }
         return Err(tmp_lo(line!()));
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
@@ -8411,7 +8414,7 @@ fn departure(
                 y.v,
                 near.edges.len(),
                 near.vertices.len()
-            ));
+            ) + &tmp_meas::CE.with(|n| n.borrow().clone()));
         }
     };
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
@@ -9342,6 +9345,7 @@ mod tmp_meas {
         pub(super) static LO: Cell<u32> = const { Cell::new(0) };
         pub(super) static CONIC: Cell<u32> = const { Cell::new(0) };
         pub(super) static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
+        pub(super) static CE: RefCell<String> = const { RefCell::new(String::new()) };
     }
     pub(super) fn on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -9359,7 +9363,83 @@ fn tmp_lo(line: u32) -> Unpresented {
     tmp_meas::LO.with(|c| c.set(line));
     Unpresented::Local
 }
+fn tmp_ce(
+    piece: &Piece<'_>,
+    merged: &[Clip],
+    rect: ((f64, f64), (f64, f64)),
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+) {
+    use std::fmt::Write as _;
+    let b = piece.boundary;
+    let lines = Lines::of(piece.surface);
+    let mut s = String::new();
+    let _ = write!(
+        s,
+        "\n  CE face={:?} kind={} cell u{:?} v{:?} rect {:?} near_e={near_edges:?} near_v={near_vertices:?} local_e={:?} local_v={:?} extent={:?}",
+        piece.face,
+        tmp_kind(piece.surface),
+        piece.u,
+        piece.v,
+        rect,
+        piece.local.edges,
+        piece.local.vertices,
+        b.extent
+    );
+    let dump_edge = |s: &mut String, ei: usize| {
+        if let Some(e) = b.edges.get(ei) {
+            let _ = write!(s, "\n      e{ei} {:?} ends={:?} arc={}", e.key, e.ends, e.arc.is_some());
+            for u in &e.uses {
+                let _ = write!(
+                    s,
+                    "\n        use plus={} iso={:?} image={:?} curve={}",
+                    u.plus,
+                    u.iso.map(|i| (i.held, i.at, i.full)),
+                    u.image,
+                    u.curve.is_some()
+                );
+            }
+        }
+    };
+    for c in merged {
+        let axis = c.side.axis().other();
+        let ro = run_on(b, lines, c, merged);
+        let cov = ro
+            .as_ref()
+            .is_some_and(|r| covered(axis.of(rect), r, lines.periodic[axis.index()]));
+        let _ = write!(
+            s,
+            "\n    clip {:?} at {:?} collapsed={:?} edges={:?} want={:?} run_on={:?} covered={cov}",
+            c.side,
+            c.at,
+            c.collapsed,
+            c.edges,
+            axis.of(rect),
+            ro
+        );
+        for &ei in &c.edges {
+            dump_edge(&mut s, ei);
+            if let Some(e) = b.edges.get(ei) {
+                for v in e.ends {
+                    let _ = write!(s, "\n      at end {v:?} p={:?}:", b.vertices.get(&v));
+                    for (fi, f) in b.edges.iter().enumerate() {
+                        if fi != ei && f.ends.contains(&v) {
+                            dump_edge(&mut s, fi);
+                        }
+                    }
+                }
+            }
+        }
+        for d in merged {
+            if d.side.axis() != c.side.axis() && c.collapsed.is_none() && d.collapsed.is_none() {
+                let _ = write!(s, "\n    convex {:?}/{:?} = {}", c.side, d.side, convex(b, c, d));
+            }
+        }
+    }
+    tmp_meas::CE.with(|n| n.borrow_mut().push_str(&s));
+}
 fn tmp_reset() {
+    tmp_meas::CE.with(|n| n.borrow_mut().clear());
     tmp_meas::CONIC.with(|c| c.set(0));
     tmp_meas::ST.with(|c| c.set(0));
     tmp_meas::LO.with(|c| c.set(0));
