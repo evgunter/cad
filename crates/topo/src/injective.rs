@@ -1240,6 +1240,16 @@ fn meets_range(x: Interval, (lo, hi): (f64, f64)) -> bool {
     x.lo() <= hi && lo <= x.hi()
 }
 
+/// **Whether a chart rectangle `[u, v]` spans a whole turn on an axis
+/// `periodic` marks**: no copy of a set it holds by whole turns is
+/// barred from it.
+pub(crate) fn wraps(periodic: [bool; 2], extent: [(f64, f64); 2]) -> bool {
+    periodic
+        .into_iter()
+        .zip(extent)
+        .any(|(p, (lo, hi))| p && whole_turn(lo, hi))
+}
+
 /// **Whether `[lo, hi]` spans a whole turn**, to within [`few_ulps`] of
 /// the values involved — the rounding of `τ` itself.
 pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
@@ -1788,18 +1798,23 @@ impl<'a> Presented<'a> {
         *self.cache.image.get_or_init(|| self.image(self.x, self.y))
     }
 
-    /// **The ball about the rectangle's middle point holding its image**:
-    /// on the chart [`chart_ball`]; in an affine frame the middle's chart
-    /// point, itself an enclosure, evaluated.
+    /// **The ball about the rectangle's middle point holding its image**
+    /// ([`Self::whole`]): the middle evaluated as a point, on the chart by
+    /// its point door, in an affine frame at its chart point, itself an
+    /// enclosure. On the chart this is [`chart_ball`].
     fn ball(&self) -> Ball {
-        let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-        match self.map {
-            Map::Chart => chart_ball(self.surface, self.x, self.y),
+        let (x, y) = (
+            geom::mid_param(self.x.0, self.x.1),
+            geom::mid_param(self.y.0, self.y.1),
+        );
+        let centre = match self.map {
+            Map::Chart => self.surface.point_eval(x, y),
             Map::Affine { .. } => {
-                let (u, v) = self.chart(at(m(self.x)), at(m(self.y)));
-                Ball::holding(self.surface.eval(u, v), self.whole())
+                let (u, v) = self.chart(at(x), at(y));
+                self.surface.eval(u, v)
             }
-        }
+        };
+        Ball::holding(centre, self.whole())
     }
 
     /// The reach's speeds along its axes ([`speeds`] of its jet).
@@ -2181,10 +2196,7 @@ fn face_extent(
     let Some(extent) = b.extent else {
         return Ok(Extent::Unknown);
     };
-    if [Axis::U, Axis::V].into_iter().any(|axis| {
-        let (lo, hi) = extent[axis.index()];
-        periodic(surface, axis) && whole_turn(lo, hi)
-    }) {
+    if wraps(periodic_axes(surface), extent) {
         return Ok(Extent::Wraps);
     }
     let sheet = extent.map(|(lo, hi)| Sheet::Copy(lo, hi));
@@ -4462,8 +4474,7 @@ fn present_plane<'a>(
     let Surface::Plane { frame } = *piece.surface else {
         return Err(Unpresented::Structural(Stuck::Face));
     };
-    let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-    let v_ref = normal.cross(u_ref);
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let chart = |p: Point3<Interval>| {
         let d = p - origin;
         Point2::new(d.dot(u_ref), d.dot(v_ref))
@@ -4998,11 +5009,10 @@ impl Trig {
     fn of(surface: &Surface<Interval>, h: &Harmonic) -> Option<Self> {
         match *surface {
             Surface::Plane { frame } => {
-                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
                 if !(exactly(h.pl[0], 0.0) && exactly(h.pl[1], 0.0)) {
                     return None;
                 }
-                let v_ref = normal.cross(u_ref);
                 let map = |p: [Interval; 2]| u_ref * p[0] + v_ref * p[1];
                 Some(Self {
                     c: origin + map(h.p0),
@@ -5192,9 +5202,8 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use) -> Option<Harmon
     let Surface::Plane { frame } = *surface else {
         return u.harmonic;
     };
-    let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let edge = conic(&rim.arc.as_ref()?.0)?;
-    let v_ref = normal.cross(u_ref);
     let chart = |w: Vec3<Interval>| [w.dot(u_ref), w.dot(v_ref)];
     let zero = at(0.0);
     Some(Harmonic {
@@ -5979,7 +5988,8 @@ fn present_wall<'a>(
         return Err(Unpresented::Local);
     }
     // `R`'s `u` range holds `g` and is narrower than a turn, so the
-    // curve's copies a turn either side miss it.
+    // curve's copies a turn either side miss it. One axis, not [`wraps`]:
+    // `R` is grown on `u` alone, its `v` range the cell's.
     let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
     if whole_turn(x.0, x.1) {
         return Err(Unpresented::Local);
@@ -6154,9 +6164,11 @@ struct Through {
 /// are near exactly one. With shared edges near, it is the vertex
 /// [`departure`]'s last separator is built through; with none, the
 /// shared cell alone ([`vertex_alone`]). With two or more, none is
-/// chosen: reading at the first would be as sound (the argument at that
-/// separator's site names no one vertex), but nothing measured needs it
-/// and no row reads it.
+/// chosen here. Reading at the first is as sound: a separator built
+/// through one vertex lists that one, and a zero at another is not held
+/// ([`On::holds`]), so it answers nothing there. [`planes_through`]'s
+/// plane through a vertex reads the first; [`departure`]'s does not, as
+/// nothing measured needs it and no row reads it.
 fn one_shared_vertex(vertices: &[VertexKey]) -> Option<VertexKey> {
     match vertices {
         &[v] => Some(v),
@@ -6592,9 +6604,8 @@ fn straight(
         return None;
     }
     let (p, q, d) = if let Surface::Plane { frame } = *surface {
-        let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
         let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
-        let v_ref = normal.cross(u_ref);
         let chart = |p: Point3<Interval>| {
             let d = p - origin;
             Point2::new(d.dot(u_ref), d.dot(v_ref))
@@ -6950,10 +6961,7 @@ fn present_line_corner<'a>(
     // held axis `R` lies within the cell and its line, and a cell meeting
     // two copies of the face's extent is refused by [`sheets`] before any
     // corner is read.
-    if [Axis::U, Axis::V].into_iter().any(|axis| {
-        let (lo, hi) = axis.of((x, y));
-        periodic(surface, axis) && whole_turn(lo, hi)
-    }) {
+    if wraps(periodic_axes(surface), [x, y]) {
         return Err(Unpresented::Local);
     }
     let reach = Presented {
@@ -6975,6 +6983,7 @@ fn present_line_corner<'a>(
     leaves_line(
         c.vertex,
         &reach,
+        false,
         &h,
         (span.0.lo(), span.1.hi()),
         o.ends[0] == c.vertex,
@@ -7047,7 +7056,7 @@ fn present_plane_corner<'a>(
     let &Surface::Plane { frame } = surface else {
         return Err(Unpresented::Local);
     };
-    let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let (Some(e), Some(o)) = (b.edges.get(c.read), b.edges.get(c.other)) else {
         return Err(Unpresented::Local);
     };
@@ -7057,7 +7066,6 @@ fn present_plane_corner<'a>(
     let Some((line, (t0, t1))) = e.arc.as_ref().filter(|(k, _)| !k.is_curved()) else {
         return Err(Unpresented::Local);
     };
-    let v_ref = normal.cross(u_ref);
     let chart = |w: Vec3<Interval>| [w.dot(u_ref), w.dot(v_ref)];
     let (p, q) = (
         chart(line.eval(*t0) - origin),
@@ -7098,9 +7106,11 @@ fn present_plane_corner<'a>(
     if !reach_holds_only(piece, &reach, &[c.read, c.other], &[c.vertex], band) {
         return Err(Unpresented::Local);
     }
+    // A plane's chart has no copies.
     leaves_line(
         c.vertex,
         &reach,
+        false,
         &ChartCurve::Harmonic(in_frame(&h, p, lin)),
         (span.0.lo(), span.1.hi()),
         o.ends[0] == c.vertex,
@@ -7312,10 +7322,7 @@ fn present_vertex_corner<'a>(
     // alone: a cell a turn wide meets two copies of the face's extent and
     // [`sheets`] refuses it first, and `R`'s footprint along a coordinate
     // line's held axis is the hull of the cell and `V`.
-    if [Axis::U, Axis::V].into_iter().any(|axis| {
-        let (lo, hi) = axis.of(footprint);
-        periodic[axis.index()] && whole_turn(lo, hi)
-    }) {
+    if wraps(periodic, [footprint.0, footprint.1]) {
         return Err(Unpresented::Local);
     }
     let chart = ChartCurve::Harmonic(h);
@@ -7332,9 +7339,11 @@ fn present_vertex_corner<'a>(
     let curve = ChartCurve::Harmonic(in_frame(&h, shifted(vc, kc.map(|k| -k)), lin));
     let zero = at(0.0);
     let leaves = |held: Axis| {
+        // The curve's copies were read above.
         leaves_line(
             v,
             &reach,
+            true,
             &curve,
             (t0, t1),
             from_start,
@@ -7466,13 +7475,17 @@ fn corner_beside(
 /// times the piece's width and `reach`'s speed on that axis. A piece
 /// that is not told is halved, [`LEAVES`] times at most. A reflex
 /// corner, decided at the vertex, is `Structural`; anything else not
-/// read, `Local`. Copies are by the chart's whole turns on the chart; an
-/// affine frame's axes carry none, its caller having read the curve's
-/// copies ([`present_vertex_corner`]) or the chart having none (a plane).
+/// read, `Local`.
+///
+/// Copies by whole turns are scanned on the chart, along its own axes.
+/// An affine frame's axes are not the chart's, so `h` in one is read as
+/// one copy: on a chart with a periodic axis only where the caller says
+/// it has read the others itself (`copies_read`); otherwise `Local`.
 #[allow(clippy::too_many_arguments)]
 fn leaves_line(
     corner: VertexKey,
     reach: &Presented<'_>,
+    copies_read: bool,
     h: &ChartCurve,
     (t0, t1): (f64, f64),
     from_start: bool,
@@ -7480,9 +7493,11 @@ fn leaves_line(
     vertex: [Interval; 2],
     band: Band,
 ) -> Result<(), Unpresented> {
+    let chart_periodic = periodic_axes(reach.surface);
     let periodic = match reach.map {
-        Map::Chart => periodic_axes(reach.surface),
-        Map::Affine { .. } => [false; 2],
+        Map::Chart => chart_periodic,
+        Map::Affine { .. } if copies_read || chart_periodic == [false; 2] => [false; 2],
+        Map::Affine { .. } => return Err(Unpresented::Local),
     };
     let (r, speed) = ((reach.x, reach.y), reach.speeds());
     let t_v = if from_start { t0 } else { t1 };
@@ -7498,12 +7513,12 @@ fn leaves_line(
         return Err(Unpresented::Local);
     }
     let pieces = pieces_of((t0, t1));
-    let reach = reach_of(pieces.iter().map(|&t| h.at(t)));
+    let curve_reach = reach_of(pieces.iter().map(|&t| h.at(t)));
     // Two guards, each load-bearing. The rate keeps the run from the
     // vertex on the face's side while it is in `R`; `gone` keeps a piece
     // that comes back into `R` after the run has left — from any side, at
     // any rate — from being read as the run.
-    for c in copies(periodic, reach, r).ok_or(Unpresented::Local)? {
+    for c in copies(periodic, curve_reach, r).ok_or(Unpresented::Local)? {
         if c != k {
             if copy_misses(h, (t0, t1), c, r) {
                 continue;
@@ -7766,6 +7781,7 @@ fn graph_read(
     // `R` over the range `rb` on the other axis, where nothing is in it
     // but the curve, and through a corner its other edge.
     let clear = |rb: (f64, f64)| {
+        // One axis, not [`wraps`]: `R` is grown across the columns alone.
         if periodic(surface, other) && whole_turn(rb.0, rb.1) {
             return None;
         }
@@ -9797,8 +9813,8 @@ fn planes_through(
         let lines = lines?;
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
-                // The first shared vertex, however many, not
-                // [`vertex_alone`]'s one: a zero at another is not held.
+                // The first shared vertex, however many
+                // ([`one_shared_vertex`] argues it).
                 let v = *near.vertices.first()?;
                 let q = *b.vertices.get(&v)?;
                 let n = match (&px.zero, &py.zero) {
@@ -18479,6 +18495,65 @@ mod presentation_rows {
             ball: Ball::holding(origin(), origin()),
         };
         read(present_chart(&piece, &[0], &[vertex(1)], band()))
+    }
+
+    /// **A corner's other edge is read as leaving the line only from the
+    /// vertex, within the band in metres** ([`leaves_line`],
+    /// [`on_vertex`]): on a unit-speed plane, a curve leaving into the
+    /// face's side is read from the vertex itself, and refused from a
+    /// start `δ` along the line from it, `δ` fifty escalations of the
+    /// band, in the chart's frame and in an affine one. Red if the reach's
+    /// speed levers the gap short.
+    #[test]
+    fn a_curve_starting_off_the_vertex_by_more_than_the_band_is_not_read_as_leaving_it() {
+        let plane = floor();
+        let band = Band::new(1e-6, 2e-6).unwrap();
+        let affine = Map::Affine {
+            o: [iv0(0.0); 2],
+            a: [iv0(1.0), iv0(0.0)],
+            b: [iv0(0.0), iv0(1.0)],
+        };
+        for map in [Map::Chart, affine] {
+            let reach = Presented {
+                surface: &plane,
+                map,
+                x: (-0.5, 1.0),
+                y: (-0.5, 1.0),
+                zero: Zero::None,
+                corner: true,
+                cache: Cache::default(),
+            };
+            let leaves = |start: f64| {
+                let h = ChartCurve::Harmonic(Harmonic {
+                    p0: [iv0(start), iv0(0.0)],
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0); 2],
+                    pl: [iv0(0.3), iv0(1.0)],
+                });
+                let at_vertex = [iv0(0.0); 2];
+                leaves_line(
+                    vertex(1),
+                    &reach,
+                    false,
+                    &h,
+                    (0.0, 0.5),
+                    true,
+                    (Axis::V, 1.0),
+                    at_vertex,
+                    band,
+                )
+            };
+            assert_eq!(
+                leaves(0.0),
+                Ok(()),
+                "{map:?}: the curve from the vertex leaves it"
+            );
+            assert_eq!(
+                leaves(1e-4),
+                Err(Unpresented::Local),
+                "{map:?}: the curve from a start off the vertex is not read"
+            );
+        }
     }
 
     /// **A coordinate line's corner is read by the line when the curve
