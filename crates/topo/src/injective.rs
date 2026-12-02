@@ -6153,7 +6153,7 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
             periodic_axes(s) == [false; 2]
                 && curved(o)
                 && reads_curve(s, o)
-                && !lies_back(e, o, c.vertex)
+                && (review_mut("MUT_NOLIESBACK") || !lies_back(e, o, c.vertex))
         };
         (reads_curve(s, e) && (straight || onward())).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
@@ -6661,6 +6661,10 @@ fn line_onward(
     })
 }
 
+fn review_mut(name: &str) -> bool {
+    std::env::var(name).is_ok()
+}
+
 /// **A curved edge run on from the vertex across the columns `a`**
 /// ([`present_corner`], "one run through the vertex"), read by the curve's
 /// own step 1 ([`present_curved`]) on a chart with no periodic axis: its
@@ -6745,6 +6749,9 @@ fn curve_onward(
         interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band)
     };
     for (i, member) in run.iter().enumerate() {
+        if review_mut("MUT_NOMONO") || (review_mut("MUT_FIRSTONLY") && i > 0) {
+            continue;
+        }
         match sign(p.params(member)) {
             Some(s) if s == wanted => {}
             Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
@@ -6763,7 +6770,7 @@ fn curve_onward(
     } else {
         (t.hi(), t.lo())
     };
-    if !past(out) {
+    if !past(out) && !review_mut("MUT_NOPAST") {
         return Err(Unpresented::Local);
     }
     // The first parameter decided past the far end, by halving: the edge
@@ -6774,6 +6781,10 @@ fn curve_onward(
             break;
         }
         if past(m) { out = m } else { near = m }
+    }
+    if review_mut("MUT_SHORTREACH") {
+        let f = p.params(run.first().ok_or(Unpresented::Local)?);
+        out = if from_start { f.hi() } else { f.lo() };
     }
     const REACH: u32 = 8;
     let other = column.other();
@@ -7713,7 +7724,9 @@ fn graph_read(
                 let (x, y) = clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())))?;
                 // A curved next edge's other runs over the columns: apart
                 // from `R`, as the curve's own are.
-                if !apart(other.of((x, y)), &on.others, periodic(surface, other)) {
+                if !review_mut("MUT_NOAPART")
+                    && !apart(other.of((x, y)), &on.others, periodic(surface, other))
+                {
                     return None;
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
@@ -23693,6 +23706,327 @@ mod presentation_rows {
             }
         }
         assert!(bad.is_empty(), "false certificates: {bad:#?}");
+    }
+
+    /// Review probe (never merged): random corners of two curves on a
+    /// plane, every `Zero::Curve` presentation checked against a sampled
+    /// point-in-face oracle.
+    mod review_probe {
+        use super::*;
+
+        struct Rng(u64);
+        impl Rng {
+            fn next(&mut self) -> f64 {
+                self.0 ^= self.0 << 13;
+                self.0 ^= self.0 >> 7;
+                self.0 ^= self.0 << 17;
+                #[allow(clippy::cast_precision_loss)]
+                let r = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
+                r
+            }
+            fn range(&mut self, a: f64, b: f64) -> f64 {
+                a + (b - a) * self.next()
+            }
+            fn log(&mut self, a: f64, b: f64) -> f64 {
+                (a.ln() + (b.ln() - a.ln()) * self.next()).exp()
+            }
+            fn pick<T: Copy>(&mut self, xs: &[T]) -> T {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
+                let i = (self.next() * xs.len() as f64) as usize;
+                xs[i.min(xs.len() - 1)]
+            }
+        }
+
+        fn one(plus: bool) -> Vec<Use> {
+            vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                wall: None,
+                harmonic: None,
+            }]
+        }
+
+        /// E: an upper half of a circle radius `re` through (1,0), centre
+        /// (1-re, 0); O: a conic arc from (1,0), semi-axes (a, b), u_ref
+        /// `xr`, axis ±z, over `sweep`; then a line back to E's far end.
+        struct Cfg {
+            re: f64,
+            a: f64,
+            b: f64,
+            xr: (f64, f64),
+            cw: bool,
+            sweep: f64,
+        }
+
+        fn o_point(c: &Cfg, t: f64) -> (f64, f64) {
+            let (xr0, xr1) = c.xr;
+            // axis × u_ref: +z × (x, y) = (-y, x); -z gives (y, -x).
+            let w = if c.cw { (xr1, -xr0) } else { (-xr1, xr0) };
+            let cen = (1.0 - c.a * xr0, -c.a * xr1);
+            (
+                cen.0 + c.a * t.cos() * xr0 + c.b * t.sin() * w.0,
+                cen.1 + c.a * t.cos() * xr1 + c.b * t.sin() * w.1,
+            )
+        }
+
+        fn e_point(c: &Cfg, t: f64) -> (f64, f64) {
+            (1.0 - c.re + c.re * t.cos(), c.re * t.sin())
+        }
+
+        fn boundary(c: &Cfg) -> Boundary {
+            let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+            let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+            let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+            let upper = Rim {
+                stated: None,
+                key: edge(10),
+                arc: Some((
+                    Curve3::circle(p((1.0 - c.re, 0.0)), z, iv0(c.re), x),
+                    (iv0(0.0), iv0(core::f64::consts::PI)),
+                )),
+                ends: [vertex(1), vertex(2)],
+                uses: one(false),
+            };
+            let axis = if c.cw { -z } else { z };
+            let xr = Vec3::new(iv0(c.xr.0), iv0(c.xr.1), iv0(0.0));
+            let cen = p((1.0 - c.a * c.xr.0, -c.a * c.xr.1));
+            let carrier = if c.a == c.b {
+                Curve3::circle(cen, axis, iv0(c.a), xr)
+            } else {
+                Curve3::ellipse(cen, axis, iv0(c.a), iv0(c.b), xr, band()).expect("ellipse")
+            };
+            let small = Rim {
+                stated: None,
+                key: edge(11),
+                arc: Some((carrier, (iv0(0.0), iv0(c.sweep)))),
+                ends: [vertex(1), vertex(3)],
+                uses: one(true),
+            };
+            let end = o_point(c, c.sweep);
+            let far = e_point(c, core::f64::consts::PI);
+            let back = segment(20, [3, 2], end, far);
+            Boundary {
+                outer: None,
+                sense: true,
+                edges: vec![upper, small, back],
+                vertices: BTreeMap::from([
+                    (vertex(1), p((1.0, 0.0))),
+                    (vertex(2), p(far)),
+                    (vertex(3), p(end)),
+                ]),
+                extent: None,
+                facts: None,
+            }
+            .with_runs()
+        }
+
+        /// The loop as a dense polyline, in traversal order.
+        fn polyline(c: &Cfg) -> Vec<(f64, f64)> {
+            const N: usize = 6000;
+            let mut out = Vec::new();
+            #[allow(clippy::cast_precision_loss)]
+            for i in 0..N {
+                let t = core::f64::consts::PI * (1.0 - i as f64 / N as f64);
+                out.push(e_point(c, t));
+            }
+            #[allow(clippy::cast_precision_loss)]
+            for i in 0..N {
+                out.push(o_point(c, c.sweep * i as f64 / N as f64));
+            }
+            let end = o_point(c, c.sweep);
+            let far = e_point(c, core::f64::consts::PI);
+            #[allow(clippy::cast_precision_loss)]
+            for i in 0..200 {
+                let s = i as f64 / 200.0;
+                out.push((end.0 + (far.0 - end.0) * s, end.1 + (far.1 - end.1) * s));
+            }
+            out
+        }
+
+        fn seg_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+            let o = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+                (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+            };
+            let (d1, d2, d3, d4) = (o(c, d, a), o(c, d, b), o(a, b, c), o(a, b, d));
+            ((d1 > 0.0) != (d2 > 0.0)) && ((d3 > 0.0) != (d4 > 0.0))
+        }
+
+        /// Simple loop: coarse check, nonadjacent segments do not cross.
+        fn simple(poly: &[(f64, f64)]) -> bool {
+            let step = 20;
+            let q: Vec<_> = poly.iter().step_by(step).copied().collect();
+            let n = q.len();
+            for i in 0..n {
+                for j in i + 2..n {
+                    if i == 0 && j == n - 1 {
+                        continue;
+                    }
+                    if seg_cross(q[i], q[(i + 1) % n], q[j], q[(j + 1) % n]) {
+                        return false;
+                    }
+                }
+            }
+            true
+        }
+
+        fn winding(poly: &[(f64, f64)], p: (f64, f64)) -> i32 {
+            let n = poly.len();
+            let mut w = 0;
+            for i in 0..n {
+                let (a, b) = (poly[i], poly[(i + 1) % n]);
+                let cr = (b.0 - a.0) * (p.1 - a.1) - (p.0 - a.0) * (b.1 - a.1);
+                if a.1 <= p.1 {
+                    if b.1 > p.1 && cr > 0.0 {
+                        w += 1;
+                    }
+                } else if b.1 <= p.1 && cr < 0.0 {
+                    w -= 1;
+                }
+            }
+            w
+        }
+
+        /// Crossings of the loop with the line `column = c` (axis `col`:
+        /// 0 = u), as other-axis values.
+        fn crossings(poly: &[(f64, f64)], col: usize, c: f64) -> Vec<f64> {
+            let n = poly.len();
+            let g = |p: (f64, f64)| if col == 0 { (p.0, p.1) } else { (p.1, p.0) };
+            let mut out = Vec::new();
+            for i in 0..n {
+                let (a, b) = (g(poly[i]), g(poly[(i + 1) % n]));
+                if (a.0 - c) * (b.0 - c) < 0.0 || (a.0 == c && b.0 != c) {
+                    let s = (c - a.0) / (b.0 - a.0);
+                    out.push(a.1 + s * (b.1 - a.1));
+                }
+            }
+            out
+        }
+
+        /// A violation of the presentation's claim, if any.
+        fn check(poly: &[(f64, f64)], area_pos: bool, x: (f64, f64), y: (f64, f64), side: Side) -> Option<String> {
+            // The side's axis is the other axis; `lo` the face above.
+            let (other, above) = match side {
+                Side::XLo => (0, true),
+                Side::XHi => (0, false),
+                Side::YLo => (1, true),
+                Side::YHi => (1, false),
+            };
+            let col = 1 - other;
+            let (cr, orr) = if col == 0 { (x, y) } else { (y, x) };
+            let face = |p: (f64, f64)| (winding(poly, p) != 0) == area_pos;
+            const K: usize = 61;
+            for i in 1..K {
+                #[allow(clippy::cast_precision_loss)]
+                let c = cr.0 + (cr.1 - cr.0) * (i as f64) / (K as f64);
+                let xs: Vec<f64> = crossings(poly, col, c)
+                    .into_iter()
+                    .filter(|&g| g >= orr.0 && g <= orr.1)
+                    .collect();
+                // Points along the line.
+                for j in 1..K {
+                    #[allow(clippy::cast_precision_loss)]
+                    let h = orr.0 + (orr.1 - orr.0) * (j as f64) / (K as f64);
+                    if xs.iter().any(|&g| (g - h).abs() < 1e-6) {
+                        continue;
+                    }
+                    let p = if col == 0 { (c, h) } else { (h, c) };
+                    let below = xs.iter().filter(|&&g| g < h).count();
+                    // Claim: face(p) iff p is past the one crossing on the face side.
+                    let claimed = if xs.len() == 1 {
+                        if above { below == 1 } else { below == 0 }
+                    } else {
+                        return Some(format!("{} crossings at column {c} in R", xs.len()));
+                    };
+                    if face(p) != claimed {
+                        return Some(format!("point {p:?}: face {} claimed {claimed}", face(p)));
+                    }
+                }
+            }
+            None
+        }
+
+        fn run_probe(seed: u64, n: usize) -> (usize, usize, usize, Vec<String>) {
+            let mut rng = Rng(seed);
+            let dirs = [
+                (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
+                (0.6, 0.8), (0.6, -0.8), (-0.6, 0.8), (-0.6, -0.8),
+                (0.8, 0.6), (0.8, -0.6), (-0.8, 0.6), (-0.8, -0.6),
+            ];
+            let s = floor();
+            let (mut valid, mut presented, mut runs) = (0, 0, 0);
+            let mut bad = Vec::new();
+            for _ in 0..n {
+                let a = rng.log(0.05, 2.0);
+                let b = if rng.next() < 0.5 { a } else { rng.log(0.05, 2.0) };
+                let c = Cfg {
+                    re: rng.pick(&[1.0, 0.5, 2.0, 0.75]),
+                    a,
+                    b,
+                    xr: rng.pick(&dirs),
+                    cw: rng.next() < 0.5,
+                    sweep: rng.range(0.2, 6.2),
+                };
+                let poly = polyline(&c);
+                if !simple(&poly) {
+                    continue;
+                }
+                valid += 1;
+                let area: f64 = (0..poly.len())
+                    .map(|i| {
+                        let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
+                        p.0 * q.1 - q.0 * p.1
+                    })
+                    .sum();
+                let bd = boundary(&c);
+                for _ in 0..6 {
+                    let (l, r, d, t) = (rng.log(0.003, 0.5), rng.log(0.003, 0.5), rng.log(0.003, 0.5), rng.log(0.003, 0.5));
+                    let (u, v) = ((1.0 - l, 1.0 + r), (-d, t));
+                    let ball = chart_ball(&s, u, v);
+                    let local = Local::of(&bd, ball, band());
+                    for shared in [0usize, 1] {
+                        let piece = Piece {
+                            face: face(1),
+                            surface: &s,
+                            whole: false,
+                            boundary: &bd,
+                            u,
+                            v,
+                            local: &local,
+                            ball,
+                        };
+                        let got = present_plane(&piece, &[shared], &[], band());
+                        if let Ok(Presentation::Of(q)) = &got
+                            && let Zero::Curve(side, cv) = &q.zero
+                        {
+                            presented += 1;
+                            if cv.run.is_some() {
+                                runs += 1;
+                            }
+                            if let Some(why) = check(&poly, area > 0.0, q.x, q.y, *side) {
+                                bad.push(format!(
+                                    "re {} a {} b {} xr {:?} cw {} sweep {} cell {u:?}x{v:?} shared {shared} R {:?}x{:?} side {side:?} run {:?}: {why}",
+                                    c.re, c.a, c.b, c.xr, c.cw, c.sweep, q.x, q.y, cv.run
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            (valid, presented, runs, bad)
+        }
+
+        #[test]
+        fn review_probe_corners_of_two_curves() {
+            let n: usize = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(2000);
+            let seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15);
+            let (valid, presented, runs, bad) = run_probe(seed, n);
+            eprintln!("PROBE valid {valid} presented {presented} runs {runs} bad {}", bad.len());
+            for b in bad.iter().take(15) {
+                eprintln!("BAD {b}");
+            }
+            assert!(bad.is_empty());
+        }
     }
 }
 

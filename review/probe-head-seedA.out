@@ -1,0 +1,8 @@
+
+running 1 test
+test injective::presentation_rows::review_probe::review_probe_corners_of_two_curves has been running for over 60 seconds
+PROBE valid 327 presented 1045 runs 1045 bad 0
+test injective::presentation_rows::review_probe::review_probe_corners_of_two_curves ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3550 filtered out; finished in 70.10s
+
