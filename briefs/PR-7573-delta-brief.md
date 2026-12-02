@@ -4,7 +4,7 @@ Two reviewers read the frozen head on one brief, apart. Both raised MAJORs, so t
 
 Eight days passed between your review and this brief (the account ran out of usage). Your container has probably been rebuilt, so your probes and logs are gone unless they are in your own context: say in the report what you had to rebuild.
 
-**The delta.** `git fetch origin tesslane/join-split main && git checkout --detach c58b8f529411f2a7fceee68c33d3467ec86509dd`. The unit alone, on this head, is `git diff 348874ac218...c58b8f5294 -- crates .config work docs` taken against the merge-base with the main it holds (`git merge-base c58b8f5294 348874ac218^2`), or by commit. What changed since your head, first-parent, oldest first:
+**The delta.** `git fetch origin tesslane/join-split main && git checkout --detach c58b8f529411f2a7fceee68c33d3467ec86509dd`. The unit alone, on this head, is `git diff 401ffb83b5d3 c58b8f5294 -- crates .config work docs`: `401ffb83b5d3` is the main this head holds (the second parent of its merge `348874ac218`), and it is the base for every differential on this head. The merge-base of the head you first read is `dd8e70198d`. What changed since your head, first-parent, oldest first:
 
 - `df2ffe3e755` the gates' two spellings in the cone's development (later replaced whole by `037e0e84828`)
 - `608b62b2698` `editor-core`'s rod-sliver fixture and clippy
