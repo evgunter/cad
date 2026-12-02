@@ -1,0 +1,73 @@
+---
+id: a-cones-section-arc-is-presented-as-a-curve-by-no-reading
+kind: issue
+title: A cone's section arc is presented as a curve by no reading: the focal form of present_curved, built and unit-pinned on embed/cone-form, bears no verdict on any body measured and waits for one that does
+status: open
+opened: 2026-11-30
+priority: P3
+cost: M
+---
+
+
+
+## Finding
+
+From `embed/cone-image` (2026-11-30). That unit built three things on a
+cone's chart for a section ellipse's focal image
+(`ChartCurve::Focal`): the line's corner (a ruling, a rim's arc or the
+wall's wrap edge shared, the arc leaving it), which landed; and the arc
+read as a CURVE by `present_curved`, which did not. The second is
+`Form::Focal`: the arc shared with a line leaving it
+(`Reading::Curve`), the arc alone in a cell as a graph over a chart
+axis, a closed section read through its join by its closed form a turn
+of azimuth on (`ChartCurve::wind`, an ε concession of the join's kind),
+and `Reading::Conic` on a cone. The code and its unit rows are on the
+branch **`embed/cone-form`** (`e0e2e2de4`, before the landing branch
+took one-band walls).
+
+**Measured** on the landing branch at `c4b7aaf991` with the unit merged
+(a read-only verdict door at every finished body; 22 of the 24
+cone/cone census tests, `every_op_on_a_cone_wall…` left out for time,
+and one more that builds nothing under the door):
+- the form FIRES on every cut cone: 10,822 times with the arc shared
+  and a line leaving it, 29,241 on open arcs alone, 858,230 on closed
+  sections (48 to 189 per wall-cut frustum; 282,214 and 522,636 on the
+  needle and funnel census tests);
+- it moves NO verdict: with the form switched off the census reads
+  989 `Embedded`, 187 `Uncertified`, 7 `Budget`, 2 `Crosses`, the same
+  as with it, and every wall cut, needle and kept-apex cut of the suite
+  stays `Embedded` at both scalars. A full revolve's wall is one band,
+  so a wall cut's section is one closed ellipse and the cone/cap pair is
+  signed by the cone's own carrier read along the cap's conic;
+- it saves cells: a mirrored wall cut certifies in 337 splits with it
+  and 435 without, turned 313 against 388, as built 162 against 170,
+  the needle 97 against 111.
+
+**Why it did not land.** It is a certifying arm with a concession: a
+place a wrong `Embedded` can come from. Such an arm lands with a body
+whose verdict rests on it and a negative body beside it. It has
+neither: no verdict rests on it, a cell count is the only thing a body
+row could pin, and the one negative tried (a ball through the wall
+beside the section) sits on a body that refuses before the crossing is
+reached. Its soundness argument was also read by no review as it
+stands.
+
+**Band P3**: nothing reads wrong and nothing refuses for want of it; it
+is cost (cells) and a reading other rows will want
+(`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`).
+
+## What landing it needs
+
+- A body whose VERDICT rests on it. Candidates: the cap cut, once its
+  two-arc vertex has a corner reading (the row above); a cone face
+  whose section arc is shared with a face that has no carrier arm.
+- A crossing body it must not certify, on a body that does not refuse
+  first.
+- A full review of the join concession's argument for a focal image
+  (the gap is ulps of `τ` in the parameter, times the curve's speed, no
+  more than `|v|·sin α·(1 + |β|)/(1 − |β|) + |(va, vb)|` per unit of
+  parameter, loose as `β → 1`).
+- Its unit rows, on the branch: the closed section through its join,
+  the period's winding, the arc's graph with its side and rectangle,
+  the arc's reading in a tall rectangle (the far-slant speed at
+  `leaving`), and the two-arc corner on a cone.

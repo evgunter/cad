@@ -106,6 +106,7 @@ crates/geom-core/src/dual.rs	1	constant	x	the Real impl's own door: Dual::from_f
 crates/geom-core/src/interval.rs	1	constant	<fn>	enclose_expansion: an exact expansion's components, each an f64 exactly (the expansion is their sum), entered as points at the concrete Interval (never Sym)
 crates/geom-core/src/interval.rs	1	constant	x	the Real impl's own door: Interval::from_computed is the point embed by design
 crates/geom-core/src/interval/certification.rs	1	constant	x	the concrete Interval's point embed, the door itself: never Sym
+crates/geom-core/src/lift.rs	1	constant	x	lift::Embed, the sealed lift a surface's map_scalar takes: a helper whose f64 is its caller's stored datum, its exact image at the scalar (a point enclosure, a constant jet, a literal leaf)
 crates/geom-core/src/linalg/angle.rs	1	constant	(4 * den) as f64	the denominator of an octant's fraction of a turn, an exact integer at most 2^53
 crates/geom-core/src/linalg/angle.rs	1	constant	at as f64	the numerator of an octant's fraction of a turn, an exact integer below 2^51
 crates/geom-core/src/linalg/angle.rs	1	constant	hi as f64	the high half of a written fraction's integer past 2^53, an exact integer below 2^32
@@ -223,7 +224,6 @@ crates/topo/src/splitting/order.rs	1	constant	<fn>	a fixed ray direction of the 
 crates/topo/src/splitting/spline_arc.rs	1	constant	m	a spline piece's middle parameter, a point the halving chose
 crates/topo/src/star/walk.rs	1	constant	k	a quarter or a half cut of an apex window, a fraction from the walk's own table
 crates/topo/src/test_support_fixtures.rs	1	fixture	frame.radius	a fixture surface's radius
-crates/topo/src/test_support_fixtures.rs	1	fixture	self.radius	a fixture surface's radius
 crates/topo/src/test_support_fixtures.rs	1	fixture	t0	a fixture curve's domain
 crates/topo/src/test_support_fixtures.rs	1	fixture	t1	a fixture curve's domain
 crates/topo/src/test_support_fixtures.rs	12	fixture	<fn>	a fixture's f64 frame lifted into T

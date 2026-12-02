@@ -37,6 +37,7 @@ use sweep::blend::arms::plane_sphere_blend;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Convexity, blend_sense};
+use sweep::test_support::Minted;
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
 use sweep::test_support::{domed_cavity_rims, keyed, waisted_rims};
 use topo::{Body, EdgeKey, validate_geometric};
@@ -204,7 +205,7 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .expect("the torus's frame mints");
+        .minted(geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
             major_radius,
@@ -305,6 +306,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     for (fk, f) in body.faces() {
         if let Ok(Surface::Sphere { frame, radius, .. }) = body.face_surface(fk) {
             let center = frame.origin();
+            let radius = radius.get();
             spheres += 1;
             assert!(
                 center.x.abs() < 1e-12

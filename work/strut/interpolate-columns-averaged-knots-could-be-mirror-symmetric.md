@@ -2,11 +2,13 @@
 id: interpolate-columns-averaged-knots-could-be-mirror-symmetric
 kind: issue
 title: interpolate_columns' averaged knots could be minted mirror-symmetric when the parameters are
-status: open
+status: closed
 opened: 2026-09-15
 priority: P1
 cost: H
-pr: 7902
+pr: 7918
+closed: 2026-11-30
+branch: strut/surface-reversal-through-zero
 ---
 
 
@@ -121,3 +123,26 @@ coordinate (`Running::Mirror` and its `held` clamp go). The surface
 doors are kept, because they are a total map with no refusal to
 maintain. This row and `work/nurbs/two-reversal-policies-for-a-spline-net.md`
 close together.
+
+## Closed
+
+`NurbsSurface::reversed_u` / `reversed_v` reflect through 0: the net
+reversed along the direction, the weights with it, the knots
+`Knots::negated`. They return `Self` on `[−hi, −lo]` at every scalar.
+`KnotVector::mirror_symmetric` and `KnotMirrorError` are deleted;
+`KnotVector::is_reflection_of` carries the exact-sum argument. The
+loft's knot construction is as it was.
+
+step-import's `column_carrier` reads `geom_brep::reversed_column` of
+the boundary column, and `Running::Mirror` is `−t`. The reversed
+candidate is no longer withheld on a wall whose knots are not their own
+reflection; `crates/step-import/tests/an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs`
+is a file that refused for want of it.
+
+`crates/sweep/tests/vrev_acceptance_set.rs` now pins the door total and
+exact on decimal interior pairs and on lofts of 3 to 8 sections. The
+rows that re-chart a wall onto a reversed chart
+(`a_wall_seam_takes_the_column_it_lies_on.rs`,
+`an_arc_rim_picks_the_row_it_lies_on.rs`,
+`a_rim_covering_part_of_its_row_re_mints_the_rows_arc.rs`) state their
+expectations on `[−1, 0]`.

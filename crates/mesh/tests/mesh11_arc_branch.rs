@@ -185,7 +185,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
             Vec3::<f64>::new(0.0, 0.0, 1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(
@@ -201,7 +201,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
             Vec3::<f64>::new(0.0, 0.0, 1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(

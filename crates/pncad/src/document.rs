@@ -342,6 +342,10 @@ pub use editor_core::DocParamField;
 // the refusal itself cannot be.
 // `StepTurns` rides with `NodeErrorKind`: it is `FullRangeStep`'s
 // `turns`, how the copies of a step a turn or more would land.
+// `Site`, `SiteEntry`, `SiteOn`, `SiteOperand`, `SiteName`, `NotNamed` and `NaryAt`
+// ride with `NodeErrorKind`: they are the `Blend` and `Boolean` arms'
+// `site` and `NodeErrorKind::site`'s answer, where a refusal stands in its
+// operands' names.
 // `Framed` is a body value: its body in its own coordinates and the
 // frame it computed in, which a payload holds wherever it holds a body;
 // `EvalCounters` counts what an evaluation built (a copy builds
@@ -356,6 +360,7 @@ pub use editor_core::{
     NodeResult, NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped,
     ValuePayload, Whole, evaluate,
 };
+pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
 // `evaluate_recorded` takes the base-scalar evaluation and refuses every
 // node it refused; `evaluate` is the door of a scalar that is its own

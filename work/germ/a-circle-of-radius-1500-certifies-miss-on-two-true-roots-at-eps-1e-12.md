@@ -48,3 +48,5 @@ fix.
 changes do not reach it.
 
 Another seed red on clean `origin/main` (2026-11-30, TANG PR 7880's CI): `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd`, depth 9.226e-3, g 1.0055, b 1.5693, Miss on 2 true roots.
+
+Another seed (2026-12-01, GERM S3a's local run of `germ/sizes-s3a` at process ε 1e-6): `CAD_FUZZ_SEED=0x291ac36f7167dc59`, the row's ε 1e-12, depth 1.371e-7, g 3.7585, b 4.7127, Miss on 2 true roots. The lane's change to the row is its wall's radius fixture, which leaves the value as it was.

@@ -1529,7 +1529,7 @@ fn a_mixed_sense_chart_built_from_outside_is_refused_at_the_gate() {
         b.faces()
             .find(|(fk, _)| {
                 matches!(b.face_surface(*fk), Ok(geom::Surface::Cylinder { radius, .. })
-                    if (*radius - r).abs() < 1e-9)
+                    if (radius.get() - r).abs() < 1e-9)
             })
             .map(|(k, _)| k)
             .unwrap_or_else(|| panic!("no r = {r} wall"))
@@ -3600,7 +3600,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
         body.faces()
             .filter(|(fk, _)| {
                 matches!(body.face_surface(*fk),
-                    Ok(geom::Surface::Cylinder { radius: r, .. }) if (*r - radius).abs() < 1e-12)
+                    Ok(geom::Surface::Cylinder { radius: r, .. }) if (r.get() - radius).abs() < 1e-12)
             })
             .map(|(k, _)| k)
             .collect()

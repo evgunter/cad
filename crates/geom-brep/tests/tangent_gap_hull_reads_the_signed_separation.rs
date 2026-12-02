@@ -39,11 +39,11 @@ fn certify_over(
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let sphere = Surface::Sphere {
         frame: frame(ball),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let bore = Surface::Cylinder {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     certify_pair(sphere, bore, carrier, window)
 }
@@ -108,11 +108,11 @@ fn a_witness_displaced_along_the_normal_reads_the_separation_not_the_sum() {
     let p = carrier.eval(1.0);
     let sphere = Surface::Sphere {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let bore = Surface::Cylinder {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (r1, r2) = (
         geom_brep::implicit_residual(&sphere, p),
@@ -232,7 +232,7 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
             "cylinder",
             Surface::Cylinder {
                 frame: frame(Point3::origin()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             ring(0.0, 1.0 + g),
             0.0,
@@ -241,7 +241,7 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
             "sphere",
             Surface::Sphere {
                 frame: frame(Point3::origin()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             ring(0.0, 1.0 + g),
             0.0,
@@ -299,7 +299,7 @@ fn ball_in_the_hole(
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let sphere = Surface::Sphere {
         frame: frame(ball),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),

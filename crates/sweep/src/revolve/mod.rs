@@ -620,6 +620,35 @@ pub enum RevolveError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// **A wall's premise did not hold**: a step read something of the
+    /// validated profile that its validation had decided otherwise. A
+    /// sphere's wall holds its arc's radius, whose witness
+    /// ([`geom::Radius::new`]) is minted on the run's band, the band the
+    /// profile's own gate decided that radius positive on
+    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// limit of the input; likewise a vertex's distance from the axis
+    /// that is no finite length. Carries no recourse.
+    WallInvariant {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The premise that did not hold.
+        detail: &'static str,
+    },
+    /// **A cylinder wall has no radius its surface can hold**: the
+    /// radius is its start vertex's distance from the axis, which the
+    /// vertex's classification read zero (a line the band reads parallel
+    /// to the axis through a vertex it reads on it: a band whose
+    /// escalation edge lies within twice its zero).
+    WallRadius {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal.
+        refusal: geom::RadiusRefusal,
+    },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
     /// a sphere's or a sheet's circle (`axis_arc_interior`, the
@@ -948,6 +977,23 @@ impl RevolveError {
                 f,
                 "profile loop {loop_index} vertex {vertex_index} sits a sliver away from the \
                  revolve axis: {source}"
+            ),
+            Self::WallRadius {
+                loop_index,
+                segment_index,
+                refusal,
+            } => f.write_str(&refusal.told(format_args!(
+                "the wall swept by profile loop {loop_index} segment {segment_index}"
+            ))),
+            Self::WallInvariant {
+                loop_index,
+                segment_index,
+                detail,
+            } => write!(
+                f,
+                "{detail} (profile loop {loop_index}, segment {segment_index}): the revolve \
+                 contradicted the profile's validation (a kernel bug); nothing about the \
+                 profile needs changing"
             ),
             Self::ArcCrossesAxis {
                 loop_index,

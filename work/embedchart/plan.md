@@ -1,13 +1,12 @@
 # EMBEDCHART — plan
 
-**First: re-measure each P0 row on `origin/embed/wave3-land` (tip
-`711248214a`, clip-vertex in), at both scalars.** Clip-vertex reads a
+**First: re-measure each P0 row on main, at both scalars.** Clip-vertex
+(on main since EMBED's third landing) reads a
 side through a vertex, which several of these rows lacked when they
 were filed. The collinear-cover lane's measurement (on
 `vacuous-reads-a-cell-at-a-corner-local-at-every-depth`) read the corpus bushing and the lily lantern `Embedded`
 with its joint reading, which landed with EMBED's second landing (PR
-7679); check those two rows before cutting a unit for either. Stack on
-the landing branch rather than wait for it to merge.
+7679); check those two rows before cutting a unit for either.
 
 **The P0 and P1 slate**, in the order to dispatch it:
 

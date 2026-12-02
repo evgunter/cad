@@ -445,7 +445,7 @@ pub(crate) mod tests {
     fn cyl_r(r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -917,7 +917,7 @@ pub(crate) mod tests {
                 face,
                 Surface::Sphere {
                     frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 },
             );
             let b = face_box(&body, face, pad(), witness_band());
@@ -1456,7 +1456,7 @@ pub(crate) mod tests {
                 face,
                 Surface::Sphere {
                     frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 },
             );
             let b = face_box(&body, face, pad, witness_band());
@@ -1581,7 +1581,7 @@ pub(crate) mod tests {
             cyl_r(1.0),
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -4088,7 +4088,7 @@ pub(crate) mod sphere_rect_rows {
                 FaceSurface::New {
                     surface: Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -4351,7 +4351,7 @@ pub(crate) mod sphere_rect_rows {
                 FaceSurface::New {
                     surface: Surface::Sphere {
                         frame: geom::Frame::new(c, z, x),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },

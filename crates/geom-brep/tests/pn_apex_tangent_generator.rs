@@ -18,7 +18,7 @@ use crate::shared::surf::at_apex;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
-use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
+use geom_core::{Bounds, Decide, Interval, Point3, Vec3};
 
 /// A cone frame: apex, axis, the radial direction the tangency lies
 /// along, and the seam's turn from it about the axis.
@@ -69,7 +69,7 @@ fn served<T: Decide + Bounds>(
     cone: &Surface<f64>,
     plane: &Surface<f64>,
 ) -> Option<[(f64, f64); 3]> {
-    let lift = |s: &Surface<f64>| s.map_scalar(<T as Real>::from_f64);
+    let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
     let cone = lift(cone);
     let got = plane_cone_section(&lift(plane), &cone, &at_apex(&cone, T::one()), band());
     let Ok(PlaneConeSection::ApexTangentLine(Curve3::Line(geom::Line { dir, .. }))) = got else {

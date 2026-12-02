@@ -777,7 +777,7 @@ fn a_faces_chart_reads_a_trace_before_anything_is_drawn_there() {
         panic!("the wall is a cylinder: {:?}", traced.surface)
     };
     let axis = frame.axis();
-    near(*radius, RADIUS, "the wall's radius");
+    near(radius.get(), RADIUS, "the wall's radius");
     let z = traced.body_to_sketch.transform_vec(axis);
     assert!(
         z.x.abs() < 1e-12 && z.y.abs() < 1e-12,

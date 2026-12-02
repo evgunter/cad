@@ -243,6 +243,52 @@ fn a_vertex_loop_point_in_the_band_is_a_miss_with_no_finer_lever() {
     }
 }
 
+/// **A surface whose radius misses the convention is refused at
+/// import**, where its radius witness is minted, with the import's own
+/// refusal: zero as an invalid root, and a positive radius the file's
+/// band cannot tell from zero (5e-4 mm at ε_in = 1 µm) as that. No body
+/// is built, so tier 3 reads none.
+///
+/// Mutant: `FileBand::radius` minting on the run's band without the
+/// file's read (`positive_length` dropped) imports the 5e-4 mm cylinder
+/// at the default ε.
+#[test]
+fn a_surface_radius_that_misses_the_convention_refuses_at_import() {
+    let zero = with(
+        &freecad_fixture("cylinder"),
+        "#45 = CYLINDRICAL_SURFACE('',#46,0.5);",
+        "#45 = CYLINDRICAL_SURFACE('',#46,0.);",
+    );
+    assert!(
+        matches!(
+            import(&zero),
+            Err(StepImportError::Interpretation {
+                id: 45,
+                refusal: InterpretationRefusal::InvalidRoot { .. },
+                ..
+            })
+        ),
+        "a zero radius is an invalid root"
+    );
+    let unread = with(
+        &freecad_fixture("cylinder"),
+        "#45 = CYLINDRICAL_SURFACE('',#46,0.5);",
+        "#45 = CYLINDRICAL_SURFACE('',#46,5.E-04);",
+    );
+    let options = ImportOptions { eps_in: Some(1e-6) };
+    match import_step(&unread, &options, Tol::witness()) {
+        Err(StepImportError::Interpretation {
+            id,
+            refusal: InterpretationRefusal::LengthUnread { length, .. },
+            ..
+        }) => {
+            assert_eq!(id, 45, "the surface record is named");
+            assert!((length - 5e-7).abs() < 1e-15, "{length:e}");
+        }
+        other => panic!("a radius the band cannot tell from zero, got {other:?}"),
+    }
+}
+
 /// An ellipse semi-axis of 5e-4 mm is a positive length the band of a
 /// file read at ε_in = 1 µm cannot tell from zero: refused as that, with
 /// the ε_in that reads it, not as an invalid root. At the file's own

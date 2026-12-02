@@ -33,6 +33,7 @@ use crate::say;
 use crate::sentence;
 pub use parts::PartFault;
 pub(crate) mod schedule;
+mod site;
 pub(crate) mod slots;
 mod wire;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
@@ -49,6 +50,7 @@ pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
+pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 pub use wire::DirectionRefusal;
 #[cfg(debug_assertions)]
@@ -1458,8 +1460,9 @@ pub enum ValuePayload<T: topo::AtRestPolicy + Decide> {
     Assertion(crate::measure::AssertionVerdict<T>),
     /// A [`crate::Node::Datum`]'s frame, in its target's coordinates: the
     /// target's axes moved by the motion its bundle solved to
-    /// ([`NodeValue::motion`]). Not body-denoting.
-    Datum(geom_core::RigidMotion<T>),
+    /// ([`NodeValue::motion`]), its chart left to its readers. Not
+    /// body-denoting.
+    Datum(crate::mate::DatumFrame<T>),
 }
 
 /// **One family word, as a literal** — so [`concat!`] can compose a
@@ -1876,13 +1879,20 @@ pub enum NodeErrorKind {
         verb: sweep::blend::BlendKind,
         /// The kernel's own refusal.
         error: sweep::blend::BlendError,
-        /// The name, in the operand's table, of the edge the refusal is
-        /// about ([`sweep::blend::BlendError::edge`]); `None` where it
-        /// names no edge, or one the table does not name.
-        edge: Option<Box<StableName>>,
+        /// Where it stands: at most one entry, the edge it is about
+        /// ([`sweep::blend::BlendError::edge`], one key, which reads as
+        /// one edge) in the operand's names, or said unnamed; empty
+        /// where it names no edge.
+        site: Box<Site>,
     },
     /// The boolean op refused.
-    Boolean(BooleanError),
+    Boolean {
+        /// The kernel's own refusal.
+        error: Box<BooleanError>,
+        /// Where it stands ([`topo::BooleanError::site`]), in the
+        /// operands' names, and which of a combine's runs refused.
+        site: Box<Site>,
+    },
     /// The rigid-transform op refused.
     Transform(TransformError),
     /// The mirror refused: the kernel's reflection door
@@ -2455,6 +2465,19 @@ impl NodeErrorKind {
             findings,
         }
     }
+
+    /// **Where this refusal stands**, in its operands' names
+    /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
+    /// step's refusal's. Empty for every other arm, and for a refusal
+    /// that cites no entity.
+    #[must_use]
+    pub fn site(&self) -> &[SiteEntry] {
+        match self {
+            Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
+            Self::FoldStep { refusal, .. } => refusal.site(),
+            _ => &[],
+        }
+    }
 }
 
 // LIB-DOORS F6 (reopened on review): the human-readable rendering the
@@ -2590,28 +2613,23 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
-            Self::Blend {
-                verb,
-                error,
-                edge: Some(edge),
-            } => say!(
-                f,
-                format_args!("the {verb} op refused at "),
-                by.name(edge),
-                format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
-            ),
-            Self::Blend {
-                verb,
-                error,
-                edge: None,
-            } => write!(
-                f,
-                "the {verb} op refused: {}",
-                error.render(geom_brep::recourse::Reading::Build)
-            ),
+            // A blend's site is its one edge, or nothing.
+            Self::Blend { verb, error, site } => match site.entries.first().map(|e| &e.cited) {
+                Some(SiteName::Named(edge)) => say!(
+                    f,
+                    format_args!("the {verb} op refused at "),
+                    by.name(edge),
+                    format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
+                ),
+                _ => write!(
+                    f,
+                    "the {verb} op refused: {}",
+                    error.render(geom_brep::recourse::Reading::Build)
+                ),
+            },
             // No cause is guessed here: the kernel's refusal names its
             // own, and a coincidence refusal carries its own recourse.
-            Self::Boolean(e) => write!(
+            Self::Boolean { error: e, .. } => write!(
                 f,
                 "the Boolean op refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)

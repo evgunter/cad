@@ -104,7 +104,7 @@ use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
     Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
 };
-use super::build::corner_frame_refused;
+use super::build::corner_missed;
 use super::chain::{Chain, Link};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
@@ -629,10 +629,10 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let (origin, normal) = (frame.origin(), frame.axis());
             Some((x - origin).dot(normal.normalize()))
         }
-        Surface::Cylinder { radius, .. } => Some(sheet_of(s.axis_line()?, x).0 - *radius),
+        Surface::Cylinder { radius, .. } => Some(sheet_of(s.axis_line()?, x).0 - radius.get()),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            Some((x - center).norm() - *radius)
+            Some((x - center).norm() - radius.get())
         }
         Surface::Cone { half_angle, .. } => {
             let (rho, z) = sheet_of(s.axis_line()?, x);
@@ -667,8 +667,8 @@ fn surface_range<T: Real>(s: &Surface<T>, cell: &Cell<T>) -> Option<(T, T)> {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                nearest(center, cell) - *radius,
-                corner_max(cell.lo, cell.hi, |x| (x - center).norm()) - *radius,
+                nearest(center, cell) - radius.get(),
+                corner_max(cell.lo, cell.hi, |x| (x - center).norm()) - radius.get(),
             )
         }
         _ => {
@@ -686,7 +686,7 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
         Surface::Cylinder { radius, .. } => SheetFn::Line {
             alpha: one,
             beta: T::zero(),
-            gamma: -*radius,
+            gamma: -radius.get(),
         },
         Surface::Cone { half_angle, .. } => SheetFn::Cone {
             q: T::zero(),
@@ -758,7 +758,7 @@ fn sheet_fn<T: Decide + Bounds>(
                 SheetFn::Line {
                     alpha: one,
                     beta: T::zero(),
-                    gamma: -*radius,
+                    gamma: -radius.get(),
                 },
                 off_axis(foot).0 + tilt(axis) * lever(foot),
             )
@@ -770,7 +770,7 @@ fn sheet_fn<T: Decide + Bounds>(
                 SheetFn::Circle {
                     p: T::zero(),
                     q: z,
-                    r: *radius,
+                    r: radius.get(),
                     sigma: one,
                 },
                 rho,
@@ -1069,7 +1069,7 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .blend
             .surface
             .axis_line()
-            .map(|axis| (axis.foot(p), radius)),
+            .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus {
             frame,
             major_radius,
@@ -1789,7 +1789,7 @@ fn corner_reach<T: Decide + Bounds>(
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
             let ball = corner_ball([pv; 3], normals, size, links[0].convexity, band)
-                .map_err(corner_frame_refused(v))?;
+                .map_err(corner_missed(v))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
             // Every extreme point of the corner's material — the vertex,
@@ -1819,7 +1819,11 @@ fn corner_reach<T: Decide + Bounds>(
                     bounds.push((Role::Other, half_space(c, tau, pv)));
                 }
             }
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], ball.surface)
+            let sphere = Surface::Sphere {
+                frame: ball.frame,
+                radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
+            };
+            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -3421,11 +3425,13 @@ fn metered<T: Decide + Bounds>(
     }
 }
 
-/// The test-support door to [`band_reach`] alone, for a fillet request:
+/// The test-support door to `band_reach` alone, for a fillet request:
 /// its links resolved, walked into chains and broken at their turns as
-/// the battery builds the verdict's chains, and no other predicate run
-/// but the carve's plan of what the verdict consumes
-/// (`consume::plan`) — so a row can pin the reach on a body some earlier
+/// the battery builds the verdict's chains; predicate 3 run on each
+/// link, since a torus band is minted only on its token, and the bands
+/// minted as the battery mints them; and no other predicate but the
+/// carve's plan of what the verdict consumes (`consume::plan`) — so a
+/// row can pin the reach on a body some earlier
 /// predicate or door refuses, over the chains production meters. No
 /// predicate 6 runs, so it knows no mixed corner, and one with all
 /// three edges requested refuses as a verdict the body disagrees with.
@@ -3433,8 +3439,8 @@ fn metered<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`band_reach`]'s and the plan's, and whatever resolving a link or
-/// classifying a junction refuses.
+/// `band_reach`'s, predicate 3's and the plan's, and whatever resolving
+/// a link or classifying a junction refuses.
 #[cfg(any(test, feature = "test-support"))]
 pub fn band_reach_for_tests<T: Decide + Bounds>(
     req: &super::BlendRequest<'_, T>,
@@ -3450,6 +3456,13 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
     }
     let (chains, _) =
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
+    let mut regular = Vec::new();
+    for link in chains.iter().flat_map(super::chain::Chain::links) {
+        regular.extend(super::battery::link_spine(link, |s, r, e| {
+            super::battery::spine_regularity(s, r, (e, band))
+        })?);
+    }
+    let chains = super::battery::minted(chains, regular, band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),
@@ -4257,7 +4270,7 @@ mod tests {
                             b * 3.0,
                             b.cross(Vec3::new(0.3, 1.0, 0.1)).normalize(),
                         ),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     };
                     let plane = geom::Surface::Plane {
                         frame: geom::Frame::new(
@@ -4270,7 +4283,7 @@ mod tests {
                         geom::Surface::Cylinder { frame, radius, .. } => {
                             let (origin, axis) = (frame.origin(), frame.axis());
                             let (v, n) = (x - origin, axis.normalize());
-                            (v - n * v.dot(n)).norm() - radius
+                            (v - n * v.dot(n)).norm() - radius.get()
                         }
                         geom::Surface::Plane { frame, .. } => {
                             let (origin, normal) = (frame.origin(), frame.axis());

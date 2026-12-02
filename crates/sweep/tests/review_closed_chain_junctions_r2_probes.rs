@@ -43,10 +43,10 @@ fn endpoints(body: &Body<f64>, e: EdgeKey) -> (VertexKey, VertexKey) {
 
 /// Every junction of `chain` names exactly the two requested links the
 /// BODY says meet at its vertex, and no other.
-fn assert_pairing_off_the_body(
+fn assert_pairing_off_the_body<B>(
     body: &Body<f64>,
     requested: &[EdgeKey],
-    chain: &Chain<f64>,
+    chain: &Chain<f64, B>,
     what: &str,
 ) {
     let links: Vec<EdgeKey> = chain.links().map(|l| l.edge).collect();

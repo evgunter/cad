@@ -131,6 +131,7 @@ use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LoopBoundary};
 
 use crate::blend::BlendKind;
+use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
@@ -592,10 +593,10 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
             .expect("a pole vertex on the loop")
     };
     let (he1, he2) = (
-        at_point(centre + pole * radius),
-        at_point(centre - pole * radius),
+        at_point(centre + pole * radius.get()),
+        at_point(centre - pole * radius.get()),
     );
-    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius, pole);
+    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius.get(), pole);
     body.mef(
         MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
@@ -2599,6 +2600,49 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
     );
 }
 
+/// **A bare arm's record, minted as the battery mints it**: predicate 3
+/// run on its own spine and ball at `tol`'s band, then the one
+/// post-battery mint ([`ArmRecord::mint`]) on its token. For rows that
+/// read a bare arm's band as an entity.
+///
+/// # Panics
+///
+/// If the arm refused, predicate 3 refuses the spine, or the mint
+/// refuses: a row minting such a band reads the refusal instead.
+#[must_use]
+pub fn minted_arm<E: core::fmt::Debug>(
+    record: Result<ArmRecord<f64>, E>,
+    tol: Tol,
+) -> crate::blend::EdgeBlend<f64> {
+    let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
+    let band = Band::linear(tol).expect("the run's band");
+    let token = match record.band.ball() {
+        Some(ball) => crate::blend::battery::spine_regularity(
+            record.band.spine(),
+            ball,
+            (EdgeKey::default(), band),
+        )
+        .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
+        None => None,
+    };
+    record
+        .mint(token, band)
+        .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
+}
+
+/// **[`minted_arm`] as a method**: a bare arm's record minted as the
+/// battery mints it, at the caller's `tol`.
+pub trait Minted {
+    /// The minted band.
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64>;
+}
+
+impl<E: core::fmt::Debug> Minted for Result<ArmRecord<f64>, E> {
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64> {
+        minted_arm(self, tol)
+    }
+}
+
 /// **The chains the battery's walk builds from `edges`** — each link
 /// resolved as a fillet of `size`, then walked into maximal chains —
 /// BEFORE any predicate judges them. A suite reads a junction's vertex
@@ -2615,7 +2659,7 @@ pub fn walked_chains(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Chain<f64>> {
+) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walked_links(resolved_links(body, edges, size, band))
 }
 
@@ -2632,7 +2676,7 @@ pub fn resolved_links(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Link<f64>> {
+) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
         .map(
@@ -2652,7 +2696,7 @@ pub fn resolved_links(
 /// `start` and `end` and nothing else, so a row can state an incidence
 /// no door builds yet.
 #[must_use]
-pub fn walked_links(links: Vec<Link<f64>>) -> Vec<Chain<f64>> {
+pub fn walked_links(links: Vec<Link<f64, ArmRecord<f64>>>) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walk_chains(links)
 }
 
