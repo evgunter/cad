@@ -628,22 +628,6 @@ pub enum EngineRefusal {
         /// The vertex of the face's body the chart collapses to.
         vertex: VertexKey,
     },
-    /// A face on a torus not decided a ring (`R > r > 0`), so not
-    /// injective by its kind: a half of the convention decided outside it
-    /// (a tube not shown thicker than zero, or not shown thinner than its
-    /// ring), or one the band cannot decide, which escalates as its own
-    /// margin. The convention's one refusal carries which, and says it in
-    /// the half's own words ([`geom_brep::TorusRefusal`]).
-    TorusNotRing {
-        /// The face.
-        face: FaceKey,
-        /// The side it is on.
-        side: Which,
-        /// The convention's half and its verdict, boxed: its undecided
-        /// verdict carries an [`geom_core::Indeterminate`], which would
-        /// make every engine refusal as large.
-        refusal: Box<geom_brep::TorusRefusal>,
-    },
     /// A cell pair the interval pass classified as a definite violation
     /// of a lower bound, or as within an upper one, whose witness the
     /// caller's verifier did not confirm. The engine
@@ -715,7 +699,6 @@ impl EngineRefusal {
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
-            Self::TorusNotRing { face, side, .. } => format!("{}={face:?}", side.name()),
             Self::EmptyScope { side } => side.name().to_owned(),
         }
     }
@@ -733,7 +716,6 @@ impl EngineRefusal {
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
             Self::CollapsedChart { .. } => "collapsed_chart",
-            Self::TorusNotRing { .. } => "torus_not_ring",
         }
     }
 
@@ -865,18 +847,6 @@ impl EngineRefusal {
                     f,
                     " collapses an edge to its vertex {vertex:?} near a touching pair, and the \
                      monotone certificate reads no collapsed chart"
-                )
-            }
-            Self::TorusNotRing {
-                face,
-                side,
-                refusal,
-            } => {
-                write!(f, "face {face:?} of ")?;
-                side.of(sides)(f)?;
-                write!(
-                    f,
-                    " lies on a torus not decided a ring (R > r > 0): {refusal}"
                 )
             }
         }
@@ -4347,7 +4317,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let curve = e.certified()?;
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
-            let carrier = curve.carrier().map_scalar(|x| lift.of(x)).with_span_memo();
+            let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
             let uses = hes
@@ -4371,7 +4341,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             out.edges.push(Rim {
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
-                    .then(|| curve.carrier().map_scalar(|x| Bounds::lo(x))),
+                    .then(|| stated_conic(curve.carrier()))
+                    .flatten(),
                 arc: Some((carrier, span)),
                 ends,
                 uses,
@@ -5495,6 +5466,20 @@ pub fn embedded<T: geom_core::Certifies + CertifiedBounds>(
 /// [`ClearanceLane::certified`] holds. Why a wiring row compares
 /// pointers rather than outputs: `certified_enclosure_impl_census`'s
 /// module doc.
+/// **A conic carrier as the body stores it**, each scalar its bracket's
+/// lower end: the stored conic itself where the body's scalar is a
+/// point scalar. `None` for any other kind, which no stated reading
+/// compares ([`crate::injective`]'s `one_stated_conic`).
+fn stated_conic<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
+    use geom::Curve3;
+    let lo = |x: T| Bounds::lo(x);
+    match carrier {
+        Curve3::Circle(c) => Some(Curve3::Circle(c.map_scalar(|at| at.map_scalar(lo), lo))),
+        Curve3::Ellipse(e) => Some(Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lo), lo))),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod wiring_rows {
     use super::ClearanceLane;
@@ -6130,7 +6115,7 @@ mod rational_window {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: ALPHA,
+            half_angle: geom::HalfAngle::fixture(ALPHA),
         };
         let carrier = Curve3::Nurbs(Arc::new(arc.clone()));
         let (body, face) = crate::boxes::tests::conic_sector(
@@ -6216,7 +6201,7 @@ mod rational_window {
             },
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: ALPHA,
+                half_angle: geom::HalfAngle::fixture(ALPHA),
             },
             carrier.clone(),
             (0.0, 0.5),
@@ -6790,7 +6775,7 @@ mod support_rows {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    half_angle: 30f64.to_radians(),
+                    half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
                 },
                 (1.0, 1.1),
             ),
@@ -6798,8 +6783,7 @@ mod support_rows {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    major_radius: 1.6,
-                    minor_radius: 0.8,
+                    ring: geom::RingTorus::fixture(1.6, 0.8, geom_core::Tol::witness()),
                 },
                 (2.5, 2.6),
             ),
@@ -8073,8 +8057,9 @@ mod first_finding_rows {
     }
 
     /// **A face its kind does not make injective ends the ask where it
-    /// is met.** A brick's second window is given a torus whose tube is
-    /// as wide as its ring. The first face is discharged by its kind, the
+    /// is met.** A brick's second window is given a spindle sheet whose
+    /// datums are a ring torus's (`R > r`), which the band does not decide
+    /// a sheet's (`spindle_sheet`). The first face is discharged by its kind, the
     /// second refuses, and every other candidate is abandoned unread. Red
     /// where the site keeps its refusal and reads on: nothing is
     /// abandoned.
@@ -8083,13 +8068,13 @@ mod first_finding_rows {
         let body = brick();
         let mut w = windows(&body);
         let p = |x: f64| Interval::from_bounds(x, x);
-        w.of[1].surface = Surface::Torus {
+        w.of[1].surface = Surface::Spindle {
             frame: geom::Frame::new(
                 Point3::new(p(0.0), p(0.0), p(0.0)),
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            major_radius: p(1.0),
+            major_radius: p(2.0),
             minor_radius: p(1.0),
         };
         let face = w.of[1].face;
@@ -8097,7 +8082,7 @@ mod first_finding_rows {
         assert!(
             matches!(
                 &report.verdict,
-                BoundVerdict::Refused(EngineRefusal::TorusNotRing { face: f, .. }) if *f == face
+                BoundVerdict::Refused(EngineRefusal::Unsupported { face: f, .. }) if *f == face
             ),
             "{:?}",
             report.verdict

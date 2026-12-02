@@ -109,7 +109,7 @@ macro_rules! value_views {
 }
 
 value_views! {
-    CurveValues: crate::curves::Curve3;
+    CurveValues: crate::curves::Curve3, sealed;
     SurfaceValues: crate::surfaces::Surface, sealed;
     NurbsCurve2Values: crate::curves::NurbsCurve2;
     NurbsCurve3Values: crate::curves::NurbsCurve3;

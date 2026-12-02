@@ -81,8 +81,7 @@ fn ders1_meter() {
                 center,
                 axis,
                 u_ref,
-                1.2,
-                0.225,
+                geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                 0.05,
                 Band::new(1e-9, 1e-8).unwrap(),
             )

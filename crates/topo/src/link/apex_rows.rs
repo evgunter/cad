@@ -794,7 +794,7 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
         let lobe = |ends, spur| {
             TangentPiece::Apex(ApexLobe {
                 cone: crate::sector_face::ConeApex {
-                    half_angle: T::from_f64(alpha),
+                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
                     ..cone(p, false)
                 },
                 carrier: k,

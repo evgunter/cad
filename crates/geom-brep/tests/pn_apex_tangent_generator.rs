@@ -88,7 +88,7 @@ fn a_grazing_plane_serves_the_generator_it_grazes() {
         let (st, ct) = f.seam_turn.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(f.apex, a, r * ct + ortho * st),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let grazed = a * alpha.cos() + r * alpha.sin();
         for tau in TAUS.map(|t| t * e) {
@@ -140,7 +140,7 @@ fn a_far_stated_grazing_plane_is_read_to_its_gaps_rounding() {
             t * alpha.cos() - n * alpha.sin(),
             Vec3::unit_z(),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let stated_at = |origin: Point3<f64>| Surface::Plane {
         frame: geom::Frame::new(origin, n, Vec3::unit_z()),

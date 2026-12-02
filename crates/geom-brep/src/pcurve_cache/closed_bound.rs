@@ -282,8 +282,7 @@ fn spiric_residual<T: Decide>(
 ) -> Result<Residual<T>, PcurveCertifyError> {
     let Curve3::Spiric {
         frame: carrier_frame,
-        major_radius: c_major,
-        minor_radius: c_minor,
+        ring,
         offset: c_offset,
     } = *carrier
     else {
@@ -292,6 +291,8 @@ fn spiric_residual<T: Decide>(
             "the carrier is no spiric, so no spiric image is its own",
         ));
     };
+    let c_major = ring.major_radius();
+    let c_minor = ring.minor_radius();
     let (center, c_axis, n) = (
         carrier_frame.origin(),
         carrier_frame.axis(),
@@ -347,10 +348,11 @@ fn spiric_residual<T: Decide>(
             },
             &Surface::Torus {
                 frame: torus_frame,
-                major_radius: big_s,
-                minor_radius: small_s,
+                ring,
             },
         ) => {
+            let big_s = ring.major_radius();
+            let small_s = ring.minor_radius();
             let (c_s, a_s) = (torus_frame.origin(), torus_frame.axis());
             let reach = t_m.abs() + h;
             let decided = super::spiric_sense(sense, surface, reach, band)?;
@@ -417,7 +419,10 @@ fn focal_residual<T: Decide>(
     let kind = PcurveKind::FocalSection;
     let tube = match (surface, carrier) {
         (Surface::Cone { .. }, Curve3::Ellipse(..)) => None,
-        (&Surface::Torus { minor_radius, .. }, Curve3::Circle(..)) => Some(minor_radius),
+        (&Surface::Torus { ring, .. }, Curve3::Circle(..)) => {
+            let minor_radius = ring.minor_radius();
+            Some(minor_radius)
+        }
         _ => {
             return Err(unheld(
                 kind,
@@ -467,11 +472,9 @@ fn focal_residual<T: Decide>(
                 .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), axis))
                 .plus(&along(frame).times(&slant.scaled(sin_a)))
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             // The tube angle as `v₀ + w·t`; the stored `va·cos t + vb·sin t
             // + (vl − w)·t` beside it is a slack at the tube's radius.
@@ -596,16 +599,8 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&cos_v.scaled(radius.get())))
                 .plus(&Trig3::along(&sin_v.scaled(radius.get()), axis))
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let (cos_v, sin_v) = angle(&v)?;
             let rho = Trig::constant(major_radius).plus(&cos_v.scaled(minor_radius));

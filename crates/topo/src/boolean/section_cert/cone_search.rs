@@ -207,7 +207,7 @@ impl Frame {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(self.apex, self.a, self.e1),
-            half_angle: self.alpha,
+            half_angle: geom::HalfAngle::fixture(self.alpha),
         }
     }
 }
@@ -383,7 +383,7 @@ fn coaxial_cone_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            half_angle: alpha2,
+            half_angle: geom::HalfAngle::fixture(alpha2),
         },
         window: 1.3 * far,
         count: Count::Parallels(&[2]),
@@ -407,8 +407,7 @@ fn coaxial_torus_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         what: format!("coaxial torus z {z} R {big} r {r}"),
         partner: Surface::Torus {
             frame: geom::Frame::new(k.apex + k.a * z, k.a, k.e1),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         },
         window: z.abs() + big + r + 0.2 * sc,
         count: Count::Parallels(&[0, 2, 4]),
@@ -746,7 +745,7 @@ fn near_axis_balls_agree_with_the_closed_form() {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, a, b1),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(centre, a, b1),

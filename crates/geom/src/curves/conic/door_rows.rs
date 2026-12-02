@@ -83,7 +83,7 @@ fn holds(x: Interval, want: f64, slack: f64) -> bool {
 fn a_points_height_over_the_plane_is_read_from_the_stored_point() {
     let e = far();
     let (s, _) = stored(&e);
-    let ei = Curve3::Ellipse(e).map_scalar(Interval::from_f64);
+    let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
     let ki = ei.conic().unwrap();
     for h in [1e-12, -3e-11, 0.0] {
         let p = s + e.v_ref() * 0.3 + e.axis() * h;
@@ -122,7 +122,7 @@ fn a_foreign_points_level_is_read_from_the_stored_point() {
         a.min(b)
     };
     for e in [far(), far().seamed_near(FRAC_PI_2)] {
-        let ei = Curve3::Ellipse(e).map_scalar(Interval::from_f64);
+        let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let (_, (c0, s0)) = stored(&e);
         let theta0 = s0.atan2(c0);
@@ -173,7 +173,7 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
     for e in [far(), far().seamed_near(FRAC_PI_2)] {
         let (s, (c0, s0)) = stored(&e);
         let theta0 = s0.atan2(c0);
-        let ei = Curve3::Ellipse(e).map_scalar(Interval::from_f64);
+        let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let o = s + Vec3::new(0.2, 0.1, -0.3);
         for phi in [1e-9, -4e-7] {
@@ -291,7 +291,7 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
 fn an_arc_held_touchs_roots_at_interval() {
     use super::{Height, anchored_roots, centred_roots};
     let e = far();
-    let ki = Curve3::Ellipse(e).map_scalar(Interval::from_f64);
+    let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
     let ki = ki.conic().unwrap();
     for phi in [1e-9, 1e-6, 1e-3] {
         let q = beside(&e, phi);
@@ -346,7 +346,7 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
         ),
     ] {
         let (s, _) = stored(&e);
-        let ei = Curve3::Ellipse(e).map_scalar(Interval::from_f64);
+        let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let centred = Ellipse::new(Conic::frame(&e), e.semi_axes().0, e.semi_axes().1);
         let at_vertex = centred.point_at(0.0);

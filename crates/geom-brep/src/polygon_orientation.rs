@@ -129,12 +129,11 @@ mod tests {
         };
         let cone = || Surface::Cone {
             frame: geom::Frame::new(O, Z, X),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = || Surface::Torus {
             frame: geom::Frame::new(O, Z, X),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         vec![
             (
