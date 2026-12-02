@@ -2,10 +2,11 @@
 id: a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64
 kind: issue
 title: Mirrored across a generic plane, a half rod on a block that is embedded at f64 refuses at Interval, and a near-full ring refuses at Interval on a pair its f64 refusal does not name (cause not isolated)
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
+closed: 2026-12-02
 ---
 
 ## Finding
@@ -174,3 +175,7 @@ Both halves of the title are closed. Pinned:
 `self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`,
 with `a_flap_through_the_mirrored_rings_wall_never_holds` beside it.
 
+
+## Closed (EMBEDCHART, 2026-12-02)
+
+Re-measured on main (`8333efd57`, lane `embedchart/remeasure-main-b` `a0ff114b12`, `measure/remeasure-main-b.md`): `the_ring_and_the_block_hold_mirrored_across_a_generic_plane` and `a_flap_through_the_mirrored_rings_wall_never_holds` pass, and all 23 and 6 asks are `Embedded` at both scalars. Both halves of the row hold on main, as its last two sections already said; it closes, those tests its witnesses.
