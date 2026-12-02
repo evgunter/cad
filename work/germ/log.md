@@ -2635,3 +2635,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - doc honesty.
   - **Filed:** the value-channel twins class; the ray-walk spline charge.
   - Sent to the lane. Both reviewers confirm on the fix head.
+- 2026-12-02 — **S3c review (Opus, FULL): NOT-MERGEABLE-AS-IS.** Rubric 4/3/3.
+  - Claims 1–3 hold; every mutant was killed; fast set 15126/15126.
+  - **MAJOR 1:** two `envelope_lemma_fuzz` slow rows panic in `SpindleSheet::fixture`; the draw sets R + r in the band.
+  - **MAJOR 2:** pncad-py prose_census is red on `NotASheet`'s positional `{}`.
+  - **MINORs:** the `certified_arms` sentence is still false; the body omits the PR's own hosted reds.
+  - The fix list was sent to the lane. The same reviewer confirms on the fix head.
