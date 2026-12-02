@@ -2589,3 +2589,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Hosted `tools` red is main's tess-lint baseline_census; the merge did not wait for the other jobs, given the prior head's hosted reds were all main's.
   - The S3b lane is archived.
 - 2026-12-02 16:14 — **S3c dispatched:** Opus, no draw (Fable outage, rule 12). Session `session_01BJC3B3254NZnG13nFhD6Wh`, branch `germ/sizes-s3c`. The brief carries the S3a/S3b lessons, including that a mint decides on the numbers it holds.
+- 2026-12-02 16:30 — **S4 last pass pushed** at `9f748c71ea`.
+  - Fixed: the atan threshold, the `try_lifted` row (via the test-support `StatedTry`; its mutant goes red), the import message, the overflow qualification, and `le_zero` routing.
+  - The unfiled torus_ring red is now filed as P0 in work/green.
+  - The PR is `dirty` after S3b's merge, so the lane is merging main.
