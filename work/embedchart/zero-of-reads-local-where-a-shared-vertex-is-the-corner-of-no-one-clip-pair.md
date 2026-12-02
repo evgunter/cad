@@ -1,11 +1,12 @@
 ---
 id: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 kind: issue
-title: zero_of reads Local where the cell holds a shared vertex that no zero side holds and that is the corner of no one pair of its clips, so a torus beside a coaxial seam refuses Departure
-status: open
+title: present_chart_in reads Local at the end of a clip's edge: the clip's edges run on past their ends do not cover the cell's side, so a cell at or past that end refuses at every depth
+status: dispatched
 opened: 2026-11-21
 priority: P0
 cost: M
+branch: embedchart/clip-end-cover
 ---
 
 
@@ -89,3 +90,9 @@ other names no zero. Measured on `embed/clip-vertex-measure` (main
   answered on one side: reading the vertex does not sign the pair. Both
   faces leave the circle's plane to one side, and the graph separator
   does not read a side past the shared cell.
+
+## Re-measured: no refusal reaches `zero_of`; the exit is the cover check at a clip's end (EMBEDCHART, 2026-12-02)
+
+On main (`6bc8d9a623`, `embedchart/remeasure-main-a` `2bad554b95`) and on stuck-typing's head (`e8d3e2cd5f`, `embedchart/remeasure-stuck-a` `11051d7971`), alike: `tangs_tube_on_a_latitude` and `a_wedge_on_the_ruling…` hold. `germ_circle_torus::a_coaxial_seam…` refuses 3 of 8 asks: one torus `Of(Side)`, the other `Local` at `present_chart_in`'s `!sides_are_the_faces(..)` return, depth 40, in the cell at `u = π/4`, the end of its clip's edge. `parallel_cylinder_join::a_seam_lying_on_the_other_wall…` refuses 6 of 28: the cylinder `Local` at the same return, against a cylinder `Of(Past)` or a plane `Structural` at `beside_curve`'s unread-corner arm. No trace on either tree shows a `Local` from `zero_of`.
+
+**The row is re-scoped (title changed, id kept) to that return**: a clip's edges, run on past their ends, do not cover the cell's side, so a cell at or beyond the end of a clip's edge reads `Local` at every depth. It is the same exit as the corner shape of `vacuous-reads-a-cell-at-a-corner-local-at-every-depth`, the lone clip's end and the iso-end pair of `a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`, and the 12 cylinder partners of `departure-reads-no-curved-corner-off-its-shared-edge` (`embedchart/remeasure-main-b`); one unit takes them all: `embedchart/clip-end-cover`.
