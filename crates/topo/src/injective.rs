@@ -6714,6 +6714,18 @@ fn present_plane_corner<'a>(
     })))
 }
 
+/// **Whether a cell's corner at a vertex the pair shares alone is read
+/// as a quadrant on its face's chart**: a plane's or a cylinder's, the
+/// charts that are regular everywhere and whose curved images are
+/// harmonic, and not a face read whole.
+fn quadrant_chart(piece: &Piece<'_>) -> bool {
+    !piece.whole
+        && matches!(
+            piece.surface,
+            Surface::Plane { .. } | Surface::Cylinder { .. }
+        )
+}
+
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
@@ -6733,7 +6745,7 @@ fn vertex_corner(
         return None;
     };
     let surface = piece.surface;
-    if piece.whole || !matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
+    if !quadrant_chart(piece) {
         return None;
     }
     if near_edges.contains(&e) || near_edges.contains(&f) {
@@ -6973,7 +6985,7 @@ fn curves_corner(
         return None;
     };
     let surface = piece.surface;
-    if piece.whole || !matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
+    if !quadrant_chart(piece) {
         return None;
     }
     if near_edges.contains(&e) || near_edges.contains(&f) {
