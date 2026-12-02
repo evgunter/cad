@@ -2526,3 +2526,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - the stale "ring convention" prose class (R1);
     - the slit rows to re-point (R1).
   - Fix list F1–F10 sent; both reviewers confirm the fix head.
+- 2026-12-02 11:00 — **S4 frozen:** PR 8014 @ `3ddb7f8e45`.
+  - The `HalfAngle` type has one mint; RIGHT is the f64 π/2 at every scalar. Check 1's cone margins are retired, and the 27 aperture identifiers are kept.
+  - 12 mutants red.
+  - Census: 14 production constructions (4 mint, 10 carry).
+  - The slow set ran before the last merge at opt 2: its 60 reds are all main's, 2 rows were capped and 17 not run.
+  - Deviation 3: the Interval straddle no longer draws a check-1 finding.
+  - **Review:** single FULL, drawn Fable (byte 237). Told to run the capped `reach_cone_root_lane` row optimized.
+- 2026-12-02 10:55 — **S3b F3 ruled (a):** a test-support dial in k_stats records bit-equal watched margins, with its limit stated, alongside the name-based assertion.
