@@ -449,8 +449,12 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
         }
         let (t, sideless) = match m.on_edge {
             OnSpan::Inside { t } => (t, false),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
+            // An end's meeting, by its chord or by a run on the leg's
+            // plane, which is no face: a landing at the vertex.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                geom_brep::curve_pair::SpanEnd::Start => (edge.t0, true),
+                geom_brep::curve_pair::SpanEnd::Stop => (edge.t1, true),
+            },
         };
         out.push((m.point, t, sideless));
     }

@@ -8012,7 +8012,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     let p = meeting.point;
                     let (theta, at_end) = match meeting.on_span {
                         geom_brep::curve_face::OnSpan::Inside { t } => (t, false),
-                        geom_brep::curve_face::OnSpan::End(_) => (t0, true),
+                        geom_brep::curve_face::OnSpan::End(_)
+                        | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
                         "bool_sphere_cut_pole",
