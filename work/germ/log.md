@@ -2553,3 +2553,6 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **S4:** the Fable lane stopped mid fix pass with nothing pushed. A fresh Opus session (`session_01BJC3B3z2p2HJinxCRvoaNY`) redoes it from `e85c52e838`.
   - **U4d:** the Fable lane stopped mid-build, with nothing pushed after `b803b89ea4`. A fresh Opus session (`session_01BJC3B4zc4WNxjuWsybZRi6`) continues from there, with every ruling restated.
   - The old Fable sessions are archived, so no two writers share a branch.
+- 2026-12-02 14:15 — **U4d selection door ruled.** A-hardening plus B:
+  - one `Place::decide`, with `E: Selection` and a `Copy` closure, and compile-fail rows;
+  - `solid_contain::spline_crossings` and `meet_co`/`region::landings` decide on `T::Value` (DL5.3 applied, so not an Ev question).
