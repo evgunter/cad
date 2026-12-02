@@ -110,8 +110,9 @@
 //!   other edge goes unread.
 //!
 //! A separator concedes once more, in what it lists as vanishing on
-//! ([`On`]): a vertex at a conic's end. A conic's own plane
-//! ([`planes_through`]) lists its arcs' ends, and the graph separator
+//! ([`On`]): a vertex at a conic's end. A conic's own plane, or a
+//! sphere through a circle ([`planes_through`]), lists its arcs' ends,
+//! and the graph separator
 //! at a vertex the pair shares alone ([`graph_of`]) lists that vertex,
 //! the end of the arc it is built over. Each vanishes exactly on the
 //! carrier at the end's parameter, and the stored vertex lies off it by
@@ -3649,9 +3650,9 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
 ///    - the one corner of two clips at a loose vertex: a point;
 ///    - a lone loose vertex on one clip and on no corner, where the pair
 ///      shares no edge in reach: that clip's side, through the vertex
-///      ([`Zero::Through`]). It names one line edge of the clip at the
+///      ([`Zero::Through`]). It names one edge of the clip at the
 ///      vertex, and only where the side's chart line is that edge's own
-///      line ([`Along::of`]);
+///      line or circle ([`Along::of`]);
 ///    - anything else: none.
 ///
 /// **A loose vertex adds a zero and never forbids one.** Every zero is
@@ -3732,18 +3733,24 @@ fn zero_of(
                 .iter()
                 .copied()
                 .find(|&i| {
+                    let circle = iso_is_circle(surface, c.side.axis());
                     b.edges.get(i).is_some_and(|e| {
-                        e.ends.contains(v) && matches!(e.arc, Some((Curve3::Line(_), _)))
+                        e.ends.contains(v)
+                            && match e.arc {
+                                Some((Curve3::Line(_), _)) => !circle,
+                                Some((Curve3::Circle(_), _)) => circle,
+                                _ => false,
+                            }
                     })
                 })
-                .filter(|_| !iso_is_circle(surface, c.side.axis()))
                 .map(|e| Along::of(surface, b, &[e]))
-                // Liveness, not soundness: a line edge on a chart line
-                // whose image is no circle is whole on every analytic
-                // chart, so this decides only on a spline chart, where
-                // the side is then read with no zero, by value.
-                // `sign_on` asks the same of the plane (`holds(a, true)`),
-                // so without it the zero is one that never reads.
+                // Liveness, not soundness: an edge whose carrier is the
+                // kind of its chart line's image is whole on every
+                // analytic chart, so this decides only on a spline chart,
+                // where the side is then read with no zero, by value.
+                // `sign_on` asks the same of the separator
+                // (`holds(a, true)`), so without it the zero is one that
+                // never reads.
                 .filter(|a| a.whole)
                 .map(|a| Zero::Through(c.side, a, *v)),
             _ => None,
@@ -7592,7 +7599,8 @@ enum Psi {
         n: Vec3<Interval>,
         q: Point3<Interval>,
     },
-    /// A face's carrier.
+    /// An implicit surface: a face's carrier, or a sphere through a
+    /// circle ([`planes_through`]).
     Carrier(Implicit),
     /// `h(p) − γ(s(p))`: `h = m·p`, `s = t·p`, `γ` the shared edge's
     /// graph, extended past its piece with slopes in `slope`. Its
@@ -8165,7 +8173,8 @@ fn sign_on(
             departs(*s)
         }
         Zero::Through(s, a, v) => {
-            // Whole: a plane, never the graph, which holds no whole line.
+            // Whole: a plane or a sphere, never the graph, which holds
+            // no whole line.
             if !(through_read(*v, against) && on.is_some_and(|on| on.holds(a, true))) {
                 return None;
             }
@@ -8239,14 +8248,15 @@ fn past_read(p: &Presented<'_>, against: Option<&Presented<'_>>) -> bool {
 /// or the corner point at `v`. Never in the carrier arm, where `against`
 /// is `None`.
 ///
-/// **Why the whole line**, which [`sign_on`] asks of the plane. `v` lies
-/// in the middle of the side, so the rectangle reaches away from it both
-/// ways along the side: a separator zero at `v` alone would need a
+/// **Why the whole line**, which [`sign_on`] asks of the separator. `v`
+/// lies in the middle of the side, so the rectangle reaches away from it
+/// both ways along the side: a separator zero at `v` alone would need a
 /// derivative along the side of both signs. A sign is read by a
 /// derivative only across a side the separator vanishes along, so the
-/// plane holds the side's whole chart line, which is its named edge's
-/// own line ([`Along::whole`]) and the carrier the plane was built from
-/// ([`planes_through`]).
+/// separator holds the side's whole chart line, which is its named
+/// edge's own line or circle ([`Along::whole`]) and the carrier the
+/// separator was built from ([`planes_through`]): a plane through the
+/// line, or the circle's plane or a sphere through it.
 ///
 /// **Why against nothing or `v`.** Where both faces are zero, a point
 /// lies on the side and on the partner's zero set, so its image is
@@ -8486,9 +8496,9 @@ fn departure(
     // presented with no zero (read by value), a corner point at `v`
     // ([`Zero::Point`]: the plane's two-line corner, or the corner of two
     // coordinate-line clips on a chart), a collapsed side at `v` (a
-    // cone's apex, a sphere's pole), or a side through `v` on a line edge
-    // ([`Zero::Through`]), against a partner with no zero or its corner
-    // at `v`. Measured: a plane against a cone at
+    // cone's apex, a sphere's pole), or a side through `v` on a line or
+    // circle edge ([`Zero::Through`]), against a partner with no zero or
+    // its corner at `v`. Measured: a plane against a cone at
     // its apex (a wedge of a revolved cone past a half turn, a box face
     // through the apex), and the two half-bands of a sphere at a pole (a
     // union of revolved balls, the tour's dice's pips).
@@ -8718,7 +8728,8 @@ fn parting_normal([a1, a2]: [Vec3<f64>; 2], [b1, b2]: [Vec3<f64>; 2]) -> Option<
 }
 
 /// **The planes through the shared cell, built from the shared edges'
-/// own carriers**, each with the cells it vanishes on ([`On`]):
+/// own carriers**, and a sphere through a circle, each with the cells
+/// it vanishes on ([`On`]):
 ///
 /// - where every shared edge is a planar conic, each one's own plane in
 ///   turn: `n` its stored axis, `q` its stored centre. It lists that
@@ -8742,9 +8753,14 @@ fn parting_normal([a1, a2]: [Vec3<f64>; 2], [b1, b2]: [Vec3<f64>; 2]) -> Option<
 ///   plane is missing only where those axes part by a least cosine
 ///   below about `1e-7`, and the heading plane is no fallback there;
 /// - at a shared vertex alone on a side through it
-///   ([`Zero::Through`]): through that side's named edge, where it is a
-///   line edge, as through one line edge. It lists the edge and its
-///   ends, and nothing of the partner.
+///   ([`Zero::Through`]): through that side's named edge. A line edge is
+///   read as through one line edge. A circle is held by its own plane
+///   and by the sphere through it centred on its axis where
+///   [`sphere_height`] leans the normal at the vertex furthest from both
+///   faces: `q` the stored centre moved by that height along the stored
+///   axis `n`, its radius `√(r² + h²·n·n)`, so it holds every point of
+///   each member's circle. Each lists the edge and its ends, and nothing
+///   of the partner.
 ///
 /// Every value is computed at the lane scalar from the stored carrier,
 /// so each member of a family has its own `n` and `q` in these
@@ -8825,6 +8841,52 @@ fn planes_through(
         };
         b.edges.iter().find(|r| r.key == *key)
     }
+    // A side through the shared vertex on a circle: the separators that
+    // hold the whole circle, its plane and a sphere through it.
+    let named = named_edge(px, b)
+        .map(|r| (r, px, py))
+        .or_else(|| named_edge(py, y.boundary).map(|r| (r, py, px)));
+    if let Some((r, side, other)) = named
+        && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
+    {
+        let Some((q, n)) = conic(r) else {
+            return Vec::new();
+        };
+        let mut held = vec![(Psi::Linear { n, q }, through(&[r]))];
+        let lean = || {
+            let &Zero::Through(s, _, _) = &side.zero else {
+                return None;
+            };
+            let at_v = pmid(anchor(x, near)?);
+            let (fx, fy, _) = side.jet();
+            let across = vmid(match s.axis() {
+                Axis::U => fx,
+                Axis::V => fy,
+            }) * s.into();
+            let toward = match other.corner_axes() {
+                Some(axes) => axes.to_vec(),
+                None => vec![heading(other, at_v)?],
+            };
+            sphere_height(
+                at_v,
+                pmid(q),
+                vmid(n),
+                mid(circle.radius()),
+                across,
+                &toward,
+            )
+        };
+        if let Some(h) = lean() {
+            let h = at(h);
+            let c = q + n * h;
+            let r2 = circle.radius().powi(2) + n.dot(n) * h * h;
+            held.push((
+                Psi::Carrier(Implicit::Sphere { c, r: r2.sqrt() }),
+                through(&[r]),
+            ));
+        }
+        return held;
+    }
     let plane = || {
         let headings = || {
             let q0 = pmid(anchor(x, near)?);
@@ -8877,6 +8939,42 @@ fn planes_through(
         }
     };
     plane().into_iter().collect()
+}
+
+/// **Where on a circle's axis to centre a sphere through the circle
+/// that parts two faces at a vertex `v` on it**: the height `h` of the
+/// centre `centre + h·axis`. Every sphere through the circle meets it
+/// with the normal `radius·out − h·axis` at `v`, `out` the circle's
+/// outward radial there: any direction square to the circle's tangent
+/// but `±out` itself, the plane being the limit `h → ∞`. The face whose
+/// side is the circle leaves `v` along `across`, the other along
+/// `toward`; the normal is the one leaning furthest from both in the
+/// plane square to the tangent (Gordan, as [`parting_normal`]), kept
+/// only where it parts them at `f64`. `None` where none does, or where
+/// it is the plane's.
+///
+/// It chooses a sphere and decides nothing: [`sign_on`] reads each face
+/// under it at the band.
+fn sphere_height(
+    v: Point3<f64>,
+    centre: Point3<f64>,
+    axis: Vec3<f64>,
+    radius: f64,
+    across: Vec3<f64>,
+    toward: &[Vec3<f64>],
+) -> Option<f64> {
+    let a = unit(axis)?;
+    let w = v - centre;
+    let out = unit(w - a * a.dot(w))?;
+    let flat = |d: Vec3<f64>| [d.dot(out), d.dot(a), 0.0];
+    let g: Vec<[f64; 3]> = core::iter::once(flat(across))
+        .chain(toward.iter().map(|&d| flat(-d)))
+        .collect();
+    let [alpha, beta, _] = geom_core::linalg::min_norm::min_norm_point(&g)?;
+    let parts = g.iter().all(|d| alpha * d[0] + beta * d[1] > 0.0);
+    (parts && alpha.abs() > 1e-9 * beta.abs())
+        .then(|| -beta * radius / alpha)
+        .filter(|h| h.is_finite())
 }
 
 /// **Whether two planar conics' lifted frames hold one plane, as one
@@ -11252,6 +11350,8 @@ mod presentation_rows {
                     arc: iso_rim(0, [0, 0], Axis::U, (0.0, 0.0), (0.0, 1.0)).arc,
                     ..iso_rim(6, [5, 7], Axis::V, (0.0, 0.35), (1.0, 0.35))
                 },
+                // A circle on its own circle's line, ending at vertex 5.
+                iso_rim(7, [5, 8], Axis::V, (0.0, 0.35), (1.0, 0.35)),
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 1.0), (0.0, 0.5)]),
@@ -11274,6 +11374,10 @@ mod presentation_rows {
     /// ([`Zero::Through`]): between two edges of the clip's line, or at
     /// the one edge that ends there, named by one edge at the vertex. Red
     /// if a vertex is a zero only at a corner of two clips.
+    ///
+    /// A circle's side is named as a line's is, by the circle edge at the
+    /// vertex: a separator that holds the whole circle reads it
+    /// ([`planes_through`]).
     ///
     /// Not where a shared edge is in reach (the rectangle may hold more
     /// of the shared cell than the vertex), where two clips hold the
@@ -11336,6 +11440,14 @@ mod presentation_rows {
         assert!(
             none(&[clip_of(Side::YLo, &[5])], &[]),
             "a line carried on a circle's line: the side's chart line is a circle"
+        );
+        let circle = b.edges[6].key;
+        assert!(
+            matches!(
+                through(&[clip_of(Side::YLo, &[6])], &[]),
+                Ok(Zero::Through(Side::YLo, a, w)) if a.edges == [circle] && a.whole && w == v
+            ),
+            "a circle on its own circle's line"
         );
         // On a spindle sheet the meridians are circles too: a line edge
         // carried on one names no side through the vertex.
@@ -13704,9 +13816,20 @@ mod presentation_rows {
     /// in the cell `(-½, ½)²` about vertex 1, the only cell they share.
     fn at_vertex_1_alone(
         wall: &Boundary,
+        cell: ((f64, f64), (f64, f64)),
+        plane: &Surface<Interval>,
+        corner: &Boundary,
+    ) -> Outcome {
+        at_vertex_1_alone_within(wall, cell, plane, corner, 0.5)
+    }
+
+    /// [`at_vertex_1_alone`], the plane face's cell `(-half, half)²`.
+    fn at_vertex_1_alone_within(
+        wall: &Boundary,
         (u, v): ((f64, f64), (f64, f64)),
         plane: &Surface<Interval>,
         corner: &Boundary,
+        half: f64,
     ) -> Outcome {
         let local = two_edges_and_vertex_1();
         let s = cylinder_through_origin();
@@ -13724,12 +13847,11 @@ mod presentation_rows {
             local: &local,
             ball: Ball::holding(origin(), origin()),
         };
-        certify_pair(
-            &wall,
-            &about_vertex_1(plane, corner, &local, (-0.5, 0.5)),
-            &near,
-            band(),
-        )
+        let corner = Piece {
+            u: (-half, half),
+            ..about_vertex_1(plane, corner, &local, (-half, half))
+        };
+        certify_pair(&wall, &corner, &near, band())
     }
 
     /// **A wall and a plane face that meet at one vertex in the middle of
@@ -13741,13 +13863,6 @@ mod presentation_rows {
     /// **Not where the corner reaches the wall's side**: one of its edges
     /// leaves the vertex along the wall's side of every plane through
     /// the ruling.
-    ///
-    /// **And not on a circle.** A vertex in the middle of a wall's rim
-    /// circle, against a corner strictly above the rim's plane, is split:
-    /// the side through a vertex is read on a line edge only, and the
-    /// wall's cell there names no zero. The circle's own plane would
-    /// part this pair; no measured body is parted by it
-    /// (`work/embedchart/a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero.md`).
     #[test]
     fn a_wall_and_a_corner_at_a_vertex_mid_line_certify_under_the_lines_plane() {
         let q = QUARTER;
@@ -13767,14 +13882,118 @@ mod presentation_rows {
             !matches!(got, Outcome::Certified { .. }),
             "a corner with an edge to the wall's side of every plane through the ruling: {got:?}"
         );
-        let upright = plane_through_origin([1.0, 0.0, 0.0], [0.0, 0.6, 0.8]);
-        let above = corner_at_vertex_1([0.0, 0.6, 0.8], [0.0, -0.8, 0.6], [4, 5]);
+    }
+
+    /// **A wall and a plane face that meet at one vertex in the middle of
+    /// the wall's rim circle certify** under a separator that holds the
+    /// whole circle: its plane, where the corner stands strictly across
+    /// it, and a sphere through it where one of the corner's edges lies
+    /// in that plane (a half rod's flat face against a rod's rim). Every
+    /// sphere through the circle meets the vertex with a normal square to
+    /// the circle's tangent there, so it parts a corner whose edges leave
+    /// strictly to one side of the wall's half plane in the plane square
+    /// to that tangent. Red if a circle's side through the vertex names
+    /// no zero, if no separator holds the circle, or if the sphere does
+    /// not hold the circle (the wall is then not zero along its side).
+    ///
+    /// **Not where the corner is tangent to the rim**: an edge along the
+    /// circle's tangent leaves the vertex in every separator through the
+    /// circle to first order, and the pair is split (second order).
+    #[test]
+    fn a_wall_and_a_corner_at_a_vertex_mid_circle_certify_under_a_separator_holding_it() {
+        let q = QUARTER;
+        // The wall is `cylinder_through_origin` below its circle `z = 0`,
+        // which is tangent to `x` at the origin, its centre at `-y`.
         let circle = wall_through_vertex_1(Axis::V, [2, 3]);
         let cell = ((q - 0.01, q + 0.01), (-0.01, 0.0));
-        let got = at_vertex_1_alone(&circle, cell, &upright, &above);
+        let upright = plane_through_origin([1.0, 0.0, 0.0], [0.0, 0.6, 0.8]);
+        let above = corner_at_vertex_1([0.0, 0.6, 0.8], [0.0, -0.8, 0.6], [4, 5]);
+        let got = at_vertex_1_alone_within(&circle, cell, &upright, &above, 0.01);
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "a corner strictly above the rim's plane: {got:?}"
+        );
+        // The corner of `x = 0` between `+z` and `-y`, toward the
+        // circle's centre along the rim's plane: the plane `z = 0` holds
+        // that edge, and the sphere about `(0, -1, 1)` through the circle
+        // has the wall outside and the corner inside.
+        let flat = plane_through_origin([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let inward = corner_at_vertex_1([0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [4, 5]);
+        let got = at_vertex_1_alone_within(&circle, cell, &flat, &inward, 0.01);
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "a corner with an edge along the rim's plane, into the circle: {got:?}"
+        );
+        // What certified it: a sphere, and every separator offered
+        // vanishes on the whole circle, not at the vertex alone.
+        let (s, local) = (cylinder_through_origin(), two_edges_and_vertex_1());
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let wall = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &circle,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let corner = Piece {
+            u: (-0.01, 0.01),
+            ..about_vertex_1(&flat, &inward, &local, (-0.01, 0.01))
+        };
+        let Ok(Presentation::Of(pw)) = present_chart(&wall, &[], &[vertex(1)], band()) else {
+            panic!("the wall is presented");
+        };
+        assert!(
+            matches!(pw.zero, Zero::Through(Side::YHi, ..)),
+            "the rim through the vertex"
+        );
+        let Ok(Presentation::Pair(pc, _)) = present_plane(&corner, &[], &[vertex(1)], band())
+        else {
+            panic!("the corner is presented in two pieces");
+        };
+        let held = planes_through(&wall, &corner, &near, &pw, &pc);
+        assert!(
+            held.iter()
+                .any(|(psi, _)| matches!(psi, Psi::Carrier(Implicit::Sphere { .. }))),
+            "a sphere through the circle is offered"
+        );
+        for (psi, on) in &held {
+            assert!(
+                on.whole && on.edges.contains(&edge(2)),
+                "{psi:?} lists the rim"
+            );
+            for t in [0.3, 1.7, 2.9, 4.4, 5.9] {
+                let p = Point3::new(iv0(f64::cos(t)), iv0(f64::sin(t) - 1.0), iv0(0.0));
+                let value = psi.value(p).expect("a closed form");
+                assert!(
+                    value.lo() >= -1e-12 && value.hi() <= 1e-12,
+                    "{psi:?} at the circle's point {t}: {value:?}"
+                );
+            }
+        }
+        // Outward along the rim's plane, `+y`: the corner leaves the
+        // vertex on the wall's own side of every sphere through the
+        // circle, and of its plane.
+        let outward = corner_at_vertex_1([0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [4, 5]);
+        let outer = plane_through_origin([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let got = at_vertex_1_alone_within(&circle, cell, &outer, &outward, 0.01);
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "a corner with an edge along the rim's plane, out of the circle: {got:?}"
+        );
+        // The corner of `y = 0` between `+x` and `+z`: its edge along `x`
+        // is the circle's tangent.
+        let tangent_plane = plane_through_origin([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        let tangent = corner_at_vertex_1([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [4, 5]);
+        let got = at_vertex_1_alone_within(&circle, cell, &tangent_plane, &tangent, 0.01);
         assert!(
             matches!(got, Outcome::Split { .. }),
-            "a circle through the vertex is read by no plane: {got:?}"
+            "a corner with an edge along the circle's tangent: {got:?}"
         );
     }
 
