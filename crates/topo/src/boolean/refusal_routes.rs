@@ -17,9 +17,7 @@
 //!   apart, its subject and its lever alone; a residual or a kernel
 //!   self-check its subject and the defect ending
 //!   (`geom_brep::recourse::Unsized`). A decision with a decided
-//!   refusal of its own ends it from the same table: the torus
-//!   convention's (`BooleanError::DegenerateTorus`) reads
-//!   [`TorusConvention::sized`], the pierce curvature's
+//!   refusal of its own ends it from the same table: the pierce curvature's
 //!   (`BooleanError::CurvedSectorSideUnsupported`) [`PIERCE_CURVATURE`]
 //!   and the maximal-faces gate's (`BooleanError::CoplanarNeighbours`)
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
@@ -120,8 +118,6 @@ pub enum BooleanDecision {
     /// the piercing solid that the contact sweep already placed on that
     /// face, so this is a residual re-asking a decision taken upstream.
     PierceOnFace,
-    /// A half of a pierced torus's ring convention.
-    Torus(TorusConvention),
     /// Whether a point lies inside a face, on its boundary, or outside
     /// it (`ContainError::Escalated`): the walk's own decision where the
     /// refusal carries it, and how its reading stood. `None` is a rung
@@ -1304,7 +1300,6 @@ impl BooleanDecision {
             Self::PierceOnFace => {
                 "whether a point lies on a curved face, so the face's normal can be read there"
             }
-            Self::Torus(half) => half.subject(),
             Self::Containment { .. } => {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
@@ -1441,7 +1436,6 @@ impl BooleanDecision {
             // point definitely off) is a broken classification
             // invariant.
             Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
-            Self::Torus(half) => Ending::Sized(half.sized()),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -1743,10 +1737,6 @@ pub(in crate::boolean) mod tests {
                                     (merge_coplanar_faces), or tilt one to meet at a clear angle \
                                     along an edge spanning clearly more than the tolerance";
 
-    const TUBE_LEVER: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING_LEVER: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-
     const CROSSING_LEVER_ENDING: &str =
         "Recourse: move the geometry so the crossing lands clearly away from the edge's ends";
 
@@ -1853,9 +1843,6 @@ pub(in crate::boolean) mod tests {
                     .map(BooleanDecision::Corner)
                     .collect(),
                 BooleanDecisionKind::PierceOnFace => vec![BooleanDecision::PierceOnFace],
-                BooleanDecisionKind::Torus => TorusConvention::iter()
-                    .map(BooleanDecision::Torus)
-                    .collect(),
                 BooleanDecisionKind::Containment => crate::boolean::CONTAINMENT_RAISED
                     .map(|(decision, escalation)| BooleanDecision::Containment {
                         decision,
@@ -2394,14 +2381,6 @@ pub(in crate::boolean) mod tests {
                 (NEIGHBOURS, Ending::Lever(NEIGHBOUR_ENDING))
             }
             BooleanDecision::Neighbours(PlaneRung::Norm) => (NEIGHBOURS, Ending::Defect),
-            BooleanDecision::Torus(TorusConvention::Tube) => (
-                "whether a torus's tube radius is positive",
-                Ending::Sized(TUBE_LEVER, SizedPass::Positive),
-            ),
-            BooleanDecision::Torus(TorusConvention::Ring) => (
-                "whether a torus's tube radius is smaller than its ring radius",
-                Ending::Sized(RING_LEVER, SizedPass::Positive),
-            ),
             BooleanDecision::Containment {
                 decision: Some(decision),
                 escalation,

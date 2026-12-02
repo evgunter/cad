@@ -476,17 +476,6 @@ pub enum MergeCoplanarError {
         /// The face whose extent does not read.
         face: FaceKey,
     },
-    /// A face either side of a shared edge is on a torus outside the
-    /// ring convention (a horn or spindle torus, or one with no tube),
-    /// which no carrier is compared on. Tier 3 refuses it at rest
-    /// (`ValidationError::DegenerateTorus`); the merge's entry gate is
-    /// tier 2, so it refuses the face here, in the convention's lever.
-    DegenerateTorus {
-        /// The face.
-        face: FaceKey,
-        /// The convention's refusal.
-        refusal: geom_brep::TorusRefusal,
-    },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
@@ -1132,13 +1121,6 @@ impl MergeCoplanarError {
                 ))
                 .unwrap_or_default()
             ),
-            Self::DegenerateTorus { face, refusal } => {
-                write!(
-                    f,
-                    "merge_coplanar_faces: face {face:?}: {}",
-                    read_at(refusal, at)
-                )
-            }
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
                     f,

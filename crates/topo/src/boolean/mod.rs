@@ -3270,29 +3270,6 @@ pub enum BooleanError {
         /// Its surface kind — the C5 table row the refusal cites.
         kind: geom::SurfaceKind,
     },
-    /// An operand's torus face is definitely outside the ring convention
-    /// (D3: a horn or spindle torus, or one with no tube), a shape the
-    /// kernel has no representation for, read where its normal is
-    /// asked: the pierced face's ([`Self::of_pierced_normal`]), or a
-    /// section chord's region or holding face
-    /// ([`Self::of_aborted_normal`]). No tier-3 premise keeps one out:
-    /// at a dual an operand is a `Replay`, tier 2 alone. The decided arm
-    /// of the convention half whose in-band arm is
-    /// [`BooleanDecision::Torus`], and it ends in the same lever.
-    ///
-    /// As the convention states a torus decided outside it
-    /// ([`geom_brep::TorusRefusal::standing`]): an abort, a shape
-    /// the kernel's model never represents (row 1(a)).
-    DegenerateTorus {
-        /// The face's operand.
-        operand: Operand,
-        /// The torus face.
-        face: FaceKey,
-        /// The half of the convention that refused.
-        convention: TorusConvention,
-        /// Its decided verdict.
-        verdict: geom_brep::recourse::Refused,
-    },
     /// A pierce's FIRST-ORDER material verdict could not be resolved
     /// against the pierced face's curvature, and no second-order reading
     /// stands in for it: a held pierce's face leaves the pierced face
@@ -4898,8 +4875,6 @@ pub enum BooleanErrorKind {
     Band,
     /// [`BooleanError::CurvedBooleanUnsupported`].
     CurvedBooleanUnsupported,
-    /// [`BooleanError::DegenerateTorus`].
-    DegenerateTorus,
     /// [`BooleanError::CurvedSectorSideUnsupported`].
     CurvedSectorSideUnsupported,
     /// [`BooleanError::CurvedPierceUnsupported`].
@@ -5217,7 +5192,6 @@ impl BooleanError {
         match self {
             Self::Band(_) => BooleanErrorKind::Band,
             Self::CurvedBooleanUnsupported { .. } => BooleanErrorKind::CurvedBooleanUnsupported,
-            Self::DegenerateTorus { .. } => BooleanErrorKind::DegenerateTorus,
             Self::CurvedSectorSideUnsupported { .. } => {
                 BooleanErrorKind::CurvedSectorSideUnsupported
             }
@@ -5382,19 +5356,12 @@ impl BooleanError {
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
-            Self::EdgeInFace {
-                gap: EdgeInFaceGap::DegenerateTorus(torus),
-                ..
-            } => torus.refusal(),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
             Self::CrossingAtConeApex { .. }
             | Self::NormalAtConeApex { .. }
             | Self::VertexNearConeAxis { .. } => Ok(Refusal::of_apex()),
             Self::NormalAtSplineCrease { reading, .. } => Ok(Refusal::of_crease(*reading)),
-            // A torus decided outside the convention aborts, by its type
-            // (`geom_brep::TorusStanding::InvalidInput`).
-            Self::DegenerateTorus { .. } => Err(Aborts),
             Self::CurvedSectorSideUnsupported { .. }
             | Self::CurvedPierceUnsupported { .. }
             | Self::JunctionEndUnread { .. }
@@ -5595,13 +5562,6 @@ impl BooleanError {
                  supported yet. {}",
                 kind.word(),
                 meeting_recourse(kind.word()),
-            ),
-            Self::DegenerateTorus {
-                convention,
-                verdict,
-                ..
-            } => f.write_str(
-                &geom_brep::TorusRefusal::decided(*convention, *verdict).said("a torus face's", at),
             ),
             Self::JunctionEndUnread {
                 operand,
@@ -6476,10 +6436,7 @@ impl BooleanError {
                 )
             }
             Self::EdgeInFace { edge, face, gap } => {
-                if let Some(torus) = gap.torus() {
-                    write!(f, "edge {edge:?} of the result lies in face {face:?}, and ")?;
-                    f.write_str(&torus.said("a torus face's", at))
-                } else if gap.is_defect() {
+                if gap.is_defect() {
                     write!(
                         f,
                         "edge {edge:?} of the result lies in face {face:?}, and {}. {}",
@@ -10751,7 +10708,6 @@ mod tests {
             match kind {
                 BooleanErrorKind::Band => "Band",
                 BooleanErrorKind::CurvedBooleanUnsupported => "CurvedBooleanUnsupported",
-                BooleanErrorKind::DegenerateTorus => "DegenerateTorus",
                 BooleanErrorKind::CurvedSectorSideUnsupported => "CurvedSectorSideUnsupported",
                 BooleanErrorKind::CurvedPierceUnsupported => "CurvedPierceUnsupported",
                 BooleanErrorKind::JunctionEndUnread => "JunctionEndUnread",

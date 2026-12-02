@@ -804,21 +804,6 @@ pub enum ReplaceFaceError<T: Real> {
         /// The conic.
         conic: geom_brep::OpenConic,
     },
-    /// A torus the edge's section reads is not shown inside its ring
-    /// convention `R > r > 0` (D3), in band or decided: the section arm
-    /// refuses the shape before it reads any pose, in the half's own
-    /// words. The door does not validate the body it is handed, so the
-    /// neighbour's torus is whatever the body carries.
-    ///
-    /// Standing: as the convention states it
-    /// ([`geom_brep::TorusRefusal::standing`]): ranked by its margin in
-    /// band, an abort where decided outside the convention.
-    DegenerateTorus {
-        /// The edge whose section read the torus.
-        edge: EdgeKey,
-        /// The half that refused, and how.
-        refusal: geom_brep::TorusRefusal,
-    },
     /// A margined predicate escalated: the margin landed in the
     /// ambiguity band or was poisoned (escalate-never-guess, D4 ¶3). No
     /// offset door takes a declaration, so its ending offers the
@@ -887,7 +872,6 @@ impl<T: Real> ReplaceFaceError<T> {
         match self {
             Self::Escalated { source } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
             Self::EdgeUncovered { source, .. } => source.refusal(),
-            Self::DegenerateTorus { refusal, .. } => refusal.refusal(),
             Self::ReanchorInconclusive { .. } => Ok(geom_brep::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
             | Self::NeighborPairUnroutable { .. }
@@ -1155,7 +1139,6 @@ impl<T: Real> ReplaceFaceError<T> {
                  uniqueness tube certify that arc there. {NOT_YET_ENDING}",
                 conic.named()
             ),
-            Self::DegenerateTorus { refusal, .. } => write!(f, "{}", read_at(refusal, at)),
             Self::Escalated { source } => write!(
                 f,
                 "{}",

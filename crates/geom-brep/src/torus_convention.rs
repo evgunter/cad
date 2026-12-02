@@ -1,14 +1,10 @@
 //! **The ring-torus convention `R > r > 0` as a decision** (D3, D4 ¶1
 //! (i)/(iv)): its two halves' subjects, levers and decided facts, in
 //! the lowest crate that can name a [`SizedDecision`], so every door
-//! that refuses a torus outside the convention reads one table:
-//! `topo`'s pierce normal and tier 3, and [`crate::intersect`]'s
-//! plane×torus section, which carries the half and its verdict as a
-//! [`TorusRefusal`]. The margins themselves are decided in `geom`
-//! ([`geom::torus_tube`], [`geom::ring_torus`]), beside the type whose
-//! convention they state.
-
-use geom_core::{Band, Decided, Indeterminate};
+//! that refuses a torus outside the convention reads one table: the
+//! ring's mint in `geom` ([`geom::RingTorus`]) names its rows, tier 3
+//! carries a decided half as a [`TorusRefusal`], and the Boolean's
+//! escalation table names each half's subject.
 
 use crate::recourse::{Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 
@@ -94,125 +90,19 @@ impl TorusConvention {
     }
 }
 
-/// **A torus refused at one half of its ring convention**, in band or
-/// decided: the half and its verdict, carried from the door that decides
-/// it to the one that renders it. Its `Display` is the payload alone, the
-/// half's clause or undecided read ([`Self::said`]); read at a door it
-/// ends in the half's one lever ([`Self::recourse`]).
-///
-/// Its verdict is private: a reader reads it through [`Self::standing`]
-/// (or [`Self::arm`] and [`Self::said`], which this module writes), and a
-/// door builds one through [`Self::of`], [`Self::require`] or
-/// [`Self::decided`]. So the standing is decided here and nowhere else,
-/// by type.
+/// **A torus decided outside one half of its ring convention**: the half
+/// and its decided verdict, carried from the door that decides it to the
+/// one that renders it. Its `Display` is the payload alone, the half's
+/// clause ([`Self::said`]); read at a door it ends in the half's one
+/// lever ([`Self::recourse`]). Tier 3's check 1 is its door
+/// (`topo`'s `ValidationError::DegenerateTorus`); every torus a producer
+/// mints holds a ring ([`geom::RingTorus`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TorusRefusal {
     /// The half that refused.
     pub convention: TorusConvention,
     /// How it refused.
-    verdict: TorusVerdict,
-}
-
-/// How a half of the ring convention refused: the convention's own
-/// record, private to this module. Readers elsewhere read
-/// [`TorusStanding`] (`test-utils`'s `torus_verdict_matches` row refuses
-/// the name outside this file, should the type be widened).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum TorusVerdict {
-    /// The margin landed in the band, or was poisoned.
-    Undecided(Indeterminate),
-    /// The margin was decided zero or negative.
-    Refused(Refused),
-}
-
-/// **A torus refusal's standing, with what each class carries**
-/// ([`TorusRefusal::standing`], the one place it is decided).
-///
-/// It is the readers' type, not a second decision: its arms match
-/// `TorusVerdict`'s one for one, because the convention has exactly
-/// two outcomes and each has one class. `TorusVerdict` says what the
-/// margin did (undecided, or decided outside), and stays the
-/// convention's private record. This says what a reader does with it
-/// (rank it, or abort as invalid input), and is the only form a reader
-/// outside this module can name.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TorusStanding {
-    /// A half the band left undecided, ranked by its margin (row 1(b)):
-    /// its escalation.
-    Ranked(Indeterminate),
-    /// A torus decided outside the convention, a shape the kernel's model
-    /// never represents: invalid input (row 1(a)), which aborts, with the
-    /// half's decided verdict.
-    InvalidInput(Refused),
-}
-
-impl TorusRefusal {
-    /// **This refusal's standing**, the one home of a torus convention's
-    /// class, which every reader of a torus refusal reads, ending it in its
-    /// own type: the normal door, the Boolean, the face replacement, the
-    /// frame and contact readers, the section's words. The verdict itself
-    /// is private to this module, so no reader can match it.
-    #[must_use]
-    pub const fn standing(&self) -> TorusStanding {
-        match self.verdict {
-            TorusVerdict::Undecided(diag) => TorusStanding::Ranked(diag),
-            TorusVerdict::Refused(verdict) => TorusStanding::InvalidInput(verdict),
-        }
-    }
-
-    /// **This refusal's standing on the ladder** ([`crate::ladder::Refusal`]),
-    /// read off [`Self::standing`]: an undecided half is ranked by its
-    /// margin, and a torus decided outside the convention aborts.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::ladder::Aborts`] for a torus decided outside the convention.
-    pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        match self.standing() {
-            TorusStanding::Ranked(diag) => Ok(crate::ladder::Refusal::Margin(diag)),
-            TorusStanding::InvalidInput(_) => Err(crate::ladder::Aborts),
-        }
-    }
-
-    /// The refusal `convention`'s half gives on `decided` at `band`, or
-    /// `None` where the half holds.
-    #[must_use]
-    pub fn of(
-        convention: TorusConvention,
-        decided: Result<Decided, Indeterminate>,
-        band: Band,
-    ) -> Option<Self> {
-        let verdict = match decided {
-            Err(diag) => TorusVerdict::Undecided(diag),
-            Ok(decided) => TorusVerdict::Refused(Refused::of(decided, band)?),
-        };
-        Some(Self {
-            convention,
-            verdict,
-        })
-    }
-
-}
-
-impl TorusRefusal {
-    /// The refused arm the verdict carries: the undecided margin, or the
-    /// decided one's arm.
-    #[must_use]
-    pub fn arm(&self) -> RefusedArm<'_> {
-        match &self.verdict {
-            TorusVerdict::Undecided(diag) => RefusedArm::Undecided(diag),
-            TorusVerdict::Refused(verdict) => verdict.arm(),
-        }
-    }
-
-    /// **The refusal's one ending at the door `at` reads it**: its half's
-    /// sized decision on its arm ([`TorusConvention::sized`]), in band or
-    /// decided alike. A holder that ends a torus refusal in its own words
-    /// reads its ending here.
-    #[must_use]
-    pub fn recourse(&self, at: impl Into<crate::recourse::ReadAt>) -> String {
-        self.convention.sized().recourse(self.arm(), at)
-    }
+    verdict: Refused,
 }
 
 impl TorusRefusal {
@@ -221,33 +111,34 @@ impl TorusRefusal {
     pub const fn decided(convention: TorusConvention, verdict: Refused) -> Self {
         Self {
             convention,
-            verdict: TorusVerdict::Refused(verdict),
+            verdict,
         }
     }
 
+    /// The refused arm the verdict carries.
+    #[must_use]
+    pub fn arm(&self) -> RefusedArm<'_> {
+        self.verdict.arm()
+    }
+
+    /// **The refusal's one ending at the door `at` reads it**: its half's
+    /// sized decision on its arm ([`TorusConvention::sized`]). A holder
+    /// that ends a torus refusal in its own words reads its ending here.
+    #[must_use]
+    pub fn recourse(&self, at: impl Into<crate::recourse::ReadAt>) -> String {
+        self.convention.sized().recourse(self.arm(), at)
+    }
+
     /// **The refusal said about `whose` torus, ended at the door `at`
-    /// reads it**: a half decided outside the convention in the half's own
-    /// words ([`TorusConvention::refused`]), a half in band as its
-    /// undecided read, each ended by [`Self::recourse`]; the clause alone
-    /// where `at` is `None`, as a `Display` writes it. Every door that
-    /// renders a torus refusal says it so, naming the torus its own way
-    /// (`whose`, which an undecided read does not use).
+    /// reads it**: the half in its own words ([`TorusConvention::refused`]),
+    /// ended by [`Self::recourse`]; the clause alone where `at` is `None`,
+    /// as a `Display` writes it.
     #[must_use]
     pub fn said(&self, whose: &str, at: Option<crate::recourse::ReadAt>) -> String {
-        match &self.verdict {
-            TorusVerdict::Undecided(diag) => crate::recourse::undecided_at(
-                diag,
-                self.convention.subject(),
-                at.map(|at| self.recourse(at)),
-            )
-            .to_string(),
-            TorusVerdict::Refused(verdict) => {
-                let clause = self.convention.refused(whose, *verdict);
-                match at {
-                    Some(at) => format!("{clause}. {}", self.recourse(at)),
-                    None => clause,
-                }
-            }
+        let clause = self.convention.refused(whose, self.verdict);
+        match at {
+            Some(at) => format!("{clause}. {}", self.recourse(at)),
+            None => clause,
         }
     }
 
