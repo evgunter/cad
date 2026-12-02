@@ -8,7 +8,7 @@ commits are the harness. This lane added no harness code. Never merged.
 
 | # | row | status | counts |
 |---|---|---|---|
-| 1 | `coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero` | ROW1_STATUS | ROW1_COUNTS |
+| 1 | `coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero` | HOLDS | 25 tests run (the bushing + 24 corpus rows), every bushing ask `Embedded`; 4 census witnesses no longer exist |
 | 2 | `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair` | PARTIAL | 4 tests: 2 hold, 2 MOVED (`present_chart_in`'s `sides_are_the_faces`) |
 | 3 | `vacuous-reads-a-cell-at-a-corner-local-at-every-depth` | PARTIAL | 18 tests: 14 hold, 3 SAME (corner shape), 1 MOVED |
 | 4 | `a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero` | PARTIAL | 53 tests. Four shapes + iso-end pair: 8 SAME, 1 hold; fillet modules (22): 4 SAME, 10 hold, 8 other exits; earlier-cut tests: 7 hold, 2 MOVED; 13 more of the modules' tests: 3 hold, 10 other exits |
@@ -38,7 +38,41 @@ commits are the harness. This lane added no harness code. Never merged.
   op finishes it).
 - Per-row tables of asks and exits: `measure/remeasure-main-a/r*.summ`.
 
-ROW1_SECTION
+## 1. `coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero` — HOLDS
+
+Enumerated: every census row whose refusal is the bushing's
+(`Uncertified { a: 1v19, b: 3v1, Edge(20v5), Departure }`): 29 tests, 25
+`editor-core::all` and 4 `viewer::all` (the row's "20 tests" is the
+traced subset of these). Four of the 29 are not in this tree:
+`m10_p_fence::the_corpus_evaluation_is_bit_identical_at_f64`,
+`perf12_census_goldens::the_at_rest_census_verdicts_are_goldened_bit_exact`
+and `viewer review_pick_r2::the_certified_determinant_refuses_no_genuine_crossing_over_the_corpus`
+are gone; `perf2_name_keying_differential::every_corpus_documents_name_tables_and_persisted_text_are_pinned`
+is now `…::every_corpus_documents_names_read_back_and_its_persisted_text_is_pinned`,
+run in its place, with `m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes`
+(the module's corpus row that does exist, which asks at both scalars).
+Every test passes. Unit rows: `injective::presentation_rows::two_walls_glued_across_a_circle_of_two_arcs_certify_beside_its_joint`
+and `a_face_through_the_unshared_arc_of_a_side_is_not_certified` pass as
+pinned.
+
+| witness | asks | exit |
+|---|---|---|
+| `coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls` | 4 E (f64) | — (the 10-face, 6-cylinder solid: 29 candidates, 10 pairs certified, **0 splits**) |
+| 20 editor-core corpus rows (`corpus_finish_count`, `docm5_subject`, `edit_placement_corpus_bits`, `intent_s2_c_world`, `lib_g16_corpus_name_digests`, `m10_di_dual_corpus` 4, `m10_p_fence` (ids masked), `m10_p_lift`, `m4_pr6_roundtrip`, `m4_pr8_corpus` 3, `name_words_corpus`, `names_verbatim_edge_evaluator` 2, `perf12_census_bvh_diff`, `r1_dual_probes`, `r2_m10_di_probes`) | 585–1,098 each, all E (f64) | — |
+| 3 viewer `display_budget` rows | 641 each, all E | — |
+| `perf2…names_read_back…` (renamed) | 585 E | — |
+| `m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes` | 723 E f64; 453 E, 1 R Interval | the one refusal is not the bushing: a 28-face solid, cylinder `24v1` `Of(Side)` against sphere `26v3` `Of(Corner)` across `39v3`, `Uncertified { SecondOrder }` at depth 10 |
+
+Wall time: editor-core corpus 232 s, viewer 35 s, the two substitutes 39 s
+(3 and 2 threads, opt-level-1 dev build).
+
+**Cause.** The row's cause describes no exit on main: the bushing certifies
+in every witness, as the collinear-cover lane measured with PR 7322 merged
+(the cover reading a periodic edge's range on the cell's own sheet). On
+this tree its solid certifies with no split at all, where the row's
+measurements reached depth 40; and it is asked 4 times, not 10. Why the
+body now certifies at depth 0 (whether the circle is still two arcs, or the
+document builds fewer finishes) was not traced.
 
 ## 2. `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair` — PARTIAL (2 hold, 2 MOVED)
 
