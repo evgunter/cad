@@ -4518,8 +4518,30 @@ fn extent_of(
 ) -> Option<[(f64, f64); 2]> {
     let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
     let mut bulged = false;
+    let mut dbg_rows: Vec<String> = Vec::new();
     for row in rows {
-        let boxes: Vec<[Interval; 2]> = match row? {
+        let row = row?;
+        dbg_rows.push(match &row {
+            Row::Ends(e) => format!(
+                "Ends(u[{:.17e},{:.17e}]..[{:.17e},{:.17e}] v[{:.6e},{:.6e}]..[{:.6e},{:.6e}])",
+                e[0][0].lo(),
+                e[0][0].hi(),
+                e[1][0].lo(),
+                e[1][0].hi(),
+                e[0][1].lo(),
+                e[0][1].hi(),
+                e[1][1].lo(),
+                e[1][1].hi()
+            ),
+            Row::Bulging(b) => format!(
+                "Bulging(u[{:.17e},{:.17e}] v[{:.17e},{:.17e}])",
+                b[0].lo(),
+                b[0].hi(),
+                b[1].lo(),
+                b[1].hi()
+            ),
+        });
+        let boxes: Vec<[Interval; 2]> = match row {
             Row::Ends(ends) => ends.to_vec(),
             Row::Bulging(enclosure) => {
                 bulged = true;
@@ -4534,6 +4556,13 @@ fn extent_of(
                 *h = (h.0.min(c.lo()), h.1.max(c.hi()));
             }
         }
+    }
+    if std::env::var_os("TMP_EXT").is_some() && {
+        let q = std::f64::consts::FRAC_PI_2;
+        let off = |x: f64| (x - (x / q).round() * q).abs();
+        off(hull[0].0) > 2e-14 || off(hull[0].1) > 2e-14
+    } {
+        eprintln!("[X] extent hull={hull:?} rows={:?}", dbg_rows);
     }
     if bulged
         && hull

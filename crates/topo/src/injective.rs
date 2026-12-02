@@ -3087,6 +3087,15 @@ fn present_chart_in<'a>(
                 return Err(Unpresented::Local);
             }
             let side = Side::of(iso.held, sigma > 0.0);
+            if std::env::var_os("TMP_CHART").is_some() && (hi - TURN).abs() < 1e-9 {
+                eprintln!(
+                    "[C] e{ei} held={:?} line=[{:.17e},{:.17e}] sigma={sigma} cell=({lo:.17e},{hi:.17e}) sheet={:?}",
+                    iso.held,
+                    line.lo(),
+                    line.hi(),
+                    sheet
+                );
+            }
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             if (sigma > 0.0 && line.lo() >= hi - few_ulps(hi))
@@ -3279,6 +3288,37 @@ fn present_chart_in<'a>(
     // for a face with no implicit.
     if !piece.whole && !sides_are_the_faces(b, Lines::of(piece.surface), &merged, (x, y)) {
         return Err(Unpresented::Local);
+    }
+    if std::env::var_os("TMP_CHART").is_some() && (x.1 - x.0 < 1e-12 || y.1 - y.0 < 1e-12) {
+        let cl: Vec<String> = merged
+            .iter()
+            .map(|c| {
+                format!(
+                    "{:?}@[{:.17e},{:.17e}] e{:?} ends{:?}",
+                    c.side,
+                    c.at.lo(),
+                    c.at.hi(),
+                    c.edges,
+                    c.edges
+                        .iter()
+                        .filter_map(|&i| b.edges.get(i))
+                        .map(|e| e.ends)
+                        .collect::<Vec<_>>()
+                )
+            })
+            .collect();
+        let ou: Vec<String> = outside
+            .iter()
+            .map(|(sd, l, e)| format!("{sd:?}@[{:.17e},{:.17e}] e{e}", l.lo(), l.hi()))
+            .collect();
+        eprintln!(
+            "[S] face={:?} cell=({:?},{:?}) x={x:?} y={y:?} sheet={sheet:?} clips={cl:?} outside={ou:?} near_e={near_edges:?} near_v={near_vertices:?} zero={:?}",
+            piece.face,
+            piece.u,
+            piece.v,
+            zero_of(piece.surface, b, &merged, near_edges, near_vertices)
+                .map(|z| format!("{z:?}").chars().take(50).collect::<String>())
+        );
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
         Ok(Zero::Side(side, a)) if a.vertex.is_none() => {
@@ -8684,6 +8724,12 @@ pub(crate) fn tmp_reset() {
 }
 
 /// MEASUREMENT ONLY.
+fn tmpg(l: u32) {
+    if std::env::var_os("TMP_G").is_some() {
+        TMP_G.with(|c| c.set(l));
+    }
+}
+thread_local! { static TMP_G: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 pub(crate) fn tmp_trace() -> bool {
     std::env::var_os("TMP_TRACE").is_some()
 }
@@ -8950,6 +8996,98 @@ fn departure_inner(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    if tmp_trace() {
+        let mut why = String::new();
+        let short = |d: &Option<Departs>| match d {
+            None => "None".to_string(),
+            Some(Departs::Clear(s)) => format!("Clear({s:?})"),
+            Some(Departs::At(s, r)) => format!("At({s:?},[{:.3e},{:.3e}])", r.lo(), r.hi()),
+        };
+        let zk = |z: &Zero| match z {
+            Zero::Side(s, a) => format!(
+                "Side({s:?}, e{:?} stops{:?} params{:?} whole={} on_edges={})",
+                a.edges,
+                a.stops,
+                a.params.map(|p| p.t),
+                a.whole,
+                a.on_edges
+            ),
+            Zero::Curve(s, c) => format!(
+                "Curve({s:?}, along e{:?} v{:?} whole={} past={:?} run={:?})",
+                c.along.edges, c.along.vertex, c.along.whole, c.past, c.run
+            ),
+            _ => format!("{z:?}").chars().take(60).collect::<String>(),
+        };
+        for (i, qx) in qxs.iter().enumerate() {
+            for (j, qy) in qys.iter().enumerate() {
+                why += &format!("\n    [W] x{i} {} || y{j} {}", zk(&qx.zero), zk(&qy.zero));
+                for (k, (psi, on)) in planes_through(x, y, near, qx, qy).into_iter().enumerate() {
+                    let a = sign_on(&psi, Some(&on), qx, Some(qy), band);
+                    let b = sign_on(&psi, Some(&on), qy, Some(qx), band);
+                    let n = match psi {
+                        Psi::Linear { n, .. } => {
+                            format!("n=({:.4},{:.4},{:.4})", mid(n.x), mid(n.y), mid(n.z))
+                        }
+                        _ => "?".into(),
+                    };
+                    why += &format!(
+                        "\n      plane{k} {n} on e{:?} v{:?} whole={} : x {} y {} apart={}",
+                        on.edges,
+                        on.vertices,
+                        on.whole,
+                        short(&a),
+                        short(&b),
+                        apart(qx, qy, (psi, on.clone()))
+                    );
+                }
+                {
+                    let q0 = anchor(x, near).map(pmid);
+                    let hx = q0.and_then(|q| heading(qx, q));
+                    let hy = q0.and_then(|q| heading(qy, q));
+                    let t = near
+                        .edges
+                        .first()
+                        .and_then(|&(i, _)| x.boundary.edges.get(i))
+                        .and_then(|r| match r.arc.as_ref() {
+                            Some((c @ Curve3::Line(_), (t0, t1))) => {
+                                unit(vmid(c.deriv(at(geom::mid_param(t0.lo(), t1.hi())))))
+                            }
+                            Some((c, _)) => {
+                                why += &format!(
+                                    " carrier={}",
+                                    format!("{c:?}").chars().take(20).collect::<String>()
+                                );
+                                None
+                            }
+                            None => None,
+                        });
+                    let pn = |h: Option<Vec3<f64>>| h.zip(t).map(|(h, t)| perp(h, t).norm());
+                    why += &format!(
+                        "\n      hx={hx:?} hy={hy:?} t={t:?} |hx_perp|={:?} |hy_perp|={:?}",
+                        pn(hx),
+                        pn(hy)
+                    );
+                }
+                match graph_of(x, y, near, qx, qy, band) {
+                    Some((psi, on)) => {
+                        let a = sign_on(&psi, Some(&on), qx, Some(qy), band);
+                        let b = sign_on(&psi, Some(&on), qy, Some(qx), band);
+                        why += &format!(
+                            "\n      graph on e{:?} v{:?} : x {} y {} apart={}",
+                            on.edges,
+                            on.vertices,
+                            short(&a),
+                            short(&b),
+                            apart(qx, qy, (psi, on.clone()))
+                        );
+                    }
+                    None => why += &format!("\n      graph None@{}", TMP_G.with(|c| c.replace(0))),
+                }
+            }
+        }
+        why += &format!("\n    extent={extent:?}");
+        TMP_PAIR.with(|c| c.borrow_mut().push_str(&why));
     }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
@@ -9225,6 +9363,16 @@ fn anchor(x: &Piece<'_>, near: &Near) -> Option<Point3<Interval>> {
 fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
     let mut x = geom::mid_param(p.x.0, p.x.1);
     let mut y = geom::mid_param(p.y.0, p.y.1);
+    if std::env::var_os("TMP_HEAD").is_some()
+        && let &(Zero::Side(s, _) | Zero::Past(s, _) | Zero::Through(s, _, _)) = &p.zero
+    {
+        let (fx, fy, _) = p.jet();
+        let f = match s.axis() {
+            Axis::U => fx,
+            Axis::V => fy,
+        };
+        return unit(vmid(f) * s.into());
+    }
     if let &Zero::Curve(s, _) = &p.zero {
         let far = match s {
             Side::XLo => Side::XHi,
@@ -9618,15 +9766,25 @@ fn graph_of<'a>(
             };
             (e?, vec![v])
         }
-        _ => return None,
+        _ => {
+            tmpg(line!());
+            return None;
+        }
     };
-    let (carrier, span) = e.arc.as_ref()?;
+    let Some((carrier, span)) = e.arc.as_ref() else {
+        tmpg(line!());
+        return None;
+    };
     let reached = edge_piece(
         carrier,
         *span,
         e.ends[0] == e.ends[1],
         &[px.whole(), py.whole()],
-    )?;
+    )
+    .or_else(|| {
+        tmpg(line!());
+        None
+    })?;
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -9641,7 +9799,10 @@ fn graph_of<'a>(
             at: if r.start { span.0.lo() } else { span.1.hi() },
             start: r.start,
         }),
-        (Some(_), Some(_)) => return None,
+        (Some(_), Some(_)) => {
+            tmpg(line!());
+            return None;
+        }
     };
     let piece = [px, py]
         .into_iter()
@@ -9660,10 +9821,25 @@ fn graph_of<'a>(
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
-    let t = unit(vmid(carrier.deriv(middle)))?;
+    let t = unit(vmid(carrier.deriv(middle))).or_else(|| {
+        tmpg(line!());
+        None
+    })?;
     let q0 = pmid(carrier.eval(middle));
-    let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
-    let m = bisector(hx, hy, t)?;
+    let (hx, hy) = (
+        heading(px, q0).or_else(|| {
+            tmpg(line!());
+            None
+        })?,
+        heading(py, q0).or_else(|| {
+            tmpg(line!());
+            None
+        })?,
+    );
+    let m = bisector(hx, hy, t).or_else(|| {
+        tmpg(line!());
+        None
+    })?;
     let (t, m) = (lift(t), lift(m));
     let d = arc_deriv(carrier, piece);
     let advance = t.dot(d);
@@ -9673,7 +9849,10 @@ fn graph_of<'a>(
         band,
     ) != Some(Sign::Positive)
     {
-        return None;
+        {
+            tmpg(line!());
+            return None;
+        }
     }
     let slope = m.dot(d) / advance;
     let run_of = |p: &Presented<'_>, b: &'a Boundary| {
@@ -9682,7 +9861,13 @@ fn graph_of<'a>(
             .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m), band))
     };
     let slope = match run_of(px, x.boundary).or_else(|| run_of(py, y.boundary)) {
-        Some(s) => hull(slope, s?),
+        Some(s) => hull(
+            slope,
+            s.or_else(|| {
+                tmpg(line!());
+                None
+            })?,
+        ),
         None => slope,
     };
     let run = end;
@@ -9730,14 +9915,42 @@ fn graph_run(
     } else {
         piece.1 - end.at
     };
+    if std::env::var_os("TMP_G").is_some() {
+        eprintln!(
+            "[GR] piece={piece:?} end.at={} start={} past={past:e}",
+            end.at, end.start
+        );
+    }
     if !matches!(
         past.partial_cmp(&0.0),
         Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
     ) {
         return None;
     }
-    let reached = edge_piece(other, *other_span, false, &[image])?;
+    let reached = edge_piece(other, *other_span, false, &[image]);
+    if std::env::var_os("TMP_G").is_some() {
+        eprintln!(
+            "[GR2] other_span=({},{}) reached={reached:?} ends={:?} vertex={:?}",
+            other_span.0.lo(),
+            other_span.1.hi(),
+            o.ends,
+            end.vertex
+        );
+    }
+    let reached = reached?;
     let d = arc_deriv(other, reached);
+    if std::env::var_os("TMP_G").is_some() {
+        let away = if o.ends[0] == end.vertex { 1.0 } else { -1.0 };
+        let onward = if end.start { -1.0 } else { 1.0 };
+        let adv = t.dot(d) * at(away * onward * (reached.1 - reached.0));
+        eprintln!(
+            "[GR3] adv=[{:e},{:e}] t.d=[{:e},{:e}]",
+            adv.lo(),
+            adv.hi(),
+            t.dot(d).lo(),
+            t.dot(d).hi()
+        );
+    }
     let away = if o.ends[0] == end.vertex {
         1.0
     } else if o.ends[1] == end.vertex {
@@ -9751,6 +9964,14 @@ fn graph_run(
     // so this is the separator's own premise, as its edge's advance is.
     let onward = if end.start { -1.0 } else { 1.0 };
     let advance = t.dot(d);
+    if std::env::var_os("TMP_GSIGN").is_some() {
+        if departing(advance / d.norm() * at(away * onward * (reached.1 - reached.0).signum()))
+            .is_some_and(|x| x.side() == Sign::Positive)
+        {
+            return Some(m.dot(d) / advance);
+        }
+        return None;
+    }
     if interval_sign_as(
         advance * at(away * onward * (reached.1 - reached.0)),
         SELF_INTERSECTION_GRAPH,
