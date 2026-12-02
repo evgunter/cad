@@ -2442,6 +2442,13 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
+                        if std::env::var_os("TMP_GATE").is_some() {
+                            eprintln!(
+                                "TMPREFUSE site=refuse depth={} r={r:?} :: {}",
+                                pair.depth,
+                                injective::tmp_last_note()
+                            );
+                        }
                         return self.refuse_below(r);
                     }
                     Outcome::Cusp { .. } => {
@@ -2467,6 +2474,15 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if std::env::var_os("TMP_GATE").is_some() {
+                                eprintln!(
+                                    "TMPREFUSE site=budget depth={} stop={stop:?} arm={arm:?} a={:?} b={:?} :: {}",
+                                    pair.depth,
+                                    x.face,
+                                    y.face,
+                                    injective::tmp_last_note()
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -8221,3 +8237,51 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band, door: &str) {
+    use std::any::Any;
+    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = {
+            let mut c = BTreeMap::<String, usize>::new();
+            for f in &faces {
+                if let Some(face) = body.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect())
+                        .or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let any: &dyn Any = body;
+        let started = std::time::Instant::now();
+        let report = if let Some(b) = any.downcast_ref::<Body<f64>>() {
+            Some(embedded(&Side { body: b, faces: faces.clone() }, band, GATE_BUDGETS_TMP))
+        } else if let Some(b) = any.downcast_ref::<Body<Interval>>() {
+            Some(embedded(&Side { body: b, faces: faces.clone() }, band, GATE_BUDGETS_TMP))
+        } else {
+            None
+        };
+        if let Some(r) = report {
+            eprintln!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} verdict={:?} receipt={:?} ms={}",
+                faces.len(),
+                r.verdict,
+                r.receipt,
+                started.elapsed().as_millis()
+            );
+        }
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};
