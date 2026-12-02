@@ -81,3 +81,24 @@ PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-a
 - GREEN's runner-dependent `ruled_region_rows` 30-vs-29.
 
 Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-corner and chart-image are still running.
+
+## 2026-12-02 23:56Z: sphere-corner and torus-wall-corner in review (EMBEDCHART orchestrator)
+
+**sphere-corner** reported: PR 8049, head `01258e6d80`.
+- **Fix**: a sphere's corner of a shared circle and another circle is now read. The shared circle is a line of the stored chart or of its pose. The other circle is read off its carrier (`ChartCurve::Sphere` / `OnSphere`). `chart_regular` keeps sphere rectangles off the poles, and `unread_corner` asks the readings.
+- **What turned**: both lune hollows now hold, at both scalars in five poses. Its `Interval` shell is EMBEDCORNER's parked `a-lunes-cavity-refuses-its-shell-at-interval`. No `Crosses`/`Violated` moved, and the tour is unchanged.
+- **The lane's question**: `OnSphere` encloses the 3-D carrier inside `injective.rs`. That is the form the 20:53Z decision rejects, and the decision landed after this unit was dispatched.
+- **My call**: review it for soundness and land it as an interim step. Whichever of sphere-corner and chart-image (PR 8050) lands second replaces `OnSphere` with the lifted stored row.
+- **Review**: dual, Opus A `session_01BJC3B4X6M7aMy6AXoLrFLZ`, B `session_01BJC3B3o4FPNi1o2mqVXiFE`.
+
+**torus-wall-corner** reported: PR 8053, head `d9a75f535e`.
+- **Fix**: a reflex wall/parallel corner is read as one run (`Form::Wall`, `run_from_line`, `run_params`). Two wall arcs moving `v` the same way are read as one run over `v` (`present_walls`).
+- **What turned**: no witness, as expected, since the plane's side is unread until chart-image lands. Under the presentation probe the torus side reads and stops at the next exit.
+- **Filed**:
+  - `a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run` (P1, waits on PR 8028)
+  - `a-run-turning-square-at-its-vertex-is-signed-by-no-separator` (P1). It carries a design question: which separator follows a run turning square. It turns nothing until chart-image lands, so it is not put to designers yet.
+  - `a-curved-cell-is-typed-structural-where-one-column-is-and-the-other-is-local` (P2)
+  - `a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run` (P2)
+- **Review**: dual, Opus A `session_01BJC3B1ivf1V9muVKmJd1wX`, B `session_01BJC3B3d7iHp6EyoLW7QmzU`.
+
+Briefs: `review-sphere-corner.md`, `review-torus-wall-corner.md` (`3e66d75df0`). Both implementer sessions are archived. node-corner (PR 8052) and chart-image (PR 8050) are still at work. The reviews of 8046 and 8044 are in progress.
