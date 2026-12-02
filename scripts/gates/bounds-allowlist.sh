@@ -1115,6 +1115,13 @@ BOUNDS_ALLOWLIST=(
   # it is public so the at-rest rows can run the limb directly.
   # C2 as ratified on PR 5652 adds `analytic_edge_limbs`, the analytic
   # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
+  # The within-band reader (`[ev]` PR 7898, 2026-11-30): C2 limb 2's
+  # reader under its own name, its measured miss, and its rows' limb 2
+  # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
+  # body run detached so that only its answer is logged, is `read`'s own
+  # bound split off it (one seam, no new reader).
+  'crates/geom-brep/src/within_band.rs 8 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
+  'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
   'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one
   # DOOR that names the certified body `plane_nurbs_limbs`, the lane's
@@ -1174,7 +1181,7 @@ BOUNDS_ALLOWLIST=(
   # is why the census took the C10 tree as its pre-filter — the driver
   # amendment's seam, argued in the ledger under 2026-07-29 beside
   # `separation`.
-  'crates/topo/src/validate.rs 22 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/validate.rs 23 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment; geometric, the structural door (validate_geometric_structural, same bound, same battery) handing back the per-entity facts it decided, 2026-11-23 (PR 6893: a caller holding an unfinished body runs the local battery to get the value)'
   # The census's BVH pre-filter: `Trees::build`, `Candidates::build`,
   # the three census entries above them (`census_and_certify`,
   # `census_traces`, `census_with`) and the backstop's own tree over its

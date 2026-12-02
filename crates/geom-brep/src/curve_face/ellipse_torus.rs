@@ -65,7 +65,7 @@ const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 /// The subdivision's sign in band is [`DoorRefusal::Escalated`], its
 /// fault is the kernel's, and its limit is the inner [`Unsettled`].
 #[cfg(test)]
-pub fn ellipse_torus_roots<T: Decide>(
+pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,

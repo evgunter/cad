@@ -2156,7 +2156,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// definitely off a curved face's carrier (a planar face's placement
 /// never says so): the section did not put it there
 /// ([`witness_reads`]).
-pub(crate) fn place_witness<T: Decide>(
+pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -2206,7 +2206,7 @@ pub(crate) struct FaceRow<T: Real> {
 /// # Errors
 ///
 /// The box builder's own errors.
-pub(crate) fn face_rows<T: Decide + Bounds>(
+pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<FaceRow<T>>, BooleanError> {
@@ -2374,7 +2374,7 @@ fn witness_pair(
 /// ([`crate::live::NAMES_ONLY_LIVE`] / [`crate::body::WALKS_CLOSE`];
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
 #[track_caller]
-fn face_boundary_meets<T: Decide + Bounds>(
+fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     (circle, region): (crate::separating::Item<T>, &bvh::Aabb),
@@ -4291,7 +4291,7 @@ pub(super) enum DoorInBand {
 /// [`BooleanError::Escalated`] on the door's margin in band, typed as
 /// `door` says; [`BooleanError::ClassificationInvariant`] where the point
 /// reads off the carrier.
-pub(super) fn piece_reading<T: Decide>(
+pub(super) fn piece_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -7407,7 +7407,7 @@ fn sphere_pair_cut<T: Decide>(
 /// escape, so it is asked of the ball whatever part of the sphere the
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
-fn ball_may_reach<T: Decide>(
+fn ball_may_reach<T: geom_brep::ScalarLanes>(
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],

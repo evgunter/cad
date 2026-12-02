@@ -542,7 +542,7 @@ pub(super) struct UnsupportedPair {
 ///
 /// [`BooleanError::ClassificationInvariant`] for a cylinder face whose
 /// axis is no direction (`boxes::face_box`).
-pub(super) fn first_unsupported_pair<T: Decide + Bounds>(
+pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
     band: Band,
@@ -674,7 +674,7 @@ pub(super) fn certified<T: geom_core::Real>(
 /// over the face's extent ([`crate::separating::planar_axis`]), and a
 /// far vertex of `x` takes its side from its own offset, under this
 /// door's name.
-fn vertex_face_side<T: Decide>(
+fn vertex_face_side<T: geom_brep::ScalarLanes>(
     (x, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     (y, face, plane): (&Body<T>, FaceKey, &PlaneDesc<T>),
@@ -811,7 +811,7 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
 /// splits of `y`'s edges only mint vertices ON existing boundary
 /// (within the pad), so the snapshot boxes stay conservative for the
 /// whole direction.
-fn face_tree<T: Decide + Bounds>(
+fn face_tree<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     faces: &[FaceKey],
     knobs: &SweepKnobs,
@@ -1786,7 +1786,7 @@ struct InPlane {
 /// piece the face holds ends at a vertex no record places on the face, or
 /// at one tied to two vertices bounding it, or where an edge bounding the
 /// face no longer resolves ([`held_at_corners`]).
-fn settle_in_plane<T: Decide>(
+fn settle_in_plane<T: geom_brep::ScalarLanes>(
     [a, b]: [&Body<T>; 2],
     contacts: &mut ContactAcc,
     band: Band,
@@ -4991,7 +4991,7 @@ fn boundary_meets_circle_only_at<T: Decide>(
 /// or, for a spline parent the ladder has no description for, by
 /// [`spline_off_carrier`]. One carrier, a refusal (an offset in band), a
 /// spline not read off, or an `Approx` parent answers false.
-fn parents_distinct_from<T: Decide>(
+fn parents_distinct_from<T: geom_brep::ScalarLanes>(
     x: &Body<T>,
     edge: &crate::entity::Edge,
     y: &Body<T>,
@@ -5814,7 +5814,7 @@ pub(super) enum Placed {
 /// # Errors
 ///
 /// [`landing`]'s.
-pub(super) fn place_crossing<T: Decide>(
+pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -5875,7 +5875,7 @@ pub(super) fn place_crossing<T: Decide>(
 /// conic × plane lane already uses, and the reason this function does
 /// not return a set.
 #[allow(clippy::too_many_arguments)]
-fn wall_crossing<T: Decide + Bounds>(
+fn wall_crossing<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     operand: Operand,
@@ -5920,7 +5920,7 @@ fn wall_crossing<T: Decide + Bounds>(
 /// # Errors
 ///
 /// The face reading's; a placement's; `refused`'s.
-fn span_verdict<T: Decide + Bounds>(
+fn span_verdict<T: geom_brep::ScalarLanes + Bounds>(
     (y, operand, face): (&Body<T>, Operand, FaceKey),
     surface: &geom::Surface<T>,
     span: &geom_brep::curve_pair::Span<'_, T>,
@@ -6065,7 +6065,10 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
         CrossWhy::Pose(refusal) if refusal.unsettled().is_some() => WhyReading::ZeroBand,
         CrossWhy::Pose(PoseRefusal::InBand { rung, diag }) => WhyReading::PoseGap(rung, diag),
         CrossWhy::Pose(
-            PoseRefusal::Meter { .. } | PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_),
+            PoseRefusal::Meter { .. }
+            | PoseRefusal::KernelLimit(_)
+            | PoseRefusal::Enclosed
+            | PoseRefusal::Unbuilt(_),
         ) => WhyReading::Limit,
         // `fault()` caught it above.
         CrossWhy::Pose(PoseRefusal::Fault(what)) => WhyReading::Fault(what),
@@ -6267,7 +6270,10 @@ pub(super) fn plane_refusal(
     match why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag)),
         CrossWhy::Pose(
-            PoseRefusal::Meter { .. } | PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_),
+            PoseRefusal::Meter { .. }
+            | PoseRefusal::KernelLimit(_)
+            | PoseRefusal::Enclosed
+            | PoseRefusal::Unbuilt(_),
         ) => None,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             Some(BooleanError::ClassificationInvariant { what })
@@ -6517,7 +6523,7 @@ fn straddle_event<T: geom_core::Real>(
 /// of a door's refusal, the sweep's own reading short of the face. A
 /// torus convention refusal is located at a placeholder face.
 #[cfg(test)]
-pub(super) fn crossing_mapped<T: Decide>(
+pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     span: (T, T),
     surface: &geom::Surface<T>,
@@ -6638,7 +6644,7 @@ enum Landing {
 /// a real one, so it is `Unplaced` too, as is a boundary read the face
 /// refuses (a lone-vertex loop, a loop it cannot walk, a chart refusal,
 /// an arc's end its corners disagree with).
-fn landing<T: Decide>(
+fn landing<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -6649,7 +6655,7 @@ fn landing<T: Decide>(
 }
 
 /// [`landing`] of a point the caller holds on `face`'s carrier.
-fn landing_held<T: Decide>(
+fn landing_held<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     crossing: crate::held::Held<T>,

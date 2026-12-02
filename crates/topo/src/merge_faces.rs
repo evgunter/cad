@@ -983,7 +983,7 @@ fn continues(verdict: Result<CarrierRelation, CarrierEqError>) -> Result<bool, C
 /// They continue where they share one surface key and a `sense` (the
 /// one-key rung), or where the plane ladder decides their planes one,
 /// facing the same way, over a ball enclosing both faces (the margins).
-fn planes_continue<T: geom_core::Decide>(
+fn planes_continue<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [f1, f2]: [FaceKey; 2],
     [r1, r2]: [&crate::entity::Face; 2],

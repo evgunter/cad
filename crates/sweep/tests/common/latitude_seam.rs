@@ -374,7 +374,7 @@ pub fn door_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
 /// one-surface vertex on a sphere's latitude, which these rows read on
 /// the hand-cut fixture. Asserted: the finish refuses the cavity for
 /// check 12 and for nothing else.
-pub fn split_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
+pub fn split_cavity<T: topo::AtRestPolicy + geom_core::Decide>(body: &Body<T>, t: T) -> Body<T> {
     let mut cavity = body.clone();
     let band = geom_core::Band::linear(Tol::witness()).expect("band");
     topo::offset_charts_together(&mut cavity, &hollow_moves(body, t), band, Tol::witness())
@@ -399,7 +399,7 @@ pub fn split_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
 /// so the rows that read the hollow (the injectivity walk over its
 /// cavity's sphere halves) read this one. Asserted: the finish refuses it
 /// for check 12 and for nothing else.
-pub fn split_hollow(body: &Body<f64>, t: f64) -> Body<f64> {
+pub fn split_hollow<T: topo::AtRestPolicy + geom_core::Decide>(body: &Body<T>, t: T) -> Body<T> {
     let cavity = split_cavity(body, t);
     let reverted = cavity.revert().expect("the cavity reverts");
     let mut out = body.clone();
@@ -423,8 +423,8 @@ pub fn split_hollow(body: &Body<f64>, t: f64) -> Body<f64> {
 /// pinned to the edges the merge kills
 /// (`topo::test_support::glued_edges`), every other finding
 /// returned in order.
-pub fn but_check_12(
-    body: &Body<f64>,
+pub fn but_check_12<T: topo::AtRestPolicy>(
+    body: &Body<T>,
     found: Result<(), Vec<ValidationError>>,
 ) -> Vec<ValidationError> {
     topo::test_support::but_mergeable_at(
@@ -473,7 +473,7 @@ pub fn graft_recertify_failures(body: &Body<f64>) -> Vec<(EdgeKey, CertifyError)
 /// and it can drift: a door that starts demanding a different
 /// certificate refuses these rows at `insert_voids` while `shell`'s
 /// own rows (`shell7_seam_corner`) keep passing, which is the signal.
-pub fn void_evidence(cavity: &Body<f64>) -> VoidEvidence {
+pub fn void_evidence<T: geom_core::Real>(cavity: &Body<T>) -> VoidEvidence {
     VoidEvidence {
         shells: cavity
             .shells()

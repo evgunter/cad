@@ -351,8 +351,9 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // carries the carrier's free-parameter residual against the operand
     // as its identity (fork row 204), whose form is zero; the other 4
     // are the enclosure's own Zero, their identity not reaching the zero
-    // form at the shipped rules.
-    ("ssi_hull_sup", [28, 4]),
+    // form at the shipped rules. The within-band reader's closed forms
+    // answer twelve of them first (below): 28/4 -> 18/2.
+    ("ssi_hull_sup", [18, 2]),
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
@@ -360,6 +361,19 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("witness_at_mid_parameter", [16, 0]),
     ("witness_on_surface_1", [14, 2]),
     ("witness_on_surface_2", [14, 2]),
+    // The within-band reader (`[ev]` PR 7898) reads an Intersection
+    // carrier's rims before limb 2: its closed forms answer the six
+    // plane sections (`within_band_plane_*`) and the six cylinder rims
+    // (`within_band_second_harmonic`, `_coaxial`, `_noise`,
+    // `_constant`), so those twelve read no `ssi_hull_sup`.
+    // The rims' first-harmonic constant (`within_band_constant`, two a
+    // rim) and its noise are numeric at the shipped rules.
+    ("within_band_coaxial", [6, 0]),
+    ("within_band_constant", [0, 12]),
+    ("within_band_noise", [0, 6]),
+    ("within_band_plane_offset", [12, 0]),
+    ("within_band_plane_parallel", [6, 0]),
+    ("within_band_second_harmonic", [6, 0]),
 ];
 
 /// **The boss at `bulge = 2`, whole.** `carrier_matches_mapped_source`
@@ -572,8 +586,10 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's
-            // free-parameter residual (fork row 204).
-            ("ssi_hull_sup", [20, 0]),
+            // free-parameter residual (fork row 204). The within-band
+            // reader's closed forms answer twelve of them first (as on
+            // the D-tab): 20/0 -> 8/0.
+            ("ssi_hull_sup", [8, 0]),
             // ONEHOME (`mate::solve::admitted` removed: a placement composed
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no
@@ -582,6 +598,13 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             ("witness_at_mid_parameter", [10, 0]),
             ("witness_on_surface_1", [10, 0]),
             ("witness_on_surface_2", [10, 0]),
+            // The within-band reader's closed forms, as on the D-tab.
+            ("within_band_coaxial", [6, 0]),
+            ("within_band_constant", [0, 12]),
+            ("within_band_noise", [0, 6]),
+            ("within_band_plane_offset", [12, 0]),
+            ("within_band_plane_parallel", [6, 0]),
+            ("within_band_second_harmonic", [6, 0]),
         ],
     );
 }
