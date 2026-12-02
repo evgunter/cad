@@ -131,7 +131,7 @@ fn chart(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, Vec3<f64>, Vec3<
         carrier_frame.axis(),
         carrier_frame.u_ref(),
     );
-    (center, radius, axis, u_ref, axis.cross(u_ref))
+    (center, radius.get(), axis, u_ref, axis.cross(u_ref))
 }
 
 /// The point at chart `(azimuth, polar angle)`, scaled off the carrier

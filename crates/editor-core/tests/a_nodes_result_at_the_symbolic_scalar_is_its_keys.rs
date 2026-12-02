@@ -107,6 +107,19 @@ fn read(doc: &ProfileDoc, tol: Tol) -> Read {
                     seen.insert(text);
                     &v.sym
                 }
+                // A family that is no one value, keyed and recorded as a
+                // value is.
+                Some(NodeResult::Members(f)) => {
+                    let key = format!("{id:?} {:?} {:?}", f.content_key, f.naming_key);
+                    let text = format!(
+                        "{:?} | {:?} | {:?} | {:?}",
+                        f.verdicts, f.escalations, f.marks, f.sym
+                    );
+                    let seen = out.results.entry(key).or_default();
+                    out.repeats += usize::from(!seen.is_empty());
+                    seen.insert(text);
+                    &f.sym
+                }
                 Some(NodeResult::Failed(e)) => &e.sym,
                 Some(NodeResult::Poisoned { .. }) | None => continue,
             };
@@ -268,6 +281,7 @@ fn carried(ev: &Evaluation<Sym<Interval>>) -> (SymCounts, usize) {
     for id in &ev.order {
         let record = match ev.result(*id) {
             Some(NodeResult::Ok(v)) => &v.sym,
+            Some(NodeResult::Members(f)) => &f.sym,
             Some(NodeResult::Failed(e)) => &e.sym,
             Some(NodeResult::Poisoned { .. }) | None => continue,
         };

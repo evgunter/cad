@@ -1003,7 +1003,7 @@ where one crosses the other's plane, through the curve × face arm for
 that curve against that plane (`curve_face::cross`), at a root on the
 curve's own section of that plane, read through the surface's chart:
 the co-surface arm (`curve_pair::on_surface`), whose plane door
-(`curve_face::plane_crossing`) shares `meet`'s transverse harmonic
+(the pose's plane arm, `curve_face::pose`) shares `meet`'s transverse harmonic
 (`pose::height`). Which curve crosses which plane is fixed per pair of
 curve families, at write time, by one table in the arm, its *direction
 table*, on the transversality rule: the plane is that of a curve whose
@@ -1358,10 +1358,14 @@ closed pose, and its method is its one reading. The ring composite (a
 spline span against an analytic face) decides by `Decide` signs on
 Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
-`[simple.conditioned]`), so it answers at every deciding scalar; a
-crossing it finds is a proposal, read ON the surface and admitted only
-where the body stores it (`NurbsLane::admit_crossing`, DUAL-DESIGN
-DL5.2). The spline-face arm reads by enclosures. A run of a spline span
+`[simple.conditioned]`), so it decides on the value channel and
+answers at every deciding scalar, a dual the meetings its base build
+finds; a crossing it finds is a proposal, read ON the surface and
+admitted only where the body stores it (`NurbsLane::admit_crossing`,
+DUAL-DESIGN DL5.2). The spline-face arm reads by enclosures. A
+searched meeting is a proposal and holds no `T`; a dual reads the arm's
+selection as its base does; storing a searched crossing at a dual is
+not yet built and refuses typed as such. A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose
@@ -1383,7 +1387,8 @@ local leaves the whole span as one window, and no arm refuses whole by
 kind. A door takes typed operands. The plane door has one entry point;
 dropping a root at an end of the span is the consumer's choice on the
 answer's end hit, not the door's. Every door is here (DESIGN's
-Layering row): `plane_crossing`, `line_quadric`, `conic_quadric`,
+Layering row): the plane door (the pose's plane arm, its rows in
+`plane_crossing`), `line_quadric`, `conic_quadric`,
 `circle_torus`, `ellipse_torus`, `spiric_plane`, `composite` and
 `spline_face`. The spiric × plane door reads a spiric span by its
 *section reduction*: the span is one oval of its torus cut by the
@@ -1402,9 +1407,16 @@ cutting plane; there it refuses too.
 A span
 on one of two cylinders of equal radii whose axes meet is read against
 the other through their bisector planes (`factored_crossing`), reached
-only where the surface-pair pose decides that pose; where it declines
-(at a node, or for a conic in a bisector plane) it refuses typed and
-never hands the span back to the quadric door. Every consumer of where
+only where the surface-pair pose decides that pose. On its own wall, the
+partner's residual is the product of the span's distances from the two
+planes. So the span crosses the partner where it crosses a plane, and
+lies on the partner where it lies in one: decided on the partner, as the
+conic's farthest offset from the plane times the lever 2|â₁×n̂|
+(2cos(θ/2) on one plane, 2sin(θ/2) on the other), and answered as the
+curved lane's lying-on. Where the read cannot
+decide, it refuses typed: two crossings within the band of each other
+(a node), or a conic whose plane is within the band of a bisector
+plane's. It never hands the span back to the quadric door. Every consumer of where
 a curve meets a surface reads `pose` or `cross` (the boolean's sweep,
 the plane split, the slit, the sketch trace, the point-in-solid ray,
 the co-surface arm, the ring path's plane roots through the co-surface
@@ -1429,11 +1441,21 @@ any other window, less the stretches of the boundary meetings at the
 span's ends, refuses the face reading, naming the window and its
 why.
 Implemented: the table (`curve_face::route`), the end rule
-(`curve_pair::Span::place_root`, which `cross` places every root by,
-its run read on a plane, a sphere, a cylinder and a ring torus by
-`curve_face::carrier_distance::run_on`; a face's reader takes a joined
-end as its vertex's only where the face's boundary is clear of the run,
-and refuses the run otherwise), the boundary pass
+(`curve_pair::Span::place_root`, which `cross` places every root by and
+the pose reads a graze's place by, its run read on a plane, a sphere, a
+cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
+on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+run with it, so a root `50ε` inside the span from an end `0.5ε` off the
+surface is that end's meeting and no inside one. The run is read on the
+carrier, so each reader says what it is to a face: the boolean's face
+reading and its spline count take a joined end as its vertex's where the
+face's boundary is clear of the run, and where it is not read the run's
+one root at its own place on the span, as with no run (several roots
+refuse); the planar lane sets a joined touch aside by its own tangency
+reading; the covered posture and the bisector planes read the root at
+its own place; the split plane takes the end by that end's vertex's
+record; and a reader of an untrimmed plane or carrier takes it as the
+end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, and the spline span × analytic
@@ -1496,8 +1518,8 @@ solution in that box of the state lies within the band of the end, a
 tangent touch and an end on a crease included, and the walk does not
 read past that end. A spiric
 span against a spline face is unbuilt. Of the analytic arms, the
-plane-crossing door (`curve_face::plane_crossing`: a line's endpoints,
-a conic's roots against the plane), the line × quadric door
+plane-crossing door (the pose's plane arm: a line's root, a conic's
+roots against the plane), the line × quadric door
 (`curve_face::line_quadric`), the conic × quadric door
 (`curve_face::conic_quadric`), the conic × torus doors
 (`curve_face::circle_torus`, `curve_face::ellipse_torus`, over the
@@ -1551,7 +1573,7 @@ budget or first cut) are one window over the whole span. A window that
 misses the span is dropped with the meetings it could hold; windows
 that overlap or touch within the band are one, a fault's why ahead of
 any other; a found meeting lies in no window. The doors' older
-entries (`plane_crossing_lane`, and the ray lane's `line_wall_roots`,
+entries (the ray lane's `line_wall_roots`,
 `line_sphere_roots`, `line_cone_roots`) read the pose and then the
 method, and decide nothing of their own, for the readers that do not yet
 read `cross`: each answers the first window that meets the span as its

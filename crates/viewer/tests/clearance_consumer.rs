@@ -766,7 +766,11 @@ fn a_requirement_over_a_patterns_family_is_refused_by_kind() {
     // A face of the second member, picked where the picture draws it.
     // The family stands in the world and is drawn as itself.
     let drawn = pattern;
-    assert!(viewer::world::is_drawn(session.committed_doc(), drawn));
+    assert!(viewer::world::is_drawn(
+        session.committed_doc(),
+        &session.run_standing(),
+        drawn
+    ));
     let (landed, eval) = session.landed_pair().expect("landed");
     let index = viewer::pickindex::PickIndex::build(
         landed,

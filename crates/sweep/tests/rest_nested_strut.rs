@@ -60,7 +60,7 @@ fn pinch() -> (BooleanBody<f64>, topo::OperandRecords) {
         panic!("the wedge folds into the notch");
     };
     let rows = pinch
-        .contacts
+        .contacts()
         .carried()
         .rows()
         .iter()
@@ -160,7 +160,7 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
             "pinch first: {pinch_first}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
             Ok(()),
             "pinch first: {pinch_first}: tier 3′"
         );

@@ -68,10 +68,14 @@ pub use hit::{
     HitTestError, UnnamedEntity, body_name, edge_name, entity_name, face_name, vertex_name,
 };
 pub use pick::{
-    Answer, BoundaryRim, ChordFaces, Crossing, FaceAnswer, MeshPick, MeshPickError,
-    NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, RimNameFault, TSpan,
-    answer_of, crossing, pick_face, ray_segment_point, ray_triangle,
+    BoundaryRim, Mark, MeshPick, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit,
+    PickMemo, PickTarget, RimNameFault, mark_in_front, pick_face, pick_front, ray_triangle,
 };
+// The door's own rule and posing, for the reference loops that pin it:
+// test support.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
 pub use vdiff::{
     FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus, SummaryDelta,
     SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
@@ -1632,8 +1636,11 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         path: &BTreeSet<RecipeNodeId>,
     ) -> Option<Diagnosis> {
         path.iter().find_map(|&node| {
-            let (old, now) = (self.ctx.eval.value(node)?, new.eval.value(node)?);
-            let (site, step) = first_turn(vdiff::path(old), vdiff::path(now)).mark()?;
+            let (old, now) = (
+                vdiff::path_in(self.ctx.eval, node)?,
+                vdiff::path_in(new.eval, node)?,
+            );
+            let (site, step) = first_turn(old, now).mark()?;
             Some(Diagnosis::Parted { node, site, step })
         })
     }

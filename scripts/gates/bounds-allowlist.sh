@@ -485,7 +485,7 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's three and face_reading.rs's six are the crossing
+  # carrier_touch.rs's three and face_reading.rs's seven are the crossing
   # layer's touch reading (GERM U4b moved the ball rule into the face
   # reading, and its window reading localizes as the cluster reading
   # does; carrier_touch's clusters stay for the spline composite alone,
@@ -499,7 +499,8 @@ BOUNDS_ALLOWLIST=(
   # distance bound (a box miss is a terminal clear, the disjointness
   # direction #571 allows); and `ball_off_face`, its boundary half
   # `ball_clear_of_boundary`, `run_clear_of_boundary` (the same ball about
-  # a joined end's run), `window_off_face` and
+  # a joined end's run) and `joined_on_face` (which calls it and
+  # `window_off_face`), `window_off_face` and
   # `face_crossings`, which carry the bound to call it and order a
   # `Through` apex among the found meetings by their parameters'
   # brackets' upper ends (an order of points `cross` already placed
@@ -508,7 +509,7 @@ BOUNDS_ALLOWLIST=(
   # where these reads prune and stop a bisection on the base scalar's
   # brackets (`real.rs`'s entry).
   'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
-  'crates/topo/src/boolean/face_reading.rs 6 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/boolean/face_reading.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
   # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).
@@ -573,13 +574,15 @@ BOUNDS_ALLOWLIST=(
   # `sweep_and_settle`, is the one driver every boolean sweeps through,
   # and rides the same seam: it forwards to `sweep_direction` twice and
   # reads no bracket of its own (`Decide` alone does not compile there).
-  # Six more ride to the touch reading the same way: `curved_face_arm`,
-  # `wall_crossing` and `settle_deferred` to `face_reading::face_crossings`,
-  # and the spline span's `composite_count` and its two lanes,
-  # `spline_plane_crossings` and `spline_wall_event`, to
-  # `carrier_touch::off_face`; none reads a bracket of its own (without
-  # `Bounds` those calls do not compile). 5 + 6 = 11.
-  'crates/topo/src/boolean/reduce.rs 11 2026-07-29 (M5 PR 8), the driver amendment'
+  # Seven more ride to the touch reading the same way: `curved_face_arm`,
+  # `wall_crossing`, `span_verdict` (the one event reading both lanes take,
+  # `wall_crossing`'s body until GERM U4c) and `settle_deferred` to
+  # `face_reading::face_crossings`, and the spline span's
+  # `composite_count` and its two lanes, `spline_plane_crossings` and
+  # `spline_wall_event`, to `carrier_touch::off_face`; none reads a
+  # bracket of its own (without `Bounds` those calls do not compile).
+  # 5 + 7 = 12.
+  'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
   # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
   # and `run_members`, its body: it reads each member's box through
   # `Separation::of` and runs every judgement and fold step through the
@@ -599,7 +602,12 @@ BOUNDS_ALLOWLIST=(
   # which `nary_boolean_apart` now is with no motion: it takes each
   # member into the computing frame (`Placed::taken`) and runs
   # `run_members` over them, and reads no bracket of its own. 4 + 1 = 5.
-  'crates/topo/src/boolean/nary.rs 5 2026-07-29 (M5 PR 8), the driver amendment'
+  # The sixth is `tool_material`, `cut_by_material`'s first half split
+  # out so a cut's refusal and the tests read the same material: it runs
+  # the tool's fold through `run_members` and reads no bracket of its
+  # own; `cut_by_material` keeps the cut through `boolean_op_given`.
+  # 5 + 1 = 6.
+  'crates/topo/src/boolean/nary.rs 6 2026-07-29 (M5 PR 8), the driver amendment'
   # `separation.rs` is THREE. The ledger entry enumerates three seams
   # (`Separation::of`, the pair certificate, `image`), and the pair
   # certificate is `Separation::apart`, every pair of placed copies no
@@ -742,7 +750,13 @@ BOUNDS_ALLOWLIST=(
   # retires with the policy's spline reader: the curve × face table reads
   # a spline span against an analytic face at every deciding scalar, so
   # no door hands a reader in (INSIDE, the face door's spline arm).
-  'crates/topo/src/props.rs 16 M5 PR 11, the certified-quadrature plumbing'
+  # props.rs 16 -> 20: the whole-surface resolution (`[tolerance.measure]`,
+  # `[ev]` PR 6102): `whole_width_len`, `resolution_stop`,
+  # `resolution_walk` and `measure_to` read the fold's area enclosure at
+  # the scalar's bounds, where the per-face meter read each lane's
+  # interval; every caller is a certified door's walk or test vocabulary,
+  # the same plumbing.
+  'crates/topo/src/props.rs 20 M5 PR 11, the certified-quadrature plumbing'
   # quad_lane.rs 14 -> 15: `closed_form` re-derives a closed-form
   # face's flux at the interval scalar, lifting the face's geometry
   # through `Interval::from_certified` (`Decide + CertifiedBounds`), and
@@ -793,7 +807,11 @@ BOUNDS_ALLOWLIST=(
   # reached only under `QuadLane::certified`'s fields (`cut_face_rounds`
   # and `material_sign`), so they are the same plumbing at the same
   # door and are never formed at a dual.
-  'crates/topo/src/props/quad_lane.rs 20 M5 PR 11, the certified-quadrature plumbing'
+  # quad_lane.rs 20 -> 26: the rectangle lane's per-cell door
+  # (`cut_face_cells`, `nurbs_face_cells`) and the setup it shares with
+  # `nurbs_face` (`rectangle_patch`) carry `nurbs_face`'s own bounds,
+  # reached only under `QuadLane::certified`'s `cut_face_cells` field.
+  'crates/topo/src/props/quad_lane.rs 26 M5 PR 11, the certified-quadrature plumbing'
   # The clearance engine's door, under the same seam and for the same
   # reason as `QuadLane::certified` (its own ledger paragraph in
   # `real.rs`, after the M5 PR 11 entry): it reads a `Body<T>` at any

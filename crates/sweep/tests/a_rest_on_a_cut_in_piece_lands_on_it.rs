@@ -79,7 +79,7 @@ fn cut_by(
     slab: &AtRestBody<f64>,
 ) -> BooleanBody<f64> {
     topo::test_support::take_cut_ins();
-    let records = rested.contacts.carried();
+    let records = rested.contacts().carried();
     let (x, y, inputs) = if as_b {
         (
             slab,
@@ -162,10 +162,10 @@ fn a_rest_on_either_piece_of_a_cut_in_face_lands_on_that_piece() {
         let cube = corner_at(Point3::origin() + n, n, 0.03);
         let rested = rested(&format!("az {az}"), &banded, &cube);
         assert_eq!(
-            rested.contacts.vertex_face().count(),
+            rested.contacts().vertex_face().count(),
             1,
             "az {az}: the corner rests on the band: {:?}",
-            rested.contacts
+            rested.contacts()
         );
         // The ball second too: whichever piece of the band the
         // closing keeps, a record on the other lands on it through the
@@ -179,9 +179,9 @@ fn a_rest_on_either_piece_of_a_cut_in_face_lands_on_that_piece() {
             let r = cut_by(&what, (op, as_b), &rested, &slab);
             // Red on the carry that read the face by its key alone: at
             // azimuth 60 the record was dropped.
-            let rests: Vec<_> = r.contacts.vertex_face().collect();
-            let (&[(_, face)], 1) = (&rests[..], r.contacts.len()) else {
-                panic!("{what}: the rest lands once: {:?}", r.contacts)
+            let rests: Vec<_> = r.contacts().vertex_face().collect();
+            let (&[(_, face)], 1) = (&rests[..], r.contacts().len()) else {
+                panic!("{what}: the rest lands once: {:?}", r.contacts())
             };
             // The output stage closes the cut again, so the band is one
             // face across it, the body's one sphere face, and the record
@@ -215,23 +215,23 @@ fn a_rest_on_either_piece_of_a_cut_in_rim_arc_lands_on_that_piece() {
         let cube = corner_at(p, (p - Point3::origin()) + up, 0.03);
         let rested = rested(&format!("az {az}"), &banded, &cube);
         assert_eq!(
-            rested.contacts.vertex_edge().count(),
+            rested.contacts().vertex_edge().count(),
             1,
             "az {az}: the corner rests on the rim arc: {:?}",
-            rested.contacts
+            rested.contacts()
         );
         for op in [BooleanOp::Union, BooleanOp::Subtract] {
             let what = format!("az {az}, {op:?}");
             let r = cut_by(&what, (op, false), &rested, &slab);
             assert_eq!(
-                r.contacts.len(),
+                r.contacts().len(),
                 1,
                 "{what}: the rest lands once: {:?}",
-                r.contacts
+                r.contacts()
             );
-            let rests: Vec<_> = r.contacts.vertex_edge().collect();
+            let rests: Vec<_> = r.contacts().vertex_edge().collect();
             let &[(_, edge)] = &rests[..] else {
-                panic!("{what}: the rest lands on an arc piece: {:?}", r.contacts)
+                panic!("{what}: the rest lands on an arc piece: {:?}", r.contacts())
             };
             // The cut is closed again and the join rejoins the arc it
             // split, so the record lands on the rim arc through the rest.

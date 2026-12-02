@@ -50,12 +50,12 @@ pub fn distance_from_anchor(
     match *s {
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            from(center).norm() - radius
+            from(center).norm() - radius.get()
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let q = from(origin);
-            (q - axis * q.dot(axis)).norm() - radius
+            (q - axis * q.dot(axis)).norm() - radius.get()
         }
         geom::Surface::Torus {
             frame,
@@ -350,8 +350,15 @@ pub fn cross_reading(
                 .iter()
                 .map(|m| match m.on_span {
                     OnSpan::Inside { t } => t,
-                    OnSpan::End(SpanEnd::Start) => span.0,
-                    OnSpan::End(SpanEnd::Stop) => span.1,
+                    OnSpan::End(SpanEnd::Start)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    OnSpan::End(SpanEnd::Stop)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Stop, ..
+                    } => span.1,
                 })
                 .collect();
             if let Pose::Through(apex) = pose

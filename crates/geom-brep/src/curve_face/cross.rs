@@ -17,7 +17,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
-use crate::curve_pair::{MeetFault, Place, Span, SpanEnd};
+use crate::curve_pair::{MeetFault, RootPlace, Span, SpanEnd};
 use crate::roots::{RootRefusal, Unsettled};
 
 /// **Where a meeting sits on the span**: strictly inside it, at its
@@ -31,8 +31,44 @@ pub enum OnSpan<T> {
         /// middle on a conic.
         t: T,
     },
-    /// Within the band of an end's point.
+    /// Within the band of an end's point, by its chord.
     End(SpanEnd),
+    /// **An end's meeting by a run** (the span's end rule,
+    /// [`Span::place_root`]): every root the run joins to `end` is this
+    /// one meeting, whatever its chord to the end.
+    ///
+    /// The run is read on the surface's carrier, with no reading of a
+    /// face's trim. So this is the end's meeting with the *surface*. A
+    /// reader that places meetings in a trimmed face owes the trim's
+    /// reading over `run` before the meeting is the end vertex's there: a
+    /// face's boundary crossing the run leaves the end off the face and a
+    /// root in it.
+    Joined {
+        /// The end.
+        end: SpanEnd,
+        /// The carrier's parameters from the end to the farthest root
+        /// joined to it, ascending, everywhere decided on the surface.
+        run: (T, T),
+        /// The root's parameter where the run joins exactly one root to
+        /// the end; `None` where it joins several. A reader of a trim
+        /// that cannot read the trim over the run reads the one root at
+        /// its own place instead ([`Span::place_param`]: a crossing past
+        /// the band from the end stands inside the span as it does by its
+        /// chord), which several roots leave it no way to do.
+        root: Option<T>,
+    },
+}
+
+impl<T> OnSpan<T> {
+    /// The end this meeting is at, by its chord or by its run; `None`
+    /// strictly inside the span. For a reader of the carrier alone: one
+    /// that reads a trim matches [`Self::Joined`] and reads its run.
+    pub fn end(self) -> Option<SpanEnd> {
+        match self {
+            Self::Inside { .. } => None,
+            Self::End(end) | Self::Joined { end, .. } => Some(end),
+        }
+    }
 }
 
 /// **What a meeting is** ([`Meeting`]).
@@ -61,14 +97,6 @@ pub struct Meeting<T: Real> {
     /// Where a spline chart's cells hold it: `None` on an analytic
     /// surface.
     pub chart: Option<OnChart<T>>,
-    /// **The run that makes this an end's meeting**, for one the end rule
-    /// gives its end by a run and not by its chord
-    /// ([`Span::place_root`]): the carrier's parameters from the end to
-    /// the farthest root joined to it, everywhere decided on the surface.
-    /// The run is read on the carrier, with no reading of a face's trim:
-    /// a reader that places meetings in a trimmed face owes the trim's
-    /// reading over the run before the meeting is the end vertex's there.
-    pub joined: Option<(T, T)>,
 }
 
 /// **Where a meeting with a spline chart is held** ([`Meeting::chart`]):
@@ -288,6 +316,14 @@ impl<T: Decide> Walked<T> {
 }
 
 /// **The pose, then the door's one method** ([`super::cross()`]).
+///
+/// Every root is placed by the span's end rule ([`place`]): a root a run
+/// decided on the surface joins to an end is that end's one meeting
+/// ([`OnSpan::Joined`]) and no inside one, whatever its chord to the end,
+/// so a crossing `50ε` into the span from an end `0.5ε` off the surface
+/// is answered at the end, with its run. The run is read on the surface
+/// and not on a face: what a face's reader owes it is [`OnSpan::Joined`]'s
+/// to say.
 ///
 /// # Errors
 ///
@@ -589,9 +625,13 @@ const ORDER_CONTRADICTS: &str =
     "two roots apart past the band by their chord read level along the span";
 
 /// A root placed on the span ([`place`]): its parameter, where it sits,
-/// its point, its index among the roots placed, and the run that joins
-/// it to its end ([`Meeting::joined`]).
-type Item<T> = (T, OnSpan<T>, Point3<T>, usize, Option<(T, T)>);
+/// its point, and its index among the roots placed.
+type Item<T> = (T, OnSpan<T>, Point3<T>, usize);
+
+/// An end's run while the roots are placed ([`place`]): the first root
+/// it joins, the hull of every joined root's parameter, and that root's
+/// parameter while it is the only one.
+type JoinedRun<T> = (usize, (T, T), Option<T>);
 
 /// [`Placed::read`]'s answer: each meeting with its parameter, and the
 /// windows.
@@ -603,8 +643,6 @@ pub(super) struct Placed<T: Real> {
     pub(super) meetings: Vec<(T, OnSpan<T>)>,
     pub(super) refused: Vec<((T, T), PlaceWhy<T>)>,
     points: Vec<Point3<T>>,
-    /// Each meeting's joining run ([`Meeting::joined`]).
-    runs: Vec<Option<(T, T)>>,
     /// Each meeting's root, by its index among the roots placed.
     roots: Vec<usize>,
 }
@@ -625,15 +663,13 @@ impl<T: Decide> Placed<T> {
             .into_iter()
             .zip(self.points)
             .zip(self.roots)
-            .zip(self.runs)
-            .map(|((((t, on_span), point), root), joined)| {
+            .map(|(((t, on_span), point), root)| {
                 (
                     Meeting {
                         point,
                         on_span,
                         kind,
                         chart: charts.get(root).copied(),
-                        joined,
                     },
                     t,
                 )
@@ -664,10 +700,13 @@ impl<T: Decide> Placed<T> {
 /// read against the span's ends by the span's end rule
 /// ([`Span::place_root`], `on` the reader's certificate that a run of the
 /// carrier is everywhere decided on the surface the roots are of): inside,
-/// at an end by its chord or by its run, past (no meeting), or a chord in
-/// the band's gap of an end no run joins it to (a window of the escalation
-/// band about it, at the span's least speed). The roots a run joins to one
-/// end are that end's one meeting. The meetings inside are then ordered
+/// at an end by its chord, an end's by its run, past (no meeting), or a
+/// chord in the band's gap of an end no run joins it to (a window of the
+/// escalation band about it, at the span's least speed). The roots a run
+/// joins to one end, and any root its chord puts at that end, are that
+/// end's one meeting ([`OnSpan::Joined`]); a root a run joins to both
+/// ends is no end's over the other, and reads by its chords. The meetings
+/// are then ordered
 /// ascending, each pair decided apart by its chord
 /// (`curve_face_cross_apart`) and ordered by its parameters
 /// (`curve_face_cross_order`, at the carrier's greatest speed, a chord
@@ -687,9 +726,10 @@ pub(super) fn place<T: Decide>(
     let reach = super::escalation_reach(span, band);
     let mut inside: Vec<Item<T>> = Vec::new();
     let mut refused = Vec::new();
-    // Each end's run: the first root it joins, and the hull of every
-    // joined root's parameter.
-    let mut joined: [Option<(usize, (T, T))>; 2] = [None, None];
+    // Each end's run: the first root it joins, the hull of every joined
+    // root's parameter, and that root's parameter while it is the only
+    // one.
+    let mut joined: [Option<JoinedRun<T>>; 2] = [None, None];
     for (index, &root) in roots.iter().enumerate() {
         let t = if periodic {
             geom_core::period::Period::angle().near(root, mid)
@@ -697,36 +737,39 @@ pub(super) fn place<T: Decide>(
             root
         };
         match span.place_root(t, |_, run| on(run), band) {
-            Ok((Place::Inside, _)) => {
-                inside.push((t, OnSpan::Inside { t }, carrier.eval(t), index, None));
-            }
-            Ok((Place::End(end), Some(_))) => {
-                inside.push((t, OnSpan::End(end), carrier.eval(t), index, None));
-            }
-            Ok((Place::End(end), None)) => {
+            Ok(RootPlace::Inside) => inside.push((t, OnSpan::Inside { t }, carrier.eval(t), index)),
+            Ok(RootPlace::End(end)) => inside.push((t, OnSpan::End(end), carrier.eval(t), index)),
+            Ok(RootPlace::Joined(end)) => {
                 let slot = &mut joined[usize::from(end == SpanEnd::Stop)];
-                *slot = Some(slot.map_or((index, (t, t)), |(first, (lo, hi))| {
-                    (first, (lo.min(t), hi.max(t)))
-                }));
+                *slot = Some(
+                    slot.map_or((index, (t, t), Some(t)), |(first, (lo, hi), _)| {
+                        (first, (lo.min(t), hi.max(t)), None)
+                    }),
+                );
             }
-            Ok((Place::Past, _)) => {}
+            Ok(RootPlace::Past) => {}
             Err(diag) => refused.push(((t - reach, t + reach), PlaceWhy::End(diag))),
         }
     }
     // An end its run joins a root to holds one meeting, at the end's own
-    // parameter and point, unless a root's chord already put one there.
+    // parameter and point, and it is the end's by that run whatever else
+    // stands there: a root its chord put at the same end is within the
+    // band of the end's point, a point of the run, and is the same
+    // meeting, so the run is never dropped for it.
     for ((end, (at, point)), run) in [SpanEnd::Start, SpanEnd::Stop]
         .into_iter()
         .zip(span.ends())
         .zip(joined)
     {
-        let held = inside
-            .iter()
-            .any(|m| matches!(m.1, OnSpan::End(held) if held == end));
-        if let (Some((index, (lo, hi))), false) = (run, held) {
-            let run = (lo.min(at), hi.max(at));
-            inside.push((at, OnSpan::End(end), point, index, Some(run)));
-        }
+        let Some((index, (lo, hi), root)) = run else {
+            continue;
+        };
+        // A root its chord put at this end is one more root of the run.
+        let held = inside.len();
+        inside.retain(|m| !matches!(m.1, OnSpan::End(held) if held == end));
+        let root = root.filter(|_| inside.len() == held);
+        let run = (lo.min(at), hi.max(at));
+        inside.push((at, OnSpan::Joined { end, run, root }, point, index));
     }
     // Insertion by decided order: a pair the band cannot part is a
     // window over both.
@@ -781,12 +824,10 @@ pub(super) fn place<T: Decide>(
     }
     let points = ordered.iter().map(|m| m.2).collect();
     let indices = ordered.iter().map(|m| m.3).collect();
-    let runs = ordered.iter().map(|m| m.4).collect();
     Placed {
         meetings: ordered.into_iter().map(|m| (m.0, m.1)).collect(),
         refused,
         points,
-        runs,
         roots: indices,
     }
 }

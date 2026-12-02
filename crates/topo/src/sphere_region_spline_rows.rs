@@ -24,7 +24,7 @@ fn sphere() -> Charted<f64> {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     )
 }
@@ -129,7 +129,7 @@ fn landings_of(
     let p = n.cross(helper).normalize();
     let t = n.cross(p).normalize();
     let foot = QueryFoot::read(region.charted.surface(), Point3::origin() + p, band());
-    let leg = region.ray(foot, t);
+    let leg = region.ray(foot, t).expect("the leg builds");
     let mut out = Vec::new();
     for e in &region.edges {
         let met = region::landings(region, e, &leg, band()).map_err(|f| format!("{f:?}"))?;

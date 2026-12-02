@@ -49,7 +49,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Cylinder => Surface::Cylinder {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: s.range(0.3, 2.0),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -57,7 +57,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: s.range(0.3, 2.0),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Torus => {
             let major = s.range(0.8, 2.0);
@@ -131,9 +131,16 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
             let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let h = s.range(-1.0, 1.0);
             if s.below(2) == 0 {
-                arc(origin + axis * h, u_ref, axis.cross(u_ref), radius, a, span)
+                arc(
+                    origin + axis * h,
+                    u_ref,
+                    axis.cross(u_ref),
+                    radius.get(),
+                    a,
+                    span,
+                )
             } else {
-                let p = origin + rad(axis, u_ref, a) * radius;
+                let p = origin + rad(axis, u_ref, a) * radius.get();
                 segment(p + axis * h, p + axis * (h + span))
             }
         }
@@ -161,13 +168,13 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let n = unit(s);
-            let d = radius * s.range(-0.8, 0.8);
+            let d = radius.get() * s.range(-0.8, 0.8);
             let e1 = n.cross(unit(s)).normalize();
             arc(
                 center + n * d,
                 e1,
                 n.cross(e1),
-                (radius * radius - d * d).sqrt(),
+                (radius.get() * radius.get() - d * d).sqrt(),
                 a,
                 span,
             )
@@ -212,11 +219,16 @@ fn general_circle(sphere: &Surface<f64>, s: &mut fuzz::Rng) -> (Curve3<f64>, f64
     };
     let center = carrier_frame.origin();
     let n = unit(s);
-    let d = radius * s.range(-0.8, 0.8);
+    let d = radius.get() * s.range(-0.8, 0.8);
     let u_ref = n.cross(unit(s)).normalize();
     let t0 = s.range(-TAU, TAU);
     (
-        Curve3::circle(center + n * d, n, (radius * radius - d * d).sqrt(), u_ref),
+        Curve3::circle(
+            center + n * d,
+            n,
+            (radius.get() * radius.get() - d * d).sqrt(),
+            u_ref,
+        ),
         t0,
         t0 + s.range(0.3, 4.0),
     )
@@ -390,7 +402,7 @@ fn exactness_sweep(mut s: fuzz::Rng) -> usize {
                 "{what}: envelope {env:e} under sampled {worst:e}"
             );
             // The interval scalar: the same pair, lifted.
-            let (ci, si) = (lift(&carrier), surf.map_scalar(Interval::from_f64));
+            let (ci, si) = (lift(&carrier), surf.map_scalar(geom_core::lift::Embed));
             let (i0, i1) = (Interval::from_f64(t0), Interval::from_f64(t1));
             let image = super::super::chart_pcurve_over(&ci, i0, i1, &si, b)
                 .unwrap_or_else(|e| panic!("{what}: interval derivation refused: {e:?}"));
@@ -1339,7 +1351,7 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
     let b = band();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let tilt = 0.4_f64;
     let n = Vec3::new(tilt.sin(), 0.0, tilt.cos());
@@ -1415,7 +1427,7 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
         0.3,
         1.0,
     );
-    let (rim, cone) = (lift(&rim), cone.map_scalar(Interval::from_f64));
+    let (rim, cone) = (lift(&rim), cone.map_scalar(geom_core::lift::Embed));
     let mut image = project(&rim, None, &cone, b).expect("the upper nappe's rim");
     if let super::super::ProjectedChart::Cone { ref mut nappe, .. } = image.chart {
         *nappe = crate::Nappe::Mirror;
@@ -1555,8 +1567,8 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) -> usize {
         let dir = axis * s.range(0.3, 3.0) + tang * (side * lean);
         let off = b.zero() * s.range(-0.5, 0.5);
         let mid = if s.below(2) == 0 { 1.0 } else { -1.0 } * s.range(1.0, 2.0);
-        let h = ((0.6 * b.zero() * radius).sqrt() / lean).min(2.0) * s.range(0.1, 1.0);
-        let at_mid = origin + r * (radius + off) + axis * s.range(-1.0, 1.0);
+        let h = ((0.6 * b.zero() * radius.get()).sqrt() / lean).min(2.0) * s.range(0.1, 1.0);
+        let at_mid = origin + r * (radius.get() + off) + axis * s.range(-1.0, 1.0);
         // The same segment on its unit direction, its span in metres.
         let len = dir.norm();
         let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::squared(dir));
@@ -1580,7 +1592,7 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) -> usize {
             env >= worst - slack && env < b.zero(),
             "{what}: the f64 envelope {env:e} covers the sampled {worst:e} inside the band"
         );
-        let (ci, si) = (lift(&carrier), surf.map_scalar(f));
+        let (ci, si) = (lift(&carrier), surf.map_scalar(geom_core::lift::Stated(&f)));
         let image_i = super::super::chart_pcurve_over(&ci, f(t0), f(t1), &si, b)
             .unwrap_or_else(|e| panic!("{what}: interval derivation refused: {e:?}"));
         reached += 1;
@@ -1710,7 +1722,7 @@ fn arcs(
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -1743,7 +1755,7 @@ fn certify_both(
         PcurveCache::certify_projected(*p, t0, t1, c, surf, b, Some(lane))
             .map(|cache| cache.certificate().envelope)
     });
-    let (ci, si) = (lift(c), surf.map_scalar(Interval::from_f64));
+    let (ci, si) = (lift(c), surf.map_scalar(geom_core::lift::Embed));
     let (i0, i1) = (Interval::from_f64(t0), Interval::from_f64(t1));
     let lane = crate::FittedLane::<Interval>::certified();
     let at_iv = super::super::chart_pcurve_over(&ci, i0, i1, &si, b).and_then(|image| {
@@ -1787,7 +1799,7 @@ fn the_period_gate_reads_the_sweep_and_refuses_past_a_turn() {
     );
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let winding = arcs(
         Point3::origin(),
@@ -1892,7 +1904,7 @@ fn a_spline_edges_incidence_reads_only_the_spans_its_interval_meets() {
     let c = quarter_off_past_half(h);
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     for (scalar, got) in ["f64", "Interval"]
         .into_iter()
@@ -1929,7 +1941,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
         Chart::Cylinder => (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), z, x),
-                radius: 1.3,
+                radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
             },
             arc(Point3::new(0.0, 0.0, 0.2), x, y, 1.3 + delta, 0.4, 1.5),
         ),
@@ -1938,7 +1950,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             (
                 Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    radius: 1.1,
+                    radius: geom::Radius::fixture(1.1, geom_core::Tol::witness()),
                 },
                 arc(
                     Point3::new(0.0, 0.0, r * phi.sin()),
@@ -2126,14 +2138,14 @@ fn each_conversion_reads_its_stated_floors() {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             f / (1.0 + rho.max(1.0 - f)),
         ),
         (
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             f / (1.0 + rho.max(1.0 - f)),
         ),
@@ -2286,7 +2298,7 @@ fn turned_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             arc(
                 Point3::origin(),
@@ -2339,7 +2351,7 @@ fn grazing_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             arc(
                 Point3::origin(),
@@ -2405,7 +2417,7 @@ fn a_period_jump_inside_a_piece_or_at_a_break_refuses() {
     let b = band();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A sweep that DEcreases, so the last piece turned a whole period up
     // lands a whole period above the joint it leaves, and the image's
@@ -2547,7 +2559,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let lane = crate::FittedLane::<f64>::certified();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let c = quarter_off_past_half(0.0);
     let image = project(&c, None, &cylinder, b).unwrap();
@@ -2705,7 +2717,7 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
     let lane = crate::FittedLane::<f64>::certified();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let c = quarter_off_past_half(0.0);
     let mut image = project(&c, None, &cylinder, b).unwrap();
@@ -2767,7 +2779,7 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
     let mid = 0.5 * (b.zero() + b.escalate());
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let half_angle = 0.5_f64;
     let cone = Surface::Cone {
@@ -2841,8 +2853,12 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
                 ("f64", crate::chart_pcurve(&net, surface, b).map(|_| ())),
                 (
                     "Interval",
-                    crate::chart_pcurve(&lift(&net), &surface.map_scalar(Interval::from_f64), b)
-                        .map(|_| ()),
+                    crate::chart_pcurve(
+                        &lift(&net),
+                        &surface.map_scalar(geom_core::lift::Embed),
+                        b,
+                    )
+                    .map(|_| ()),
                 ),
             ] {
                 let Err(e) = got else { continue };
@@ -2893,7 +2909,7 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
             unreachable!()
         };
         let (center, axis) = (frame.origin(), frame.axis());
-        let pole = center + axis * radius;
+        let pole = center + axis * radius.get();
         // A plane through the pole at least a little off the axis, so the
         // section is no meridian, and off tangency, so it is a circle.
         let n = loop {
@@ -2905,7 +2921,7 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
         };
         let d = n.dot(pole - center);
         let centre = center + n * d;
-        let r = (radius * radius - d * d).sqrt();
+        let r = (radius.get() * radius.get() - d * d).sqrt();
         let u_ref = (pole - centre).normalize();
         let circle = Curve3::circle(centre, n, r, u_ref);
         let length = s.range(0.3, TAU);
@@ -2940,7 +2956,7 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
             cache.certificate().envelope,
             fuzz::replay()
         );
-        let (ci, si) = (lift(&circle), sphere.map_scalar(Interval::from_f64));
+        let (ci, si) = (lift(&circle), sphere.map_scalar(geom_core::lift::Embed));
         let (i0, i1) = (Interval::from_f64(span.0), Interval::from_f64(span.1));
         let certified = super::super::chart_pcurve_over_ends(&ci, i0, i1, ends, &si, b)
             .and_then(|image| PcurveCache::certify(image, i0, i1, &ci, &si, b))

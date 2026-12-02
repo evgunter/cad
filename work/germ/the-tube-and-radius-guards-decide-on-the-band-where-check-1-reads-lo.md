@@ -96,3 +96,11 @@ GERM (`crates/geom-brep/src/intersect.rs`); the check-1 half is
 ATREST's (`crates/topo/src/validate.rs`), and a seam to announce.
 
 Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`coc_cylinder_radius`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.

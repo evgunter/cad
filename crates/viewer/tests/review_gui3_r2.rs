@@ -646,6 +646,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
         viewer::tree::RowStatus::Failed {
             message: expected.clone(),
             carried: Vec::new(),
+            site: Vec::new(),
         },
         "the badge is NodeError's own Display, not a sentence the panel wrote"
     );

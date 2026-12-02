@@ -74,10 +74,10 @@ fn expected_junctions(body: &Body<f64>, requested: &[EdgeKey]) -> Vec<(VertexKey
 /// Every junction of every chain names, as `arriving` and `leaving`,
 /// exactly the two requested edges the BODY says meet at its vertex;
 /// and every such vertex is a junction of exactly one chain.
-fn assert_pairing_is_the_bodys(
+fn assert_pairing_is_the_bodys<B>(
     body: &Body<f64>,
     requested: &[EdgeKey],
-    chains: &[Chain<f64>],
+    chains: &[Chain<f64, B>],
     what: &str,
 ) {
     let expected = expected_junctions(body, requested);

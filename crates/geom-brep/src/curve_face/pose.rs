@@ -335,6 +335,11 @@ pub fn pose<T: Decide>(
     })
 }
 
+/// The end rule's run, read on the arm's surface ([`reaches`]): whether
+/// the carrier over these parameters is everywhere decided on it
+/// ([`super::carrier_distance::run_on`]).
+pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> bool;
+
 // ------------------------------------------------------------- the cull
 
 /// **`Apart`'s first stage on the conic arms: the ball cull**
@@ -422,11 +427,11 @@ pub(super) fn culled<T: Decide>(
     };
     let (g, lipschitz) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
-            ((m - frame.origin()).norm() - radius, T::one())
+            ((m - frame.origin()).norm() - radius.get(), T::one())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
-            (rho - radius, T::one())
+            (rho - radius.get(), T::one())
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -508,16 +513,9 @@ fn axis_offset<T: Decide>(at_mid: T, half_drift: T, band: Band) -> Result<Pose<T
 }
 
 /// **A residual read as one value** on `name`: `value` to within `spread`
-/// everywhere on the span ([`crate::roots::spread_readings`]).
-#[derive(Clone, Copy, Debug)]
-enum Constant {
-    /// Definitely one-signed: the span and the surface do not meet.
-    Apart,
-    /// In the zero band all round: the span lies on the surface.
-    Lies,
-    /// Any other reading, a straddle, with its diagnostics.
-    Straddle(Indeterminate),
-}
+/// everywhere on the span ([`crate::roots::spread_readings`]), decided as
+/// `curve_pair`'s two extremes are ([`crate::curve_pair::pose::TwoEnds`]).
+use crate::curve_pair::pose::TwoEnds as Constant;
 
 /// The one reading of a constant residual ([`Constant`]) decided as
 /// `name`, the spread's gap refusing on `rung`.
@@ -527,13 +525,23 @@ fn constant_residual_as<T: Decide>(
     (value, spread): (T, T),
     band: Band,
 ) -> Result<Constant, PoseRefusal> {
-    let (below, above) = crate::roots::spread_readings(name, value, spread, band)
-        .map_err(PoseRefusal::in_band(rung))?;
-    Ok(match (below.sign, above.sign) {
-        (Sign::Positive, _) | (_, Sign::Negative) => Constant::Apart,
-        (Sign::Zero, Sign::Zero) => Constant::Lies,
-        _ => Constant::Straddle(straddle(name, below, above, band)),
-    })
+    extremes_residual_as(name, rung, (value - spread, value + spread), band)
+}
+
+/// [`constant_residual_as`] for a residual whose least and greatest are
+/// read apart, `(lo, hi)`: the one reading of two extremes
+/// ([`crate::curve_pair::pose::ends_as`]), a gap refusing on `rung`.
+///
+/// # Errors
+///
+/// [`PoseRefusal::InBand`] on `rung` where either is in the band's gap.
+fn extremes_residual_as<T: Decide>(
+    name: &'static str,
+    rung: PoseRung,
+    ends: (T, T),
+    band: Band,
+) -> Result<Constant, PoseRefusal> {
+    crate::curve_pair::pose::ends_as(name, ends, band).map_err(PoseRefusal::in_band(rung))
 }
 
 impl Constant {
@@ -632,12 +640,17 @@ fn arc<T: Real>(g: &Graze<T>, width: T) -> T {
 /// [`PoseRung::Kappa`] in band, from [`reaches`] or [`curvature`]; the
 /// arm's own refusal where it could not confirm the root.
 /// Every refusal is a window over the reach ([`graze_reach`]).
-fn kappa<T: Decide>(span: &Span<'_, T>, g: Graze<T>, band: Band) -> Result<Pose<T>, Refused<T>> {
+fn kappa<T: Decide>(
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
+    g: Graze<T>,
+    band: Band,
+) -> Result<Pose<T>, Refused<T>> {
     let local = |why| Refused {
         why,
         window: local(span, graze_reach(&g, band), band),
     };
-    match reaches(span, g, band).map_err(local)? {
+    match reaches(span, on, g, band).map_err(local)? {
         Ok(reaching) => reaching
             .confirmed()
             .and_then(|confirmed| curvature(span, confirmed, band))
@@ -669,11 +682,12 @@ fn graze_reach<T: Real>(g: &Graze<T>, band: Band) -> (T, T) {
 /// otherwise a window over the reach, clipped to the span.
 fn graze_window<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     g: Graze<T>,
     why: PoseRefusal,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    match reaches(span, g, band) {
+    match reaches(span, on, g, band) {
         Ok(Err(apart)) => Ok(apart),
         Ok(Ok(_)) | Err(_) => Err(Refused {
             why,
@@ -683,8 +697,9 @@ fn graze_window<T: Decide>(
 }
 
 /// **Where the root is**: its reach `arc(Kε)`, the one arc the touch is
-/// read by against the span. Inside the span or at an end
-/// (`Span::place_param`; an endless span has none), it reaches the span.
+/// read by against the span. Inside the span, at an end or an end's by a
+/// run on the surface (the span's end rule, [`Span::place_root`], `on`
+/// its certificate; an endless span has no end), it reaches the span.
 /// Past it, the reach's overlap with the span, `min(t₁, at + r) −
 /// max(t₀, at − r)` metered at the span's least speed
 /// (`curve_face_pose_graze_reach`): definitely negative, every span point
@@ -699,12 +714,14 @@ fn graze_window<T: Decide>(
 /// overlap, in the gap or in the zero band.
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     g: Graze<T>,
     band: Band,
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    if span.place_param(g.at, band).map_err(&in_band)? == crate::curve_pair::Place::Past {
+    let place = span.place_root(g.at, |_, run| on(run), band);
+    if place.map_err(&in_band)? == crate::curve_pair::RootPlace::Past {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
         // at the copy of the reach nearest the middle, which is where a
@@ -782,6 +799,8 @@ fn plane<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
     let geom::Surface::Plane { frame, .. } = *surface else {
         return Err(
             PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
@@ -791,7 +810,7 @@ fn plane<T: Decide>(
     let carrier = span.carrier();
     let (t0, t1) = span.params();
     match (carrier.conic(), carrier) {
-        (Some(conic), _) => plane_conic(span, &conic, (origin, normal), band),
+        (Some(conic), _) => plane_conic(span, on, &conic, (origin, normal), band),
         (None, &geom::Curve3::Line(line)) => {
             Ok(plane_line(line, (t0, t1), (origin, normal), band)?)
         }
@@ -841,31 +860,35 @@ pub(super) fn plane_line<T: Decide>(
 }
 
 /// **A conic against a plane**: its height above the plane,
-/// `d₀ + R cos(θ − φ)` (`Conic::along`), read on its rungs: the belly
-/// (`R − |d₀|`, read to its own digits by
-/// [`geom::Conic::belly_along`]: negative, apart), the parallel gate (`R` in the zero
-/// band: the offset `d₀ ± R` decides lies or apart), then the belly's
-/// two roots or its graze, whose side `d₀`'s sign decides and whose
-/// curvature [`kappa`] reads. The roots stand the azimuth of
-/// `(√(h·(R + |d₀|)), −d₀)` either side of `φ`, `h = R − |d₀|` the belly's depth: the value
-/// of `acos(−d₀/R)` with no subtraction from one near a graze. A belly in
-/// its gap is a window over the graze's reach ([`graze_window`]).
+/// `d₀ + R cos(θ − φ)` ([`geom::Height`], read from the point the conic
+/// stores), on its rungs: the belly (`R − |d₀|`, read to its own digits
+/// by [`geom::Conic::belly_along`]: negative, apart), the parallel gate
+/// (`R` in the zero band: the height's own extremes decide lies or
+/// apart), then the belly's two roots ([`geom::Height::roots`],
+/// posed per placement) or its graze, whose side its far extreme decides
+/// and whose curvature [`kappa`] reads. A belly in its gap is a window
+/// over the graze's reach ([`graze_window`]).
 pub(super) fn plane_conic<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     (origin, normal): (Point3<T>, geom_core::Vec3<T>),
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let (t0, t1) = span.params();
     let near = geom::mid_param(t0, t1);
-    let (d0, a, b) = crate::curve_pair::pose::height(conic, origin, normal);
-    // powi, never a*a: both amplitudes straddle zero on near-parallel
-    // frames, and an interval product's spurious negative low end makes
-    // the sqrt refuse.
-    let r = (a.powi(2) + b.powi(2)).sqrt();
-    // `r − |d₀|`, read to its own digits rather than as the difference of
-    // two terms of the conic's size.
-    let depth = conic.belly_along(origin, normal);
+    let height = conic.height_along(origin, normal);
+    let r = height.swing();
+    // `R − |d₀|`, the nearer extreme's reach past the plane, read to its
+    // own digits rather than as the difference of two terms of the
+    // conic's size; the far extreme is the sum, which cancels nothing.
+    let (lo, hi) = crate::curve_pair::pose::nearer_by_belly(
+        height.extremes(),
+        conic.belly_along(origin, normal),
+    );
+    // The belly as the nearer extreme read it (at an enclosure, its meet
+    // with the height's own reach).
+    let depth = hi.min(T::zero() - lo);
     // The miss first: a conic wholly on one side never meets the plane,
     // whatever its tilt reads.
     let belly = decide("curve_face_pose_belly_graze", Margin::of(depth), band);
@@ -875,28 +898,44 @@ pub(super) fn plane_conic<T: Decide>(
     match decide("curve_face_pose_plane_parallel", Margin::of(r), band)
         .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?
     {
+        // Parallel: a gate that compares the two extremes reads the
+        // height's own ([`crate::curve_pair::pose::own_extremes`]).
         Sign::Zero => {
-            return Ok(constant_residual_as(
+            return Ok(extremes_residual_as(
                 "curve_face_pose_plane_offset",
                 PoseRung::PlaneParallel,
-                (d0, r),
+                crate::curve_pair::pose::own_extremes(&height, T::zero()),
                 band,
             )?
             .pose(PoseRung::PlaneParallel)?);
         }
         Sign::Positive | Sign::Negative => {}
     }
-    let phi = geom::Azimuth::of(b, a).near(near);
-    // The extreme nearest the plane: φ with the centre below it, φ + π
-    // above.
+    let turn = geom_core::period::Period::angle();
+    // The graze's one root is the extremum nearest the plane: the crest
+    // where it is nearer than the trough (the conic below the plane), the
+    // trough where farther. Its side is the sign of the far extreme, the
+    // trough's `lo` below the plane or the crest's `hi` above it, a
+    // reading of the height at its own magnitude (about the diameter's
+    // reach, `2R`). At a point scalar it is at least `R` past the plane,
+    // which the parallel gate decided past the band, so it never refuses
+    // there; at an enclosure it is the constant's enclosure plus the
+    // swing's, and the constant's width (about `u` of the plane's offset
+    // from the stored point, `1e-10` m at a megametre) is not bounded by
+    // `R`'s margin, so the refusal stays.
     let extreme = || -> Result<T, PoseRefusal> {
-        let at = match decide_nonzero("curve_face_pose_graze_side", Margin::of(d0), band)
-            .map_err(PoseRefusal::in_band(PoseRung::BellyGraze))?
+        let crest = height.crest();
+        let at = match decide_nonzero(
+            "curve_face_pose_graze_side",
+            Margin::of((hi.abs() - lo.abs()).select_le_zero(lo, hi)),
+            band,
+        )
+        .map_err(PoseRefusal::in_band(PoseRung::BellyGraze))?
         {
-            NonzeroSign::Negative => phi,
-            NonzeroSign::Positive => phi + T::pi(),
+            NonzeroSign::Negative => crest,
+            NonzeroSign::Positive => crest + T::pi(),
         };
-        Ok(geom_core::period::Period::angle().near(at, near))
+        Ok(turn.near(at, near))
     };
     let graze = |at: T| Graze {
         at,
@@ -913,20 +952,18 @@ pub(super) fn plane_conic<T: Decide>(
     match belly {
         Ok(Sign::Negative) => Ok(Pose::Apart),
         Ok(Sign::Positive) => {
-            // `cos(θ − φ) = −d₀/R`: the half-chord's sine
-            // `√(R² − d₀²) = √(h·(R + |d₀|))`, `h = R − |d₀|` read from the
-            // same `R` and `d₀` the azimuth below reads.
-            let sine = ((r - d0.abs()).max(T::zero()) * (r + d0.abs())).sqrt();
-            let delta = geom::Azimuth::of(sine, T::zero() - d0)
-                .near(T::from_f64(core::f64::consts::FRAC_PI_2));
-            let turn = geom_core::period::Period::angle();
+            // Posed from the extremes as read, the nearer through the
+            // belly, so a shallow crossing of a far-centred conic reads its
+            // half-chord to the belly's digits ([`geom::Height::roots_from`]).
+            let [falling, rising] = height.roots_from(T::zero(), (lo, hi));
             Ok(Pose::Isolated(Form(Formed::PlaneConic {
-                roots: [turn.near(phi + delta, near), turn.near(phi - delta, near)],
+                roots: [turn.near(falling, near), turn.near(rising, near)],
             })))
         }
-        Ok(Sign::Zero) => kappa(span, graze(extreme()?), band),
+        Ok(Sign::Zero) => kappa(span, on, graze(extreme()?), band),
         Err(diag) => graze_window(
             span,
+            on,
             graze(extreme()?),
             PoseRefusal::in_band(PoseRung::BellyGraze)(diag),
             band,
@@ -1114,6 +1151,8 @@ fn line<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
     let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(
             PoseRefusal::Fault("the line arm was handed a carrier that is not a line").into(),
@@ -1122,11 +1161,17 @@ fn line<T: Decide>(
     match *surface {
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            line_wall(span, line, (geom::Line { origin, dir: axis }, radius), band)
+            line_wall(
+                span,
+                on,
+                line,
+                (geom::Line { origin, dir: axis }, radius.get()),
+                band,
+            )
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            line_sphere(span, line, (center, radius), band)
+            line_sphere(span, on, line, (center, radius.get()), band)
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1134,6 +1179,7 @@ fn line<T: Decide>(
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             line_cone(
                 span,
+                on,
                 line,
                 (
                     geom::Line {
@@ -1204,7 +1250,7 @@ pub(super) enum LineQuadric<T: Real> {
 impl<T: Decide> LineQuadric<T> {
     /// The pose, a graze's curvature read on `span`, a discriminant in its
     /// gap a window over the graze's reach ([`graze_window`]).
-    fn pose(self, span: &Span<'_, T>, band: Band) -> Result<Pose<T>, Refused<T>> {
+    fn pose(self, span: &Span<'_, T>, on: OnRun<'_, T>, band: Band) -> Result<Pose<T>, Refused<T>> {
         let graze = |at, value, bend, radius| Graze {
             at,
             value,
@@ -1226,7 +1272,7 @@ impl<T: Decide> LineQuadric<T> {
                 value,
                 bend,
                 radius,
-            } => kappa(span, graze(at, value, bend, radius), band),
+            } => kappa(span, on, graze(at, value, bend, radius), band),
             Self::Undecided {
                 diag,
                 at,
@@ -1235,6 +1281,7 @@ impl<T: Decide> LineQuadric<T> {
                 radius,
             } => graze_window(
                 span,
+                on,
                 graze(at, value, bend, radius),
                 PoseRefusal::in_band(PoseRung::Discriminant)(diag),
                 band,
@@ -1249,6 +1296,7 @@ impl<T: Decide> LineQuadric<T> {
 /// at the span's middle), then the discriminant ([`discriminant`]).
 fn line_wall<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     wall: (geom::Line<T>, T),
     band: Band,
@@ -1261,7 +1309,7 @@ fn line_wall<T: Decide>(
         band,
     )
     .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
-    .pose(span, band)
+    .pose(span, on, band)
 }
 
 /// [`line_wall`]'s span-free half, over the line's run `(t0, t1)`. A
@@ -1314,11 +1362,12 @@ pub(super) fn line_wall_read<T: Decide>(
 /// a line never lies on a sphere.
 fn line_sphere<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     sphere: (Point3<T>, T),
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, super::line_quadric::About::Start, band).pose(span, band)
+    line_sphere_read(line, sphere, super::line_quadric::About::Start, band).pose(span, on, band)
 }
 
 /// [`line_sphere`]'s span-free half.
@@ -1451,7 +1500,8 @@ pub(super) enum ConeRead<T: Real> {
 ///   (`curve_face_pose_not_lies`), it passes through the apex, its roots
 ///   within the spread (`curve_face_pose_cone_apex_spread`, which must be
 ///   in the zero band: past it, a meter that refused);
-/// - **the lead** off the apex, `A/|d|²` levered by the run: Zero, a
+/// - **the lead** off the apex, `A/|d|²` levered by the run's reach
+///   from the apex's foot, where the quadratic is centred: Zero, a
 ///   generator's segment off the apex lies on the cone (its reach through
 ///   the floor in the zero band), and otherwise, `Lies` excluded, the
 ///   line runs parallel to a generator, the method's degenerate form;
@@ -1491,11 +1541,19 @@ pub(super) fn line_cone_read<T: Decide>(
     let foot = line.param_within(apex, (lo, hi));
     let centred = line_cone_quadratic(line, cone, half_angle, (lo, hi));
     let [a2, b2, c2] = centred.coeffs;
-    let length = crate::edge_extent_inf(&geom::Curve3::Line(line), lo, hi);
+    // The lead is the quadratic's centred at the foot, so what it moves
+    // the run by is levered at the run's reach from there; a line's
+    // cover is its own, so that reach is exact, as both of the lead's
+    // signs, acted on, need.
+    let crate::LeverBounds::Exact(run) =
+        crate::span_reach_bounds(&geom::Curve3::Line(line), (lo, hi), line.at(foot))
+    else {
+        unreachable!("a line's reach from a point is read off its own cover")
+    };
     let lead = || {
         decide(
             "curve_face_pose_cone_lead",
-            Margin::levered(a2 / dd, length),
+            Margin::levered(a2 / dd, run),
             band,
         )
         .map_err(PoseRefusal::in_band(PoseRung::ConeLead))
@@ -1652,6 +1710,7 @@ pub(super) fn line_cone_read<T: Decide>(
 /// past it), widened by `Kε`.
 fn line_cone<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     cone: (geom::Line<T>, T),
     band: Band,
@@ -1695,7 +1754,7 @@ fn line_cone<T: Decide>(
                 turn: false,
                 confirm,
             };
-            return kappa(span, graze, band);
+            return kappa(span, on, graze, band);
         }
     })
 }
@@ -1711,6 +1770,8 @@ fn conic_quadric<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
@@ -1726,16 +1787,8 @@ fn conic_quadric<T: Decide>(
                 ..
             },
         ) => {
-            let s_center = sphere_frame.origin();
-            let h = crate::circle_sphere_harmonic(&circle, s_center, s_radius);
-            let first = super::circle_roots::FirstHarmonic {
-                lo: h.lo.with_charge(h.frame_error),
-                hi: h.hi.with_charge(h.frame_error),
-                cos_part: h.e_u,
-                sin_part: h.e_v,
-                phase_noise: h.phase_error,
-            };
-            first_harmonic(span, &conic, first, None, band)
+            let first = sphere_first(&circle, sphere_frame.origin(), s_radius.get());
+            first_harmonic(span, on, &conic, first, None, band)
         }
         (
             _,
@@ -1751,13 +1804,14 @@ fn conic_quadric<T: Decide>(
             if let Some(through) = conic_apex(span, &conic, (apex, axis, half_angle), &h, band)? {
                 return Ok(through);
             }
-            lane(span, &conic, surface, (&h, noise), Some(h.floor), band)
+            lane(span, on, &conic, surface, (&h, noise), Some(h.floor), band)
         }
         _ => {
             let ladder = door::quadric_ladder(&conic, surface, span.params())
                 .ok_or(PoseRefusal::Fault(door::DESYNC))?;
             lane(
                 span,
+                on,
                 &conic,
                 surface,
                 (&ladder.h, ladder.frame.walk.noise),
@@ -1765,6 +1819,68 @@ fn conic_quadric<T: Decide>(
                 band,
             )
         }
+    }
+}
+
+/// A circle against a sphere's first harmonic, its frame's error charged
+/// to both extremes: [`conic_quadric`]'s zero lane there.
+fn sphere_first<T: Decide>(
+    circle: &geom::Circle<T>,
+    center: Point3<T>,
+    radius: T,
+) -> super::circle_roots::FirstHarmonic<T> {
+    let h = crate::circle_sphere_harmonic(circle, center, radius);
+    super::circle_roots::FirstHarmonic {
+        lo: h.lo.with_charge(h.frame_error),
+        hi: h.hi.with_charge(h.frame_error),
+        cos_part: h.e_u,
+        sin_part: h.e_v,
+        phase_noise: h.phase_error,
+    }
+}
+
+/// [`lane`]'s noise on the zero lane: the harmonics' own, with the second
+/// harmonic `A₂` charged to it.
+fn lane_noise<T: Decide>(noise: T, second: T) -> T {
+    noise + second
+}
+
+/// **The noise the conic × quadric arm's meter reads**
+/// (`curve_face_pose_noise`) for `span` against `surface`, computed as the
+/// arm computes it ([`sphere_first`], [`lane_noise`],
+/// [`super::circle_roots::FirstHarmonic::noise`]): a bound on the error of
+/// the residual, in metres, at every point of the carrier. `None` where
+/// the carrier is not a conic or the surface is not a quadric the arm
+/// reads. A reader of a refusal by that meter compares a residual with
+/// this, never with the band alone: past it, the residual's sign is the
+/// representation's, not its noise.
+#[must_use]
+pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
+    use super::conic_quadric as door;
+    let carrier = span.carrier();
+    let conic = carrier.conic()?;
+    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
+    match (carrier, surface) {
+        (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
+            Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
+        }
+        (
+            _,
+            &geom::Surface::Cone {
+                frame, half_angle, ..
+            },
+        ) => {
+            let h = door::cone_harmonics(&conic, (frame.origin(), frame.axis_unit(), half_angle));
+            Some(lane_noise(door::cone_noise(&h), hypot(h.c2, h.s2)))
+        }
+        (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
+            let ladder = door::quadric_ladder(&conic, surface, span.params())?;
+            Some(lane_noise(
+                ladder.frame.walk.noise,
+                hypot(ladder.h.c2, ladder.h.s2),
+            ))
+        }
+        _ => None,
     }
 }
 
@@ -1778,6 +1894,7 @@ fn conic_quadric<T: Decide>(
 /// `|res|/|F|` where `F` is a cone's form.
 fn lane<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
     (h, noise): (&crate::ConicHarmonics<T>, T),
@@ -1788,7 +1905,7 @@ fn lane<T: Decide>(
     let second = hypot(h.c2, h.s2);
     match decide("curve_face_pose_second_harmonic", Margin::of(second), band) {
         Ok(Sign::Zero) if !ladder_lane::forced() => {
-            let (a1, noise) = (hypot(h.c1, h.s1), noise + second);
+            let (a1, noise) = (hypot(h.c1, h.s1), lane_noise(noise, second));
             let extreme = |value| Rounded {
                 value,
                 error: noise,
@@ -1800,7 +1917,7 @@ fn lane<T: Decide>(
                 sin_part: h.s1,
                 phase_noise: T::zero(),
             };
-            first_harmonic(span, conic, first, cone, band)
+            first_harmonic(span, on, conic, first, cone, band)
         }
         Ok(Sign::Zero) => Ok(Pose::Isolated(Form(Formed::Ladder))),
         Ok(Sign::Positive | Sign::Negative) => Ok(Pose::Isolated(Form(Formed::Ladder))),
@@ -1833,13 +1950,14 @@ fn lane<T: Decide>(
 ///   otherwise.
 fn first_harmonic<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     h: super::circle_roots::FirstHarmonic<T>,
     cone: Option<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let two = T::from_f64(2.0);
-    let noise = h.lo.error.max(h.hi.error);
+    let noise = h.noise();
     match decide("curve_face_pose_noise", Margin::of(noise), band) {
         Ok(Sign::Zero | Sign::Negative) => {}
         Ok(Sign::Positive) | Err(_) => {
@@ -1926,7 +2044,7 @@ fn first_harmonic<T: Decide>(
             return match extreme(h.hi)? {
                 (Sign::Negative, _) => Ok(Pose::Apart),
                 (Sign::Positive, _) => {
-                    graze_window(span, at_extreme(phi + T::pi(), h.lo, Ok(())), why, band)
+                    graze_window(span, on, at_extreme(phi + T::pi(), h.lo, Ok(())), why, band)
                 }
                 (Sign::Zero, _) => Err(why.into()),
             };
@@ -1938,7 +2056,7 @@ fn first_harmonic<T: Decide>(
     let (hi, hi_read) = match extreme(h.hi) {
         Ok(read) => read,
         Err(why) if lo == Sign::Negative => {
-            return graze_window(span, at_extreme(phi, h.hi, Ok(())), why, band);
+            return graze_window(span, on, at_extreme(phi, h.hi, Ok(())), why, band);
         }
         Err(why) => return Err(why.into()),
     };
@@ -1972,7 +2090,7 @@ fn first_harmonic<T: Decide>(
             }
         });
         let g = at_extreme(at, extreme, confirm);
-        kappa(span, g, band)
+        kappa(span, on, g, band)
     };
     match (lo, hi) {
         (Sign::Negative, Sign::Positive) => Ok(Pose::Isolated(Form(Formed::FirstHarmonic(h)))),

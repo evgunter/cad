@@ -2055,10 +2055,10 @@ pub(crate) fn exact_certified<T: CertifiedEnclosure>(x: T) -> Option<f64> {
 /// [`SsiError::UnsupportedCertificate`]: [`CHART_TUBE_PARTNER_INEXACT`]
 /// for a widened or domain-violated scalar, [`CHART_TUBE_NEEDS_FORM`] for
 /// a partner with no form.
-pub(crate) fn chart_partner_form<T: Real>(
+pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     partner: &Surface<T>,
-    bracket: impl Fn(T) -> Option<(f64, f64)>,
 ) -> Result<super::residual::ImplicitForm, SsiError> {
+    let bracket = CertifiedEnclosure::certified_bracket;
     let inexact = || SsiError::UnsupportedCertificate {
         what: CHART_TUBE_PARTNER_INEXACT,
     };
@@ -2103,21 +2103,32 @@ pub(crate) fn chart_partner_form<T: Real>(
             frame.map_scalar(|x| point(x).unwrap_or(f64::NAN))
         }
     } else {
-        geom::Frame::new(
-            origin,
-            Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]),
-            Vec3::new(u_mid[0], u_mid[1], u_mid[2]),
-        )
+        // The midpoints of a frame's enclosures each within rounding of
+        // the frame's own axis ([`frame_direction`]): unit and square to
+        // rounding, so held as they are, the seam squared about the axis.
+        let axis = geom_core::UnitVec3::checked(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
+        let u = Vec3::new(u_mid[0], u_mid[1], u_mid[2]);
+        debug_assert!(
+            geom_core::RigidMotion::square_to_rounding(axis, u),
+            "a frame's midpoint seam is square to its midpoint axis"
+        );
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            origin, axis, u,
+        ))
     };
     let at_f64 = match *partner {
         Surface::Plane { .. } => Surface::Plane { frame: mid },
         Surface::Cylinder { radius, .. } => Surface::Cylinder {
             frame: mid,
-            radius: exact(radius)?,
+            radius: radius
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         Surface::Sphere { radius, .. } => Surface::Sphere {
             frame: mid,
-            radius: exact(radius)?,
+            radius: radius
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         Surface::Torus {
             major_radius,
@@ -2737,7 +2748,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     what: "the chart uniqueness tube needs the traced pcurve",
                 });
             };
-            let form = chart_partner_form(partner, CertifiedEnclosure::certified_bracket)?;
+            let form = chart_partner_form(partner)?;
             let phi = ChartPhi(&form);
             let nodes = node_ends(p, n, &form, band);
             limb_three((widest, extent), band, |radius| {
@@ -3150,12 +3161,9 @@ mod tests {
             } else {
                 Vec3::new(iv(0.0), iv(1.0), iv(0.0))
             };
-            crate::ssi::certify::chart_partner_form(
-                &geom::Surface::Plane {
-                    frame: geom::Frame::new(origin, normal, u_ref),
-                },
-                geom_core::CertifiedEnclosure::certified_bracket,
-            )
+            crate::ssi::certify::chart_partner_form(&geom::Surface::Plane {
+                frame: geom::Frame::new(origin, normal, u_ref),
+            })
             .expect("an exact plane has a form")
         }
 
@@ -3263,10 +3271,7 @@ mod tests {
                         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                     ),
                 };
-                let got = crate::ssi::certify::chart_partner_form(
-                    &plane,
-                    geom_core::CertifiedEnclosure::certified_bracket,
-                );
+                let got = crate::ssi::certify::chart_partner_form(&plane);
                 assert!(
                     matches!(
                         got,
@@ -4282,7 +4287,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: radius + grow,
+                radius: geom::Radius::fixture(radius + grow, geom_core::Tol::witness()),
             };
             let lane = Lane::Chart {
                 partner: &partner,

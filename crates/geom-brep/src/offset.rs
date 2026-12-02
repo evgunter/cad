@@ -247,6 +247,14 @@ pub enum OffsetError<T: geom_core::Real> {
         /// mint would have stored, echoed as data.
         realized: T,
     },
+    /// The realized offset radius of a cylinder or a sphere is decided
+    /// positive and is no finite length: the sum left the float range.
+    RadiusBeyondRange {
+        /// The refusing surface's kind (cylinder or sphere).
+        kind: SurfaceKind,
+        /// The size mint's refusal, telling the realized radius.
+        refusal: geom_core::SizeRefusal,
+    },
     /// The offset torus leaves the ring convention `R > r`: the
     /// realized minor radius `minor + d` reaches the major radius, so
     /// the mint would be a spindle/horn self-intersecting torus.
@@ -286,6 +294,12 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
                 f,
                 "the offset would leave the {} a radius of {realized:?} m, at or below zero. \
                  Recourse: offset by less than the radius",
+                kind.name()
+            ),
+            Self::RadiusBeyondRange { kind, refusal } => write!(
+                f,
+                "the offset would leave the {} a radius that is no finite length ({refusal}). \
+                 Recourse: use a smaller offset",
                 kind.name()
             ),
             Self::TorusRing { realized_minor } => write!(
@@ -336,28 +350,42 @@ pub fn offset_surface<T: geom_core::Decide>(
     band: Band,
 ) -> Result<Surface<T>, OffsetError<T>> {
     let esc = |source| OffsetError::Escalated { source };
+    let site = geom::RadiusMint::Offset.site();
     // The realized-radius floor: the margin IS the float the mint
     // would store (module docs — no separate exact-real spelling that
     // could disagree with the stored sum at scale). A refusal echoes
     // the metered value and the refusing kind as data.
     let floor = |kind: SurfaceKind, realized: T| -> Result<(), OffsetError<T>> {
-        match decide("offset_radius_floor", Margin::of(realized), band).map_err(esc)? {
+        match decide(site.row(), Margin::of(realized), band).map_err(esc)? {
             Sign::Positive => Ok(()),
             Sign::Zero | Sign::Negative => Err(OffsetError::RadiusFloor { kind, realized }),
         }
+    };
+    // A cylinder's or a sphere's floor is its radius witness's mint: the
+    // same row on the same margin, and the stored radius is what it
+    // decided.
+    let minted = |kind: SurfaceKind, realized: T| -> Result<geom::Radius<T>, OffsetError<T>> {
+        geom::Radius::of(realized, geom_core::SizeRole::Computed, site, band).map_err(|not| {
+            match not {
+                geom::NotARadius::NotPositive(geom::RadiusNotPositive {
+                    verdict: Err(source),
+                    ..
+                }) => esc(source),
+                geom::NotARadius::NotPositive(_) => OffsetError::RadiusFloor { kind, realized },
+                geom::NotARadius::Unbounded(refusal) => {
+                    OffsetError::RadiusBeyondRange { kind, refusal }
+                }
+            }
+        })
     };
     match surface {
         Surface::Plane { frame } => Ok(Surface::Plane {
             frame: frame.translated(frame.axis() * d),
         }),
-        Surface::Cylinder { frame, radius } => {
-            let realized = *radius + d;
-            floor(SurfaceKind::Cylinder, realized)?;
-            Ok(Surface::Cylinder {
-                frame: *frame,
-                radius: realized,
-            })
-        }
+        Surface::Cylinder { frame, radius } => Ok(Surface::Cylinder {
+            frame: *frame,
+            radius: minted(SurfaceKind::Cylinder, radius.get() + d)?,
+        }),
         Surface::Cone { frame, half_angle } => {
             // The slide is [`ConeOffset`]'s, which is also what every
             // consumer moving a curve or a parameter with this mint
@@ -368,14 +396,10 @@ pub fn offset_surface<T: geom_core::Decide>(
                 half_angle: *half_angle,
             })
         }
-        Surface::Sphere { frame, radius } => {
-            let realized = *radius + d;
-            floor(SurfaceKind::Sphere, realized)?;
-            Ok(Surface::Sphere {
-                frame: *frame,
-                radius: realized,
-            })
-        }
+        Surface::Sphere { frame, radius } => Ok(Surface::Sphere {
+            frame: *frame,
+            radius: minted(SurfaceKind::Sphere, radius.get() + d)?,
+        }),
         Surface::Torus {
             frame,
             major_radius,
@@ -468,7 +492,7 @@ pub fn offset_distance<T: geom_core::Real>(
                 radius: onto_radius,
                 ..
             },
-        ) => Ok(*onto_radius - *radius),
+        ) => Ok(onto_radius.get() - radius.get()),
         (
             Surface::Torus { minor_radius, .. },
             Surface::Torus {
