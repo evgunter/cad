@@ -2,8 +2,11 @@
 id: main-red-sweep-aggregation-guard-refuses-vrev-acceptance-sets-own-module
 kind: issue
 title: main red: sweep's aggregation guard refuses vrev_acceptance_set.rs declaring its own reversal_contract module
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-02
+pr: 8034
+branch: strut/aggregation-red-reversal-contract
 ---
 
 
@@ -28,3 +31,14 @@ the shared contract lives (a helper tree under `sweep/tests/`, or a
 `test-utils` item), not a one-line move.
 
 Reached by PR 7924's gate, which edits `all.rs`; not caused by it.
+
+## Closed
+
+PR 8034. `crates/sweep/tests/reversal_contract/mod.rs` is a helper
+module of sweep's `tests/all.rs` (a plain `mod`, no `#[path]` in
+`all.rs`) that mounts `geom`'s `tests/reversal_contract/mod.rs` and
+re-exports `assert_reversal_contract`, the shape
+`crates/geom/tests/exact_q/mod.rs` already uses for `geom-core`'s
+oracle. `vrev_acceptance_set.rs` says `use crate::reversal_contract::…`
+and declares no module of its own. The contract keeps its one home in
+`geom`, and the guard is unchanged.

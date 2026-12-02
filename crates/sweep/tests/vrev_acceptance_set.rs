@@ -11,7 +11,7 @@
 
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real, Tol};
+use geom_core::{Point3, Tol};
 use profile::SketchPlane;
 
 // The contract's one statement, `geom`'s own, reached through this
