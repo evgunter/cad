@@ -59,11 +59,11 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let d = p - origin;
-            (d - axis * d.dot(axis)).norm() - radius
+            (d - axis * d.dot(axis)).norm() - radius.get()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (p - center).norm() - radius
+            (p - center).norm() - radius.get()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -105,14 +105,14 @@ fn cone(apex_y: f64, half_angle: f64) -> Surface<f64> {
 fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, u_ref),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -449,7 +449,7 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
                 assert!((origin - center).norm() < EPS, "{}", row.arm.name());
                 assert!((axis - row.tau.unwrap()).norm() < EPS, "{}", row.arm.name());
-                assert!((cr - radius).abs() < EPS, "{}", row.arm.name());
+                assert!((cr.get() - radius).abs() < EPS, "{}", row.arm.name());
                 assert!(
                     blend.record.band.spine().curvature() == 0.0,
                     "{}: a straight spine has no curvature",

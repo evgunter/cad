@@ -258,7 +258,7 @@ fn r2_corner_arcs_are_sub_pi_turns_about_the_stored_centre_on_both_sides() {
                      got {ac:?} against {center:?}"
                 );
                 assert!(
-                    (ar - *radius).abs() < 1e-12,
+                    (ar - radius.get()).abs() < 1e-12,
                     "{tag}: a corner arc's radius is the fillet radius, got {ar}"
                 );
                 let (t0, t1) = c.params();

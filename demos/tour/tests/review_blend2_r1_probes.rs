@@ -111,8 +111,8 @@ fn face_shapes(body: &Body<f64>) -> Vec<String> {
                 minor_radius,
                 ..
             }) => format!("torus {major_radius:.17e} {minor_radius:.17e}"),
-            Ok(Surface::Sphere { radius, .. }) => format!("sphere {radius:.17e}"),
-            Ok(Surface::Cylinder { radius, .. }) => format!("cyl {radius:.17e}"),
+            Ok(Surface::Sphere { radius, .. }) => format!("sphere {:.17e}", radius.get()),
+            Ok(Surface::Cylinder { radius, .. }) => format!("cyl {:.17e}", radius.get()),
             Ok(Surface::Cone { half_angle, .. }) => format!("cone {half_angle:.17e}"),
             Ok(Surface::Plane { .. }) => "plane".to_string(),
             other => format!("{:?}", other.map(Surface::kind)),

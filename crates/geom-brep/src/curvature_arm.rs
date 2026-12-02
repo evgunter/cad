@@ -91,7 +91,7 @@ pub fn uniform_curvature_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
 fn uniform_radius<T: Real>(s: &Surface<T>) -> T {
     match *s {
         Surface::Plane { .. } => T::from_f64(f64::MAX),
-        Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius,
+        Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
         Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => minor_radius,
         // A spline has no implicit form, and its stand-in no closed arm
         // to lend.

@@ -209,7 +209,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
             cylinder_material_sign(
                 origin,
                 axis,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 loops,
                 band,
@@ -225,7 +225,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (center, axis) = (frame.origin(), frame.axis());
             sphere_loop_side(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 axis,
                 loops,
@@ -438,7 +438,7 @@ pub fn iso_rectangle_sides<T: Decide>(
             let b = cylinder_boundary(
                 origin,
                 axis,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 outer,
                 band,
@@ -459,7 +459,7 @@ pub fn iso_rectangle_sides<T: Decide>(
             let (center, axis) = (frame.origin(), frame.axis_unit());
             let b = sphere_boundary(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 axis,
                 outer,
@@ -542,7 +542,7 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Cylinder {
                 origin: frame.origin(),
                 axis: frame.axis(),
-                radius,
+                radius: radius.get(),
             }),
             Surface::Cone { frame, half_angle } => Some(Self::Cone {
                 apex: frame.origin(),
@@ -552,7 +552,7 @@ impl<T: Real> IsoChart<T> {
             }),
             Surface::Sphere { frame, radius } => Some(Self::Sphere {
                 center: frame.origin(),
-                radius,
+                radius: radius.get(),
             }),
             Surface::Torus {
                 frame,
@@ -944,7 +944,9 @@ pub fn require_one_chart_branch<T: Decide>(
                 // bounds before it forms a margin, so this door — which
                 // does not run the parse — refuses such a span under
                 // the parse's own names.
-                for (m, _) in sphere_meridian_pole_margins(e, center, radius, axis, n_c, band)? {
+                for (m, _) in
+                    sphere_meridian_pole_margins(e, center, radius.get(), axis, n_c, band)?
+                {
                     match classify_as(
                         "props_meridian_pole",
                         Margin::levered(m, crate::uniform_curvature_arm(surface)),
@@ -1999,7 +2001,7 @@ pub fn curved_face_holding<T: Decide>(
             cylinder_face(
                 origin,
                 axis,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 loops,
                 band,
@@ -2015,7 +2017,7 @@ pub fn curved_face_holding<T: Decide>(
             let (center, axis) = (frame.origin(), frame.axis());
             sphere_face(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 axis,
                 loops,
@@ -2184,7 +2186,9 @@ pub fn closed_surface<T: Real>(
     surface: &Surface<T>,
 ) -> Result<Option<ClosedSurface<T>>, PropsError> {
     Ok(match *surface {
-        Surface::Sphere { radius, .. } => Some(ClosedSurface::Sphere { radius }),
+        Surface::Sphere { radius, .. } => Some(ClosedSurface::Sphere {
+            radius: radius.get(),
+        }),
         Surface::Torus {
             major_radius,
             minor_radius,
@@ -4841,19 +4845,19 @@ pub fn seam_loops<T: Decide>(
     let (center, axis) = (frame.origin(), frame.axis());
     Ok(SeamLoops {
         center,
-        radius,
+        radius: radius.get(),
         arm: crate::uniform_curvature_arm(surface),
         axis,
         boundary: sphere_loops(
             center,
-            radius,
+            radius.get(),
             crate::uniform_curvature_arm(surface),
             boundary,
             band,
         )?,
         members: sphere_loops(
             center,
-            radius,
+            radius.get(),
             crate::uniform_curvature_arm(surface),
             members,
             band,
@@ -7195,7 +7199,7 @@ fn torus_frame_refused(
 fn unit_sphere_arm() -> Lever<f64> {
     crate::uniform_curvature_arm(&Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     })
 }
 
@@ -7383,7 +7387,7 @@ mod sphere_region_cover_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7423,7 +7427,7 @@ mod sphere_region_cover_rows {
                 ..
             } => Surface::Sphere {
                 frame: carrier_frame,
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             other => other,
         };
@@ -7532,24 +7536,6 @@ mod sphere_region_cover_rows {
             census(1.0, 1e-9, &c, &[], &mixed),
             Ok(SeamCover::MixedSense)
         );
-    }
-
-    /// A sphere of radius `1e-13` (`2πR ≈ 6.3e-13`) at ε = 1e-12 refuses
-    /// at its loops' span reads, typed, before the census
-    /// ([`sphere_region_cover`]'s slack), which check 6 leaves to the
-    /// flux lane's same refusal; at ε = 1e-15 the same sphere reads.
-    #[test]
-    fn a_sphere_below_the_bands_slack_refuses_at_its_loops() {
-        let r = 1e-13;
-        let c = circles(r);
-        let two = [(true, &[NORTH][..]), (true, &[SOUTH][..])];
-        assert_eq!(
-            census(r, 1e-12, &c, &[], &two),
-            Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_forward"
-            })
-        );
-        assert_eq!(census(r, 1e-15, &c, &[], &two), Ok(SeamCover::Once));
     }
 
     /// A census on a half-sphere threshold refuses rather than read: one

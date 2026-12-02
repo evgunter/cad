@@ -3844,7 +3844,7 @@ fn wall_chart<T: Real>(surface: &geom::Surface<T>) -> Option<WallChart<T>> {
             Some(WallChart {
                 origin,
                 axis,
-                radius,
+                radius: radius.get(),
                 u_ref,
             })
         }
@@ -6292,7 +6292,7 @@ mod side_ladder_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quadric = Quadric::of(&cylinder).unwrap();
         let ends = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.5));
@@ -6338,7 +6338,7 @@ mod side_ladder_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = super::Carrier::Quadric(Quadric::of(&cylinder).unwrap());
         let face = FaceKey::default();
@@ -6483,7 +6483,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -6520,7 +6520,7 @@ mod tests {
         let seed = body.mvfs(carrier.eval(t0), true).unwrap();
         let cyl = body.add_surface(geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         let plane = body.add_surface(geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -6574,7 +6574,7 @@ mod tests {
                             axis,
                             Vec3::unit_x(),
                         ),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -6630,7 +6630,7 @@ mod tests {
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -6696,7 +6696,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -6807,7 +6807,7 @@ mod tests {
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -6948,7 +6948,8 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(base, normal, Vec3::unit_x()),
         };
-        let wall = crate::test_support_fixtures::CylFrame::canonical(r).surface::<f64>();
+        let wall = crate::test_support_fixtures::CylFrame::canonical(r)
+            .surface::<f64>(geom_core::Tol::witness());
         let (below, above) =
             crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
@@ -7008,7 +7009,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -7084,7 +7085,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -7456,7 +7457,7 @@ mod section_case_pair_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7467,7 +7468,7 @@ mod section_case_pair_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 

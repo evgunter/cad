@@ -58,6 +58,7 @@ pub mod approx;
 pub mod boxes;
 pub mod nurbs;
 pub mod projection;
+pub mod radius;
 
 use crate::rows::{RingReader, RingSites};
 use std::sync::Arc;
@@ -75,6 +76,7 @@ use crate::azimuth;
 pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
+pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 
 /// An analytic surface — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the
@@ -83,7 +85,9 @@ pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 /// singularities are this module's.
 ///
 /// Fields are public data (D2: conventions are carried by data);
-/// construction is by struct-literal variant syntax.
+/// construction is by struct-literal variant syntax. A cylinder's and a
+/// sphere's `radius` is a [`Radius`], so stating one takes a radius
+/// decided positive on the run's band ([`Radius::of`]).
 ///
 /// **`Clone`, not `Copy` (M5 PR 3, accepted and binding):** the
 /// [`Surface::Nurbs`] payload is an [`Arc`]-shared [`NurbsSurface`], so
@@ -114,16 +118,16 @@ pub enum Surface<T: Real> {
     /// - `u` in radians, 2π-periodic (the azimuth; seam at `u_ref`);
     ///   `v` in meters along `axis` (`origin` is the `v = 0` point on
     ///   the axis); domain ℝ².
-    /// - Chart normal: `radial(u)` — radially outward (for
-    ///   `radius > 0`), since `∂u × ∂v = tangential·r × axis =
-    ///   radial·r`.
-    /// - No chart singularities (`radius > 0` by convention).
+    /// - Chart normal: `radial(u)` — radially outward, since
+    ///   `∂u × ∂v = tangential·r × axis = radial·r` and `radius > 0`.
+    /// - No chart singularities.
     Cylinder {
         /// The placement: the `v = 0` point on the axis, the axis and the
         /// seam, held as the rigid frame it is.
         frame: Frame<T>,
-        /// The radius in meters (positive by convention).
-        radius: T,
+        /// The radius in meters, decided positive where the surface was
+        /// minted.
+        radius: Radius<T>,
     },
 
     /// The (double) cone with apex `apex`, axis `axis`, and
@@ -192,8 +196,9 @@ pub enum Surface<T: Real> {
         /// The placement: the centre, the polar axis and the seam,
         /// held as the rigid frame it is.
         frame: Frame<T>,
-        /// The radius in meters (positive by convention).
-        radius: T,
+        /// The radius in meters, decided positive where the surface was
+        /// minted.
+        radius: Radius<T>,
     },
 
     /// The torus
@@ -349,7 +354,7 @@ impl<T: Real> Surface<T> {
                     frame: g,
                     radius: r,
                 },
-            ) => frame(f, g) && same(*radius, *r),
+            ) => frame(f, g) && same(radius.get(), r.get()),
             (
                 Self::Cone {
                     frame: f,
@@ -366,7 +371,7 @@ impl<T: Real> Surface<T> {
                     frame: g,
                     radius: r,
                 },
-            ) => frame(f, g) && same(*radius, *r),
+            ) => frame(f, g) && same(radius.get(), r.get()),
             (
                 Self::Torus {
                     frame: f,
@@ -1121,7 +1126,8 @@ impl<T: Real> Surface<T> {
     /// its variant names at all, named by the datum it constrains and
     /// the END of the convention it measures:
     ///
-    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`);
+    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`), which
+    ///   its witness holds ([`Radius`]);
     /// - `Cone`: `half_angle` at both ends — `half_angle` (lower: at `0`
     ///   the cone is a line) and `π/2 − half_angle` (upper: at `π/2` it
     ///   is a plane);
@@ -1145,10 +1151,12 @@ impl<T: Real> Surface<T> {
     /// the at-rest check**, and it is not the only place they are
     /// stated: the variant docs above state them in prose,
     /// `step-import`'s `CONICAL_SURFACE` arm restates the cone's as an
-    /// `f64` literal, and `geom_brep`'s section arms decide the same
-    /// datums (`torus_tube_positive`, `coc_cylinder_radius`) on the
-    /// tolerance band rather than against zero — a different posture
-    /// on the same fact, recorded where each is.
+    /// `f64` literal, and `geom_brep`'s section arms decide the torus's
+    /// (`torus_tube_positive`) on the tolerance band rather than against
+    /// zero — a different posture on the same fact, recorded where each
+    /// is. A cylinder's and a sphere's radius is decided on the band
+    /// where the surface is minted ([`Radius`]), so its margin here is
+    /// positive by its type.
     ///
     /// **Nothing is decided here.** The quantities are computed at `T`
     /// and returned; whether one is positive is the consumer's
@@ -1162,7 +1170,7 @@ impl<T: Real> Surface<T> {
         use crate::convention::lower;
         match self {
             Surface::Cylinder { frame: _, radius } | Surface::Sphere { frame: _, radius } => {
-                vec![lower(SurfaceDatum::Radius, *radius)]
+                vec![lower(SurfaceDatum::Radius, radius.get())]
             }
             Surface::Cone {
                 frame: _,
@@ -1316,7 +1324,7 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Origin, Point(origin)),
                     (D::Axis, Direction(axis)),
-                    (D::Radius, Scalar(radius)),
+                    (D::Radius, Scalar(radius.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1333,7 +1341,7 @@ impl<T: Real> Surface<T> {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
-                    (D::Radius, Scalar(radius)),
+                    (D::Radius, Scalar(radius.get())),
                     (D::Axis, Direction(axis)),
                     (D::URef, Direction(u_ref)),
                 ])
@@ -1425,7 +1433,7 @@ impl<T: SpanLocate> Surface<T> {
             } => {
                 let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
-                origin + radial * radius + axis * v
+                origin + radial * radius.get() + axis * v
             }
             &Surface::Cone {
                 frame: carrier_frame,
@@ -1443,7 +1451,7 @@ impl<T: SpanLocate> Surface<T> {
                 let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 let (s_v, c_v) = v.sin_cos();
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
-                center + (radial * c_v + axis * s_v) * radius
+                center + (radial * c_v + axis * s_v) * radius.get()
             }
             &Surface::Torus {
                 frame: carrier_frame,
@@ -1580,10 +1588,10 @@ impl<T: SpanLocate> Surface<T> {
                 let radial = f.radial.0;
                 let tangential = f.tangential.0;
                 SurfaceJet {
-                    point: origin + radial * radius + axis * v,
-                    du: tangential * radius,
+                    point: origin + radial * radius.get() + axis * v,
+                    du: tangential * radius.get(),
                     dv: axis,
-                    duu: radial * (-radius),
+                    duu: radial * (-radius.get()),
                     duv: Vec3::zero(),
                     dvv: Vec3::zero(),
                 }
@@ -1616,12 +1624,12 @@ impl<T: SpanLocate> Surface<T> {
                 let radial = f.radial.0;
                 let tangential = f.tangential.0;
                 SurfaceJet {
-                    point: center + (radial * c_v + axis * s_v) * radius,
-                    du: tangential * (radius * c_v),
-                    dv: (radial * (-s_v) + axis * c_v) * radius,
-                    duu: radial * (-(radius * c_v)),
-                    duv: tangential * (-(radius * s_v)),
-                    dvv: (radial * c_v + axis * s_v) * (-radius),
+                    point: center + (radial * c_v + axis * s_v) * radius.get(),
+                    du: tangential * (radius.get() * c_v),
+                    dv: (radial * (-s_v) + axis * c_v) * radius.get(),
+                    duu: radial * (-(radius.get() * c_v)),
+                    duv: tangential * (-(radius.get() * s_v)),
+                    dvv: (radial * c_v + axis * s_v) * (-radius.get()),
                 }
             }
             &Surface::Torus {
@@ -1878,7 +1886,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    radius: 2.5,
+                    radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -1892,7 +1900,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    radius: 2.5,
+                    radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -1975,7 +1983,7 @@ mod tests {
     fn cylinder_cardinal_points_and_normal() {
         let c = Surface::Cylinder {
             frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // u = 0, v = 5: (2, 0, 5) exactly.
         let q = c.eval(0.0, 5.0);
@@ -1992,7 +2000,7 @@ mod tests {
     fn sphere_cardinal_points() {
         let s = Surface::Sphere {
             frame: crate::Frame::new(Point3::new(1.0, 1.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // Equator seam: center + x·r.
         let q = s.eval(0.0, 0.0);
@@ -2078,11 +2086,11 @@ mod tests {
                 let rho = radial_part.norm();
                 let residual = match s {
                     Surface::Plane { .. } => along, // in-plane ⇔ no axis component
-                    Surface::Cylinder { radius, .. } => rho - radius,
+                    Surface::Cylinder { radius, .. } => rho - radius.get(),
                     Surface::Cone { half_angle, .. } =>
                         // slant |v|: axis component v·cosα, radial |v|·sinα
                         rho - d.norm() * half_angle.sin(),
-                    Surface::Sphere { radius, .. } => d.norm() - radius,
+                    Surface::Sphere { radius, .. } => d.norm() - radius.get(),
                     Surface::Torus { major_radius, minor_radius, .. }
                     | Surface::Spindle { major_radius, minor_radius, .. } => {
                         let dr = rho - major_radius;
@@ -2125,7 +2133,7 @@ mod tests {
         fn first_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(Dual::constant);
+                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
                 let pf = s.eval(u, v);
 
                 let pu = sd.eval(Dual::variable(u), Dual::constant(v));
@@ -2152,7 +2160,7 @@ mod tests {
         fn second_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(Dual::constant);
+                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
 
                 let duu = sd.deriv_u(Dual::variable(u), Dual::constant(v));
                 let uu = s.deriv_uu(u, v);
@@ -2213,7 +2221,7 @@ mod tests {
     fn sphere_pole_chart_defect() {
         let s = Surface::Sphere {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // In exact arithmetic ∂u vanishes at v = π/2; fl(π/2) is not
         // π/2, so at f64 the pole is *approached*, not hit: ∂u is tiny
@@ -2269,7 +2277,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let s = arch_sheet_nurbs();
-        let sd: Surface<Dual64> = s.map_scalar(Dual::constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
             let p = sd.eval(Dual::variable(u), Dual::constant(v));
             let q = s.eval(u, v);
@@ -2326,7 +2334,7 @@ mod tests {
         };
         let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
         let s = Surface::Approx(Arc::new(approx));
-        let sd: Surface<Dual64> = s.map_scalar(Dual::constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
@@ -2403,7 +2411,7 @@ mod tests {
         let Surface::Nurbs(source) = &s else {
             panic!("fixture is a NURBS");
         };
-        let sd: Surface<Dual64> = s.map_scalar(Dual::constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Nurbs(lifted) = &sd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -2492,7 +2500,7 @@ mod tests {
         #[test]
         fn evaluators_instantiate_and_residuals_enclose_zero() {
             for (name, s) in all_surfaces() {
-                let si = s.map_scalar(Interval::from_f64);
+                let si = s.map_scalar(geom_core::lift::Embed);
                 let (u, v) = (Interval::from_f64(0.7), Interval::from_f64(0.4));
                 // Instantiation coverage: every method at interval type.
                 let _ = si.eval(u, v);
@@ -2513,7 +2521,7 @@ mod tests {
                 );
             }
 
-            let sphere = all_surfaces()[3].1.map_scalar(Interval::from_f64);
+            let sphere = all_surfaces()[3].1.map_scalar(geom_core::lift::Embed);
             let (center, r) = match sphere {
                 Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
@@ -2523,12 +2531,12 @@ mod tests {
             };
             for (uu, vv) in [(0.0, 0.0), (0.7, 0.4), (-3.0, 1.2), (100.0, -0.9)] {
                 let p = sphere.eval(Interval::from_f64(uu), Interval::from_f64(vv));
-                let res = (p - center).norm_squared() - r.powi(2);
+                let res = (p - center).norm_squared() - r.get().powi(2);
                 assert!(contains(res, 0.0), "sphere residual at ({uu}, {vv})");
                 assert!(res.hi() - res.lo() < 1e-12);
             }
 
-            let cyl = all_surfaces()[1].1.map_scalar(Interval::from_f64);
+            let cyl = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
             let (origin, axis, r) = match cyl {
                 Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2540,7 +2548,7 @@ mod tests {
                 let p = cyl.eval(Interval::from_f64(uu), Interval::from_f64(vv));
                 let d = p - origin;
                 let rho2 = d.norm_squared() - d.dot(axis).powi(2);
-                let res = rho2 - r.powi(2);
+                let res = rho2 - r.get().powi(2);
                 assert!(contains(res, 0.0), "cylinder residual at ({uu}, {vv})");
             }
         }
@@ -2550,7 +2558,7 @@ mod tests {
         #[test]
         fn plane_encloses_f64_evaluation() {
             let p = all_surfaces()[0].1.clone();
-            let pi_ = p.map_scalar(Interval::from_f64);
+            let pi_ = p.map_scalar(geom_core::lift::Embed);
             for (uu, vv) in [(0.0, 0.0), (1.75, -3.5), (1234.5, 0.125)] {
                 let q = p.eval(uu, vv);
                 let qi = pi_.eval(Interval::from_f64(uu), Interval::from_f64(vv));
@@ -2566,7 +2574,7 @@ mod tests {
         #[test]
         fn wide_boxes_enclose_sampled_images() {
             let p = all_surfaces()[0].1.clone(); // plane: exact ops, assertable
-            let pi_ = p.map_scalar(Interval::from_f64);
+            let pi_ = p.map_scalar(geom_core::lift::Embed);
             let ub = Interval::from_bounds(-1.0, 2.0);
             let vb = Interval::from_bounds(0.5, 0.75);
             let img = pi_.eval(ub, vb);
@@ -2587,7 +2595,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let s = super::arch_sheet_nurbs();
-            let si = s.map_scalar(Interval::from_f64);
+            let si = s.map_scalar(geom_core::lift::Embed);
             for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
                 let p = si.eval(Interval::from_f64(u), Interval::from_f64(v));
                 let q = s.eval(u, v);
@@ -2623,7 +2631,7 @@ mod tests {
             let Surface::Nurbs(source) = &s else {
                 panic!("fixture is a NURBS");
             };
-            let si = s.map_scalar(Interval::from_f64);
+            let si = s.map_scalar(geom_core::lift::Embed);
             let Surface::Nurbs(lifted) = &si else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -2668,7 +2676,7 @@ mod tests {
         /// NaI in → NaI out.
         #[test]
         fn poison_propagates_at_interval() {
-            let si = all_surfaces()[1].1.map_scalar(Interval::from_f64);
+            let si = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
             let p = si.eval(Interval::from_f64(f64::NAN), Interval::zero());
             assert!(p.x.is_poison() && p.y.is_poison() && p.z.is_poison());
         }

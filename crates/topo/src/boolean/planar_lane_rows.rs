@@ -372,7 +372,7 @@ fn a_circle_in_a_bisector_plane_does_not_lie_on_the_partner_wall() {
     );
     let partner = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let read = pose(&span, &partner, band());
     assert!(

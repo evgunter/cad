@@ -97,7 +97,7 @@ fn a_leafs_stored_crossing_sits_bands_along_the_edge_from_its_witnesss() {
     let fat = net
         .map_scalar(point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-h, h)));
-    let ground = ground.map_scalar(point);
+    let ground = ground.map_scalar(geom_core::lift::Stated(&point));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fat.clone()));
     let leaf = crate::NurbsLane::<Interval>::certified()
         .admit_crossing(&carrier, crossing(&fat, &ground), &ground, band())

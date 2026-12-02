@@ -128,13 +128,13 @@ impl<T: Decide> Quadric<T> {
         match *surface {
             geom::Surface::Cylinder { radius, .. } => Some(Self::Cylinder {
                 axis: surface.axis_line()?,
-                radius,
+                radius: radius.get(),
             }),
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 Some(Self::Sphere {
                     centre: center,
-                    radius,
+                    radius: radius.get(),
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
@@ -543,11 +543,17 @@ impl<T: Real> Path<T> {
 /// **A great circle's frame** on the axis `axis`, the direction of
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`split_ring_path_span`), and `a`, one end's direction from the
-/// centre: the frame they state ([`geom_core::RigidMotion::squared`]),
-/// its stated-point read at an enclosure scalar kept. The decision is
-/// the path's own, so nothing is decided again here.
+/// centre: the frame they state about the axis held as the unit it was
+/// squared to ([`geom_core::UnitVec3::held`],
+/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// read at an enclosure scalar kept. The decision is the path's own, so
+/// nothing is decided again here.
 fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::Frame<T> {
-    geom::Frame::of_motion(&geom_core::RigidMotion::squared(centre, axis, a))
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        centre,
+        geom_core::UnitVec3::held(axis),
+        a,
+    ))
 }
 
 /// The arc of the circle centred `centre` about the unit `axis`, of
@@ -575,7 +581,12 @@ fn parallel<T: Decide>(
     let normal = axis * phi.select_le_zero(-T::one(), T::one());
     Ok(CircleArc {
         circle: geom::Circle::new(
-            geom::Frame::of_motion(&geom_core::RigidMotion::squared(centre, normal, u)),
+            // The caller's unit axis, turned by an exact sign, held.
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                geom_core::UnitVec3::held(normal),
+                u,
+            )),
             radius,
         ),
         span: (T::zero(), phi.abs()),
@@ -1234,7 +1245,7 @@ impl<T: Decide> Quadric<T> {
             major: major_radius,
             minor: minor_radius,
             offset,
-            plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(
+            plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center + u_ref * offset,
                 spiric_frame.u_ref_unit(),
                 axis,
@@ -1594,12 +1605,12 @@ pub(crate) fn path_parity<T: Decide>(
                         geom::Line { origin: c, dir: a }.offset(centre),
                         "split_ring_path_crest_radial",
                         band,
-                    )?
-                    .get();
+                    )?;
                     let PlaneMeet::Meets(roots) = plane_roots(
                         &p,
-                        // `ê` is square to the axis `a`, which seams the plane.
-                        &geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+                        // `ê` is square to the axis `a`, which seams the
+                        // plane: the frame stated about `ê` held.
+                        &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                             centre,
                             e,
                             a.get(),
@@ -2547,7 +2558,7 @@ mod tests {
             let radius = 0.5 * f.s;
             let cylinder = geom::Surface::Cylinder {
                 frame: geom::Frame::new(f.o, f.z, f.x),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let quadric = Quadric::of(&cylinder).unwrap();
             let on = |h: f64, t: f64| f.at(0.5 * t.cos(), 0.5 * t.sin(), h);
@@ -2638,7 +2649,7 @@ mod tests {
         let arc = LoopArc::of(&ellipse, (0.5, 1.0)).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quadric = Quadric::of(&cylinder).unwrap();
         let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
@@ -2720,7 +2731,7 @@ mod tests {
     fn a_detour_through_a_turn_inside_the_island_reads_both_legs() {
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = Carrier::Quadric(Quadric::of(&cylinder).unwrap());
         let (arcs, _, inside) = cylinder_square(false);
@@ -2777,7 +2788,7 @@ mod tests {
         };
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
         let points: Vec<_> = [0.2, 0.62, 0.75, 0.88, 1.3]

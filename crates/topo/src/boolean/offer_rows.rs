@@ -112,9 +112,6 @@ enum Because {
     /// where it is a defect, F3 where it offers no tolerance and nothing
     /// smaller passes.
     Refuses(&'static str),
-    /// It refuses as the join's invariant break with this `what`, so a
-    /// different desync turns the row red.
-    Desyncs(&'static str),
     /// It refuses at the germ mint's march of the pair's section, whose
     /// refusal says this, so a refusal of the classification (the same
     /// `GermSectionUnbuilt`) turns the row red.
@@ -391,16 +388,6 @@ cases! {
         pierced_torus(1.0, D);
     horn_torus_at_the_band: "Torus(Ring)", D, NORMAL_SITE, Valued =>
         pierced_torus(1.0, 1.0 - D);
-    // The join reaches this guard through the section door on a
-    // cylinder × sphere germ pair: the pose asks its radius guards first.
-    coaxial_thin_cylinder: "Radius(Cylinder)", D, FRAME_SITE, Valued =>
-        coaxial_frame(D, 1.0);
-    // The cylinder's guard asks first, so a sphere radius in band beside
-    // a clear cylinder radius is a pair that does not meet: decided, it
-    // is no section, which a real germ site never lies on (a desync).
-    coaxial_tiny_sphere: "Radius(Sphere)", D, FRAME_SITE,
-        Withdrawn(Because::Desyncs("a site lies on no component of its section")) =>
-        coaxial_frame(0.5, D);
     // The pose's far reach a band past and short of the walls'
     // tangency. The section's coincidence names its lever and no
     // tolerance; the tolerance it withdrew decides the loop count. On
@@ -493,10 +480,6 @@ const CORNER_SITE: Door = Door::Site(
 const NORMAL_SITE: Door = Door::Site(
     "a pierced face's normal is read at the pierce door, on a face whose torus is set \
      directly",
-);
-const FRAME_SITE: Door = Door::Site(
-    "the radius guards run on the cylinder and sphere pose at the section door, whose radii \
-     are set directly",
 );
 /// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
 const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
@@ -615,7 +598,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
     super::super::edge_join::singular_at(&sphere, p, band())
@@ -638,7 +621,7 @@ fn resting_cylinder(side: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -711,7 +694,7 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     let z = Vec3::new(0.0, 0.0, 1.0);
     let wall = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
@@ -1040,7 +1023,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
     };
     let (ca, fca) = face_on(geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let (cb, fcb) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
     // Each corner's face counterclockwise about its outward normal, its
@@ -1243,33 +1226,6 @@ fn pierced_torus(major: f64, minor: f64) -> Result<(), BooleanError> {
         .map_err(|refusal| BooleanError::of_pierced_normal(refusal, Operand::B, st.face))
 }
 
-/// The section door's reading of a germ site on the coaxial pair of a
-/// cylinder of radius `cyl` and a sphere of radius `sph` on one axis,
-/// as the germ mint reads it.
-fn coaxial_frame(cyl: f64, sph: f64) -> Result<(), BooleanError> {
-    let c = geom::Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: cyl,
-    };
-    let s = geom::Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: sph,
-    };
-    // On the upper circle, `z = √(R² − r²)`, where the sphere meets the
-    // wall; a sphere too small to meet it has no such point, and the
-    // site stands where the wall's would.
-    let z = (sph * sph - cyl * cyl).max(0.0).sqrt();
-    section_site(&c, &s, Point3::new(cyl, 0.0, z))
-}
-
 /// **The germ mint's reading of the site `site` on the section of `c`
 /// and `s`**: the pair classified, carried through the march's lane,
 /// and the site's foot on it ([`geom_brep::CarriedSection::site`]).
@@ -1307,7 +1263,7 @@ fn transverse_frame(reach: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let s = geom::Surface::Sphere {
         frame: geom::Frame::new(
@@ -1315,7 +1271,7 @@ fn transverse_frame(reach: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.75 + reach,
+        radius: geom::Radius::fixture(0.75 + reach, geom_core::Tol::witness()),
     };
     // On the nearest ruling, where the sphere meets the wall at
     // `h² = R² − (r − d)²`.
@@ -1414,7 +1370,7 @@ fn seam_tangent(extent: f64) -> Result<(), BooleanError> {
             r(Vec3::new(0.0, 0.0, 1.0)),
             r(Vec3::new(1.0, 0.0, 0.0)),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let plane = plane_through(
         c0,
@@ -2089,9 +2045,6 @@ fn every_withdrawn_tolerance_stays_withdrawn() {
         let below = run(&row(&case), eps);
         let met = match (&below, because) {
             (Outcome::Refused { key, .. }, Because::Refuses(want)) => key == want,
-            (Outcome::Refused { key, text, .. }, Because::Desyncs(what)) => {
-                key == "JoinDesync" && text.contains(what)
-            }
             (Outcome::Refused { key, text, .. }, Because::MarchRefuses(what)) => {
                 key == "GermSectionUnbuilt" && text.contains(what)
             }
@@ -2643,7 +2596,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("join.rs", "cone_apex_plane", "Coincide::Section", 1),
-    ("join.rs", "section_unbuilt", "BooleanDecision::Radius", 1),
     (
         "join.rs",
         "section_undecided",

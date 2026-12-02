@@ -252,7 +252,7 @@ fn r1_probe_conformal_touch_between_instances_refuses_undecidable() {
                         Ok(geom::Surface::Cylinder { frame, radius, .. })
                             if (frame.origin().x - 2.0).abs() < 1e-9
                                 && (frame.origin().y - 2.0).abs() < 1e-9
-                                && (radius - 0.5).abs() < 1e-9
+                                && (radius.get() - 0.5).abs() < 1e-9
                     )
                 })
         })
@@ -277,7 +277,7 @@ fn r1_probe_conformal_touch_between_instances_refuses_undecidable() {
                 Ok(geom::Surface::Cylinder { frame, radius, .. })
                     if (frame.origin().x - 2.0).abs() < 1e-9
                         && (frame.origin().y - 2.0).abs() < 1e-9
-                        && (radius - 0.5).abs() < 1e-9 =>
+                        && (radius.get() - 0.5).abs() < 1e-9 =>
                 {
                     Some(k)
                 }

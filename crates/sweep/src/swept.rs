@@ -1648,6 +1648,13 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
+/// **The premise a swept arc's wall stands on**, as a sweep names it
+/// where the wall's radius witness refuses: the profile's `arc_radius`
+/// gate decided the arc's radius positive on the run's band, so the
+/// same radius read on the same band is positive.
+pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
+     arc_radius gate decided past the band, was not decided positive where its wall is minted";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -2308,7 +2315,7 @@ pub(crate) mod must_carry_fixtures {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.25,
+            radius: geom::Radius::fixture(0.25, geom_core::Tol::witness()),
         };
         in_band_at(&plane, &cylinder, &z_axis(), in_band())
     }

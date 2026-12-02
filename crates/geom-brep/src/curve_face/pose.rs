@@ -422,11 +422,11 @@ pub(super) fn culled<T: Decide>(
     };
     let (g, lipschitz) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
-            ((m - frame.origin()).norm() - radius, T::one())
+            ((m - frame.origin()).norm() - radius.get(), T::one())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
-            (rho - radius, T::one())
+            (rho - radius.get(), T::one())
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1141,11 +1141,16 @@ fn line<T: Decide>(
     match *surface {
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            line_wall(span, line, (geom::Line { origin, dir: axis }, radius), band)
+            line_wall(
+                span,
+                line,
+                (geom::Line { origin, dir: axis }, radius.get()),
+                band,
+            )
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            line_sphere(span, line, (center, radius), band)
+            line_sphere(span, line, (center, radius.get()), band)
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1754,7 +1759,7 @@ fn conic_quadric<T: Decide>(
                 ..
             },
         ) => {
-            let first = sphere_first(&circle, sphere_frame.origin(), s_radius);
+            let first = sphere_first(&circle, sphere_frame.origin(), s_radius.get());
             first_harmonic(span, &conic, first, None, band)
         }
         (
@@ -1828,7 +1833,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
     let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
     match (carrier, surface) {
         (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
-            Some(sphere_first(&circle, frame.origin(), radius).noise())
+            Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
         (
             _,

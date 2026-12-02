@@ -26,7 +26,7 @@ use crate::ssi::{PointLever, SsiLimb, SsiTube};
 fn rod(s: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(pt(0.0, 1.15 * s, 1.6 * s), Vec3::unit_x(), Vec3::unit_z()),
-        radius: 0.5 * s,
+        radius: geom::Radius::fixture(0.5 * s, geom_core::Tol::witness()),
     }
 }
 
@@ -317,14 +317,14 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
             radius,
         } => Surface::Sphere {
             frame: carrier_frame,
-            radius: radius + dr,
+            radius: geom::Radius::fixture(radius.get() + dr, geom_core::Tol::witness()),
         },
         Surface::Cylinder {
             frame: carrier_frame,
             radius,
         } => Surface::Cylinder {
             frame: carrier_frame,
-            radius: radius + dr,
+            radius: geom::Radius::fixture(radius.get() + dr, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: carrier_frame,
@@ -384,7 +384,7 @@ fn a_sphere_touching_the_wall_is_not_transverse_at_its_curvature_radius() {
     let half = 0.5 * band().zero();
     let touch = Surface::Sphere {
         frame: geom::Frame::new(pt(0.0, 1.1, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.1,
+        radius: geom::Radius::fixture(0.1, geom_core::Tol::witness()),
     };
     let line = Curve3::line(pt(0.0, 1.0, 1.0), geom_core::UnitVec3::exact_x());
     let refused = curved_nurbs_limbs(
@@ -424,7 +424,7 @@ fn a_flat_sphere_touching_a_curved_wall_is_not_transverse_at_the_walls_curvature
     let w = wall(1.0);
     let touch = Surface::Sphere {
         frame: geom::Frame::new(pt(0.0, 101.15, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 100.0,
+        radius: geom::Radius::fixture(100.0, geom_core::Tol::witness()),
     };
     let line = Curve3::line(pt(0.0, 1.15, 1.0), geom_core::UnitVec3::exact_x());
     let refused = curved_nurbs_limbs(
@@ -590,7 +590,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
         let centre_z = rho - d;
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(pt(0.0, 1.1, centre_z), Vec3::unit_z(), Vec3::unit_x()),
-            radius: (rho * rho + 0.01).sqrt(),
+            radius: geom::Radius::fixture((rho * rho + 0.01).sqrt(), geom_core::Tol::witness()),
         };
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(pt(0.0, 1.0, centre_z), Vec3::unit_y(), -Vec3::unit_z()),

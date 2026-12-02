@@ -479,7 +479,7 @@ pub(super) enum MedialDistance<T> {
 pub(super) fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
     match *surface {
         geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
-            Some(MedialDistance::Bounded(radius))
+            Some(MedialDistance::Bounded(radius.get()))
         }
         geom::Surface::Torus {
             major_radius,
@@ -518,12 +518,12 @@ pub(super) fn distance<T: Real>(
     match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
             let w = q - frame.origin();
-            read(w, w.norm() - radius)
+            read(w, w.norm() - radius.get())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (e, n) = (q - frame.origin(), frame.axis_unit().get());
             let across = e.cross(n);
-            read(n.cross(across), across.norm() - radius)
+            read(n.cross(across), across.norm() - radius.get())
         }
         geom::Surface::Torus {
             frame,

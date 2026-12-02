@@ -884,7 +884,7 @@ impl<'a, T: Decide> Sides<'a, T> {
             let center = frame.origin();
             match sphere_pole_left(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(self.surface),
                 x,
                 self.loops[l],

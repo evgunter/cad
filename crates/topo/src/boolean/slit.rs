@@ -1293,7 +1293,7 @@ fn pole_beyond<T: Decide>(
     // it, both poles beyond one loop. Where neither part reads the pole
     // beyond it, `part_cut` answers [`BooleanError::CutOutlineUndecided`],
     // and a crossings-path cut-in leaves the op uncut.
-    let pole = frame.origin() + frame.axis() * radius;
+    let pole = frame.origin() + frame.axis() * radius.get();
     let Some(&first) = other.first() else {
         return Err(BooleanError::JoinDesync {
             what: "a chart cut's piece parts its loop with nothing on one side",
@@ -3620,7 +3620,7 @@ mod marched_rider {
         let half = geom::Curve3::Nurbs(std::sync::Arc::new(loop_.clamped_view(span).unwrap()));
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, -3.0), z, Vec3::unit_x()),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert!(
             super::spline_crosses(&half, span, &wall, band),
@@ -4127,7 +4127,7 @@ mod curved_carrier_rows {
     ) -> (geom::Surface<f64>, geom::Curve3<f64>) {
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, -far), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let axis = Vec3::new(0.0, -tip.sin(), tip.cos());
         let rim = geom::Curve3::Circle(geom::Circle::new(
@@ -4211,7 +4211,7 @@ mod curved_carrier_rows {
         let centre = Point3::new(0.1, -0.2, 0.3);
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(centre - axis * far, axis, seam),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let rim =
             geom::Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, axis, seam), 0.5));
@@ -4255,7 +4255,7 @@ mod curved_carrier_rows {
                 u,
                 Vec3::new(u.z, 0.0, -u.x),
             ),
-            radius: 0.15,
+            radius: geom::Radius::fixture(0.15, geom_core::Tol::witness()),
         };
         let span = (2.944_616_507_758_367_7, 3.338_568_799_421_218_5);
         let off = |t: f64| {
@@ -4299,7 +4299,7 @@ mod curved_carrier_rows {
                 "a cylinder",
                 geom::Surface::Cylinder {
                     frame: geom::Frame::new(hub, Vec3::unit_x(), Vec3::unit_y()),
-                    radius: 0.3,
+                    radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -4313,7 +4313,7 @@ mod curved_carrier_rows {
                 "a sphere",
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(hub, Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 0.3,
+                    radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
                 },
             ),
         ] {
@@ -4348,7 +4348,7 @@ mod curved_carrier_rows {
                     Vec3::unit_x(),
                     Vec3::unit_y(),
                 ),
-                radius: 0.3,
+                radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
             };
             assert_eq!(
                 conic_or_line_on(&s, (-0.5, 0.5), &wall, band()).unwrap(),
@@ -4415,7 +4415,7 @@ mod curved_carrier_rows {
             };
             let ball = geom::Surface::Sphere {
                 frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-                radius: 0.3,
+                radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
             };
             conic_or_line_on(&s, (-0.5, 0.5), &ball, band())
         };
@@ -4485,7 +4485,7 @@ mod curved_carrier_rows {
         };
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let span = (-1.0, 1.0);
         let far = (0..=8)
@@ -4540,7 +4540,7 @@ mod curved_carrier_rows {
         let radius = 0.3;
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(p + normal * radius, Vec3::unit_x(), Vec3::unit_y()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         assert_eq!(read(&wall, p), Ok(Sign::Zero), "the touch at the midpoint");
         for f in [0.25_f64, 0.75] {
@@ -4769,7 +4769,7 @@ mod curved_carrier_rows {
                 Vec3::unit_x(),
                 Vec3::unit_y(),
             ),
-            radius: small,
+            radius: geom::Radius::fixture(small, geom_core::Tol::witness()),
         };
         let gap = (b.zero() + b.escalate()) / 2.0;
         let r = conic_or_line_on(&spiric(gap), (-0.5, 0.5), &wall(gap, 2.5, 0.3), b);

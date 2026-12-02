@@ -45,14 +45,14 @@ fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -743,7 +743,7 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
             }
         };
         let rho = match partner {
-            Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius,
+            Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
             Surface::Torus { minor_radius, .. } => minor_radius,
             _ => unreachable!(),
         };

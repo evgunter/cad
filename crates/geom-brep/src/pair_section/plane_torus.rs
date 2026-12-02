@@ -133,10 +133,8 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Ok(_) | Err(SectionError::Spiric(_)) => true,
                 Err(
                     e @ (SectionError::WrongLane { .. }
-                    | SectionError::RadiusEscalated { .. }
                     | SectionError::NoRegion { .. }
                     | SectionError::DegenerateOperand { .. }
-                    | SectionError::RadiusNotPositive { .. }
                     | SectionError::ConeAtTheBand { .. }
                     | SectionError::BeyondOperandExtent { .. }
                     | SectionError::CoincidentSurfaces

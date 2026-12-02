@@ -747,7 +747,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let wall = |axis| geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, Vec3::new(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (
             [(o, (a1 - a2).normalize()), (o, (a1 + a2).normalize())],
@@ -843,7 +843,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let wall = |axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, axis.orthonormal_basis().0.normalize()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let axis_of = |s: &geom::Surface<f64>| match s {
             geom::Surface::Cylinder { frame, .. } => {

@@ -984,7 +984,7 @@ mod thin_ellipse_rows {
         let seed = body.mvfs(p0, true).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), axis, major),

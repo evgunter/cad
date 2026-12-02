@@ -258,7 +258,7 @@ impl<T: Decide> SphereFaceRegion<T> {
         Self {
             charted,
             center,
-            radius,
+            radius: radius.get(),
             sense,
             edges,
         }
@@ -573,7 +573,7 @@ mod tests {
                     Vec3::new(zero, zero, one),
                     Vec3::new(one, zero, zero),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         )
     }
@@ -638,7 +638,7 @@ mod tests {
                 .map(|&(axis, u_ref)| {
                     let sphere = geom::Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     };
                     carved_on(Charted::record(Default::default(), &sphere), forward)
                 })
@@ -1286,7 +1286,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

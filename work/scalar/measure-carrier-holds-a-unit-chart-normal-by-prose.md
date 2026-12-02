@@ -2,11 +2,10 @@
 id: measure-carrier-holds-a-unit-chart-normal-by-prose
 kind: issue
 title: editor-core eval/measure.rs Carrier::Plane holds its chart normal as unit by prose — read from stored geometry, so no witness is minted
-status: parked
+status: open
 opened: 2026-09-15
 priority: P1
 cost: E
-blocked_on: [carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes]
 ---
 
 ## Where this came from
@@ -98,3 +97,7 @@ What is true of the sites today:
   same change.
 - `angle` is `atan2(|u×v|, u·v)`, which does not need unit inputs; its
   "unit" prose is not load-bearing.
+
+## Opened (2026-12-02)
+
+Its trigger fired: `carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes` closed with the carrier-frames work (PRs 7131 through 8010). The carriers now hold their directions and frames as `UnitVec3` / `RigidMotion`, so a carrier-derived direction reaches this site as a witness to hold. Nothing else gates it.
