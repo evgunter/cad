@@ -5033,7 +5033,11 @@ fn present_curved<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let e = piece.boundary.edges.get(ei).ok_or_else(|| tmp_lo(line!()))?;
+    let e = piece
+        .boundary
+        .edges
+        .get(ei)
+        .ok_or_else(|| tmp_lo(line!()))?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
@@ -5391,7 +5395,11 @@ fn present_wall<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let e = piece.boundary.edges.get(ei).ok_or_else(|| tmp_lo(line!()))?;
+    let e = piece
+        .boundary
+        .edges
+        .get(ei)
+        .ok_or_else(|| tmp_lo(line!()))?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
@@ -8413,9 +8421,18 @@ fn departure(
         if tmp_on() {
             tmp_note(format!(
                 "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={}",
-                tmp_kind(x.surface), x.face, tmp_pk(&px, lx), x.u, x.v,
-                tmp_kind(y.surface), y.face, tmp_pk(&py, ly), y.u, y.v,
-                near.edges.len(), near.vertices.len()
+                tmp_kind(x.surface),
+                x.face,
+                tmp_pk(&px, lx),
+                x.u,
+                x.v,
+                tmp_kind(y.surface),
+                y.face,
+                tmp_pk(&py, ly),
+                y.u,
+                y.v,
+                near.edges.len(),
+                near.vertices.len()
             ));
         }
     };
@@ -9314,7 +9331,6 @@ pub(crate) fn monotone(
     )
 }
 
-
 /// MEASUREMENT ONLY: the last `Structural` and `Local` constructed, by
 /// line, and the last departure's note.
 mod tmp_meas {
@@ -9345,7 +9361,10 @@ fn tmp_reset() {
     tmp_meas::LO.with(|c| c.set(0));
 }
 fn tmp_take() -> (u32, u32) {
-    (tmp_meas::ST.with(|c| c.replace(0)), tmp_meas::LO.with(|c| c.replace(0)))
+    (
+        tmp_meas::ST.with(|c| c.replace(0)),
+        tmp_meas::LO.with(|c| c.replace(0)),
+    )
 }
 fn tmp_note(s: String) {
     tmp_meas::NOTE.with(|n| *n.borrow_mut() = s);
@@ -9355,7 +9374,10 @@ pub(crate) fn tmp_last_note() -> String {
     tmp_meas::NOTE.with(|n| std::mem::take(&mut *n.borrow_mut()))
 }
 fn tmp_kind(s: &Surface<Interval>) -> String {
-    format!("{s:?}").chars().take_while(|c| c.is_alphanumeric()).collect()
+    format!("{s:?}")
+        .chars()
+        .take_while(|c| c.is_alphanumeric())
+        .collect()
 }
 fn tmp_zero(z: &Zero) -> &'static str {
     match z {
@@ -9374,7 +9396,9 @@ fn tmp_pk(p: &Result<Presentation<'_>, Unpresented>, (st, lo): (u32, u32)) -> St
     match p {
         Ok(Presentation::Vacuous) => "Vacuous".into(),
         Ok(Presentation::Of(q)) => format!("Of({}) x{:?} y{:?}", tmp_zero(&q.zero), q.x, q.y),
-        Ok(Presentation::Pair(a, b)) => format!("Pair({},{})", tmp_zero(&a.zero), tmp_zero(&b.zero)),
+        Ok(Presentation::Pair(a, b)) => {
+            format!("Pair({},{})", tmp_zero(&a.zero), tmp_zero(&b.zero))
+        }
         Err(Unpresented::Structural) => format!("Structural@{st}"),
         Err(Unpresented::Local) => format!("Local@{lo}"),
         Err(Unpresented::Collapsed(v)) => format!("Collapsed({v:?})"),

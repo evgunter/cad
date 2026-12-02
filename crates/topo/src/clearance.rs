@@ -8242,7 +8242,10 @@ mod first_finding_rows {
 /// body at rest, printed, never acted on.
 pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band, door: &str) {
     use std::any::Any;
-    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
     let test = std::thread::current().name().unwrap_or("?").to_string();
     for (solid, _) in body.solids() {
         let faces = body.faces_of_solid(solid).unwrap_or_default();
@@ -8262,9 +8265,23 @@ pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band, door: &st
         let any: &dyn Any = body;
         let started = std::time::Instant::now();
         let report = if let Some(b) = any.downcast_ref::<Body<f64>>() {
-            Some(embedded(&Side { body: b, faces: faces.clone() }, band, GATE_BUDGETS_TMP))
+            Some(embedded(
+                &Side {
+                    body: b,
+                    faces: faces.clone(),
+                },
+                band,
+                GATE_BUDGETS_TMP,
+            ))
         } else if let Some(b) = any.downcast_ref::<Body<Interval>>() {
-            Some(embedded(&Side { body: b, faces: faces.clone() }, band, GATE_BUDGETS_TMP))
+            Some(embedded(
+                &Side {
+                    body: b,
+                    faces: faces.clone(),
+                },
+                band,
+                GATE_BUDGETS_TMP,
+            ))
         } else {
             None
         };
