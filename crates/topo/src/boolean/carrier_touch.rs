@@ -102,7 +102,7 @@ const CLUSTER_BUDGET: usize = 8;
 ///
 /// The placement's escalation, a stale face, and an edge of the face
 /// with no certified carrier.
-pub(super) fn off_face<T: Decide + Bounds>(
+pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -239,7 +239,7 @@ pub(super) struct Walk<'a, T: geom_core::Real> {
     band: Band,
 }
 
-impl<'a, T: Decide + Bounds> Walk<'a, T> {
+impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// The walk over `span`'s carrier against `surface`, of reach `rho`.
     fn over(
         span: &Span<'a, T>,

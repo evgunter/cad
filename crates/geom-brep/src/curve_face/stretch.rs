@@ -254,8 +254,18 @@ mod rows {
         let esc = band().escalate();
         let x = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
         let edges = [(Point3::origin(), Span::new(&x, (0.0, 1.0)))];
-        for k in [4, 10, 16, 20] {
-            let len = 1.9 * 0.25 * esc * f64::powi(2.0, k);
+        // Each span stays on the edge, which runs half a metre past the
+        // start: the longest at the coarsest band is dropped.
+        let spans: Vec<f64> = [4, 10, 16, 20]
+            .into_iter()
+            .map(|k| 1.9 * 0.25 * esc * f64::powi(2.0, k))
+            .filter(|&len| len < 0.4)
+            .collect();
+        assert!(
+            spans.len() >= 3,
+            "the row reads three spans or more: {spans:?}"
+        );
+        for len in spans {
             let sin = 1.5 * esc / len;
             let d = Vec3::new(f64::sqrt(1.0 - sin * sin), -sin, 0.0);
             let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
@@ -266,7 +276,7 @@ mod rows {
                 .expect("an end's meeting carries its stretch");
             assert!(
                 s.within.1 < len && s.within.1 * sin <= esc * (1.0 + 1e-6),
-                "k {k}: within stops where the span leaves the band, at most {:e}: {s:?}",
+                "span {len:e}: within stops where the span leaves the band, at most {:e}: {s:?}",
                 esc / sin
             );
         }

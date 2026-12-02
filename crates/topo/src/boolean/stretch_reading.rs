@@ -177,7 +177,7 @@ pub(super) struct RunWalk<T> {
     broken: bool,
 }
 
-impl<T: Decide> RunWalk<T> {
+impl<T: geom_brep::ScalarLanes> RunWalk<T> {
     /// **The reading's set-up** (module docs): the window's part on the
     /// span, the boundary pass with its stretches and the cut it makes;
     /// or the outcome where there is nothing to walk.
@@ -330,7 +330,7 @@ impl<T: Decide> RunWalk<T> {
 ///
 /// [`BooleanError::ClassificationInvariant`] where the placement aborts; a
 /// stale face.
-fn run_side<T: Decide>(
+fn run_side<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,

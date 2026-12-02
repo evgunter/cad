@@ -2,11 +2,12 @@
 id: a-villarceau-circle-lying-on-a-torus-is-unsettled
 kind: issue
 title: A Villarceau circle lying on a torus is the F≡0 case the circle×torus root door still answers Uncertain
-status: open
+status: closed
 opened: 2026-10-08
 priority: P3
 cost: M
 refs: [a-torus-meridian-lying-on-a-torus-is-unsettled, the-villarceau-identity-certificate-becomes-the-poses-conic-torus-lies-rung]
+closed: 2026-11-30
 ---
 
 
@@ -54,3 +55,7 @@ it escalates `InBand(NotLies)` (the gate's rejection of the zero
 reading) rather than answering `Uncertain`
 (`curve_face::pose_rows::each_rung_escalates_on_itself`). The row still
 owes the rung above, under which it would read `Lies`.
+
+## Closed
+
+2026-11-30, by SPLICE's `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` (branch `splice/pose-lies-reads-limb2`). The pose's `Lies` is now the within-band reader's (`crates/geom-brep/src/within_band.rs`, C5), whose enclosure reads a Villarceau circle within the band of its torus: `curve_face::pose` answers `Lies`, at `Dual64` as at `f64` with the same decisions in order (`within_band::rows::a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base`), and the circle × torus door's test reader answers `On` (`circle_torus::tests::circles_lying_on_the_torus_read_on_it`, the row that pinned this). The general not-`Lies` rung is gone. Where the enclosure cannot get under the band (a thin ring at ε 1e-12) the pose refuses `PoseRefusal::KernelLimit`, never in band (`within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit`); that conditioning is SHELL's `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`.

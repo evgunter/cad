@@ -110,7 +110,7 @@ pub(super) enum FaceMeeting<T: Real> {
 ///
 /// [`BooleanError::ClassificationInvariant`] for a window whose why is a
 /// fault; a placement's or a ball's escalation; a stale face.
-pub(super) fn face_crossings<T: Decide + Bounds>(
+pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
     (y, face_is): (&Body<T>, super::Operand),
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -302,7 +302,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
 /// # Errors
 ///
 /// The planar door's refusal, or [`super::reduce::place_crossing`]'s.
-pub(super) fn place_meeting<T: Decide>(
+pub(super) fn place_meeting<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face_is: super::Operand,
     face: FaceKey,
@@ -330,7 +330,7 @@ pub(super) fn place_meeting<T: Decide>(
 /// # Errors
 ///
 /// [`super::carrier_touch::off_face`]'s.
-pub(super) fn window_off_face<T: Decide + Bounds>(
+pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -350,7 +350,7 @@ pub(super) fn window_off_face<T: Decide + Bounds>(
 /// # Errors
 ///
 /// [`ball_off_face`]'s and the stretch reading's.
-pub(super) fn cluster_off_face<T: Decide + Bounds>(
+pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     (face, surface): (FaceKey, &geom::Surface<T>),
     span: &Span<'_, T>,
@@ -382,7 +382,7 @@ pub(super) fn cluster_off_face<T: Decide + Bounds>(
 /// edge the placement could not tell from the foot lies inside it and
 /// answers `false`; the placement is asked only of a foot every member
 /// stands clear of.
-pub(super) fn ball_off_face<T: Decide + Bounds>(
+pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     foot: Point3<T>,
@@ -549,7 +549,7 @@ pub(super) enum JoinedRead<T> {
 /// # Errors
 ///
 /// [`run_clear_of_boundary`]'s and the stretch reading's.
-pub(super) fn joined_on_face<T: Decide + Bounds>(
+pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,

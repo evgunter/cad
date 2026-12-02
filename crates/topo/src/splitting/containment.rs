@@ -1693,7 +1693,7 @@ enum Boundary<'a> {
 /// a lone-vertex loop ([`PointInLoopError::LoneLoop`]), a spiric or
 /// spline edge whose reading ran out, or a broken precondition
 /// ([`PointInLoopError::OffPlane`]).
-pub fn point_in_loop<T: Decide>(
+pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     r#loop: LoopKey,
     plane: geom::Frame<T>,
@@ -1725,7 +1725,7 @@ pub fn point_in_loop<T: Decide>(
 ///
 /// As [`point_in_loop`], but never [`PointInLoopError::OffPlane`], and
 /// never a lone or an unwalkable loop, which the [`CycleLoop`] rules out.
-pub(crate) fn point_in_loop_projected<T: Decide>(
+pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     cycle: CycleLoop<'_, T>,
     normal: Vec3<T>,
     q: Point3<T>,
@@ -1805,7 +1805,7 @@ fn certify_plane<T: Decide>(
 /// # Errors
 ///
 /// As [`point_in_loop`].
-pub(crate) fn carrier_loop_side<T: Decide>(
+pub(crate) fn carrier_loop_side<T: geom_brep::ScalarLanes>(
     r#loop: LoopKey,
     read: &OffLoop<T>,
     normal: Vec3<T>,
@@ -1828,7 +1828,7 @@ enum WalkSide {
     OnBoundary,
 }
 
-fn carrier_walk<T: Decide>(
+fn carrier_walk<T: geom_brep::ScalarLanes>(
     r#loop: LoopKey,
     lp: &CarrierLoop<T>,
     normal: Vec3<T>,
@@ -1998,7 +1998,7 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 ///
 /// The raw [`Indeterminate`] of an in-band margin on any of its rows,
 /// which sets the ray aside ([`ray_walk`]).
-pub(in crate::splitting) fn arc_crossings<T: Decide>(
+pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
     on_carrier: bool,
