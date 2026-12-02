@@ -8430,6 +8430,7 @@ fn departure(
         }
     }
     if stuck(x, &px) && stuck(y, &py) {
+        tmp_trace("both-stuck", x, y, near, &ex, &ey, &px, &py);
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
@@ -8549,6 +8550,68 @@ fn departure(
         return Outcome::Cusp { shared };
     }
     split
+}
+
+/// MEASUREMENT ONLY: the cell, each face's presentation and its edges at the corner.
+#[allow(clippy::too_many_arguments)]
+fn tmp_trace(
+    site: &str,
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    ex: &[usize],
+    ey: &[usize],
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+) {
+    if std::env::var_os("TMP_SC_TRACE").is_none() {
+        return;
+    }
+    let show = |p: &Piece<'_>, e: &[usize], r: &Result<Presentation<'_>, Unpresented>| {
+        let kind = match p.surface {
+            Surface::Sphere { .. } => "Sphere",
+            Surface::Plane { .. } => "Plane",
+            _ => "other",
+        };
+        let pres = match r {
+            Err(u) => format!("{u:?}"),
+            Ok(Presentation::Vacuous) => "Vacuous".into(),
+            Ok(Presentation::Of(q)) => format!("Of({:?})", core::mem::discriminant(&q.zero)),
+            Ok(Presentation::Pair(..)) => "Pair".into(),
+        };
+        let edges: Vec<String> = p
+            .local
+            .edges
+            .iter()
+            .map(|&i| {
+                let r = &p.boundary.edges[i];
+                let img = match r.uses.as_slice() {
+                    [u] if u.iso.is_some() => "iso",
+                    [u] if u.curve.is_some() => "curve",
+                    [_] => "unread",
+                    _ => "seam",
+                };
+                format!("e{i}:{}{}", img, if e.contains(&i) { "/S" } else { "" })
+            })
+            .collect();
+        format!(
+            "{kind} u=({:.6},{:.6}) v=({:.6},{:.6}) w={:.2e} {pres} [{}] verts={}",
+            p.u.0,
+            p.u.1,
+            p.v.0,
+            p.v.1,
+            (p.u.1 - p.u.0).max(p.v.1 - p.v.0),
+            edges.join(" "),
+            p.local.vertices.len()
+        )
+    };
+    eprintln!(
+        "TMP_SC {site} near_e={} near_v={} | X {} | Y {}",
+        near.edges.len(),
+        near.vertices.len(),
+        show(x, ex, px),
+        show(y, ey, py)
+    );
 }
 
 /// **Every piece of a face, and at least one.** A face presented in two
