@@ -100,13 +100,15 @@ pub enum Place<T: Real> {
 /// }
 /// ```
 ///
-/// or one it moves in and hands back
+/// or a shared cell it moves in
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::curve_face::Place;
-/// fn stored<T: geom_core::Decide>(place: &Place<T>) -> Vec<T> {
-///     let mut kept = Vec::new();
-///     place.decide(move |t, _| kept.push(t));
+/// use std::{cell::RefCell, rc::Rc};
+/// fn stored<T: geom_core::Decide>(place: &Place<T>) -> Rc<RefCell<Vec<T>>> {
+///     let kept = Rc::new(RefCell::new(Vec::new()));
+///     let into = Rc::clone(&kept);
+///     place.decide(move |t, _| into.borrow_mut().push(t));
 ///     kept
 /// }
 /// ```
@@ -285,11 +287,11 @@ impl<T: Real> Place<T> {
     ///
     /// **Why no `T` leaves.** The answer is a [`Selection`], and every
     /// implementation of it is built from types that hold no `T`. The
-    /// closure is `Copy`, so it holds no `&mut` borrow and owns nothing it
-    /// could hand back: a capture it writes, or one it moves in, does not
-    /// compile ([`Proposal`]'s rows). What it can read is shared borrows
-    /// of the reader's own inputs. The one path left is a shared borrow of
-    /// a cell that takes a `T`, which no reader holds.
+    /// closure is `Copy`, so it holds no `&mut` borrow and owns no handle
+    /// to shared state: a capture it writes, or a cell it moves in, does
+    /// not compile ([`Proposal`]'s rows). What it can read is shared
+    /// borrows of the reader's own inputs. The one path left is a shared
+    /// borrow of a cell that takes a `T`, which no reader holds.
     pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R + Copy) -> R {
         match *self {
             Self::Solved { t, point } => read(t, point),
