@@ -2,10 +2,11 @@
 id: a-lunes-cavity-refuses-its-shell-at-interval
 kind: issue
 title: A lune's cavity refuses its shell at Interval, at Departure, where f64 holds
-status: open
+status: parked
 opened: 2026-11-18
 priority: P0
 cost: M
+blocked_on: [an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide]
 ---
 
 
@@ -45,3 +46,16 @@ refused cell at `Interval` and confirm the reading it lacks.
 **Cost, not soundness:** a refusal. A lune's hollow at the certifying
 scalar the shell gate and the document door ask at refuses where `f64`
 holds.
+
+## Re-measured (2026-12-02): stuck-typing turns it
+
+On main `cff2be1fe6` (`embedcorner/remeasure-main`) the shell still
+refuses at `Interval`, and its exit is `departure`'s both-stuck return:
+plane `1v1` × sphere `3v1` at depth 5, both `Structural` (the plane at
+`beside_curve`'s unread corner, where two `continues` asks found the
+rims not `one_conic`; the sphere at `present_posed`'s unread corner), no
+split. On EMBED's stuck-typing head `e8d3e2cd5f`
+(`embedcorner/remeasure-stuck`) it holds: the row's pin is re-pinned
+there as `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`,
+which passes in every placement. Parked on that unit; it closes when
+the unit lands with that row green.
