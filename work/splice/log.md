@@ -1781,3 +1781,8 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - The fallback drops nothing and refuses nothing main builds.
     - It is the point-by-point reading the ruled text retires, so it is noted on the stretch unit as that unit's to replace.
 - 2026-12-02 12:10Z — **PR 7920 confirming review dispatched** to the same reviewer (`session_01VyvYnHYXhexX1roDMQB8tz`) on frozen head `b130054a`, reviewing the whole unit. The claims cover the fallback's soundness and the readers left reading a `Joined` end as an end.
+- 2026-12-02 12:20Z — **PR 7923 frozen for review** at `7892b72c`, CI run 46865027361, after merging main's U4c (the plane wrapper removed) and its radii changes.
+  - **slit's Villarceau certificate arm is deleted** (9 samples plus a Lebesgue bound), under "every Lies from the reader". GERM's row is closed.
+  - **What moved at slit:** the fat torus's near miss now escalates, at 9.29e-9 in band. Main's off-by-a-point rows read On at 1 km and unread at 1e9 m.
+  - **Every red is attributed to main.** The `m10_bulge` `surface_radius_positive` and impeller-digest reds may be unfiled; the review checks.
+  - **Single FULL review dispatched** on the drawn arm, reviewer `session_01VyvYnHjLPMW…` (see the session list).
