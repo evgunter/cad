@@ -1761,6 +1761,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 own_sec.face,
                 own_sec.reached_bounds(),
                 arm,
+                declared.tangent_locus(own_op, own_sec.face, other_op, other_sec.face),
                 read,
                 band,
             )?
@@ -2111,6 +2112,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 own_sec.face,
                 own_sec.reached_bounds(),
                 arm,
+                declared.tangent_locus(own_op, own_sec.face, ref_op, ref_sector.face),
                 read,
                 band,
             )?
