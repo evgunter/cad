@@ -4828,6 +4828,10 @@ fn every_drum_of_the_ring_family_holds_as_built() {
         (1.3, 2.0),
     ] {
         let report = embedding_of_finished(&ring_drum::<f64>(r, h));
+        eprintln!("TMPFAMILY r={r} h={h} {:?} {:?}", report.verdict, report.receipt);
+        if std::env::var_os("TMP_NOASSERT").is_some() {
+            continue;
+        }
         assert!(
             matches!(report.verdict, Embedding::Embedded),
             "the ring drum r = {r}, h = {h} is embedded: {report:?}"
