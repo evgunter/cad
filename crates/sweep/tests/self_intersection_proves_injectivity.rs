@@ -4762,33 +4762,77 @@ fn the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle() {
     assert_holds("the collinear-cap drum", &report, &drum);
 }
 
-/// **A drum whose splits fall a rounding off its half-circle runs out of
-/// depth**: the same drum at radius 0.7, whose half-annulus cells beside
-/// the disc's half-circle are read by no presentation
-/// (`work/embed/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
-/// Red when it holds, and that row's reading has landed.
-#[test]
-fn a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle() {
-    use crate::common::latitude_seam::ring_on_cap;
-    use sweep::test_support::{corners, revolved_about_y};
-    let (r, h) = (0.7, 2.0);
-    let mut drum = revolved_about_y(
-        corners(&[(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)]),
+/// The drum of radius `r` and height `h` whose top cap carries a ring at
+/// `r/2` drawn by hand (`common::latitude_seam::ring_on_cap_at`): a disc
+/// and an annulus on one plane, across one closed circle, finished.
+fn ring_drum<T: Scalar>(r: f64, h: f64) -> topo::AtRestBody<T> {
+    use crate::common::latitude_seam::ring_on_cap_at;
+    use sweep::test_support::corners;
+    let mut drum = revolved_about_y_at(
+        corners::<T>(&[(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)]),
         Revolution::Full,
         Tol::witness(),
     );
-    ring_on_cap(&mut drum, h, r, r / 2.0);
-    let report = injective(&drum, None, BUDGET);
-    assert!(
-        matches!(
-            report.verdict,
-            BoundVerdict::Refused(EngineRefusal::Budget { .. })
-        ),
-        "the drum runs out of depth: {:?} {:?}",
-        report.verdict,
-        report.receipt
-    );
-    assert!(report.receipt.refused > 0, "{:?}", report.receipt);
+    ring_on_cap_at(&mut drum, h, r, r / 2.0);
+    sweep::test_support::finished("the ring drum", drum, tol())
+}
+
+/// **A drum whose cap's ring is tangent to its disc's window holds in
+/// every pose**: the drum of radius 0.7 ([`ring_drum`]), whose disc's
+/// window is the ring's bounding square and whose annulus's halvings land
+/// a rounding outside it, at `±0.35000000000000003`. Along each side of
+/// that square an annulus cell lies beside the ring without the ring
+/// meeting it, within its reach, and is read by the ring's run over its
+/// columns, the gap between them spanned
+/// (`work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
+/// As built, turned, mirrored and a hundred units out, at both scalars;
+/// no coordinate of the ring is dyadic. Red, out of depth at the four
+/// tangent points, if a run must meet the cell it is read in.
+#[test]
+fn a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose() {
+    use topo::clearance::Embedding;
+    for pose in FOUR_POSES {
+        for (scalar, report) in [
+            (
+                "f64",
+                embedding_of_finished(&in_named_pose(ring_drum::<f64>(0.7, 2.0), pose)),
+            ),
+            (
+                "Interval",
+                embedding_of_finished(&in_named_pose(ring_drum::<Interval>(0.7, 2.0), pose)),
+            ),
+        ] {
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "the radius-0.7 ring drum {pose} at {scalar} is embedded: {report:?}"
+            );
+        }
+    }
+}
+
+/// **Every drum of the ring family holds as built**: the radii and
+/// heights whose windows land their halvings a rounding off the ring,
+/// or onto it, at `f64` ([`ring_drum`]). Red if any of them runs out of
+/// depth beside its ring.
+#[test]
+fn every_drum_of_the_ring_family_holds_as_built() {
+    use topo::clearance::Embedding;
+    for (r, h) in [
+        (1.0, 2.0),
+        (1.0, 1.3),
+        (2.0, 3.0),
+        (0.7, 2.0),
+        (0.3, 0.9),
+        (1.1, 2.3),
+        (0.9, 1.7),
+        (1.3, 2.0),
+    ] {
+        let report = embedding_of_finished(&ring_drum::<f64>(r, h));
+        assert!(
+            matches!(report.verdict, Embedding::Embedded),
+            "the ring drum r = {r}, h = {h} is embedded: {report:?}"
+        );
+    }
 }
 
 /// **A cylinder–cylinder tee builds at both scalars, and its injectivity
