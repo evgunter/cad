@@ -1325,7 +1325,7 @@ fn refine_agrees<T: geom_core::Decide>(
 /// first whose value channel equals it, or a value carried from one plan
 /// to the next is not the lookup's. Built with
 /// `PCERT_RADIAL_PAIR_MUTANT=spline-refine-neighbour-run` (the run after
-/// a knot's own) it is red.
+/// a knot's own) it is red; the carry has no mutant site of its own.
 #[test]
 fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
     use core::num::NonZeroUsize;
