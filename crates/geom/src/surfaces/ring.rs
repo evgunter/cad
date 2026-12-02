@@ -405,3 +405,332 @@ impl<T: Real> RingTorus<T> {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{NotARing, NotARingTorus, RingRefusal, RingTorus};
+    use crate::rows::{RING_ROW, RadiusMint};
+    use geom_core::k_stats::Bracket;
+    use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::{Band, Bounds, Dual64, Indeterminate, Interval, Real, Sign, SizeRefusal, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the run's band")
+    }
+
+    /// Which half refused, under which row, and its verdict's sign.
+    fn refused<T: Real>(
+        got: Result<RingTorus<T>, NotARingTorus>,
+    ) -> (&'static str, &'static str, Result<Sign, Indeterminate>) {
+        match got {
+            Err(NotARingTorus::NotARing(NotARing::Tube { site, verdict })) => {
+                ("tube", site, verdict.map(|d| d.sign))
+            }
+            Err(NotARingTorus::NotARing(NotARing::Ring { site, verdict })) => {
+                ("ring", site, verdict.map(|d| d.sign))
+            }
+            got => panic!("refused by a half of the convention: {got:?}"),
+        }
+    }
+
+    /// **The mint's table at `f64`**: each pair of numbers that is no
+    /// ring refuses at the half it fails, under that half's row, decided
+    /// or undecided as it is, and a ring past the band is held bit for
+    /// bit.
+    ///
+    /// - a negative or zero tube refuses at the tube, decided;
+    /// - `r = −R` refuses at the tube, though `R − r = 2R` reads
+    ///   positive: the tube is decided first;
+    /// - a tube in the band refuses at the tube undecided;
+    /// - a horn (`R = r`) and a spindle (`R < r`) refuse at the ring,
+    ///   decided zero and negative; a ring in the band, undecided;
+    /// - NaN refuses at the tube, its margin poisoned;
+    /// - `R = ∞` reads the ring positive and is no size, told in its
+    ///   role.
+    ///
+    /// Mutants: the ring decided before the tube (`r = −R` refuses at the
+    /// ring, or mints); the `Positive` arm widened to every verdict but
+    /// `Negative` (the horn and the zero tube mint); the ring half read
+    /// on `R + r` (the spindle mints).
+    #[test]
+    fn the_mint_refuses_what_no_ring_is() {
+        let b = band();
+        let tube = RadiusMint::TorusTube.site().row();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let read = |major: f64, minor: f64| refused(RingTorus::given(major, minor, b));
+        assert_eq!(read(2.0, -0.5), ("tube", tube, Ok(Sign::Negative)));
+        assert_eq!(read(2.0, 0.0), ("tube", tube, Ok(Sign::Zero)));
+        assert_eq!(
+            read(2.0, -2.0),
+            ("tube", tube, Ok(Sign::Negative)),
+            "r = −R: the tube is decided before the ring"
+        );
+        let (half, row, verdict) = read(2.0, mid);
+        assert_eq!((half, row), ("tube", tube), "a tube in the band");
+        assert_eq!(verdict.expect_err("undecided").predicate, Some(tube));
+        assert_eq!(read(0.5, 0.5), ("ring", RING_ROW, Ok(Sign::Zero)), "a horn");
+        assert_eq!(
+            read(0.5, 0.75),
+            ("ring", RING_ROW, Ok(Sign::Negative)),
+            "a spindle"
+        );
+        let (half, row, verdict) = read(0.5 + mid, 0.5);
+        assert_eq!((half, row), ("ring", RING_ROW), "a ring in the band");
+        assert_eq!(verdict.expect_err("undecided").predicate, Some(RING_ROW));
+        let (half, _, verdict) = read(2.0, f64::NAN);
+        assert_eq!(half, "tube", "NaN");
+        assert!(verdict.expect_err("NaN is undecided").margin.is_invalid());
+        for (given, mint) in [
+            (
+                true,
+                RingTorus::given as fn(f64, f64, Band) -> Result<RingTorus<f64>, NotARingTorus>,
+            ),
+            (false, RingTorus::new),
+        ] {
+            let Err(NotARingTorus::Unbounded(SizeRefusal::Unbounded { size })) =
+                mint(f64::INFINITY, 0.5, b)
+            else {
+                panic!("R = ∞ decides a ring and is no size");
+            };
+            assert_eq!(size.as_given().is_some(), given, "told in its role");
+        }
+        for (major, minor) in [(2.0, 0.5), (0.5 + 2.0 * b.escalate(), 0.5), (1.0, 0.25)] {
+            let ring = RingTorus::given(major, minor, b).expect("a ring past the band");
+            assert_eq!(ring.major_radius().to_bits(), major.to_bits());
+            assert_eq!(ring.minor_radius().to_bits(), minor.to_bits());
+            assert_eq!(ring.major().get().to_bits(), major.to_bits());
+            assert_eq!(ring.minor().get().to_bits(), minor.to_bits());
+        }
+    }
+
+    /// **The mint reads an enclosure whole**: radii wholly past the band
+    /// are a ring; a tube that straddles zero is no tube, and a ring half
+    /// that straddles zero no ring.
+    #[test]
+    fn the_mint_reads_an_enclosure_whole() {
+        let b = band();
+        let iv = Interval::from_bounds;
+        let held = RingTorus::new(iv(1.75, 2.0), iv(0.5, 0.75), b).expect("past the band");
+        assert_eq!(
+            (held.major_radius().lo(), held.minor_radius().hi()),
+            (1.75, 0.75)
+        );
+        let (half, _, verdict) = refused(RingTorus::new(iv(2.0, 2.0), iv(-0.5, 0.5), b));
+        assert!(
+            half == "tube" && verdict != Ok(Sign::Positive),
+            "{verdict:?}"
+        );
+        let (half, _, verdict) = refused(RingTorus::new(iv(0.75, 1.25), iv(1.0, 1.0), b));
+        assert!(
+            half == "ring" && verdict != Ok(Sign::Positive),
+            "{verdict:?}"
+        );
+    }
+
+    /// **Each producer's mint decides twice, once a half, under its own
+    /// row then the convention's**; a tube refused decides once; the mint
+    /// at sizes decides the same two halves; the fixture and the spine's
+    /// token decide nothing the log holds.
+    ///
+    /// Mutant: the tube decided under `RING_ROW` (or under
+    /// `TorusTube` whatever the producer) moves a producer's first row;
+    /// the fixture reading through the funnel logs two decisions.
+    #[test]
+    fn a_mint_is_one_decision_a_half_under_its_producers_row() {
+        use strum::VariantArray as _;
+        let b = band();
+        for producer in RadiusMint::VARIANTS {
+            let site = producer.site();
+            let log = Bracket::open();
+            let minted = RingTorus::of(2.0_f64, 0.5, geom_core::SizeRole::Computed, site, b);
+            let tube = RingTorus::of(2.0_f64, -0.5, geom_core::SizeRole::Computed, site, b);
+            let recorded = log.finish();
+            assert!(minted.is_ok(), "{producer:?}");
+            assert!(matches!(
+                tube,
+                Err(NotARingTorus::NotARing(NotARing::Tube { .. }))
+            ));
+            let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(
+                rows,
+                [site.row(), RING_ROW, site.row()],
+                "{producer:?}: the tube, then the ring; a refused tube alone"
+            );
+        }
+        let (major, minor) = (
+            geom_core::Size::new(2.0_f64).unwrap(),
+            geom_core::Size::new(0.5_f64).unwrap(),
+        );
+        let log = Bracket::open();
+        let of_sizes = RingTorus::of_sizes(major, minor, RadiusMint::TorusTube.site(), b);
+        let spindle = RingTorus::of_sizes(minor, major, RadiusMint::TorusTube.site(), b);
+        let recorded = log.finish();
+        assert!(of_sizes.is_ok());
+        assert!(matches!(spindle, Err(NotARing::Ring { .. })), "{spindle:?}");
+        assert_eq!(
+            recorded.verdicts.len(),
+            4,
+            "sizes are decided a half at a time"
+        );
+
+        let log = Bracket::open();
+        let fixture = RingTorus::fixture(2.0_f64, 0.5, Tol::witness());
+        let recorded = log.finish();
+        assert_eq!((fixture.major_radius(), fixture.minor_radius()), (2.0, 0.5));
+        assert!(
+            recorded.verdicts.is_empty() && recorded.escalations.is_empty(),
+            "a fixture is no kernel decision: {recorded:?}"
+        );
+    }
+
+    /// **A refused mint tells whose radii, once, ending in its lever**:
+    /// a half in the band is the question the band left open, with the
+    /// tolerance its margin offers; a decided half is the gate's
+    /// rejection of it; an unbounded radius asks for finite radii.
+    #[test]
+    fn a_refused_mint_tells_its_torus_and_its_lever() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for (what, major, minor) in [("tube", 2.0, mid), ("ring", 0.5 + mid, 0.5)] {
+            let refusal = RingTorus::given(major, minor, b)
+                .expect_err("a half in the band refuses")
+                .refusal(b);
+            assert!(refusal.escalation().is_some(), "{what}");
+            let text = refusal.told("an offset torus");
+            assert_eq!(
+                test_utils::refusal::recourse_markers(&text),
+                1,
+                "{what}: {text}"
+            );
+            assert!(
+                test_utils::refusal::subjectless_escalations(&text).is_empty()
+                    && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
+                "{what}: {text}"
+            );
+            assert!(
+                text.starts_with(
+                    "whether an offset torus is a ring torus (a positive tube inside a larger \
+                     major radius) is undecided: "
+                ) && text.contains(
+                    "Recourse: make the tube and the gap between the radii clearly larger than \
+                     the tolerance"
+                ),
+                "{what}: {text}"
+            );
+        }
+        let decided = RingTorus::given(0.5, 0.75, b)
+            .expect_err("a spindle refuses")
+            .refusal(b);
+        let RingRefusal::Band(diag) = &decided else {
+            panic!("a decided half is the band's rejection: {decided:?}");
+        };
+        assert_eq!(diag.predicate, Some(RING_ROW));
+        let unbounded = RingTorus::given(f64::INFINITY, 0.5, b)
+            .expect_err("R = ∞")
+            .refusal(b);
+        assert!(unbounded.escalation().is_none());
+        let text = unbounded.told("a torus");
+        assert!(
+            text.starts_with("a torus has a radius that is no size: ")
+                && text.ends_with("Recourse: supply finite radii"),
+            "{text}"
+        );
+    }
+
+    /// **A ring renders as its two numbers**: a torus's `Debug` holds
+    /// `ring: (2.0, 0.5)` and names no wrapper, at `f64` and at
+    /// `Interval` alike.
+    ///
+    /// Mutant: a derived `Debug` (`RingTorus { major: Size(2.0), .. }`).
+    #[test]
+    fn a_ring_renders_as_its_numbers() {
+        let torus = crate::Surface::Torus {
+            frame: crate::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            ring: RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        };
+        let text = format!("{torus:?}");
+        assert!(text.contains("ring: (2.0, 0.5) }"), "{text}");
+        assert!(
+            !text.contains("RingTorus") && !text.contains("Size("),
+            "{text}"
+        );
+        let wide = RingTorus::<Interval>::fixture_at(2.0, 0.5, Tol::witness());
+        assert_eq!(
+            format!("{wide:?}"),
+            format!(
+                "({:?}, {:?})",
+                Interval::from_f64(2.0),
+                Interval::from_f64(0.5)
+            )
+        );
+    }
+
+    /// **A sealed lift carries the witness**: the same two numbers at the
+    /// other scalar, no decision taken, and a torus's and a spiric's lift
+    /// keep their ring. A fallible lift answers where both radii have
+    /// one point.
+    #[test]
+    fn a_lift_carries_the_witness() {
+        let ring = RingTorus::fixture(2.5_f64, 0.5, Tol::witness());
+        let log = Bracket::open();
+        let at_interval: RingTorus<Interval> = ring.lifted(&Embed);
+        let at_dual: RingTorus<Dual64> = ring.lifted(&Stated(Dual64::constant));
+        let certified: RingTorus<Interval> = ring.lifted(&Certified);
+        let back = at_interval.try_lifted(&CertifiedPoint);
+        let recorded = log.finish();
+        assert!(recorded.verdicts.is_empty(), "a lift decides nothing");
+        assert_eq!(
+            (
+                at_interval.major_radius().lo(),
+                at_interval.minor_radius().hi()
+            ),
+            (2.5, 0.5)
+        );
+        assert_eq!(at_dual.minor_radius().value, 0.5);
+        assert_eq!(certified.major_radius().hi(), 2.5);
+        assert_eq!(
+            back.map(|r| (r.major_radius(), r.minor_radius())),
+            Some((2.5, 0.5))
+        );
+        let wide = RingTorus::new(
+            Interval::from_bounds(2.0, 3.0),
+            Interval::from_f64(0.5),
+            band(),
+        )
+        .unwrap();
+        assert!(wide.try_lifted(&CertifiedPoint).is_none(), "no one point");
+
+        let frame = crate::Frame::new(
+            geom_core::Point3::new(1.0, 2.0, 3.0),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        let torus = crate::Surface::Torus { frame, ring };
+        let crate::Surface::Torus { ring: lifted, .. } = torus.map_scalar(Embed) else {
+            panic!("a torus lifts to a torus");
+        };
+        assert_eq!(lifted.major_radius().lo().to_bits(), 2.5_f64.to_bits());
+        let spiric = crate::Curve3::spiric(
+            geom_core::Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+            ring,
+            0.5,
+            band(),
+        )
+        .expect("a two-oval cut");
+        let crate::Curve3::Spiric { ring: lifted, .. } = spiric.map_scalar(Embed) else {
+            panic!("a spiric lifts to a spiric");
+        };
+        assert_eq!(lifted.minor_radius().hi().to_bits(), 0.5_f64.to_bits());
+        assert_eq!(
+            spiric.spiric_torus().map(RingTorus::major_radius),
+            Some(2.5)
+        );
+    }
+}

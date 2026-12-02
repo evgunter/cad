@@ -740,10 +740,7 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
             Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
             Surface::Torus {
                 ring: torus_ring, ..
-            } => {
-                let minor_radius = torus_ring.minor_radius();
-                minor_radius
-            }
+            } => torus_ring.minor_radius(),
             _ => unreachable!(),
         };
         if rho <= 0.0 {

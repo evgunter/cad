@@ -6476,10 +6476,7 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
         Surface::Sphere { frame, .. } | Surface::Torus { frame, .. } => {
             let radius = match *surface {
                 Surface::Sphere { radius, .. } => radius.get(),
-                Surface::Torus { ring, .. } => {
-                    let minor_radius = ring.minor_radius();
-                    minor_radius
-                }
+                Surface::Torus { ring, .. } => ring.minor_radius(),
                 _ => unreachable!("the arm matched a sphere or a torus"),
             };
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -6487,10 +6484,7 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
             // algebra with the spine offset `rad·R` added (R = 0
             // recovers the sphere — the sphere arm passes 0).
             let major = match *surface {
-                Surface::Torus { ring, .. } => {
-                    let major_radius = ring.major_radius();
-                    major_radius
-                }
+                Surface::Torus { ring, .. } => ring.major_radius(),
                 _ => T::zero(),
             };
             let cv = axis.cross(u_ref);

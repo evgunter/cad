@@ -2121,6 +2121,48 @@ mod review_probes {
         );
     }
 
+    /// **A torus candidate whose tube the file's band does not read is
+    /// posed by no door**: the estimator mints its ring on the file's
+    /// band ([`FileBand::derived_ring`]) and declines at the tube's
+    /// margin, so no torus whose ring a reader would have to decide
+    /// leaves the import (`[sizes]` S3b: the readers that re-decided it
+    /// retired). The file's band is `(1e-4, 1e-3)` over a run of ε 1e-9,
+    /// the tube 5e-4 inside it and far past the run's band; a hundred
+    /// times the tube, the same patch is a torus.
+    ///
+    /// Mutant: `derived_ring` minting on the run's band poses the
+    /// in-band tube.
+    #[test]
+    fn a_torus_whose_tube_is_in_the_files_band_is_posed_by_no_door() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let tube = |minor: f64, major: f64| {
+            let half = 0.5;
+            let profile = [
+                (major + minor, 0.0),
+                (major + minor, minor * half.tan()),
+                (major + minor * 1.0_f64.cos(), minor * 1.0_f64.sin()),
+            ];
+            revolved_by(&profile, &[1.0, half.cos(), 1.0], 2, 0.5)
+        };
+        let in_band = 5e-4;
+        match estimate_torus(&tube(in_band, 0.5), file) {
+            Err(margin) => assert!(
+                (margin - in_band).abs() < 1e-6 * in_band,
+                "declined at the tube: {margin:e}"
+            ),
+            Ok(other) => panic!("a tube in the file's band: {other:?}"),
+        }
+        match estimate_torus(&tube(100.0 * in_band, 0.5), file) {
+            Ok(Some(Surface::Torus { ring, .. })) => {
+                assert!(
+                    (ring.minor_radius() - 100.0 * in_band).abs() < 1e-9,
+                    "{ring:?}"
+                );
+            }
+            other => panic!("a tube past the file's band: {other:?}"),
+        }
+    }
+
     /// **P16 — a cone promotes wherever it is, however shallow, at any
     /// distance of its apex**: a 0.1 rad frustum moved 995 m along its axis,
     /// its apex ~1 km out with every patch point near the origin, and a

@@ -545,6 +545,36 @@ fn torus_ring_refuses_spindle_crossing() {
     assert_eq!(minor_radius.to_bits(), 1.5f64.to_bits());
 }
 
+/// **The offset torus mints its own ring on the run's band, the tube
+/// under the offset's floor row, then the ring under the convention's**
+/// (`[sizes]` S3b): an offset whose realized tube, or whose realized
+/// ring half, the band does not decide escalates under that half's row,
+/// and a minted offset is one decision a half, in that order. Every
+/// torus the offset hands on holds its ring, so no reader re-decides it.
+///
+/// Mutants: the tube decided under `torus_tube_positive` (the first
+/// row moves); the ring decided first (the order moves).
+#[test]
+fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    for (what, d, row) in [
+        ("the tube", -(1.0 - mid), "offset_radius_floor"),
+        ("the ring half", 1.0 - mid, "ring_torus_convention"),
+    ] {
+        match offset_surface(&torus(2.0, 1.0), d, b) {
+            Err(OffsetError::Escalated { source }) => {
+                assert_eq!(source.predicate, Some(row), "{what}");
+            }
+            other => panic!("{what} in the band escalates, got {other:?}"),
+        }
+    }
+    let log = geom_core::k_stats::Bracket::open();
+    offset_surface(&torus(2.0, 1.0), 0.25, b).expect("a ring past the band");
+    let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+    assert_eq!(rows, ["offset_radius_floor", "ring_torus_convention"]);
+}
+
 /// NURBS is not closed under offset: a typed refusal that names the
 /// fitted offset it has none of, and says there is no way through yet.
 #[test]

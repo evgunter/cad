@@ -540,6 +540,63 @@ fn a_torus_off_the_ring_convention_refuses_at_its_record() {
     }
 }
 
+/// **A torus whose tube, or whose ring half, the file's band cannot tell
+/// from zero is refused at its record**, where its ring is minted
+/// ([`geom::RingTorus`]), as a length the band does not read: the tube of
+/// 5e-4 mm, and the major radius 5e-4 mm past the tube, at ε_in = 1 µm.
+/// These are the tori the section arms, the Boolean's pierce and its
+/// sheet and rider readers re-decided before the surface held its ring
+/// (`[sizes]` S3b): none is built, so none of those reads. Past the band
+/// the record is one decision a half, the mint's, tube first.
+///
+/// Mutants: `FileBand::ring` minting on the run's band (both in-band
+/// tori import at the run's ε); the ring decided before the tube (the
+/// rows' order).
+#[test]
+fn a_torus_the_files_band_does_not_read_a_ring_refuses_at_its_record() {
+    let options = ImportOptions { eps_in: Some(1e-6) };
+    for (what, major, minor, length) in [
+        ("the tube", "1.", "5.E-04", 5e-7),
+        ("the ring half", "0.2505", "0.25", 5e-7),
+    ] {
+        let text = with(
+            &freecad_fixture("torus"),
+            "#38 = TOROIDAL_SURFACE('',#39,1.,0.25);",
+            &format!("#38 = TOROIDAL_SURFACE('',#39,{major},{minor});"),
+        );
+        match import_step(&text, &options, Tol::witness()) {
+            Err(StepImportError::Interpretation {
+                id,
+                refusal: InterpretationRefusal::LengthUnread { length: got, .. },
+                ..
+            }) => {
+                assert_eq!(id, 38, "{what}: the surface record is named");
+                assert!((got - length).abs() < 1e-12, "{what}: {got:e}");
+            }
+            other => panic!("{what}: a length the band cannot tell from zero, got {other:?}"),
+        }
+    }
+    let log = geom_core::k_stats::Bracket::open();
+    import(&freecad_fixture("torus")).expect("the ring torus imports");
+    let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+    let at = rows
+        .iter()
+        .position(|&row| row == "torus_tube_positive")
+        .expect("the tube is decided");
+    assert_eq!(
+        rows.get(at + 1),
+        Some(&"ring_torus_convention"),
+        "the ring half follows the tube: {rows:?}"
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|&&r| r == "ring_torus_convention")
+            .count(),
+        1,
+        "the ring is decided once, at its record: {rows:?}"
+    );
+}
+
 /// A band fixture (`tests/fixtures/band/`), read as stated.
 fn band_fixture(name: &str) -> String {
     let p = format!("{}/tests/fixtures/band/{name}", env!("CARGO_MANIFEST_DIR"));

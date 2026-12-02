@@ -273,7 +273,7 @@ impl<T: Real> Ring<T> {
     }
 
     fn core(self) -> Core<T> {
-        Core::of(&self.frame(), self.big_r)
+        Core::of(&self.frame(), self.ring.major())
     }
 
     /// The ball holding the torus, and so every section of it: its
