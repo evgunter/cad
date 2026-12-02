@@ -3040,7 +3040,7 @@ pub(crate) mod tests {
         (big_r, r, d): (f64, f64, f64),
     ) -> (Body<f64>, FaceKey, EdgeKey) {
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
-        let carrier = Curve3::spiric(center, axis, u_ref, big_r, r, d, band).unwrap();
+        let carrier = Curve3::spiric(center, axis, u_ref, geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()), d, band).unwrap();
         let foot = center + u_ref * d;
         let plane_surface = Surface::Plane {
             frame: geom::Frame::new(foot, u_ref, axis.cross(u_ref)),
@@ -3214,11 +3214,9 @@ pub(crate) mod tests {
                     Point3::origin(),
                     Vec3::unit_z(),
                     Vec3::unit_x(),
-                    big_r,
-                    r,
+                    geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                     d,
-                    band,
-                )
+                    band)
                 .is_ok()
             })
             .collect()
@@ -3255,11 +3253,9 @@ pub(crate) mod tests {
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::unit_x(),
-                big_r,
-                r,
+                geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 d,
-                band,
-            )
+                band)
             .unwrap();
             let (t0, t1) = (-0.3, 3.3);
             let ends = (carrier.eval(t0), carrier.eval(t1));
@@ -3352,7 +3348,7 @@ pub(crate) mod tests {
                     BoxAxes::Rows([ivv(rows[0]), ivv(rows[1]), ivv(rows[2])]);
                 for &(big_r, r, d) in &tori {
                     let Ok(carrier) =
-                        Curve3::spiric(c, Vec3::unit_z(), Vec3::unit_x(), big_r, r, d, band)
+                        Curve3::spiric(c, Vec3::unit_z(), Vec3::unit_x(), geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()), d, band)
                     else {
                         continue;
                     };
@@ -3370,7 +3366,7 @@ pub(crate) mod tests {
                         max_y: hi.y,
                         max_z: hi.z,
                     };
-                    let icarrier = carrier.map_scalar(iv);
+                    let icarrier = carrier.map_scalar(geom_core::lift::Stated(iv));
                     let (lo, hi) =
                         edge_cover_over(&icarrier, (iv(t0), iv(t1)), (ivp(ends.0), ivp(ends.1)))
                             .unwrap()
@@ -3467,11 +3463,9 @@ pub(crate) mod tests {
             Point3::origin(),
             Vec3::unit_z(),
             Vec3::unit_x(),
-            big_r,
-            r,
+            geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             d,
-            band,
-        ) {
+            band) {
             Ok(carrier) => carrier,
             Err(refusal) => {
                 assert!(

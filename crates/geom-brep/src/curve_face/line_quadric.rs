@@ -41,7 +41,7 @@ impl LineQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Wall(WallRootFault { diag, .. }) | Self::Sphere(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -120,7 +120,7 @@ pub fn line_quadric_roots<T: Decide>(
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
         }
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             return Ok(None);
         }
     };
@@ -132,13 +132,10 @@ pub fn line_quadric_roots<T: Decide>(
         Pose::Isolated(form) => {
             let read = line_method(line, (t0, t1), surface, form.0, band)
                 .and_then(|walked| {
-                    match super::circle_roots::door_shape::<_, core::convert::Infallible>(
-                        &span, &walked, band,
-                    ) {
+                    match super::circle_roots::door_shape(&span, &walked, band) {
                         Ok(found) => Ok(Ok(found)),
                         Err(DoorRefusal::Escalated(diag)) => Ok(Err(diag)),
                         Err(DoorRefusal::Invariant(what)) => Err(what),
-                        Err(DoorRefusal::Torus(never)) => match never {},
                     }
                 })
                 .map_err(|what| LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)))?;

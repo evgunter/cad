@@ -891,7 +891,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
                 .map(|t| (t.turn(), value(t.extent().get()).to_bits()));
             format!(
                 "{:?} | {:?} | {:?}",
-                edge.carrier().map_scalar(value),
+                edge.carrier().map_scalar(geom_core::lift::Stated(value)),
                 [value(mid.x), value(mid.y), value(mid.z)].map(f64::to_bits),
                 turn
             )
@@ -1673,7 +1673,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
-            carrier: ellipse.map_scalar(T::from_computed),
+            carrier: ellipse.map_scalar(geom_core::lift::Stated(T::from_computed)),
             param_start: T::from_computed(pi - half),
             param_end: T::from_computed(pi + half),
         }

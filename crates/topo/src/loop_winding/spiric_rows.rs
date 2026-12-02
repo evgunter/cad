@@ -80,7 +80,7 @@ fn carriers() -> Vec<(String, Curve3<f64>)> {
 /// `carrier`'s arc `(t0, t1)` lifted to the interval scalar.
 fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (Interval, Interval)) {
     (
-        carrier.map_scalar(Interval::from_certified),
+        carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
 }

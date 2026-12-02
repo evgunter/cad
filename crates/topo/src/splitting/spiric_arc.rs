@@ -419,11 +419,9 @@ mod tests {
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::unit_x(),
-                1.0,
-                0.25,
+                geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
                 o,
-                band,
-            )
+                band)
             .is_ok();
             if minted {
                 assert!(matches!(got, Ok(Some(1))), "gap {frac}: {got:?}");

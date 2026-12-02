@@ -233,7 +233,7 @@ impl ConicQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Sphere(diag) | Self::Cylinder(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -298,7 +298,7 @@ pub fn conic_quadric_roots<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }
     };

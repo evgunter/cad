@@ -38,8 +38,8 @@
 //! `ρ⁴` for a large circle — which cancel to the small values `F` takes
 //! where the carrier passes the tube. `F = 2r·res·Q` with `Q ≥ R² − r²`
 //! on a ring torus, so the floor on `|F|` per metre of residual is
-//! `2r(R² − r²)`. The door asks the convention for the ring before any
-//! pose, and refuses a torus outside it ([`DoorRefusal::Torus`](super::circle_roots::DoorRefusal::Torus)). The harmonics' rounding is a residual
+//! `2r(R² − r²)`. The door reads the ring the torus holds
+//! ([`geom::RingTorus`]). The harmonics' rounding is a residual
 //! error past the band once `ρ⁴ ≳ 10ε·r·R²/(u·SHORT_CHAIN_ULPS)`: from
 //! `ρ ≈ 50` at the default band against a torus `R = 1, r = 0.25`.
 //!
@@ -182,9 +182,7 @@ const DESYNC: &str = "the circle × torus root door was handed a carrier that is
 /// # Errors
 ///
 /// [`DoorRefusal::Invariant`] for a carrier or a surface of another kind;
-/// [`DoorRefusal::Torus`] for a torus outside the ring convention, asked
-/// before any pose; [`DoorRefusal::Escalated`] for a pose rung or a
-/// method sign in band.
+/// [`DoorRefusal::Escalated`] for a pose rung or a method sign in band.
 #[cfg(test)]
 pub fn circle_torus_roots<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -192,7 +190,7 @@ pub fn circle_torus_roots<T: Decide>(
     t1: T,
     torus: &geom::Surface<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
     if !matches!(
         (carrier, torus),
         (geom::Curve3::Circle(..), geom::Surface::Torus { .. })
@@ -209,7 +207,7 @@ pub(super) fn torus_wrapper<T: Decide>(
     (t0, t1): (T, T),
     torus: &geom::Surface<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
     use super::pose::{Pose, PoseRefusal};
     let span = crate::curve_pair::Span::new(carrier, (t0, t1));
     match super::pose::pose(&span, torus, band).map_err(|u| u.why) {
@@ -225,7 +223,6 @@ pub(super) fn torus_wrapper<T: Decide>(
             .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band)),
         Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
-        Err(PoseRefusal::Torus(refusal)) => Err(DoorRefusal::Torus(refusal)),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
         Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
     }
@@ -758,7 +755,7 @@ mod tests {
         t1: T,
         torus: &geom::Surface<T>,
         band: Band,
-    ) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+    ) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
             radius,

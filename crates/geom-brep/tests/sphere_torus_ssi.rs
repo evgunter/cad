@@ -151,27 +151,3 @@ fn the_sphere_torus_door_refuses_any_other_pair() {
     assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
 }
 
-/// **A torus outside its ring convention refuses at the door**, as
-/// `route_pose` refuses its pose: a spindle (`r > R`) and a horn
-/// (`r = R`) torus, whose `|q|² + R² − r²` reaches zero, which the
-/// torus's enclosures divide by.
-#[test]
-fn a_spindle_or_horn_torus_refuses_at_the_door() {
-    let s = sphere([0.5, 0.0, 0.0], 0.3);
-    let domain = SsiDomain {
-        center: Point3::origin(),
-        half_extent: 2.0,
-        extent: 2.0,
-        floor_scale: 1.0,
-    };
-    for (name, t) in [
-        ("spindle", torus([0.0; 3], 0.5, 0.8)),
-        ("horn", torus([0.0; 3], 0.6, 0.6)),
-    ] {
-        let got = ssi::sphere_torus_ssi(&s, &t, domain, band());
-        assert!(
-            matches!(got, Err(SsiError::DegenerateTorus(_))),
-            "{name}: {got:?}"
-        );
-    }
-}

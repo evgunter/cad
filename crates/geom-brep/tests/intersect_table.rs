@@ -15,9 +15,7 @@ use geom_brep::intersect::{
     EqualCylinderSection, OpenConic, PlaneConeSection, PlaneCylinderSection, Rung, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section, route,
 };
-use geom_brep::recourse::Refused;
 use geom_brep::{ClassCarrier, PairSection, SectionRead};
-use geom_brep::{TorusConvention, TorusStanding};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Real, Vec3};
 
@@ -2350,180 +2348,6 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     generic("pt_axis_normal in band", &almost_normal);
 }
 
-/// The half of the ring convention `err` refused at, and whether it
-/// refused in band (`None`) or decided (`Some(negative)`).
-fn torus_refusal(err: &SectionError) -> (TorusConvention, Option<bool>) {
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the ring-convention refusal, got {err:?}");
-    };
-    let decided = match refusal.standing() {
-        TorusStanding::Ranked(_) => None,
-        TorusStanding::InvalidInput(Refused::Zero(_)) => Some(false),
-        TorusStanding::InvalidInput(Refused::Negative { .. }) => Some(true),
-    };
-    (refusal.convention, decided)
-}
-
-/// The ring guard: a spindle torus (`r > R`) and a horn (`r = R`)
-/// refuse at the ring half, decided negative and zero, before any
-/// classification; the in-band twin (`R − r` at 3ε) refuses at the same
-/// half undecided, naming the half's predicate. Wrong-lane kinds refuse
-/// typed, both sides.
-#[test]
-fn plane_torus_ring_guard_and_wrong_lane() {
-    use geom_brep::intersect::plane_torus_section;
-    let plane = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-    };
-    for (what, tor, decided) in [
-        ("spindle", torus_y(0.3, 0.75), Some(true)),
-        ("horn", torus_y(0.3, 0.3), Some(false)),
-        ("near horn", torus_y(0.3 + 3.0 * eps(), 0.3), None),
-    ] {
-        let err = plane_torus_section(&plane, &tor, fixture_lever(1.0), band()).expect_err(what);
-        assert_eq!(
-            torus_refusal(&err),
-            (TorusConvention::Ring, decided),
-            "{what}: {err:?}"
-        );
-    }
-    let near_horn = torus_y(0.3 + 3.0 * eps(), 0.3);
-    let err =
-        plane_torus_section(&plane, &near_horn, fixture_lever(1.0), band()).expect_err("near horn");
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the ring half undecided, got {err:?}");
-    };
-    let TorusStanding::Ranked(diag) = refusal.standing() else {
-        panic!("expected the ring half undecided, got {refusal:?}");
-    };
-    assert_eq!(diag.predicate, Some("ring_torus_convention"));
-    // Wrong-lane kinds refuse typed, both sides.
-    let tor = torus_y(0.75, 0.3);
-    for (a, b) in [(&tor, &tor), (&plane, &plane)] {
-        let err = plane_torus_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
-        assert!(matches!(err, SectionError::WrongLane { .. }));
-    }
-}
-
-/// The ring convention `R > r > 0` is TWO inequalities, and the review
-/// walked the three poses `R − r` alone waves through: a negative
-/// minor radius (`r = −0.3` against `R = 0.75` has `R − r = 1.05`,
-/// definitely Positive — the unguarded arm minted
-/// `MeridianCircles { radius: −0.3 }`), a zero minor radius
-/// (zero-radius meridian circles, and a spurious `TangentCircle` at
-/// the cap), and a doubly-negative pair (`R = −0.75, r = −0.9`:
-/// `R − r = 0.15` — the unguarded arm transposed the `±m` centres).
-/// The tube half (`torus_tube_positive`, margin `r`, metres) refuses all
-/// three before any classification, in every configuration; its
-/// in-band twin refuses at the same half undecided, naming it.
-#[test]
-fn plane_torus_tube_guard_refuses_nonpositive_minor_radius() {
-    use geom_brep::intersect::plane_torus_section;
-    let meridian = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(1.0, 2.0, 3.0),
-            Vec3::new(0.6, 0.0, 0.8),
-            Vec3::new(-0.8, 0.0, 0.6),
-        ),
-    };
-    let cap = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-    };
-    for (what, tor, plane, negative) in [
-        ("r < 0, meridian pose", torus_y(0.75, -0.3), &meridian, true),
-        ("r < 0, cap pose", torus_y(0.75, -0.3), &cap, true),
-        ("r = 0, cap pose", torus_y(0.75, 0.0), &cap, false),
-        ("R < 0 and r < 0", torus_y(-0.75, -0.9), &meridian, true),
-    ] {
-        let err = plane_torus_section(plane, &tor, fixture_lever(1.0), band()).expect_err(what);
-        assert_eq!(
-            torus_refusal(&err),
-            (TorusConvention::Tube, Some(negative)),
-            "{what}: {err:?}"
-        );
-    }
-    // In-band twin: `r` at 3ε — neither a tube nor definitely not one.
-    let err = plane_torus_section(
-        &cap,
-        &torus_y(0.75, 3.0 * eps()),
-        fixture_lever(1.0),
-        band(),
-    )
-    .expect_err("in-band tube radius must escalate");
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the tube half undecided, got {err:?}");
-    };
-    let (TorusConvention::Tube, TorusStanding::Ranked(diag)) =
-        (refusal.convention, refusal.standing())
-    else {
-        panic!("expected the tube half undecided, got {refusal:?}");
-    };
-    assert_eq!(diag.predicate, Some("torus_tube_positive"));
-}
-
-/// **The section ends each half of the ring convention in that half's
-/// one lever, in band and decided alike** (D4 ¶1 (iv)), as tier 3 and
-/// the Boolean's pierce do: no arm renders the whole escalation's
-/// coincidence recourse, and none calls the torus corrupt, since the
-/// section reads bodies no one validated (`topo::replace_face_offset`'s).
-/// `route_pose` returns the same refusal rather than reading it as a
-/// pose it does not serve.
-#[test]
-fn the_ring_guard_ends_each_half_in_its_lever() {
-    use geom_brep::intersect::{plane_torus_section, route_pose};
-    const TUBE: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-    let b = band();
-    let (z, e) = (b.zero(), b.escalate());
-    let mid = (z + e) / 2.0;
-    let plane = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-    };
-    let reach = Reach::fixture(Point3::new(1.0, 2.0, 3.0), 1.0);
-    for (what, tor, half, lever) in [
-        (
-            "tube in band",
-            torus_y(0.75, mid),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "tube at zero",
-            torus_y(0.75, 0.5 * z),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "tube negative",
-            torus_y(0.75, -0.3),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "ring in band",
-            torus_y(0.3 + mid, 0.3),
-            TorusConvention::Ring,
-            RING,
-        ),
-        ("horn", torus_y(0.3, 0.3), TorusConvention::Ring, RING),
-        ("spindle", torus_y(0.3, 0.75), TorusConvention::Ring, RING),
-    ] {
-        let err = plane_torus_section(&plane, &tor, fixture_lever(1.0), b).expect_err(what);
-        assert_eq!(torus_refusal(&err).0, half, "{what}: {err:?}");
-        let text = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            text.contains(lever)
-                && !text.contains("corrupt")
-                && !text.contains("ill-conditioned")
-                && !text.contains(geom_core::COINCIDENCE_RECOURSE),
-            "{what}: the half's lever and nothing else's: {text}"
-        );
-        let routed = route_pose(&plane, &tor, &reach, b).expect_err(what);
-        assert_eq!(routed, err, "{what}: route_pose returns the arm's refusal");
-    }
-}
-
 /// Every axis-normal fixture above sits at `h > 0`, which left the
 /// station's SIGN unexercised: an `h.abs()` mutant at the centre
 /// computation (`c + a·h`) survived the whole suite (R1). These are
@@ -3414,4 +3238,19 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
         ),
         "a sphere off the cone's axis routes to the general rung: {off_axis:?}"
     );
+}
+
+/// Wrong-lane kinds refuse typed, both sides: two tori, or two planes,
+/// are no plane × torus pair.
+#[test]
+fn plane_torus_refuses_the_wrong_lane() {
+    use geom_brep::intersect::plane_torus_section;
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
+    };
+    let tor = torus_y(0.75, 0.3);
+    for (a, b) in [(&tor, &tor), (&plane, &plane)] {
+        let err = plane_torus_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
+        assert!(matches!(err, SectionError::WrongLane { .. }), "{err:?}");
+    }
 }

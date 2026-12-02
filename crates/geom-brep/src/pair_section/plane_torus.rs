@@ -124,9 +124,6 @@ impl<T: Decide> PlaneTorusPose<T> {
                         diag: *diag,
                     });
                 }
-                Err(SectionError::DegenerateTorus(t)) => {
-                    return Err(TorusPoseRefusal::Torus(*t));
-                }
                 // The closed form classified the pose; a spiric it does
                 // not mint is its own reader's to refuse.
                 Ok(_) | Err(SectionError::Spiric(_)) => true,

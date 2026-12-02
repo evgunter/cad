@@ -158,7 +158,7 @@ fn a_torus_off_its_ring_ends_in_its_halfs_lever_at_the_boolean() {
                         ..
                     },
                     true,
-                ) => assert_eq!(*got, half, "{what}"),
+                ) => assert_eq!(got, half, "{what}"),
                 (
                     BooleanError::DegenerateTorus {
                         convention,
@@ -168,9 +168,9 @@ fn a_torus_off_its_ring_ends_in_its_halfs_lever_at_the_boolean() {
                     },
                     false,
                 ) => {
-                    assert_eq!(*convention, half, "{what}");
+                    assert_eq!(convention, half, "{what}");
                     assert_eq!(
-                        (*operand, *face),
+                        (operand, face),
                         named,
                         "{what}: the face the ladder named"
                     );

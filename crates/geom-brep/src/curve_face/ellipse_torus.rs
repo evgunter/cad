@@ -62,8 +62,7 @@ const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 /// [`DoorRefusal::Invariant`] when `carrier` is not an
 /// ellipse or `surface` not a torus — the caller dispatched on those
 /// kinds, so a mismatch is a desync, never an answer.
-/// [`DoorRefusal::Torus`] for a torus outside the ring convention. The
-/// subdivision's sign in band is [`DoorRefusal::Escalated`], its
+/// The subdivision's sign in band is [`DoorRefusal::Escalated`], its
 /// fault is the kernel's, and its limit is the inner [`Unsettled`].
 #[cfg(test)]
 pub fn ellipse_torus_roots<T: Decide>(
@@ -72,7 +71,7 @@ pub fn ellipse_torus_roots<T: Decide>(
     t1: T,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
     if !matches!(
         (carrier, surface),
         (geom::Curve3::Ellipse(..), geom::Surface::Torus { .. })
@@ -657,7 +656,7 @@ mod torus_rows {
                         None,
                         band,
                     )
-                    .map_err(DoorRefusal::<core::convert::Infallible>::Invariant)
+                    .map_err(DoorRefusal::Invariant)
                     .and_then(|walked| {
                         crate::curve_face::circle_roots::door_shape(
                             &crate::curve_pair::Span::new(&e, (t0, t1)),

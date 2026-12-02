@@ -121,7 +121,6 @@ use geom_core::k_stats::{decide_across, decide_across_reported};
 use crate::ExtentBall;
 use crate::dihedral::{decide, decide_magnitude, decide_reported};
 use crate::extent::{LeverBounds, Reach};
-use crate::torus_convention::TorusRefusal;
 use geom_core::Decide;
 
 mod conic_arc;
@@ -501,9 +500,6 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// classified nothing, and the pose is not served: a gate must not
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
-/// A torus outside its ring convention is refused as a shape, not as a
-/// pose ([`SectionError::DegenerateTorus`], returned): its refusal ends
-/// in the half's lever, which no routing note carries.
 ///
 /// Every other implemented pair serves every pose: plane×plane,
 /// plane×cylinder, plane×sphere, sphere×sphere, and the general-rung
@@ -548,8 +544,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// # Errors
 ///
 /// [`SectionError::Escalated`] — a pose trilean (or an operand guard)
-/// in the band; [`SectionError::DegenerateTorus`], a torus not shown
-/// inside its ring convention. [`SectionError::WrongLane`] only if this dispatch
+/// in the band. [`SectionError::WrongLane`] only if this dispatch
 /// itself is wrong — it names each arm's seats in the arm's order — so
 /// it is a kernel bug, returned typed rather than read as a verdict.
 /// Nothing else is returned.
@@ -659,7 +654,6 @@ pub fn route_pose<T: Decide>(
         ),
         Err(
             e @ (SectionError::Escalated(_)
-            | SectionError::DegenerateTorus(_)
             | SectionError::WrongLane { .. }
             | SectionError::NoMarch { .. }
             | SectionError::NoRegion { .. }),
@@ -748,14 +742,6 @@ pub enum SectionError {
     /// a same-surface locus is a coincidence to declare/merge, never an
     /// intersection curve.
     CoincidentSurfaces,
-    /// The torus operand is not shown inside the ring convention
-    /// `R > r > 0`, in band or decided, a half at a time
-    /// ([`TorusRefusal`]): a horn or spindle torus's meridian circles
-    /// meet or cross on the axis, so no closed form here is well-posed.
-    /// Doors that read unvalidated bodies (`topo::replace_face_offset`)
-    /// reach it, so it ends in the half's lever, as tier 3's
-    /// `DegenerateTorus` does.
-    DegenerateTorus(TorusRefusal),
     /// The conic carrier constructor refused (near-circular tilt or a
     /// degenerate axis) — the constructor is the one deciding door for
     /// axis ordering (spec §1) and its verdict stands.
@@ -805,18 +791,15 @@ impl SectionError {
     /// **The undecided margin this refusal carries**: the section's own
     /// escalation, a radius's, or a carrier constructor's
     /// ([`EllipseInvalid::escalation`], [`SpiricInvalid::escalation`], a
-    /// frame's undecided length among them); `None` for every other cause,
-    /// and for a torus's undecided convention, which carries the
-    /// convention its callers route it by ([`Self::DegenerateTorus`]).
+    /// frame's undecided length among them); `None` for every other cause.
     /// The one read a caller routing a section refusal as an escalation
     /// takes.
     #[must_use]
     pub const fn escalation(&self) -> Option<Indeterminate> {
         // Read off the ladder's standing ([`Self::refusal`]), the one
-        // place the escalation set is spelled: its margin, but a torus's.
-        match (self, self.refusal()) {
-            (Self::DegenerateTorus(_), _) => None,
-            (_, Ok(crate::ladder::Refusal::Margin(diag))) => Some(diag),
+        // place the escalation set is spelled: its margin.
+        match self.refusal() {
+            Ok(crate::ladder::Refusal::Margin(diag)) => Some(diag),
             _ => None,
         }
     }
@@ -840,8 +823,7 @@ impl SectionError {
     /// # Errors
     ///
     /// [`crate::ladder::Aborts`] for a caller's defect, an invalid
-    /// operand, a constructor's disagreement or a mixed cause, and a
-    /// torus's own aborts ([`TorusRefusal::refusal`]).
+    /// operand, a constructor's disagreement or a mixed cause.
     pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         use crate::ladder::{Aborts, Refusal};
         match self {
@@ -858,7 +840,6 @@ impl SectionError {
                 error: geom_core::UnitVec3Error::Escalated(diag),
                 ..
             })) => Ok(Refusal::Margin(*diag)),
-            Self::DegenerateTorus(refusal) => refusal.refusal(),
             // A tighter band may part each.
             Self::CoincidentSurfaces | Self::Unordered { .. } | Self::ConeAtTheBand { .. } => {
                 Ok(Refusal::InBand)
@@ -891,14 +872,13 @@ impl SectionError {
     }
 }
 
-/// `at` ends a sized escalation at the door that reads it; `None` writes
-/// its payload alone, as `Display` does. Every other arm carries its
-/// own recourse.
+/// Every arm carries its own recourse, so the door that reads one
+/// (`_at`) ends none of them.
 impl SectionError {
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
-        at: Option<crate::recourse::ReadAt>,
+        _at: Option<crate::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
             Self::WrongLane { expected } => write!(
@@ -946,9 +926,6 @@ impl SectionError {
                  they share a surface rather than meet along a curve. {}",
                 geom_core::MOVE_RECOURSE
             ),
-            Self::DegenerateTorus(refusal) => {
-                write!(f, "{}", crate::recourse::read_at(refusal, at))
-            }
             Self::Carrier(e) => write!(f, "the section's curve refused: {e}"),
             Self::Spiric(e) => write!(f, "the section's spiric refused: {e}"),
             Self::Pinched { predicate } => write!(
@@ -2891,17 +2868,10 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///
 /// Trileans, in order (named lever arms per D4 ¶1):
 ///
-/// 1. The ring convention `R > r > 0`, decided before any
-///    classification as TWO inequalities, a half at a time
-///    ([`TorusRefusal::require`]): `torus_tube_positive` — margin `r`
-///    (meters) — then `ring_torus_convention` — margin `R − r` (meters).
-///    `R − r` alone waves through a nonpositive tube radius whenever the
-///    difference stays positive (`r = −0.3` against `R = 0.75` has
-///    `R − r = 1.05`, and the unguarded arm minted a negative-radius
-///    meridian circle). A spindle/horn torus's meridian circles meet or
-///    cross on the axis, so no closed form below is well-posed on one;
-///    either half's refusal, in band or decided, is
-///    [`SectionError::DegenerateTorus`].
+/// 1. The ring convention `R > r > 0` is the torus's own
+///    ([`geom::RingTorus`], decided where it was minted): a spindle or
+///    horn torus's meridian circles meet or cross on the axis, so no
+///    closed form below would be well-posed on one, and none is a torus.
 /// 2. `pt_axis_in_plane` — margin `(a·n)·extent` (the axis' angle off
 ///    the plane, metered at the operand extent), a lane choice
 ///    ([`closed_form_shown`]; in band or definite ⇒ step 3): Zero ⇒ the axis
@@ -2949,9 +2919,7 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///
 /// # Errors
 ///
-/// [`SectionError`] — wrong-lane kinds, the ring-convention guard
-/// ([`SectionError::DegenerateTorus`], in band or decided),
-/// in-band escalations (F6), the general-rung routing refusal, or the
+/// [`SectionError`] — wrong-lane kinds, in-band escalations (F6), the general-rung routing refusal, or the
 /// spiric constructor's own refusal ([`SectionError::Spiric`]).
 pub fn plane_torus_section<T: Decide>(
     plane: &impl SectionPlane<T>,
@@ -3395,14 +3363,13 @@ pub struct ConeTorusSection<T: Real> {
 /// `λ = f ± √((r − |d|)(r + |d|))` from the apex, the circle at station
 /// `s·λ·cos α` of radius `λ·sin α`. In order:
 ///
-/// 1. the torus's own convention ([`TorusRefusal::require`]);
-/// 2. `kot_aperture_sin` and `kot_aperture_cos`, the cone's convention
+/// 1. `kot_aperture_sin` and `kot_aperture_cos`, the cone's convention
 ///    `0 < α < π/2`, each levered at `lever` from below;
-/// 3. `kot_coaxial`, the torus centre's distance from the cone's axis, and
+/// 2. `kot_coaxial`, the torus centre's distance from the cone's axis, and
 ///    `kot_axes_parallel`, the two axes' cross product levered at `lever`
 ///    from below: `Zero` on both is the coaxial pose; definite routes to
 ///    the general rung;
-/// 4. per nappe, `kot_reach`, `r − |d|`: `Positive` crosses (each root's
+/// 3. per nappe, `kot_reach`, `r − |d|`: `Positive` crosses (each root's
 ///    `kot_apex_station`, `λ`, read positive for a circle), `Zero` touches
 ///    along the circle at the foot (its `kot_apex_station` read positive
 ///    too), `Negative` misses.
@@ -3945,7 +3912,6 @@ mod apex_fan_rows {
 mod section_error_standing_rows {
     use super::*;
     use crate::ladder::{Aborts, Refusal};
-    use crate::torus_convention::TorusConvention;
 
     /// **Each section refusal stands by its cause**
     /// ([`SectionError::refusal`]): an escalation by its margin, a
@@ -3961,8 +3927,7 @@ mod section_error_standing_rows {
         let band = Band::new(1e-9, 1e-8).expect("a valid band");
         let diag = crate::dihedral::decide("t", Margin::of(5e-9_f64), band)
             .expect_err("a margin between the band's edges is undecided");
-        let torus = |refusal: TorusRefusal| SectionError::DegenerateTorus(refusal);
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 26] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 24] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },
@@ -4005,24 +3970,6 @@ mod section_error_standing_rows {
                 "coincident",
                 SectionError::CoincidentSurfaces,
                 Ok(Refusal::InBand),
-            ),
-            (
-                "torus undecided",
-                torus(
-                    TorusRefusal::of(TorusConvention::Tube, Err(diag), band)
-                        .expect("an undecided half refuses"),
-                ),
-                Ok(Refusal::Margin(diag)),
-            ),
-            (
-                "torus decided outside",
-                torus(TorusRefusal::decided(
-                    TorusConvention::Tube,
-                    crate::recourse::Refused::Negative {
-                        margin: MarginDiag::value(-1.0),
-                    },
-                )),
-                Err(Aborts),
             ),
             (
                 "carrier escalated",
@@ -4118,13 +4065,11 @@ mod section_error_standing_rows {
         for (label, error, want) in rows {
             assert_eq!(error.refusal(), want, "{label}");
             // The one escalation read a caller routes by agrees with the
-            // ladder: a margin exactly where the refusal is one, but for a
-            // torus's, which its callers route by its convention.
-            let torus = matches!(error, SectionError::DegenerateTorus(_));
+            // ladder: a margin exactly where the refusal is one.
             assert_eq!(
                 error.escalation(),
                 match want {
-                    Ok(Refusal::Margin(d)) if !torus => Some(d),
+                    Ok(Refusal::Margin(d)) => Some(d),
                     _ => None,
                 },
                 "{label}: escalation"

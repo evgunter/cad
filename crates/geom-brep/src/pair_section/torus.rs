@@ -55,7 +55,6 @@ use super::{
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::torus_convention::TorusRefusal;
 use geom_core::k_stats::decide_across_reported;
 
 // ---------------------------------------------------------------------
@@ -186,8 +185,6 @@ pub enum TorusQuestion {
 /// **Why a torus pose is not decided.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum TorusPoseRefusal {
-    /// A torus not shown inside its ring convention.
-    Torus(TorusRefusal),
     /// Two tori decided one surface: a coincidence to declare, not a
     /// section.
     Coincident,
@@ -203,7 +200,6 @@ pub enum TorusPoseRefusal {
 impl From<TorusPoseRefusal> for SectionError {
     fn from(refusal: TorusPoseRefusal) -> Self {
         match refusal {
-            TorusPoseRefusal::Torus(t) => Self::DegenerateTorus(t),
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
             TorusPoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
         }

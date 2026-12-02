@@ -2313,7 +2313,7 @@ mod tests {
                 .expect("the cap lies on one nappe");
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
-                    e.carrier.map_scalar(Interval::from_certified),
+                    e.carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,

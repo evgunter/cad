@@ -51,7 +51,6 @@ use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, 
 use super::{Components, PairPose, PairSection, ZeroVerdict, square_part};
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::torus_convention::TorusRefusal;
 
 /// An undecided gap beside an apex within this fraction of the tube
 /// radius of the torus is read as the apex's question, not the gap's.
@@ -92,8 +91,6 @@ pub enum KtQuestion {
 /// **Why a cone × torus pose is not decided.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConeTorusRefusal {
-    /// A torus not shown inside its ring convention.
-    Torus(TorusRefusal),
     /// The cone's half-angle decided at (`at_band`) or past an end of its
     /// convention `0 < α < π/2`.
     Aperture {
@@ -121,7 +118,6 @@ pub enum ConeTorusRefusal {
 impl From<ConeTorusRefusal> for SectionError {
     fn from(refusal: ConeTorusRefusal) -> Self {
         match refusal {
-            ConeTorusRefusal::Torus(t) => Self::DegenerateTorus(t),
             ConeTorusRefusal::Aperture {
                 at_band: true,
                 what,

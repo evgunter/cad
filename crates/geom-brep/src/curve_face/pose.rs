@@ -219,8 +219,6 @@ pub enum PoseRefusal {
     Enclosed,
     /// An arm the table has not built ([`Route::implemented`]).
     Unbuilt(Route),
-    /// A torus outside the ring convention, read before any pose.
-    Torus(crate::TorusRefusal),
     /// A carrier or surface the arm does not read, or readings that
     /// contradict: a kernel fault.
     Fault(&'static str),

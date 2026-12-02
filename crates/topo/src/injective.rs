@@ -18878,7 +18878,7 @@ mod presentation_rows {
             let c = Curve3::Circle(geom::Circle::new(f, 1.0));
             Rim {
                 key: edge(1),
-                arc: Some((c.map_scalar(Interval::from_f64), (iv0(0.0), iv0(1.0)))),
+                arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
                 stated: stated.then_some(c),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
@@ -18928,7 +18928,7 @@ mod presentation_rows {
             stated: Some(Curve3::Circle(geom::Circle::new(frame(o, u, -v, -w), 2.0))),
             arc: Some((
                 Curve3::Circle(geom::Circle::new(frame(o, u, -v, -w), 2.0))
-                    .map_scalar(Interval::from_f64),
+                    .map_scalar(geom_core::lift::Embed),
                 (iv0(0.0), iv0(1.0)),
             )),
             ..b.clone()
@@ -19003,7 +19003,7 @@ mod presentation_rows {
         let c = Curve3::Ellipse(e);
         Rim {
             key: edge(1),
-            arc: Some((c.map_scalar(Interval::from_f64), (iv0(span.0), iv0(span.1)))),
+            arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(span.0), iv0(span.1)))),
             stated: Some(c),
             ends: ends.map(vertex),
             uses: vec![Use {
