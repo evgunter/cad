@@ -2,13 +2,14 @@
 id: the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice
 kind: issue
 title: curve_face::pose's Lies rungs and C2 limb 2 (pcurve_cache::limb2_offset_sup) are two independent instruments for one claim, a carrier lying within the band of an analytic surface
-status: review
+status: closed
 opened: 2026-11-29
 priority: P1
 cost: M
 refs: [a-torus-meridian-rims-span-bound-is-wider-than-the-band, a-villarceau-circle-lying-on-a-torus-is-unsettled]
 branch: splice/pose-lies-reads-limb2
 pr: 7923
+closed: 2026-12-02
 ---
 
 
@@ -36,3 +37,18 @@ Evidence: `crates/geom-brep/src/curve_face/lies_limb2_probe.rs` (ignored rows; i
 - **Rungs with no such row:** the line-in-plane offset, the cylinder ruling's offset and the cone generator's reach. Limb 2 answers wherever they do. Limb 2 is better than the rungs on several rows (it answers, the rung refuses): the cone generator's lead at Interval on 200–450 m cones, the cone and cylinder rims' noise meters on large or far rims, and the meridian rung on a unit ring placed at (600, −400, 300) at 1e-12.
 - **Cost.** Limb 2's miss on an ordinary circle or ellipse crossing a torus takes 10–20 ms. The pose that rules `Lies` out by `not_lies` takes 20–40 µs, about 500× less. Limb 2 clears a lying conic in 0.4–12 ms (f64), and refuses a thin ring at 1e-12 in up to 0.95 s.
 - **Where the build stops.** `pose` is `T: Decide`, and limb 2 needs a certifying scalar (`Bounds + CertifiedEnclosure`). The pose runs at `Dual64`: `topo::split` on a `Replay<Dual64>` (`crates/topo/tests/split_operand_gate.rs`) reaches `reduce` and then `curve_face::pose`. A dual does not certify (DL1, `geom_core::CertifiedEnclosure`; `AtRestPolicy for Dual` names no certifying door). Tightening `pose`'s bound ripples through 77 files and into topo's `AtRestPolicy` generics, and breaks the dual replay. So how the pose reaches limb 2 at a scalar that cannot certify is a contract choice, and it is not taken here.
+
+## Closed (2026-12-02, PR 7923)
+
+Built to Ev's ruling on PR 7898. `geom_brep::within_band::read` is the one within-band reader. Its stages run in this order: closed forms, each one `*_as` function shared with the pose; a measured miss at five points, which proves only *off*; then limb 2. It answers `BandReading::{Within, Off}` or `BandRefusal::{Gap, Limit}`, with no `T`.
+
+Every `Lies` comes from the reader: `not_lies`/`PoseRung::NotLies` and slit's Villarceau certificate are gone. A kernel limit is `PoseRefusal::KernelLimit`, never `InBand`. The edge certificate's limbs and the tangent witness read the same reader.
+
+Every scalar reaches it through the sealed `ScalarLanes` trait, whose one method is typed at the value channel. A dual forwards to its base, and a row shows the same answer and decision trail at `Dual64` and `f64`.
+
+**The kept closed forms**, each pinned by rows that go red without it, and with SHELL's thin-torus conditioning row as the gate for retiring them:
+- sphere-first;
+- coaxial;
+- meridian;
+- plane × conic;
+- the quadric Lane arm, which five 1e-12 box and reach rows need because limb 2 refuses `KernelLimit` on a cylinder's circular edge.
