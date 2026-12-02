@@ -8625,7 +8625,52 @@ fn departure(
         }
     }
     note("split:unparted");
+    if tmp_on() && std::env::var_os("TMP_UV").is_some() {
+        let mut out = String::new();
+        let vtx = |v: &VertexKey| x.boundary.vertices.get(v).map(|q| pmid(*q));
+        out.push_str(&format!(" UV near_v={:?} vpt={:?} arm={:?}", near.vertices, near.vertices.first().and_then(vtx), arm.is_some()));
+        for (tag, pc, qs) in [("X", x, &qxs), ("Y", y, &qys)] {
+            for (k, q) in qs.iter().enumerate() {
+                let (fx, fy, _) = q.jet();
+                let c = |a: f64, b: f64| pmid(q.image((a, a), (b, b)));
+                out.push_str(&format!(
+                    " || {tag}{k} {} {:?} zero={} x={:?} y={:?} map={} fx={:?} fy={:?} c00={:?} c10={:?} c01={:?} c11={:?} axes={:?}",
+                    tmp_kind(pc.surface), pc.face, tmp_zero_d(&q.zero), q.x, q.y,
+                    matches!(q.map, Map::Chart), vmid(fx), vmid(fy),
+                    c(q.x.0, q.y.0), c(q.x.1, q.y.0), c(q.x.0, q.y.1), c(q.x.1, q.y.1),
+                    q.corner_axes()
+                ));
+            }
+        }
+        for qx in &qxs {
+            for qy in &qys {
+                for (i, (psi, on)) in planes_through(x, y, near, qx, qy).into_iter().enumerate() {
+                    let a = sign_on(&psi, Some(&on), qx, Some(qy), arm, band);
+                    let b = sign_on(&psi, Some(&on), qy, Some(qx), arm, band);
+                    let n = match psi {
+                        Psi::Linear { n, .. } => format!("n=({:.4},{:.4},{:.4})", n.x.lo(), n.y.lo(), n.z.lo()),
+                        _ => "nonlin".into(),
+                    };
+                    out.push_str(&format!(" || sep{i} {n} on_v={:?} on_e={} sign {a:?}/{b:?}", on.vertices, on.edges.len()));
+                }
+                let g = graph_of(x, y, near, qx, qy, band).map(|(psi, on)| {
+                    (sign_on(&psi, Some(&on), qx, Some(qy), arm, band), sign_on(&psi, Some(&on), qy, Some(qx), arm, band))
+                });
+                out.push_str(&format!(" || graph {g:?}"));
+            }
+        }
+        let prev = tmp_meas::NOTE.with(|n| n.borrow().clone());
+        tmp_note(format!("{prev}{out}"));
+    }
     split
+}
+fn tmp_zero_d(z: &Zero) -> String {
+    match z {
+        Zero::Point(s, t, v) => format!("Point({s:?},{t:?},{v:?})"),
+        Zero::Through(s, a, v) => format!("Through({s:?},{v:?},e{:?},whole={})", a.edges, a.whole),
+        Zero::Side(s, a) => format!("Side({s:?},e{:?})", a.edges),
+        other => tmp_zero(other).to_string(),
+    }
 }
 
 /// **Every piece of a face, and at least one.** A face presented in two
