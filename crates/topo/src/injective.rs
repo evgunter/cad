@@ -22502,8 +22502,7 @@ mod presentation_rows {
         let s = floor();
         let b = bulb(core::f64::consts::PI);
         let (u, v) = ((0.66, 1.04), (-0.18, 0.1));
-        let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-        let ball = Ball::holding(s.point_eval(m(u), m(v)), s.rect_enclosure(u, v));
+        let ball = chart_ball(&s, u, v);
         let local = Local::of(&b, ball, band());
         let piece = Piece {
             face: face(1),
@@ -23902,8 +23901,7 @@ mod posed_rows {
         b: &Boundary,
         (u, v): ((f64, f64), (f64, f64)),
     ) -> (Local, Ball) {
-        let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-        let ball = Ball::holding(surface.point_eval(m(u), m(v)), surface.rect_enclosure(u, v));
+        let ball = chart_ball(surface, u, v);
         (Local::of(b, ball, band()), ball)
     }
 
