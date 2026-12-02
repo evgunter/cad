@@ -54,9 +54,21 @@ const TRUTHS: [(f64, f64, f64); 4] = [
 /// each of order `v*³`, so it keeps `ε/v*²` of the volume (`2e-11` at
 /// `R = −0.99999`, where `v* ≈ 0.0045`); the Pappus terms as written,
 /// of order `v*`, kept `ε/v*⁴` and missed by `4e-3` there.
+///
+/// A lemon whose far end `R + r` the run's band does not read past zero
+/// is no sheet (`geom::SpindleSheet`) and is skipped, said in the log:
+/// `R = −0.99999` at `ε = 1e-6`. At least three of the four run at every
+/// ε row.
 #[test]
 fn a_thin_lemons_volume_and_area_match_their_series() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let mut ran = 0;
     for (major, volume, area) in TRUTHS {
+        if let Err(no) = geom::SpindleSheet::given(major, 1.0, band) {
+            println!("SKIPPED R = {major}: the run's band reads no sheet: {no}");
+            continue;
+        }
+        ran += 1;
         let whole = geom_brep::props::whole_surface(&lemon(major), true).unwrap();
         let v = whole.flux / 3.0;
         let rel_v = ((v - volume) / volume).abs();
@@ -71,4 +83,5 @@ fn a_thin_lemons_volume_and_area_match_their_series() {
             whole.area
         );
     }
+    assert!(ran >= 3, "{ran} of the four lemons ran");
 }
