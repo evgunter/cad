@@ -5375,7 +5375,8 @@ fn present_curved<'a>(
         };
         // A run through the vertex: the part of it on the shared cell is
         // the curve's, or the straight edge's it gives way to.
-        let running = through.as_ref().zip(run).and_then(|(th, share)| {
+        let runs_on = !matches!(run, GraphRun::Alone);
+        let running = through.as_ref().filter(|_| runs_on).and_then(|th| {
             let o = piece.boundary.edges.get(th.corner.other)?;
             Some(if th.corner.run {
                 let (line, (t0, t1)) = o.arc.as_ref()?;
@@ -5386,10 +5387,11 @@ fn present_curved<'a>(
                     piece.boundary,
                     th.corner.other,
                     false,
-                    || {
-                        share
-                            .and_then(|share| segment_params(tv, tf, (0.0, share)))
-                            .filter(|_| !line.is_curved())
+                    || match run {
+                        GraphRun::Line(share) => {
+                            segment_params(tv, tf, (0.0, share)).filter(|_| !line.is_curved())
+                        }
+                        GraphRun::Alone | GraphRun::Curve => None,
                     },
                 );
                 (Some(along), RunOn { edge: e.key, start })
@@ -5403,7 +5405,7 @@ fn present_curved<'a>(
                 )
             })
         });
-        if run.is_some() && running.is_none() {
+        if runs_on && running.is_none() {
             return Err(Unpresented::Local);
         }
         let (shared, run) = match running {
@@ -7505,11 +7507,22 @@ struct Graph {
     y: (f64, f64),
     above: bool,
     t: (f64, f64),
-    /// Where the graph runs on along the corner's other edge past the
-    /// vertex ([`RunOn`]), how much of that edge, from the vertex, the
-    /// columns hold where it is straight: no more than this share of it
-    /// ([`Onward`]). `t` then stops at the vertex.
-    run: Option<Option<f64>>,
+    /// Whether the graph runs on along the corner's other edge past the
+    /// vertex ([`RunOn`]); `t` then stops at the vertex.
+    run: GraphRun,
+}
+
+/// **Whether a graph runs on past the vertex** ([`Graph::run`]), and
+/// along what.
+#[derive(Clone, Copy, Debug)]
+enum GraphRun {
+    /// The curve alone: no run through a vertex.
+    Alone,
+    /// On along a straight edge, of which the columns hold no more than
+    /// this share from the vertex ([`Onward`]).
+    Line(f64),
+    /// On along a curved edge, of which no share is read.
+    Curve,
 }
 
 /// **The curve as a graph over the column axis** in `piece`'s cell
@@ -7723,7 +7736,7 @@ fn graph_read(
                     y,
                     above,
                     t,
-                    run: Some(on.share),
+                    run: on.share.map_or(GraphRun::Curve, GraphRun::Line),
                 }));
             }
         }
@@ -7733,7 +7746,7 @@ fn graph_read(
         y,
         above,
         t: (ta, tb),
-        run: None,
+        run: GraphRun::Alone,
     }))
 }
 
@@ -23344,8 +23357,10 @@ mod presentation_rows {
     /// each side of it, presented from either edge; every presentation by a
     /// curve is read by [`misread`]. The oracle is live: reading the next
     /// edge with no advance test, or its reach over the vertex's piece
-    /// alone, fails it at every seed tried (9 to 42 misread at effort 1),
-    /// and with its other runs not held apart at two seeds of three.
+    /// alone, fails it at every seed tried (9 to 42 misread at effort 1).
+    /// Reading it with its other runs not held apart fails it at some
+    /// seeds only; `a_curved_next_edge_that_comes_back_into_r` is that
+    /// guard's row.
     #[test]
     fn corners_of_two_conics_are_read_as_their_loops_at_random() {
         const FACES: usize = 120;
