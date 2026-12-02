@@ -399,11 +399,17 @@ fn answers_apart(label: &str, got: Result<BooleanResult<f64>, topo::BooleanError
 /// the carriers part to second order): the block's bore starts `s`
 /// above the ball's equator, so its bottom rim runs beside the circle the
 /// carriers touch along, at a gap `s²/2`, and no face holds the circle.
-/// Inside the zero band (`s²/2` at `0.1` and `0.6` of it) every op in
-/// both orders refuses at the crossing layer, its edge escalated; in the
-/// band's gap (3 of it) every op escalates; past it (30 and 1000) every
-/// op builds at its closed form: the two solids apart, each difference
-/// its operand, the common part empty.
+/// Inside the zero band (`s²/2` at `0.1` and `0.6` of it) the rim stands
+/// within the glue door's strip, so the circle is not glued and every op
+/// refuses at the crossing layer as on main: the ball first escalates
+/// the rim's crossing count, the block first leaves its touch unsettled
+/// (`CurvedPierceUnsupported`); in the
+/// band's gap (3 of it) every op escalates; at 30 the rim stands inside
+/// the glue door's strip (`2√(2ρm) + m`, `m` twice the escalation
+/// threshold, about 80 of the zero band in `s²/2`), so the circle is not
+/// glued and every op refuses typed; past it (1000) every op builds at
+/// its closed form: the two solids apart, each difference its operand,
+/// the common part empty.
 #[test]
 fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
@@ -414,12 +420,23 @@ fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
                 let label = format!("s²/2 = {k}·zero, turned {turned}, {op}");
                 match k {
                     0.1 | 0.6 => assert!(
-                        matches!(got, Err(topo::BooleanError::CurvedPierceEscalated { .. })),
+                        matches!(
+                            (op.starts_with('A'), &got),
+                            (true, Err(topo::BooleanError::CurvedPierceEscalated { .. }))
+                                | (
+                                    false,
+                                    Err(topo::BooleanError::CurvedPierceUnsupported { .. })
+                                )
+                        ),
                         "{label}: the rim's touch refuses at the crossing layer, got {got:?}"
                     ),
                     3.0 => assert!(
                         matches!(got, Err(topo::BooleanError::Escalated { .. })),
                         "{label}: escalates in the band's gap, got {got:?}"
+                    ),
+                    30.0 => assert!(
+                        got.as_ref().err().is_some_and(|e| e.refusal().is_ok()),
+                        "{label}: refuses typed inside the glue door's strip, got {got:?}"
                     ),
                     _ => answers_apart(&label, got, want),
                 }
@@ -843,10 +860,12 @@ fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
 /// `d` ∈ {0, ±1e−6, 1e−5, ±1e−4, −1e−3, ±1e−2, −0.3}. The glue door
 /// glues no circle such an edge reaches (`glue::decided_glue`), so the
 /// pair is met as on main and refuses typed. Each pose's answer is
-/// pinned, so a later decline of a cell that builds is red: the cells
-/// that build are the ones out of reach, an ellipse 1e−2 off (two
-/// records on the torus's plate, four in the ball's bore) and a cut
-/// `k = 1000` off on the bore and the plate. On the torus under the
+/// pinned per ε ([`beside_the_circle`]), so a later decline of a cell
+/// that builds is red. The cells that build are the ones outside the
+/// strip at that ε: at the default ε the ellipse 1e−2 off (two records on
+/// the torus's plate, four in the ball's bore) and every cut `k = 1000`
+/// off; at 1e−6 the strip reaches the ball's 1e−2; at 1e−12 it narrows
+/// past 1e−4 on the bore and 1e−5 on the plate. On the torus under the
 /// ball, the torus clause holds every cell
 /// (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
 fn variants(pose: usize) -> Vec<(String, Body<f64>, Body<f64>)> {
@@ -1068,24 +1087,28 @@ fn answers(name: &str, a: &Body<f64>, b: &Body<f64>, turned: bool) -> Option<usi
 }
 
 /// [`answers`] for each of `pose`'s variants ([`variants`]), at rest and
-/// turned, against `want`, one per variant.
-fn beside_the_circle(pose: usize, want: &[Option<usize>]) {
-    let variants = variants(pose);
+/// turned: the variants `builds` names at the run's ε (default, 1e-6,
+/// 1e-12) build with `records` records on the union, every other one
+/// refuses. The ones that build stand outside the glue door's strip at
+/// that ε: the strip scales with `√zero`, the offsets `d` do not.
+fn beside_the_circle(pose: usize, records: usize, builds: [&[usize]; 3]) {
+    let eps = Tol::witness().eps();
+    let builds = if eps >= 1e-6 {
+        builds[1]
+    } else if eps <= 1e-12 {
+        builds[2]
+    } else {
+        builds[0]
+    };
     let print = std::env::var_os("CAD_PROBE_PRINT").is_some();
-    assert!(
-        print || variants.len() == want.len(),
-        "one answer per variant"
-    );
     for turned in [false, true] {
-        for (i, (name, a, b)) in variants.iter().enumerate() {
+        for (i, (name, a, b)) in variants(pose).iter().enumerate() {
             let got = answers(name, a, b, turned);
+            let want = builds.contains(&i).then_some(records);
             if print {
                 eprintln!("PROBE pose {pose} [{i}] {name}, turned {turned}: {got:?}");
             } else {
-                assert_eq!(
-                    got, want[i],
-                    "{name}, turned {turned}: what every op answers"
-                );
+                assert_eq!(got, want, "{name}, turned {turned}: what every op answers");
             }
         }
     }
@@ -1094,78 +1117,50 @@ fn beside_the_circle(pose: usize, want: &[Option<usize>]) {
 /// [`beside_the_circle`] at the hole's major vertex.
 #[test]
 fn an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(
-        0,
-        &[
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(2),
-            None,
-            None,
-        ],
-    );
+    beside_the_circle(0, 2, [&[7], &[7], &[3, 4, 7]]);
 }
 
 /// [`beside_the_circle`] at the hole's minor vertex.
 #[test]
 fn an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(1, &[None; 10]);
+    beside_the_circle(1, 2, [&[], &[], &[]]);
 }
 
 /// [`beside_the_circle`] beside the ball's equator.
 #[test]
 fn an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(
-        2,
-        &[
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(4),
-            None,
-            None,
-        ],
-    );
+    beside_the_circle(2, 4, [&[7], &[], &[4, 7]]);
 }
 
 /// [`beside_the_circle`] with the bore notched across the ball's equator.
 #[test]
 fn a_notch_across_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(3, &[None, None]);
+    beside_the_circle(3, 4, [&[], &[], &[]]);
 }
 
 /// [`beside_the_circle`] with an upright hole across the torus's circle.
 #[test]
 fn an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(4, &[None, None]);
+    beside_the_circle(4, 2, [&[], &[], &[]]);
 }
 
 /// [`beside_the_circle`]: the ball's bore notched from `s` above the
 /// equator, `s = √(2k·zero)`.
 #[test]
 fn a_notch_above_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(5, &[None, None, None, None, Some(4)]);
+    beside_the_circle(5, 4, [&[4], &[4], &[4]]);
 }
 
 /// [`beside_the_circle`]: the torus under the ball notched from `s` above
 /// their circle.
 #[test]
 fn a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(6, &[None; 5]);
+    beside_the_circle(6, 2, [&[], &[], &[]]);
 }
 
 /// [`beside_the_circle`]: the torus's plate pocketed from `s` outside its
 /// circle.
 #[test]
 fn a_pocket_beside_the_torus_on_a_plate_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(7, &[None, None, None, None, Some(2)]);
+    beside_the_circle(7, 2, [&[4], &[4], &[4]]);
 }
