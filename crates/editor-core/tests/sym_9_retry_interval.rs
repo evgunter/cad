@@ -460,14 +460,13 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // 1369 -> 1398 with the arcs' radii stored as decided and a vertex's
     // gap from its rim read through `geom_core::radius_gap`: twenty-nine
     // decisions out of `numeric`, twenty-two through the ladder.
-    // 1398 -> 1422 with an Intersection carrier's limb 2 read through
-    // the within-band reader (`[ev]` PR 7898): its plane closed form
-    // decides the pad's plane sections before limb 2 does, and those
-    // decisions are added.
+    // 1398 -> 1436 with an Intersection carrier's limb 2 read through
+    // the within-band reader (`[ev]` PR 7898): its closed forms decide
+    // the pad's rims before limb 2 does, and those decisions are added.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1422,
-        "the shipped ladder's leaf proves 1422 theorems: {d:?}"
+        d.symbolic, 1436,
+        "the shipped ladder's leaf proves 1436 theorems: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(

@@ -176,7 +176,7 @@ pub(crate) fn as_limb(
 /// whether one of the closed-form shapes the kind pair can show reads
 /// the span on the surface — a circle coaxial with a ring torus at a
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
-/// a circle's first harmonic against a sphere at a constant residual
+/// a conic's first harmonic against a quadric at a constant residual
 /// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
 /// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
 /// its other classes. `false` hands on, whatever the shape read: this
@@ -218,15 +218,24 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
                 Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies) | pose::CircleTorus::Meridian)
             )
         }
-        // A sphere's circle reads its first harmonic directly. A cylinder's
-        // or a cone's conic is read by limb 2 alone: no measured row needs
-        // the harmonic ladder's constant there, and limb 2 decides it a
-        // theorem where that constant reads numeric.
-        geom::Surface::Sphere { .. } => {
-            let Some(pose::QuadricHarmonics::First(first)) =
-                pose::quadric_harmonics(span, &conic, surface)
-            else {
-                return false;
+        // A conic against a quadric reads its first harmonic, through the
+        // harmonic ladder where the conic's lane carries one. Limb 2
+        // cannot stand in for it on a cylinder: at ε = 1e-12 it refuses
+        // circular edges there at the kernel limit that this constant
+        // reads Lies (`topo`'s `boxes` rows, `sweep`'s
+        // `session_box_reach`, red without this arm).
+        geom::Surface::Sphere { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone { .. } => {
+            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface) {
+                Some(pose::QuadricHarmonics::First(first)) => (first, None),
+                Some(pose::QuadricHarmonics::Lane { h, noise, cone }) => {
+                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                        Ok(Some(first)) => (first, cone),
+                        Ok(None) | Err(_) => return false,
+                    }
+                }
+                None => return false,
             };
             matches!(
                 pose::harmonic_constant_as(
@@ -237,7 +246,7 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
                         "within_band_cone_on_surface",
                     ),
                     &first,
-                    None,
+                    cone,
                     band,
                 ),
                 Ok(Some(pose::Constant::Lies))

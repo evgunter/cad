@@ -1007,13 +1007,14 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// wrap edge, which is certified once more, restated from what it stores
 /// so its certificate is a fresh run's (`revolve/upgrade.rs`,
 /// `upgrade_meridian_wrap`): the full washer reads 503 / 442. Each edge
-/// certificate then reads the within-band reader, whose plane closed
-/// form decides a rim on its plane (`within_band_plane_*`, theorems)
-/// before limb 2's enclosure: 519 / 442, and 485 / 600.
+/// certificate then reads the within-band reader, whose first stage
+/// decides a rim's closed form on its wall and its plane
+/// (`within_band_*`) before limb 2's enclosure, symbolic and numeric
+/// alike: 527 / 466, and 489 / 612.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 519, 442), "the full washer");
-    assert_eq!(washer_counts(false), (true, 485, 600), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 527, 466), "the full washer");
+    assert_eq!(washer_counts(false), (true, 489, 612), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
