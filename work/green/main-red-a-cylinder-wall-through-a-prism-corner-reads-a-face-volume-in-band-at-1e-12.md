@@ -5,7 +5,7 @@ title: main is red at eps 1e-12: a cylinder wall through a prism corner's union 
 status: open
 opened: 2026-12-02
 priority: P1
-cost: S
+cost: E
 ---
 
 Found by SPLICE's `splice/stretch-reading` (PR 8039): its gate runs
@@ -23,7 +23,7 @@ at `CAD_TOLERANCE_EPS=1e-12`:
       NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1),
       source: Face { face: FaceKey(15v3), source: Escalated { cause:
       Indeterminate { margin: Value(2.813857e-12), band { zero 1e-12,
-      escalate 1e-11 } ... } } } }] } }
+      escalate 1e-11 }, predicate: "props_chart_junction_closed" } } } }] } }
 
 (`crates/sweep/tests/a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta.rs:118`).
 The row it pins (`work/tesslie/the-trimmed-lanes-nu-2-seam-assertion-fires-on-cylinder-booleans-at-a-coarse-delta.md`)
