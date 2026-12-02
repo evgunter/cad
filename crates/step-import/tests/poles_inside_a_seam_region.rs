@@ -14,33 +14,51 @@
 use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, import_step};
 
-/// Each file, with the number of faces its sphere comes in: the two
-/// halves the equator split states, or those with the lower half split
-/// again along its meridian.
+/// Each file, with the number of faces its sphere comes in AS THE FILE
+/// STATES IT: the two halves the equator split states, or those with the
+/// lower half split again along its meridian. The import ends with the
+/// merge (`docs/DESIGN.md`, maximal faces), which glues the equator's
+/// two halves into one face and records it (`MergedFaces`); the
+/// meridian file's three faces it leaves standing. The kernel's count is
+/// read through those records ([`import`]).
 const FILES: [(&str, usize); 2] = [
     ("side_cut_equator_split.step", 2),
     ("side_cut_meridian_split.step", 3),
 ];
 
-fn import(name: &str) -> topo::Body<f64> {
+/// The file `name` imported, with the number of faces its sphere comes
+/// in in the kernel: `stated` less what the import's `MergedFaces`
+/// records absorbed (each run of `n` faces is one).
+fn import_with(name: &str, stated: usize) -> (topo::Body<f64>, usize) {
     let path = format!(
         "{}/tests/fixtures/seam-region/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap();
-    match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => body.into_body(),
+    let imported = import_step(&text, &ImportOptions::default(), Tol::witness())
+        .unwrap_or_else(|e| panic!("{name} does not import: {e:?}"));
+    let absorbed: usize = imported
+        .normalizations()
+        .iter()
+        .filter(|n| n.kind == step_import::NormalizationKind::MergedFaces)
+        .map(|n| n.file_census.faces - n.kernel_census.faces)
+        .sum();
+    match imported {
+        StepImport::Solid { body, .. } => (body.into_body(), stated.saturating_sub(absorbed)),
         other => panic!("{name} does not import as a solid: {other:?}"),
     }
 }
 
-/// The faces of the sphere: the one surface more than one face carries.
+/// The file `name` imported.
+fn import(name: &str) -> topo::Body<f64> {
+    import_with(name, 0).0
+}
+
+/// The faces of the sphere: the body's faces on a sphere.
 fn sphere_faces(body: &topo::Body<f64>) -> Vec<topo::FaceKey> {
-    let faces: Vec<_> = body.faces().map(|(k, f)| (k, f.surface)).collect();
-    faces
-        .iter()
-        .filter(|(_, s)| faces.iter().filter(|(_, t)| t == s).count() > 1)
-        .map(|(k, _)| *k)
+    body.faces()
+        .map(|(k, _)| k)
+        .filter(|&k| body.face_surface(k).map(geom::Surface::kind) == Ok(geom::SurfaceKind::Sphere))
         .collect()
 }
 
@@ -71,8 +89,8 @@ fn a_side_cut_ball_holding_its_poles_inside_its_faces_imports_and_measures() {
 #[test]
 fn a_flipped_sphere_face_is_named_by_its_regions_side() {
     let tol = Tol::witness();
-    for (name, faces) in FILES {
-        let body = import(name);
+    for (name, stated) in FILES {
+        let (body, faces) = import_with(name, stated);
         let sphere = sphere_faces(&body);
         assert_eq!(
             sphere.len(),
@@ -103,8 +121,8 @@ fn a_flipped_sphere_face_is_named_by_its_regions_side() {
 #[test]
 fn the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole() {
     let tol = Tol::witness();
-    for (name, faces) in FILES {
-        let body = import(name);
+    for (name, stated) in FILES {
+        let (body, faces) = import_with(name, stated);
         let sphere = sphere_faces(&body);
         assert_eq!(
             sphere.len(),
@@ -123,13 +141,18 @@ fn the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole() {
                 ),
                 "{name}: {face:?} is not named CurvedSenseInverted: {errs:?}"
             );
-            assert!(
-                errs.iter().any(|e| matches!(
-                    e,
-                    topo::ValidationError::ChartSingularityNotAVertex { face: f, .. } if *f == face
-                )),
-                "{name}: {face:?} is not named by the pole its complement holds: {errs:?}"
-            );
+            // A region of one face holds both poles as vertices, so its
+            // complement holds none: the pole names only a face of a
+            // region of several.
+            if faces > 1 {
+                assert!(
+                    errs.iter().any(|e| matches!(
+                        e,
+                        topo::ValidationError::ChartSingularityNotAVertex { face: f, .. } if *f == face
+                    )),
+                    "{name}: {face:?} is not named by the pole its complement holds: {errs:?}"
+                );
+            }
         }
     }
 }
@@ -141,6 +164,9 @@ fn the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole() {
 /// leaves a region whose faces walk a minted wrap edge out and back
 /// unread, so the census names nothing
 /// (`work/measuredoor/a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread.md`).
+/// The meridian file's three faces witness it. The equator file's two
+/// halves import as one face (the import's merge), a region claimed
+/// once, with no over-cover to read, so it is skipped.
 #[test]
 fn the_cover_census_reads_a_seam_region_holding_a_wrap_tip() {
     let tol = Tol::witness();
@@ -148,10 +174,13 @@ fn the_cover_census_reads_a_seam_region_holding_a_wrap_tip() {
         tol.eps(),
         &test_utils::pinned_red::EVERY_ROW,
         "the flipped side-cut ball's cover census",
-        &["side_cut_equator_split.step: the census reads no over-cover"],
+        &["side_cut_meridian_split.step: the census reads no over-cover"],
         || {
-            for (name, faces) in FILES {
-                let body = import(name);
+            for (name, stated) in FILES {
+                let (body, faces) = import_with(name, stated);
+                if faces < 2 {
+                    continue;
+                }
                 let sphere = sphere_faces(&body);
                 let flipped = sphere.iter().fold(body.clone(), |b, &k| {
                     b.flipped_face_sense_for_tests(k, geom_core::Tol::witness())

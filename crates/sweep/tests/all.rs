@@ -916,8 +916,6 @@ mod s16_box_soundness;
 mod s393_start_frame_door;
 #[path = "s49_census_jurisdiction.rs"]
 mod s49_census_jurisdiction;
-#[path = "seam_vertex_sites.rs"]
-mod seam_vertex_sites;
 #[path = "shell_cavity_embedded.rs"]
 mod shell_cavity_embedded;
 #[path = "shell_general_door.rs"]
@@ -1225,8 +1223,6 @@ mod blend_per_shell_carry;
 mod blend_recourse_followability;
 #[path = "review_blend3_r3_probes.rs"]
 mod review_blend3_r3_probes;
-#[path = "shell_carries_records.rs"]
-mod shell_carries_records;
 
 #[path = "review_fillet_e2_probes.rs"]
 mod review_fillet_e2_probes;

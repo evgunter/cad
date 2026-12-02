@@ -52,7 +52,6 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{Body, FaceKey, LoopBoundary, ShellError, VertexKey, transform_rigid};
 
 use crate::common::charts::hollow_moves;
-use crate::common::latitude_seam::latitude_on_partial_wall;
 use crate::common::poses::torax_pose;
 use crate::common::torus_walls::{
     assert_hollow_area, assert_hollow_volume, cut_cap_area, disc_cut_volume, disc_cut_wall_area,
@@ -636,63 +635,6 @@ fn torax_the_klein_elbow_hollows_to_its_measured_volume() {
          {half_height}, difference {}",
         half_width - half_height
     );
-}
-
-/// **A two-arc lune's equator seam re-authors, certifies, and the
-/// hollow measures as the plain lune's does.** The half-disc's arc is
-/// split at the equator; the revolve builds the run as one sphere wall,
-/// so the seam its vertex would revolve into is cut by hand
-/// (`common::latitude_seam::latitude_on_partial_wall`): a
-/// `RevolvedPoint`-declared chart seam between two sphere faces, and
-/// the moved meridian caps turn both of its ends off their old sketch
-/// planes about the axis. The rims here are circles (a plane cuts a
-/// sphere in one), so nothing ahead of the seam refuses at the attach
-/// layer: reaching tier 3 is the seam's re-authored declaration
-/// certifying against its moved latitude circle. The hollow then
-/// meets the one-arc lune's closed form
-/// (`torax_the_sphere_lune_hollows_to_its_closed_form`).
-#[test]
-fn torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows() {
-    let r = 0.3_f64;
-    let quarter_arc = -(core::f64::consts::PI / 8.0).tan();
-    let profile = Profile::new(
-        SketchPlane::xy(),
-        vec![bulge_loop(vec![
-            (Point2::new(0.0, -r), 0.0),
-            (Point2::new(0.0, r), quarter_arc),
-            (Point2::new(r, 0.0), quarter_arc),
-        ])],
-    )
-    .validate(tol())
-    .expect("the two-arc lune's cross-section validates");
-    let body = revolve(
-        &profile,
-        RevolveAxis {
-            origin: Point2::new(0.0, 0.0),
-            dir: Vec2::new(0.0, 1.0),
-        },
-        Revolution::Partial(core::f64::consts::FRAC_PI_2),
-        tol(),
-    )
-    .expect("the two-arc lune revolves")
-    .body;
-    let mut body = body.into_body();
-    let sphere = body
-        .faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Sphere { .. })))
-        .expect("the sphere wall")
-        .1
-        .surface;
-    latitude_on_partial_wall(
-        &mut body,
-        sphere,
-        Point2::new(r, 0.0),
-        core::f64::consts::FRAC_PI_2,
-    );
-    let walls = body.faces().filter(|(_, f)| f.surface == sphere).count();
-    assert_eq!(walls, 2, "the seam splits the sphere wall in two");
-    assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
-    assert_hollow_lune("the two-arc lune", &body, r, 0.05);
 }
 
 /// **The sphere lune's rim SOLVES through the axial door, in closed

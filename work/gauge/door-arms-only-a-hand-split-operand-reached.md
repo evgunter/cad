@@ -84,3 +84,12 @@ The join chase those rows also exercised is kept: on the fixture itself
 through `Body::join_edges` (`a_rim_joined_twice_reads_through_both_joins`)
 and through the shell on an at-rest operand whose cuts carry rulings
 (`emit_shell.rs`'s `a_rim_cut_at_three_points_joins_to_the_set_of_its_four_pieces`).
+
+## Check 12 adds arms (STRUT U2, PR 7941, 2026-12-02; seam note)
+
+Tier 3's check 12 (maximal faces, Ev's PR 7891 ruling 1) makes a body construction state wherever it holds a pair of faces the merge would glue. That includes a planar face split by hand, a curved face split by hand along a latitude or ruling, and a half revolve's two caps. Since then, these arms have no finished input. Rows that reached them through a hand split are now read at construction state through the direct door, or are retired. The dispositions are in `work/strut/tier-3-check-12-retires-the-premise-of-hand-split-planar-fixtures.md` and `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
+
+- `shell`'s carried arms for a one-surface vertex on a PLANE (the station line) and on a SPHERE (the sphere circle; `offset_axial.rs` module docs). The direct door `offset_charts_together` still reaches both on construction state, and `shell7_seam_corner`'s collinear-cap and two-arc-sphere cavity rows pin that. No finished operand carries such a vertex.
+- `shell`'s re-authoring of a same-surface latitude seam (`torax_axial`'s retired `torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows`).
+- `shell_open`'s merge of a window's faces of one record, and the join it ends with. This includes the lineage through that join (retired `shell_carries_records`) and editor-core's naming of joined edges as `Merged` sets (`names/emit_shell.rs`, whose three rows are retired).
+- The blend's open-rim seam tag at a co-surface seam (retired `seam_vertex_sites`).

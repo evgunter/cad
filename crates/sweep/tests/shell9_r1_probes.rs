@@ -22,9 +22,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{Body, FaceKey, ShellError, ShellRole};
 
 use super::common::bulge;
-use super::common::latitude_seam::{
-    but_check_12, collinear_cap_drum, door_cavity, split_cap_cavity,
-};
+use super::common::latitude_seam::{but_check_12, collinear_cap_drum, door_cavity, split_cavity};
 use super::common::shell_operands::{hollow_box, two_void_box, vessel};
 use super::shell7_common::{point, polyline, tol, tube_torus, tube_torus_hollow};
 use super::shell8_common::{beside, cap, outer_and_void_of};
@@ -405,12 +403,12 @@ fn r1_end_to_end() {
 
 /// **The drum**: the reverted cavity alone, through `validate_geometric`,
 /// beside check 12's split cap (the drum is construction state, and so
-/// is its cavity: `split_cap_cavity`). No `shell` step: `shell` takes a
+/// is its cavity: `split_cavity`). No `shell` step: `shell` takes a
 /// finished operand, and a cap in three faces of one plane is not one.
 #[test]
 fn r1_drum_reverted_cavity_alone() {
     let drum = collinear_cap_drum();
-    let cavity = split_cap_cavity(&drum, 0.05);
+    let cavity = split_cavity(&drum, 0.05);
     let reverted = cavity.revert().unwrap();
     let v = topo::validate_geometric(&reverted, tol());
     println!("[r1drum] reverted cavity alone: {v:?}");

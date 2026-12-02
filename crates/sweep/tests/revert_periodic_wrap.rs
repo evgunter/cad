@@ -34,7 +34,7 @@ use topo::{Body, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, PcurveMintError, V
 
 use super::common::approx::twisted_loft;
 use super::common::latitude_seam::{
-    but_check_12, collinear_cap_drum, door_cavity, split_cap_cavity, two_arc_sphere,
+    but_check_12, collinear_cap_drum, split_cavity, two_arc_sphere,
 };
 use super::common::shell_operands::vessel;
 use super::revolve_common::donut_profile;
@@ -142,8 +142,8 @@ fn assert_reverted(label: &str, body: &Body<f64>) {
     assert_reverted_beside(label, body, |_, found| found);
 }
 
-/// [`assert_reverted`] on a body whose cap is one plane in several
-/// faces (the collinear-cap drum and its cavity): construction state,
+/// [`assert_reverted`] on a body split by hand into faces the merge glues
+/// (the collinear-cap drum, the two-arc sphere, their cavities): construction state,
 /// which `revert` takes, read beside check 12's findings on the cap
 /// ([`but_check_12`]).
 fn assert_reverted_split(label: &str, body: &Body<f64>) {
@@ -207,8 +207,9 @@ fn assert_reverted_beside(
 
 /// **The two-arc sphere and its door-built cavity.** Each sphere lune's
 /// loop turns at the pole, where its meridians meet; reversed, it reads
-/// the `NegativeVolume` alone, and its images are the cavity's bit for
-/// bit.
+/// the `NegativeVolume` alone beside check 12's hand-cut latitude (the
+/// sphere and its cavity are construction state, which `revert` takes),
+/// and its images are the cavity's bit for bit.
 #[test]
 fn reverted_sphere_and_its_cavity_report_only_the_complement() {
     let sphere = two_arc_sphere();
@@ -216,8 +217,8 @@ fn reverted_sphere_and_its_cavity_report_only_the_complement() {
         turns_somewhere(&sphere),
         "the sphere's lunes turn at the pole"
     );
-    assert_reverted("sphere", &sphere);
-    assert_reverted("cavity", &door_cavity(&sphere, 0.05));
+    assert_reverted_split("sphere", &sphere);
+    assert_reverted_split("cavity", &split_cavity(&sphere, 0.05));
 }
 
 /// **A cone through its apex, the same way.** The apex is the cone's
@@ -248,7 +249,7 @@ fn periodic_charts_whose_loops_wind_nothing_report_only_the_complement() {
         ("collinear-cap drum", collinear_cap_drum(), true),
         (
             "drum cavity",
-            split_cap_cavity(&collinear_cap_drum(), 0.05),
+            split_cavity(&collinear_cap_drum(), 0.05),
             true,
         ),
         ("half drum", half_drum(), false),

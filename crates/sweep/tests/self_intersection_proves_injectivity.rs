@@ -51,10 +51,10 @@
 //! certifying scalar the shell gate and the document door ask at, which
 //! must read the same verdict class ([`same_class`]) — `Holds`,
 //! `Violated`, or the same refusal arm. The exception is a body the
-//! `Interval` build does not reach: the lune's hollow, whose shell
-//! refuses at `Interval`, so its rows read `f64` alone, and
-//! [`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`] pins
-//! the refusal. The body that reaches a sphere's pose at both scalars is
+//! `Interval` build does not reach: the two-arc lune's hollow, which is
+//! assembled at construction state (`common::latitude_seam::split_hollow`,
+//! its hand-cut seam being one face by check 12) from the `f64` axial
+//! door's cavity, so its rows read `f64` alone. The body that reaches a sphere's pose at both scalars is
 //! the lens of two spheres
 //! ([`a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -1249,9 +1249,11 @@ fn a_quarter_balls_lens_caps_hold_read_at_each_pole() {
 
 /// **The two-arc lune** of `torax_axial`, at `T`: a half disc of radius
 /// 0.3 revolved a quarter turn about its diameter, its arc split at the
-/// latitude `phi` by a seam cut by hand (the revolve builds the run as one
-/// wall), and, where `thick` is given, hollowed by it.
-fn two_arc_lune<T: Scalar>(phi: f64, thick: Option<f64>) -> Body<T> {
+/// latitude `phi` by a seam cut by hand (the revolve ends with the merge
+/// that makes the run one wall). Two faces of one sphere either side of
+/// the seam: construction state, which tier 3 refuses at rest (check 12)
+/// and which `injective` reads.
+fn two_arc_lune<T: Scalar>(phi: f64) -> Body<T> {
     use crate::common::latitude_seam::latitude_on_partial_wall_at;
     let r = 0.3_f64;
     let quarter = -(core::f64::consts::PI / 8.0).tan();
@@ -1282,24 +1284,26 @@ fn two_arc_lune<T: Scalar>(phi: f64, thick: Option<f64>) -> Body<T> {
         .1
         .surface;
     latitude_on_partial_wall_at(&mut body, sphere, at(phi), core::f64::consts::FRAC_PI_2);
-    match thick {
-        None => body,
-        Some(t) => Body::clone(
-            &topo::shell(
-                &sweep::test_support::finished("the lune", body, tol()),
-                T::from_f64(t),
-                tol(),
-            )
-            .expect("the lune hollows")
-            .body,
-        ),
-    }
+    body
+}
+
+/// **The two-arc lune's hollow** by `t`: the hollow `shell` builds of
+/// [`two_arc_lune`], assembled by hand at construction state
+/// (`common::latitude_seam::split_hollow`), since `shell` takes a
+/// finished operand and the seam's two faces are not one (check 12).
+/// The rows that read it are the injectivity walk's over the cavity's
+/// sphere halves either side of the seam, which `injective` reads on any
+/// body.
+fn two_arc_lune_hollow(phi: f64, t: f64) -> Body<f64> {
+    crate::common::latitude_seam::split_hollow(&two_arc_lune::<f64>(phi), t)
 }
 
 /// **A two-arc lune's hollow holds, its cavity's sphere read in its
 /// caps' poses**: a half disc whose arc is split at the equator,
 /// revolved a quarter turn about its diameter, its equator seam cut by
-/// hand (`torax_axial`'s two-arc lune), then hollowed by 0.05. The
+/// hand (`torax_axial`'s two-arc lune), then hollowed by 0.05 at
+/// construction state (`common::latitude_seam::split_hollow`: the seam's
+/// two faces are one by check 12, so `shell` does not take it). The
 /// cavity's caps stand 0.05 off the axis, in the planes `x = 0.05` and
 /// `z = −0.05`, so each meets the cavity's sphere in a circle off the
 /// sphere's axis, which its stored chart has no coordinate line for.
@@ -1345,13 +1349,9 @@ fn a_two_arc_lunes_hollow_holds_its_cavity_read_in_its_caps_poses() {
         Point2::new(r, 0.0),
         core::f64::consts::FRAC_PI_2,
     );
-    let hollow = topo::shell(
-        &sweep::test_support::finished("the lune", body, tol()),
-        0.05,
-        tol(),
-    )
-    .expect("the lune hollows")
-    .body;
+    // `shell` takes a finished operand, which the hand-cut seam is not
+    // (check 12): the hollow it builds, assembled by hand.
+    let hollow = crate::common::latitude_seam::split_hollow(&body, 0.05);
     let spheres = hollow
         .faces()
         .filter(|(k, _)| matches!(hollow.face_surface(*k), Ok(Surface::Sphere { .. })))
@@ -1371,39 +1371,10 @@ fn a_two_arc_lune_holds_at_both_scalars() {
     for phi in [0.0, 0.4, -0.3] {
         holds_at_both(
             &format!("the lune split at {phi}"),
-            two_arc_lune(phi, None),
-            two_arc_lune(phi, None),
+            two_arc_lune(phi),
+            two_arc_lune(phi),
         );
     }
-}
-
-/// **The two-arc lune's hollow is built at `f64` only: at `Interval`
-/// its shell refuses**, at its own certificate, `CavityUncertified` at
-/// `Departure`. That is why the hollow's rows read `f64` alone, against
-/// the module's rule (`work/embed/a-lunes-cavity-refuses-its-shell-at-interval.md`).
-/// Red the day the hollow is built at `Interval`: its rows then read
-/// both scalars.
-#[test]
-fn a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval() {
-    let solid = two_arc_lune::<Interval>(0.0, None);
-    let got = topo::shell(
-        &sweep::test_support::finished("the lune", solid, tol()),
-        Interval::from_f64(0.05),
-        tol(),
-    );
-    assert!(
-        matches!(
-            got,
-            Err(topo::ShellError::CavityUncertified {
-                refusal: EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                }
-            })
-        ),
-        "the Interval shell refuses at Departure: {:?}",
-        got.err()
-    );
 }
 
 /// **The lune's hollow with its seam off the equator refuses across the
@@ -1413,14 +1384,14 @@ fn a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval() {
 /// cavity cap's circle, a parallel of that cap's pose alone, no chart
 /// reads the corner, and the cavity's two sphere halves refuse
 /// `Departure` across the seam. Measured: about 2,700 splits and 9 cells
-/// refused, 3 s, at either latitude. `f64` alone, as
-/// [`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`] says.
+/// refused, 3 s, at either latitude. `f64` alone, as the module docs
+/// say of the lune's hollow.
 /// Red if the corner is read (the row then holds and is to be re-pinned)
 /// or the refusal moves to another arm or off the seam.
 #[test]
 fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
     for phi in [0.4, -0.3] {
-        let hollow = two_arc_lune::<f64>(phi, Some(0.05));
+        let hollow = two_arc_lune_hollow(phi, 0.05);
         let seams: Vec<topo::EdgeKey> = hollow
             .edges()
             .filter(|&(ek, _)| {
@@ -1452,7 +1423,7 @@ fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
 /// negative, a tangency at an interior point of the cavity's sphere face
 /// at zero.
 fn lune_with_a_ball(dir: [f64; 3], depth: f64) -> Body<f64> {
-    let mut body = two_arc_lune::<f64>(0.0, Some(0.05));
+    let mut body = two_arc_lune_hollow(0.0, 0.05);
     let n = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     let rho = 0.02;
     let k = (0.25 + rho - depth) / n;
@@ -1580,7 +1551,7 @@ fn a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose() {
 /// whose caps cross. Red if the crossing reads embedded.
 #[test]
 fn a_lunes_cap_pushed_through_anothers_reads_violated() {
-    let hollow = two_arc_lune::<f64>(0.0, Some(0.05));
+    let hollow = two_arc_lune_hollow(0.0, 0.05);
     let mut body = Body::clone(&hollow);
     let other = lune_moved(&hollow, [0.0, 1.0, 0.0], 0.0, [0.1, 0.0, 0.0]);
     topo::graft_disjoint_all_keyed(&mut body, &other).expect("the lunes graft");
@@ -1600,7 +1571,7 @@ fn a_lunes_cap_pushed_through_anothers_reads_violated() {
 /// a pose is rebuilt per cell, as it was when a cell's store held it.
 #[test]
 fn a_sphere_faces_poses_are_built_once_per_ask() {
-    let body = two_arc_lune::<f64>(0.0, Some(0.05));
+    let body = two_arc_lune_hollow(0.0, 0.05);
     let side = Side {
         body: &body,
         faces: body.faces().map(|(k, _)| k).collect(),
@@ -1801,7 +1772,7 @@ fn posed_extents_hold_its_points(what: &str, body: &Body<f64>) -> usize {
 /// refuses.
 #[test]
 fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
-    let hollow = two_arc_lune::<f64>(0.0, Some(0.05));
+    let hollow = two_arc_lune_hollow(0.0, 0.05);
     assert!(
         posed_extents_hold_its_points("the hollow", &hollow) > 0,
         "the hollow's poses grant an extent"
@@ -1825,21 +1796,10 @@ fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
 /// carried one holds.
 #[test]
 fn a_two_arc_lune_turned_then_hollowed_holds() {
-    let solid = lune_moved(
-        &two_arc_lune::<f64>(0.0, None),
-        [1.0, 1.0, 1.0],
-        1.0,
-        [0.0; 3],
-    );
-    let hollow = Body::clone(
-        &topo::shell(
-            &sweep::test_support::finished("the turned lune", solid, tol()),
-            0.05,
-            tol(),
-        )
-        .expect("the turned lune hollows")
-        .body,
-    );
+    let solid = lune_moved(&two_arc_lune::<f64>(0.0), [1.0, 1.0, 1.0], 1.0, [0.0; 3]);
+    // The hollow `shell` builds, assembled at construction state: the
+    // hand-cut seam's two faces are one by check 12.
+    let hollow = crate::common::latitude_seam::split_hollow(&solid, 0.05);
     assert!(posed_extents_hold_its_points("the re-posed hollow", &hollow) > 0);
     assert_holds(
         "the re-posed hollow",
@@ -1855,7 +1815,7 @@ fn a_two_arc_lune_turned_then_hollowed_holds() {
 /// refuses or whose extent leaves out a face point.
 #[test]
 fn a_two_arc_lunes_hollow_holds_moved_at_random() {
-    let hollow = two_arc_lune::<f64>(0.0, Some(0.05));
+    let hollow = two_arc_lune_hollow(0.0, 0.05);
     let mut rng = test_utils::fuzz::pinned_sweep("the lune's rigid motions", 0x6c75_6e65);
     for draw in 0..test_utils::fuzz::scaled(24) {
         let axis = loop {
@@ -4205,8 +4165,8 @@ fn shell_4s_vessel_holds() {
 /// split cap at rest), which `injective` reads.
 #[test]
 fn a_drum_cavitys_cap_disc_on_two_half_circles_holds() {
-    use crate::common::latitude_seam::{collinear_cap_drum, split_cap_cavity};
-    let cavity = split_cap_cavity(&collinear_cap_drum(), 0.05);
+    use crate::common::latitude_seam::{collinear_cap_drum, split_cavity};
+    let cavity = split_cavity(&collinear_cap_drum(), 0.05);
     let report = injective(&cavity, None, BUDGET);
     assert_holds("the drum's cavity", &report, &cavity);
     assert_eq!(report.receipt.refused, 0, "{:?}", report.receipt);
@@ -4222,11 +4182,13 @@ fn a_drum_cavitys_cap_disc_on_two_half_circles_holds() {
 /// through the pole's collapsed side. Red, out of pairs on the two
 /// northern lunes, where the cell is clipped to the stored extent. Built
 /// at `f64` alone, as the drum's cavity above is: the fixture and the
-/// door's cavity are `f64` bodies.
+/// door's cavity are `f64` bodies. Construction state, as the drum's
+/// (check 12 refuses the hand-cut latitude at rest), which `injective`
+/// reads.
 #[test]
 fn a_two_arc_spheres_cavity_holds_across_its_poles() {
-    use crate::common::latitude_seam::{door_cavity, two_arc_sphere};
-    let cavity = door_cavity(&two_arc_sphere(), 0.05);
+    use crate::common::latitude_seam::{split_cavity, two_arc_sphere};
+    let cavity = split_cavity(&two_arc_sphere(), 0.05);
     let report = injective(&cavity, None, BUDGET);
     assert_holds("the two-arc sphere's cavity", &report, &cavity);
     assert_eq!(report.receipt.refused, 0, "{:?}", report.receipt);

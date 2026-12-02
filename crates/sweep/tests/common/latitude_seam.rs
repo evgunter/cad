@@ -60,7 +60,7 @@ pub const DRUM_H: f64 = 2.0;
 /// ([`ring_on_cap`]), the same plane in more faces. That is
 /// construction state: tier 3 refuses a plane split by an edge at rest
 /// (check 12), so the drum never finishes, and its rows read it, and
-/// its cavity ([`split_cap_cavity`]), through doors that take a body in
+/// its cavity ([`split_cavity`]), through doors that take a body in
 /// construction state.
 pub fn collinear_cap_drum() -> Body<f64> {
     let mut body = revolved_about_y(
@@ -361,16 +361,19 @@ pub fn door_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
     topo::FinishedBody::into_body(cavity)
 }
 
-/// **The axial door's cavity of the collinear-cap drum**, its rows
-/// completed and no verdict taken: the drum's cap, and so the cavity's,
-/// is one plane in three faces, which tier 3 refuses at rest (check 12,
-/// [`but_check_12`]). The rows that read it are about the construction
-/// doors the cavity passes through on its way to the graft (the axial
-/// door, `Body::revert`, the graft's meter, `insert_voids`), each of
-/// which takes a body in construction state, and about the ring's plane
-/// `Chart` images, which no door-built body at rest carries. Asserted:
-/// the finish refuses the cavity for check 12 and for nothing else.
-pub fn split_cap_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
+/// **The axial door's cavity of a body split by hand** (the
+/// collinear-cap drum, the two-arc sphere, the two-arc lune), its rows
+/// completed and no verdict taken: the body's split, and so the
+/// cavity's, is a pair of faces the merge glues, which tier 3 refuses at
+/// rest (check 12, [`but_check_12`]). The rows that read it are about
+/// the construction doors the cavity passes through on its way to the
+/// graft (the axial door, `Body::revert`, the graft's meter,
+/// `insert_voids`, `injective`), each of which takes a body in
+/// construction state, and about what the split carries (a plane's
+/// `Chart` ring, a one-surface vertex on a sphere), which no door-built
+/// body at rest carries. Asserted: the finish refuses the cavity for
+/// check 12 and for nothing else.
+pub fn split_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
     let mut cavity = body.clone();
     let band = geom_core::Band::linear(Tol::witness()).expect("band");
     topo::offset_charts_together(&mut cavity, &hollow_moves(body, t), band, Tol::witness())
@@ -387,7 +390,34 @@ pub fn split_cap_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
         .unwrap_or_else(|e| panic!("the cavity's rows complete: {e:?}"))
 }
 
-/// **Tier 3's findings of `body` but check 12's** on its split cap: the
+/// **The hollow `shell` builds of a body split by hand**, assembled by
+/// hand at construction state, as `shell` assembles it: the split
+/// body's cavity ([`split_cavity`]) inserted by the void door with the
+/// reverted cavity's evidence, its rows completed and no verdict taken.
+/// `shell` takes a finished operand, which the split is not (check 12),
+/// so the rows that read the hollow (the injectivity walk over its
+/// cavity's sphere halves) read this one. Asserted: the finish refuses it
+/// for check 12 and for nothing else.
+pub fn split_hollow(body: &Body<f64>, t: f64) -> Body<f64> {
+    let cavity = split_cavity(body, t);
+    let reverted = cavity.revert().expect("the cavity reverts");
+    let mut out = body.clone();
+    let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
+    topo::insert_voids(&mut out, &solids, cavity, &void_evidence(&reverted))
+        .expect("the void door takes the cavity");
+    let rest = but_check_12(
+        &out,
+        topo::test_support::validate_completed(&out, Tol::witness()),
+    );
+    assert!(
+        rest.is_empty(),
+        "the split hollow refuses only check 12: {rest:?}"
+    );
+    topo::test_support::completed(out, Tol::witness())
+        .unwrap_or_else(|e| panic!("the hollow's rows complete: {e:?}"))
+}
+
+/// **Tier 3's findings of `body` but check 12's** on its split: the
 /// kernel's one spelling (`topo::test_support::but_mergeable_at`),
 /// pinned to the edges the merge kills
 /// (`topo::test_support::glued_edges`), every other finding

@@ -457,24 +457,13 @@ fn a_collinear_wall_vertex_drum_shells_through_the_line_arm() {
     });
 }
 
-/// The cavity of a one-solid operand through the direct door, tier 3
-/// and its closed-form volume, with the one-surface vertices at their
-/// images — the door's own half of a row whose `shell` half stops
-/// downstream of it.
-fn cavity_at_closed_form(
-    what: &str,
-    body: &Body<f64>,
-    t: f64,
-    want: f64,
-    mid: impl Fn((f64, f64)) -> Option<(f64, f64)>,
-) -> Body<f64> {
-    cavity_at_closed_form_reading(what, body, t, want, mid, |_, found| found)
-}
-
-/// [`cavity_at_closed_form`] with tier 3's findings read through
-/// `beside`: the identity for a body at rest, [`split_cap`] for one
-/// whose cap is one plane in several faces. The volume is measured on
-/// the cavity with its coplanar faces merged, the same point set.
+/// The cavity of a one-solid operand split by hand through the direct
+/// door, its closed-form volume and the one-surface vertices at their
+/// images: the door's own half of a row whose `shell` half no finished
+/// operand reaches. Tier 3's findings are read through `beside`,
+/// [`split_cap`] for a body split by hand into faces the merge glues, and
+/// the volume is measured on the cavity with those faces merged, the
+/// same point set.
 fn cavity_at_closed_form_reading(
     what: &str,
     body: &Body<f64>,
@@ -546,8 +535,8 @@ fn cavity_at_closed_form_reading(
     cavity
 }
 
-/// Tier 3's findings but check 12's on a cap in several faces of one
-/// plane ([`but_check_12`]), as `Ok` where nothing else is found.
+/// Tier 3's findings but check 12's on a body split by hand into faces
+/// the merge glues ([`but_check_12`]), as `Ok` where nothing else is found.
 fn split_cap(
     body: &Body<f64>,
     found: Result<(), Vec<topo::ValidationError>>,
@@ -706,24 +695,23 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
     }
 }
 
-/// **A sphere authored as two cocircular arcs shells to its closed
-/// form.** R1's fixture ([`crate::common::latitude_seam::two_arc_sphere`],
-/// the seam cut by hand): one sphere in four faces with a same-surface
-/// LATITUDE seam at `v = π/4`, which the sphere's own seam arm could
-/// not take and the latitude posture does. Through the direct door the
-/// cavity is tier-3 valid at `4/3·π(r−t)³` (`3.591364001828731` in
-/// f64; measured `…733`) with the seam vertices moved concentrically;
-/// through `shell` the thin solid is tier-3 valid at
-/// `4/3·π(r³ − (r−t)³) = 0.5974262029576595` to `1e-12` with the same
-/// vertices at the same images, and tessellates watertight. What sits
-/// between the two is the void door's `Transfers` posture: the
-/// reverted cavity's stored pcurve rows arrive on the twins verbatim
-/// and continuous — the reversal moves each loop's anchor with its
-/// direction, so the grafted body is tier-3 valid on the carried rows
-/// (`shell9_probe`, the sphere rows) — and the finish keeps them as
-/// carried, deriving only the rows that are missing.
+/// **A sphere authored as two cocircular arcs: the direct door's cavity
+/// is at its closed form.** R1's fixture
+/// ([`crate::common::latitude_seam::two_arc_sphere`], the seam cut by
+/// hand): one sphere in four faces with a same-surface LATITUDE seam at
+/// `v = π/4`, which the sphere's own seam arm could not take and the
+/// latitude posture does. Faces of one sphere either side of the seam
+/// are a pair the merge glues, which tier 3 refuses at rest (check 12),
+/// so the sphere is construction state, which the direct door
+/// (`offset_charts_together`) takes: the cavity is at `4/3·π(r−t)³`
+/// (`3.591364001828731` in f64; measured `…733`) with the seam vertices
+/// moved concentrically, refused for check 12 alone. `shell` takes only a
+/// finished operand, and no finished operand carries a vertex whose only
+/// surface is a sphere (every face round it would be one sphere facing
+/// one way, which the merge glues), so the sphere-circle arm has no
+/// `shell` row.
 #[test]
-fn a_two_arc_sphere_shells_to_its_closed_form() {
+fn a_two_arc_sphere_cavity_is_at_its_closed_form() {
     let (r, t) = (1.0, 0.05);
     let s = (PI / 4.0).sin();
     let body = crate::common::latitude_seam::two_arc_sphere();
@@ -734,22 +722,7 @@ fn a_two_arc_sphere_shells_to_its_closed_form() {
         })
     };
     let cavity = 4.0 / 3.0 * PI * (r - t).powi(3);
-    cavity_at_closed_form("two-arc sphere", &body, t, cavity, concentric);
-    let want = 4.0 / 3.0 * PI * (r.powi(3) - (r - t).powi(3));
-    let out = shells_with_one_surface_vertices("two-arc sphere", &body, t, want, concentric);
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("props");
-    assert!(
-        (props.enclosure.volume - want).abs() <= 1e-12,
-        "two-arc sphere: volume {} vs the closed form {want}",
-        props.enclosure.volume
-    );
-    let mesh = mesh::tessellate(&out.body, 1e-3, tol()).expect("the thin sphere tessellates");
-    mesh::validate::check_mesh(&mesh).expect("watertight");
+    cavity_at_closed_form_reading("two-arc sphere", &body, t, cavity, concentric, split_cap);
 }
 
 // ---------------------------------------------------------------------

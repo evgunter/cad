@@ -10,7 +10,7 @@
 //! is the plane image with a non-zero `v` channel. That cap is refused
 //! at rest (check 12), so the drum and its cavity are read in
 //! construction state, which is what `revert`, the graft's meter and
-//! `insert_voids` take (`common::latitude_seam::split_cap_cavity`). The other image
+//! `insert_voids` take (`common::latitude_seam::split_cavity`). The other image
 //! kinds a
 //! plane can carry — an iso line, a fitted or general NURBS image —
 //! have no producer on a plane, so their body-level rows build the
@@ -43,7 +43,7 @@ use topo::{Body, EdgeKey, HalfEdgeKey, ValidationError};
 
 use super::common::certificates::assert_certificates_fresh;
 use super::common::latitude_seam::{
-    but_check_12, collinear_cap_drum, graft_recertify_failures, plane_images, split_cap_cavity,
+    but_check_12, collinear_cap_drum, graft_recertify_failures, plane_images, split_cavity,
     void_evidence,
 };
 use super::shell7_common::*;
@@ -92,7 +92,7 @@ fn assert_mirrored(label: &str, stored: &Pcurve<f64>, mirrored: &Pcurve<f64>, ts
 /// plane image.
 #[test]
 fn reverted_drum_cavity_mirrors_every_plane_chart_image_with_its_frame() {
-    let cavity = split_cap_cavity(&collinear_cap_drum(), T);
+    let cavity = split_cavity(&collinear_cap_drum(), T);
     let reverted = cavity.revert().unwrap();
     let stored = plane_images(&cavity);
     let mirrored = plane_images(&reverted);
@@ -118,7 +118,7 @@ fn reverted_drum_cavity_mirrors_every_plane_chart_image_with_its_frame() {
 /// two half-circles refuse `ChartResidual` at sample 1.
 #[test]
 fn reverted_drum_cavity_re_certifies_edge_for_edge_and_tier_3_reports_only_the_complement() {
-    let cavity = split_cap_cavity(&collinear_cap_drum(), T);
+    let cavity = split_cavity(&collinear_cap_drum(), T);
     assert!(graft_recertify_failures(&cavity).is_empty());
     let reverted = cavity.revert().unwrap();
     let failures = graft_recertify_failures(&reverted);
@@ -140,7 +140,7 @@ fn reverted_drum_cavity_re_certifies_edge_for_edge_and_tier_3_reports_only_the_c
 /// negated twice is the original bit pattern.
 #[test]
 fn revert_is_a_bitwise_involution_on_a_body_with_plane_chart_images() {
-    let cavity = split_cap_cavity(&collinear_cap_drum(), T);
+    let cavity = split_cavity(&collinear_cap_drum(), T);
     let original = format!("{cavity:?}");
     let once = cavity.revert().unwrap();
     assert_ne!(
@@ -164,7 +164,7 @@ fn revert_is_a_bitwise_involution_on_a_body_with_plane_chart_images() {
 /// and the involution restores the bits.
 #[test]
 fn a_stored_pcurve_row_on_a_plane_face_is_mirrored_and_its_certificate_travels_verbatim() {
-    let mut cavity = split_cap_cavity(&collinear_cap_drum(), T);
+    let mut cavity = split_cavity(&collinear_cap_drum(), T);
     let band = geom_core::Band::linear(tol()).expect("band");
     let (ek, image) = plane_images(&cavity)
         .into_iter()
@@ -252,7 +252,7 @@ fn a_stored_pcurve_row_on_a_plane_face_is_mirrored_and_its_certificate_travels_v
 #[test]
 fn insert_voids_takes_the_reverted_drum_cavity() {
     let body = collinear_cap_drum();
-    let cavity = split_cap_cavity(&body, T);
+    let cavity = split_cavity(&body, T);
     let evidence = void_evidence(&cavity);
     let images_before = plane_images(&body).len() + plane_images(&cavity).len();
     let mut out = body.clone();
@@ -467,7 +467,7 @@ fn a_signed_zero_lands_in_the_mirrored_image_and_never_in_its_certificate() {
 #[test]
 fn carried_cavity_certificates_equal_a_fresh_recertification() {
     let body = collinear_cap_drum();
-    let cavity = split_cap_cavity(&body, T);
+    let cavity = split_cavity(&body, T);
     let evidence = void_evidence(&cavity);
     let mut out = body.clone();
     let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
