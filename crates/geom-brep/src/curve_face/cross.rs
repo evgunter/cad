@@ -196,13 +196,6 @@ impl<T: Real> Proposal<T> {
     pub(crate) const fn iterate_point(&self) -> Point3<T> {
         self.point
     }
-
-    /// **A decision on the proposal** ([`Place::decide`]), handed its
-    /// bracket too: the candidate, the bracket and the carrier's point as
-    /// the search computed them, for a [`Selection`] and nothing else.
-    pub fn decide<R: Selection>(&self, read: impl FnOnce(T, (T, T), Point3<T>) -> R) -> R {
-        read(self.t, self.bracket, self.point)
-    }
 }
 
 #[cfg(test)]

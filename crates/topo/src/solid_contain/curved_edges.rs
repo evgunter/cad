@@ -51,7 +51,7 @@
 
 use super::edge_gap::{Gap, Reach, Start};
 use super::{
-    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayHit, RayRows, RootCross,
+    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayRows, RootCross,
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -183,7 +183,7 @@ pub(super) fn read<T: Decide>(
                     .iter()
                     .enumerate()
                     .filter(|(_, r)| r.face == f)
-                    .map(|(k, r)| (Cross::Root(k), r.t))
+                    .filter_map(|(k, r)| Some((Cross::Root(k), r.solved?.0)))
                     .collect(),
             ),
             _ => None,
@@ -230,7 +230,7 @@ pub(super) fn read<T: Decide>(
                     Passes::Inside(s, gap) => found.push((s, gap)),
                     Passes::End(s) => {
                         clear = false;
-                        meets.marks.push(RayHit::marked(faces, s, Mark::Graze));
+                        meets.mark(faces, s, Mark::Graze);
                     }
                     Passes::Clear => {}
                     Passes::Unwalked => decided = false,
@@ -246,7 +246,7 @@ pub(super) fn read<T: Decide>(
                 Folded::Nothing => continue,
                 Folded::Grazes(at) => {
                     for s in at {
-                        meets.marks.push(RayHit::marked(faces, s, Mark::Graze));
+                        meets.mark(faces, s, Mark::Graze);
                     }
                     continue;
                 }
@@ -262,15 +262,11 @@ pub(super) fn read<T: Decide>(
                     return Err(super::edge_gap::set_aside(face, diag));
                 }
                 (Nearest::Order(gap), _) | (_, Nearest::Order(gap)) => {
-                    meets.marks.push(RayHit::marked(
-                        faces,
-                        at,
-                        Mark::SetAside(MarkKind::Order, gap),
-                    ));
+                    meets.mark(faces, at, Mark::SetAside(MarkKind::Order, gap));
                     continue;
                 }
                 (Nearest::Graze, _) | (_, Nearest::Graze) => {
-                    meets.marks.push(RayHit::marked(faces, at, Mark::Graze));
+                    meets.mark(faces, at, Mark::Graze);
                     continue;
                 }
             };
@@ -326,14 +322,14 @@ fn narrow<T: Decide>(
                             // wedge shown: both are marked where no
                             // reading places the crossing.
                             let mark = gap.map_or(Mark::Graze, |gap| gap.mark(m.gap));
-                            meets.marks.push(RayHit::marked(faces, s, mark));
-                            meets.marks.push(RayHit::marked(m.faces, m.at, mark));
+                            meets.mark(faces, s, mark);
+                            meets.mark(m.faces, m.at, mark);
                         }
                         Passes::End(s) => {
-                            meets.marks.push(RayHit::marked(faces, s, Mark::Graze));
+                            meets.mark(faces, s, Mark::Graze);
                         }
                         Passes::Unwalked => {
-                            meets.marks.push(RayHit::marked(m.faces, m.at, Mark::Graze));
+                            meets.mark(m.faces, m.at, Mark::Graze);
                         }
                         Passes::Clear => {}
                     }
