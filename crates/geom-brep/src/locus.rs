@@ -114,24 +114,20 @@ pub enum TangentLocusError {
 /// crosses the partner surface. A new arm may NOT land here without
 /// restating its own residual-sign story.
 ///
-/// **The coaxial cylinder×sphere pair satisfies this contract and still
-/// has no arm here**: an import that states its tangent edge builds the
-/// circle by [`crate::coaxial_tangent_circle`], and certifies it by the
-/// edge's own tangency checks. At the only coaxial tangency, `R = r`, the sphere lies
-/// wholly in the cylinder's non-positive residual half-space and the
-/// cylinder wholly in the sphere's non-negative one — opposite
-/// orientations per direction, which the contract allows (the
-/// internally tangent parallel cylinder pair the `|r1 − r2|` fallback
-/// admits has the same structure); both halves are pinned by
-/// `crates/topo/tests/verbs_cylsph_tangent_residuals.rs`. Its circle
-/// locus serves the coaxial KISS alone (material wedge 0 or 2π), and two
-/// things keep it out. No consumer builds the kiss edge from a locus of
-/// any shape, so a circle arm would complete no boolean. And answering
-/// that pair here would take it past `Unsupported`, which is where
-/// `topo` routes a declared pair meeting along one circle by material
-/// wedge — the routing that tells a smooth seam (wedge π, never a
-/// `Tangent` contact) from a kiss — so the arm lands only behind that
-/// routing, run on the locus.
+/// **A coaxial pair's circle is read elsewhere**
+/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
+/// cylinder or a plane and a torus, from the pose rows the section
+/// classifier decides with), and satisfies this contract too. Coaxial
+/// surfaces of revolution meet where their meridian profiles meet, and
+/// two tangent circles, or a circle and a tangent line, meet in the
+/// meridian half-plane once, so each carrier lies in one closed residual
+/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// `R = r`, the sphere in the cylinder's non-positive half-space and the
+/// cylinder in the sphere's non-negative one, opposite orientations per
+/// direction, which the contract allows (the internally tangent parallel
+/// cylinder pair the `|r1 − r2|` fallback admits has the same structure);
+/// both halves are pinned by
+/// `crates/topo/tests/verbs_cylsph_tangent_residuals.rs`.
 ///
 /// # Errors
 ///
