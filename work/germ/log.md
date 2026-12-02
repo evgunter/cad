@@ -2432,3 +2432,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - m10 re-pinned: main moved 8 `cut_cylinder` points itself, and the branch's move is unchanged.
   - Mesh budget at 6 h is main's P0 (`work/green/main-red-the-mesh-budget-job-runs-six-hours.md`). The same RSS and time curve on main and the branch was measured, so it does not hold the merge.
   - The push is approved. The orchestrator reads the delta and merges on lint, app and kernel.
+- 2026-12-02 07:05 — **U4c merged:** PR 7818 at `d1e48e6ee3`.
+  - The reviewer confirmed `8c6c338b0b`. The orchestrator read the merge delta (pose.rs resolution, `squared_about_stated`, fixtures, m10 re-pin) and the final slow-set entry.
+  - On the code head `8419039a33`: lint and test (app) green. Test (kernel) is red only on main's rows, plus one time bar reached through the `pub(crate) mod tests` token, which is now in the slow set with its reason.
+  - Mesh budget at 6 h is main's P0.
+  - Owed: no model-compare row (dispatched during the outage). Next is U4d, the spline arms, which has to be spec'd and dispatched.
