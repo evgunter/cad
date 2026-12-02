@@ -32,7 +32,10 @@ along the ring. They meet nearly square in space, so the parallel
 does not advance along `t` at all, and `γ` past `V` is no graph over
 `s`. Every reflex witness of the row ends the same way under the
 probe: `budget/d40-44 split:unparted Plane:Of(Curve) x Torus:Of(Curve(run))`
-(donuts 28, the six reflex tests 3–14 each).
+(the donuts 28; `a_nearest_tie…` 3, the two `lift_probes` rows 2
+each, `a_ring_stored…` 14, `a_torus_wall_holding…` 8; the chord's one
+refusal ends on the torus's column typing instead,
+`a-curved-cell-is-typed-structural-where-one-column-is-and-the-other-is-local`).
 
 **No separator present signs it.** The cap's plane (the carrier arm)
 holds the spiric continued past `V`, and at a reflex corner that runs
