@@ -260,3 +260,20 @@ fn pst_near_pole() {
 fn pst_pole_inside() {
     measure("pole inside rod", near_pole(-0.05));
 }
+
+#[test]
+#[ignore = "stage-1 measurement"]
+fn pst_cone() {
+    let cone = finished("the cone", crate::common::cone(), tol());
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let r = posed(
+        "the rod",
+        rod(0.15, -2.0, 4.0),
+        Affine3::translation(Vec3::new(0.35, 0.4, 0.1))
+            * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 1.3),
+    );
+    measure("cone×rod", six(&cone, &r));
+    let b = posed("the ball", ball(0.3), Affine3::translation(Vec3::new(0.5, 0.5, 0.1)));
+    measure("cone×ball", six(&cone, &b));
+    let _ = z;
+}
