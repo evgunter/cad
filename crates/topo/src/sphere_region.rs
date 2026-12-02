@@ -1522,10 +1522,10 @@ mod tests {
     /// lands once, inside the arc, and the second once, at its end.
     #[test]
     fn a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight() {
-        fn read<T: Decide + geom_core::Real<Value = T>>(
+        fn read<T: Decide>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
-            hi: fn(T) -> f64,
+            hi: fn(T::Value) -> f64,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1549,7 +1549,8 @@ mod tests {
                 assert_eq!(landings.len(), 1, "azimuth {az} at {scalar}");
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
-                let miss = (y - Point3::new(lift(want.x), lift(want.y), lift(want.z))).norm();
+                let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
+                let miss = (y - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
