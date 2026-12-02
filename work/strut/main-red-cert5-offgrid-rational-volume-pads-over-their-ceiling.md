@@ -34,7 +34,7 @@ the red.
 
 ## What a fix is
 
-Bisect main for the change that widened the pads (the ceiling last held
-when the file was last edited on main, `b20f9e6e11`, 2026-11-25). If the
+Bisect main for the change that widened the pads (the file was last
+edited on main at `b20f9e6e11`, 2026-11-25). If the
 wider enclosure is the right reading, re-pin and say what moved; if not,
 fix the enclosure.
