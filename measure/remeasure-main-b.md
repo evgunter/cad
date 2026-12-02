@@ -185,3 +185,26 @@ gone on main, as the collinear-cover lane's 2026-11-23 note predicted from
 PR 7322's joint. The lantern's candidate count is 14 where the row's runs
 read 33, so its body is not the one the row traced; whether the cone-torus
 pair is still a candidate was not printed.
+
+## Summary
+
+| # | row | status | counts |
+|---|---|---|---|
+| 1 | `departure-reads-no-curved-corner-off-its-shared-edge` | PARTIAL | 64: 6 hold, 36 SAME, 15 MIXED (SAME and other exits), 7 MOVED |
+| 2 | `curved-presentation-reads-plane-and-cylinder-images-only` | PARTIAL | 15: 1 holds, 12 SAME, 2 MOVED |
+| 3 | `a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64` | HOLDS | 2 of 2 |
+| 4 | `the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame` | HOLDS | the lantern `Embedded`; walk 82 of 85 |
+
+## Broken on this tree (not the harness: each fails with `TMP_GATE` unset)
+
+- `sweep a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`
+  (`a_vertex_on_a_grazing_plane.rs:194`, the quadrature's pads `6.2e-7 + 5.0e-6`
+  pass `4e-6`) and `…::the_boolean_reads_a_grazing_vertex_against_its_section`
+  (`:396`, `ClassificationInvariant`: "a line whose ends straddle a plane
+  face's plane was answered with no crossing strictly inside it and no
+  window"), dev profile at opt 1.
+- `editor-core m10_di_dual_corpus::at_rest_census_verdicts_match_f64_at_interval`
+  (`m10_di_dual_corpus.rs:228`: `loft_prism`'s census disagrees across
+  scalars), dev profile at opt 1.
+
+Not checked against hosted CI or another profile; reported, not traced.
