@@ -949,9 +949,8 @@ fn subdivision<T: Decide>(
                 )
             };
             let (lo, hi) = close(l, r);
-            // Re-read once, not a minimum (`scripts/gates/argmin-folds.tsv`,
-            // recompute): the root off its line is closed again on the
-            // moved piece, and no two candidates are compared.
+            // Re-read once, not a minimum: the root off its line is closed
+            // again on the moved piece, and no two candidates are compared.
             let mut root = nearer((lo, hi));
             let mut bracket = (reported(lo), reported(hi));
             if !on(root) {
