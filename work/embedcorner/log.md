@@ -125,3 +125,13 @@ Tier: single FULL (the fixes change existing separators; none is new), with the 
 ## 2026-12-02 18:05Z: coupling with EMBEDCHART's units (EMBEDCORNER orchestrator)
 
 EMBEDCHART's note (17:40Z, above) names `embedchart/unparted-vertex`: presented faces at a vertex alone that no separator parts. That is the shape of the tangent-pair rider (a plane tangent to a hole, both `Zero::Point` at `5v1`), and tangent-pair changes the heading and bisector separators that lane reads. Answered on EMBEDCHART's log: the coupling, the rider offered to them if their reading covers it, and the sliver row tangent-pair filed for them.
+
+## 2026-12-02 18:35Z: converging-walls' dual review, adjudicated (EMBEDCORNER orchestrator)
+
+Two Opus reviews of PR 8029 at `08983c05b2` (`review/converging-walls.md` on `embedcorner/review-converging-walls-a`, `c46c89936c`, and `-b`, `a6ef0f03a8`), both **approve with fixes**; neither falsified soundness. A probed `beside_line`, `graph_beside` and the three-wall corner with 40 constructed cells (walls dipping across between samples, tangent, copies a turn away, slow crossings, near-vertical runs); B with its own probes on copies, tangency and one-ulp pokes. Both reproduced the PR's three mutants and A reproduced the tour line for line.
+
+- **MAJOR, bilateral, demonstrated as a test gap:** no row guards the copies by whole turns or the strictness of `wall_within` and `graph_beside`. Dropping either, in either check, leaves the whole topo lib green; `graph_beside`'s two survive B's probes too. Each would certify a wall touching or wrapping onto the read edge. The third instance today of the same class (curve-corner's monotone test, reach-preamble's speed lever): **a guard that a soundness argument rests on is often pinned by no row, and only a reviewer's mutant finds it.** Briefs from here ask each implementer to run, before reporting, a mutant per guard its soundness argument names.
+- **Bilateral MINOR:** the measure branch the PR and its three rows cite was never pushed; stale premises citing `alone` as step 2's guard (eight sites) and a connectivity paragraph missing the sheet-clipped case; the corner row's positive fixture is a self-crossing face.
+- **Style taken (sure, both):** one `pieces_of`; one home for the halving loop, `misses` and the copies preamble shared by both checks; one seam-admission predicate (three spellings). And a silent `m = 0` fallback made loud, `graph_beside`'s eight arguments, `rebind`, the tilted-slab re-pin traced, the shear pinned or argued.
+
+Fix pass to the implementer; reviewer A (`session_013QoYWVo6xA7Fu9e4cU8kBD`) re-reads the delta.
