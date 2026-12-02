@@ -321,11 +321,9 @@ pub(crate) mod tests {
         let side =
             |a: [f64; 2], b: [f64; 2], q: (f64, f64)| robust_sign(a[0], a[1], b[0], b[1], q.0, q.1);
         for base in [1.0, 1e3, 1e6] {
+            // Down to `2⁻⁴⁹` of the base, eight of its epsilons.
             for k in 0..=49 {
                 let height = base * 0.5_f64.powi(k);
-                if height < 8.0 * f64::EPSILON * base {
-                    break;
-                }
                 for apex in [0.0, 0.3, 0.5, 1.0] {
                     let uv = [
                         [base, base],
