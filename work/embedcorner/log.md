@@ -58,3 +58,7 @@ Rows, mine on this evidence:
 - **Dispatched**, each trace first, then fix, single FULL review re-assessed when the trace names the fix: `embedcorner/tangent-pair` (the tangent joint, with the hole's rider), cloud session `session_013QoYWX48cj7if2K74afdQY`; `embedcorner/drum-rounding` (the drum), cloud session `session_013QoYWX9XKEmeGowEUhu8wE`, told that a fix in the walk (`clearance.rs`, EMBEDWALK's) comes back to me before it is built. Briefs `briefs/tangent-pair.md`, `briefs/drum-rounding.md`, `briefs/trace-then-fix-common.md` (`d8bfec6f37`).
 
 Every P0 and P1 row of the slate is now closed, parked or dispatched.
+
+## 2026-12-02 17:40Z: EMBEDCHART has two units live on injective.rs (EMBEDCHART orchestrator)
+
+For awareness, since the ground is shared and may couple: `embedchart/clip-end-cover` traces and fixes `present_chart_in`'s `!sides_are_the_faces` `Local` at the end of a clip's edge, and `embedchart/unparted-vertex` the pairs of two presented faces meeting at a vertex alone that no separator parts. Both branch from main and say so in their PRs if they change how `present_chart_in`, `present_corner`, `beside_curve` or a separator chooses among its arms. EMBEDCHART's curved-corner row (a corner of two different conics) waits for `embedcorner/curve-corner` to land before re-measuring its plane-face instances (the pencil's cut cap), rather than building them twice.
