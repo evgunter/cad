@@ -1,0 +1,28 @@
+
+running 1 test
+[fuzz] corners_of_two_conics: seed=0x0000000000000002 effort=1 — replay with CAD_FUZZ_SEED=0x0000000000000002
+[fuzz] corners_of_two_conics: 46 faces, 170 cells presented
+
+thread 'injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random' (2735) panicked at crates/topo/src/injective.rs:23416:9:
+32 presentations misread their face: [
+    "re 2 NextConic { a: 0.47860006441258474, b: 0.47860006441258474, u_ref: (0.6, -0.8), cw: true, sweep: 1.2716932040732958 } cell ((0.9818190188261814, 1.0080954279434533), (-0.054125029039102275, 0.1449772982094957)) edge 0 shared: 0 crossings at column -0.04770237332140557 in R",
+    "re 2 NextConic { a: 0.5134838439499325, b: 0.5134838439499325, u_ref: (1.0, 0.0), cw: true, sweep: 2.871546276006037 } cell ((0.9401310312272771, 1.4765959606078196), (-0.25690171254408517, 0.01279371865796384)) edge 0 shared: 0 crossings at column -0.24820185992466423 in R",
+    "re 0.75 NextConic { a: 0.10020119233604728, b: 1.1090237475300222, u_ref: (0.6, -0.8), cw: true, sweep: 2.8982653576412885 } cell ((0.9497350407710021, 1.011572161420921), (-0.4297865466089729, 0.007234594442265962)) edge 0 shared: 0 crossings at column -0.41568909044602975 in R",
+    "re 0.75 NextConic { a: 0.10020119233604728, b: 1.1090237475300222, u_ref: (0.6, -0.8), cw: true, sweep: 2.8982653576412885 } cell ((0.9967367151994317, 1.0358761394756388), (-0.06958664614236129, 0.00815308505818781)) edge 0 shared: 0 crossings at column -0.06707891287782745 in R",
+    "re 0.75 NextConic { a: 0.10020119233604728, b: 1.1090237475300222, u_ref: (0.6, -0.8), cw: true, sweep: 2.8982653576412885 } cell ((0.9928006597589079, 1.1414772331320413), (-0.018607293317889496, 0.23548409710843746)) edge 1 shared: 0 crossings at column 0.19450161478161052 in R",
+] (reproduce with CAD_FUZZ_SEED=0x0000000000000002 CAD_FUZZ_EFFORT=1)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: topo::injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random
+   3: <topo::injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+test injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random ... FAILED
+
+failures:
+
+failures:
+    injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3554 filtered out; finished in 0.46s
+

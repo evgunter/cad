@@ -1,0 +1,8 @@
+
+running 1 test
+[fuzz] corners_of_two_conics: seed=0x0000000000000003 effort=1 — replay with CAD_FUZZ_SEED=0x0000000000000003
+[fuzz] corners_of_two_conics: 54 faces, 194 cells presented
+test injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3554 filtered out; finished in 0.45s
+

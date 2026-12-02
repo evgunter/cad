@@ -1,0 +1,26 @@
+
+running 1 test
+[fuzz] corners_of_two_conics: seed=0x0000000000000002 effort=1 — replay with CAD_FUZZ_SEED=0x0000000000000002
+[fuzz] corners_of_two_conics: 46 faces, 169 cells presented
+
+thread 'injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random' (2737) panicked at crates/topo/src/injective.rs:23416:9:
+3 presentations misread their face: [
+    "re 0.5 NextConic { a: 0.06065281278011705, b: 0.28652307025786766, u_ref: (0.8, -0.6), cw: true, sweep: 3.3495482167912343 } cell ((0.9696860533384236, 1.0601937173409124), (-0.17415287244801192, 0.0055217304521298655)) edge 0 shared: 2 crossings at column -0.02925399914144597 in R",
+    "re 2 NextConic { a: 0.13798959329148178, b: 0.0899697274683271, u_ref: (0.6, -0.8), cw: true, sweep: 2.9585601168585898 } cell ((0.7554046697452442, 1.0195421278111476), (-0.009456063143363109, 0.007019761149061212)) edge 0 shared: 2 crossings at column -0.008924584940381678 in R",
+    "re 0.75 NextConic { a: 0.0978550506840912, b: 0.518012676475332, u_ref: (0.6, -0.8), cw: true, sweep: 3.2539916881936257 } cell ((0.9749830899160633, 1.0350763617601153), (-0.20458971874223714, 0.012981883966665648)) edge 0 shared: 2 crossings at column -0.015091871221579872 in R",
+] (reproduce with CAD_FUZZ_SEED=0x0000000000000002 CAD_FUZZ_EFFORT=1)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: topo::injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random
+   3: <topo::injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+test injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random ... FAILED
+
+failures:
+
+failures:
+    injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3554 filtered out; finished in 0.78s
+
