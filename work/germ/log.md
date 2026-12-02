@@ -2534,3 +2534,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Deviation 3: the Interval straddle no longer draws a check-1 finding.
   - **Review:** single FULL, drawn Fable (byte 237). Told to run the capped `reach_cone_root_lane` row optimized.
 - 2026-12-02 10:55 — **S3b F3 ruled (a):** a test-support dial in k_stats records bit-equal watched margins, with its limit stated, alongside the name-based assertion.
+- 2026-12-02 13:40 — **S3b fix pass pushed** at `4c60a49f6a`.
+  - F1–F10 are in the ledger. The k_stats `margin_watch` test-support dial is in.
+  - O1, O3–O6, M11 and both F2 readers are now red on their rows.
+  - `of_halves` builds the corner ring.
+  - The census is 18 (6 mint, 12 carry).
+  - The ε tables are clean apart from main's two reds at 1e-12.
+  - **Confirmations dispatched** to R1 (Opus) and R2 (Fable).
+- 2026-12-02 13:10 — **S4 hosted CI concluded** except mesh budget, which is main's 6 h P0. Every red is main's.
