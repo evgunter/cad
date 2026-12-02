@@ -24,6 +24,7 @@ pub mod exact;
 pub mod interval;
 pub mod k_stats;
 pub mod ladder;
+pub mod lift;
 pub mod linalg;
 pub mod line2;
 pub mod one_line;
@@ -96,7 +97,7 @@ pub use real::{
     radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
-pub use size::{Size, SizeRefusal};
+pub use size::{Size, SizeRefusal, SizeRole};
 pub use spline::{KnotVector, SpanLocate, SpanSet, SplineError};
 pub use structure::{structure_ascends, structure_nonzero};
 pub use sym::{ParamSymbol, Sym, SymBudget, SymCounts, SymId, SymRetry, SymRules};

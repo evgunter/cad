@@ -14,7 +14,7 @@ Found by TANG U2b (branch `tang/pinch-u2b-node-split`).
 **What.** Where an operand's vertex stands at a node of an equal
 cylinder pair, the node pass reads each edge leaving the vertex into
 one of the node's four sectors, by its direction's side of the two
-tangent lines (`crates/topo/src/boolean/vtxfac.rs`, `read_fan`, the
+tangent lines (`crates/topo/src/boolean/vtxfac.rs`, `read_site`, the
 `bool_node_edge_sector` decision). An edge whose direction reads Zero
 against a line leaves along a branch of the section, and refuses
 `NodeUnbuilt { why: NodeWhy::EdgeAlongBranch(_) }`

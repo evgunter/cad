@@ -34,7 +34,7 @@ fn band() -> Band {
 fn wall(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -206,7 +206,7 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     );
     let c = crate::readback::euler_counts(&done);
     assert_eq!((c.v, c.e, c.f), (2, 4, 4));
-    let errs = crate::finish(bicylinder(false), tol).expect_err("inside out");
+    let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
     let inverted: std::collections::BTreeSet<_> = errs
         .iter()
         .map(|e| match e {
@@ -402,6 +402,6 @@ fn both_pieces_of_the_subtraction_as_one_body() {
     eprintln!("PROBE both pieces, census: {census:?}");
     eprintln!(
         "PROBE both pieces, gate: {:?}",
-        crate::finish(both, tol).map(|_| "finished")
+        crate::finish(crate::Built::of(both), tol).map(|_| "finished")
     );
 }

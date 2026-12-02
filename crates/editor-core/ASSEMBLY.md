@@ -83,8 +83,9 @@ The doors that refuse:
   which reads the handed evaluation's name tables, so a foreign one
   admits a name the edited document does not carry or refuses one it
   does;
-- the pick index's three doors, `NodePick::patch_names`,
-  `NodePick::boundary_names` and `pick_face`
+- the pick index's doors, `NodePick::patch_names`,
+  `NodePick::boundary_names` and `pick_face` (with `pick_front` and
+  `mark_in_front`, which share its walk)
   (`HitTestError::EvaluationOfAnotherDocument`), below;
 - `range::admit` (`RangeRefusal::EvaluationOfAnotherDocument`), for the
   caller's own build it reads standings from;

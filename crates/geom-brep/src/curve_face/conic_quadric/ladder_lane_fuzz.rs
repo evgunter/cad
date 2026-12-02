@@ -48,7 +48,7 @@ fn wall(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -59,7 +59,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -72,7 +72,7 @@ fn cone(alpha: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -100,7 +100,7 @@ fn reach(c: &geom::Curve3<f64>, s: &geom::Surface<f64>) -> (f64, f64) {
                 }
                 geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
                     let d = crate::curve_face::conic_oracle::distance(s, p);
-                    d + d * d / (2.0 * radius)
+                    d + d * d / (2.0 * radius.get())
                 }
                 _ => unreachable!("the row reads spheres, walls and cones"),
             }

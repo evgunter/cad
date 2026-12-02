@@ -65,15 +65,14 @@ fn at<T: Decide>(c: f64, s: f64, h: f64) -> Point3<T> {
 fn cylinder<T: Decide>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
         frame: placed::<T>(),
-        radius: T::from_f64(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
 fn torus<T: Decide>(major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
         frame: placed::<T>(),
-        major_radius: T::from_f64(major),
-        minor_radius: T::from_f64(minor),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 

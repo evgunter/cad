@@ -355,27 +355,24 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             // operand, and squaring it as two independent ones widens
             // it (the interval-square rule). One crossing, bound once,
             // for the same reason.
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             (norm_sq(&subp(b, center)) - r.sqr()) / (two * r)
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (_, w) = axial_split(&subp(b, frame.origin()), &constv(frame.axis()));
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             (norm_sq(&w) - r.sqr()) / (two * r)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
         Surface::Cone {
             frame, half_angle, ..
-        } => ConeReading::over(b, frame.origin(), frame.axis(), half_angle)
+        } => ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get())
             .elevation()
             .unwrap_or_else(Interval::refused),
         // `Approx` with the no-enclosure group: the implicit forms this
@@ -400,7 +397,7 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     match *surface {
         Surface::Cone {
             frame, half_angle, ..
-        } => match ConeReading::over(b, frame.origin(), frame.axis(), half_angle) {
+        } => match ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get()) {
             ConeReading::Gated(g) => g,
             ConeReading::Off(parts) => parts.quadric(),
         },
@@ -468,7 +465,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let q = subp(b, center);
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             [q[0] / r, q[1] / r, q[2] / r]
         }
         Surface::Cylinder { frame, radius, .. } => {
@@ -482,26 +479,23 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let q = subp(b, origin);
             let a = constv(axis);
             let h = dot(&q, &a) * (Interval::from_bounds(2.0, 2.0) - norm_sq(&a));
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             [
                 (q[0] - a[0] * h) / r,
                 (q[1] - a[1] * h) / r,
                 (q[2] - a[2] * h) / r,
             ]
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
         Surface::Cone {
             frame, half_angle, ..
         } => {
-            let angle = cone_angle(half_angle);
+            let angle = cone_angle(half_angle.get());
             let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
@@ -755,28 +749,6 @@ pub(crate) const fn has_implicit_enclosure(kind: geom::SurfaceKind) -> bool {
         kind,
         K::Plane | K::Sphere | K::Cylinder | K::Torus | K::Cone
     )
-}
-
-/// Whether the tube can enclose `surface` at all: its kind is in
-/// [`has_implicit_enclosure`]'s roster and, for a torus, it is shown
-/// inside its ring convention, since a spindle or horn torus's `A`
-/// reaches zero and both enclosures refuse there. A cone needs no such
-/// test: its gate refuses only the boxes at its axis and its apex's
-/// plane, which every cone has.
-pub(crate) fn tube_encloses<T: geom_core::Decide>(
-    surface: &Surface<T>,
-    band: geom_core::Band,
-) -> bool {
-    match *surface {
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            crate::torus_convention::TorusRefusal::require(major_radius, minor_radius, band).is_ok()
-        }
-        _ => has_implicit_enclosure(surface.kind()),
-    }
 }
 
 /// `(∇f₁ × ∇f₂)·e` over `b` — **the uniqueness-tube quantity** (module
@@ -1974,7 +1946,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1985,7 +1957,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.6,
+            radius: geom::Radius::fixture(0.6, geom_core::Tol::witness()),
         }
     }
 
@@ -2934,7 +2906,7 @@ pub(super) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let form = super::super::residual::ImplicitForm::of(&sphere).expect("a sphere");
             chart_transverse_margin(
@@ -2987,7 +2959,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.2,
+            radius: geom::Radius::fixture(1.2, geom_core::Tol::witness()),
         };
         let form = super::super::residual::ImplicitForm::of(&sphere).expect("a sphere");
         let m = chart_transverse_margin(
@@ -3230,8 +3202,7 @@ pub(super) mod tests {
         let u_ref = axis.cross(Vec3::new(0.3, -0.7, 0.2)).normalize();
         Surface::Torus {
             frame: geom::Frame::new(Point3::new(c[0], c[1], c[2]), axis, u_ref),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         }
     }
 
@@ -3239,12 +3210,13 @@ pub(super) mod tests {
     pub(in crate::ssi) fn on_torus(s: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
         } = *s
         else {
             unreachable!("a torus fixture")
         };
+        let major_radius = torus_ring.major_radius();
+        let minor_radius = torus_ring.minor_radius();
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -3259,13 +3231,14 @@ pub(super) mod tests {
     fn torus_g(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         let Surface::Torus {
             frame,
-            major_radius: big,
-            minor_radius: small,
+            ring: torus_ring,
             ..
         } = *s
         else {
             unreachable!("a torus fixture")
         };
+        let big = torus_ring.major_radius();
+        let small = torus_ring.minor_radius();
         let (center, axis) = (frame.origin(), frame.axis());
         let q = p - center;
         let h = q.dot(axis);
@@ -3275,10 +3248,9 @@ pub(super) mod tests {
     }
 
     /// **The torus enclosures hold every point they claim**, counterexample
-    /// search over thin, fat, horn and spindle tori on tilted axes and
-    /// boxes from 1e-4 to a third of the tube (a ring torus's enclosures
-    /// never refuse; a spindle's may, and are read only where they do
-    /// not): at sampled points of each box the residual's
+    /// search over thin and fat ring tori on tilted axes and boxes from
+    /// 1e-4 to a third of the tube (a ring torus's enclosures never
+    /// refuse): at sampled points of each box the residual's
     /// point enclosure meets the box's (an unsound mean-value term or a
     /// gradient that is not `g`'s own misses it), a box holding a surface
     /// point keeps zero (exclusion there would lose a section), and the
@@ -3287,10 +3259,16 @@ pub(super) mod tests {
     fn a_torus_enclosure_holds_every_point_of_its_box() {
         use test_utils::fuzz;
         let mut rng = fuzz::start("torus enclosure");
-        for _ in 0..fuzz::scaled(200) {
+        let (draws, mut ran) = (fuzz::scaled(200), 0usize);
+        for _ in 0..draws {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
-            let ring = big > 1.01 * small;
+            // A torus holds a ring (`geom::RingTorus`): the draws that
+            // were spindle or horn data are skipped, the stream unmoved.
+            if big <= 1.05 * small {
+                continue;
+            }
+            ran += 1;
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -3307,7 +3285,7 @@ pub(super) mod tests {
             let grad = implicit_gradient_enclosure(&t, b);
             let ctx = format!("{t:?} over {b:?}: {enc:?}; {}", fuzz::replay());
             let certified = enc.is_certified() && grad.iter().all(|g| g.is_certified());
-            assert!(certified || !ring, "a ring torus never refuses: {ctx}");
+            assert!(certified, "a ring torus never refuses: {ctx}");
             if !certified {
                 continue;
             }
@@ -3325,9 +3303,6 @@ pub(super) mod tests {
                     at.lo() <= enc.hi() && enc.lo() <= at.hi(),
                     "g at {p:?} is {at:?}, outside {ctx}"
                 );
-                if !ring {
-                    continue;
-                }
                 let step = 1e-6 * small;
                 let g_at = implicit_gradient_enclosure(&t, Box3::between(p, p));
                 for (k, e) in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
@@ -3348,6 +3323,8 @@ pub(super) mod tests {
                 }
             }
         }
+        // A skip that took every draw would pass vacuously.
+        assert!(2 * ran >= draws, "only {ran} of {draws} draws were rings");
     }
 
     /// **The torus enclosures hold adversarial boxes**, counterexample
@@ -3359,7 +3336,8 @@ pub(super) mod tests {
     fn a_torus_enclosure_holds_adversarial_boxes() {
         use test_utils::fuzz;
         let mut rng = fuzz::start("torus adversarial boxes");
-        for it in 0..fuzz::scaled(500) {
+        let (draws, mut ran) = (fuzz::scaled(500), 0usize);
+        for it in 0..draws {
             let small = rng.log_uniform(1e-3, 3.0);
             let big = small
                 * match it % 3 {
@@ -3367,20 +3345,23 @@ pub(super) mod tests {
                     1 => rng.range(20.0, 60.0),
                     _ => rng.range(1.001, 30.0),
                 };
-            let t = torus(
-                [
-                    rng.range(-2.0, 2.0),
-                    rng.range(-2.0, 2.0),
-                    rng.range(-2.0, 2.0),
-                ],
-                [
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                ],
-                big,
-                small,
-            );
+            let c = [
+                rng.range(-2.0, 2.0),
+                rng.range(-2.0, 2.0),
+                rng.range(-2.0, 2.0),
+            ];
+            let a = [
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            ];
+            // Only a ring the run's band reads is a torus (`geom::RingTorus`).
+            let run = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            if geom::RingTorus::new(big, small, run).is_err() {
+                continue;
+            }
+            ran += 1;
+            let t = torus(c, a, big, small);
             let Surface::Torus { frame, .. } = t else {
                 unreachable!("a torus")
             };
@@ -3422,6 +3403,8 @@ pub(super) mod tests {
                 }
             }
         }
+        // A skip that took every draw would pass vacuously.
+        assert!(2 * ran >= draws, "only {ran} of {draws} draws were rings");
     }
 
     /// **On the surface the torus gradient is the unit normal**, the
@@ -3449,11 +3432,17 @@ pub(super) mod tests {
         }
     }
 
-    /// **A spindle torus near its axis refuses**: `A` straddles zero
-    /// there, and `g` and `∇g` divide by it.
+    /// **A spindle sheet has no enclosure, and a ring torus's `A` clears
+    /// zero**: on a sheet `A = |q|² + R² − r²` reaches zero near the axis,
+    /// and `g` and `∇g` divide by it, so the sheet's kind has no arm; a
+    /// torus holds a ring (`geom::RingTorus`), whose `A > 0`.
     #[test]
     fn a_torus_enclosure_refuses_where_a_touches_zero() {
-        let spindle = torus([0.0; 3], [0.0, 0.0, 1.0], 0.2, 0.5);
+        let spindle = Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            major_radius: 0.2,
+            minor_radius: 0.5,
+        };
         let b = Box3::around(Point3::new(0.0, 0.0, 0.0), 0.05);
         assert!(!implicit_enclosure(&spindle, b).is_certified());
         assert!(
@@ -3479,7 +3468,7 @@ pub(super) mod tests {
         };
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         }
     }
 
@@ -3731,7 +3720,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(
@@ -3739,8 +3728,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.2,
+            ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
         };
         let b = Box3::around(Point3::new(0.8, 0.2, 0.1), 0.05);
         let mut seen = Vec::new();
@@ -3883,7 +3871,7 @@ pub(super) mod tests {
                     Vec3::new(h(0.0), h(0.0), h(1.0)),
                     Vec3::new(h(1.0), h(0.0), h(0.0)),
                 ),
-                radius: h(1.0),
+                radius: geom::Radius::fixture(h(1.0), geom_core::Tol::witness()),
             }
         }
 

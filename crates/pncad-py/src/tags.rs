@@ -383,6 +383,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
         M::PendingFace { .. } => "pending_face",
         M::NoOutline(_) => "no_outline",
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
+        M::Budget { .. } => "budget",
         M::EmptyContains => "empty_contains",
         M::Poisoned { .. } => "poisoned",
         M::Undecided { .. } => "undecided",
@@ -1146,7 +1147,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Split(inner) => Some(split_op_error_tag(inner)),
         NodeErrorKind::ContactCarry { .. } => None,
         NodeErrorKind::Blend { error, .. } => Some(blend_error_tag(error)),
-        NodeErrorKind::Boolean(inner) => Some(boolean_error_tag(inner.kind())),
+        NodeErrorKind::Boolean { error: inner, .. } => Some(boolean_error_tag(inner.kind())),
         NodeErrorKind::Transform(inner) | NodeErrorKind::Mirror(inner) => {
             Some(transform_error_tag(inner))
         }
@@ -1459,6 +1460,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
         ExtrudeError::CosurfaceEscalated { .. } => "cosurface_escalated",
         ExtrudeError::SliverJoin { .. } => "sliver_join",
         ExtrudeError::SliverRim { .. } => "sliver_rim",
+        ExtrudeError::WallInvariant { .. } => "wall_invariant",
         ExtrudeError::SmoothJoinRefuted { .. } => "smooth_join_refuted",
         ExtrudeError::Op { .. } => "op",
         ExtrudeError::NotFinished { .. } => "not_finished",
@@ -1482,6 +1484,9 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::AngleEscalated { .. } => "angle_escalated",
         RevolveError::VertexCrossesAxis { .. } => "vertex_crosses_axis",
         RevolveError::SliverRadius { .. } => "sliver_radius",
+        RevolveError::WallRadius { .. } => "wall_radius",
+        RevolveError::WallHalfAngle { .. } => "wall_half_angle",
+        RevolveError::WallInvariant { .. } => "wall_invariant",
         RevolveError::ArcCrossesAxis { .. } => "arc_crosses_axis",
         RevolveError::SliverAxisClearance { .. } => "sliver_axis_clearance",
         RevolveError::ApexEndOffSheet { .. } => "apex_end_off_sheet",
@@ -1549,6 +1554,7 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
         SplitOpError::Finish(SplitFinishError::EdgeJoin { refusal, .. }) => {
             join_refusal_tag(refusal)
         }
+        SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",
     }
@@ -1579,10 +1585,12 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::RepeatedEdge { .. } => "repeated_edge",
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
+        BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
         BlendError::NotFinished { .. } => "not_finished",
+        BlendError::Carry { .. } => "carry",
         BlendError::SurgeryInvariant { .. } => "surgery_invariant",
         BlendError::RingClearance { .. } => "ring_clearance",
         BlendError::WhollyInside { .. } => "wholly_inside",
@@ -1625,7 +1633,6 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
     match kind {
         BooleanErrorKind::Band => "band",
         BooleanErrorKind::CurvedBooleanUnsupported => "curved_boolean_unsupported",
-        BooleanErrorKind::DegenerateTorus => "degenerate_torus",
         BooleanErrorKind::CurvedSectorSideUnsupported => "curved_sector_side_unsupported",
         BooleanErrorKind::CurvedPierceUnsupported => "curved_pierce_unsupported",
         BooleanErrorKind::JunctionEndUnread => "junction_end_unread",
@@ -1988,6 +1995,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::Escalated { .. } => "escalated",
         ShellError::RimSeamMixed { .. } => "rim_seam_mixed",
         ShellError::Join { refusal } => join_refusal_tag(refusal),
+        ShellError::Carry { .. } => "carry",
         ShellError::NotValid { .. } => "not_valid",
     }
 }
@@ -2038,7 +2046,6 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
         F::Carrier(C::OnCarrier) => "on_carrier",
         F::Carrier(C::Escalated(_)) => "escalated",
         F::Carrier(C::Unsettled(_)) => "unsettled",
-        F::Carrier(C::Torus(_)) => "torus",
         F::Carrier(C::Frame(_)) => "circle_frame",
         F::Uncovered(_) => "uncovered",
     }
@@ -2127,9 +2134,9 @@ pub fn pin_refusal_tag(refusal: &PinRefusal) -> &'static str {
 /// refuse a lever arrives here as a compile error.
 pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
     match refusal {
-        LeverRefusal::Reach { refusal, .. } | LeverRefusal::Shape { refusal, .. } => {
-            reach_refusal_tag(refusal)
-        }
+        LeverRefusal::Reach { refusal, .. }
+        | LeverRefusal::Shape { refusal, .. }
+        | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
     }
@@ -2462,6 +2469,8 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
             }
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
+            // A family of anything but bodies exports no body.
+            NodeStanding::Members { .. } => "not_a_body",
         },
         E::NotABody { .. } => "not_a_body",
         E::EmptyBoolean { .. } => "empty_boolean",
@@ -2480,6 +2489,7 @@ pub fn product_error_tag(err: &pncad::document::ProductError) -> &'static str {
         K::UnknownNode => "unknown_node",
         K::ReadFailed => "read_failed",
         K::ReadPoisoned => "read_poisoned",
+        K::ReadRefused => "read_refused",
         K::EmptyProduct => "empty_product",
         K::StrandedProduct => "stranded_product",
         K::ProductOutsideWorld => "product_outside_world",
@@ -2875,9 +2885,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::NotEvaluated { .. } | NodeStanding::Failed { .. } => {
-                node_standing_tag(&standing)
-            }
+            NodeStanding::NotEvaluated { .. }
+            | NodeStanding::Members { .. }
+            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
         },
     }
 }
@@ -2894,9 +2904,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
 /// four projected fields do not carry and the message states, the
 /// `product` door's convention.
 ///
-/// `ambiguous` is the certified tie BETWEEN FACES: the survivors of
-/// the interval order name more than one face and nothing orders
-/// them, so the door names them all and chooses none. The word is the
+/// `ambiguous` is the tie BETWEEN FACES: the front the run's band
+/// leaves unordered names more than one face, so the door names them
+/// all and chooses none. The word is the
 /// one [`interrogate_error_tag`] already answers with for "this
 /// denotes more than one thing" — one fact, one tag, whichever door a
 /// caller meets it at — and its payload, the tied hits, crosses as
@@ -2939,6 +2949,7 @@ pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
         NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
             "node_not_evaluated"
         }
+        NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
     }
@@ -3092,6 +3103,7 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
     match cause.standing {
         NodeStanding::Failed { .. } => "target_failed",
         NodeStanding::Poisoned { .. } => "target_poisoned",
+        NodeStanding::Members { .. } => "target_members",
         NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
             "target_not_evaluated"
         }

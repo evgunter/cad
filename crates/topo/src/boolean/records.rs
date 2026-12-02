@@ -104,6 +104,39 @@ pub enum CarryRefusal {
 }
 
 impl CarryRefusal {
+    /// **What the refused touch does**, as a door that carried it says
+    /// it of "a touch its operand records": the predicate of that
+    /// sentence, naming no key.
+    #[must_use]
+    pub const fn of_the_touch(&self) -> &'static str {
+        match self {
+            Self::Unmapped { .. } => "lies on geometry it lost without removing it",
+            Self::Pair { .. } => "lands only on cells that are one or adjacent",
+            Self::Parted { .. } => "lands on both sides of the cut away from the cut",
+            Self::Unread { .. } => "could not be read where it divided the touch",
+            Self::Stale { .. } => "no longer touches where it put the touch",
+            Self::MintedMeeting { .. } => "meets where it minted cells it cannot back",
+        }
+    }
+
+    /// The refusal as a door that carried the record states it, with
+    /// its recourse.
+    ///
+    /// # Errors
+    ///
+    /// The formatter's.
+    pub fn write_at_a_door(&self, f: &mut impl core::fmt::Write) -> core::fmt::Result {
+        write!(
+            f,
+            "a touch its operand records {}. {}",
+            self.of_the_touch(),
+            geom_core::Recourse(Self::RECOURSE)
+        )
+    }
+
+    /// What follows a carried record's refusal at any door.
+    pub const RECOURSE: &'static str = "move the touch, or this operation's geometry off it";
+
     /// The refused record's index.
     pub(crate) fn record(self) -> u32 {
         match self {
@@ -114,6 +147,24 @@ impl CarryRefusal {
             | Self::Stale { record }
             | Self::MintedMeeting { record, .. } => record,
         }
+    }
+
+    /// The refusal with the input cell `label` named `named`: a carry
+    /// that keyed a record's cell apart by a label names it as it is.
+    pub(in crate::boolean) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
+        let name = |c: &mut Cell| {
+            if *c == label {
+                *c = named;
+            }
+        };
+        match &mut self {
+            Self::Unmapped { cell, .. } => name(cell),
+            Self::Unread { cells, .. } | Self::MintedMeeting { cells, .. } => {
+                cells.iter_mut().for_each(name);
+            }
+            Self::Pair { .. } | Self::Parted { .. } | Self::Stale { .. } => {}
+        }
+        self
     }
 
     /// The refusal with its record index `index`.
@@ -256,6 +307,23 @@ pub(in crate::boolean) fn file_by_kind<R>(
     let order = contact(&row).carry_order();
     let at = list.partition_point(|r| contact(r).carry_order() <= order);
     list.insert(at, row);
+}
+
+impl ContactKind {
+    /// **This record read stale**, as the census names it
+    /// ([`crate::StaleDeclaration`]).
+    #[must_use]
+    pub const fn stale(self) -> crate::StaleDeclaration {
+        use crate::StaleDeclaration as Stale;
+        match self {
+            Self::VertexVertex(a, b) => Stale::VertexVertex { a, b },
+            Self::VertexEdge(vertex, edge) => Stale::VertexOnEdge { vertex, edge },
+            Self::VertexFace(vertex, face) => Stale::VertexOnFace { vertex, face },
+            Self::EdgeEdge(a, b) => Stale::EdgeEdge { a, b },
+            Self::EdgeFace(edge, face) => Stale::EdgeFace { edge, face },
+            Self::FaceFace(face_a, face_b) => Stale::Patch { face_a, face_b },
+        }
+    }
 }
 
 /// Whether the lesser cell of `cells` bounds the greater in `body`: a
@@ -480,6 +548,22 @@ impl ContactRecords {
             .iter()
             .position(|c| c.record == pair)
             .map(super::reduce::index)
+    }
+
+    /// **These records, record `k` citing `cites[k]`** in place of what
+    /// it cited: the same pairs in the same order, as a holder that
+    /// names each record's backing in its own terms reads them. `None`
+    /// where `cites` is not one entry per record.
+    #[must_use]
+    pub fn citing(&self, cites: &[Cites]) -> Option<Self> {
+        (cites.len() == self.rows.len()).then(|| Self {
+            rows: self
+                .rows
+                .iter()
+                .zip(cites)
+                .map(|(c, cites)| Cited::new(c.record, cites.clone()))
+                .collect(),
+        })
     }
 
     /// These records as an op's that carries them from its input
@@ -1119,6 +1203,68 @@ mod tests {
     /// One pair has one spelling whichever order it is given in, and
     /// its kind reads off the canonical order. Red if the constructor
     /// keeps the given order.
+    /// A cell with no cover is not read as apart: the gate's separation
+    /// reading ([`crate::census::decided_apart`]) grants only what a
+    /// cover proves, so a record on such a cell goes on to the lanes. A
+    /// null strut hung at a cube's corner has no carrier, so no cover;
+    /// against an edge across the cube it is not apart, where an edge at
+    /// that corner is.
+    #[test]
+    fn a_cell_with_no_cover_is_not_read_as_apart() {
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol);
+        let mut body = cube.body;
+        let corner = cube.seed.vertex;
+        let he = body.get_vertex(corner).unwrap().emanating.unwrap();
+        let strut = body
+            .mev_null(
+                crate::construction::MevSite::Fan { he1: he, he2: he },
+                crate::null::NewVertexSide::Above,
+            )
+            .unwrap();
+        let ends = |e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            [a, b]
+        };
+        let edges: Vec<crate::EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| e != strut.edge)
+            .collect();
+        let at_corner: Vec<crate::EdgeKey> = edges
+            .iter()
+            .copied()
+            .filter(|&e| ends(e).contains(&corner))
+            .collect();
+        let beside: Vec<crate::VertexKey> = at_corner.iter().flat_map(|&e| ends(e)).collect();
+        // An edge neither at the corner nor at one of its neighbours: a
+        // cube has three.
+        let far = *edges
+            .iter()
+            .find(|&&e| {
+                ends(e)
+                    .iter()
+                    .all(|v| !beside.contains(v) && *v != strut.vertex)
+            })
+            .unwrap();
+        let pair = |a, b| Contact::of(Cell::Edge(a), Cell::Edge(b)).unwrap();
+        assert!(
+            at_corner.iter().any(|&near| crate::census::decided_apart(
+                &body,
+                pair(near, far),
+                band
+            )
+            .is_some()),
+            "two covered edges a side apart are apart, so the reading is not vacuous"
+        );
+        assert_eq!(
+            crate::census::decided_apart(&body, pair(strut.edge, far), band),
+            None,
+            "an edge with no cover grants nothing"
+        );
+    }
+
     #[test]
     fn a_pair_is_canonical_in_either_order() {
         let p = prism();
@@ -1302,6 +1448,68 @@ mod tests {
             carry(corner),
             Ok(0),
             "the corner, minted in the bottom's division, is structure"
+        );
+    }
+}
+
+/// **A moved body's bar is the lower of its own gate's and its
+/// source's.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod a_moves_bar_rows {
+    use crate::Bar;
+    use crate::boolean::{BooleanResult, union};
+    use crate::test_support_fixtures::brick;
+    use geom_core::Tol;
+
+    /// A kiss of two cubes names tier 3′. The same kiss named tier 3
+    /// stands in for an image whose gate held a record on its citation,
+    /// and a lone cube for one handed no record: `at_the_bar_of` reads
+    /// the two bars and whether the image holds a record. Red where the
+    /// image takes its source's bar whatever its own gate read: the
+    /// first reads tier 3′.
+    #[test]
+    fn an_image_is_named_at_the_lower_of_its_own_bar_and_its_sources() {
+        let tol = Tol::witness();
+        let cube = |lo: f64| {
+            crate::finish(
+                crate::Built::of(brick::<f64>(
+                    (lo, lo + 1.0),
+                    (lo, lo + 1.0),
+                    (lo, lo + 1.0),
+                    tol,
+                )),
+                tol,
+            )
+            .unwrap()
+        };
+        let (a, b) = (cube(0.0), cube(1.0));
+        let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
+            panic!("the kiss is empty");
+        };
+        let (prime, bare) = (crate::AtRestBody::clone(&kiss.body), a.clone());
+        let held = prime.clone().named_tier_3_for_tests();
+        assert_eq!((prime.bar(), bare.bar()), (Bar::Tier3Prime, Bar::Tier3));
+        assert!(!prime.records().is_empty() && bare.records().is_empty());
+        assert_eq!(
+            held.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3,
+            "an image whose gate held a record on its citation is not raised by its source"
+        );
+        assert_eq!(
+            prime.clone().at_the_bar_of(&held).bar(),
+            Bar::Tier3,
+            "an image is not named above its source"
+        );
+        assert_eq!(
+            prime.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3Prime,
+            "both read tier 3′"
+        );
+        assert_eq!(
+            bare.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3Prime,
+            "an image handed no record read nothing lower than its source"
         );
     }
 }

@@ -181,7 +181,7 @@ pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
 /// # Panics
 ///
 /// As [`face_cover`]: `cover` is `face`'s.
-pub fn face_nearest<T: Decide>(
+pub fn face_nearest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cover: &Cover<T>,
@@ -304,7 +304,11 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// boundary is not one with no cover. The bodies are at rest or an
 /// operation's working copies, whose links hold by
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
-pub fn face_cover<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> FaceCovered<T> {
+pub fn face_cover<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> FaceCovered<T> {
     face_cover_in(body, face, band, None)
 }
 
@@ -327,7 +331,7 @@ pub fn face_cover<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> FaceC
 /// # Panics
 ///
 /// As [`face_cover`].
-pub fn face_cover_toward<T: Decide>(
+pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -336,7 +340,7 @@ pub fn face_cover_toward<T: Decide>(
     face_cover_in(body, face, band, Some(aim))
 }
 
-fn face_cover_in<T: Decide>(
+fn face_cover_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -363,7 +367,7 @@ fn face_cover_in<T: Decide>(
             let wall = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::wall(frame, *radius, h));
+                .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(and_trim(carrier, hull), wall)
         }
         Surface::Cone { frame, half_angle } => {
@@ -381,28 +385,24 @@ fn face_cover_in<T: Decide>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, *half_angle, h));
+                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
             and_proven(and_trim(carrier, hull), frustum)
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let zone = sphere_window(body, f, surface, band);
-            let cut = aim.and_then(|aim| pole_side(body, f, (center, *radius), aim, band));
+            let cut = aim.and_then(|aim| pole_side(body, f, (center, radius.get()), aim, band));
             and_proven(and_proven(carrier, zone), cut)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
-            let ring = constraint(|| {
-                geom::is_ring_torus(*major_radius, *minor_radius, band)
-                    .then_some(())
-                    .ok_or(())
+        Surface::Torus { frame, ring } => {
+            let rect = bounded_torus_window(body, face).and_then(|(u, v)| {
+                Cover::patch(
+                    frame,
+                    (ring.major_radius(), ring.minor_radius()),
+                    Some(u),
+                    v,
+                )
             });
-            let rect = ring
-                .and_then(|()| bounded_torus_window(body, face))
-                .and_then(|(u, v)| Cover::patch(frame, (*major_radius, *minor_radius), Some(u), v));
             and_proven(carrier, rect)
         }
         // A spindle's tube, with no chart window: the window's closed
@@ -419,14 +419,30 @@ fn face_cover_in<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_reach_from<T: Decide>(
+pub(crate) fn face_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
     band: Band,
 ) -> Result<geom_core::Lever<T>, FaceUncovered> {
+    face_ball_about(body, face, at, band).map(geom_brep::ExtentBall::lever)
+}
+
+/// **The ball about `at` holding `face`**: out to its cover's far
+/// distance from `at` ([`face_cover`], [`Cover::distance_range`]), the
+/// region [`face_reach_from`] levers at.
+///
+/// # Errors
+///
+/// [`FaceUncovered`], as [`face_cover`].
+pub(crate) fn face_ball_about<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: Point3<T>,
+    band: Band,
+) -> Result<geom_brep::ExtentBall<T>, FaceUncovered> {
     let cover = face_cover(body, face, band)?;
-    Ok(geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
+    Ok(geom_brep::ExtentBall::of_cover_from(Some(&cover), at))
 }
 
 /// **How far `face`'s boundary reaches from `pivot`, from below**: the
@@ -474,7 +490,7 @@ pub(crate) enum BoundaryReachUnread {
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_range_along<T: Decide>(
+pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -500,7 +516,7 @@ fn range_from<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T)
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_axial_range<T: Decide>(
+pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -520,7 +536,7 @@ pub(crate) fn face_axial_range<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn cone_face_reach<T: Decide>(
+pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -662,7 +678,7 @@ pub(crate) fn boundary_cover<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> B
 }
 
 /// The pole-side cut of a sphere face along `aim` ([`face_cover_toward`]).
-fn pole_side<T: Decide>(
+fn pole_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
     (center, radius): (Point3<T>, T),
@@ -729,8 +745,7 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// These faces read no window: one whose side is unencoded, refused or
 /// in disagreement; one whose outer loop is a lone vertex or carries
 /// null scaffolding; one outside the trim's class; one whose trim
-/// escalates; one whose axis is not decided unit; and one whose radius
-/// is not positive (the patch's premise). A face that wraps the azimuth
+/// escalates; and one whose axis is not decided unit. A face that wraps the azimuth
 /// alone, or whose seam direction is not decided a unit normal of the
 /// axis, reads its latitude zone.
 ///
@@ -753,9 +768,6 @@ fn sphere_window<T: Decide>(
         unreachable!("a sphere's window is read of a sphere")
     };
     let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
-    if !radius.structure_positive() {
-        return None;
-    }
     let Ok(area) = f.area_loops() else {
         return None;
     };
@@ -779,7 +791,7 @@ fn sphere_window<T: Decide>(
         let trim = match crate::solid_contain::sphere_chart_trim(
             body,
             f.key(),
-            (surface, center, *radius, axis),
+            (surface, center, radius.get(), axis),
             band,
         ) {
             Ok(Some(trim)) => trim,
@@ -789,7 +801,7 @@ fn sphere_window<T: Decide>(
         let unit = UnitVec3::new(axis.get(), SPHERE_AXIS, band).map_err(|_| ())?;
         Ok((trim, unit))
     })?;
-    let pole = |sign: T| (sign * *radius, T::zero());
+    let pole = |sign: T| (sign * radius.get(), T::zero());
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),
@@ -809,8 +821,10 @@ fn sphere_window<T: Decide>(
     });
     let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
         Cover::patch(
-            &geom::Frame::new(center, unit.get(), u_ref),
-            (T::zero(), *radius),
+            &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                center, unit, u_ref,
+            )),
+            (T::zero(), radius.get()),
             u,
             lat,
         )
@@ -1217,15 +1231,14 @@ pub(crate) fn bounded_torus_window<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Option<TorusWindowPair<T>> {
-    let Ok(&Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    }) = body.proven_face(face).surface()
-    else {
+    let Ok(&Surface::Torus { ring, .. }) = body.proven_face(face).surface() else {
         return None;
     };
-    torus_chart_window(&bounded_side_loops(body, face)?, major_radius, minor_radius)
+    torus_chart_window(
+        &bounded_side_loops(body, face)?,
+        ring.major_radius(),
+        ring.minor_radius(),
+    )
 }
 
 /// **A spindle sheet face's `v` window**, folded over its loops as
@@ -1313,9 +1326,11 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span
-/// ([`geom::Curve3::cover_over`]), with no ends. The one place topo
-/// reads a carrier over an edge's span; [`edge_cover_over`] hulls it
-/// with the ends. Read alone by a reader that holds a lifted carrier and
+/// ([`geom::Curve3::cover_over`]), with no ends; [`edge_cover_over`]
+/// hulls it with the ends. Topo's readers of a carrier over a span come
+/// through here, but for two production sites that read `cover_over`
+/// directly: `boolean::zip`'s one-vertex seam (the ball of its span) and
+/// `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
 /// through `splitting::containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which
@@ -1426,7 +1441,10 @@ impl<T: Decide> Body<T> {
     /// # Panics
     ///
     /// As [`face_cover`].
-    pub fn face_cover(&self, face: FaceKey, band: Band) -> FaceCovered<T> {
+    pub fn face_cover(&self, face: FaceKey, band: Band) -> FaceCovered<T>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         face_cover(self, face, band)
     }
 }

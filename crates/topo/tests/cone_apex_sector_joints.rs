@@ -32,7 +32,7 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
         FaceSurface::New {
             surface: Surface::Cone {
                 frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                half_angle: f(alpha),
+                half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
             sense: true,
         },
@@ -169,7 +169,7 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
         FaceSurface::New {
             surface: Surface::Cone {
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                half_angle: f(alpha),
+                half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
             sense: true,
         },

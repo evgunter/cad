@@ -1289,7 +1289,7 @@ fn describe_join(ev: &Evaluation<f64>, node: RecipeNodeId) -> String {
 fn join_outcome(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), &BooleanError> {
     match ev.node_error(node).map(|e| &e.kind) {
         None => Ok(()),
-        Some(NodeErrorKind::Boolean(e)) => Err(e),
+        Some(NodeErrorKind::Boolean { error: e, .. }) => Err(e),
         Some(other) => panic!("the union refused, but not at the boolean door: {other:?}"),
     }
 }
@@ -1885,7 +1885,8 @@ pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
         let body = body_at(&ev, id, tol);
         let resolution = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(
             1024.0 * tol.eps(),
-        ));
+        ))
+        .within(crate::BUDGET);
         pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, resolution)
             .unwrap_or_else(|e| panic!("{what} measures: {e}"))
             .met()
@@ -2047,7 +2048,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let reach = bellied
         .faces()
         .filter_map(|(fk, _)| match bellied.face_surface(fk) {
-            Ok(Surface::Cylinder { radius, .. }) => Some(*radius - WALL),
+            Ok(Surface::Cylinder { radius, .. }) => Some(radius.get() - WALL),
             _ => None,
         })
         .fold(f64::INFINITY, f64::min);
@@ -2239,8 +2240,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         for (fk, f) in rolled.faces() {
             let Ok(Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
                 ..
             }) = rolled.face_surface(fk)
             else {
@@ -2253,7 +2253,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             );
             if (center.y - y).abs() < 1e-12 {
                 assert!(hit.is_none(), "two bands share the spine station {y}");
-                hit = Some((*major_radius, *minor_radius));
+                hit = Some((torus_ring.major_radius(), torus_ring.minor_radius()));
             }
             assert!(
                 f.rings.is_empty(),

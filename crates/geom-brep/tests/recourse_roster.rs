@@ -45,6 +45,10 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
+    // `geom_core::running::dehomogenized` and `Tracked::dehomogenized`
+    // hand their caller's name to `Rounded::divisor` in geom-core.
+    NameCarrier::Call("dehomogenized"),
+    NameCarrier::Const("WEIGHT"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
@@ -105,6 +109,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_REACH"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
@@ -115,7 +120,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("coincident_over_extent"),
     NameCarrier::Call("cone_cylinder_section"),
     NameCarrier::Call("constant_as"),
-    NameCarrier::Call("cylinder_radius_decided"),
     NameCarrier::Call("definitely_as"),
     NameCarrier::Call("first_within"),
     NameCarrier::Call("gate"),
@@ -142,6 +146,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spread_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
+    NameCarrier::Call("plane_conic_offset_as"),
+    NameCarrier::Call("lane_first_as"),
+    NameCarrier::Call("harmonic_constant_as"),
+    NameCarrier::Call("circle_torus_shape_as"),
+    NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
     NameCarrier::Const("AT_THE_END"),
@@ -231,7 +240,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("of_its_own"),
     NameCarrier::Call("off_as"),
     NameCarrier::Call("positive_as"),
-    NameCarrier::Call("radius_guard"),
     NameCarrier::Call("read_as"),
     NameCarrier::Call("read_samples_as"),
     NameCarrier::Call("section_of"),

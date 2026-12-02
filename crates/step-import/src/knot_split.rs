@@ -580,7 +580,7 @@ fn clear_of(
         if ends.is_some_and(|ends| on_the_line(spec, ends, bent, eps_in)) {
             return true;
         }
-        let carrier = spec.carrier.map_scalar(|x| Interval::from_bounds(x, x));
+        let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
         let piece = |a: f64, b: f64| piece_box(&carrier, a, b);
         parts(
             &piece,

@@ -437,11 +437,12 @@ pub enum SessionOp {
         /// Hidden, or shown again.
         hidden: bool,
     },
-    /// Open a free-move probe gesture on the space `node`'s body or
-    /// outline is in (G3's fit probe, DI5). Refused typed for a node in
-    /// the world or in no space, and while no evaluation that answers
-    /// the document has landed — a node with no value has no picture to
-    /// move ([`crate::display::free_move_check`]).
+    /// Open a free-move probe gesture on the picture `node` is drawn in
+    /// (G3's fit probe, DI5): the space its body or outline is in, or a
+    /// free profile's own. Refused typed for a node in the world, and
+    /// while no evaluation that answers the document has landed — a
+    /// node with no value has no picture to move
+    /// ([`crate::display::free_move_check`]).
     BeginFreeMove {
         /// The node whose drawing the probe is opened on.
         node: RecipeNodeId,
@@ -479,11 +480,11 @@ pub enum SessionOp {
     PreviewFreeMove {
         /// The node being probed.
         node: RecipeNodeId,
-        /// The display frame composed over the bodies drawn in its
-        /// space.
+        /// The display frame composed over what is drawn in its
+        /// picture.
         frame: Frame,
     },
-    /// Land the probe: the last previewed frame becomes its space's
+    /// Land the probe: the last previewed frame becomes its picture's
     /// committed display value. NO history holds it — the plan's undo
     /// note governs document state only. Names its node for
     /// [`SessionOp::PreviewFreeMove`]'s reason.
@@ -603,8 +604,11 @@ pub enum SessionOp {
     /// authored and hand-written programs alike (only a non-finite
     /// field refuses earlier, at the literal door); a degenerate loop
     /// or a non-nested pair is a value, admitted and refused at the
-    /// profile's evaluation. A profile reads no frame: where it stands is
-    /// the placement of what is built from it.
+    /// profile's evaluation. A profile reads no frame: it stands in no
+    /// space, and each construction that reads it lifts it into
+    /// coordinates of its own. The picture draws it on its own, under a
+    /// display frame of its own, the identity until it is free-moved
+    /// (IDENTITY DI5).
     AddProfile {
         /// The loop programs, in description order.
         loops: Vec<LoopProgram<Formula>>,

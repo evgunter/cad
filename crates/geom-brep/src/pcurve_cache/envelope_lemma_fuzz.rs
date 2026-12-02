@@ -173,7 +173,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(at, axis, u_ref),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             radius,
             s.range(-3.0, 3.0),
@@ -184,7 +184,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             },
             half_angle,
         )
@@ -194,7 +194,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(at, axis, u_ref),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             radius,
         )
@@ -205,8 +205,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Torus {
                 frame: geom::Frame::new(at, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             },
             major,
             minor,
@@ -408,7 +407,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     };
                     let chart = Surface::Cone {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        half_angle,
+                        half_angle: geom::HalfAngle::fixture(half_angle),
                     };
                     (chart, sign(s) * rho / half_angle.tan())
                 }
@@ -417,11 +416,17 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     (chart, sign(s) * (radius * radius - rho * rho).sqrt())
                 }
                 _ => {
+                    // The circle is the chart's equator about its axis,
+                    // `R + r = ρ` for a radius that may lie in the band:
+                    // a lemon spindle sheet's (`R < 0`), read by the torus
+                    // chart's parallel arm. A ring torus holds `R − r`
+                    // past the band (`geom::RingTorus`), so its inner
+                    // equator never comes this near its axis.
                     let minor = s.range(0.2, 1.5);
-                    let chart = Surface::Torus {
+                    let chart = Surface::Spindle {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        major_radius: minor + rho,
-                        minor_radius: minor,
+                        major_radius: -minor,
+                        minor_radius: minor + rho,
                     };
                     (chart, 0.0)
                 }
@@ -506,6 +511,27 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
         }
         Surface::Torus {
             frame: carrier_frame,
+            ring,
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            let (axis, u_ref) = off(s, axis, u_ref);
+            Surface::Torus {
+                frame: geom::Frame::new(center, axis, u_ref),
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
+            }
+        }
+        Surface::Spindle {
+            frame: carrier_frame,
             major_radius,
             minor_radius,
         } => {
@@ -515,7 +541,7 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
                 carrier_frame.u_ref(),
             );
             let (axis, u_ref) = off(s, axis, u_ref);
-            Surface::Torus {
+            Surface::Spindle {
                 frame: geom::Frame::new(center, axis, u_ref),
                 major_radius,
                 minor_radius,
@@ -689,7 +715,7 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
     let chart = match *surface {
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
-            origin.distance(Point3::origin()) + radius
+            origin.distance(Point3::origin()) + radius.get()
         }
         Surface::Cone { frame, .. } => {
             let apex = frame.origin();
@@ -697,16 +723,12 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            center.distance(Point3::origin()) + radius
+            center.distance(Point3::origin()) + radius.get()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let center = frame.origin();
-            center.distance(Point3::origin()) + major_radius + minor_radius
+            center.distance(Point3::origin()) + major_radius.abs() + minor_radius
         }
         _ => unreachable!("on_chart builds periodic charts only"),
     };
@@ -1049,9 +1071,9 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let lift = Interval::from_f64;
     if let Ok(at_iv) = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
-        &carrier.map_scalar(lift),
-        carrier_harmonic(&carrier.map_scalar(lift)).unwrap(),
-        &surface.map_scalar(lift),
+        &carrier.map_scalar(geom_core::lift::Stated(lift)),
+        carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
+        &surface.map_scalar(geom_core::lift::Stated(&lift)),
         (lift(t0), lift(t1)),
         lift(reach),
         band(),
@@ -1150,7 +1172,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         let v0 = a.dot(e).atan2(a_r.norm());
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), e, d_read),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let derivation = Derivation::SphereMeridian {
             pole,
@@ -1176,7 +1198,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         };
         incidence(
             form_i,
-            &sphere.map_scalar(f),
+            &sphere.map_scalar(geom_core::lift::Stated(&f)),
             derivation,
             f(PI),
             &mut terms_i,
@@ -1194,7 +1216,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         let alpha = s.range(0.2, 1.3);
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let v = z * 10f64.powf(s.range(2.0, 4.0));
         let carrier = Curve3::circle(
@@ -1222,12 +1244,12 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         ) else {
             continue;
         };
-        let carrier_i = carrier.map_scalar(f);
+        let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
         let at_iv = periodic_envelope(
             channels_of(&lift_harmonic(&stored)),
             &carrier_i,
             carrier_harmonic(&carrier_i).unwrap(),
-            &cone.map_scalar(f),
+            &cone.map_scalar(geom_core::lift::Stated(&f)),
             (f(0.0), f(TAU)),
             f(TAU),
             band(),
@@ -1305,11 +1327,11 @@ fn every_arm_and_term_is_load_bearing_in_a_pinned_sweep() {
 fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     let (rho, reach) = (axis_rho(), TAU);
     // On the chart: the cone's rim at its own height, the near-horn
-    // torus's inner equator.
+    // lemon sheet's equator.
     let h = match *chart {
         Surface::Cone { half_angle, .. } => rho / half_angle.tan(),
-        Surface::Torus { .. } => 0.0,
-        _ => unreachable!("zero_winding_axis_circle: a cone or a torus"),
+        Surface::Spindle { .. } => 0.0,
+        _ => unreachable!("zero_winding_axis_circle: a cone or a spindle sheet"),
     };
     let on_axis = circle(
         Point3::new(0.0, 0.0, h),
@@ -1371,12 +1393,12 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
         terms.total()
     );
     let lift = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(lift);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
     let at_iv = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &chart.map_scalar(lift),
+        &chart.map_scalar(geom_core::lift::Stated(&lift)),
         (lift(0.0), lift(TAU)),
         lift(reach),
         band(),
@@ -1476,12 +1498,12 @@ fn zero_winding_near_the_pole(
         )
     });
     let lift = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(lift);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
     let at_iv = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &chart.map_scalar(lift),
+        &chart.map_scalar(geom_core::lift::Stated(&lift)),
         (lift(t0), lift(t1)),
         lift(reach),
         band(),
@@ -1516,7 +1538,7 @@ fn a_zero_winding_parallel_near_the_pole_is_bounded() {
             format!("a parallel of radius {rho:e} on a sphere of radius {r}"),
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(0.0, 0.0, (r * r - rho * rho).sqrt()),
@@ -1559,7 +1581,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         let half_angle = (rho / (1e3 * band().escalate())).atan();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let carrier = circle(
             Point3::new(0.0, 0.0, rho / half_angle.tan()),
@@ -1589,8 +1611,8 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
                 lift_harmonic(image),
                 f(0.0),
                 f(TAU),
-                &carrier.map_scalar(f),
-                &cone.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
+                &cone.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
             .map(|_| ()),
@@ -1661,7 +1683,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
     let d = 0.3 * band().zero();
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rows = [
         (
@@ -1724,12 +1746,12 @@ fn the_incidence_terms_read_the_carriers_departure() {
             (read - d).abs() <= ulps,
             "{term:?} reads {read:e} for a move of {d:e}"
         );
-        let carrier_i = carrier.map_scalar(lift);
+        let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
         let at_iv = periodic_envelope(
             channels_of(&lift_harmonic(&stored)),
             &carrier_i,
             carrier_harmonic(&carrier_i).unwrap(),
-            &cyl.map_scalar(lift),
+            &cyl.map_scalar(geom_core::lift::Stated(&lift)),
             (lift(t0), lift(t1)),
             lift(reach),
             band(),
@@ -1753,22 +1775,25 @@ fn axis_rho() -> f64 {
 /// The charts [`zero_winding_axis_circle`] is drawn on, with the arm each
 /// selects: a cone narrow enough that a rim of [`axis_rho`] sits clear
 /// of the apex's sliver (its height `ρ/tan α` a hundred radii up, two
-/// and a half times the band's escalation), and
-/// a near-horn torus whose inner equator is that rim.
+/// and a half times the band's escalation), and a near-horn lemon
+/// spindle sheet (`R < 0`) whose equator is that rim, read by the torus
+/// chart's parallel arm. A ring torus holds `R − r` past the band
+/// (`geom::RingTorus`), so no parallel of one is within the band of its
+/// axis: the sheet is where the arm still meets such a circle.
 fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
     [
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.01,
+                half_angle: geom::HalfAngle::fixture(0.01),
             },
             "cone rim, zero winding",
         ),
         (
-            Surface::Torus {
+            Surface::Spindle {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.5 + axis_rho(),
-                minor_radius: 1.5,
+                major_radius: -1.5,
+                minor_radius: 1.5 + axis_rho(),
             },
             "torus parallel, zero winding",
         ),
@@ -1788,7 +1813,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(0.0, 0.0, 0.3),
@@ -1801,7 +1826,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_x()),
             "sphere meridian",
@@ -1809,7 +1834,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(0.0, 0.0, 0.6),
@@ -1822,8 +1847,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(2.0, 0.0, 0.0),
@@ -1836,7 +1860,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
             circle(
                 Point3::new(0.0, 0.0, -1.0),
@@ -1964,8 +1988,8 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
                     lift_harmonic(&stored),
                     lift(t0),
                     lift(t1),
-                    &carrier.map_scalar(lift),
-                    &surface.map_scalar(lift),
+                    &carrier.map_scalar(geom_core::lift::Stated(lift)),
+                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 )
                 .map(|_| ()),
@@ -2049,7 +2073,7 @@ pub(super) fn cone_section(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f6
     let half_angle = s.range(0.15, 1.3);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     // A tilt under the generator's keeps the section an ellipse.
     let tilt = s.range(0.02, 0.8) * (FRAC_PI_2 - half_angle);
@@ -2085,8 +2109,7 @@ pub(super) fn villarceau(s: &mut fuzz::Rng) -> (Surface<f64>, Curve3<f64>) {
     (
         Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         },
         circle(
             center + d * minor,
@@ -2210,8 +2233,8 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let lifted = Pcurve::FocalSection(lifted_image);
         let at_iv = focal_section_envelope(
             &lifted_image,
-            carrier_harmonic(&carrier.map_scalar(lift)).unwrap(),
-            &surface.map_scalar(lift),
+            carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
+            &surface.map_scalar(geom_core::lift::Stated(&lift)),
             lifted.chart_box(lift(t0), lift(t1)).v_reach(),
             lift(reach),
         )
@@ -2243,8 +2266,7 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let surface = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        major_radius: big,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(big, minor, geom_core::Tol::witness()),
     };
     let tilt = (minor / big).asin();
     let lean = Vec3::unit_y() * tilt.cos() + axis * tilt.sin();
@@ -2317,13 +2339,14 @@ fn a_moved_villarceau_circle_is_refused_typed_and_never_off_within_the_band() {
         let (surface, carrier) = villarceau(&mut s);
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } = surface
         else {
             unreachable!("villarceau draws a torus")
         };
+        let major_radius = ring.major_radius();
+        let minor_radius = ring.minor_radius();
         let (tc, axis) = (carrier_frame.origin(), carrier_frame.axis());
         let Curve3::Circle(conic_k) = carrier else {
             unreachable!("villarceau draws a circle")
@@ -2457,8 +2480,7 @@ mod focal_section_term_rows {
     fn torus(big: f64, r: f64) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         }
     }
 
@@ -2599,7 +2621,7 @@ mod focal_section_term_rows {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (beta, v0) = (0.3_f64, 2.0_f64);
         let bb = beta * beta;
@@ -2639,7 +2661,7 @@ mod focal_section_term_rows {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (beta, v0) = (0.95_f64, 2.0_f64);
         let bb = beta * beta;

@@ -224,6 +224,9 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
                     instance, refusal, ..
                 } => (Some(*instance), None, unbounded(refusal)),
                 LeverRefusal::Shape { shape, refusal } => (None, Some(*shape), unbounded(refusal)),
+                LeverRefusal::Carried { shape, refusal } => {
+                    (None, Some(*shape), unbounded(refusal))
+                }
                 LeverRefusal::OutOfRange { .. } | LeverRefusal::BelowZeroBand { .. } => {
                     (None, None, None)
                 }

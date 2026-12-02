@@ -67,7 +67,7 @@ fn wavy(x: f64, y: f64) -> [f64; 3] {
 }
 
 /// **A many-span face's per-span set-up is linear in its span cells.**
-/// The work wall prices the composite rounds' cells only; the area
+/// The budget prices the composite rounds' cells only; the area
 /// pass, the hull blocks and the rational lane's statements run before
 /// any round, so a set-up that grew faster than the span cells would
 /// pass any wall. Each loop collapses u once per column and v per cell
@@ -103,13 +103,13 @@ fn a_many_span_faces_set_up_is_linear_in_its_span_cells() {
         &wavy,
         &|a, b| if (a + b).is_multiple_of(2) { 1.0 } else { w },
         (0.0, 1.0, 0.0, 1.0),
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
     );
     let took = t.elapsed();
     println!("delta-6092 {spans}x{spans} w {w}: {r:?} in {took:?}");
     assert!(
         took.as_secs_f64() < 60.0,
-        "a {spans} x {spans}-span face took {took:?} under a per-face wall: {r:?}"
+        "a {spans} x {spans}-span face took {took:?} within its budget: {r:?}"
     );
 }
 
