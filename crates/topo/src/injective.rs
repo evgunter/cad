@@ -5450,7 +5450,20 @@ fn present_curved<'a>(
                     form: Form::Harmonic { chart, image },
                     t,
                     along: shared.unwrap_or(Along {
-                        edges: vec![e.key],
+                        edges: {
+                            let mut v = vec![e.key];
+                            if let Some(th) = through.as_ref().filter(|th| {
+                                run.is_some()
+                                    && tmp_probe_nopast()
+                                    && near_edges.contains(&th.corner.other)
+                                    && near_edges.contains(&th.corner.read)
+                            }) {
+                                if let Some(o) = piece.boundary.edges.get(th.corner.other) {
+                                    v.push(o.key);
+                                }
+                            }
+                            v
+                        },
                         vertex: None,
                         whole: matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)),
                         params: Some(Params { t, periodic: true }),
@@ -5460,6 +5473,12 @@ fn present_curved<'a>(
                     past: through
                         .as_ref()
                         .filter(|th| th.conic || run.is_some())
+                        .filter(|th| {
+                            // PROBE: a both-shared corner's run is on the shared cell.
+                            !(tmp_probe_nopast()
+                                && near_edges.contains(&th.corner.other)
+                                && near_edges.contains(&th.corner.read))
+                        })
                         .map(|th| th.corner.vertex),
                     run,
                 }),
@@ -27257,6 +27276,10 @@ mod tmp_meas {
 fn tmp_probe_periodic() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("TMP_PROBE_PERIODIC").is_some())
+}
+fn tmp_probe_nopast() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TMP_PROBE_NOPAST").is_some())
 }
 fn tmp_probe_both() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
