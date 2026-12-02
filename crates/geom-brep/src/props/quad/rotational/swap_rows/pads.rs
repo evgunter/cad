@@ -123,7 +123,7 @@ fn the_chart_term_of_an_off_surface_carrier_is_padded() {
             let got = met(rotational_cut_face_rounds::<f64>(
                 &face,
                 band,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                 &mut to_pad(&face, 1e-11),
             ))
             .unwrap();
@@ -142,7 +142,7 @@ fn without_the_chart_term_pad_an_off_surface_carrier_escapes() {
     let got = met(rotational_cut_face_rounds::<f64>(
         &face,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_pad(&face, 1e-11),
     ))
     .unwrap();
@@ -199,7 +199,7 @@ fn far_face_holds(delta: f64, o: Point3<f64>, label: &str) {
     let got = met(rotational_cut_face_rounds::<f64>(
         &face,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_pad(&face, 1e-9),
     ))
     .unwrap();
@@ -283,7 +283,7 @@ fn a_pcurve_off_its_carrier_is_paid_for_by_the_map_residual() {
         let got = met(rotational_cut_face_rounds::<f64>(
             &face,
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_pad(&face, 1e-11),
         ))
         .unwrap();

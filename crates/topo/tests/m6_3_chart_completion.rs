@@ -43,7 +43,7 @@ fn sphere<T: Real>() -> Surface<T> {
             Vec3::new(T::zero(), T::zero(), T::one()),
             Vec3::new(T::one(), T::zero(), T::zero()),
         ),
-        radius: T::from_f64(1.0),
+        radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
     }
 }
 

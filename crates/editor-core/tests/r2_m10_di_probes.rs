@@ -172,7 +172,7 @@ impl Fnv {
                 self.u64(61);
                 self.p3(&origin);
                 self.v3(&axis);
-                self.s(*radius);
+                self.s(radius.get());
                 self.v3(&u_ref);
             }
             Surface::Cone { frame, half_angle } => {
@@ -187,7 +187,7 @@ impl Fnv {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(63);
                 self.p3(&center);
-                self.s(*radius);
+                self.s(radius.get());
                 self.v3(&axis);
                 self.v3(&u_ref);
             }
@@ -277,6 +277,13 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
             None => d.u64(0),
             Some(NodeResult::Failed(_)) => d.u64(1),
             Some(NodeResult::Poisoned { .. }) => d.u64(2),
+            // A family of no bodies digests as its `Family` value did,
+            // its members its own nodes' values, digested where each is
+            // read.
+            Some(NodeResult::Members(_)) => {
+                d.u64(3);
+                d.u64(19);
+            }
             Some(NodeResult::Ok(v)) => {
                 d.u64(3);
                 match &v.payload {
@@ -317,7 +324,6 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                             }
                         }
                     }
-                    ValuePayload::Family => d.u64(19),
                     ValuePayload::Datum(_) => d.u64(20),
                     ValuePayload::Instances(bodies) => {
                         d.u64(18);
@@ -583,7 +589,7 @@ fn direct_validation_door_behavior_at_dual64() {
     // called at a dual at all.
     let direct = topo::validate_geometric_structural(&body, tol);
     let policy: Result<topo::Replay<Dual64>, _> =
-        <Dual64 as topo::AtRestPolicy>::finish(body.clone(), tol);
+        <Dual64 as topo::AtRestPolicy>::finish(topo::Built::of(body.clone()), tol);
     assert!(
         policy.is_ok(),
         "the policy arm replays tier 2 and grants nothing: {policy:?}"

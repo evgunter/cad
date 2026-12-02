@@ -303,6 +303,17 @@ impl Hovered {
         }
     }
 
+    /// The body of [`Hovered::node`]'s value the cursor is over; `None`
+    /// for a profile or a datum, which is no body.
+    pub fn body(&self) -> Option<u32> {
+        match self {
+            Self::Face(face) => Some(face.body),
+            Self::Edge(edge) => Some(edge.body),
+            Self::Vertex(vertex) => Some(vertex.body),
+            Self::Profile(_) | Self::Datum(_) => None,
+        }
+    }
+
     /// The feature the hovered entity belongs to.
     pub fn feature(&self) -> RecipeNodeId {
         match self {

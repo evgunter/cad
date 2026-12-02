@@ -144,6 +144,7 @@
 use geom_core::Real;
 #[cfg(doc)]
 use geom_core::UnitVec3;
+use geom_core::lift::Lift;
 
 use crate::curves::Curve3;
 use crate::surfaces::Surface;
@@ -194,9 +195,14 @@ impl<T: Real> Surface<T> {
     /// field through `f`, the NURBS payload through
     /// [`NurbsSurface::map_scalar`], the approximating payload through
     /// [`ApproxSurface::map_scalar`]. Poison travels.
+    ///
+    /// The lift is sealed ([`Lift`]): a cylinder's and a sphere's radius
+    /// cross with their decision ([`crate::Radius::lifted`]), which an
+    /// arbitrary map would not keep.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Surface<U> {
-        self.map_with(&f, |frame| frame.map_scalar(&f))
+    pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Surface<U> {
+        let f = |x| lift.of(x);
+        self.map_with(&lift, &f, |frame| frame.map_scalar(f))
     }
 
     /// **A test's reading of this surface at another scalar**, its frame
@@ -208,14 +214,15 @@ impl<T: Real> Surface<T> {
     #[must_use]
     pub fn map_scalar_on<U: Real>(
         &self,
-        f: impl Fn(T) -> U,
+        lift: impl Lift<T, U>,
         frame: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
     ) -> Surface<U> {
-        self.map_with(&f, frame)
+        self.map_with(&lift, &|x| lift.of(x), frame)
     }
 
     fn map_with<U: Real>(
         &self,
+        lift: &impl Lift<T, U>,
         f: &impl Fn(T) -> U,
         frame_of: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
     ) -> Surface<U> {
@@ -225,7 +232,7 @@ impl<T: Real> Surface<T> {
             },
             Surface::Cylinder { frame, radius } => Surface::Cylinder {
                 frame: frame_of(frame),
-                radius: f(*radius),
+                radius: radius.lifted(lift),
             },
             Surface::Cone { frame, half_angle } => Surface::Cone {
                 frame: frame_of(frame),
@@ -233,7 +240,7 @@ impl<T: Real> Surface<T> {
             },
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
-                radius: f(*radius),
+                radius: radius.lifted(lift),
             },
             Surface::Torus {
                 frame,

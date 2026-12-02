@@ -36,7 +36,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     );
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(o, z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
@@ -44,7 +44,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
@@ -91,7 +91,12 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
         ),
         (
             "a sphere meridian",
-            geom::pole_form::sphere_meridian(o, 1.0, z, x),
+            geom::pole_form::sphere_meridian(
+                o,
+                1.0,
+                geom::stated_direction(z),
+                geom::stated_direction(x),
+            ),
             &sphere,
             (0.0, TAU),
             (0.2, 1.3),

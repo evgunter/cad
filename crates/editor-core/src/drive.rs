@@ -1775,6 +1775,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     {
         let (escalations, failure) = match result {
             NodeResult::Ok(v) => (&v.escalations, None),
+            NodeResult::Members(family) => (&family.escalations, None),
             NodeResult::Failed(e) => (&e.escalations, Some(e)),
             NodeResult::Poisoned { .. } => continue,
         };
@@ -1832,7 +1833,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 node_keys: leaf
                     .order
                     .iter()
-                    .filter_map(|&id| leaf.value(id).map(|v| (id, v.content_key)))
+                    .filter_map(|&id| {
+                        leaf.result(id)
+                            .and_then(NodeResult::content_key)
+                            .map(|key| (id, key))
+                    })
                     .collect(),
             },
         });
@@ -2305,7 +2310,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         );
         let (sin, cos) = tilt.sin_cos();
@@ -2318,8 +2323,8 @@ mod tests {
         };
         let mut arena: slotmap::SlotMap<SurfaceKey, Surface<Interval>> =
             slotmap::SlotMap::with_key();
-        let k1 = arena.insert(s1.map_scalar(lift));
-        let k2 = arena.insert(s2.map_scalar(lift));
+        let k1 = arena.insert(s1.map_scalar(geom_core::lift::Stated(&lift)));
+        let k2 = arena.insert(s2.map_scalar(geom_core::lift::Stated(&lift)));
         let carrier = Curve3::line(
             Point3::new(x, 0.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),

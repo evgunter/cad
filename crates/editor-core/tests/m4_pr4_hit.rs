@@ -45,7 +45,6 @@ fn bodies_of(payload: &ValuePayload<f64>) -> Vec<(u32, &Body<f64>)> {
             }
             out
         }
-        ValuePayload::Family => vec![],
         ValuePayload::Instances(v) => v
             .iter()
             .enumerate()
@@ -342,8 +341,6 @@ fn hit_test_error_display_names_its_content_not_its_struct() {
         node,
         body: 0,
         t: f64::from(at),
-        t_lo: f64::from(at),
-        t_hi: f64::from(at),
         point: geom_core::Point3::new(0.0, 0.0, 0.0),
     };
     let cases = [

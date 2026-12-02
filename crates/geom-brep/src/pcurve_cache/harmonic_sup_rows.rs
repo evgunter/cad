@@ -108,7 +108,7 @@ pub(super) fn certifies(
         f(t0),
         f(t1),
         &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
@@ -230,7 +230,7 @@ fn cylinder_meridian_a_radial_circle_reads_once() {
     let (r, d, rise) = (0.5, 0.75 * zero(), 0.3);
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let a = Vec3::new(d, 0.0, rise);
     let u_ref = a.normalize();
@@ -270,7 +270,7 @@ fn sphere_parallel_a_still_winding_reads_its_drift_once() {
     let d = 0.75 * zero();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let carrier = circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -338,7 +338,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(center, axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
@@ -373,7 +373,7 @@ fn fidelity_a_drifted_pair_reads_once() {
     let r = 0.5;
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let carrier = circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
     let Pcurve::Harmonic {
@@ -486,7 +486,7 @@ fn certifies_projected(
     .unwrap_or_else(|e| panic!("{what}: certifies at f64: {e:?}"));
     let f = Interval::from_f64;
     let carrier_i = carrier.map_scalar(f);
-    let surface_i = surface.map_scalar(f);
+    let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
     let image_i = projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band())
         .unwrap_or_else(|e| panic!("{what}: projects at Interval: {e:?}"));
     let image_i = shift_frame(image_i, frame_moves(stored, carrier, surface, (t0, t1)));
@@ -576,7 +576,7 @@ fn general_sphere_circle(shift: Vec3<f64>) -> Curve3<f64> {
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -689,7 +689,10 @@ fn a_tilt_in_the_band_decides_no_class() {
             derive_harmonic(c, surface, Placement::own(c, surface), band()).map(|_| ())
         };
         let derived_at = || {
-            let (c, s) = (carrier.map_scalar(at), surface.map_scalar(at));
+            let (c, s) = (
+                carrier.map_scalar(at),
+                surface.map_scalar(geom_core::lift::Stated(&at)),
+            );
             derive_harmonic(&c, &s, Placement::own(&c, &s), band()).map(|_| ())
         };
         for (lane, got) in [("f64", derived(&carrier)), ("Interval", derived_at())] {
@@ -708,7 +711,11 @@ fn a_tilt_in_the_band_decides_no_class() {
         if want == PcurveCheck::ChartClass {
             let (minted, minted_at) = (
                 chart_pcurve(&carrier, surface, band()),
-                chart_pcurve(&carrier.map_scalar(at), &surface.map_scalar(at), band()),
+                chart_pcurve(
+                    &carrier.map_scalar(at),
+                    &surface.map_scalar(geom_core::lift::Stated(&at)),
+                    band(),
+                ),
             );
             assert!(
                 matches!(minted, Ok(Pcurve::Projected(_)))
@@ -800,7 +807,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
             Vec3::unit_y(),
         )
         .map_scalar(&at);
-        let sphere = unit_sphere().map_scalar(&at);
+        let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
         PcurveCache::certify(image, at(0.0), tau, &carrier, &sphere, band()).map(|_| ())
@@ -886,7 +893,7 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
         let n = Vec3::new(0.0, -s, c);
         let carrier =
             Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
-        let sphere = unit_sphere().map_scalar(&at);
+        let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
         PcurveCache::certify(image.clone(), at(0.0), tau, &carrier, &sphere, band())?;

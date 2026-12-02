@@ -149,8 +149,8 @@ fn prism_pair() -> Body<f64> {
 /// ε — one posture at every ε row, which is what the module docs'
 /// vacuity argument needs.
 ///
-/// `k = 1e5` is eight orders below the exhaustion threshold
-/// (about `9e12·ε`, [`EXHAUSTING`]) and five orders above ε itself, so
+/// `k = 1e5` is eight orders below the exhausting prism
+/// ([`EXHAUSTING`]) and five orders above ε itself, so
 /// neither end of the window is near. It converges in the schedule's
 /// FIRST round at every ε row — measured: the same 8 quadrature
 /// verdicts and the same ~0.43 s a call at 1e-9, 1e-6 and 1e-12, where
@@ -165,19 +165,18 @@ fn prism() -> Body<f64> {
 /// The same scaling argument as [`prism`], read from the other side.
 /// The window is two-sided and both ends are real:
 ///
-/// * from BELOW, measured at ε = 1e-9 through `mass_properties` at the
-///   pinned resolution: the prism meets the target at `8e12·ε` and
-///   stops at its work wall at `1e13·ε`, so the schedule exhausts once
-///   `s` passes about `9e12·ε`;
+/// * from BELOW, the question's budget: [`split_resolution`] is asked
+///   within [`SPLIT_BUDGET`], which this prism cannot meet its target
+///   in and the small and fine prisms meet theirs well inside;
 /// * from ABOVE, the loft's carrier certification is a RELATIVE
 ///   residual, so a body more than ~1e15·ε across cannot be built at
 ///   all (it refuses `ResidualExceeded` before any quadrature runs).
 ///
-/// `2e13` sits 2.2 times above the first bound and fifty times below
-/// the second, as far above it as the session box leaves room for at
-/// ε = 1e-9 ([`split_unit`]). The headroom is thin: should the threshold
-/// drift past `2e13`, the exhausting pairs measure, and `ROUND SPLIT`'s
-/// "exactly the exhausting pair stops short" is the row that says so.
+/// `2e13` sits fifty times below the second, as far out as the session
+/// box leaves room for at ε = 1e-9 ([`split_unit`]). Should the
+/// prism's work to its target fall to [`SPLIT_BUDGET`], the exhausting
+/// pairs measure, and `ROUND SPLIT`'s "exactly the exhausting pair
+/// stops short" is the row that says so.
 const EXHAUSTING: f64 = 2.0e13;
 
 /// **The split rows' unit** ([`crate::common::box_unit`]): the length
@@ -201,10 +200,22 @@ fn split_unit(eps: f64) -> f64 {
 const EXHAUSTING_REACH: f64 = core::f64::consts::SQRT_2 * EXHAUSTING;
 
 /// [`split_unit`]'s resolution: the pinned `1024·ε` scaled as the
-/// prisms are.
-fn split_resolution(eps: f64) -> topo::Settle<f64> {
-    crate::common::unit_resolution(split_unit(eps))
+/// prisms are, asked within [`SPLIT_BUDGET`].
+fn split_resolution(eps: f64) -> topo::Question<f64> {
+    let mut question = crate::common::unit_resolution(split_unit(eps));
+    question.budget = topo::Budget::work(SPLIT_BUDGET);
+    question
 }
+
+/// **The work [`split_resolution`] may spend**, between what the
+/// prisms' targets cost. Measured at ε = 1e-9 on the prisms alone: the
+/// small and the fine prism meet theirs within `1e6`, and the
+/// exhausting prism stops at the budget at `1e6` and `4e6` and meets
+/// its target from `14.25e6` (so within the kernel's own constant,
+/// `geom_brep::props::quad::KERNEL_QUESTION_WORK`, it measures: one
+/// budget for the question, spent where the enclosure is widest, buys
+/// what a wall per face did not).
+const SPLIT_BUDGET: usize = 4_000_000;
 
 /// [`arc_prism_at`], its refusal handed back: the exhausting prism's
 /// loft where it lies past the session box.
@@ -511,7 +522,7 @@ fn a_multi_solid_certificate_reads_each_face_once() {
 ///
 /// **CONTINUATION BRACKET** rides on those two. In both the gate stopped
 /// the exhausting prism's walls where the sign settled, and the
-/// continuation runs them on to their work wall, so the bracket it hands
+/// continuation runs them on to their budget, so the bracket it hands
 /// back must be strictly narrower than the certificate's, meet it, and
 /// hold the closed form.
 ///
@@ -623,8 +634,8 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                 let bracket = continued.enclosure.enclosure();
                 // In either order the continuation resumes: the gate
                 // stops each face where the sign settles, so the
-                // continuation runs the exhausting wall on to its work
-                // wall.
+                // continuation runs the exhausting wall on to its
+                // budget.
                 {
                     let (before, after) = (
                         gated_bracket.volume_hi - gated_bracket.volume_lo,
