@@ -2785,7 +2785,7 @@ fn germ_dir<T: Decide>(
 /// The meeting's refusals; [`BooleanError::ClassificationInvariant`]
 /// where the record's faces are one carrier, or no ray, or more than
 /// one, lies within both sectors.
-fn fan_germ_dir<T: Decide>(
+fn fan_germ_dir<T: geom_brep::ScalarLanes>(
     (a_body, a_vertex, sa): (&Body<T>, VertexKey, &BoolSector<T>),
     (b_body, b_vertex, sb): (&Body<T>, VertexKey, &BoolSector<T>),
     fan: super::fan::Fan<'_, T>,
