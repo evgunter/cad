@@ -44,7 +44,7 @@ corpus rows the census lists refusing at `1v19`/`3v1` across `20v5`
 |---|---|---|---|
 | `editor-core::all coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls` (26.5) | pass | 4 `f64` + 6 `Sym<f64>`, all `Embedded` (`splits: 0`, every pair `by_kind`) | — |
 | `editor-core::all m4_pr8_corpus::every_document_evaluates_green` (89.7) | pass | 584 `f64`, all `Embedded` | — |
-| `editor-core::all m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes` | see below | | |
+| `editor-core::all m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes` (~20 min, beside other runs) | pass | 722 `f64` E; 453 `Interval` E, 1 R | the one refusal is not the bushing: a 28-face body, plane `5v1` × cylinder `25v1` both `Of[Side]`, `Budget(Pairs)` 65,536 at depth 36 |
 | `topo` `injective::presentation_rows::two_walls_glued_across_a_circle_of_two_arcs_certify_beside_its_joint` | pass | (unit) | — |
 | `topo` `injective::presentation_rows::a_face_through_the_unshared_arc_of_a_side_is_not_certified` | pass | (unit) | — |
 
@@ -56,7 +56,9 @@ walked, so neither the missing zero nor the periodic cover is reached.
 Not traced which reading discharges it (the cover landed with PR 7322,
 which the row's last section already measured passing). The other 27
 corpus rows were not run one by one; the whole corpus at `f64`
-(`m4_pr8_corpus`) holds, which is the document they share.
+(`m4_pr8_corpus`) holds, which is the document they share, and at
+`Interval` (`m10_p_fence`) only one ask of another body refuses.
+`viewer::all` was not built.
 
 ## 2. `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair` — PARTIAL (2 hold, 2 MOVED)
 
