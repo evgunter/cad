@@ -143,14 +143,17 @@
 
 mod admit;
 pub mod arms;
+pub(crate) mod band_end;
 pub mod battery;
 pub mod build;
+pub(crate) mod chain;
 mod consume;
 mod junction;
 pub mod naming;
 mod open;
 pub(crate) mod reach;
 pub mod surgery;
+mod trihedron;
 
 use core::fmt;
 
@@ -161,12 +164,14 @@ use geom_core::{Band, BandError, Decide, Indeterminate, Margin, MarginDiag, Marg
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
+pub use band_end::{EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
 pub use battery::{
-    BatteryVerdict, BlendRequest, ChainClosure, Convexity, Link, Overrun, Turn, TurnRunOut,
-    ball_side, blend_sense, run_battery, run_battery_for,
+    BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
+pub use chain::{Chain, ChainClosure, Junction, Link};
 pub use naming::{BlendNaming, RimSide};
+pub use trihedron::Trihedron;
 
 /// **Which band a request grafts onto its edges.** The battery, the
 /// admission doors and the composition surgery are shared by both
@@ -351,12 +356,20 @@ pub enum BlendDecision {
     /// the axes not parallel, the axes coplanar), whose in-band verdict
     /// is reported as this decision.
     MitreSection,
+    /// `fillet3_carrier_frame`: a band's or a patch's surface has a
+    /// frame, its axis a definite direction and its seam reference
+    /// definitely off that axis ([`geom_core::RigidMotion::from_aim_and_reference`],
+    /// [`geom_core::RigidMotion::from_axis_and_reference`]). Each mint is
+    /// reached past the gates that rule its degenerate input out, so a
+    /// definite zero is the surgery contradicting itself
+    /// ([`BlendError::SurgeryInvariant`]) and only the band refuses here.
+    CarrierFrame,
 }
 
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::RadiusHeadroom,
         Self::FaceClearance,
         Self::SpineRegularity,
@@ -380,6 +393,7 @@ impl BlendDecision {
         Self::TurnOverrunChord,
         Self::TurnFeet,
         Self::MitreSection,
+        Self::CarrierFrame,
     ];
 
     /// The wording of the rung an edge's wedge fold escalated at
@@ -432,6 +446,7 @@ impl BlendDecision {
             Self::TurnOverrunChord => "fillet3_turn_overrun_chord",
             Self::TurnFeet => "fillet3_turn_feet",
             Self::MitreSection => "cylinder_cylinder_section",
+            Self::CarrierFrame => "fillet3_carrier_frame",
         }
     }
 
@@ -505,6 +520,10 @@ impl BlendDecision {
                 "whether a filleted turn's two bands meet in an ellipse (the margin is the \
                  section's: the radii's difference, the axes' parallelism or their coplanarity)"
             }
+            Self::CarrierFrame => {
+                "whether a band's or a corner patch's surface has an axis and a seam direction \
+                 clearly off it (the margin is the shorter of the two before it is normalized)"
+            }
         }
     }
 
@@ -541,6 +560,7 @@ impl BlendDecision {
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
                 FILLET3_TURN_RECOURSE
             }
+            Self::CarrierFrame => FILLET3_CARRIER_FRAME_RECOURSE,
         }
     }
 
@@ -565,6 +585,7 @@ impl BlendDecision {
             // it can quote instead is read in `sized_on`.
             Self::MaterialSide => Some(("length", SizedPass::NonZero)),
             Self::CornerIndependence => Some(("spread of the face normals", SizedPass::Positive)),
+            Self::CarrierFrame => Some(("length", SizedPass::Positive)),
             // Either definite sign of the sagitta picks a description.
             Self::ContactSecondOrder | Self::LinkBend => Some(("separation", SizedPass::AnySign)),
             Self::ChainG1
@@ -657,6 +678,33 @@ pub(crate) fn classify<T: Decide>(
         decision,
         source,
     })
+}
+
+/// **A carrier-frame mint's refusal, at `site` holding `at`**
+/// ([`BlendDecision::CarrierFrame`]): in band, the escalation; a
+/// definite zero, a non-finite or an underflowed length, the surgery's
+/// own invariant, since the gates before every mint rule its degenerate
+/// input out.
+pub(crate) fn carrier_frame_refused(
+    site: BlendSite,
+    at: EntityId,
+) -> impl Fn(geom_core::OrthonormalizeError) -> BlendError {
+    move |e| match e.error {
+        geom_core::UnitVec3Error::Escalated(source) => BlendError::Escalated {
+            site,
+            decision: BlendDecision::CarrierFrame,
+            source,
+        },
+        geom_core::UnitVec3Error::Degenerate
+        | geom_core::UnitVec3Error::NonFiniteLength
+        | geom_core::UnitVec3Error::UnderflowedLength => BlendError::SurgeryInvariant {
+            at,
+            detail: match e.axis {
+                geom_core::OrthoAxis::U => "a band's surface axis has no direction",
+                geom_core::OrthoAxis::V => "a band's surface seam lies along its axis",
+            },
+        },
+    }
 }
 
 /// [`classify`], with the margin the sign was decided on.
@@ -1252,6 +1300,14 @@ pub const FILLET3_TURN_RECOURSE: &str = "make the two bands' feet on the vertex'
 /// kind, plainly.
 pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, where the band ends \
      in a circle, or tilt it clearly off square, where the band ends in an ellipse";
+/// The lever of `fillet3_carrier_frame`: the band's or patch's axis or
+/// seam direction is a difference that nearly cancels, which happens
+/// only where its supports nearly take a configuration the gates before
+/// it refuse (faces nearly opposed or nearly parallel, a rim nearly on
+/// its axis), so the way out is to move them clearly off it.
+pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend rounds clearly off \
+     meeting edge-on, back to back or along one line, so the band's surface has an axis and a \
+     seam it can read";
 /// The lever of `fillet3_corner_independence`'s in-band arm.
 ///
 /// The corner it is read at is already trivalent and requested as some
@@ -1479,8 +1535,8 @@ pub enum Breach {
     /// touch, a chain across two shells.
     Disagrees,
     /// The entity is construction scaffolding a finished body does not
-    /// hold: an edge with no certified carrier (a null edge), or a
-    /// lone-vertex cycle. The one breach with a way through, and it is
+    /// hold: an edge with no certified carrier (a null edge), a
+    /// lone-vertex cycle, or a face with no surface yet. The one breach with a way through, and it is
     /// the advice every door gives an operand with scaffolding at rest
     /// ([`topo::SCAFFOLDING_RECOURSE`]): a direct battery
     /// caller hands in a body no door gated.
@@ -1717,7 +1773,7 @@ pub enum BlendError {
         edge: EdgeKey,
         /// Meters; positive = convex. This is the link's OWN
         /// classified margin, the one its convexity was decided from
-        /// when the link resolved (`battery::Link::convexity_margin`):
+        /// when the link resolved (`chain::Link::convexity_margin`):
         /// `((n₊ × n₋)·τ̂)·arm` under `dihedral_sign` at the
         /// fold's first station on a crease, and on a knife link the end's
         /// levered sagitta under `material_cusp_side` (a cusp convex, a slit
@@ -1823,6 +1879,53 @@ pub enum BlendError {
         /// straddling or poisoned enclosure reports the end that fails.
         size: f64,
     },
+    /// **The band's size is positive and beyond the representable
+    /// range**: its bracket's upper end is not finite. A limit (D2
+    /// addendum row 1(b)), not invalid input: the request is a size,
+    /// and the kernel's arms build their conics from it and from sums
+    /// of it, which no unbounded length is. Its lever is the size
+    /// itself. Checked at the door with [`Self::NonpositiveSize`], and
+    /// for the reason that variant gives: it is a fact about the
+    /// request.
+    SizeBeyondRange {
+        /// The size as handed in, meters: its bracket's upper end, the
+        /// end that fails.
+        size: f64,
+    },
+    /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
+    /// at the one mint ([`geom_core::Size`]), and where:
+    ///
+    /// - the ball's radius, at its arm, before the battery: the
+    ///   request's own number, gated at the doors, so only a caller of
+    ///   the bare battery reaches it (a negative, a zero, `∞`, NaN);
+    /// - a circular spine's radius, where predicate 3 decides it
+    ///   `Positive` and it is past the float range;
+    /// - a trim circle's radius, at the post-battery mint, where every
+    ///   predicate on the link has passed it;
+    /// - a mixed corner's `r + r`, at the corner's plan, past the float
+    ///   range.
+    ///
+    /// A limit (D2 addendum row 1(b)) whose lever is the size.
+    ComputedSize {
+        /// Where: the link's edge, or the corner's vertex.
+        at: EntityId,
+        /// Which size.
+        size: arms::ArmSize,
+        /// The mint's refusal, its value told in its role: the ball's as
+        /// given, every other as computed.
+        refusal: geom_core::SizeRefusal,
+    },
+    /// **A mixed corner's torus is not a ring on the run's band**: its
+    /// ring (`R = r + r` over tube `r`) decided under the convention's
+    /// own rows ([`geom::RingTorus::of`]) not `Positive`, which is the
+    /// request's size undecided against the tolerance. A limit whose
+    /// lever is the size.
+    CornerRing {
+        /// The corner.
+        vertex: VertexKey,
+        /// The refusing half's escalation ([`geom::NotARing::escalation`]).
+        source: Indeterminate,
+    },
     /// **Frontier** (D2 addendum row 2): a property of the requested
     /// CHAIN puts it outside the built door.
     ///
@@ -1884,6 +1987,13 @@ pub enum BlendError {
     NotFinished {
         /// The finish's findings.
         findings: topo::NotFinished,
+    },
+    /// **A contact record of the operand does not carry onto the
+    /// blended body** through the blend's lineage
+    /// ([`topo::ContactRecords::carried_through`]).
+    Carry {
+        /// The carry's refusal.
+        refusal: topo::CarryRefusal,
     },
     /// **The surgery's OWN invariant did not hold** (D2 addendum row 4,
     /// announced instead of panicked): a carve step reached a state its
@@ -1985,18 +2095,6 @@ pub enum BlendError {
         /// own region's boundary.
         margin: ClassifiedMargin,
     },
-    /// **The result's pcurve caches could not be re-minted** after the
-    /// surgery ([`topo::mint_pcurves`]'s refusal, forwarded) — a chart
-    /// image outside a derivation route, a loop that does not close in
-    /// the chart, or a cache that fails its certification.
-    ///
-    /// The pass's own typed refusal is nested whole: it names the
-    /// half-edge or face at fault and its own reason, which no
-    /// rendering of this error has to reconstruct.
-    PcurveMint {
-        /// The pcurve pass's typed refusal.
-        source: topo::PcurveMintError,
-    },
     /// **An Euler operator refused during assembly.**
     ///
     /// The operator's own refusal is nested whole — `Argument`,
@@ -2091,6 +2189,7 @@ impl BlendError {
                 ..
             } => Some(*edge),
             Self::FaceClearance { at, .. }
+            | Self::ComputedSize { at, .. }
             | Self::UnsupportedGeometry { at, .. }
             | Self::BodyNotIntact { at, .. }
             | Self::SurgeryInvariant { at, .. }
@@ -2106,9 +2205,11 @@ impl BlendError {
             | Self::UnbuiltEnd(_)
             | Self::Escalated { .. }
             | Self::NonpositiveSize { .. }
+            | Self::SizeBeyondRange { .. }
+            | Self::CornerRing { .. }
             | Self::NotFinished { .. }
+            | Self::Carry { .. }
             | Self::RingClearance { .. }
-            | Self::PcurveMint { .. }
             | Self::Op { .. }
             | Self::Join { .. } => None,
         }
@@ -2312,6 +2413,23 @@ impl BlendError {
                 "the band size {size} m is not definitely positive. Recourse: supply a \
                  positive radius or setback"
             ),
+            Self::SizeBeyondRange { size } => write!(
+                f,
+                "the band size {size} m is beyond the representable range. Recourse: supply a \
+                 finite radius or setback"
+            ),
+            Self::ComputedSize { size, refusal, .. } => write!(
+                f,
+                "{} is not a size the band can be built from: {refusal}. Recourse: supply \
+                 another radius or setback",
+                size.name()
+            ),
+            Self::CornerRing { source, .. } => write!(
+                f,
+                "the mixed corner's torus is not a ring at this tolerance ({}). Recourse: \
+                 supply a radius or setback the tolerance decides positive",
+                source.margin
+            ),
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
             }
@@ -2342,6 +2460,7 @@ impl BlendError {
             Self::NotFinished { findings } => {
                 write!(f, "the blended body is not a finished body: {findings}")
             }
+            Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::SurgeryInvariant { at, detail } => write!(
                 f,
                 "{detail} — at {at}: the blend surgery contradicted its own earlier \
@@ -2391,11 +2510,6 @@ impl BlendError {
                      {FILLET3_INSIDE_RECOURSE}"
                 )
             }
-            Self::PcurveMint { source } => write!(
-                f,
-                "pcurve re-mint after surgery — {}",
-                geom_brep::recourse::read_at(source, door)
-            ),
             Self::Op { site, source } => {
                 write!(
                     f,
@@ -2419,7 +2533,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 31] = [
+pub const ALL_RECOURSES: [(&str, &str); 32] = [
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
@@ -2451,6 +2565,7 @@ pub const ALL_RECOURSES: [(&str, &str); 31] = [
     ("feet-cross", FEET_CROSS_RECOURSE),
     ("foot-inside", FOOT_INSIDE_A_FACE_RECOURSE),
     ("dependent-normals", FILLET3_DEPENDENT_NORMALS_RECOURSE),
+    ("carrier-frame", FILLET3_CARRIER_FRAME_RECOURSE),
 ];
 
 #[cfg(test)]
@@ -2612,11 +2727,15 @@ mod recourse_tests {
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::RepeatedEdge { .. } => Recourse::None,
             BlendError::NonpositiveSize { .. } => Recourse::None,
+            // A limit whose own Display ends on its lever, the size.
+            BlendError::SizeBeyondRange { .. } => Recourse::None,
+            BlendError::ComputedSize { .. } => Recourse::None,
+            BlendError::CornerRing { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
+            BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
             // The surgery's own invariant (row 4, announced).
             BlendError::SurgeryInvariant { .. } => Recourse::None,
-            BlendError::PcurveMint { .. } => Recourse::None,
             BlendError::Op { .. } => Recourse::None,
             // The join's refusal carries its own ending.
             BlendError::Join { .. } => Recourse::None,
@@ -2747,6 +2866,23 @@ mod recourse_tests {
                 edge: EdgeKey::default(),
             },
             BlendError::NonpositiveSize { size: 0.0 },
+            BlendError::SizeBeyondRange {
+                size: f64::INFINITY,
+            },
+            BlendError::ComputedSize {
+                at: EntityId::Edge(EdgeKey::default()),
+                size: super::arms::ArmSize::Trim,
+                refusal: geom_core::Size::new(f64::INFINITY).expect_err("an infinite size refuses"),
+            },
+            BlendError::CornerRing {
+                vertex: VertexKey::default(),
+                source: geom::require_ring_torus(
+                    2e-12,
+                    1e-12,
+                    Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+                )
+                .expect_err("a ring inside the band refuses"),
+            },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),
                 detail: "a chain shape that is not built",
@@ -2802,11 +2938,6 @@ mod recourse_tests {
                 at: EntityId::Face(FaceKey::default()),
                 chain: Convexity::Convex,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
-            },
-            BlendError::PcurveMint {
-                source: topo::PcurveMintError::LoopNotClosed {
-                    face: FaceKey::default(),
-                },
             },
             BlendError::Op {
                 site: "strut mev",
@@ -3047,5 +3178,73 @@ mod recourse_tests {
                  binding's prose gate instead of raising: {text}"
             );
         }
+    }
+
+    /// **A carrier frame's refusal is its decision's**, fed the
+    /// degenerate input at the two mint doors every private band seam
+    /// routes through (`arms::frame_about`, `arms::frame_along`): a
+    /// residual in band escalates `fillet3_carrier_frame`; a zero axis
+    /// or a non-finite reference is the surgery's own invariant. A
+    /// corner chart's, at the same doors, is the corner independence's.
+    #[test]
+    fn a_carrier_frame_refuses_as_its_decision_at_both_mint_doors() {
+        use geom_core::{Point3, Tol, UnitVec3, Vec3};
+        let band = Band::linear(Tol::witness()).expect("the band");
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let aim = UnitVec3::exact_z();
+        let mid = (band.zero() + band.escalate()) / 2.0;
+        let edge = EdgeKey::default();
+        let refused = super::carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
+        let in_band = super::arms::frame_about(o, aim, Vec3::new(mid, 0.0, 1.0), band)
+            .expect_err("a seam in band of the axis");
+        match refused(in_band) {
+            BlendError::Escalated {
+                decision: BlendDecision::CarrierFrame,
+                source,
+                ..
+            } => assert_eq!(source.predicate, Some("fillet3_carrier_frame")),
+            other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
+        }
+        let clear = super::arms::frame_about(o, aim, Vec3::new(1.0, 0.0, 1.0), band)
+            .expect("a seam clear of the axis mints");
+        let u = clear.u_ref();
+        assert_eq!([u.x, u.y, u.z], [1.0, 0.0, 0.0], "the seam, bit for bit");
+        let zero =
+            super::arms::frame_along(o, Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), band)
+                .expect_err("a zero axis");
+        assert!(
+            matches!(refused(zero), BlendError::SurgeryInvariant { .. }),
+            "a zero axis is the surgery's invariant"
+        );
+        let poison = super::arms::frame_about(o, aim, Vec3::new(f64::NAN, 0.0, 0.0), band)
+            .expect_err("a non-finite seam");
+        assert!(
+            matches!(refused(poison), BlendError::SurgeryInvariant { .. }),
+            "a non-finite seam is the surgery's invariant"
+        );
+        let vertex = VertexKey::default();
+        let corner = super::build::corner_frame_refused(vertex);
+        let feet = |c: Vec3<f64>| {
+            super::arms::corner_chart(
+                o,
+                [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), c],
+                super::battery::corner_arm(1.0),
+                band,
+            )
+        };
+        match corner(feet(Vec3::new(1.0, 0.0, mid)).expect_err("a turn in band")) {
+            BlendError::Escalated {
+                decision: BlendDecision::CornerIndependence,
+                ..
+            } => {}
+            other => panic!("an in-band corner turn escalates the independence: {other:?}"),
+        }
+        assert!(
+            matches!(
+                corner(feet(Vec3::new(1.0, 1.0, 0.0)).expect_err("dependent feet")),
+                BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals { .. })
+            ),
+            "dependent feet are the dependent-normals end"
+        );
     }
 }

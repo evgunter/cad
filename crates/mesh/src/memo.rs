@@ -1172,24 +1172,26 @@ impl KeyWriter {
                 self.u8(2);
                 self.nurbs2(c);
             }
-            // No mesh lane reads a stated end: the chord pass reads the
-            // map ([`Pcurve::eval`]), so the key holds the map alone.
-            Pcurve::IsoLine { p0, pl, .. } => {
+            // An iso image is keyed as the straight chart segment it is:
+            // its chart point at the origin of its map and its velocity
+            // (an arc rim's whole displacement).
+            Pcurve::IsoLine { line, at0, rate } => {
                 self.u8(3);
-                self.p2(*p0);
-                self.v2(*pl);
+                self.p2(line.point(*at0));
+                self.v2(line.vector(*rate));
             }
             Pcurve::IsoArc {
-                p0,
-                pd,
+                line,
+                g0,
+                gd,
                 t0,
                 angle,
                 breaks,
                 ends,
             } => {
                 self.u8(4);
-                self.p2(*p0);
-                self.v2(*pd);
+                self.p2(line.point(*g0));
+                self.v2(line.vector(*gd));
                 self.f64(*t0);
                 self.f64(*angle);
                 self.knots(breaks);
@@ -1358,9 +1360,9 @@ mod tests {
             positions: ids.iter().map(|&i| p(f64::from(i))).collect(),
             chord_params: vec![0.0, 0.5, 1.0],
             pcurve: Some(Pcurve::IsoLine {
-                p0: Point2::new(seed, 0.0),
-                pl: Vec2::new(0.0, 1.0),
-                ends: None,
+                line: geom_brep::ChartLine::column(seed),
+                at0: 0.0,
+                rate: 1.0,
             }),
             lineage: Some(ids[0]),
             across: Some(ids[0]),
@@ -1379,7 +1381,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
@@ -1450,7 +1452,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 }
             },
             [true, true, true],
@@ -1459,7 +1461,7 @@ mod tests {
             "a surface parameter",
             |f| {
                 if let Surface::Cylinder { radius, .. } = &mut f.surface {
-                    *radius *= 2.0;
+                    *radius = geom::Radius::fixture(radius.get() * 2.0, geom_core::Tol::witness());
                 }
             },
             [false, true, true],
@@ -1519,9 +1521,9 @@ mod tests {
             "a pcurve",
             |f| {
                 f.loops[0][1].pcurve = Some(Pcurve::IsoLine {
-                    p0: Point2::new(3.0, 0.0),
-                    pl: Vec2::new(0.0, 1.0),
-                    ends: None,
+                    line: geom_brep::ChartLine::column(3.0),
+                    at0: 0.0,
+                    rate: 1.0,
                 })
             },
             [false, false, true],
@@ -1734,7 +1736,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |start, end| {
@@ -1776,7 +1778,7 @@ mod tests {
         };
         let base = geom::test_support::scalar_base();
         for kind in geom::test_support::analytic_surfaces() {
-            let at_rest = (kind.build)(&base);
+            let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let SurfaceData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
             };
@@ -1807,7 +1809,7 @@ mod tests {
                 let mut moved = base.clone();
                 moved[i] += 0.5;
                 assert_ne!(
-                    key(&(kind.build)(&moved)),
+                    key(&(kind.build)(&moved, geom_core::Tol::witness())),
                     key(&at_rest),
                     "{at_rest:?}: the key missed a change to {} (scalar {i})",
                     datum.name()
@@ -1863,7 +1865,7 @@ mod tests {
         };
         let base = geom::test_support::scalar_base();
         for kind in geom::test_support::analytic_curves() {
-            let at_rest = (kind.build)(&base);
+            let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let CurveData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
             };
@@ -1892,7 +1894,7 @@ mod tests {
                 let mut moved = base.clone();
                 moved[i] += 0.5;
                 assert_ne!(
-                    key(&(kind.build)(&moved)),
+                    key(&(kind.build)(&moved, geom_core::Tol::witness())),
                     key(&at_rest),
                     "{at_rest:?}: the key missed a change to {} (scalar {i})",
                     datum.name()

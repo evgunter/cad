@@ -32,6 +32,7 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("divisor"),
+    NameCarrier::Call("dehomogenized"),
     NameCarrier::Call("forward"),
     NameCarrier::Call("registered"),
     NameCarrier::Call("render_as"),
@@ -84,7 +85,6 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
 /// The indirect sites, as `<file>: <expr>`, with what carries the name.
 const INDIRECT: &[(&str, &str)] = &[
     ("k_stats.rs: decide_across: names", FORWARDS),
-    ("k_stats.rs: decide_across_reported: far", FORWARDS),
     ("k_stats.rs: decide_across_reported: floor", FORWARDS),
     ("k_stats.rs: decide_magnitude: name", FORWARDS),
     ("k_stats.rs: decide_passing: name", FORWARDS),
@@ -156,7 +156,13 @@ const INDIRECT: &[(&str, &str)] = &[
     ("period.rs: read: rows.straddle", ROW_FIELD),
     ("period.rs: read: rows.turn", ROW_FIELD),
     ("period.rs: registered: turn", FORWARDS),
+    ("running.rs: dehomogenized: name", FORWARDS),
+    (
+        "running.rs: dehomogenized: h.map(|c| c.shadow)",
+        CARRIER_CALL,
+    ),
     ("running.rs: divisor: name", FORWARDS),
+    ("solved.rs: decide_admit: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

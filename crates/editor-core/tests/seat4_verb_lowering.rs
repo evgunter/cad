@@ -192,7 +192,7 @@ fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
         ("die_fillet", 0x81ac_5f87_2e20_3541_u64),
-        ("die_chamfer", 0x70db_9e0e_6992_0941),
+        ("die_chamfer", 0xbacc_688c_54ff_b021),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -430,7 +430,7 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     });
     let b = r.against(a, b, &editor_core::Frame::IDENTITY);
     let boolean = r.insert(Node::Intersect {
-        members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+        members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
     });
     let ev = corpus::eval::<f64>(&r.doc);
     let failures = corpus::failures(&ev);

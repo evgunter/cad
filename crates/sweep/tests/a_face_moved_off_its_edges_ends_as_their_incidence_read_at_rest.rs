@@ -102,11 +102,11 @@ fn findings<T: Decide + AtRestPolicy + Bounds + CertifiedBounds>(
     let key = body
         .faces()
         .map(|(_, f)| f.surface)
-        .find(|&s| body.get_surface(s).is_some_and(&pick))
+        .find(|&s| body.get_surface(s).is_ok_and(&pick))
         .expect("the row's face");
     let surface = moved(body.get_surface(key).unwrap().clone());
     let body = body.with_surface_moved_for_tests(key, surface).unwrap();
-    match topo::finish(body, Tol::witness()) {
+    match topo::finish(topo::Built::of(body), Tol::witness()) {
         Ok(_) => panic!("{}: a moved face validates", T::NAME),
         Err(errors) => errors.into_findings(),
     }
@@ -191,7 +191,10 @@ fn check<T: Decide + AtRestPolicy + Bounds + CertifiedBounds>() {
                             radius,
                         } => Surface::Cylinder {
                             frame: carrier_frame,
-                            radius: radius + f(d),
+                            radius: geom::Radius::fixture(
+                                radius.get() + f(d),
+                                geom_core::Tol::witness(),
+                            ),
                         },
                         _ => unreachable!("picked a cylinder"),
                     },
@@ -208,7 +211,10 @@ fn check<T: Decide + AtRestPolicy + Bounds + CertifiedBounds>() {
                             radius,
                         } => Surface::Sphere {
                             frame: carrier_frame,
-                            radius: radius + f(d),
+                            radius: geom::Radius::fixture(
+                                radius.get() + f(d),
+                                geom_core::Tol::witness(),
+                            ),
                         },
                         _ => unreachable!("picked a sphere"),
                     },

@@ -550,9 +550,6 @@ impl FaceLattice {
                 // The spline row borrows the face's cell table, which this
                 // pass is the one to assemble (`face_bound`).
                 if let Some(payload) = surface.spline_chart() {
-                    if payload.is_placeholder() {
-                        return Err(TessellateError::UnsupportedSurface { face: fk });
-                    }
                     face_bound(bounds, payload, fk)?;
                 }
                 match ChartRow::of(body, fk, surface, bounds)? {
@@ -911,7 +908,7 @@ pub(crate) mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quarter = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -935,9 +932,9 @@ pub(crate) mod tests {
             other => panic!("a spline carrier's projected row was admitted: {other:?}"),
         }
         let line = Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         };
         assert!(
             matches!(chart_image(&line, EdgeKey::default()),
@@ -1018,7 +1015,7 @@ pub(crate) mod tests {
                         geom::Surface::Sphere { radius, .. },
                     ) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
-                        sphere_grid_steps(delta, *radius, widest)
+                        sphere_grid_steps(delta, radius.get(), widest)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
@@ -1034,7 +1031,7 @@ pub(crate) mod tests {
                         },
                     ) => torus_grid_steps(delta, *major_radius, *minor_radius),
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
-                        (sagitta_step(delta, *radius), f64::INFINITY)
+                        (sagitta_step(delta, radius.get()), f64::INFINITY)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },

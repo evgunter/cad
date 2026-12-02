@@ -420,6 +420,17 @@ impl ClearanceVerdict {
             Self::Refused(_) => None,
         }
     }
+
+    /// **The parameter point the verdict stands at**, where it cites a
+    /// pair the `f64` rebuild verified: that rebuild's point. `None`
+    /// for a verdict that cites no pair, which says nothing of where
+    /// the rebuild stood.
+    pub fn point(&self) -> Option<&ParamWitness> {
+        match self {
+            Self::Within(witness) | Self::Violated(witness) => Some(&witness.param),
+            Self::Holds | Self::Exceeded | Self::Refused(_) => None,
+        }
+    }
 }
 
 /// A verified pair: where in the parameter box, and where on the two
@@ -988,6 +999,9 @@ impl SelectionRefusal {
                 let (word, node, through) = match *standing {
                     NodeStanding::NotEvaluated { node } => ("not_evaluated", node, None),
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
+                    NodeStanding::Members { .. } => {
+                        unreachable!("a family that is no one value refuses as `NoBodies`")
+                    }
                     NodeStanding::Failed { node } => ("failed", node, None),
                     NodeStanding::Poisoned { node, through } => ("poisoned", node, Some(through)),
                 };
@@ -1127,9 +1141,16 @@ impl ClearanceReport {
 
     /// **The human form** (M10-6 §2): the verdict in words, the
     /// witness as numbers rather than as bits, and the measured
-    /// discharge widths that say what the certificate cost.
-    pub fn render(&self) -> String {
+    /// discharge widths that say what the certificate cost. One
+    /// sentence per line; a refusal's nodes are mentioned by tag.
+    pub fn render(&self) -> crate::Lines {
+        self.rendered().lines()
+    }
+
+    /// [`Self::render`]'s lines, as one sentence.
+    fn rendered(&self) -> crate::Sentence {
         use core::fmt::Write as _;
+        let mut said = crate::Sentence::new();
         let mut s = String::new();
         match &self.verdict {
             ClearanceVerdict::Holds => {
@@ -1150,7 +1171,12 @@ impl ClearanceReport {
                 );
             }
             ClearanceVerdict::Refused(r) => {
-                let _ = writeln!(s, "REFUSED ({}): {r}", r.name());
+                let _ = crate::say!(
+                    &mut said,
+                    format_args!("REFUSED ({}): ", r.name()),
+                    crate::Said(r, crate::Speaker::TAG),
+                    "\n"
+                );
             }
         }
         let r = self.receipt;
@@ -1185,7 +1211,8 @@ impl ClearanceReport {
                 .map_or_else(|| "none".to_owned(), |x| format!("{x}")),
             w.deepest
         );
-        s
+        let _ = crate::say!(&mut said, s);
+        said
     }
 
     /// `verdict`, with the sweep's receipt, widths and region count.
@@ -1420,7 +1447,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let same_body = a.at == b.at && a.body == b.body;
         if same_body
             && matches!(query.bound, ClearanceBound::StrictlyPositive)
-            && let Some((x, y)) = recorded_contact(ev, a, body_a.body(), &faces_a, &faces_b)
+            && let Some((x, y)) = recorded_contact(framed_a.holding(), &faces_a, &faces_b)
         {
             return ClearanceReport::refused(ClearanceRefusal::RecordedContact { a: x, b: y });
         }
@@ -1715,33 +1742,44 @@ impl LeafFold {
 
     /// **The human form**: the verdict, then the four mass columns as
     /// percentages with the drive's uncertified share on its own line,
-    /// so no reader takes "holds" for "holds everywhere".
-    pub fn render(&self) -> String {
+    /// so no reader takes "holds" for "holds everywhere". One sentence
+    /// per line, as [`ClearanceReport::render`].
+    pub fn render(&self) -> crate::Lines {
         use core::fmt::Write as _;
-        let mut s = ClearanceReport {
+        let mut lines = ClearanceReport {
             verdict: self.verdict.clone(),
             receipt: self.receipt,
             widths: self.widths,
             decided: self.decided,
         }
-        .render();
+        .rendered();
+        let mut s = String::new();
         let m = &self.mass;
         let _ = writeln!(s, "  over {} certified leaf/leaves:", self.leaves.len());
         let _ = writeln!(
             s,
             "    {} of the measure holds",
-            crate::report::percent(&m.holds)
+            crate::report::percent(&m.holds, crate::Speaker::TAG, 0)
         );
-        let _ = writeln!(s, "    {} violated", crate::report::percent(&m.violated));
+        let _ = writeln!(
+            s,
+            "    {} violated",
+            crate::report::percent(&m.violated, crate::Speaker::TAG, 0)
+        );
         for (class, v) in &m.refused {
-            let _ = writeln!(s, "    {} refused ({class})", crate::report::percent(v));
+            let _ = writeln!(
+                s,
+                "    {} refused ({class})",
+                crate::report::percent(v, crate::Speaker::TAG, 0)
+            );
         }
         let _ = writeln!(
             s,
             "    {} the DRIVE never certified — this certificate says nothing about it",
-            crate::report::percent(&m.uncertified_by_the_drive)
+            crate::report::percent(&m.uncertified_by_the_drive, crate::Speaker::TAG, 0)
         );
-        s
+        let _ = crate::say!(&mut lines, s);
+        lines.lines()
     }
 }
 
@@ -1803,9 +1841,15 @@ fn framed_of<'e, T: topo::AtRestPolicy + geom_core::Decide>(
     sel: &Selection,
 ) -> Result<&'e crate::eval::Framed<T>, ClearanceRefusal> {
     let refuse = ClearanceRefusal::Selection;
-    let value = ev
-        .usable(sel.at)
-        .map_err(|standing| refuse(SelectionRefusal::NodeDidNotBuild(standing)))?;
+    let value = ev.usable(sel.at).map_err(|standing| match standing {
+        // A family evaluated once per member built, and is no one value:
+        // it carries no body a selection's index reads.
+        NodeStanding::Members { node } => refuse(SelectionRefusal::NoBodies {
+            node,
+            payload: crate::eval::family::FAMILY,
+        }),
+        standing => refuse(SelectionRefusal::NodeDidNotBuild(standing)),
+    })?;
     crate::names::interrogate::output_body(&value.payload, sel.body)
         .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
 }
@@ -1888,25 +1932,15 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
     })
 }
 
-/// **A contact record between the two scopes**: the first record of the
-/// selection's body whose one cell bounds a face of one scope and whose
-/// other bounds a face of the other. The records are the selected
-/// body's, as its value's carry holds them: a family member's or a
-/// split side's own ([`crate::Carry::member`]), else the one body's.
+/// **A contact record between the two scopes**: the first record the
+/// selection's body holds whose one cell bounds a face of one scope and
+/// whose other bounds a face of the other.
 fn recorded_contact<T: topo::AtRestPolicy + geom_core::Decide>(
-    ev: &Evaluation<T>,
-    sel: &Selection,
-    body: &Body<T>,
+    body: &crate::eval::Held<T>,
     fa: &[FaceKey],
     fb: &[FaceKey],
 ) -> Option<(topo::Cell, topo::Cell)> {
-    let value = ev.value(sel.at)?;
-    let carry = match &value.carry.members {
-        Some(_) => value.carry.member(usize::try_from(sel.body).ok()?),
-        None if sel.body == 0 => &value.carry,
-        None => return None,
-    };
-    let records = Arc::clone(&carry.contacts);
+    let records = body.records();
     let loop_face = |he| {
         body.get_half_edge(he)
             .and_then(|h| body.get_loop(h.parent_loop))
@@ -2072,9 +2106,11 @@ pub(crate) fn closest_pair(
     (ask, band): (Ask, Band),
     over: &topo::clearance::Enclosure<'_>,
 ) -> Result<GeometryWitness, String> {
-    // Each face's carrier in the frame the pair is decided in.
+    // Each face's carrier in the frame the pair is decided in. Both
+    // bodies are at rest, which carries no pending face, so the miss
+    // `.ok()?` folds is a key that did not survive the rebuild.
     let surface_at = |seat: topo::Seat<'_, f64>, face: FaceKey| -> Option<Surface<f64>> {
-        seat.surface(seat.body().face_surface(face)?)
+        seat.surface(seat.body().face_surface(face).ok()?)
     };
     let (Some(sa), Some(sb)) = (surface_at(bx, face_a), surface_at(by, face_b)) else {
         return Err(

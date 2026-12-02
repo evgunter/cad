@@ -111,6 +111,7 @@
 //! | `segment_straightness` | sagitta (L/2)·tan(Δθ/4) | half-chord (tan(Δθ/4) → meters) |
 //! | `full_turn_reach` | a full turn's reach 2r·\|Δθ\|/2π | diameter |
 //! | `full_turn_sense` | a full turn's signed reach 2r·Δθ/2π | diameter |
+//! | `arc_radius` | a table arc's stored radius r, definitely positive | direct |
 //! | `arc_start_on_carrier` | ‖a − c‖ − r | direct |
 //! | `arc_landing` | ‖a turned by Δθ about c − b‖ | direct |
 //! | `arc_sweep_length` | the arc length r·Δθ, definitely nonzero (its sign the turn sense) | radius |
@@ -285,6 +286,9 @@ impl fmt::Display for ContactKind {
 /// which the two describe one arc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcCheck {
+    /// The stored radius is not definitely positive (`arc_radius`): no
+    /// carrier for a vertex to lie on.
+    Radius,
     /// The start vertex does not lie on the stored carrier
     /// (`arc_start_on_carrier`: ‖a − c‖ − r).
     OnCarrier,
@@ -301,6 +305,7 @@ impl ArcCheck {
     #[must_use]
     pub fn predicate(self) -> &'static str {
         match self {
+            Self::Radius => Gate::ArcRadius.predicate(),
             Self::OnCarrier => Gate::ArcStartOnCarrier.predicate(),
             Self::Landing => Gate::ArcLanding.predicate(),
             Self::SweepRange => Gate::ArcSweepRange.predicate(),
@@ -352,6 +357,7 @@ impl fmt::Display for RecordedDirection {
 impl fmt::Display for ArcCheck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Radius => "its radius is not positive",
             Self::OnCarrier => "its start vertex is off its carrier circle",
             Self::Landing => "its sweep does not carry its start vertex onto its end vertex",
             Self::SweepRange => "its sweep is not between zero and a full turn",
@@ -926,6 +932,7 @@ pub enum SegmentKind<T: Real> {
     },
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl<T: Real> SegmentKind<T> {
     /// The same kind read at another scalar: `f` on every stored
     /// component (an arc's carrier through [`Arc2::map`]), the turn
@@ -961,17 +968,37 @@ pub struct ValidatedSegment<T: Real> {
     pub kind: SegmentKind<T>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl ValidatedSegment<f64> {
     /// The `f64` segment embedded at `U`: every stored field through
     /// `from_f64` — the endpoints, an arc's carrier and sweep and the
     /// recorded directions ([`SegmentKind::map`]) — and the
     /// classification and turn carried.
-    /// Nothing is re-derived. See [`ValidatedProfile::lift_onto`].
+    /// Nothing is re-derived but an arc's radials, which are normalized
+    /// at `U`: a radial's two `f64` numbers are a unit to rounding, so
+    /// lifted as they stand they are a point that holds no unit, and a
+    /// sweep's frame mint keeps the bits of an enclosure it is handed
+    /// (`geom_core::RigidMotion::spun_onto`). Normalized at `U` they
+    /// enclose the unit they round; at a point scalar they are that
+    /// unit to rounding, as they were. See
+    /// [`ValidatedProfile::lift_onto`].
     fn lift<U: Real>(self) -> ValidatedSegment<U> {
+        let kind = match self.kind.map(U::from_f64) {
+            SegmentKind::Arc {
+                arc,
+                turn,
+                radials: [start, end],
+            } => SegmentKind::Arc {
+                arc,
+                turn,
+                radials: [start.normalize(), end.normalize()],
+            },
+            line @ SegmentKind::Line { .. } => line,
+        };
         ValidatedSegment {
             start: self.start.map(U::from_f64),
             end: self.end.map(U::from_f64),
-            kind: self.kind.map(U::from_f64),
+            kind,
         }
     }
 }
@@ -1179,6 +1206,7 @@ impl<T: Real> ValidatedLoop<T> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl ValidatedLoop<f64> {
     /// The `f64` loop embedded at `U`: each vertex through
     /// [`Point2::map`], the segments in place, the role and the joint
@@ -1249,10 +1277,10 @@ pub struct BlendArc<T: Real> {
 /// **Its mints**, the one list of them: [`Profile::validate`],
 /// [`Profile::validate_recording`] and [`Profile::validate_guided`] from
 /// a raw profile; [`ConstructedProfile`]'s three validations from a
-/// replayed one; [`ValidatedProfile::lift_onto`] from an `f64` one;
-/// [`ValidatedProfile::value_channel`] from one at another scalar; and
-/// [`ValidatedProfile::on_plane`] from one at the same scalar. Nothing
-/// else mints one.
+/// replayed one; [`ValidatedProfile::value_channel`] from one at
+/// another scalar; and [`ValidatedProfile::on_plane`] from one at the
+/// same scalar. Nothing else mints one in a shipped build; a fixture
+/// lifts an `f64` one (`lift_onto`, behind `test-support`).
 #[derive(Debug, Clone)]
 pub struct ValidatedProfile<T: Real> {
     plane: crate::SketchPlane<T>,
@@ -1392,11 +1420,9 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                     let kind = match s.kind {
                         SegmentKind::Line { director } => {
                             let frame = seg::ChordFrame::of(start, end);
+                            let Ok(mint) = seg::mint_director(frame.chord, frame.unit);
                             SegmentKind::Line {
-                                director: vec2(
-                                    director,
-                                    seg::mint_director(frame.chord, frame.unit),
-                                ),
+                                director: vec2(director, mint),
                             }
                         }
                         SegmentKind::Arc {
@@ -1409,13 +1435,12 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                                 radius: arc.radius.point_value().ok_or(site)?,
                                 sweep: arc.sweep.point_value().ok_or(site)?,
                             };
+                            let Ok(at_start) = seg::mint_radial(arc, start);
+                            let Ok(at_end) = seg::mint_radial(arc, end);
                             SegmentKind::Arc {
                                 arc,
                                 turn,
-                                radials: [
-                                    vec2(rs, seg::mint_radial(arc, start)),
-                                    vec2(re, seg::mint_radial(arc, end)),
-                                ],
+                                radials: [vec2(rs, at_start), vec2(re, at_end)],
                             }
                         }
                     };
@@ -1435,10 +1460,18 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     }
 }
 
+/// **The fixture door for a canonical form**: an `f64` one read as if a
+/// validation at `U` had made it. It exists for the rows that need a
+/// validated profile at a lane scalar holding exactly the `f64` form's
+/// points and decisions. Absent from every shipped build: no
+/// construction takes its sections' canonical form from `f64`.
+#[cfg(any(test, feature = "test-support"))]
 impl ValidatedProfile<f64> {
     /// The `f64` canonical form embedded at `U`, on `plane`: every
     /// stored scalar — each vertex's position, each segment's endpoints,
-    /// each arc's carrier and sweep — through [`Real::from_f64`]; the
+    /// each arc's carrier and sweep — through [`Real::from_f64`], and an
+    /// arc's recorded radials normalized there
+    /// ([`ValidatedSegment::lift`]); the
     /// plane taken as given once it is finite (validation is 2-D and
     /// decides nothing of it — [`ValidatedProfile::plane`]); everything
     /// else carried. No
@@ -1459,11 +1492,9 @@ impl ValidatedProfile<f64> {
     /// tangency, the absence of contact — are the verdicts `validate`
     /// made at `f64`. They are carried AS THE `f64` DECISIONS, and that
     /// is the design of this door rather than a claim that a validation
-    /// at `U` would agree: the door is for a build whose structure is the
-    /// `f64` one by construction (sweep's loft at an enclosure scalar,
-    /// which encloses the `f64` loft its sections' value channel
-    /// describes), while a profile elaborated at its own scalar
-    /// re-verifies every decision there through
+    /// at `U` would agree: the door is for a fixture whose structure is
+    /// the `f64` one by construction, while a profile elaborated at its
+    /// own scalar re-verifies every decision there through
     /// [`ConstructedProfile::validate_guided`]. What a validation at `U`
     /// would say, for the record: at `Dual64` the value channel is bit
     /// for bit the `f64` computation, so every predicate would decide
@@ -2562,7 +2593,15 @@ fn canonicalize_loop<T: Decide>(
                 None => StructureRefusal::shape(rec.segments.len(), n),
             }));
         }
-        let kind = seg::validated_kind(&s, made.get(k).copied().flatten());
+        let kind = seg::validated_kind(&s, made.get(k).copied().flatten()).map_err(|unsigned| {
+            ProfileError::escalated(
+                EscalationSite::Segment(SegmentRef {
+                    loop_index,
+                    segment_index: k,
+                }),
+                unsigned.source,
+            )
+        })?;
         shapes.push(shape);
         segments.push(ValidatedSegment {
             start: s.a,
@@ -2633,8 +2672,9 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
                 // doubled here since we accumulate 2A, the difference read
                 // conditioned (`Real::less_sin`). `r²` is the tight
                 // square, and here it is the tight square of something
-                // already known nonnegative: `Seg::radius` is
-                // `signed_radius.abs()`, so at `Interval` the enclosure
+                // already known nonnegative: a stored radius is positive
+                // in value (`Arc2::radius`; a table's is decided so at
+                // its door, `arc_radius`), so at `Interval` the enclosure
                 // has `lo >= 0` and the plain product's four-corner
                 // minimum IS the tight square. The conversion changes no
                 // bound at any instantiation — it is here so the file

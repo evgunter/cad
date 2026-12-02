@@ -119,16 +119,19 @@ pub(crate) fn verdicts(ev: &Evaluation<f64>, assertion: RecipeNodeId) -> Vec<boo
             ValuePayload::Assertion(AssertionVerdict::Holds { .. })
         )
     };
-    let Some(value) = ev.value(assertion) else {
+    // A per-member assertion is no one value: its members are its
+    // result's.
+    let Some(result) = ev.result(assertion) else {
         return vec![false];
     };
-    match &value.members {
-        Some(family) => family
+    match (result.members(), result.value()) {
+        (Some(family), _) => family
             .members
             .iter()
             .map(|(_, m)| holds(&m.payload))
             .collect(),
-        None => vec![holds(&value.payload)],
+        (None, Some(value)) => vec![holds(&value.payload)],
+        (None, None) => vec![false],
     }
 }
 
@@ -482,7 +485,10 @@ pub(crate) fn family(
         editor_core::BodyRead::plain(Operand::Node(body)),
         placed.bundle(),
     );
-    insert(doc, node)
+    // A pattern writer yields its placement from the binder it reads
+    // (D10 `[repetition]`).
+    let (doc, copies) = insert(doc, node);
+    (fixture::yielded(doc, copies), copies)
 }
 
 /// `n` fins standing over a unit-high base, one placement whose slide
@@ -606,7 +612,7 @@ fn two_families_on_one_index_carry_the_assertion_over_both() {
         let (doc, cap) = block(doc, (0.25, 0.5), (0.5, 1.5), 0.5);
         let (doc, caps) = family(doc, cap, k, 0.75, (2.25, 0.0));
         let (doc, what) = if union {
-            let (doc, _) = fixture::union_over(doc, &[fins, caps]);
+            let (doc, _) = fixture::union_of_families(doc, &[fins, caps]);
             (doc, "a union of two families")
         } else {
             (
@@ -719,7 +725,7 @@ fn the_law_holds_over_steps_stacks_and_unrelated_indices() {
         let (doc, hat) = block(doc, (0.25, 0.5), (0.5, 1.5), 0.25);
         let (doc, hats) = family(doc, hat, k, 0.75, (2.75, 0.0));
         if union {
-            fixture::union_over(doc, &[fins, caps, hats]).0
+            fixture::union_of_families(doc, &[fins, caps, hats]).0
         } else {
             editor_core::test_support::assemble_world_copies(doc, Tol::witness())
         }

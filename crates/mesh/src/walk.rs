@@ -1696,7 +1696,7 @@ mod tests {
         let surface = match kind {
             ChartKind::Cylinder { r } => Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Cone { half_angle } => Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
@@ -1704,7 +1704,7 @@ mod tests {
             },
             ChartKind::Sphere { r } => Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Torus { major, minor } => Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
@@ -2119,7 +2119,7 @@ mod tests {
                 .unwrap();
         let (fk, _) = body
             .faces()
-            .find(|&(k, _)| matches!(body.face_surface(k), Some(Surface::Sphere { .. })))
+            .find(|&(k, _)| matches!(body.face_surface(k), Ok(Surface::Sphere { .. })))
             .expect("the revolve mints a sphere wall");
         let chart = Chart::of(body.face_surface(fk).unwrap()).unwrap();
         let rectangle = routes

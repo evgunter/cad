@@ -186,7 +186,7 @@
 use geom_core::UnitVec3;
 use std::sync::Arc;
 
-use geom::{ChartAngle, ChartChannels, Curve3, NurbsCurve3, Quarter, Surface};
+use geom::{ChartAngle, ChartChannels, Curve3, NurbsCurve2, NurbsCurve3, Quarter, Surface};
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRows, TurnUndecided};
 use geom_core::predicate::Band;
@@ -730,7 +730,12 @@ pub(crate) fn span_stretches(kv: &KnotVector, range: ParamRange) -> Option<Vec<P
 /// chose (a partition or halving break, or the `f64` end of an edge's
 /// certified parameter enclosure), entered as the constant it is.
 fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
-    match net.knot_values().value_at(v) {
+    held_param(net.knot_values(), v)
+}
+
+/// [`net_param`] over a net's held knots, whichever its dimension.
+fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
+    match knots.value_at(v) {
         Ok(k) => k.unwrap_or_else(|| T::from_f64(v)),
         Err(e) => {
             unreachable!("a carrier's door admits only point knots (`CarrierKnotNotAPoint`): {e}")
@@ -754,33 +759,65 @@ fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
 /// with `a < b` that is the span holding the piece; at `a == b` on a
 /// knot it is the span starting there, whose closure holds the point.
 pub fn piece_controls<T: SpanLocate>(net: &NurbsCurve3<T>, piece: ParamRange) -> Vec<(Vec3<T>, T)> {
-    let ends = (piece.start(), piece.end());
-    let (span, _) = net.knots_f64_interim().span_range(piece);
-    let held = net.knot_values().values();
-    let held_ends = (net_param(net, ends.0), net_param(net, ends.1));
-    let homogeneous: Vec<(Vec3<T>, T)> = span
-        .window()
-        .map(|i| {
-            let w = net.weights()[i];
-            ((net.control()[i] - Point3::origin()) * w, w)
-        })
-        .collect();
-    let channel = |c: fn(&(Vec3<T>, T)) -> T| -> Vec<T> {
-        let line: Vec<T> = homogeneous.iter().map(c).collect();
-        T::restrict_window(&line, span, held, ends, held_ends)
+    let homogeneous = |i: usize| {
+        let (c, w) = (net.control()[i], net.weights()[i]);
+        [c.x * w, c.y * w, c.z * w, w]
     };
-    let (x, y, z, w) = (
-        channel(|q| q.0.x),
-        channel(|q| q.0.y),
-        channel(|q| q.0.z),
-        channel(|q| q.1),
-    );
-    x.into_iter()
-        .zip(y)
-        .zip(z)
-        .zip(w)
-        .map(|(((x, y), z), w)| (Vec3::new(x, y, z) / w, w))
+    net_controls_over(net.knot_values(), piece, homogeneous)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|[x, y, z, w]| (Vec3::new(x, y, z) / w, w))
         .collect()
+}
+
+/// A chart image's restriction to `range`: the control points of each
+/// Bézier stretch of `image` over the knot spans `range` crosses, in
+/// order, by the same restriction as [`piece_controls`]. `None` where
+/// the range has no stretches ([`span_stretches`]).
+pub(crate) fn image_controls_over<T: SpanLocate>(
+    image: &NurbsCurve2<T>,
+    range: ParamRange,
+) -> Option<Vec<Point2<T>>> {
+    let homogeneous = |i: usize| {
+        let (c, w) = (image.control()[i], image.weights()[i]);
+        [c.x * w, c.y * w, w]
+    };
+    Some(
+        net_controls_over(image.knot_values(), range, homogeneous)?
+            .into_iter()
+            .map(|[x, y, w]| Point2::new(x / w, y / w))
+            .collect(),
+    )
+}
+
+/// The one body of [`piece_controls`] and [`image_controls_over`]: a
+/// net's `N` homogeneous channels (`homogeneous(i)` at control `i`)
+/// restricted to each stretch of `range` over one knot span
+/// ([`span_stretches`]), by the scalar's own restriction over the net's
+/// held knots ([`SpanLocate::restrict_window`]), the restrictions'
+/// controls in order. A stretch end that is one of the net's breakpoints
+/// is that breakpoint's held value, any other end the caller's `f64`
+/// parameter. The net's `f64` knots are read here once, for the spans.
+fn net_controls_over<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    range: ParamRange,
+    homogeneous: impl Fn(usize) -> [T; N],
+) -> Option<Vec<[T; N]>> {
+    let kv = knots.structure_f64_interim();
+    let held = knots.values();
+    let mut out = Vec::new();
+    for stretch in span_stretches(kv, range)? {
+        let ends = (stretch.start(), stretch.end());
+        let (span, _) = kv.span_range(stretch);
+        let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
+        let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
+        let channels: [Vec<T>; N] = core::array::from_fn(|k| {
+            let line: Vec<T> = window.iter().map(|c| c[k]).collect();
+            T::restrict_window(&line, span, held, ends, held_ends)
+        });
+        out.extend((0..channels[0].len()).map(|j| core::array::from_fn(|k| channels[k][j])));
+    }
+    Some(out)
 }
 
 impl<T: SpanLocate> ProjectedImage<T> {
@@ -868,6 +905,11 @@ impl<T: SpanLocate> ProjectedImage<T> {
                         rho: None,
                     };
                 };
+                // The hull here is of the frame's three coordinates,
+                // before the chart's rotation and its window
+                // ([`Self::window`]): not the chart box's point fold
+                // (`pcurve_cache`'s `point_hull`), which boxes a chart
+                // image's controls already in chart coordinates.
                 let controls: Vec<(Vec3<T>, T)> = stretches
                     .into_iter()
                     .flat_map(|stretch| piece_controls(net, stretch))
@@ -914,58 +956,77 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 if s1 >= knots[knots.len() - 1] {
                     tb = tb.max(t1);
                 }
-                let rot2 = |v: Vec2<T>| {
-                    let (x, y) = theta.rotate(v.x * sigma, v.y * sigma);
-                    Vec2::new(x, y)
-                };
-                let rot = |v: Vec3<T>| rot2(radial_of(v));
-                let radial = harmonic_span_box(
-                    Point2::origin() + rot(*centre),
-                    rot(*a),
-                    rot(*b),
-                    rot(*l),
-                    ta,
-                    tb,
+                self.conic_box(k, centre, a, b, l, ta, tb)
+            }
+        }
+    }
+
+    /// The chart-frame box of a conic's or a line's carrier over
+    /// `[ta, tb]` on piece `k`'s branch, `centre + a·cos t + b·sin t +
+    /// l·t` in the frame ([`Self::frame_box_on`]'s arm).
+    #[allow(clippy::too_many_arguments)]
+    fn conic_box(
+        &self,
+        k: usize,
+        centre: &Vec3<T>,
+        a: &Vec3<T>,
+        b: &Vec3<T>,
+        l: &Vec3<T>,
+        ta: T,
+        tb: T,
+    ) -> FrameBox<T> {
+        let theta = self.theta(k);
+        let sigma = self.chart.sigma();
+        let rot2 = |v: Vec2<T>| {
+            let (x, y) = theta.rotate(v.x * sigma, v.y * sigma);
+            Vec2::new(x, y)
+        };
+        let rot = |v: Vec3<T>| rot2(radial_of(v));
+        let radial = harmonic_span_box(
+            Point2::origin() + rot(*centre),
+            rot(*a),
+            rot(*b),
+            rot(*l),
+            ta,
+            tb,
+        );
+        let axial = harmonic_span_box(
+            Point2::new(centre.z, T::zero()),
+            Vec2::new(a.z, T::zero()),
+            Vec2::new(b.z, T::zero()),
+            Vec2::new(l.z, T::zero()),
+            ta,
+            tb,
+        );
+        let radial_box = FrameBox {
+            x: (radial.u_min, radial.u_max),
+            y: (radial.v_min, radial.v_max),
+            z: (axial.u_min, axial.u_max),
+            rho: None,
+        };
+        match (&self.pole, &self.carrier) {
+            // The azimuth reads the reduced radial, a harmonic in
+            // `t/2` with no constant ([`PoleEnd`]); `ρ` and `z` stay
+            // the carrier's.
+            (Some(pole), FramedCarrier::Conic { .. }) => {
+                let (big_a, big_b) = pole.half_angle_pair(radial_of(*a), radial_of(*b));
+                let half = T::from_f64(0.5);
+                let reduced = harmonic_span_box(
+                    Point2::origin(),
+                    rot2(big_a),
+                    rot2(big_b),
+                    Vec2::zero(),
+                    ta * half,
+                    tb * half,
                 );
-                let axial = harmonic_span_box(
-                    Point2::new(centre.z, T::zero()),
-                    Vec2::new(a.z, T::zero()),
-                    Vec2::new(b.z, T::zero()),
-                    Vec2::new(l.z, T::zero()),
-                    ta,
-                    tb,
-                );
-                let radial_box = FrameBox {
-                    x: (radial.u_min, radial.u_max),
-                    y: (radial.v_min, radial.v_max),
-                    z: (axial.u_min, axial.u_max),
-                    rho: None,
-                };
-                match (&self.pole, &self.carrier) {
-                    // The azimuth reads the reduced radial, a harmonic in
-                    // `t/2` with no constant ([`PoleEnd`]); `ρ` and `z` stay
-                    // the carrier's.
-                    (Some(pole), FramedCarrier::Conic { .. }) => {
-                        let (big_a, big_b) = pole.half_angle_pair(radial_of(*a), radial_of(*b));
-                        let half = T::from_f64(0.5);
-                        let reduced = harmonic_span_box(
-                            Point2::origin(),
-                            rot2(big_a),
-                            rot2(big_b),
-                            Vec2::zero(),
-                            ta * half,
-                            tb * half,
-                        );
-                        FrameBox {
-                            x: (reduced.u_min, reduced.u_max),
-                            y: (reduced.v_min, reduced.v_max),
-                            z: radial_box.z,
-                            rho: Some(Self::rho_range(&radial_box)),
-                        }
-                    }
-                    _ => radial_box,
+                FrameBox {
+                    x: (reduced.u_min, reduced.u_max),
+                    y: (reduced.v_min, reduced.v_max),
+                    z: radial_box.z,
+                    rho: Some(Self::rho_range(&radial_box)),
                 }
             }
+            _ => radial_box,
         }
     }
 
@@ -1061,16 +1122,92 @@ impl<T: SpanLocate> ProjectedImage<T> {
     }
 
     /// [`Pcurve::chart_box`]'s arm: per overlapped piece, the channel
-    /// ranges over that piece's box, hulled. Restriction-monotone: a
-    /// sub-span overlaps a subset of the pieces, and an end piece is
-    /// stretched only to an end it does not already contain. A poison
-    /// end locates no piece, and the box is poison.
+    /// ranges over that piece clipped to `[t0, t1]`
+    /// ([`Self::frame_box_clipped`]), hulled. Restriction-monotone and
+    /// restriction-tight: a sub-span overlaps a subset of the pieces, and
+    /// each is boxed over only what the sub-span reads of it, so the box
+    /// shrinks with the span (the ring reader halves a span to clear a
+    /// point, `topo`'s `pcurves_rings`). A poison end locates no piece,
+    /// and the box is poison.
     pub(super) fn chart_box(&self, t0: T, t1: T) -> ChartWindow<T> {
         let Some((lo, hi)) = self.overlapped(t0, t1) else {
             return Self::poison_window(t0 + t1);
         };
-        let piece = |k| self.window(k, &self.frame_box(k, t0, t1));
+        let piece = |k| self.window(k, &self.frame_box_clipped(k, t0, t1));
         self.placed_hull(piece(lo), (lo + 1..=hi).map(piece))
+    }
+
+    /// Piece `k`'s chart-frame box over what `[t0, t1]` reads of it: the
+    /// piece clipped to the span, so a sub-span inside one piece is
+    /// boxed over itself and the box shrinks with it (a reader halving
+    /// a span to clear a point needs that). An end piece is stretched
+    /// to `t0` or `t1` past the partition's end, as [`Self::frame_box`]
+    /// stretches it. A conic's or a line's piece is clipped in the
+    /// carrier's own parameter; a net's in its knots' numbers, at `t0`'s
+    /// lower and `t1`'s upper bracket, so the part holds every parameter
+    /// either end may be.
+    pub(crate) fn frame_box_clipped(&self, k: usize, t0: T, t1: T) -> FrameBox<T> {
+        let knots = self.breaks.knots();
+        let (k_lo, k_hi) = (knots[k + 1], knots[k + 2]);
+        let first = k_lo <= knots[0];
+        let last = k_hi >= knots[knots.len() - 1];
+        match &self.carrier {
+            FramedCarrier::Net(_) => {
+                let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
+                else {
+                    return self.frame_box(k, t0, t1);
+                };
+                match ParamRange::new(k_lo.max(a), k_hi.min(b)) {
+                    Some(part) => self.frame_box_on(k, part, t0, t1),
+                    None => self.frame_box(k, t0, t1),
+                }
+            }
+            FramedCarrier::Conic {
+                centre,
+                a,
+                b,
+                origin,
+                span,
+            } => {
+                let (ta, tb) = self.clip(*origin, *span, (k_lo, k_hi), (first, last), (t0, t1));
+                self.conic_box(k, centre, a, b, &Vec3::zero(), ta, tb)
+            }
+            FramedCarrier::Line {
+                point,
+                dir,
+                origin,
+                span,
+            } => {
+                let (ta, tb) = self.clip(*origin, *span, (k_lo, k_hi), (first, last), (t0, t1));
+                let zero = Vec3::zero();
+                self.conic_box(k, point, &zero, &zero, dir, ta, tb)
+            }
+        }
+    }
+
+    /// The carrier parameters `[ta, tb]` of piece `[k_lo, k_hi]` (piece
+    /// parameters) that `[t0, t1]` reads: each end the later (earlier)
+    /// of the piece's and the span's, and the span's own past the
+    /// partition's first (last) break.
+    fn clip(
+        &self,
+        origin: T,
+        span: T,
+        (k_lo, k_hi): (f64, f64),
+        (first, last): (bool, bool),
+        (t0, t1): (T, T),
+    ) -> (T, T) {
+        let ta = if first {
+            t0
+        } else {
+            (origin + span * T::from_f64(k_lo)).max(t0)
+        };
+        let tb = if last {
+            t1
+        } else {
+            (origin + span * T::from_f64(k_hi)).min(t1)
+        };
+        (ta, tb)
     }
 
     /// The channel ranges over `[t0, t1]` read on a cover finer than the
@@ -1258,7 +1395,7 @@ pub enum SectorChannel {
     /// The metre lever a carrier span's incidence divides by
     /// ([`Meters::over`]) is not positive: a cone's `ρ·cos α + σz·sin α`
     /// (the span reaches the apex or the other nappe), or a torus's
-    /// `(ρ + R)² − r²` (the span reaches a spindle torus's inner sheet).
+    /// `ρ + R − r` (the span reaches a spindle torus's inner sheet).
     Lever,
     /// On a spindle sheet, the span's nearest points on its meridian
     /// circle lie across the axis, past an apex ([`Meters::over`]'s side
@@ -1491,7 +1628,9 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
-            Some(Lane::Line(LineChart::Cylinder { radius }))
+            Some(Lane::Line(LineChart::Cylinder {
+                radius: radius.get(),
+            }))
         }
         (Curve3::Line(_), &Surface::Cone { half_angle, .. }) => {
             let (sin, cos) = half_angle.sin_cos();
@@ -1833,6 +1972,17 @@ pub(crate) struct PieceHull {
     pub(crate) tube_lo: f64,
 }
 
+/// Whether two hulls read one partition: the same parts, part for part
+/// over the same parameter ranges, the touch's premise for pairing two
+/// operands' parts ([`super::touch_enclosure`]).
+pub(crate) fn share_parts(a: &ProjectedHull, b: &ProjectedHull) -> bool {
+    a.spans.len() == b.spans.len()
+        && a.spans
+            .iter()
+            .zip(&b.spans)
+            .all(|(x, y)| x.range == y.range)
+}
+
 /// One part of a [`ProjectedHull`]'s twin net.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SpanHull {
@@ -1853,6 +2003,12 @@ pub(crate) struct SpanHull {
     /// Certified lower bounds in metres on the distance from the chart
     /// at the part's two ends ([`Meters::divisor`]), `0` where none is.
     pub(crate) floors: (f64, f64),
+    /// A certified enclosure in metres of the part's SIGNED distance from
+    /// the chart, positive where `f` is ([`Meters::signed_divisor`]): the
+    /// enclosure of `f` over the part divided by its signed divisor's.
+    /// NaN where `f` or the divisor is not certified, or the divisor not
+    /// positive over the part.
+    pub(crate) signed: (f64, f64),
 }
 
 /// The floors of a Bézier part's points, read off its controls `q`:
@@ -1910,6 +2066,57 @@ pub(crate) fn part_reach(
 }
 
 impl Meters<geom_core::Interval> {
+    /// **The factor `D` with `f = d·D`** over a part whose `ρ` lies in
+    /// `rho` and whose `z` in `z`, `d` the signed distance from the
+    /// chart's surface (positive on the side `f` is): `1` on the plane
+    /// (`f = z`); `ρ + R` on the cylinder and `|p| + r` on the sphere
+    /// (`f = (ρ − R)(ρ + R)`, `(|p| − r)(|p| + r)`); on the torus
+    /// `(m + r)·((ρ + R)² + z² − r²)`, with `m` the distance from the
+    /// tube's core circle and `d = m − r` the ring torus's distance; on a
+    /// cone's nappe the other generator line's `ρ cos α + σz sin α`, `σ`
+    /// the nappe's sign, with `d = ρ cos α − σz sin α` the distance from
+    /// the nappe's generator, which is the nappe's own where the foot
+    /// `ρ sin α + σz cos α` is past the apex. `None` where the factor (or
+    /// that foot) does not certify positive over the part, and on the
+    /// double cone and the sheet, whose distances are not one factor's.
+    pub(crate) fn signed_divisor(
+        self,
+        rho: geom_core::Interval,
+        z: geom_core::Interval,
+    ) -> Option<geom_core::Interval> {
+        use geom_core::{Bounds, Interval};
+        let positive = |x: Interval| x.is_certified() && x.lo() > 0.0;
+        let d = match self {
+            Self::Plane => Interval::from_f64(1.0),
+            Self::Cylinder { radius } => rho + radius,
+            Self::Sphere { radius } => (rho.powi(2) + z.powi(2)).sqrt() + radius,
+            Self::Torus { major, minor } => {
+                let core = ((rho - major).powi(2) + z.powi(2)).sqrt();
+                (core + minor) * ((rho + major).powi(2) + z.powi(2) - minor.powi(2))
+            }
+            Self::Cone {
+                sin,
+                cos,
+                locus: Locus::Nappe(nappe),
+            } => {
+                let sz = match nappe {
+                    Nappe::Opening => z,
+                    Nappe::Mirror => Interval::from_f64(0.0) - z,
+                };
+                if !positive(rho * sin + sz * cos) {
+                    return None;
+                }
+                rho * cos + sz * sin
+            }
+            Self::Cone {
+                locus: Locus::Carrier,
+                ..
+            }
+            | Self::Spindle { .. } => return None,
+        };
+        positive(d).then_some(d)
+    }
+
     /// **A part's metres bound** — the one cell-to-metres step: a part
     /// whose `|f|` is at most `f_sup`, whose `ρ` ranges over
     /// `(rho_lo, rho_hi)` and whose `z` over `z`, read through
@@ -2113,10 +2320,10 @@ impl<S: Real> Meters<S> {
         Some(match *twin {
             Surface::Plane { .. } => Self::Plane,
             Surface::Cylinder { radius, .. } => Self::Cylinder {
-                radius: cross(radius),
+                radius: cross(radius.get()),
             },
             Surface::Sphere { radius, .. } => Self::Sphere {
-                radius: cross(radius),
+                radius: cross(radius.get()),
             },
             Surface::Cone { half_angle, .. } => {
                 let (sin, cos) = crate::implicit::cone_sin_cos(half_angle, cross);
@@ -2283,7 +2490,8 @@ impl<S: Real> Meters<S> {
     /// at most `f`, whose `ρ` ranges over `rho` and whose `z` over `z`.
     /// Each lever it divides by is `positive`'s answer on it first,
     /// since the division needs it positive: on a cone
-    /// `ρ cos α + (σz) sin α`, on a torus `(ρ + R)² − r²`.
+    /// `ρ cos α + (σz) sin α`, on a torus `(ρ + R)² − r²` through the
+    /// length `ρ + R − r` that carries its sign.
     ///
     /// On a spindle sheet `f = (m² − r²)(M² − r²)` vanishes on both of
     /// the torus's sheets: `m` is the distance from the sheet's tube
@@ -2340,10 +2548,13 @@ impl<S: Real> Meters<S> {
                 f / (radius + rho.max(radius - f / radius))
             }
             Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin, Lever::Divisor)?,
-            Self::Torus { major, minor } => torus(
-                positive((rho + major).powi(2) - minor.powi(2), Lever::Divisor)?,
-                minor,
-            ),
+            // The divisor is the area `(ρ + R)² − r²`; its sign is the
+            // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
+            // decided, so a positive lever reads positive at every scale.
+            Self::Torus { major, minor } => {
+                positive(rho + major - minor, Lever::Divisor)?;
+                torus((rho + major).powi(2) - minor.powi(2), minor)
+            }
             Self::Spindle { major, minor } => {
                 // `M² − r²` over the box: its least value where `ρ + R`
                 // keeps one sign (every apple), its greatest everywhere,
@@ -3308,7 +3519,7 @@ pub(super) fn projected_envelope<T: Decide>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
-        | Surface::Torus { .. } => super::chart_sup_arms_at(surface, boxed)?,
+        | Surface::Torus { .. } => super::chart_sup_arms_at(surface, boxed),
     };
     // Consecutive branch centres on one branch: each piece holds its
     // sector at the break it shares with the next, so their centres are
@@ -3327,8 +3538,10 @@ pub(super) fn projected_envelope<T: Decide>(
     terms.add(EnvelopeTerm::Incidence, incidence);
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
     let lipschitz = match *surface {
-        Surface::Cylinder { radius, .. } => (radius / reach(radius - incidence - d)?).max(T::one()),
-        Surface::Sphere { radius, .. } => radius / reach(radius - incidence - d)?,
+        Surface::Cylinder { radius, .. } => {
+            (radius.get() / reach(radius.get() - incidence - d)?).max(T::one())
+        }
+        Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
         Surface::Cone { half_angle, .. } => {
             T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
         }
@@ -3522,9 +3735,6 @@ pub(super) fn run_projected_checks<T: Decide>(
         why,
     };
     // ---- Check 1: the lane and the stored structure. ----
-    if surface.is_placeholder_chart() {
-        return Err(PcurveCertifyError::PlaceholderChart);
-    }
     if !crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
@@ -3625,13 +3835,13 @@ pub(super) fn run_projected_checks<T: Decide>(
         // torus's tube), bounded where it varies over the box (the
         // sphere's, torus's and cone's azimuth: `azimuth_lever_inf` to
         // the sup arm).
-        let (u_arm, _) = super::chart_sup_arms_at(surface, &boxed)?;
+        let (u_arm, _) = super::chart_sup_arms_at(surface, &boxed);
         let swept = image.sweep_box(t0, t1);
         let one_turn = Period::angle();
         let azimuth = Extent::between(swept.u_min, swept.u_max);
         let not_over = match *surface {
             Surface::Cylinder { radius, .. } => {
-                one_turn.not_over(PERIOD_EXACT, azimuth, Exact::new(radius), band)
+                one_turn.not_over(PERIOD_EXACT, azimuth, Exact::new(radius.get()), band)
             }
             _ => {
                 let inf = super::azimuth_lever_inf(surface, boxed.v_min, boxed.v_max);
@@ -3776,6 +3986,7 @@ mod tests {
                 z: (0.5, 2.0),
                 meters: f64::NAN,
                 floors: (0.0, 0.0),
+                signed: (f64::NAN, f64::NAN),
             }],
         };
         let none = |_| None;
@@ -3798,7 +4009,7 @@ mod tests {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             }
-            .map_scalar(S::from_f64);
+            .map_scalar(geom_core::lift::Embed);
             let (incidence, floor) = net_incidence(
                 &hull,
                 (S::zero(), S::one()),

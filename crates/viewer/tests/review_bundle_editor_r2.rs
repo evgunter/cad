@@ -324,7 +324,7 @@ fn r2_a_pick_where_a_placed_body_stood_edits_its_copy() {
     let [copy] = placed[..] else {
         panic!("one copy of the body: {placed:?}")
     };
-    let drawn = viewer::world::drawn_nodes(doc);
+    let drawn = viewer::world::drawn_nodes(doc, &session.run_standing());
     eprintln!("body {body:?} copy {copy:?} drawn {drawn:?}");
     let index = common::index_of(&session, asm::delta());
     let face = common::displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));

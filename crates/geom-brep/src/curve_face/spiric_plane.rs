@@ -16,17 +16,38 @@
 //! `m = axis × û` from the axis's projection), and names each kept root by
 //! the spiric's own parameter, within half a turn of the span's middle.
 //! A count the band cannot hold refuses: the count read again on the
-//! lines of `P` the band's escalation off `Q` either way, and a graze of
-//! `L` on either oval, which the ladder reads whole.
+//! lines of `P` the band's escalation off `Q` either way, a graze of `L`
+//! on either oval, which the ladder reads whole, and an oval no line
+//! meets lying inside the band.
 //!
 //! Those two lines are `P ∩ (Q ± escalate·n̂)`: `L` moved `escalate/s`
 //! across itself in `P`, `s` the planes' tilt sine, since a move `d`
-//! across `L` in `P` is a height `d·s` off `Q`. Where exactly one extreme
-//! of the oval's height off `Q` lies within the escalation of zero, a
-//! miss or a dip through `Q`, the count on one of the two lines differs,
-//! or that line grazes the oval. Two extremes within it can leave all
-//! three counts alike: an oval wholly inside the band on one side of `Q`
-//! reads no meeting on each line and is answered as a miss.
+//! across `L` in `P` is a height `d·s` off `Q`. The oval is convex: with
+//! `ρ = R + r·cos v` and `y² = ρ² − offset²`, its curvature has the sign
+//! of `ρ·y² + offset²·r·cos v·sin² v`, and where `cos v < 0`,
+//! `ρ − |offset| > r·(1 + cos v)` gives
+//! `ρ·y² > 2·offset²·r·(1 + cos v) ≥ offset²·r·|cos v|·sin² v`. So a line
+//! of `P` meets it twice or not at all, and its height off `Q` has one
+//! extreme each way. Where exactly one extreme lies within the escalation
+//! of zero, a miss or a dip through `Q`, the count on one of the two
+//! lines differs, or that line grazes the oval. Where both lie past it,
+//! on either side of `Q`, every count is two. Where every count is none,
+//! the oval lies wholly between two neighbouring lines or past both outer
+//! ones, and any one of its points decides which (the door reads the
+//! span's middle; the choice carries nothing): its distance across `L`
+//! read against `escalate/s` (`spiric_plane_oval_in_band`). Between them,
+//! every height of the oval off `Q` lies within the escalation, and the
+//! reading refuses. So no meeting is answered for an oval with a height
+//! off `Q` under the escalation, at any tilt the door reads.
+//!
+//! That reading in its zero band would put the point, so the oval, within
+//! the band's zero of a moved line it does not meet: a graze of that
+//! line, whose quartic has a near-double root the ladder reads in its own
+//! band (`depressed_quartic_roots`, as wide as `√(K·ε·lever)` in root
+//! separation), so the ladder has refused before. Posed to leave a moved
+//! line just short of the oval's extreme across 1726 leans, the ladder
+//! certified a miss only where the oval stopped 7e-9 or more short of it,
+//! past the zero band; the arm refuses all the same.
 //!
 //! `s` is the line's own `√(α² + β²)`, the `|û × n̂|` of the pose's
 //! parallel rung to a rounding. That rung has `|û × n̂|` times the radius
@@ -48,6 +69,9 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 /// The row a root of the line is decided on the oval's side under.
 const OVAL_SIDE: &str = "spiric_plane_oval_side";
 
+/// The row an oval no line meets is decided past the band's lines under.
+const OVAL_IN_BAND: &str = "spiric_plane_oval_in_band";
+
 /// **The spiric × plane method**: the span's parameters at which `line`
 /// (the pose's `P ∩ Q`, with `across` its unit square to it in `P` and
 /// `sine` the planes' tilt sine) meets its oval, each within half a turn
@@ -57,16 +81,39 @@ const OVAL_SIDE: &str = "spiric_plane_oval_side";
 /// band's escalation off `Q` either way (the line moved `escalate/sine`
 /// across itself): where the count on either differs (one extreme of the
 /// oval's height off `Q` within the escalation of zero: a graze, a near
-/// miss or a shallow dip), the reading refuses as a tangency rather than
-/// answer a count the band cannot hold.
+/// miss or a shallow dip), or where no line meets the oval and a point of
+/// it (the span's middle, any point serving) lies between the line and a
+/// moved one (the whole oval within the escalation of `Q`), the reading
+/// refuses as a tangency rather than answer a count the band cannot hold.
+///
+/// Each refusal is the whole span's: a count the shifted lines do not
+/// keep, or an oval no line meets inside the band
+/// ([`Unsettled::Tangency`]), one the ladder does not certify (a graze of
+/// either oval), a ladder rung, a root's side or the oval's side of a
+/// moved line in band.
 ///
 /// # Errors
 ///
-/// [`MeetFault::Unsettled`]: a count the shifted lines do not keep
-/// ([`Unsettled::Tangency`]), or one the ladder does not certify (a graze
-/// of either oval); [`MeetFault::Escalated`] on a ladder rung or a root's
-/// side in band; [`MeetFault::Desync`] on a carrier not a spiric.
+/// A kernel fault's readings: a carrier not a spiric, or readings that
+/// contradict.
 pub(super) fn spiric_plane_method<T: Decide>(
+    span: &Span<'_, T>,
+    (line, across, sine): (geom::Line<T>, Vec3<T>, T),
+    band: Band,
+) -> Result<super::cross::Walked<T>, &'static str> {
+    use super::cross::Walked;
+    match spiric_roots(span, (line, across, sine), band) {
+        Ok(found) => Ok(Walked::found(found)),
+        Err(MeetFault::Contradiction { readings }) => Err(readings),
+        Err(MeetFault::Desync) => {
+            Err("the spiric × plane method was handed a carrier that is not a spiric")
+        }
+        Err(why) => Ok(Walked::whole(span.params(), why)),
+    }
+}
+
+/// [`spiric_plane_method`]'s reading.
+fn spiric_roots<T: Decide>(
     span: &Span<'_, T>,
     (line, across, sine): (geom::Line<T>, Vec3<T>, T),
     band: Band,
@@ -84,7 +131,18 @@ pub(super) fn spiric_plane_method<T: Decide>(
     }
     let (t0, t1) = span.params();
     let mid = geom::mid_param(t0, t1);
-    Ok(found.into_iter().map(|y| param_of(span, y, mid)).collect())
+    // No line meets the convex oval: it lies wholly on one side of each,
+    // and any point's side of the moved lines is the whole oval's.
+    if found.is_empty() {
+        let across_line = (span.carrier().eval(mid) - line.origin).dot(across);
+        match decide(OVAL_IN_BAND, Margin::of(across_line.abs() - shift), band)
+            .map_err(MeetFault::Escalated)?
+        {
+            Sign::Positive => {}
+            Sign::Zero | Sign::Negative => return Err(MeetFault::Unsettled(Unsettled::Tangency)),
+        }
+    }
+    found.into_iter().map(|y| param_of(span, y, mid)).collect()
 }
 
 /// **Where `line`, a line of the span's own plane, meets the span's oval**:
@@ -151,12 +209,14 @@ fn on_the_oval<T: Decide>(
 }
 
 /// The span's parameter at `y`, a point of its oval, within half a turn
-/// of `mid`: the carrier's own reading.
-fn param_of<T: Decide>(span: &Span<'_, T>, y: Point3<T>, mid: T) -> T {
-    match span.carrier().param_near(y, mid) {
-        Some(t) => t,
-        None => unreachable!("a spiric carrier reads every point's parameter"),
-    }
+/// of `mid`: the carrier's own reading, which a spiric gives at every
+/// point, so none is a fault.
+fn param_of<T: Decide>(span: &Span<'_, T>, y: Point3<T>, mid: T) -> Result<T, MeetFault> {
+    span.carrier()
+        .param_near(y, mid)
+        .ok_or(MeetFault::Contradiction {
+            readings: "a spiric carrier read no parameter at a point of its oval",
+        })
 }
 
 #[cfg(test)]
@@ -422,8 +482,25 @@ mod tests {
         origin: Point3<f64>,
         normal: Vec3<f64>,
     ) -> Result<Option<usize>, String> {
-        let curve = oval();
-        let Ok(got) = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band()) else {
+        read_on(
+            (&oval(), |v| oval_at((R, MINOR, OFFSET), v)),
+            SPAN,
+            want,
+            origin,
+            normal,
+        )
+    }
+
+    /// [`read_against`] on `curve` over `span`, the oracle's crossings
+    /// placed on the oval written out (`at`).
+    fn read_on(
+        (curve, at): (&Curve3<f64>, impl Fn(f64) -> Point3<f64>),
+        span: (f64, f64),
+        want: &[f64],
+        origin: Point3<f64>,
+        normal: Vec3<f64>,
+    ) -> Result<Option<usize>, String> {
+        let Ok(got) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
             return Ok(None);
         };
         if got.meetings.len() != want.len() {
@@ -437,7 +514,7 @@ mod tests {
             if height.abs() > band().zero() {
                 return Err(format!("a meeting {height} off the plane"));
             }
-            let off = (m.point - curve.eval(*w)).norm();
+            let off = (m.point - at(*w)).norm();
             if off > 100.0 * band().escalate() {
                 return Err(format!(
                     "a meeting {off} along the oval from the oracle's at {w}"
@@ -519,22 +596,24 @@ mod tests {
         );
     }
 
-    /// The oracle on a leaned plane, from the oval's own evaluation: the
-    /// least `|height|` off the plane among the local extremes of the
-    /// oval's height over its whole turn (each found on a sampling and
-    /// narrowed by ternary search), and the height's sign changes over the
-    /// span, between its ends and the extremes inside it.
-    fn extremes_oracle(
-        curve: &Curve3<f64>,
-        origin: Point3<f64>,
-        normal: Vec3<f64>,
-    ) -> (f64, Vec<f64>) {
-        let normal = normal.normalize();
-        let f = |v: f64| (curve.eval(v) - origin).dot(normal);
+    /// The oval of the torus `(R, r)` about `z` cut by `x = offset`, on
+    /// the `+y` side, at its minor angle `v`, written out: the oracles'
+    /// reading of the oval, apart from `Curve3::eval`.
+    fn oval_at((major, minor, offset): (f64, f64, f64), v: f64) -> Point3<f64> {
+        let rho = major + minor * v.cos();
+        Point3::new(
+            offset,
+            (rho * rho - offset * offset).sqrt(),
+            minor * v.sin(),
+        )
+    }
+
+    /// The local extremes of `f` over a whole turn: each sample no
+    /// greater or no less than its neighbours, narrowed by ternary search.
+    fn turn_extremes(f: impl Fn(f64) -> f64) -> Vec<f64> {
         let n = 2_000_i32;
         let at = |i: i32| -PI + 2.0 * PI * f64::from(i) / f64::from(n);
-        let mut gap = f64::INFINITY;
-        let mut breaks = vec![SPAN.0];
+        let mut out = Vec::new();
         for i in 0..n {
             let (below, here, above) = (f(at(i - 1)), f(at(i)), f(at(i + 1)));
             let sense = if here <= below && here <= above {
@@ -553,19 +632,37 @@ mod tests {
                     a = p;
                 }
             }
-            let extreme = 0.5 * (a + b);
-            gap = gap.min(f(extreme).abs());
-            if SPAN.0 < extreme && extreme < SPAN.1 {
-                breaks.push(extreme);
-            }
+            out.push(0.5 * (a + b));
         }
-        breaks.push(SPAN.1);
+        out
+    }
+
+    /// The oracle on a leaned plane, from the oval written out (`at`): the
+    /// least and the greatest `|height|` off the plane among the local
+    /// extremes of the oval's height over its whole turn, and the height's
+    /// sign changes over the span, between its ends and the extremes
+    /// inside it.
+    fn extremes_oracle(
+        at: impl Fn(f64) -> Point3<f64>,
+        span: (f64, f64),
+        origin: Point3<f64>,
+        normal: Vec3<f64>,
+    ) -> (f64, f64, Vec<f64>) {
+        let normal = normal.normalize();
+        let f = |v: f64| (at(v) - origin).dot(normal);
+        let extremes = turn_extremes(f);
+        let heights = extremes.iter().map(|&v| f(v).abs());
+        let gap = heights.clone().fold(f64::INFINITY, f64::min);
+        let reach = heights.fold(0.0, f64::max);
+        let mut breaks = vec![span.0];
+        breaks.extend(extremes.into_iter().filter(|&v| span.0 < v && v < span.1));
+        breaks.push(span.1);
         breaks.sort_by(f64::total_cmp);
         let roots = breaks
             .windows(2)
             .filter_map(|w| sign_change(&f, w[0], w[1]))
             .collect();
-        (gap, roots)
+        (gap, reach, roots)
     }
 
     /// **A near miss is a height off the cutting plane, at any lean**
@@ -593,7 +690,12 @@ mod tests {
                 for side in [1.0, -1.0] {
                     for k in [1e-3, 0.1, 0.3, 0.9, 2.5, 10.0] {
                         let origin = curve.eval(v) + normal * (side * k * escalate);
-                        let (gap, want) = extremes_oracle(&curve, origin, normal);
+                        let (gap, _, want) = extremes_oracle(
+                            |v| oval_at((R, MINOR, OFFSET), v),
+                            SPAN,
+                            origin,
+                            normal,
+                        );
                         let label = format!("s {s}, v {v}, δ {}·escalate", side * k);
                         let got = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band());
                         if gap < escalate {
@@ -626,6 +728,176 @@ mod tests {
             }
             if in_band < 40 {
                 wrong.push(format!("s {s}: the oracle read {in_band} gaps in band"));
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The oval's point farthest along `-a` over its whole turn, from the
+    /// oval written out (`at`).
+    fn least_along(at: impl Fn(f64) -> Point3<f64>, a: Vec3<f64>) -> Point3<f64> {
+        let f = |v: f64| (at(v) - Point3::origin()).dot(a);
+        let v = turn_extremes(f)
+            .into_iter()
+            .min_by(|&p, &q| f(p).total_cmp(&f(q)))
+            .unwrap();
+        at(v)
+    }
+
+    /// Whether the line × torus ladder itself refuses on a line of the
+    /// spiric's plane `x = offset` (the frame every sweep row builds) that
+    /// stands `h` off the plane `(origin, normal)`: the lines the door
+    /// reads its count on, built here as the two planes' meet.
+    fn ladder_refuses(
+        (major, minor, offset): (f64, f64, f64),
+        (origin, normal): (Point3<f64>, Vec3<f64>),
+        h: f64,
+    ) -> bool {
+        let normal = normal.normalize();
+        let dir = geom_core::UnitVec3::squared(Vec3::unit_x().cross(normal));
+        let a = normal - Vec3::unit_x() * normal.x;
+        let foot = Point3::new(offset, 0.0, 0.0);
+        let to = (h - (foot - origin).dot(normal)) / a.norm_squared();
+        let line = geom::Line {
+            origin: foot + a * to,
+            dir,
+        };
+        let axis = geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_z(),
+        };
+        super::line_torus_roots(line, axis, major, minor, band()).is_err()
+    }
+
+    /// **An oval wholly inside the band off the cutting plane refuses**
+    /// (`[simple.conditioned]`): over tori from thin tubes near the inner
+    /// equator to fat ones near `offset → R − r`, the plane leaned off the
+    /// oval's by a tilt sine `s` about three directions of the oval's
+    /// plane, from just past the parallel rung up, and stood `g` off the
+    /// oval's extreme across its line, either way. Where the oval's width
+    /// across the line is under its cover ball's radius, a small `s`
+    /// leaves the whole oval at heights between `g` and `g + s·width`,
+    /// inside the escalation, where no line the band reads meets it. That
+    /// is the oval's aspect, about `√(R/r)` as `offset → R − r`, not its
+    /// tube's thickness: the long ovals hold the pose, and the round ones
+    /// (the two fattest tubes and the module's own) do not. The oracle
+    /// reads the oval written out over its whole turn (and checks
+    /// `Curve3::eval` against it): every gap inside the escalation
+    /// refuses, and every gap of twice it or more answers the oracle's
+    /// crossings, except where the line × torus ladder itself refuses on
+    /// one of the door's lines (its band about the tube's top and bottom
+    /// circles is wide, `line_torus_roots`). The review's poses are pinned
+    /// beside the sweep.
+    #[test]
+    fn an_oval_wholly_inside_the_band_off_the_plane_refuses() {
+        let escalate = band().escalate();
+        let span = (-3.1, 3.1);
+        let mut wrong = Vec::new();
+        let mut excused = 0;
+        for (torus, long) in [
+            ((5.0, 0.1, 4.85), true),
+            ((5.0, 0.05, 4.94), true),
+            ((5.0, 0.01, 4.985), true),
+            ((5.0, 0.5, 4.45), true),
+            ((5.0, 1.0, 3.99), true),
+            ((5.0, 4.0, 0.95), false),
+            ((5.0, 4.5, 0.49), false),
+            ((R, MINOR, OFFSET), false),
+        ] {
+            let (major, minor, offset) = torus;
+            let curve = Curve3::spiric(
+                Point3::origin(),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                major,
+                minor,
+                offset,
+                band(),
+            )
+            .unwrap();
+            let at = |v: f64| oval_at(torus, v);
+            let drift = (0..64)
+                .map(|i| {
+                    let v = -PI + 2.0 * PI * f64::from(i) / 64.0;
+                    (curve.eval(v) - at(v)).norm()
+                })
+                .fold(0.0, f64::max);
+            if drift > 1e-12 {
+                wrong.push(format!("torus {torus:?}: eval stands {drift} off the oval"));
+            }
+            let arm = curve
+                .cover_over(geom::cover::ParamWindow::new(span.0, span.1))
+                .unwrap()
+                .ball()
+                .1;
+            let least = 1.05 * escalate / arm;
+            let mut wholly = 0;
+            for a in [Vec3::unit_z(), Vec3::unit_y(), Vec3::new(0.0, 0.6, 0.8)] {
+                for side in [1.0, -1.0] {
+                    let low = least_along(at, a * side);
+                    for s in [1.0, 1.4, 2.0, 3.0, 10.0, 100.0, 1e4].map(|k| k * least) {
+                        let normal = Vec3::unit_x() * (1.0 - s * s).sqrt() + a * s;
+                        for g in [0.02, 0.3, 0.7, 2.5, 10.0, -2.5, -10.0] {
+                            let origin = low - normal * (side * g * escalate);
+                            let (gap, reach, want) = extremes_oracle(at, span, origin, normal);
+                            let label = format!(
+                                "torus {torus:?}, across {a:?}, s {s:e}, side {side}, \
+                                 g {g}·escalate"
+                            );
+                            if gap < escalate {
+                                wholly += usize::from(reach < escalate);
+                                let got =
+                                    cross(&Span::new(&curve, span), &plane(origin, normal), band());
+                                if got.is_ok() {
+                                    wrong
+                                        .push(format!("{label}: a gap {gap} in band read {got:?}"));
+                                }
+                            } else if gap >= 2.0 * escalate {
+                                match read_on((&curve, at), span, &want, origin, normal) {
+                                    Ok(Some(_)) => {}
+                                    Ok(None)
+                                        if [0.0, escalate, -escalate].into_iter().any(|h| {
+                                            ladder_refuses(torus, (origin, normal), h)
+                                        }) =>
+                                    {
+                                        excused += 1;
+                                    }
+                                    got => wrong
+                                        .push(format!("{label}: a gap {gap} past it read {got:?}")),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if long && wholly == 0 {
+                wrong.push(format!("torus {torus:?}: no oval wholly in band"));
+            }
+            eprintln!("torus {torus:?}: arm {arm}, {wholly} ovals wholly in band");
+        }
+        eprintln!("{excused} past the band refused on the ladder's own band");
+        // The review's poses: torus (5, 0.1) at 4.85, the plane through
+        // the oval's lowest point 0.02 of the escalation under it.
+        let torus = (5.0, 0.1, 4.85);
+        let curve = Curve3::spiric(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            torus.0,
+            torus.1,
+            torus.2,
+            band(),
+        )
+        .unwrap();
+        for s in [2.2e-8, 2.3e-8, 3e-8, 4e-8] {
+            let normal = Vec3::new(1.0, 0.0, s).normalize();
+            let origin = Point3::new(4.85, 1.0, -0.1) - normal * (0.02 * escalate);
+            let (_, reach, _) = extremes_oracle(|v| oval_at(torus, v), span, origin, normal);
+            let got = cross(&Span::new(&curve, span), &plane(origin, normal), band());
+            if reach >= escalate || got.is_ok() {
+                wrong.push(format!(
+                    "the review's pose at s {s}: the oval reaches {reach} off, read {got:?}"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
@@ -674,6 +946,34 @@ mod tests {
             )),
             "{refusal:?}"
         );
+    }
+
+    /// **A graze window across the oval's seam is held at both ends of a
+    /// span a period long** (`on_span` reads the carrier's own period, a
+    /// spiric's as a conic's): the plane touching the oval's top, read on
+    /// the period that starts at the touch, refuses with a window at its
+    /// start and one at its end. Red where only a conic's windows are
+    /// copied a period on: the end's piece is lost.
+    #[test]
+    fn a_graze_across_the_ovals_seam_is_held_at_both_ends() {
+        let curve = oval();
+        let top = plane(Point3::new(0.0, 0.0, MINOR), Vec3::unit_z());
+        let Err(on_span) = cross(&Span::new(&curve, SPAN), &top, band()) else {
+            panic!("the graze refuses")
+        };
+        let w = on_span.windows[0].window;
+        let at = geom::mid_param(w.0, w.1);
+        let Some(period) = curve.period() else {
+            panic!("a spiric oval repeats")
+        };
+        let period = period.length();
+        let span = (at, at + period);
+        let Err(seam) = cross(&Span::new(&curve, span), &top, band()) else {
+            panic!("the graze at the seam refuses")
+        };
+        let starts = seam.windows.iter().any(|x| x.window.0 == span.0);
+        let ends = seam.windows.iter().any(|x| x.window.1 == span.1);
+        assert!(starts && ends, "a window at each end: {seam:?}");
     }
 
     /// **The convention**: a spiric spelled past its mint outside the

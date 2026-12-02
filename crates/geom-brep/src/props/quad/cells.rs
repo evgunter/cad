@@ -391,6 +391,24 @@ pub(super) fn round_cuts(
     )
 }
 
+/// **One knot-span cell's cut lists at `round`**: [`round_cuts`] over
+/// the cell's own span in each axis, `su` in u and `sv` in v. A
+/// rectangle's cut lists at a round are its cells' concatenated, since
+/// the grid is per knot span ([`knot_aligned_cuts`]), so a face whose
+/// cells all stand at one round reads the cells [`round_cuts`] lists.
+pub(super) fn span_cell_cuts(
+    (su, sv): ((f64, f64), (f64, f64)),
+    knots: (&[f64], &[f64]),
+    exact_v: bool,
+    round: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let pieces = SPAN_INIT_PIECES << round;
+    (
+        block_aligned_cuts(su.0, su.1, pieces, knots.0),
+        block_aligned_cuts(sv.0, sv.1, v_pieces(exact_v, pieces), knots.1),
+    )
+}
+
 /// The cells a pair of cut lists makes.
 pub(super) fn cell_count((cu, cv): &(Vec<f64>, Vec<f64>)) -> usize {
     (cu.len() - 1) * (cv.len() - 1)

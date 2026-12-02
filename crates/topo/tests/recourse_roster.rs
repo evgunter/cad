@@ -65,6 +65,7 @@ const BOOLEAN: Door = Door {
         "bool_",
         "carrier_",
         "contact_",
+        "junction_",
         "rim_",
         "seam_",
         "section_",
@@ -174,6 +175,12 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("cover_sphere_seam", &BOOLEAN),
     ("cover_face_nearest_foot", &BOOLEAN),
     ("curve_carrier_clear", &BOOLEAN),
+    // The face reading's piece of a window standing past its reach from
+    // the carrier, and clear of the carrier's medial axis for its
+    // second-order bound (`boolean::face_reading`, named in the curve ×
+    // face window's family); each hands on in band and refuses nothing.
+    ("curve_face_window_piece_clear", &BOOLEAN),
+    ("curve_face_window_piece_off_axis", &BOOLEAN),
     // The star's cuts and their order (`topo::star`), which both verbs
     // read; the Boolean's is the first door to raise them.
     ("germ_line", &BOOLEAN),
@@ -192,6 +199,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // names the boolean's, the first to raise them.
     ("spline_trim_arm", &BOOLEAN),
     ("spline_trim_clear", &BOOLEAN),
+    ("spline_trim_weight", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
     ("vertex_section_clear", &BOOLEAN),
@@ -220,8 +228,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("arm", &UNIT_TEST),
     // `splitting::finish`'s `escalation_endings` rows.
     ("finish_straddle", &UNIT_TEST),
-    // `on_surface_as`'s unit test's `(name, side)` row.
-    ("probe_on", &UNIT_TEST),
     ("probe_oracle", &UNIT_TEST),
     // `test_support_samples`' cause named after geom-brep's arm row.
     ("dihedral_arm", &UNIT_TEST),
@@ -237,6 +243,10 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
 /// The carriers that hand a name to a funnel from somewhere other than
 /// the call.
 const CARRIERS: &[NameCarrier] = &[
+    // `geom_core::running::dehomogenized` and `Tracked::dehomogenized`
+    // hand their caller's name to `Rounded::divisor` in geom-core.
+    NameCarrier::Call("dehomogenized"),
+    NameCarrier::Const("SPLINE_TRIM_WEIGHT"),
     NameCarrier::Const("NEAR"),
     NameCarrier::Const("FAR"),
     // The tangent rows' closed table (`TangentRow::predicate`).
@@ -245,9 +255,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CLEARANCE_MARGIN"),
     NameCarrier::Const("SELF_INTERSECTION_GAP"),
     // `(name, value)` pairs, opened by the census: the pair section's
-    // sign batch and the tangent witness's `(name, side)`.
+    // sign batch.
     NameCarrier::Call("signs_as"),
-    NameCarrier::Call("on_surface_as"),
     // `bound_side::first_order_as`'s two rows, picked by a `match` on the
     // support.
     NameCarrier::Const("BOOL_CHORD_SIDE"),
@@ -316,7 +325,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SIDE_ROWS"),
     NameCarrier::Const("APERTURE"),
     NameCarrier::Const("APEX"),
-    NameCarrier::Const("SELF_INTERSECTION_APEX"),
     NameCarrier::Const("TORUS_REGION_CORNER"),
     NameCarrier::Const("PIERCE_SECTOR_SIDE_CURVED"),
     NameCarrier::Const("CLEARANCE_SUPPORT_GAP"),
@@ -378,7 +386,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
     NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
-    NameCarrier::Const("SELF_INTERSECTION_SLIVER"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
     NameCarrier::Const("SPAN_ROUNDING"),
@@ -408,7 +415,6 @@ const CARRIERS: &[NameCarrier] = &[
     // The row structs whose fields are names, read at each literal.
     NameCarrier::Call("Parallelism"),
     NameCarrier::Call("ArcRows"),
-    NameCarrier::Call("ChartRows"),
     NameCarrier::Call("ParityRows"),
     NameCarrier::Call("RayRows"),
     NameCarrier::Call("RoleNames"),
@@ -426,6 +432,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("clear_as"),
     NameCarrier::Call("contains_step"),
     NameCarrier::Call("decided_as"),
+    NameCarrier::Call("definite_as"),
     NameCarrier::Call("definitely_positive"),
     NameCarrier::Call("enclosure_reading"),
     NameCarrier::Call("face_placement"),
@@ -483,6 +490,8 @@ const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent fr
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
 
+const PAIRED: &str = "a row and its floor handed on as an array: its literals are read, the rest \
+                      forwards its caller's name";
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
                                 keyed by its `fn` until the census keys a closure by its binding \
@@ -507,18 +516,16 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/contact_verify.rs: a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim: &first",
         NOT_A_NAME,
     ),
-    ("boolean/contact_verify.rs: on_surface_as: on", FORWARDS),
     (
-        "boolean/contact_verify.rs: on_surface_as: row.predicate()",
+        "boolean/contact_verify.rs: on_surface_at: row.predicate()",
         CLOSED_TYPE,
-    ),
-    (
-        "boolean/contact_verify.rs: tangent_pass: (on, side)",
-        CARRIER_CALL,
     ),
     ("contain.rs: face_placement: on_plane", FORWARDS),
     ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),
-    ("boolean/join.rs: travel: name", FORWARDS),
+    (
+        "boolean/join.rs: travel: [name, \"bool_join_arc_clear\"]",
+        PAIRED,
+    ),
     (
         "boolean/offer_rows.rs: -: Vec3::new(1.0, 0.0, 0.0)",
         NOT_A_NAME,
@@ -539,8 +546,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("region.rs: place: at", CARRIER_CALL),
     ("region.rs: short_of_end: end.row", ROW_FIELD),
     ("region.rs: side_at_closest_as: cross", FORWARDS),
-    ("rim_wedge.rs: departures: a", CARRIER_CALL),
-    ("rim_wedge.rs: departures: b", CARRIER_CALL),
+    ("rim_wedge.rs: touch: a", CARRIER_CALL),
+    ("rim_wedge.rs: touch: b", CARRIER_CALL),
     ("rim_wedge.rs: reach_as: name", FORWARDS),
     ("rim_wedge.rs: read_identity#1([)", IDENTITY),
     (
@@ -548,25 +555,6 @@ const INDIRECT: &[(&str, &str)] = &[
         IDENTITY,
     ),
     ("boolean/section_cert.rs: sign_as: name", FORWARDS),
-    ("boolean/section_cert/ruling.rs: assemble: lo", CARRIER_CALL),
-    (
-        "boolean/section_cert/ruling.rs: assemble: theta",
-        CARRIER_CALL,
-    ),
-    ("boolean/section_cert/ruling.rs: before_as: row", FORWARDS),
-    (
-        "boolean/section_cert/ruling.rs: read: rows.precision()",
-        ROW_FIELD,
-    ),
-    (
-        "boolean/section_cert/ruling.rs: reading: rows.asymptote()",
-        ROW_FIELD,
-    ),
-    (
-        "boolean/section_cert/ruling.rs: reading: rows.fold()",
-        ROW_FIELD,
-    ),
-    ("boolean/section_cert/ruling.rs: roots: o", CARRIER_CALL),
     (
         "boolean/sectors.rs: a_crescent_answers_past_bounds_parallel_in_band: x",
         CARRIER_CALL,
@@ -717,8 +705,10 @@ const INDIRECT: &[(&str, &str)] = &[
         "clearance.rs: reading: self.as_bound().predicate()",
         CLOSED_TYPE,
     ),
+    ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: of: carrier", CARRIER_CALL),
+    ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
     (
         "link.rs: a_corner_off_the_point_by_its_tie_reads_nothing_in_band: band",
         CARRIER_CALL,
@@ -764,7 +754,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "pcurves/net_period_rows.rs: a_long_u_domain_crosses_its_seam_by_one_period: DescribedChart::of(&s).unwrap()",
+        "pcurves/net_period_rows.rs: a_long_u_domain_crosses_its_seam_by_one_period: DescribedChart::of(&s)",
         NOT_A_NAME,
     ),
     (
@@ -783,12 +773,20 @@ const INDIRECT: &[(&str, &str)] = &[
     ("pcurves/mint.rs: chart_u_period: payload", CARRIER_CALL),
     ("pcurves/mint.rs: chart_v_period: payload", CARRIER_CALL),
     (
-        "pcurves/net_period_rows.rs: joint: DescribedChart::of(&s).unwrap()",
+        "pcurves/net_period_rows.rs: joint: DescribedChart::of(&s)",
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: lever_periods: name", FORWARDS),
     (
-        "pcurves/lift_rows.rs: lift: DescribedChart::of(surface).unwrap()",
+        "pcurves/collapsed_side_rows.rs: joint: DescribedChart::of(surface)",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/collapsed_side_rows.rs: joint_at: DescribedChart::of(surface)",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/lift_rows.rs: lift: DescribedChart::of(surface)",
         NOT_A_NAME,
     ),
     ("pcurves/mint.rs: net_closes_as: name", FORWARDS),
@@ -810,7 +808,7 @@ const INDIRECT: &[(&str, &str)] = &[
     // `ContainError::Escalated` on `ContainDecision::Carrier`.
     ("spline_trim.rs: decide: name", FORWARDS),
     (
-        "pcurves/pole_slit_tests.rs: only_a_net_closed_in_v_decides_a_v_element: super::DescribedChart::of(s).unwrap()",
+        "pcurves/pole_slit_tests.rs: only_a_net_closed_in_v_decides_a_v_element: super::DescribedChart::of(s)",
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: decide_plain_joint: chart", NOT_A_NAME),
@@ -842,7 +840,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("pcurves/site.rs: split_cache: chart", NOT_A_NAME),
     ("pcurves/site.rs: turn_element: chart", NOT_A_NAME),
     (
-        "pcurves/net_period_rows.rs: u_crossing: DescribedChart::of(&s).unwrap()",
+        "pcurves/net_period_rows.rs: u_crossing: DescribedChart::of(&s)",
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: walk_cycle: chart", NOT_A_NAME),

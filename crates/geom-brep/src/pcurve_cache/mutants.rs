@@ -56,9 +56,7 @@ pub(super) const SITES: [&str; 57] = [
     "spline-floor-net",
     "spline-charge-dropped",
     "spline-cut-uncharged",
-    "spline-bound-undercut",
     "spline-on-cut-short",
-    "spline-product-uncharged",
     "spline-shown-unread",
     "sampled-line-incidence",
     "arc-rim-weight-unpaid",
@@ -82,6 +80,8 @@ pub(super) const SITES: [&str; 57] = [
     "first-reading-sym-discarded-on-pass",
     "across-once",
     "sphere-meridian-unprojected",
+    "distance-raw-norm",
+    "ruling-azimuth-unscaled",
 ];
 
 fn on(site: &str) -> bool {
@@ -245,19 +245,6 @@ pub(super) fn spline_cut_uncharged() -> bool {
     on("spline-cut-uncharged")
 }
 
-/// A spline chart cut's insertion blends charged the difference's
-/// rounding but not the product's by the ratio (its rows are
-/// `spline_incidence_rows`'s knotted cut-drift row).
-pub(super) fn spline_product_uncharged() -> bool {
-    on("spline-product-uncharged")
-}
-
-/// A spline chart cut's point rounding bound cut to a quarter (its rows
-/// are `spline_incidence_rows`'s cut-drift rows).
-pub(super) fn spline_bound_undercut() -> bool {
-    on("spline-bound-undercut")
-}
-
 /// A spline chart's walk stopped four cells past its first point read in
 /// band, before it reaches a point within the zero band (its row is
 /// `spline_incidence_rows`'s on-chart row).
@@ -297,6 +284,18 @@ pub(super) fn ruling_unplaced() -> bool {
 /// radial standoff unread (its row is `ruling_reading_rows`).
 pub(super) fn meridian_standoff_unread() -> bool {
     on("meridian-standoff-unread")
+}
+
+/// A point's distance from a cylinder or sphere read as its measured
+/// norm less the radius (its rows are `radial_reader_rows`).
+pub(super) fn distance_raw_norm() -> bool {
+    on("distance-raw-norm")
+}
+
+/// A cylinder ruling's azimuth read off its radial offset at its
+/// length (its rows are `radial_reader_rows`).
+pub(super) fn ruling_azimuth_unscaled() -> bool {
+    on("ruling-azimuth-unscaled")
 }
 
 /// A line's incidence read at the sampled schedule again, its critical

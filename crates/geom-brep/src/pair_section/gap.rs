@@ -138,22 +138,19 @@ const GAP_CELLS: usize = 1 << 14;
 /// The window sizes a turn is tried at, each half the last.
 const GAP_WINDOWS: u32 = 32;
 
-/// **A torus's core circle**, swept by its angle, on the torus's frame
-/// squared ([`geom::Frame::square`]), so its basis is unit and square.
+/// **A torus's core circle**, swept by its angle, on the torus's own
+/// frame, whose basis is unit and square.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Core<T: Real> {
     pub(crate) circle: geom::Circle<T>,
 }
 
 impl<T: Real> Core<T> {
-    /// The core of radius `R` of the torus placed at `frame`.
+    /// The core of radius `R` of the torus placed at `frame`, on that
+    /// frame: its axes are unit and square already.
     pub(crate) fn of(frame: &geom::Frame<T>, radius: T) -> Self {
-        let square = frame.square();
         Self {
-            circle: geom::Circle::new(
-                geom::Frame::new(frame.origin(), square.axis, square.u_ref),
-                radius,
-            ),
+            circle: geom::Circle::new(*frame, radius),
         }
     }
 
@@ -287,6 +284,10 @@ fn squared<T: Real>(w: Vec3<T>, dp: Vec3<T>, ddp: Vec3<T>, axis: Option<Vec3<T>>
     [w.dot(w), two * w.dot(dp), two * (dp.dot(dp) + w.dot(ddp))]
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T> {
     let (p, dp) = (core.point(phi), core.velocity(phi));
     let ddp = core.circle.frame().origin() - p;
@@ -663,6 +664,10 @@ impl<T: Decide> Sweep<'_, T> {
 ///
 /// The [`Indeterminate`] of the first cell the sweep could not settle
 /// at its floor or its budget, where no cell decided a tangency.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(crate) fn critical_gap<T: Decide>(
     core: Core<T>,
     spine: Spine<T>,
@@ -676,7 +681,7 @@ pub(crate) fn critical_gap<T: Decide>(
             geom::cover::Cover::circle(geom::cover::Core {
                 axis: geom::Line {
                     origin: core.circle.frame().origin(),
-                    dir: core.circle.frame().axis_unit(),
+                    dir: core.circle.axis_unit(),
                 },
                 radius: core.circle.radius(),
             })
@@ -805,7 +810,7 @@ mod tests {
                 geom::cover::Cover::circle(geom::cover::Core {
                     axis: geom::Line {
                         origin: core.circle.frame().origin(),
-                        dir: core.circle.frame().axis_unit(),
+                        dir: core.circle.axis_unit(),
                     },
                     radius: core.circle.radius(),
                 })

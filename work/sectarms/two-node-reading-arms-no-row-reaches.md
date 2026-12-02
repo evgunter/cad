@@ -53,7 +53,7 @@ escalation that a site in a node's box owes on its own
 answers it the same way.
 
 Outside the node's box, the carry holds two arcs of one node apart by
-their boxes (`spline_implicit::apart`), each widened by the band, and
+their boxes (`spline_implicit::cells::apart`), each widened by the band, and
 refuses `PadsMeet` where two of them meet. So a site outside the box
 reads on two such arcs only where the carry has already refused them.
 A box's pad there is the farthest its window's image stands from the
@@ -67,3 +67,15 @@ block's side wall
 (`a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest`),
 and a node arc's chord does not certify at rest
 (`a-node-arcs-chord-misses-its-at-rest-chart-image`).
+
+## After the rims build (TANG U2c, 2026-11-30)
+
+A rim through a node builds (`work/tang/pinch-carrying-machinery-valence-4.md`,
+"Built: U2c"), so the first arm's list of earlier doors is shorter: the
+factored crossing no longer refuses a rim vertex at a node, and the node
+pass claims every vertex that stands on a wall's boundary at a node. The
+arm is still not reached by a row. What could reach it now is a pierce
+that reads a third equal wall's node (`node::bisector_datum`, a sector on
+another wall of the piercing body), or a germ of a ring in the piercing
+body's own face at a node (`vtxfac::faces_holding_pierce`). Neither is
+built here and neither is shown unreachable.

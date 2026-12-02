@@ -66,12 +66,13 @@
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
-use geom_core::{Band, Bounds, Decide, Vec3};
-use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey};
+use geom_core::{Band, Bounds, Decide, Point3, Vec3};
+use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
 use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
-use super::battery::{BlendRequest, Link, ball_side, run_battery, sided};
+use super::battery::{BlendRequest, ball_side, run_battery, sided};
+use super::chain::Link;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{BlendError, BlendKind, BlendRefusal};
 use geom_core::Tol;
@@ -122,26 +123,6 @@ pub struct Blended<T: topo::AtRestPolicy> {
 }
 
 impl<T: topo::AtRestPolicy> Blended<T> {
-    /// `records`, the operand's, carried onto the blended body
-    /// ([`super::naming::BlendNaming::carry_contacts`]). A body with no
-    /// birth records carries through [`Self::lineage`]'s read-everything
-    /// lineage.
-    ///
-    /// # Errors
-    ///
-    /// As [`topo::ContactRecords::carried_through`].
-    pub fn carry_contacts(
-        &self,
-        records: &topo::ContactRecords,
-        band: geom_core::Band,
-        region: Option<T::RegionLane>,
-    ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
-        match &self.naming {
-            Some(naming) => naming.carry_contacts(records, &self.body, band, region),
-            None => records.carried_through(0, &self.lineage(), &self.body, band, region),
-        }
-    }
-
     /// **What the blend made of each source cell** (D1):
     /// [`super::naming::BlendNaming::lineage`]. A body with no birth
     /// records names no carve and carries no source, so every record is
@@ -170,7 +151,8 @@ impl<T: topo::AtRestPolicy> Blended<T> {
 /// verb-neutral — around: [`BlendError::Band`] when the committed
 /// tolerance admits no ambiguity band;
 /// [`BlendError::NonpositiveSize`] when `radius` is not definitely
-/// positive; any refusal the battery produces;
+/// positive; [`BlendError::SizeBeyondRange`] when it has no finite
+/// upper end; any refusal the battery produces;
 /// [`BlendError::RepeatedEdge`] when the request names one edge
 /// twice; [`BlendError::UnsupportedChain`], [`BlendError::UnbuiltEnd`],
 /// [`BlendError::ObliqueMixedCorner`] or
@@ -182,9 +164,7 @@ impl<T: topo::AtRestPolicy> Blended<T> {
 /// [`BlendError::RingClearance`] when a carried-through ring does not
 /// clear a trimline, or a cap cycle does not clear the sliver a ruled
 /// cut-off removes; [`BlendError::Op`], carrying the operator's own
-/// typed refusal, when an Euler operator refuses;
-/// [`BlendError::PcurveMint`], carrying the pass's own typed refusal,
-/// when the result's pcurve caches cannot be re-minted.
+/// typed refusal, when an Euler operator refuses.
 pub fn fillet_edges<F: topo::FinishedBody>(
     body: &F,
     edges: &[EdgeKey],
@@ -209,7 +189,8 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     radius: T,
     tol: Tol,
 ) -> Result<Filleted<T>, BlendError> {
-    let (body, band) = operand_gate::<T>(body, tol)?;
+    let operand = body;
+    let (body, band) = operand_gate::<T>(operand, tol)?;
     nonpositive_size_gate(radius)?;
     repeated_edge_gate(edges)?;
 
@@ -222,7 +203,7 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     let verdict = run_battery(&request, band)?;
 
     // ---- Then the assembly, which is the composition surgery. ----
-    super::surgery::blend_surgery(body, &verdict, band, tol)
+    super::surgery::blend_surgery(operand, &verdict, band, tol)
 }
 
 /// **Both doors' operand read** (module docs): the finished body as a
@@ -265,9 +246,14 @@ fn repeated_edge_gate(edges: &[EdgeKey]) -> Result<(), BlendError> {
 /// INCOMPARABLE case is an arm and not an accident: a poisoned size is
 /// not definitely positive either, and it refuses here with the other
 /// two.
+///
+/// A positive size with no finite upper end refuses
+/// [`BlendError::SizeBeyondRange`]: no ball has an infinite radius, and
+/// the arms would read it as one.
 fn nonpositive_size_gate<T: Bounds>(size: T) -> Result<(), BlendError> {
     match size.lo().partial_cmp(&0.0) {
-        Some(core::cmp::Ordering::Greater) => Ok(()),
+        Some(core::cmp::Ordering::Greater) if size.hi().is_finite() => Ok(()),
+        Some(core::cmp::Ordering::Greater) => Err(BlendError::SizeBeyondRange { size: size.hi() }),
         _ => Err(BlendError::NonpositiveSize { size: size.lo() }),
     }
 }
@@ -313,7 +299,8 @@ pub(super) fn face_cycle_edges<T: Decide>(body: &Body<T>, face: FaceKey) -> Opti
 /// ORDER-FREE, and finds the admitting edge whenever one exists. On a
 /// genuinely oblique trihedron no link admits, and the octant is a
 /// spherical triangle with two meridian sides whichever link wins.
-/// Returns `(u_ref, axis)`.
+/// Returns the sphere's frame at `center`, each candidate minted
+/// ([`corner_chart`]) before it is scored.
 ///
 /// **The chart follows the corner's convexity**: a convex octant's
 /// feet lie along `+n_i` from the centre, a concave one's along `−n_i`,
@@ -339,13 +326,15 @@ pub(super) fn face_cycle_edges<T: Decide>(body: &Body<T>, face: FaceKey) -> Opti
 /// [`BlendError::BodyNotIntact`] when `faces` and `links` are not the
 /// same corner's, or when a link's supports are not two of this
 /// corner's three; [`BlendError::UnsupportedGeometry`] when a support
-/// of this corner is not a plane.
+/// of this corner is not a plane; [`corner_frame_refused`]'s where a
+/// candidate's frame does not mint.
 pub(super) fn octant_chart<T: Decide + Bounds>(
     body: &Body<T>,
     faces: &CornerFaces,
     links: &CornerLinks<'_, T>,
     convexity: super::battery::Convexity,
-) -> Result<(Vec3<T>, Vec3<T>), BlendError> {
+    (center, radius, band): (Point3<T>, T, Band),
+) -> Result<geom::Frame<T>, BlendError> {
     // The two tokens describe ONE corner. This is the total check:
     // the ends of a single edge share both of its supports and differ
     // only in the third, so a face-membership test alone cannot tell
@@ -362,7 +351,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
     // along it, scored by how nearly the third support's normal is
     // parallel to its axis. The score is side-blind (`|n_c × axis|`
     // is even in `axis`), so the pick and the fold commute.
-    let candidate = |l: &Link<T>| -> Result<(f64, Vec3<T>, Vec3<T>), BlendError> {
+    let candidate = |l: &Link<T>| -> Result<(f64, geom::Frame<T>), BlendError> {
         // Before a normal is read: this link's two supports are two of
         // THIS corner's three. Necessary, not sufficient — the vertex
         // check above is what identifies the corner.
@@ -387,8 +376,14 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         // also swaps the first two to keep its handedness.
         let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
         let (first, second) = if convex { (n_a, n_b) } else { (n_b, n_a) };
-        let (u_ref, axis) = corner_chart([foot(first), foot(second), foot(n_c)]);
-        Ok((score, u_ref, axis))
+        let frame = corner_chart(
+            center,
+            [foot(first), foot(second), foot(n_c)],
+            super::battery::corner_arm(radius),
+            band,
+        )
+        .map_err(corner_frame_refused(links.vertex()))?;
+        Ok((score, frame))
     };
     let mut best = candidate(links.first().link())?;
     for l in links.rest() {
@@ -397,8 +392,40 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
             best = next;
         }
     }
-    let (_, u_ref, axis) = best;
-    Ok((u_ref, axis))
+    Ok(best.1)
+}
+
+/// **A corner ball's miss at `vertex`**: its radius no size, at the
+/// vertex ([`super::BlendError::ComputedSize`]), or its chart's frame
+/// ([`corner_frame_refused`]).
+pub(super) fn corner_missed(vertex: VertexKey) -> impl Fn(super::arms::ArmMiss) -> BlendError {
+    move |miss| match miss {
+        super::arms::ArmMiss::Size(refusal) => {
+            super::arms::refused_at(topo::EntityId::Vertex(vertex))(refusal)
+        }
+        super::arms::ArmMiss::Frame(e) => corner_frame_refused(vertex)(e),
+    }
+}
+
+/// **A corner chart's refusal at `vertex`**: its frame is minted over
+/// the three feet, which are dependent exactly where the support
+/// normals are, so it is [`super::BlendDecision::CornerIndependence`]'s
+/// refusal — in band its escalation, definite the dependent-normals end.
+pub(super) fn corner_frame_refused(
+    vertex: VertexKey,
+) -> impl Fn(geom_core::OrthonormalizeError) -> BlendError {
+    move |e| match e.error {
+        geom_core::UnitVec3Error::Escalated(source) => BlendError::Escalated {
+            site: super::BlendSite::Joint { vertex },
+            decision: super::BlendDecision::CornerIndependence,
+            source,
+        },
+        geom_core::UnitVec3Error::Degenerate
+        | geom_core::UnitVec3Error::NonFiniteLength
+        | geom_core::UnitVec3Error::UnderflowedLength => {
+            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals { vertex })
+        }
+    }
 }
 
 /// A planar face's OUTWARD normal: the stored plane normal folded
@@ -406,7 +433,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
 /// typed so the fold cannot be applied twice.
 pub(super) fn outward_of<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<OutwardNormal<T>> {
     let f = body.get_face(face)?;
-    match body.face_surface(face)? {
+    match body.face_surface(face).ok()? {
         Surface::Plane { frame, .. } => {
             let normal = frame.axis();
             Some(OutwardNormal::from_chart(normal, f.sense))
@@ -448,7 +475,8 @@ pub type Chamfered<T> = Blended<T>;
 /// verb-neutral — around: [`BlendError::Band`] when the committed
 /// tolerance admits no ambiguity band;
 /// [`BlendError::NonpositiveSize`] when `distance` is not definitely
-/// positive; [`BlendError::RepeatedEdge`] when the request names one
+/// positive; [`BlendError::SizeBeyondRange`] when it has no finite
+/// upper end; [`BlendError::RepeatedEdge`] when the request names one
 /// edge twice; [`BlendError::ChamferArmUnsupported`] when a requested
 /// edge's supports are neither both planes nor a cylinder meeting a
 /// plane in a circle about its axis, or the latter's arc lies in a
@@ -462,8 +490,8 @@ pub type Chamfered<T> = Blended<T>;
 /// body does not hold together where the plan reads it, among them a
 /// requested chain or corner bounded by faces of two shells;
 /// [`BlendError::RingClearance`] when a carried-through ring does not
-/// clear a trimline; [`BlendError::Op`] / [`BlendError::PcurveMint`]
-/// carrying an operator's or the pcurve pass's own typed refusal.
+/// clear a trimline; [`BlendError::Op`] carrying an operator's own
+/// typed refusal.
 pub fn chamfer_edges<F: topo::FinishedBody>(
     body: &F,
     edges: &[EdgeKey],
@@ -488,7 +516,8 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     distance: T,
     tol: Tol,
 ) -> Result<Chamfered<T>, BlendError> {
-    let (body, band) = operand_gate::<T>(body, tol)?;
+    let operand = body;
+    let (body, band) = operand_gate::<T>(operand, tol)?;
     nonpositive_size_gate(distance)?;
     repeated_edge_gate(edges)?;
 
@@ -498,7 +527,7 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
         size: distance,
     };
     let verdict = super::battery::run_battery_for(&request, band, BlendKind::Chamfer)?;
-    super::surgery::blend_surgery(body, &verdict, band, tol)
+    super::surgery::blend_surgery(operand, &verdict, band, tol)
 }
 
 #[cfg(test)]
@@ -508,7 +537,8 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::battery::{Chain, ChainClosure, Convexity, Link};
+    use super::super::battery::Convexity;
+    use super::super::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, all_links, cube};
 
     /// An empty fan is the corruption refusal; a stale key's `None`
@@ -552,8 +582,13 @@ mod tests {
         // The corner's OWN faces still chart, so the refusals below are
         // about the pairing and not about the corner.
         let mine = CornerFaces::admit(body, vertex).expect("a cube corner is trivalent");
+        let at = (
+            geom_core::Point3::origin(),
+            0.1,
+            geom_core::Band::linear(Tol::witness()).expect("the band"),
+        );
         assert!(
-            super::octant_chart(body, &mine, &corner, convexity).is_ok(),
+            super::octant_chart(body, &mine, &corner, convexity, at).is_ok(),
             "a corner charted against its own three supports must still yield"
         );
 
@@ -568,7 +603,7 @@ mod tests {
             .expect("a cube has a corner sharing neither of a given edge's supports");
         assert!(
             matches!(
-                super::octant_chart(body, &elsewhere, &corner, convexity),
+                super::octant_chart(body, &elsewhere, &corner, convexity, at),
                 Err(BlendError::BodyNotIntact { .. })
             ),
             "a chart derived from a link whose supports are not the corner's own must \
@@ -594,7 +629,7 @@ mod tests {
         );
         assert!(
             matches!(
-                super::octant_chart(body, &adjacent, &corner, convexity),
+                super::octant_chart(body, &adjacent, &corner, convexity, at),
                 Err(BlendError::BodyNotIntact { .. })
             ),
             "a chart offered the face orbit of the edge's OTHER end must refuse: both \
