@@ -5160,6 +5160,29 @@ fn beside_curve(
         })
         .collect();
     if !unread_at.is_empty() {
+        if tmp_on() {
+            // MEASUREMENT ONLY: each unread corner's edges: carrier, chart
+            // image on this face, shared (S) or not (o), the surface, periodic axes.
+            let mut d = format!("{}{:?}", tmp_kind(piece.surface), periodic_axes(piece.surface));
+            for v in &unread_at {
+                let at_v: Vec<usize> = walls.iter().copied().filter(|&w| ends(w).contains(v)).collect();
+                d.push_str(&format!("[{v:?}:"));
+                for &w in &at_v {
+                    if let Some(e) = b.edges.get(w) {
+                        let carrier = e.arc.as_ref().map_or("none".to_string(), |(c, _)| {
+                            format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+                        });
+                        let img = e.uses.first().map_or("none", |u| {
+                            if u.iso.is_some() { "iso" } else if u.harmonic.is_some() { "harm" } else if u.wall.is_some() { "wall" } else { "unread" }
+                        });
+                        let sh = if near_edges.contains(&w) { "S" } else { "o" };
+                        d.push_str(&format!(" {:?}={carrier}/{img}/{sh}", e.key));
+                    }
+                }
+                d.push(']');
+            }
+            tmp_meas::CORNER.with(|c| *c.borrow_mut() = d);
+        }
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
@@ -8865,12 +8888,15 @@ fn departure(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    tmp_meas::CORNER.with(|c| c.borrow_mut().clear());
     let px = present(x, &ex, &near.vertices, band, &sx);
+    let cx = tmp_meas::CORNER.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let cy = tmp_meas::CORNER.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let note = |exit: &str| {
         if tmp_on() {
             tmp_note(format!(
-                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={}",
+                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={} cx={cx} cy={cy}",
                 tmp_kind(x.surface),
                 x.face,
                 tmp_pk(&px),
@@ -27176,6 +27202,7 @@ mod tmp_meas {
     use std::cell::RefCell;
     thread_local! {
         pub(super) static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
+        pub(super) static CORNER: RefCell<String> = const { RefCell::new(String::new()) };
     }
     pub(super) fn on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
