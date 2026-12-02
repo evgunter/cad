@@ -975,8 +975,9 @@ tiers".
   every such part in it. Where tier 3
   holds no fact, that reading is the only one. A cell holds none of a
   face only where it lies off the face. A
-  reading inside the band refuses as ambiguous, never as Holds or
-  Violated. An exact
+  reading in the band (past ε, not past K·ε) refuses as ambiguous,
+  never as Holds or Violated; at most ε is a Zero, a coincidence as
+  the census reads one. An exact
   value `x` enters the question as `[x, x]`; a stored bracket enters as
   itself, and the verdict then holds for the whole family.
   It passes both once, at the door that
