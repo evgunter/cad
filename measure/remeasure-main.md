@@ -201,12 +201,45 @@ The refusal: disc `1v3` × half-annulus `2v1`, **`Budget(Depth)` at depth 40
 from the walk's distance split** (`Bound::pair` in `clearance.rs`, past its
 touching branch), not from `departure`: cells `u ∈ (−0.35, −0.3493)` on the
 disc and `u ∈ (−0.35068, −0.35000000000000003)` on the half-annulus, either
-side of the half-circle `u = −0.35`. `departure` is never asked: no shared
-cell is near in the two cells' locals (`Near::of` empty), and the distance
-test cannot part two faces that touch there.
+side of the half-circle `u = −0.35`. `departure` is not asked of the
+refusing pair: no shared cell is near in the two cells' locals (`Near::of`
+empty), and the distance test cannot part two faces that touch there.
+Whether its ancestors were asked `departure` was not printed.
 
 **Cause.** The geometry is the row's (the half-annulus's cell side lies a
 rounding off the half-circle it does not hold), but the exit is not: on
-main the pair never reaches a presentation, so it is not `graph_read`'s
-`Local` at step 1. Inferred from the printed cells, not traced: the
+main the refusing pair reaches no presentation, so its exit is not
+`graph_read`'s `Local` at step 1. Inferred from the printed cells, not traced: the
 half-annulus cell's local boundary lacks `6v3`, so the pair is not near.
+
+## 9. `the-line-edges-plane-bisects-by-headings-read-off-the-rectangles-middle` — MOVED
+
+| witness | result |
+|---|---|
+| `sweep parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region` | pass; door 147 E, 42 R (`f64`) |
+
+**At the door** (the walk ends at its first refusal): every refusal is a
+face unpresented — cylinder `Local` at `present_chart_in` or `Of(Through)`
+against plane `Structural` at `beside_curve`'s unread-corner arm, depth 40
+— or **`departure`'s both-stuck return at depth 0** (plane and cylinder
+both `Structural` at the unread-corner arm). None is an unparted pair.
+
+**Read on past the first refusal** (`TMP_READON`, harness switch: the
+injectivity walk reads on as the clearance walk does): 1,030 refusals;
+`split:unparted` at a line edge between two cylinders in 28 of them (faces
+`1v3` × `5v3`, `1v3` × `3v1`), the `1v3` rectangle `Of(None)` with a width
+of `7.8e-11`–`2.3e-10` across `u = π`: this row's thin rectangle. Under
+`TMP_BIS` every plane `planes_through` offers at every unparted split of
+the test was signed on both faces (2,840 asks): **none** reads both faces
+definite and on one side (the row's signature, `+0.707 / +0.707`); none
+reads them opposite either. 476 read the thin face `None` and its partner
+definite (`None / Some(Negative)` under a plane `n ≈ (0.02, 1, 0)` through
+the ruling), 1,406 read both `None`.
+
+**Cause.** The row's exit — the other bisecting plane taken, both faces
+signed on one side of it — does not occur on main in its one test. The
+thin rectangle is still there, but the plane through the edge now leaves
+the thin face undecided within the band (the margin over a width of
+rounding), which is `a-vertex-alone-quadrant…`'s shape on a line edge, not a
+wrong bisector. The door's verdict on these solids is decided earlier, at
+unpresented faces and the both-stuck return.
