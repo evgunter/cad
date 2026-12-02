@@ -3,10 +3,10 @@
 //! to it: this crate's own fixtures, and a population another crate
 //! builds (a loft's walls).
 //!
-//! Shared SOURCE, not a library item: each row includes this file by
+//! Shared SOURCE, not a library item: each crate mounts this file by
 //! `#[path]` (`geom`'s `surfaces/nurbs.rs` for its unit rows, `sweep`'s
-//! `vrev_acceptance_set.rs` for the loft's), and the including module
-//! names the five items below.
+//! helper module `tests/reversal_contract/mod.rs` for the loft's), and
+//! the mounting module names the five items below.
 
 use super::{Bounds as _, Interval, NurbsSurface, Point3, Real as _};
 
@@ -85,7 +85,7 @@ fn samples(knots: &[f64]) -> Vec<f64> {
 /// # Panics
 ///
 /// Where a clause fails.
-pub(super) fn assert_reversal_contract(s: &NurbsSurface<f64>, what: &str) {
+pub(crate) fn assert_reversal_contract(s: &NurbsSurface<f64>, what: &str) {
     for in_v in [false, true] {
         one_door(s, in_v, what);
     }
