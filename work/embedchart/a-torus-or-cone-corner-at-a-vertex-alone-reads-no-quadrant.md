@@ -58,3 +58,12 @@ alone it is still `Structural`: `vertex_corner` takes a harmonic chart
 curve only and says so at its site. Five census tests stop there; they
 are listed in `departure-reads-no-curved-corner-off-its-shared-edge`
 (2026-11-23).
+
+## A sphere's circle now has a chart image (2026-12-02)
+
+`embedchart/sphere-corner` gives a sphere's off-axis circle an image on
+the sphere's chart, `OnSphere` (`ChartCurve::Sphere`: point and rate per
+axis, read off the carrier by the chart's inverse), which the line
+reading reads with the parallel or meridian shared. Like a wall image it
+is not closed under an affine map, so the sphere's vertex-alone corner
+wants the same two-rate reading this row names for the torus.

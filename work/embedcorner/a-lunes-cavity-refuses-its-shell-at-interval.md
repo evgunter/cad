@@ -59,3 +59,15 @@ split. On EMBED's stuck-typing head `e8d3e2cd5f`
 there as `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`,
 which passes in every placement. Parked on that unit; it closes when
 the unit lands with that row green.
+
+## Turned on main's ground by `embedchart/sphere-corner` (2026-12-02)
+
+Without stuck-typing, EMBEDCHART's `embedchart/sphere-corner` (base main
+`2b5af53c6`) builds the `Interval` shell: the sphere half's corner of the
+two caps' circles, which `present_posed`'s unread corner typed
+`Structural`, is read in a cap's pose, the other cap's circle read off its
+carrier (`OnSphere`). The pin is re-pinned there as
+`a_lunes_hollow_holds_across_its_seam_in_five_poses` (latitudes 0, 0.4,
+−0.3, both scalars, five poses), and the old pin
+`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval` is removed.
+Whichever of PR 7974 and that PR lands second reconciles the two pins.
