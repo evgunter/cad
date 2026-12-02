@@ -1854,3 +1854,19 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - Reviewers: R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`.
   - Blinding was checked: the branch's model-naming commit messages are merged-in commits from main (another orchestrator's and mine), none naming this unit's implementer.
 - 2026-12-02 21:12Z — **PR 8039 R1 reported**: NOT-MERGEABLE-AS-IS. The MAJOR, DEMONSTRATED: the stretch probe never probes the span's end, so a short span's end piece absorbs a tail decided off the cell, and the answer flips with span length. Evidence `splice/review-8039-a7c2` @ `2035f115`. Adjudication waits for R2.
+- 2026-12-02 21:20Z — **PR 8039 dual review, both reports in** (frozen `c17d4e17`; R1 evidence `splice/review-8039-a7c2` @ `2035f115`, R2 `splice/review-8039-a3f1` @ `cddd72af`). Both say NOT-MERGEABLE-AS-IS.
+  - **The MAJOR is BILATERAL and DEMONSTRATED by both.** `reach_toward` never probes the span's end, so an end's `within` runs over a tail decided off its cell.
+    - A span entering the face past its stretch reads `off_face == Ok(true)` at 76 nm, 4.9 µm and 5 mm. That is a silent drop; main kept it.
+    - Unilateral (R2): `Cut::of` ignores the opposite end's meeting as a second meeting.
+  - **Raised by both:**
+    - surviving mutants (R1: M2 widen-to-reach, M3, M5 second-meeting hold; R2: M2b, M3, M5 K≥4, M6 ball arm);
+    - the bounds entry needs its own ratification or a recast;
+    - a third copy of the piece walk (`read_run` = `Walk::clusters`, `parting` verbatim, two predicate names for one test);
+    - an undisclosed end-chord settle on windows;
+    - an incomplete red list.
+  - **Unilateral:**
+    - R1: joined ends' refusal text is wrong and the pass's why is dropped; placement by tries, not one point decided clear; `BoundaryMeeting::stretch` Option ambiguity; `run_side` swallows faults.
+    - R2: the ball arm is uncovered by the soundness step; the README joined-end sentence disagrees with the code (`Vertex`); undecided order at Interval leans to `End`.
+  - **Departure 5(b):** R1 would ask Ev; R2 notes the ratified README text is met and the "own refusal" wording is in PR 7887's body, not the README. Adjudicated: carry the pass's why for joined ends, which meets both readings, so no `[ev]` question.
+  - **Adjudication:** all taken; the bounds entry is recast through `decide`. One fix pass went to the lane, and the same two reviewers confirm after.
+  - **Class (logged):** a probe ladder that stops at the last doubling below the span's length never samples the span's end. A stretch or window read off that ladder over-claims its tail, and what it owns then depends on where the length falls against the ladder. Any doubling search used as an ownership certificate must close its last interval.
