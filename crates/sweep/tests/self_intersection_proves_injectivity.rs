@@ -9075,3 +9075,49 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
         }
     }
 }
+
+/// REVIEW-B PROBE: the rod on the half rod in poses and shapes beyond the
+/// PR's row; prints each verdict at both scalars.
+#[test]
+fn review_b_probe_rod_on_half_rod_more_poses() {
+    use geom_core::{Affine3, Vec3};
+    type Build<T> = Box<dyn Fn() -> topo::AtRestBody<T>>;
+    let shapes: Vec<(&str, Build<f64>, Build<Interval>)> = vec![
+        ("theta 0.05", Box::new(|| rod_on_a_half_rod_at(1.0, 0.05, 2.0, (1.0, 3.0))), Box::new(|| rod_on_a_half_rod_at(1.0, 0.05, 2.0, (1.0, 3.0)))),
+        ("theta 2.9", Box::new(|| rod_on_a_half_rod_at(1.0, 2.9, 2.0, (1.0, 3.0))), Box::new(|| rod_on_a_half_rod_at(1.0, 2.9, 2.0, (1.0, 3.0)))),
+        ("r 13.7 thin", Box::new(|| rod_on_a_half_rod_at(13.7, 0.9, 0.3, (0.1, 0.9))), Box::new(|| rod_on_a_half_rod_at(13.7, 0.9, 0.3, (0.1, 0.9)))),
+        ("r 0.01", Box::new(|| rod_on_a_half_rod_at(0.01, 1.7, 0.02, (0.003, 0.05))), Box::new(|| rod_on_a_half_rod_at(0.01, 1.7, 0.02, (0.003, 0.05)))),
+    ];
+    let poses: Vec<(&str, Option<Affine3<f64>>)> = vec![
+        ("as built", None),
+        ("turned 2.3 about (-0.6,0.1,0.79)", Some(Affine3::rotation_about_axis(Point3::new(-1.3, 0.4, 2.2), Vec3::new(-0.6, 0.1, 0.7937253933193772), 2.3))),
+        ("turned pi/2 about x", Some(Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), core::f64::consts::FRAC_PI_2))),
+        ("far off", Some(Affine3::translation(Vec3::new(-140.3, 97.7, 123.5)))),
+    ];
+    let mut crosses = 0;
+    for (name, float, twin) in &shapes {
+        for (pose, m) in &poses {
+            for mirror in [false, true] {
+                let (fb, tb) = (in_pose(float(), m.as_ref()), in_pose(twin(), m.as_ref()));
+                let (fb, tb) = if mirror {
+                    (mirrored_across(&fb, [0.3, 0.7, -0.2], [-0.4, 1.3, 0.55]), mirrored_across(&tb, [0.3, 0.7, -0.2], [-0.4, 1.3, 0.55]))
+                } else {
+                    (fb, tb)
+                };
+                let pairs = cylinder_pairs_at_a_vertex_alone(&fb);
+                let tpairs = cylinder_pairs_at_a_vertex_alone(&tb);
+                for ((f, g), (tf, tg)) in pairs.into_iter().zip(tpairs) {
+                    let a = injective(&fb, Some(vec![f, g]), BUDGET);
+                    let b = injective(&tb, Some(vec![tf, tg]), BUDGET);
+                    println!("[revB] {name} / {pose} / mirror {mirror}: pair f64 {} {:?} | Interval {} {:?}", class(&a.verdict), a.receipt, class(&b.verdict), b.receipt);
+                    crosses += usize::from(class(&a.verdict) == "Violated") + usize::from(class(&b.verdict) == "Violated");
+                }
+                let a = injective(&fb, None, BUDGET);
+                let b = injective(&tb, None, BUDGET);
+                println!("[revB] {name} / {pose} / mirror {mirror}: WHOLE f64 {} {:?} | Interval {} {:?}", class(&a.verdict), a.receipt, class(&b.verdict), b.receipt);
+                crosses += usize::from(class(&a.verdict) == "Violated") + usize::from(class(&b.verdict) == "Violated");
+            }
+        }
+    }
+    assert_eq!(crosses, 0);
+}
