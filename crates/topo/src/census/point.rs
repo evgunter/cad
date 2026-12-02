@@ -470,6 +470,20 @@ pub(super) fn edge_face<T: Decide>(
     )
 }
 
+/// [`edge_face`] for a row outside the census: whether the record read
+/// stale, and how many findings the reading pushed.
+#[cfg(test)]
+pub(crate) fn edge_face_reads_stale<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> (bool, Vec<ValidationError>) {
+    let mut errors = Vec::new();
+    let read = edge_face(body, edge, face, band, &mut errors);
+    (read == Read::Stale, errors)
+}
+
 /// One face–face record read as a point touch, where its two carriers
 /// are a sphere and a plane or two spheres; `None` for other carriers.
 pub(super) fn face_face<T: Decide>(

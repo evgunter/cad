@@ -2949,6 +2949,13 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
     }
 
+    /// The steps the storing door moves a line's candidate toward a spline
+    /// chart before its check ([`Self::admit_stored`]): each squares the
+    /// offset over the chart's curvature radius, so two reach the band from
+    /// its escalation on any chart the line's search reads, and the rest
+    /// are margin.
+    const CHART_STEPS: usize = 4;
+
     /// **The storing door's admitting side**
     /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
     /// proposal's candidate (its bracket's middle; at an enclosure scalar
@@ -2990,6 +2997,29 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "curve_face_stored_chart_root_on";
+                // The cell the line's search closed on is as long as the
+                // band's escalation along the line, so its middle need not
+                // read ON. The candidate is moved toward the chart first:
+                // with `w` the point's offset from its foot, the chart's
+                // tangent plane at the foot is met a step `|w|²/(w·d)`
+                // back along the line. A step that leaves the bracket the
+                // search proved is not taken, so the stored parameter
+                // stays where every reader placed the proposal.
+                let (lo, hi) = found.iterate_bracket();
+                let (lo, hi) = (lo.lo(), hi.hi());
+                let mid = |x: T| geom::bracket_mid((x.lo(), x.hi()));
+                // The carrier's direction where the search closed.
+                let along = carrier.deriv(iterate);
+                let moved = |at: f64| {
+                    let p = carrier.eval_at(at);
+                    let foot = lane.surface_foot(chart, p).ok()?;
+                    let w = p - foot.foot;
+                    let next = at - mid(w.dot(w)) / mid(w.dot(along));
+                    (lo..=hi).contains(&next).then_some(next)
+                };
+                let candidate = (0..Self::CHART_STEPS)
+                    .try_fold(candidate, |at, _| moved(at).ok_or(at))
+                    .unwrap_or_else(|at| at);
                 let (t, foot) = decide_admit(row, candidate, band, |at: T| {
                     match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),

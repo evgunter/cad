@@ -44,7 +44,20 @@ pub(super) fn spline_sheet_on(
     weights: &[f64],
     normal: Vec3<f64>,
 ) -> (Body<f64>, FaceKey, EdgeKey) {
+    spline_sheet_at(knots, control, weights, normal)
+}
+
+/// [`spline_sheet_on`] at the scalar `T`, every number entered as a
+/// constant.
+fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    knots: &[f64],
+    control: &[Point3<f64>],
+    weights: &[f64],
+    normal: Vec3<f64>,
+) -> (Body<T>, FaceKey, EdgeKey) {
     let tol = Tol::witness();
+    let at = |p: Point3<f64>| p.map(T::from_f64);
+    let along = |v: Vec3<f64>| v.map(T::from_f64);
     let (p0, p1) = (control[0], control[control.len() - 1]);
     let u_ref = (p1 - p0) / (p1 - p0).norm();
     let v_ref = normal.cross(u_ref);
@@ -59,14 +72,14 @@ pub(super) fn spline_sheet_on(
         weights.to_vec(),
     )
     .unwrap();
-    let mut body = fresh_keyed_body::<f64>();
-    let seed = body.mvfs(p0, true).unwrap();
+    let mut body = fresh_keyed_body::<T>();
+    let seed = body.mvfs(at(p0), true).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Plane {
-                    frame: geom::Frame::new(p0, normal, u_ref),
+                    frame: geom::Frame::new(at(p0), along(normal), along(u_ref)),
                 },
                 sense: true,
             },
@@ -77,17 +90,19 @@ pub(super) fn spline_sheet_on(
             MevSite::Lone {
                 r#loop: seed.r#loop,
             },
-            p1,
+            at(p1),
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
-                    image: Some(geom_brep::Pcurve::Fitted(std::sync::Arc::new(image))),
+                    image: Some(geom_brep::Pcurve::Fitted(std::sync::Arc::new(
+                        image.map_scalar(T::from_f64),
+                    ))),
                     wrap: false,
                     declared: None,
                 },
-                carrier: Curve3::Nurbs(std::sync::Arc::new(net)),
-                param_start: knots[0],
-                param_end: knots[knots.len() - 1],
+                carrier: Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64))),
+                param_start: T::from_f64(knots[0]),
+                param_end: T::from_f64(knots[knots.len() - 1]),
             },
             tol,
         )
@@ -99,9 +114,9 @@ pub(super) fn spline_sheet_on(
         },
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::line(p1, geom::stated_direction(-u_ref)),
-            param_start: 0.0,
-            param_end: (p1 - p0).norm(),
+            carrier: Curve3::line(p1, geom::stated_direction(-u_ref)).map_scalar(T::from_f64),
+            param_start: T::zero(),
+            param_end: T::from_f64((p1 - p0).norm()),
         },
         FaceSurface::Shared {
             key: plane,
@@ -139,7 +154,17 @@ fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64)) -> f64 {
 /// azimuths `seam + [0, width]` and heights `zs`, and its face, the
 /// patch; its lamina twin is the rest of the cylinder.
 fn wall(radius: f64, seam: f64, width: f64, zs: (f64, f64)) -> (Body<f64>, FaceKey) {
-    let mut b = Body::<f64>::new();
+    wall_at(radius, seam, width, zs)
+}
+
+/// [`wall`] at the scalar `T`.
+fn wall_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    radius: f64,
+    seam: f64,
+    width: f64,
+    zs: (f64, f64),
+) -> (Body<T>, FaceKey) {
+    let mut b = Body::<T>::new();
     let frame = CylFrame {
         u_ref: Vec3::new(seam.cos(), seam.sin(), 0.0),
         ..CylFrame::canonical(radius)
@@ -760,4 +785,123 @@ fn a_crossing_on_a_crease_in_the_face_refuses() {
         }) => assert_eq!(e, edge, "the refusal names the spline"),
         other => panic!("the spline crosses the face at its crease: {other:?}"),
     }
+}
+
+/// `A`'s direction of the sweep at `Dual64`, every number a constant: the
+/// points at which it put a vertex of `A` on `face` of `B`, by their
+/// values.
+fn dual_on_face(
+    a: &Body<geom_core::Dual64>,
+    b: &Body<geom_core::Dual64>,
+    face: FaceKey,
+) -> Result<Vec<Point3<f64>>, BooleanError> {
+    let (mut x, mut y) = (a.clone(), b.clone());
+    let mut acc = super::ContactAcc::default();
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    super::sweep_direction(
+        (&mut x, &crate::sector_shape::SlitTips::of(a)),
+        &mut y,
+        Operand::A,
+        &GluedPairs::default(),
+        &mut acc,
+        band,
+        super::SweepStrategy::Realized,
+        &super::SweepKnobs::default(),
+        None,
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        Tol::witness(),
+    )?;
+    let contacts = acc.finish().0;
+    Ok(contacts
+        .on(Operand::A)
+        .filter(|c| c.record.face == face)
+        .map(|c| {
+            x.vertex_points()
+                .find_map(|(v, p)| (v == c.record.vertex).then_some(p.map(|x| x.value)))
+                .expect("a contact's vertex is in the swept sheet")
+        })
+        .collect())
+}
+
+const ARC_KNOTS: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+
+/// **At a dual, a spline edge whose crossing of the carrier clears the
+/// face builds**: the row above
+/// ([`a_crossing_outside_the_walls_trim_is_no_event_here`]) at `Dual64`.
+/// The crossing is stored through the storing door's dual side and placed
+/// outside the trim; nothing refuses.
+#[test]
+fn at_a_dual_a_spline_crossing_outside_the_walls_trim_builds() {
+    let (a, _, _) =
+        spline_sheet_at::<geom_core::Dual64>(&ARC_KNOTS, &ARC, &[1.0; 3], Vec3::unit_z());
+    let (b, face) = wall_at::<geom_core::Dual64>(1.0, 1.2, 0.7, (-1.0, 1.0));
+    let got = dual_on_face(&a, &b, face).unwrap_or_else(|e| panic!("the sweep builds: {e:?}"));
+    assert!(got.is_empty(), "nothing on the wall: {got:?}");
+}
+
+/// **At a dual, a spline leaving a wall is split at the `f64` build's
+/// crossing**: the same point, to the bit, as the `f64` sweep's, which
+/// the closed form places.
+#[test]
+fn at_a_dual_a_spline_leaving_a_wall_is_split_at_the_f64_builds_crossing() {
+    let at = arc_leaves(1.0);
+    let (a, _, _) = spline_sheet(ARC, [1.0; 3], Vec3::unit_z());
+    let (b, face) = wall(1.0, 0.5, 1.0, (-1.0, 1.0));
+    let base = on_face(sweep_a(&a, &b), face);
+    assert!(lands_at(&base, &[at]), "on the wall at {at:?}: {base:?}");
+    let (a, _, _) =
+        spline_sheet_at::<geom_core::Dual64>(&ARC_KNOTS, &ARC, &[1.0; 3], Vec3::unit_z());
+    let (b, face) = wall_at::<geom_core::Dual64>(1.0, 0.5, 1.0, (-1.0, 1.0));
+    let got = dual_on_face(&a, &b, face).unwrap_or_else(|e| panic!("the sweep builds: {e:?}"));
+    let bits = |ps: &[Point3<f64>]| -> Vec<[u64; 3]> {
+        ps.iter()
+            .map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+            .collect()
+    };
+    assert_eq!(
+        bits(&got),
+        bits(&base),
+        "the dual build's crossing is the f64 build's"
+    );
+}
+
+/// **The census reads a spline edge against a wall** (its point-touch
+/// confirmation, `census::point::edge_face`, a reader of `cross`): the
+/// arc crosses the cylinder once and touches it nowhere, so an edge–face
+/// record on the pair reads stale, with no finding pushed. Before `cross`
+/// read the composite arm the pair was one window over the whole span and
+/// the census refused it.
+#[test]
+fn the_census_reads_a_spline_edge_crossing_a_wall_as_no_touch() {
+    let (mut body, _, edge) = spline_sheet(ARC, [1.0; 3], Vec3::unit_z());
+    let frame = CylFrame {
+        u_ref: Vec3::new(0.5f64.cos(), 0.5f64.sin(), 0.0),
+        ..CylFrame::canonical(1.0)
+    };
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, 1.0), (-1.0, 1.0), Tol::witness());
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let (stale, errors) = crate::census::point::edge_face_reads_stale(&body, edge, face, band);
+    assert!(stale && errors.is_empty(), "stale {stale}: {errors:?}");
+}
+
+/// **And a spline edge touching the wall is refused as its own reading**,
+/// not as a pair with no arm: the finding is the method's, in the band or
+/// unread, never [`crate::contact::ContactReach::NoLane`].
+#[test]
+fn the_census_refuses_a_spline_edge_touching_a_wall_as_a_reading_that_ran() {
+    let (mut body, _, edge) = spline_sheet(TANGENT, [1.0; 3], -Vec3::unit_y());
+    // [`tangent_wall`]'s wall, in the sheet's own body.
+    let cyl = CylFrame {
+        u_ref: Vec3::new(1.0f64.cos(), 1.0f64.sin(), 0.0),
+        ..CylFrame::canonical(1.0)
+    };
+    let face = cyl_wall_sheet(&mut body, cyl, (0.0, 1.2), (-0.3, 1.0), Tol::witness());
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let (stale, errors) = crate::census::point::edge_face_reads_stale(&body, edge, face, band);
+    assert!(!stale && !errors.is_empty(), "refused: {errors:?}");
+    assert!(
+        !format!("{errors:?}").contains("NoLane"),
+        "the reading ran: {errors:?}"
+    );
 }

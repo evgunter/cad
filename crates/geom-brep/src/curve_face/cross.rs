@@ -145,6 +145,12 @@ impl<T: Real> Proposal<T> {
         self.t
     }
 
+    /// The bracket's ends at `T`, for the storing door alone: a candidate
+    /// it moves before its check stays between them.
+    pub(crate) const fn iterate_bracket(&self) -> (T, T) {
+        self.bracket
+    }
+
     /// The carrier's point at the iterate, at `T`, for the same readers.
     pub(crate) const fn iterate_point(&self) -> Point3<T> {
         self.point

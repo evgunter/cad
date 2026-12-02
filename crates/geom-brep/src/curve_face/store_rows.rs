@@ -387,3 +387,59 @@ fn a_conic_or_a_spline_against_a_spline_face_is_unbuilt_in_cross() {
         );
     }
 }
+
+/// **A line's crossing of a spline chart is stored ON the chart, inside
+/// the bracket its search closed on.** The chart is the saddle
+/// `z = 0.6·x·y`, so the oracle is that equation and not the door's foot.
+/// The search's cell is as long as the band's escalation along the line,
+/// and its middle need not read ON: the door moves the candidate toward
+/// the chart before its check, and never out of the bracket, so the
+/// stored parameter is one every reader of the proposal placed.
+#[test]
+fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.6),
+    ];
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let mut moved = 0;
+    for (k, lean) in [(0.0, 0.0), (0.21, -0.13), (-0.3, 0.2), (0.25, 0.3)]
+        .into_iter()
+        .enumerate()
+    {
+        #[allow(clippy::cast_precision_loss)]
+        let from = Point3::new(0.43 + 0.03 * k as f64, 0.58 - 0.05 * k as f64, -1.0);
+        let line = Curve3::line(
+            from,
+            geom::stated_direction(Vec3::new(lean.0, lean.1, 1.0).normalize()),
+        );
+        let span = Span::new(&line, (0.0, 2.5));
+        let found = cross(&span, &surface, band()).expect("the crossing reads");
+        let [m] = found.meetings[..] else {
+            panic!("{lean:?}: one crossing: {:?}", found.meetings);
+        };
+        let Place::Proposed(proposal) = m.place else {
+            panic!("{lean:?}: the line arm proposes its crossing");
+        };
+        let off = |t: f64| {
+            let p = line.eval(t);
+            (p.z - 0.6 * p.x * p.y).abs()
+        };
+        let (t, _) = m.place.stored(&span, &surface, band()).expect("the door");
+        let (lo, hi) = proposal.bracket();
+        assert!(lo <= t && t <= hi, "{lean:?}: {t} within [{lo}, {hi}]");
+        assert!(off(t) <= band().zero(), "{lean:?}: stored {} off", off(t));
+        if off(proposal.candidate()) > band().zero() {
+            moved += 1;
+        }
+    }
+    assert!(
+        moved > 0,
+        "some candidate read off the chart before the door moved it"
+    );
+}
