@@ -501,8 +501,7 @@ fn a_probe_on_a_tilted_toruss_locus_is_always_examined() {
     let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
     let (a, face) = brick_with_face(geom::Surface::Torus {
         frame: geom::Frame::new(Point3::new(2.5, 0.5, 3.0), axis, axis.orthonormal_basis().0),
-        major_radius: 0.8,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(0.8, 0.2, geom_core::Tol::witness()),
     });
     let (finding, kinds) = refused_on_the_relabelled_face(
         a,

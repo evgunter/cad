@@ -1810,8 +1810,7 @@ mod square {
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let s = std::f64::consts::FRAC_1_SQRT_2;
         let poses: Vec<Pose> = vec![

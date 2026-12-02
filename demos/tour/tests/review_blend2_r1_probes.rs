@@ -106,11 +106,11 @@ fn face_shapes(body: &Body<f64>) -> Vec<String> {
     let mut out: Vec<String> = body
         .faces()
         .map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            }) => format!("torus {major_radius:.17e} {minor_radius:.17e}"),
+            Ok(Surface::Torus { ring, .. }) => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                format!("torus {major_radius:.17e} {minor_radius:.17e}")
+            }
             Ok(Surface::Sphere { radius, .. }) => format!("sphere {:.17e}", radius.get()),
             Ok(Surface::Cylinder { radius, .. }) => format!("cyl {:.17e}", radius.get()),
             Ok(Surface::Cone { half_angle, .. }) => format!("cone {half_angle:.17e}"),

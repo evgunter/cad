@@ -347,6 +347,71 @@ impl FileBand {
         })
     }
 
+    /// **A torus's radii as the file states them** at `id`, minted as the
+    /// ring its surface holds ([`geom::RingTorus`]) on the file's band:
+    /// the one decision of the tube's sign and of the ring half `R − r`,
+    /// here, where the imported torus comes to exist, as [`Self::radius`]
+    /// mints a cylinder's.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::InvalidRoot`] for a radius, or a ring half, that is no
+    /// positive finite number (`what` naming which: `[major, minor,
+    /// ring]`), [`Refusal::LengthUnread`] for a tube or a ring half the
+    /// band does not tell from zero.
+    pub(crate) fn ring(
+        self,
+        id: u64,
+        what: [&'static str; 3],
+        (major, minor): (f64, f64),
+    ) -> Result<geom::RingTorus<f64>, crate::StepImportError> {
+        let [major_what, minor_what, ring_what] = what;
+        let invalid = |what, value| {
+            self.refused(
+                id,
+                Refusal::InvalidRoot {
+                    what,
+                    value,
+                    unit: "m",
+                },
+            )
+        };
+        for (what, value) in [
+            (major_what, major),
+            (minor_what, minor),
+            (ring_what, major - minor),
+        ] {
+            if !(value.is_finite() && value > 0.0) {
+                return Err(invalid(what, value));
+            }
+        }
+        geom::RingTorus::given(major, minor, self.band).map_err(|not| match not {
+            geom::NotARingTorus::NotARing(geom::NotARing::Tube { .. }) => {
+                self.refused(id, self.length_unread(minor_what, minor))
+            }
+            geom::NotARingTorus::NotARing(geom::NotARing::Ring { .. }) => {
+                self.refused(id, self.length_unread(ring_what, major - minor))
+            }
+            geom::NotARingTorus::Unbounded(_) => invalid(major_what, major),
+        })
+    }
+
+    /// **A ring the import derived** (a recognized torus candidate's),
+    /// minted on the file's band as a stated one is ([`Self::ring`]), so
+    /// no torus leaves the import with a ring the file's band does not
+    /// read.
+    ///
+    /// # Errors
+    ///
+    /// The mint's refusal, which the deriver types as its own.
+    pub(crate) fn derived_ring(
+        self,
+        major: f64,
+        minor: f64,
+    ) -> Result<geom::RingTorus<f64>, geom::NotARingTorus> {
+        geom::RingTorus::new(major, minor, self.band)
+    }
+
     /// **A radius the import derived** (a recognized candidate's, a
     /// snapped cylinder's), minted on the file's band as a stated one is
     /// ([`Self::radius`]), so no surface leaves the import with a radius

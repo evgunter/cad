@@ -131,12 +131,9 @@ mod tests {
                     perp * c + h.abs() * s,
                 )
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 // (|d|² + R² − r²)² − 4R²ρ⊥² = (D² − r²)(D′² − r²), D and
                 // D′ the distances to the tube's near and far centre points.
@@ -345,8 +342,7 @@ mod tests {
 
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.1, 0.2, -0.3), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let mut w = 0.0_f64;
         for cut in [
@@ -545,8 +541,7 @@ mod tests {
         assert!(rho > 2e-10 && rho < 1e-9, "{rho:e}");
         let spiric = Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         assert_eq!(resolution(&spiric, 0.0, 1.0), None);

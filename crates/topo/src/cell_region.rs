@@ -367,7 +367,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(Box::new((
-            curve.carrier().map_scalar(Interval::from_certified),
+            curve.carrier().map_scalar(geom_core::lift::Certified),
             (Interval::from_certified(t0), Interval::from_certified(t1)),
         ))));
     }

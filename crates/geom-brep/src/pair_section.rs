@@ -1478,8 +1478,7 @@ impl<T: Decide> HeldRead<T> {
 /// # Errors
 ///
 /// The arm's [`SectionError`]: a pose question in
-/// the band ([`SectionError::Escalated`]); a torus outside its ring
-/// convention ([`SectionError::DegenerateTorus`]), two tori decided one
+/// the band ([`SectionError::Escalated`]); two tori decided one
 /// ([`SectionError::CoincidentSurfaces`]), a closed-form count refused
 /// ([`SectionError::Pinched`], [`SectionError::Unordered`]); a pair with
 /// no bounded side asked with no `region` ([`SectionError::NoRegion`]);
@@ -1828,7 +1827,7 @@ pub fn coaxial_tangent<T: Decide>(
 fn parting<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Option<T> {
     let meridian = |s: &Surface<T>| match s {
         Surface::Sphere { radius, .. } => Some(radius.get()),
-        Surface::Torus { minor_radius, .. } => Some(*minor_radius),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
         _ => None,
     };
     match (meridian(a), meridian(b)) {
@@ -5094,8 +5093,7 @@ mod wiring {
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
-                major_radius: 0.6,
-                minor_radius: 0.2,
+                ring: geom::RingTorus::fixture(0.6, 0.2, geom_core::Tol::witness()),
             },
         )
     }

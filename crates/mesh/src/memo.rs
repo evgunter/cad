@@ -1414,8 +1414,7 @@ mod tests {
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                    major_radius: 1.2,
-                    minor_radius: 0.225,
+                    ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                     offset: 0.05,
                 },
             ),

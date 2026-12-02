@@ -233,7 +233,7 @@ impl ConicQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Sphere(diag) | Self::Cylinder(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -301,7 +301,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
         Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::KernelLimit)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }
     };
@@ -897,8 +897,7 @@ mod tests {
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [
             (&line, &sphere),

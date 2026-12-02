@@ -1255,18 +1255,19 @@ fn classify<T: Decide>(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), center, ALIGNMENT)? || !on_axis(center)? {
                 return Err(not_axial("a torus whose centre is off the body's axis"));
             }
             Constraint::Torus {
-                major: *major_radius,
+                major: major_radius,
                 h_c: frame.station(center),
-                minor: *minor_radius,
+                minor: minor_radius,
             }
         }
         other => {
@@ -2189,9 +2190,6 @@ fn rim_section_refused<T: Decide>(
         return ReplaceFaceError::Escalated { source };
     }
     match error {
-        geom_brep::SectionError::DegenerateTorus(refusal) => {
-            ReplaceFaceError::DegenerateTorus { edge, refusal }
-        }
         geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Spiric(geom::SpiricInvalid::NotTwoOvals) => refuse(
             "a rim whose moved cap stands at or past the torus wall's inner equator, or \
@@ -2317,16 +2315,17 @@ fn mint_carrier<T: Decide>(
             (
                 Surface::Torus {
                     frame: torus_frame,
-                    major_radius,
+                    ring,
                     ..
                 },
                 Curve3::Circle(circle),
             ) => {
+                let major_radius = ring.major_radius();
                 let seam_frame = &circle.frame();
                 let cc = seam_frame.origin();
                 let center = torus_frame.origin();
                 let radius = circle.radius();
-                let off = tube_centre_offset(frame, cc, center, *major_radius);
+                let off = tube_centre_offset(frame, cc, center, major_radius);
                 match decide("offset_axial_seam_meridian", Margin::of(off), band) {
                     Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
@@ -3164,14 +3163,15 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // and certify an edge it never measured.
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             let rho = frame.radial(p).norm();
             let h = frame.station(p) - frame.station(center);
-            Vec3::new(rho - *major_radius, h, T::zero()).norm() - *minor_radius
+            Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
         // No edge is moved with a spindle sheet (the offset door mints
         // none), and the meter answers poison rather than a zero that
@@ -4594,8 +4594,7 @@ mod keep_turn_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let (floor, ceiling) = param_speeds(&carrier)

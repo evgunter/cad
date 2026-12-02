@@ -21,8 +21,7 @@ fn fr(o: Point3<f64>, a: Vec3<f64>, u: Vec3<f64>) -> geom::Frame<f64> {
 fn torus_at(o: Point3<f64>, big: f64, small: f64) -> Surface<f64> {
     Surface::Torus {
         frame: fr(o, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, Tol::witness()),
     }
 }
 
@@ -73,7 +72,10 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     );
     let (base, base_trail) = trail(|| class(&c, (0.0, TAU), &s, band));
     let dual = <Dual64 as Real>::from_f64;
-    let (cd, sd) = (c.map_scalar(dual), s.map_scalar(geom_core::lift::Embed));
+    let (cd, sd) = (
+        c.map_scalar(geom_core::lift::Embed),
+        s.map_scalar(geom_core::lift::Embed),
+    );
     let (at_dual, dual_trail) = trail(|| class(&cd, (dual(0.0), dual(TAU)), &sd, band));
     assert_eq!(base, "Lies", "the base pose");
     assert_eq!(at_dual, base, "the dual's pose is its base's");
@@ -86,7 +88,7 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     );
     let iv = <Interval as Real>::from_f64;
     let at_interval = class(
-        &c.map_scalar(iv),
+        &c.map_scalar(geom_core::lift::Embed),
         (iv(0.0), iv(TAU)),
         &s.map_scalar(geom_core::lift::Embed),
         band,
@@ -197,7 +199,10 @@ fn a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit() {
         "f64: {at_f64:?}"
     );
     let iv = <Interval as Real>::from_f64;
-    let (ci, si) = (c.map_scalar(iv), s.map_scalar(geom_core::lift::Embed));
+    let (ci, si) = (
+        c.map_scalar(geom_core::lift::Embed),
+        s.map_scalar(geom_core::lift::Embed),
+    );
     let at_interval = pose(&Span::new(&ci, (iv(0.0), iv(TAU))), &si, band).map_err(|u| u.why);
     assert!(
         matches!(
@@ -354,7 +359,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             }
             if at_interval.contains(&label) {
                 let (ci, si, pi) = (
-                    c.map_scalar(iv),
+                    c.map_scalar(geom_core::lift::Embed),
                     s.map_scalar(geom_core::lift::Embed),
                     (iv(p.0), iv(p.1)),
                 );

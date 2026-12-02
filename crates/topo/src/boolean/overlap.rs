@@ -258,9 +258,6 @@ impl OverlapRefusal {
                 NormalAtError::Escalated { diag, .. } => {
                     write!(f, "a face's normal at a point read in band: {diag}")
                 }
-                NormalAtError::DegenerateTorus { .. } => {
-                    write!(f, "a face's torus has no regular normal on its tube")
-                }
                 NormalAtError::OffSurface => write!(f, "a point lies off the face's surface"),
                 NormalAtError::AtConeApex { .. } => {
                     write!(f, "a point at a cone's apex, where the face has no normal")

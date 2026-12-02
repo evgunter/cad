@@ -2112,9 +2112,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 ///   chain of boxes around the carrier the enclosure of
 ///   `(∇f₁ × ∇f₂)·e` excludes zero, so the solution set in the chain is
 ///   one arc and it spans the carrier over `params`. An operand outside
-///   the tube's enclosure roster (`ssi::enclose::tube_encloses`: a kind
-///   without an arm, or a torus not shown inside its ring convention)
-///   refuses here, by name, before any box is probed.
+///   the tube's enclosure roster (`ssi::enclose::has_implicit_enclosure`:
+///   a kind without an arm) refuses here, by name, before any box is probed.
 ///
 /// Both read the carrier cut to `params` (its bracket's outer ends, so
 /// the piece covers the interval at every scalar): the net past the
@@ -2161,7 +2160,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     }
     if let Some(operand) = [s1, s2]
         .into_iter()
-        .find(|s| !crate::ssi::enclose::tube_encloses(s, band))
+        .find(|s| !crate::ssi::enclose::has_implicit_enclosure(s.kind()))
     {
         return Err(AnalyticRung3Refusal::NoTubeEnclosure {
             operand: operand.kind(),
@@ -4532,7 +4531,7 @@ mod tests {
                 Point3::new(0.0, 0.0, 0.0),
                 geom::stated_direction(Vec3::new(1.0, d, 0.0)),
             )
-            .map_scalar(lift);
+            .map_scalar(geom_core::lift::Stated(lift));
             analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
         };
         assert_eq!(edge(0.0), Ok(()));
@@ -4586,7 +4585,7 @@ mod tests {
         // chord between them, its span in metres.
         let (chord, len) =
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
-        let line = Curve3::Line(chord).map_scalar(lift);
+        let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
         let reach = |got: Option<Result<(), AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
@@ -4668,7 +4667,7 @@ mod tests {
         assert!(at_f64.is_err(), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(lift),
+            &line.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(10.0)),
             &tilted.map_scalar(geom_core::lift::Stated(&lift)),
             &floor.map_scalar(geom_core::lift::Stated(&lift)),
@@ -4729,7 +4728,7 @@ mod tests {
         assert!(escalates(&at_f64), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(lift),
+            &line.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(1.0)),
             &wall.map_scalar(geom_core::lift::Stated(&lift)),
             &floor.map_scalar(geom_core::lift::Stated(&lift)),

@@ -2130,14 +2130,11 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Torus {
+        Surface::Torus { ring, .. } => Surface::Torus {
             frame: mid,
-            major_radius: exact(major_radius)?,
-            minor_radius: exact(minor_radius)?,
+            ring: ring
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         _ => return Err(no_form()),
     };
@@ -4521,6 +4518,11 @@ mod tests {
         for _ in 0..cases {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
+            // A torus holds a ring (`geom::RingTorus`): spindle and horn
+            // draws are passed over.
+            if big <= 1.05 * small {
+                continue;
+            }
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -4897,8 +4899,9 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z))
-                .map_scalar(<Interval as geom_core::Real>::from_f64)
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+                geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
+            )
         };
         let mut refused = super::Refused::default();
         let (_, sup) =

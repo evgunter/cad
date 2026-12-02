@@ -46,8 +46,7 @@ impl Torus {
     fn surface(self) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(self.c, self.a, unit_perp(self.a)),
-            major_radius: self.big,
-            minor_radius: self.small,
+            ring: geom::RingTorus::fixture(self.big, self.small, geom_core::Tol::witness()),
         }
     }
 
@@ -117,7 +116,7 @@ fn door(
     circle: Circle,
     torus: Torus,
     band: Band,
-) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal> {
     circle_torus_roots(&circle.carrier(), 0.3, 2.1, &torus.surface(), band)
 }
 
@@ -129,7 +128,7 @@ fn door_turn(
     circle: Circle,
     torus: Torus,
     band: Band,
-) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal> {
     circle_torus_roots(
         &circle.carrier(),
         0.0,
@@ -139,9 +138,7 @@ fn door_turn(
     )
 }
 
-fn meridian_escalation(
-    got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal<crate::TorusRefusal>>,
-) -> bool {
+fn meridian_escalation(got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal>) -> bool {
     matches!(
         got,
         Err(DoorRefusal::Escalated(diag))
@@ -365,43 +362,6 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
         }
     }
     println!("{faulted} faulted carriers held off the torus");
-}
-
-/// **A torus off D3's ring convention reaches no meridian rung**: on a
-/// spindle torus (`r = 1.2R`, `1.5R`) the meridian bound does not hold
-/// (`R − r` is negative, and so is its `η`). The door asks the
-/// convention for the ring before any pose, and refuses the torus with
-/// the convention's own refusal ([`DoorRefusal::Torus`]). So neither the meridian nor a
-/// tilted one reads `On` from the rung, and neither reaches the
-/// negative-deviation invariant. The tilted one is off the spindle torus
-/// by the oracle.
-#[test]
-fn a_spindle_torus_takes_no_meridian_rung() {
-    let band = fixed_band();
-    for ratio in [1.2, 1.5] {
-        let torus = Torus {
-            small: ratio,
-            ..unit_torus()
-        };
-        let e = Vec3::new(0.6, 0.8, 0.0);
-        let plain = torus.meridian(e, 0.4);
-        let tilted = Circle {
-            n: rotate(plain.n, torus.a, 1e-3),
-            u: rotate(plain.u, torus.a, 1e-3),
-            ..plain
-        };
-        assert!(
-            tilted.reach(torus).0 > 1e3 * band.escalate(),
-            "r/R {ratio}: tilted is off"
-        );
-        for (label, circle) in [("plain", plain), ("tilted", tilted)] {
-            let got = door(circle, torus, band);
-            assert!(
-                matches!(got, Err(DoorRefusal::Torus(_))),
-                "r/R {ratio}, {label}: read {got:?}"
-            );
-        }
-    }
 }
 
 /// One condition of a meridian failing by a deviation of `k` bands, as

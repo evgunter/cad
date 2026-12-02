@@ -142,10 +142,13 @@ impl<T: Decide> Quadric<T> {
                 axis: surface.axis_line()?,
                 half_angle,
             }),
-            geom::Surface::Torus { major_radius, .. } => Some(Self::Torus {
-                axis: surface.axis_line()?,
-                major: major_radius,
-            }),
+            geom::Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                Some(Self::Torus {
+                    axis: surface.axis_line()?,
+                    major: major_radius,
+                })
+            }
             _ => None,
         }
     }
@@ -857,8 +860,8 @@ impl<T: Real> ConicArc<T> {
 pub(crate) struct Oval<T: Real> {
     /// The spiric carrier's frame, as the carrier holds it.
     frame: geom::Frame<T>,
-    major: T,
-    minor: T,
+    /// The spiric's ring, its torus's.
+    ring: geom::RingTorus<T>,
     offset: T,
     /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
     plane: geom::Frame<T>,
@@ -1046,7 +1049,7 @@ impl<T: Decide> LoopArc<T> {
             &Self::Oval(o) => Some(SectionArc {
                 plane: o.plane,
                 span: o.span,
-                speed: o.minor,
+                speed: o.ring.minor_radius(),
                 own: o.own,
             }),
             Self::Line { .. } | Self::Crest { .. } | Self::Spline { .. } => None,
@@ -1070,8 +1073,7 @@ impl<T: Decide> Oval<T> {
     fn carrier(&self) -> geom::Curve3<T> {
         geom::Curve3::Spiric {
             frame: self.frame,
-            major_radius: self.major,
-            minor_radius: self.minor,
+            ring: self.ring,
             offset: self.offset,
         }
     }
@@ -1227,8 +1229,7 @@ impl<T: Decide> Quadric<T> {
             Self::Torus { .. },
             &geom::Curve3::Spiric {
                 frame: spiric_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             },
         ) = (*self, carrier)
@@ -1242,8 +1243,7 @@ impl<T: Decide> Quadric<T> {
         );
         Some(LoopArc::Oval(Oval {
             frame: spiric_frame,
-            major: major_radius,
-            minor: minor_radius,
+            ring,
             offset,
             plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center + u_ref * offset,
@@ -2407,9 +2407,9 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
-        CrossWhy::Pose(
-            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)),
-        ) => unreachable!("a circle against a plane raised {refusal:?}, a kernel fault"),
+        CrossWhy::Pose(refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_))) => {
+            unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
+        }
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.

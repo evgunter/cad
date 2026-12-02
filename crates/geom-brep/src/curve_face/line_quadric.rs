@@ -41,7 +41,7 @@ impl LineQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Wall(WallRootFault { diag, .. }) | Self::Sphere(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -123,7 +123,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
         }
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             return Ok(None);
         }
     };
@@ -134,16 +134,13 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         Pose::Through(apex) => Ok(Roots::<T, 2>::all([apex.at, apex.at]).widen()),
         Pose::Isolated(form) => {
             let read = line_method(line, (t0, t1), surface, form.0, band)
-                .and_then(|walked| {
-                    match super::circle_roots::door_shape::<_, core::convert::Infallible>(
-                        &span, &walked, band,
-                    ) {
+                .and_then(
+                    |walked| match super::circle_roots::door_shape(&span, &walked, band) {
                         Ok(found) => Ok(Ok(found)),
                         Err(DoorRefusal::Escalated(diag)) => Ok(Err(diag)),
                         Err(DoorRefusal::Invariant(what)) => Err(what),
-                        Err(DoorRefusal::Torus(never)) => match never {},
-                    }
-                })
+                    },
+                )
                 .map_err(|what| LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)))?;
             match read {
                 Ok(found) => found,
@@ -210,11 +207,12 @@ pub(super) fn line_method<T: Decide>(
             Formed::LineTorus,
             geom::Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             },
         ) => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis_unit());
             let found = line_torus_roots(
                 line,
@@ -1795,15 +1793,14 @@ pub mod fixtures {
         clippy::disallowed_methods,
         reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
     )]
-    pub fn torus_about_y(rr: f64, rm: f64) -> geom::Surface<f64> {
+    pub fn torus_about_y(rr: f64, rm: f64, tol: geom_core::Tol) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: rr,
-            minor_radius: rm,
+            ring: geom::RingTorus::fixture(rr, rm, tol),
         }
     }
 
@@ -1837,7 +1834,7 @@ mod door_rows {
         let got = line_quadric_roots(
             oblique_through_the_tube(rr, rm),
             (-1.0, 1.0),
-            &torus_about_y(rr, rm),
+            &torus_about_y(rr, rm, geom_core::Tol::witness()),
             band,
         );
         let Err(LineQuadricRefusal::Torus(DoorRefusal::Escalated(diag))) = got else {

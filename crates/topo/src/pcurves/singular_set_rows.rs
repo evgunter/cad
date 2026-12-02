@@ -52,8 +52,7 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             false,
         ),

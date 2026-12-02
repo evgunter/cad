@@ -821,7 +821,7 @@ fn certify_both(
             let c = <$t as Real>::from_f64;
             let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();
             let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
-            let carrier = carrier.map_scalar(c);
+            let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
             let (start, end) = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
             EdgeCurve::certify(
                 EdgeCurveSpec {
@@ -860,7 +860,7 @@ fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
         let (_, carrier) = polyline_under(&cylinder, ruling, [0.0, h]);
         let image = super::projected::project(&on, Some((0.0, 1.0)), &cylinder, band()).unwrap();
         let interval = super::projected::project(
-            &on.map_scalar(fi),
+            &on.map_scalar(geom_core::lift::Stated(fi)),
             Some((fi(0.0), fi(1.0))),
             &cylinder.map_scalar(geom_core::lift::Stated(&fi)),
             band(),

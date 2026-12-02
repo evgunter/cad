@@ -519,8 +519,7 @@ impl Round {
         if self.torus {
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: BIG,
-                minor_radius: SMALL,
+                ring: geom::RingTorus::fixture(BIG, SMALL, geom_core::Tol::witness()),
             }
         } else {
             Surface::Sphere {

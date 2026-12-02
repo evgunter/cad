@@ -1706,8 +1706,7 @@ mod tests {
             },
             ChartKind::Torus { major, minor } => Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             },
             ChartKind::Spindle { major, minor } => Surface::Spindle {
                 frame: geom::Frame::new(o, axis, u_ref),

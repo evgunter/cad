@@ -394,19 +394,15 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             let cut = aim.and_then(|aim| pole_side(body, f, (center, radius.get()), aim, band));
             and_proven(and_proven(carrier, zone), cut)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
-            let ring = constraint(|| {
-                geom::is_ring_torus(*major_radius, *minor_radius, band)
-                    .then_some(())
-                    .ok_or(())
+        Surface::Torus { frame, ring } => {
+            let rect = bounded_torus_window(body, face).and_then(|(u, v)| {
+                Cover::patch(
+                    frame,
+                    (ring.major_radius(), ring.minor_radius()),
+                    Some(u),
+                    v,
+                )
             });
-            let rect = ring
-                .and_then(|()| bounded_torus_window(body, face))
-                .and_then(|(u, v)| Cover::patch(frame, (*major_radius, *minor_radius), Some(u), v));
             and_proven(carrier, rect)
         }
         // A spindle's tube, with no chart window: the window's closed
@@ -1235,15 +1231,14 @@ pub(crate) fn bounded_torus_window<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Option<TorusWindowPair<T>> {
-    let Ok(&Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    }) = body.proven_face(face).surface()
-    else {
+    let Ok(&Surface::Torus { ring, .. }) = body.proven_face(face).surface() else {
         return None;
     };
-    torus_chart_window(&bounded_side_loops(body, face)?, major_radius, minor_radius)
+    torus_chart_window(
+        &bounded_side_loops(body, face)?,
+        ring.major_radius(),
+        ring.minor_radius(),
+    )
 }
 
 /// **A spindle sheet face's `v` window**, folded over its loops as

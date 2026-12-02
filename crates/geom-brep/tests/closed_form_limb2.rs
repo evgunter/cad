@@ -32,8 +32,7 @@ use geom_core::{Band, Point3, Vec3};
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 0.75,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(0.75, 0.3, geom_core::Tol::witness()),
     }
 }
 
@@ -184,8 +183,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
     let cone_circle = circle(2.0, 2.0 * (PI / 6.0).tan());
     let flat_torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.75,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(0.75, 0.3, geom_core::Tol::witness()),
     };
     let equator = circle(0.0, 1.05);
     let (ecyl, eplane, ellipse) = ellipse_pair(PI / 5.0);
@@ -251,18 +249,22 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
 fn a_spiric_off_its_torus_between_samples_refuses_on_limb_2() {
     let Curve3::Spiric {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = spiric()
     else {
         unreachable!("the section's oval is a spiric")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let delta = 1e-4;
     let moved = Curve3::Spiric {
         frame: carrier_frame,
-        major_radius: major_radius + delta,
-        minor_radius,
+        ring: geom::RingTorus::fixture(
+            major_radius + delta,
+            minor_radius,
+            geom_core::Tol::witness(),
+        ),
         offset,
     };
     let (tor, plane) = (torus(), spiric_plane());
@@ -485,8 +487,7 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
     let (big, small) = (10.0_f64, 0.2_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
     let level = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.1), Vec3::unit_z(), Vec3::unit_x()),

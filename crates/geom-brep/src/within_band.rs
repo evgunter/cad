@@ -197,30 +197,26 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
             ),
             Ok(Some(pose::Constant::Lies))
         ),
-        &geom::Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        // A torus holds its ring (`geom::RingTorus`), so its shapes read
+        // against the ring with no convention to decide first.
+        geom::Surface::Torus { .. } => {
             let &geom::Curve3::Circle(circle) = carrier else {
                 return false;
             };
-            crate::TorusRefusal::require(major_radius, minor_radius, band).is_ok()
-                && matches!(
-                    pose::circle_torus_shape_as(
-                        (
-                            "within_band_torus_tilt",
-                            "within_band_torus_offset",
-                            "within_band_torus_constant",
-                            "within_band_meridian",
-                        ),
-                        &circle,
-                        surface,
-                        band,
+            matches!(
+                pose::circle_torus_shape_as(
+                    (
+                        "within_band_torus_tilt",
+                        "within_band_torus_offset",
+                        "within_band_torus_constant",
+                        "within_band_meridian",
                     ),
-                    Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies)
-                        | pose::CircleTorus::Meridian)
-                )
+                    &circle,
+                    surface,
+                    band,
+                ),
+                Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies) | pose::CircleTorus::Meridian)
+            )
         }
         // A sphere's circle reads its first harmonic directly. A cylinder's
         // or a cone's conic is read by limb 2 alone: no measured row needs

@@ -324,5 +324,5 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use torus_convention::{TorusConvention, TorusRefusal, TorusStanding};
+pub use torus_convention::{TorusConvention, TorusRefusal};
 pub use within_band::{BandReading, BandRefusal, ScalarLanes};

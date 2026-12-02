@@ -307,7 +307,6 @@ fn unread_point_touch(
         Some(
             CrossWhy::Pose(
                 PoseRefusal::Meter { .. }
-                | PoseRefusal::Torus(_)
                 | PoseRefusal::Fault(_)
                 | PoseRefusal::InBand { .. }
                 | PoseRefusal::KernelLimit(_),

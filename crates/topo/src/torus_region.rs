@@ -65,7 +65,7 @@
 //! curves on a sheet are a subset of the torus formula's, a meridian
 //! plane's one arc in each half-plane and a parallel plane's circles one
 //! on each tube side, and the sheet's normal is the formula's. A sheet
-//! decides no ring convention: no leg leaves `ρ ≥ 0`. A point on or near
+//! holds no ring and decides none: no leg leaves `ρ ≥ 0`. A point on or near
 //! its axis (an apex, or within the band's zero of the axis: some 5e-5 of
 //! a horn's cusp, where the sheet meets the axis tangentially) has no
 //! foot, and is left unread.
@@ -172,7 +172,6 @@ pub(crate) struct TorusFaceRegion<T: geom_core::Real> {
     charted: Charted<T>,
     /// The torus's frame, as its surface holds it.
     frame: geom::Frame<T>,
-    major: T,
     minor: T,
     /// A spindle sheet's apex height ([`geom::sheet_apex`]), where its
     /// meridians leave it; `None` on a ring torus, which has no apex.
@@ -250,19 +249,14 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
     fn on(charted: Charted<T>, sense: bool, edges: Vec<Edge<T>>) -> Self {
-        let (frame, major, minor, apex) = match *charted.surface() {
-            geom::Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            } => (frame, major_radius, minor_radius, None),
+        let (frame, minor, apex) = match *charted.surface() {
+            geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle {
                 frame,
                 major_radius,
                 minor_radius,
             } => (
                 frame,
-                major_radius,
                 minor_radius,
                 Some(geom::sheet_apex(major_radius, minor_radius).height),
             ),
@@ -271,7 +265,6 @@ impl<T: Decide> TorusFaceRegion<T> {
         Self {
             charted,
             frame,
-            major,
             minor,
             apex,
             sense,
@@ -306,8 +299,6 @@ impl<T: Decide> TorusFaceRegion<T> {
         let (x, y, _) = self.frame().local(p);
         let rho = (x.powi(2) + y.powi(2)).sqrt();
         if self.apex.is_none() {
-            geom::require_ring_torus(self.major, self.minor, band)
-                .map_err(RegionRefusal::Escalated)?;
             crate::validate::decide_positive(FRAME_RADIUS, Margin::of(rho), band)
                 .map_err(RegionRefusal::Escalated)?;
         } else if crate::validate::decide(FRAME_RADIUS, Margin::of(rho), band)
@@ -390,14 +381,12 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
             }
             geom::Curve3::Spiric {
                 frame,
-                major_radius: major,
-                minor_radius: minor,
+                ring,
                 offset,
             } => {
                 let oval = Oval {
                     frame,
-                    major,
-                    minor,
+                    ring,
                     offset,
                 };
                 pieced_edge_hit(
@@ -553,8 +542,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
         TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges)
     }
@@ -1074,14 +1062,13 @@ mod tests {
         }
     }
 
-    /// **The ring convention and the axis are decided where the region is
-    /// read, not premised.** A spindle (`R < r`) refuses under
-    /// `ring_torus_convention`, a tube that is not a length under
-    /// `torus_tube_positive` before the ring is asked, and a point on the
-    /// axis under `bool_torus_frame_radius`, where no foot is its own;
-    /// the ring torus with the same band answers.
+    /// **The axis is decided where the region is read, not premised.** A
+    /// point on the axis refuses under `bool_torus_frame_radius`, where
+    /// no foot is its own; the ring torus with the same band answers.
+    /// The ring is the surface's (`geom::RingTorus`), and asked nothing
+    /// here.
     #[test]
-    fn the_region_decides_the_ring_and_the_axis() {
+    fn the_region_decides_the_axis() {
         let b = Band::new(1e-9, 1e-8).unwrap();
         let refusal = |major: f64, minor: f64, p: Point3<f64>| {
             let region = region(major, minor, band(0.3, 1.0).edges);
@@ -1090,9 +1077,6 @@ mod tests {
                 other => panic!("({major}, {minor}) at {p:?}: {other:?}"),
             }
         };
-        let p = Point3::new(0.8, 0.0, 0.1);
-        assert_eq!(refusal(0.2, 0.3, p), Some("ring_torus_convention"));
-        assert_eq!(refusal(0.75, -0.3, p), Some("torus_tube_positive"));
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
             Some("bool_torus_frame_radius")
@@ -1309,8 +1293,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: R,
-                minor_radius: MINOR,
+                ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
                 offset: 1.0,
             },
             t0: -2.5,
@@ -1534,8 +1517,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: R,
-            minor_radius: MINOR,
+            ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
         };
         let (us, vs) = PATCH;
         geom::test_support::CHART_FRAMES
@@ -1657,8 +1639,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: R,
-            minor_radius: MINOR,
+            ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
         };
         let meridian = |u: f64, forward: bool, key: u64| {
             let mut e = meridian_arc(u, vs);

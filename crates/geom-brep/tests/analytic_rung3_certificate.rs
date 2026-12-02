@@ -665,8 +665,7 @@ fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
     let carrier = bulged(8, 0.0);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.25,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.25, 0.25, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),

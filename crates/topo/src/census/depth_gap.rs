@@ -596,7 +596,7 @@ mod tests {
     }
 
     /// **A carrier's cover reads its level about its own site**: a ring
-    /// or horn torus at its minor radius from its core, a sphere at its
+    /// torus or a horn sheet at its minor radius from its core, a sphere at its
     /// radius from its centre, a tube radius by its magnitude; a spindle's
     /// points come nearer its core, so it reads from zero. Red where a
     /// shell is read as its solid tube (every least reads zero), or
@@ -610,13 +610,18 @@ mod tests {
         };
         let torus = |major_radius, minor_radius| Surface::Torus {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
+        };
+        // A torus holds a ring (`geom::RingTorus`); the horn and the
+        // spindle are sheets' data.
+        let sheet = |major_radius, minor_radius| Surface::Spindle {
+            frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             major_radius,
             minor_radius,
         };
         assert_eq!(about(torus(2.0, 0.5)), (0.5, 0.5), "a ring torus");
-        assert_eq!(about(torus(0.5, 0.5)), (0.5, 0.5), "a horn torus");
-        assert_eq!(about(torus(0.75, -0.3)), (0.3, 0.3), "a negative tube");
-        assert_eq!(about(torus(0.4, 0.5)), (0.0, 0.5), "a spindle torus");
+        assert_eq!(about(sheet(0.5, 0.5)), (0.5, 0.5), "a horn sheet");
+        assert_eq!(about(sheet(0.4, 0.5)), (0.0, 0.5), "a spindle sheet");
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
@@ -640,8 +645,7 @@ mod tests {
         let face = |minor: f64| {
             let carrier = Surface::Torus {
                 frame,
-                major_radius: 2.0,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
             }
             .cover()
             .unwrap();

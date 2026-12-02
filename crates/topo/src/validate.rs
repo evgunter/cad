@@ -5313,7 +5313,7 @@ impl ValidationError {
                 f,
                 "an edge lies in a face of its own part at {witness}, and whether the face \
                  passes through the material the edge bounds is undecided: {}",
-                why.sentence(at)
+                why.sentence()
             ),
             Self::CoincidentWedgesOverlap { witness, .. } => write!(
                 f,
@@ -5324,7 +5324,7 @@ impl ValidationError {
                 f,
                 "two edges lie along one line at {witness}, and whether the material each \
                  bounds overlaps the other's is undecided: {}",
-                why.sentence_on_line(at)
+                why.sentence_on_line()
             ),
             Self::BoundaryCrossesItself { witness, .. } => write!(
                 f,
@@ -5335,7 +5335,7 @@ impl ValidationError {
                 f,
                 "a part touches itself at {witness}, and whether its faces there bound one \
                  material is undecided: {}",
-                why.sentence(at)
+                why.sentence()
             ),
             Self::InstanceInterference { .. } => write!(
                 f,
@@ -7752,13 +7752,8 @@ pub(crate) fn tier3_local_checks_marked<
                 // after `r > 0` has held, because `R − r` metered against
                 // a nonpositive `r` would quote it: at `r = −R` the
                 // difference reads `2R`, definitely positive.
-                if let Surface::Torus {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } = surface
-                {
-                    match geom::ring_torus(*major_radius, *minor_radius, band) {
+                if let Surface::Torus { ring, .. } = surface {
+                    match geom::ring_torus(ring.major_radius(), ring.minor_radius(), band) {
                         Ok(decided) => {
                             if let Some(verdict) = Refused::of(decided, band) {
                                 errors.push(ValidationError::DegenerateTorus {
@@ -16580,8 +16575,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let (p0, p1) = (spiric.eval(-FRAC_PI_2), spiric.eval(FRAC_PI_2));
@@ -16600,8 +16594,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         });
         let arc = body
             .mev(

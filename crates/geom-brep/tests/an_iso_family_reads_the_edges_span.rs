@@ -48,8 +48,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let rim = |h: f64, rho: f64| Curve3::circle(Point3::new(0.0, 0.0, h), z, rho, x);
     let (s30, c30) = (PI / 6.0).sin_cos();
