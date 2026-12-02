@@ -9430,3 +9430,89 @@ fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
         );
     }
 }
+
+/// MEASUREMENT ONLY (EMBEDCHART re-measure, ported from main's
+/// `pencil_cut` and `a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner`):
+/// the pencil cut across its seam circle, each body's door verdict
+/// printed, never asserted.
+fn tmp_pencil_cut<T: Scalar>(
+    (q, phi, psi): (f64, f64, f64),
+    above: bool,
+) -> Result<Body<T>, topo::splitting::SplitError> {
+    use sweep::test_support::finished;
+    use topo::splitting::{SplitPart, SplitPlane, split};
+    let p = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
+    let pencil = finished(
+        "the pencil",
+        revolved_about_y_at::<T>(
+            vec![
+                p(0.0, 0.0),
+                p(0.5, 0.0),
+                p(0.5, 1.0),
+                p(0.2, 1.6),
+                p(0.0, 1.6),
+            ],
+            Revolution::Full,
+            tol(),
+        ),
+        tol(),
+    );
+    let normal = geom_core::Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
+    let plane = SplitPlane {
+        origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
+        normal: geom_core::UnitVec3::new(normal.map(T::from_f64), topo::POSE_UNIT_NORM, band())
+            .expect("a cut normal has a length"),
+    };
+    let result = split(&pencil, &plane, tol())?;
+    match if above { result.above } else { result.below } {
+        SplitPart::Body(b) => Ok(b.into_body()),
+        SplitPart::Empty => panic!("the side carries material"),
+    }
+}
+
+/// MEASUREMENT ONLY: see [`tmp_pencil_cut`].
+#[test]
+fn tmp_measure_pencil_cuts() {
+    fn ask<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
+        let r = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let kind = |f: FaceKey| -> String {
+            format!("{:?}", surface(body, f))
+                .chars()
+                .take_while(|c| c.is_alphanumeric())
+                .collect()
+        };
+        let kinds = match &r.verdict {
+            topo::clearance::Embedding::Refused(EngineRefusal::Uncertified { a, b, .. }) => {
+                format!("{}/{}", kind(*a), kind(*b))
+            }
+            _ => String::new(),
+        };
+        eprintln!("TMPPENCIL {what} | {:?} | {:?} | {kinds}", r.verdict, r.receipt);
+    }
+    for cut in [(1.0, 0.4, 0.0), (1.0, 0.4, 0.7), (1.02, 0.5, 0.7), (0.97, 0.3, 1.3)] {
+        for above in [true, false] {
+            let what = format!("cut {cut:?} above {above}");
+            match tmp_pencil_cut::<f64>(cut, above) {
+                Ok(b) => {
+                    let semis: BTreeSet<(u64, u64)> = section_arcs(&b)
+                        .iter()
+                        .map(|e| {
+                            let (a, c) = (e.semi_u(), e.semi_v());
+                            (a.max(c).to_bits(), a.min(c).to_bits())
+                        })
+                        .collect();
+                    eprintln!("TMPPENCIL {what} | section ellipses {}", semis.len());
+                    ask(&format!("{what} f64"), &b);
+                }
+                Err(e) => eprintln!("TMPPENCIL {what} f64 | split refuses {e:?}"),
+            }
+            match tmp_pencil_cut::<Interval>(cut, above) {
+                Ok(b) => ask(&format!("{what} Interval"), &b),
+                Err(e) => eprintln!(
+                    "TMPPENCIL {what} Interval | split refuses {}",
+                    format!("{e:?}").chars().take(300).collect::<String>()
+                ),
+            }
+        }
+    }
+}
