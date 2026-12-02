@@ -34,6 +34,12 @@
 //! here that takes a band or such a parameter is named as a non-door in
 //! the reader that would otherwise take it for one.
 //!
+//! **Two test dials** read the funnel and are compiled only where a
+//! test asks for them, with no branch in it otherwise: the staged-ceiling
+//! dial (`identity-pass-testing`, `IDENTITY_PASS`) and the margin
+//! watch (`margin_watch`, `test-support`), which reads every
+//! classified margin equal bit for bit to a value a row names.
+//!
 //! Cost on the production path: one thread-local `Cell` write per
 //! decision, plus — **inside an open [`Bracket`]** — one `Vec` push per
 //! outcome, definite or not (see `decide`'s own contract below). That

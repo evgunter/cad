@@ -663,13 +663,14 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// - by name: the verdicts logged under `torus_tube_positive` and
 ///   `ring_torus_convention`;
 /// - by value, under any name: every margin the funnel classifies whose
-///   value is the ring half `R − r`, spelled as a reader spells it
-///   (`geom_core::k_stats::margin_watch`), at `f64` and as the lower
-///   bound of the enclosure `Interval` reads. A ring's decision decides the
+///   value is the ring half `R − r` at `f64`, spelled as a reader
+///   spells it (`geom_core::k_stats::margin_watch`). A ring's decision decides the
 ///   tube and then this half, so a restored one classifies it.
 ///
 /// Its limits. The watch matches bit for bit, so a re-decision spelled
-/// otherwise (`r − R`, or `R − r` with a term added) escapes it. The tube
+/// otherwise (`r − R`, or `R − r` with a term added), or read at
+/// `Interval`, escapes it; each retired reader's door has its own row
+/// (`injective`, `slit`, `reduce`, `row_contact`, `chart_region`). The tube
 /// `r` is not watched: it is the radius of the torus's own meridian
 /// circles, which every reading of those circles' geometry classifies
 /// (`pcurve_torus_chart_axial`, `bool_join_arc_facing`), so a decision of
@@ -709,10 +710,9 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             _ => None,
         })
         .expect("the donut has a torus face");
-    // The half as `f64` reads it, which is also the lower bound of the
-    // enclosure `Interval` subtracts outward. Its upper bound, one float
-    // up, is not watched: it is the inner equator's distance from the
-    // axis as a point's chart reads it (`chart_point_on_axis`).
+    // The half as `f64` reads it. A reader at `Interval` classifies an
+    // enclosure whose bounds may sit a rounding off it, and the readers
+    // at `Interval` have rows at their own doors.
     let watched = [ring.major_radius() - ring.minor_radius()];
     let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
         log.finish()
