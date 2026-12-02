@@ -217,3 +217,10 @@ ratified text, so the orchestrator adopted them rather than opening an
   The fix pass is with the implementer's arm, holding back only the recourse text.
 - 2026-12-02 — The reversal unit is PR 7918 (Fable implementer, resumed on its arm after the limit and the container restart). Lint and app are green; its kernel reds are main's tracked reds. It filed `main-red-cert5-offgrid-rational-volume-pads-over-their-ceiling` on STRUT; that ground is GREEN/CIW's, so the row moves at merge. The single FULL review is dispatched on the drawn arm.
 - 2026-12-02 — PR 7918 (surface reversal through 0) merged after its FULL review (APPROVE-WITH-FIXES, 0 MAJOR) and fix pass. It closes `interpolate-columns-averaged-knots-could-be-mirror-symmetric` and NURBS's `two-reversal-policies-for-a-spline-net`. The model-compare row `PR-7918` was the PR's last commit. Its implementer half is excluded as interrupted (the Fable limit, then the container restart).
+- 2026-12-02 — The U1 fix pass on PR 7924 is complete:
+  - `SupportPairs` has three arms;
+  - all nine review mutants are killed;
+  - the seam crossing has public-door rows;
+  - the prose is fixed.
+  The recourse wording waits on Ev's answer on the PR.
+- 2026-12-02 — **A main red STRUT caused.** PR 7918's `vrev_acceptance_set.rs` mounts `reversal_contract` from `geom/tests` by `#[path]`, which sweep's aggregation guard refuses (`every_suite_file_is_aggregated`, slow set). The U1 lane found it and filed it. A fast lane is fixing it as its own PR, with one home for the contract. Process note: the PR 7918 review read the sweep file but did not run the slow-set guard, and the merge went ahead without hosted CI, which was in the runner backlog. A slow-set row that only fires on PRs editing `all.rs` is invisible to both.
