@@ -17689,6 +17689,274 @@ mod presentation_rows {
         }
     }
 
+    /// **An arc of a node's section ellipse on [`cylinder`]**: the plane
+    /// `z = c + s·y`, `c = ½ − s·sin 1`, cuts it in
+    /// `(cos t, sin t, c + s·sin t)`, the chart curve `u = t`,
+    /// `v = c + s·sin t`, through the node `(1, ½)` at `t = 1`. Edge `n`
+    /// over `t`, from vertex `ends[0]` to `ends[1]`, its loop running it
+    /// forward where `plus`.
+    fn node_arc(n: u64, ends: [u64; 2], s: f64, t: (f64, f64), plus: bool) -> Rim {
+        let c = 0.5 - s * 1f64.sin();
+        let b2 = 1.0 + s * s;
+        let section = Curve3::ellipse(
+            Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
+            Vec3::new(iv0(0.0), iv0(-s / b2.sqrt()), iv0(1.0 / b2.sqrt())),
+            iv0(1.0),
+            iv0(b2.sqrt()),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            band(),
+        )
+        .expect("the node's ellipse");
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((section, (iv0(t.0), iv0(t.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::Harmonic(Harmonic {
+                    p0: [iv0(0.0), iv0(c)],
+                    pa: [iv0(0.0), iv0(0.0)],
+                    pb: [iv0(0.0), iv0(s)],
+                    pl: [iv0(1.0), iv0(0.0)],
+                })),
+            }],
+        }
+    }
+
+    /// The four sectors two node ellipses cut a cylinder into at `(1, ½)`.
+    #[derive(Clone, Copy, Debug)]
+    enum Sector {
+        Right,
+        Top,
+        Left,
+        Bottom,
+    }
+
+    /// **A face of [`cylinder`] at a node** (vertex 1, `(1, ½)`): the
+    /// sector between two of its four arcs, on the ellipses of slope
+    /// `±1` there ([`node_arc`], `s = ±sec 1`): `P` rising through it,
+    /// `Q` falling, each a `+` arc into `u > 1` (to vertices 2 and 4) and
+    /// a `−` arc from `u < 1` (from vertices 3 and 5). Right is between
+    /// `Q₊` and `P₊`, top above `P₊` and `Q₋`, left between `P₋` and
+    /// `Q₋`, bottom below `Q₊` and `P₋`. `sense` flipped, the face is the
+    /// other three: the sector's reflex complement. Edge keys `n + 1` to
+    /// `n + 4` are `P₊, P₋, Q₊, Q₋` whichever face holds them, so two
+    /// faces holding one arc hold one edge.
+    fn node_sector(n: u64, sector: Sector, sense: bool) -> Boundary {
+        let k = 1.0 / 1f64.cos();
+        let p_plus = |plus| node_arc(n + 1, [1, 2], k, (1.0, 1.5), plus);
+        let p_minus = |plus| node_arc(n + 2, [3, 1], k, (0.5, 1.0), plus);
+        let q_plus = |plus| node_arc(n + 3, [1, 4], -k, (1.0, 1.5), plus);
+        let q_minus = |plus| node_arc(n + 4, [5, 1], -k, (0.5, 1.0), plus);
+        // Each loop runs with its face on its left, out of the vertex
+        // along the first edge and back along the second.
+        let edges = match sector {
+            Sector::Right => vec![q_plus(true), p_plus(false)],
+            Sector::Top => vec![p_plus(true), q_minus(true)],
+            Sector::Left => vec![q_minus(false), p_minus(true)],
+            Sector::Bottom => vec![p_minus(false), q_plus(false)],
+        };
+        let at = |u: f64, s: f64| on_cyl(u, 0.5 + s * (u.sin() - 1f64.sin()));
+        Boundary {
+            sense,
+            edges,
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(1.0, 0.5)),
+                (vertex(2), at(1.5, k)),
+                (vertex(3), at(0.5, k)),
+                (vertex(4), at(1.5, -k)),
+                (vertex(5), at(0.5, -k)),
+            ]),
+            extent: Some([(0.5, 1.5), (0.0, 1.0)]),
+            outer: None,
+        }
+    }
+
+    /// The cell about the node every node row reads.
+    const NODE_CELL: ((f64, f64), (f64, f64)) = ((0.98, 1.02), (0.48, 0.52));
+
+    /// **A corner of two node arcs at a vertex the pair shares alone is
+    /// its quadrant** ([`present_curves_corner`]): each of the four
+    /// sectors about the node, two curves crossing at a right angle of
+    /// the chart, is presented by its corner. Each sector's reflex
+    /// complement is `Structural`: a plane through the vertex signs no
+    /// sector past a straight angle. Red if the face's sector is not
+    /// decided on the curves' own tangents.
+    #[test]
+    fn a_corner_of_two_node_arcs_at_a_vertex_alone_is_its_quadrant() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        for sector in [Sector::Right, Sector::Top, Sector::Left, Sector::Bottom] {
+            for (sense, what) in [(true, "the sector"), (false, "its complement")] {
+                let b = node_sector(10, sector, sense);
+                let piece = quadrant_piece(&s, &b, &local, 1, NODE_CELL);
+                let got = present_chart(&piece, &[], &[vertex(1)], band());
+                if sense {
+                    assert!(
+                        matches!(&got, Ok(Presentation::Of(q))
+                            if matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1))),
+                        "{sector:?}, {what}: the quadrant's corner is the zero: {:?}",
+                        read(got)
+                    );
+                } else {
+                    assert_eq!(read(got), Read::Structural, "{sector:?}, {what}");
+                }
+            }
+        }
+        // `Q₊` replaced by `u = 1 + t/100`, `v = ½ − t/100 − (1 − cos t)/50`:
+        // it leaves the node along `Q₊`'s tangent, into the quadrant, and
+        // bends out of it across `B` at `t ≈ ⅔`, inside the cell. It is the
+        // right sector's second curve.
+        let weave = harmonic_rim(
+            13,
+            [1, 4],
+            Harmonic {
+                p0: [iv0(1.0), iv0(0.48)],
+                pa: [iv0(0.0), iv0(0.02)],
+                pb: [iv0(0.0), iv0(0.0)],
+                pl: [iv0(0.01), iv0(-0.01)],
+            },
+            (0.0, 3.0),
+        );
+        let mut woven = node_sector(10, Sector::Right, true);
+        woven.edges[0] = weave;
+        let far = 0.48 + 0.02 * 3f64.cos() - 0.03;
+        woven.vertices.insert(vertex(4), on_cyl(1.03, far));
+        let piece = quadrant_piece(&s, &woven, &local, 1, NODE_CELL);
+        assert_eq!(
+            read(present_chart(&piece, &[], &[vertex(1)], band())),
+            Read::Local,
+            "a second curve bent out of the quadrant within the cell"
+        );
+    }
+
+    /// **Two node sectors at a vertex they share alone**
+    /// ([`certify_pair_in`]): opposite sectors, as the bicylinder's
+    /// opposite lunes meet at its node, certify through the plane
+    /// leaning furthest from both quadrants. Adjacent sectors, which meet
+    /// along an arc neither holds as a shared edge here, are not
+    /// certified; nor is a sector's reflex complement against the
+    /// opposite sector, which it holds. Red if a complement is read as
+    /// its sector.
+    #[test]
+    fn two_node_sectors_at_a_vertex_alone_certify_only_where_a_plane_parts_them() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        for (first, second, sense, parts, what) in [
+            (Sector::Right, Sector::Left, true, true, "right and left"),
+            (Sector::Top, Sector::Bottom, true, true, "top and bottom"),
+            (
+                Sector::Right,
+                Sector::Top,
+                true,
+                false,
+                "right and top, adjacent",
+            ),
+            (
+                Sector::Right,
+                Sector::Left,
+                false,
+                false,
+                "right's complement holds left",
+            ),
+        ] {
+            let (bx, by) = (node_sector(10, first, sense), node_sector(20, second, true));
+            let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
+            let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
+            let got = certify_pair(&x, &y, &near, band());
+            assert_eq!(
+                matches!(got, Outcome::Certified { .. }),
+                parts,
+                "{what}: {got:?}"
+            );
+        }
+    }
+
+    /// **A node arc read beside the other arc at its corner**
+    /// ([`leaves_curve`]): the right sector shares `P₊` with the top one,
+    /// and each is presented by `P₊` read through the node, the other
+    /// arc decided onto its face side; the ellipse's own plane parts
+    /// them. The right sector's complement, whose `Q₊` leaves `P₊` onto
+    /// the side the face is not on, is `Structural`, and against the
+    /// face below the whole of `P` — `P₋` continuing `P₊`, which the
+    /// complement overlaps across `Q₊` — it is not certified. Red if the
+    /// other arc's height over the read one is not decided.
+    #[test]
+    fn a_node_arc_beside_the_other_arc_is_read_alone_and_parts_across_it() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let (right, top) = (
+            node_sector(10, Sector::Right, true),
+            node_sector(10, Sector::Top, true),
+        );
+        // `P₊` is the right sector's second edge and the top's first.
+        let x = quadrant_piece(&s, &right, &local, 1, NODE_CELL);
+        let y = quadrant_piece(&s, &top, &local, 2, NODE_CELL);
+        for (piece, i, what) in [(&x, 1, "right"), (&y, 0, "top")] {
+            let got = present_chart(piece, &[i], &[vertex(1)], band());
+            assert!(
+                matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(..))),
+                "{what}: read by P₊: {:?}",
+                read(got)
+            );
+        }
+        let near = Near {
+            edges: vec![(1, 0)],
+            vertices: vec![vertex(1)],
+        };
+        let got = certify_pair(&x, &y, &near, band());
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "right and top across P₊: {got:?}"
+        );
+        let complement = node_sector(10, Sector::Right, false);
+        let z = quadrant_piece(&s, &complement, &local, 1, NODE_CELL);
+        assert_eq!(
+            read(present_chart(&z, &[1], &[vertex(1)], band())),
+            Read::Structural,
+            "the right sector's complement beside P₊"
+        );
+        // Below `P`: `P₊` run back to the node, `P₋` on from it.
+        let k = 1.0 / 1f64.cos();
+        let below = Boundary {
+            edges: vec![
+                node_arc(11, [1, 2], k, (1.0, 1.5), false),
+                node_arc(12, [3, 1], k, (0.5, 1.0), false),
+            ],
+            ..node_sector(10, Sector::Right, true)
+        };
+        let w = quadrant_piece(&s, &below, &local, 2, NODE_CELL);
+        let got = certify_pair(
+            &z,
+            &w,
+            &Near {
+                edges: vec![(1, 0)],
+                vertices: vec![vertex(1)],
+            },
+            band(),
+        );
+        assert!(
+            !matches!(got, Outcome::Certified { .. }),
+            "the complement overlaps the face below P across Q₊: {got:?}"
+        );
+    }
+
     /// **A plane face's wedge at the origin** (vertex 1): the plane the
     /// origin, `d1` and `d2` span, its face the convex wedge from `d1`
     /// round to `d2` about `d1 × d2`, bounded by the lines out to
