@@ -2446,3 +2446,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Q2: how `cross` reaches the conic/NURBS × spline-face arm (the ruled sealed-trait lane, or INSIDE's Bernstein path).
   - Designers dispatched concurrently with one problem statement (`germ-spline-dual-fork/problem.md`). Draws: byte 122 gives two designers; byte 187 gives A = Fable, B = Opus. Recorded on `analysis/design-fork/germ-spline-dual`.
   - The lane carries on with the fork-independent parts: composite windows, isolate floor boxes, the sweep's readers onto `face_crossings`, the `off_face`/`clusters` retirement, and the rows and oracles.
+- 2026-12-02 07:45 — **S6 merged:** PR 7999 at `499c3f8676`, after Ev's "sounds good!" on dropping the split.
+  - `[ev]` is off the title, and the body records the answer.
+  - Hosted reds are main's (cones legs).
+  - Owed: S6's model-compare row (implementer Fable byte 113, reviewer Opus byte 54).
