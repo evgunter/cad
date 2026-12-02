@@ -4035,17 +4035,18 @@ fn present_posed<'h>(
 /// where every point of `W` in the cell lies in the rectangle `R` that
 /// reading presents ([`wall_within`]). `None` where it is not read so.
 ///
-/// **Why the face's part of the cell is in `R`.** The reading by `S`
-/// alone rests on one fact about the cell's part off `R`, `D`: it is cut
-/// off by the clips of `S`'s line, so it is connected (one clip, no
-/// vertex in reach), it meets `S`'s line from the side the face is not
-/// on along `S`'s own edge (the cover), and it holds no point of the
-/// boundary in reach but `W`'s. With `W` decided off `D` too, `D` holds
-/// no boundary at all, so it lies in one part of the chart less the
-/// boundary, the one beside `S`'s far side, which is outside the face.
-/// No angle between `S` and `W` is read, so it is the same for walls
-/// that converge however slowly, tangent at a vertex out of reach or
-/// apart.
+/// **Why the face's part of the cell is in `R`.** `R` is the cell less
+/// two kinds of part, each of which the reading by `S` alone argues
+/// holds none of the face: the part outside the copy of the face's
+/// extent the cell is placed on ([`sheets`]), which no lift of the
+/// boundary meets; and the part across `S`'s line from the face, `D`, a
+/// box (one clip, no vertex in reach) that meets `S`'s line from the
+/// side the face is not on along `S`'s own edge, which covers the
+/// cell's side ([`covered`]), and holds no point of the boundary in
+/// reach but `W`'s. With every point of `W` in the cell decided in `R`,
+/// `D` holds no boundary at all, so it lies in the part of the chart
+/// less the boundary beside `S`'s far side, outside the face. No angle
+/// between `S` and `W` is read.
 fn beside_line<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -5502,9 +5503,12 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 ///    it and running past both ends of `A` ([`monotone_run`]). So each
 ///    column holds exactly one point of that run, `(a, g(a))`.
 /// 2. No other run, nor any other copy of this one across the other
-///    axis, meets `R` ([`apart`]), and every other edge, every vertex
-///    off the curve too, is decided clear of `R`'s ball ([`alone`]), so
-///    the curve is the only boundary in `R`.
+///    axis, meets `R` ([`apart`]); every vertex in reach of `R`'s ball is
+///    an end of the curve, and every other edge in reach is a wall
+///    beside it, every point of which in `R`, on every copy, is decided
+///    strictly on the face's side of the curve in its column
+///    ([`beside_of`], [`graph_beside`]). So on the curve's other side `R`
+///    holds no boundary.
 /// 3. A point `p` of the cell on the wrong side of `g(a)` in its column
 ///    joins `(a, g(a))` by a segment in `R` that meets no boundary until
 ///    it reaches the curve, crossing it — the curve is a graph, so
@@ -6284,11 +6288,14 @@ fn corner_of(
 /// `V`, and `D` the points of `R` across the read edge `E` — its line,
 /// or its curve's graph, continued past `V` — from the face:
 ///
-/// 1. Nothing in reach of `R` bounds the face but `E` and the other
-///    edge `O` ([`alone`], or [`present_line_corner`]'s own reading),
-///    and `O` leaves `V` strictly into `E`'s face side and stays there
-///    within `R` ([`leaving`], [`leaves_line`]). So `D`, and the
-///    continuation of `E` past `V`, hold no point of the boundary.
+/// 1. Nothing in reach of `R` bounds the face but `E`, the other edge
+///    `O` and walls beside, no end of them in reach, decided strictly on
+///    `E`'s face side of its line or graph wherever they are in `R` or
+///    the cell ([`beside_of`] and [`graph_beside`]; [`corner_beside`] and
+///    [`wall_within`] for a line), and `O` leaves `V` strictly into `E`'s
+///    face side and stays there within `R` ([`leaving`],
+///    [`leaves_line`]). So `D`, and the continuation of `E` past `V`,
+///    hold no point of the boundary.
 /// 2. `D` is connected: across a line it is a convex set; across a
 ///    graph, every column of it reaches the side of `R` the curve is
 ///    not on.
@@ -6310,12 +6317,15 @@ fn corner_of(
 /// meet only at their common ends. The curve is read over the whole
 /// conic ([`through_of`]), so step 2's guard leaves one run of it in
 /// `R`, a graph across every column, and nothing else in reach but `E`,
-/// `O` and `E`'s ends. That run holds `V`. Followed from `V` either way
-/// it stays on `E` or `O` until it leaves `R`: an end of either in reach
-/// that is not an end of both would bring another edge, or a vertex
-/// that is not `E`'s, into reach. So the boundary in `R` is the run,
-/// which every column crosses, traversed one way along it through `V`,
-/// so the face lies on the side `E`'s traversal names. The run past `V`
+/// `O`, `E`'s ends and walls beside, decided strictly on the run's face
+/// side ([`graph_beside`]), so meeting it nowhere. That run holds `V`.
+/// Followed from `V` either way it stays on `E` or `O` until it leaves
+/// `R`: an end of either in reach that is not an end of both would be a
+/// vertex that is not `E`'s in reach ([`beside_of`] refuses it), or
+/// bring an edge into reach that meets the run there, which
+/// [`graph_beside`] refuses. So the boundary in `R` on the run's far
+/// side is none, the run is traversed one way along it through `V`, and
+/// the face lies on the side `E`'s traversal names. The run past `V`
 /// is `O`: the zero is a curve with points off the shared cell, `past`
 /// ([`Curved`]), read only where [`past_read`] admits it.
 ///
@@ -6336,7 +6346,8 @@ fn corner_of(
 ///    run: `E`'s before `V`'s column, `O`'s after it.
 /// 2. `R` holds `O`'s reach over the columns it crosses, and nothing in
 ///    reach of `R` bounds the face but `E`, `O` and `E`'s ends
-///    ([`alone`]); no other copy of `O` meets `R`.
+///    ([`beside_of`], no wall beside admitted on this `R`); no other copy
+///    of `O` meets `R`.
 /// 3. So the boundary in `R` is the run, traversed one way through `V`,
 ///    and `R` off it is two connected parts, the face the one `E`'s
 ///    traversal names: every point of the face in the cell is on that
@@ -6755,7 +6766,8 @@ struct Leaving {
 /// **No copy of the segment `near`–`far` by whole turns but `k` meets
 /// `r`.** Another copy meets `R` only where the edge, a segment from the
 /// vertex, comes round by a turn to a range of `R` that holds the
-/// vertex's: its far end then lies in `R`, a vertex [`alone`] refuses.
+/// vertex's: its far end then lies in `R`, a vertex that is no end of
+/// the curve, which [`beside_of`] refuses.
 /// Defence for the readings; not load-bearing on them. Each copy is read
 /// by its hull, which for a coordinate line is the segment itself, so
 /// halving it as [`copy_misses`] halves a curve would tell nothing more.
@@ -6901,9 +6913,9 @@ fn line_onward(
     if interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band) != Some(wanted) {
         return Err(Unpresented::Structural(Stuck::at(vertex)));
     }
-    // An edge that ends inside the columns ends at a vertex in `R`, which
-    // [`alone`] refuses: this states the run's premise, and is not
-    // load-bearing beside it.
+    // An edge that ends inside the columns ends at a vertex in `R` that
+    // is no end of the curve, which [`beside_of`] refuses: this states
+    // the run's premise, and is not load-bearing beside it.
     let end = column.of((l.far[0], l.far[1]));
     let passes = if onward {
         end.lo() >= a1
@@ -7767,7 +7779,7 @@ fn graph_read(
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
     let (run, rising) = monotone_run(p, run, (a0, a1), lever, band)?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
-    // Step 2: `R`, and nothing in it but the curve.
+    // Step 2: `R`, and nothing in it on the curve's far side.
     const REACH: u32 = 8;
     let slice = |j: u32| ta + (tb - ta) * f64::from(j) / f64::from(REACH);
     let g = (0..REACH)
@@ -8037,12 +8049,14 @@ fn monotone_run(
     // columns stops at an end of its edge: it otherwise stops where the
     // next piece misses the columns, past an end, and a closed edge's run
     // continues through its join. That end is a vertex in `R`, and a
-    // valid loop runs on from it along another edge, which [`alone`]
-    // finds in `R` and refuses — an analytic seam included, across which
-    // the next edge is again at the vertex. So on the loops built today
-    // `alone` refuses first and this is not load-bearing; it stays as the
-    // step's definition, and the defence for a boundary `alone` reads
-    // otherwise.
+    // valid loop runs on from it along another edge, in `R` too — an
+    // analytic seam included, across which the next edge is again at the
+    // vertex. [`beside_of`] admits that edge as a wall beside, and
+    // [`graph_beside`] refuses it: it meets the run at the vertex, so no
+    // piece of it there is strictly on the face's side. So on the loops
+    // built today step 2 refuses first and this is not load-bearing; it
+    // stays as the step's definition, and the defence for a boundary
+    // step 2 reads otherwise.
     let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
     (ends.before(ts) && ends.after(te)).then_some((run, rising))
 }
@@ -8987,9 +9001,11 @@ fn sign_on(
 /// Where both are zero, a point lies on the other face's zero set, so on
 /// the shared cell, and on this face's zero in `R`:
 /// - **a past curve**: on its edge `E` or on `O`, `E`'s continuation
-///   ([`continues`]). Nothing of the shared cell but `E` and its ends is
-///   in `R`'s reach ([`alone`]), and `O` meets `E` only at their common
-///   ends, so the point is on `E` or one of its ends: the shared cell.
+///   ([`continues`]). Of the shared cell, `R`'s reach holds `E`, its
+///   ends, and walls beside decided strictly on the run's face side
+///   ([`beside_of`], [`graph_beside`]), which meet the run nowhere; and
+///   `O` meets `E` only at their common ends, so the point is on `E` or
+///   one of its ends: the shared cell.
 ///   Where the shared cell is the vertex `V` alone, neither arc on it,
 ///   the point's image is `V`, and of the run only `V` itself has that
 ///   image: the run lies within the span read, less than a turn and a
@@ -9002,8 +9018,9 @@ fn sign_on(
 ///   lift of the shared edge by whole turns would pass through it, in
 ///   `R`: the lift read, which holds one point to a column and lies
 ///   across `V`'s column from the other part ([`present_corner`]), or
-///   another, which no cell read holds ([`graph_read`]'s step 2, and
-///   [`alone`] where the shared edge is the straight one). So it is on
+///   another, which no cell read holds ([`graph_read`]'s step 2, which
+///   admits no wall beside on a run's `R`, and [`beside_of`]'s vertex
+///   check where the shared edge is the straight one). So it is on
 ///   the run's shared part: the shared cell;
 /// - **a past side**: a point of the side off the shared cell with the
 ///   other face's image would be two points of this face with one
