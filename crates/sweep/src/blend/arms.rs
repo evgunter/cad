@@ -349,12 +349,12 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
 }
 
 /// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
-/// and the ring half, which is that radius again, decided a ring on the
-/// run's band as held ([`geom::RingTorus::of_halves`], the tube under
-/// the convention's tube row), then `R = r + r`. Nothing is subtracted,
-/// so at any scalar the two margins are the size predicate 1 decided
-/// past the band, and a refusal is that premise broken:
-/// [`RING_PAST_THE_BAND`].
+/// and the ring half, which is that radius again: `R = r + r`, then the
+/// ring decided on the run's band on the numbers it holds
+/// ([`geom::RingTorus::of_halves`], the tube under the convention's tube
+/// row). At `f64` the doubling is exact and the held half reads `r`
+/// again, the size predicate 1 decided past the band, so a refusal is
+/// that premise broken: [`RING_PAST_THE_BAND`].
 ///
 /// # Errors
 ///

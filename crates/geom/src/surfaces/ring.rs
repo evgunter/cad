@@ -2,10 +2,12 @@
 //! ring `R > r > 0` decided on the run's band where the torus comes to
 //! exist, its radii [`Size`]s.
 //!
-//! [`RingTorus::of`] is the one decision: the tube `r > 0` first, under
-//! the producer's row ([`RadiusMint`]), then the ring `R − r > 0`, under
-//! the convention's (`ring_torus_convention`), then both sizes. The
-//! tube goes first because `R − r` alone passes a non-positive tube
+//! Every decided mint ([`RingTorus::of`], [`RingTorus::of_sizes`],
+//! [`RingTorus::of_halves`], [`RingTorus::new`], [`RingTorus::given`])
+//! makes one decision on the numbers the ring will hold: the tube
+//! `r > 0` first, under the producer's row ([`RadiusMint`]), then the
+//! ring `R − r > 0`, under the convention's (`ring_torus_convention`).
+//! The tube goes first because `R − r` alone passes a non-positive tube
 //! whenever the difference stays positive (`r = −R` reads `2R`). The
 //! one other mint is a blend spine's regularity token
 //! ([`RingTorus::of_regular_spine`]), whose decision implies both
@@ -155,21 +157,9 @@ impl<T: Decide> RingTorus<T> {
     /// then the ring `major − minor > 0` under the convention's
     /// ([`RING_ROW`]), each on `band` and logged once.
     fn decided(major: T, minor: T, tube: RadiusSite, band: Band) -> Result<(), NotARing> {
-        Self::halves_decided(minor, major - minor, tube, band)
-    }
-
-    /// The two halves, the tube `tube_margin` under `tube`'s row and
-    /// then the ring half `ring_margin` under [`RING_ROW`], each on
-    /// `band` and logged once.
-    fn halves_decided(
-        tube_margin: T,
-        ring_margin: T,
-        tube: RadiusSite,
-        band: Band,
-    ) -> Result<(), NotARing> {
-        half(tube.row(), tube_margin, band)
+        half(tube.row(), minor, band)
             .map_err(|(site, verdict)| NotARing::Tube { site, verdict })?;
-        half(RING_ROW, ring_margin, band)
+        half(RING_ROW, major - minor, band)
             .map_err(|(site, verdict)| NotARing::Ring { site, verdict })
     }
 
@@ -216,26 +206,27 @@ impl<T: Decide> RingTorus<T> {
 
     /// **The mint at its two halves**, for a producer that holds the ring
     /// half `R − r` as a size of its own (a blend corner's, which is its
-    /// tube again): the tube under `tube`'s row and the ring half under
-    /// the convention's, each decided as it is held, nothing subtracted,
-    /// and then `R = tube + ring_half` minted computed.
+    /// tube again): `R = tube + ring_half` minted computed, then the ring
+    /// decided on the numbers it holds, as [`RingTorus::of_sizes`] decides
+    /// it. The sum rounds, so the half is re-read off the held `R` and the
+    /// tube, never taken as handed: a half far below the tube's rounding
+    /// (`(1e9, 5e-8)`) holds `R = r` and refuses. At `f64` a corner's
+    /// `R = r + r` is exact, and its half reads `r` again.
     ///
     /// # Errors
     ///
-    /// [`NotARingTorus::NotARing`] naming the first half that does not
-    /// read `Positive`; [`NotARingTorus::Unbounded`] where the sum is no
-    /// finite length.
+    /// [`NotARingTorus::Unbounded`] where the sum is no finite length;
+    /// [`NotARingTorus::NotARing`] naming the first held half that does
+    /// not read `Positive`.
     pub fn of_halves(
         tube: Size<T>,
         ring_half: Size<T>,
         tube_row: RadiusSite,
         band: Band,
     ) -> Result<Self, NotARingTorus> {
-        Self::halves_decided(tube.get(), ring_half.get(), tube_row, band)
-            .map_err(NotARingTorus::NotARing)?;
         let major = Size::of(tube.get() + ring_half.get(), SizeRole::Computed)
             .map_err(NotARingTorus::Unbounded)?;
-        Ok(Self { major, minor: tube })
+        Self::of_sizes(major, tube, tube_row, band).map_err(NotARingTorus::NotARing)
     }
 
     /// **The mint at numbers the kernel derived**, the tube under the
@@ -559,64 +550,76 @@ mod tests {
         );
     }
 
-    /// **A mint at its halves decides each as held, nothing subtracted**
-    /// ([`RingTorus::of_halves`]): at `Interval`, a tube `r` that is no
-    /// point is decided as itself for both halves, where `(r + r) − r`
-    /// would widen; the tube under its row, then the ring half under the
-    /// convention's, and `R = tube + ring half`. A half the band does not
-    /// read refuses at that half, and a sum past the floats is unbounded.
+    /// **A mint at its halves decides the ring it will hold**
+    /// ([`RingTorus::of_halves`]): `R = tube + half` is minted, rounded,
+    /// and the ring is decided on the held `R` and tube, never on the half
+    /// as handed. A half below the tube's rounding (`(1e9, 5e-8)`, whose
+    /// sum rounds to the tube) holds `R = r` and refuses at the ring, as
+    /// re-minting the held numbers does; a corner's `(r, r)` at `f64` holds
+    /// `R = 2r` exactly, its half `r` again; at `Interval` a wide `r`
+    /// refuses as [`RingTorus::of_sizes`] does on the same sum. A tube the
+    /// band does not read refuses at the tube, and a sum past the floats
+    /// is unbounded.
     ///
-    /// Mutant: `of_halves` deciding `R − r` from the sum refuses the
-    /// wide `r`.
+    /// Mutant: `of_halves` deciding the half as handed (and storing the
+    /// rounded sum) mints `(1e9, 1e9)`.
     #[test]
-    fn a_mint_at_its_halves_decides_each_as_held() {
+    fn a_mint_at_its_halves_decides_the_ring_it_holds() {
         use geom_core::Interval;
         let b = band();
-        // `r` past the band, `(r + r) − r = [2lo − hi, 2hi − lo]` reaching
-        // below zero.
-        let e = b.escalate();
-        let r = Interval::from_bounds(1.5 * e, 3.5 * e);
-        let size = geom_core::Size::new(r).unwrap();
-        let log = Bracket::open();
-        let ring = RingTorus::of_halves(size, size, RadiusMint::TorusTube.site(), b)
-            .expect("a ring at its halves");
-        let recorded = log.finish();
-        let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
-        assert_eq!(rows, [RadiusMint::TorusTube.site().row(), RING_ROW]);
+        let site = RadiusMint::TorusTube.site();
+        let size = |x: f64| geom_core::Size::new(x).unwrap();
+        // The reviewer's probe: the sum rounds back to the tube.
+        assert_eq!(
+            1e9_f64 + 5e-8,
+            1e9,
+            "the premise: the half is below the rounding"
+        );
+        let got = RingTorus::of_halves(size(1e9), size(5e-8), site, b);
         assert!(
-            RingTorus::of_sizes(
-                geom_core::Size::new(r + r).unwrap(),
-                size,
-                RadiusMint::TorusTube.site(),
-                b
-            )
-            .is_err(),
-            "the subtracted half widens past the band"
+            matches!(got, Err(NotARingTorus::NotARing(NotARing::Ring { .. }))),
+            "a half below the tube's rounding: {got:?}"
         );
-        let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
-        assert_eq!(
-            bits(ring.minor_radius()),
-            bits(r),
-            "the tube is the size handed in"
-        );
-        assert_eq!(
-            bits(ring.major_radius()),
-            bits(r + r),
-            "R is the halves' sum"
-        );
-        let in_band = geom_core::Size::new(b.zero() / 2.0).unwrap();
-        let one = geom_core::Size::new(1.0_f64).unwrap();
         assert!(matches!(
-            RingTorus::of_halves(in_band, one, RadiusMint::TorusTube.site(), b),
+            RingTorus::of(1e9, 1e9, geom_core::SizeRole::Computed, site, b),
+            Err(NotARingTorus::NotARing(NotARing::Ring { .. }))
+        ));
+        // Every ring it mints holds `R − r > 0` on its held numbers.
+        for (tube, half) in [(0.5, 0.5), (1e-3, 7.0), (3.0, 1e-4)] {
+            let log = Bracket::open();
+            let ring = RingTorus::of_halves(size(tube), size(half), site, b)
+                .expect("a ring at its halves");
+            let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(rows, [site.row(), RING_ROW], "({tube}, {half})");
+            assert!(ring.major_radius() - ring.minor_radius() > 0.0);
+            assert_eq!(ring.minor_radius(), tube, "the tube is the size handed in");
+        }
+        let corner = RingTorus::of_halves(size(0.5), size(0.5), site, b).unwrap();
+        assert_eq!(
+            corner.major_radius() - corner.minor_radius(),
+            0.5,
+            "a corner's half reads r again at f64"
+        );
+        let e = b.escalate();
+        let wide = geom_core::Size::new(Interval::from_bounds(1.5 * e, 3.5 * e)).unwrap();
+        assert!(
+            matches!(
+                RingTorus::of_halves(wide, wide, site, b),
+                Err(NotARingTorus::NotARing(NotARing::Ring { .. }))
+            ),
+            "a wide Interval half widens past the band, as of_sizes reads it"
+        );
+        let in_band = size(b.zero() / 2.0);
+        assert!(matches!(
+            RingTorus::of_halves(in_band, size(1.0), site, b),
             Err(NotARingTorus::NotARing(NotARing::Tube { .. }))
         ));
         assert!(matches!(
-            RingTorus::of_halves(one, in_band, RadiusMint::TorusTube.site(), b),
+            RingTorus::of_halves(size(1.0), in_band, site, b),
             Err(NotARingTorus::NotARing(NotARing::Ring { .. }))
         ));
-        let huge = geom_core::Size::new(1.5e308_f64).unwrap();
         assert!(matches!(
-            RingTorus::of_halves(huge, huge, RadiusMint::TorusTube.site(), b),
+            RingTorus::of_halves(size(1.5e308), size(1.5e308), site, b),
             Err(NotARingTorus::Unbounded(_))
         ));
     }
