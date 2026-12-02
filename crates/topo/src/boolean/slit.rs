@@ -4568,6 +4568,55 @@ mod curved_carrier_rows {
         );
     }
 
+    /// **A spindle's meridian circle is unread, never off**: the circle
+    /// lies on the sheet's torus quartic (`R < r`), but its half across
+    /// the axis is on the other sheet, which a ring's residual would read
+    /// off. A sheet is no ring, so no ring's certificate reads it and the
+    /// circle stays unread. Red where a sheet is read as a ring.
+    #[test]
+    fn a_spindles_meridian_circle_is_unread_not_off() {
+        let (big, small) = (0.5, 1.0);
+        let spindle = sheet(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            big,
+            small,
+        );
+        let meridian = geom::Curve3::circle(
+            Point3::new(big, 0.0, 0.0),
+            Vec3::unit_y(),
+            small,
+            Vec3::unit_x(),
+        );
+        let read = conic_or_line_on(&meridian, (0.0, core::f64::consts::TAU), &spindle, band());
+        assert!(
+            matches!(read, Ok(Placed::Unread(_))),
+            "a meridian circle of a sheet with R < r: {read:?}"
+        );
+    }
+
+    /// **A conic against a spindle sheet is unread, never off**: a circle
+    /// off the sheet at every sample still reads unread, as no ring's
+    /// certificate holds on a sheet. Red where the arm reads it off.
+    #[test]
+    fn a_conic_against_a_spindle_sheet_is_unread() {
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 5.0),
+            Vec3::unit_z(),
+            1.0,
+            Vec3::unit_x(),
+        );
+        let spindle = sheet(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            0.5,
+            1.0,
+        );
+        let read = conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &spindle, band());
+        assert!(
+            matches!(read, Ok(Placed::Unread(_))),
+            "a conic against a sheet with R < r: {read:?}"
+        );
+    }
+
     /// **A conic far from a ring torus reads off** through the pose
     /// ([`geom_brep::curve_face::pose()`]), which reads the ring the torus
     /// holds and decides it nothing further. Red where the conic site
