@@ -6150,10 +6150,10 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         // with no periodic axis ([`curve_onward`]). An arc of the curve's
         // own conic lying back over it puts the face on both its sides.
         let onward = || {
-            periodic_axes(s) == [false; 2]
+            (review_mut("PER_READ") || review_mut("PER_BOTH") || periodic_axes(s) == [false; 2])
                 && curved(o)
                 && reads_curve(s, o)
-                && !lies_back(e, o, c.vertex)
+                && (review_mut("LIESBACK") || !lies_back(e, o, c.vertex))
         };
         (reads_curve(s, e) && (straight || onward())).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
@@ -6661,6 +6661,11 @@ fn line_onward(
     })
 }
 
+/// REVIEW PROBE: an env-switched mutant (`CC_MUT`). Never merged.
+fn review_mut(name: &str) -> bool {
+    std::env::var("CC_MUT").is_ok_and(|v| v == name)
+}
+
 /// **A curved edge run on from the vertex across the columns `a`**
 /// ([`present_corner`], "one run through the vertex"), read by the curve's
 /// own step 1 ([`present_curved`]) on a chart with no periodic axis: its
@@ -6698,7 +6703,7 @@ fn curve_onward(
     let [u] = o.uses.as_slice() else {
         return Err(Unpresented::Local);
     };
-    if periodic_axes(surface) != [false; 2] {
+    if !review_mut("PER_BOTH") && periodic_axes(surface) != [false; 2] {
         return Err(Unpresented::Local);
     }
     let chart = chart_curve(surface, o, u).ok_or(Unpresented::Local)?;
@@ -6745,9 +6750,12 @@ fn curve_onward(
         interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band)
     };
     for (i, member) in run.iter().enumerate() {
+        if review_mut("MONO") || (review_mut("MONO_REST") && i > 0) {
+            continue;
+        }
         match sign(p.params(member)) {
             Some(s) if s == wanted => {}
-            Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
+            Some(_) if i == 0 && !review_mut("STRUCT") => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
             _ => return Err(Unpresented::Local),
         }
     }
@@ -6763,7 +6771,7 @@ fn curve_onward(
     } else {
         (t.hi(), t.lo())
     };
-    if !past(out) {
+    if !review_mut("PAST") && !past(out) {
         return Err(Unpresented::Local);
     }
     // The first parameter decided past the far end, by halving: the edge
@@ -6778,7 +6786,7 @@ fn curve_onward(
     const REACH: u32 = 8;
     let other = column.other();
     let slice = |j: u32| tv + (out - tv) * f64::from(j) / f64::from(REACH);
-    let reach = (0..REACH)
+    let reach = (0..if review_mut("REACH") { 1 } else { REACH })
         .map(|j| {
             let (a, b) = (slice(j), slice(j + 1));
             p.chart.on(other, Interval::from_bounds(a.min(b), a.max(b)))
@@ -7713,7 +7721,7 @@ fn graph_read(
                 let (x, y) = clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())))?;
                 // A curved next edge's other runs over the columns: apart
                 // from `R`, as the curve's own are.
-                if !apart(other.of((x, y)), &on.others, periodic(surface, other)) {
+                if !review_mut("APART") && !apart(other.of((x, y)), &on.others, periodic(surface, other)) {
                     return None;
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
@@ -9813,7 +9821,7 @@ fn graph_run(
     // A closed edge leaves the vertex both ways, and its hull would read
     // through its seam: no corner is made with one ([`corner_of`]), and
     // none is read here.
-    if o.ends[0] == o.ends[1] {
+    if !review_mut("CLOSED") && o.ends[0] == o.ends[1] {
         return None;
     }
     let reached = edge_piece(other, *other_span, false, &[image])?;
@@ -22896,6 +22904,421 @@ mod presentation_rows {
             ),
             "the upper arc, on through the vertex along the small circle"
         );
+    }
+
+
+    // ------------------------------------------------------------------
+    // REVIEW PROBE (embedcorner/review-curve-corner-a): never merged.
+    //
+    // A brute-force check of `curve_onward`'s soundness: a plane face
+    // bounded by the upper unit circle (edge 10, V1 = (1, 0) to
+    // V2 = (-1, 0), run backward), a conic arc O from V1 (edge 11), and a
+    // segment back to V2 (edge 20). Wherever a cell about V1 is presented
+    // as a run, every grid point of the presented rectangle off the
+    // boundary is classified by winding number and compared with the side
+    // the presentation names, the run's point at its column found by
+    // walking E's presented parameters to the vertex and then O on.
+
+    /// A conic arc in f64: centre, semi-axes along `u` and `axis × u`,
+    /// `axis` ±z, param span (0, sweep).
+    #[derive(Clone, Copy, Debug)]
+    struct ProbeConic {
+        c: (f64, f64),
+        a: f64,
+        b: f64,
+        u: f64, // angle of u_ref
+        cw: bool,
+        sweep: f64,
+    }
+
+    impl ProbeConic {
+        fn at(&self, t: f64) -> (f64, f64) {
+            let (ux, uy) = (self.u.cos(), self.u.sin());
+            // axis × u: +z × u = (-uy, ux); -z × u = (uy, -ux).
+            let (wx, wy) = if self.cw { (uy, -ux) } else { (-uy, ux) };
+            (
+                self.c.0 + self.a * t.cos() * ux + self.b * t.sin() * wx,
+                self.c.1 + self.a * t.cos() * uy + self.b * t.sin() * wy,
+            )
+        }
+
+        fn rim(&self, key: u64, ends: [u64; 2]) -> Rim {
+            let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(if self.cw { -1.0 } else { 1.0 }));
+            let u = Vec3::new(iv0(self.u.cos()), iv0(self.u.sin()), iv0(0.0));
+            let centre = Point3::new(iv0(self.c.0), iv0(self.c.1), iv0(0.0));
+            let carrier = if self.a == self.b {
+                Curve3::circle(centre, z, iv0(self.a), u)
+            } else {
+                Curve3::ellipse(centre, z, iv0(self.a), iv0(self.b), u, band()).expect("ellipse")
+            };
+            Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some((carrier, (iv0(0.0), iv0(self.sweep)))),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    wall: None,
+                    harmonic: None,
+                }],
+            }
+        }
+    }
+
+    const UPPER: ProbeConic = ProbeConic {
+        c: (0.0, 0.0),
+        a: 1.0,
+        b: 1.0,
+        u: 0.0,
+        cw: false,
+        sweep: core::f64::consts::PI,
+    };
+
+    /// The loop as a polyline in traversal order: E backward (V2 → V1),
+    /// O forward (V1 → V3), the segment (V3 → V2).
+    fn probe_loop(o: &ProbeConic) -> Vec<(f64, f64)> {
+        const N: usize = 4000;
+        let mut pts = Vec::with_capacity(2 * N + 2);
+        for i in 0..=N {
+            let t = UPPER.sweep * (1.0 - i as f64 / N as f64);
+            pts.push(UPPER.at(t));
+        }
+        for i in 1..=N {
+            pts.push(o.at(o.sweep * i as f64 / N as f64));
+        }
+        pts
+    }
+
+    fn winding(poly: &[(f64, f64)], p: (f64, f64)) -> i32 {
+        let mut w = 0;
+        let n = poly.len();
+        for i in 0..n {
+            let a = poly[i];
+            let b = poly[(i + 1) % n];
+            let cross = (b.0 - a.0) * (p.1 - a.1) - (p.0 - a.0) * (b.1 - a.1);
+            if a.1 <= p.1 {
+                if b.1 > p.1 && cross > 0.0 {
+                    w += 1;
+                }
+            } else if b.1 <= p.1 && cross < 0.0 {
+                w -= 1;
+            }
+        }
+        w
+    }
+
+    fn signed_area(poly: &[(f64, f64)]) -> f64 {
+        let n = poly.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (poly[i], poly[(i + 1) % n]);
+                a.0 * b.1 - b.0 * a.1
+            })
+            .sum::<f64>()
+            / 2.0
+    }
+
+    fn segs_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+        let o = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+            (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+        };
+        let (d1, d2, d3, d4) = (o(c, d, a), o(c, d, b), o(a, b, c), o(a, b, d));
+        d1 * d2 < 0.0 && d3 * d4 < 0.0
+    }
+
+    fn simple(poly: &[(f64, f64)]) -> bool {
+        // Coarse: every 8th vertex.
+        let q: Vec<_> = poly.iter().copied().step_by(8).collect();
+        let n = q.len();
+        for i in 0..n {
+            for j in i + 2..n {
+                if i == 0 && j == n - 1 {
+                    continue;
+                }
+                if segs_cross(q[i], q[(i + 1) % n], q[j], q[(j + 1) % n]) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    fn dist_to_poly(poly: &[(f64, f64)], p: (f64, f64)) -> f64 {
+        let n = poly.len();
+        let mut best = f64::INFINITY;
+        for i in 0..n {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l2 = dx * dx + dy * dy;
+            let s = if l2 > 0.0 {
+                (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let (qx, qy) = (a.0 + s * dx - p.0, a.1 + s * dy - p.1);
+            best = best.min((qx * qx + qy * qy).sqrt());
+        }
+        best
+    }
+
+    /// The result of one probe case.
+    #[derive(Debug)]
+    enum ProbeOut {
+        NotRun(Read),
+        Sound,
+        Unsound(String),
+        Invalid,
+    }
+
+    fn probe_case(o: &ProbeConic, shared: usize, u: (f64, f64), v: (f64, f64)) -> ProbeOut {
+        let poly = probe_loop(o);
+        if !simple(&poly) {
+            return ProbeOut::Invalid;
+        }
+        let end = o.at(o.sweep);
+        let mut upper = UPPER.rim(10, [1, 2]);
+        upper.uses[0].plus = false;
+        let small = o.rim(11, [1, 3]);
+        let back = segment(20, [3, 2], end, (-1.0, 0.0));
+        let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let b = Boundary {
+            outer: None,
+            sense: true,
+            edges: vec![upper, small, back],
+            vertices: BTreeMap::from([
+                (vertex(1), p(1.0, 0.0)),
+                (vertex(2), p(-1.0, 0.0)),
+                (vertex(3), p(end.0, end.1)),
+            ]),
+            extent: None,
+            facts: None,
+        }
+        .with_runs();
+        let s = floor();
+        let ball = chart_ball(&s, u, v);
+        let local = Local::of(&b, ball, band());
+        let piece = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball,
+        };
+        let got = present_plane(&piece, &[shared], &[], band());
+        let Ok(Presentation::Of(q)) = &got else {
+            return ProbeOut::NotRun(read(got));
+        };
+        let Zero::Curve(side, c) = &q.zero else {
+            return ProbeOut::NotRun(Read::Of(q.x, q.y));
+        };
+        let Some(_run) = c.run else {
+            // Not a run of two curves: not this probe's business.
+            return ProbeOut::NotRun(Read::Of(q.x, q.y));
+        };
+        // The run's polyline: the read edge over its presented params
+        // toward the vertex, then the other edge from the vertex on.
+        let (read_c, other_c) = if shared == 0 { (UPPER, *o) } else { (*o, UPPER) };
+        // V1 is UPPER's start (t = 0) and O's start (t = 0).
+        let mut run = Vec::new();
+        const M: usize = 20000;
+        // read edge: from t.1 down to t.0 = vertex (both start at V1).
+        for i in 0..=M {
+            let t = c.t.1 + (c.t.0 - c.t.1) * i as f64 / M as f64;
+            run.push(read_c.at(t));
+        }
+        for i in 1..=4 * M {
+            run.push(other_c.at(other_c.sweep * i as f64 / (4 * M) as f64));
+        }
+        let column_v = matches!(side, Side::XLo | Side::XHi);
+        let face_high = matches!(side, Side::XLo | Side::YLo);
+        let col = |p: (f64, f64)| if column_v { p.1 } else { p.0 };
+        let oth = |p: (f64, f64)| if column_v { p.0 } else { p.1 };
+        let g = |x: f64| -> Option<f64> {
+            run.windows(2).find_map(|w| {
+                let (a, b) = (col(w[0]), col(w[1]));
+                ((a - x) * (b - x) <= 0.0 && a != b).then(|| {
+                    let s = (x - a) / (b - a);
+                    oth(w[0]) + s * (oth(w[1]) - oth(w[0]))
+                })
+            })
+        };
+        let ccw = signed_area(&poly) > 0.0;
+        let face = |p: (f64, f64)| winding(&poly, p) == i32::from(ccw);
+        const G: usize = 120;
+        let mut bad = 0;
+        let mut first = None;
+        for i in 0..G {
+            for j in 0..G {
+                let x = q.x.0 + (q.x.1 - q.x.0) * (i as f64 + 0.5) / G as f64;
+                let y = q.y.0 + (q.y.1 - q.y.0) * (j as f64 + 0.5) / G as f64;
+                let pt = (x, y);
+                if dist_to_poly(&poly, pt) < 1e-4 {
+                    continue;
+                }
+                let Some(gv) = g(col(pt)) else {
+                    bad += 1;
+                    first.get_or_insert(format!("no run point at column {}", col(pt)));
+                    continue;
+                };
+                if (oth(pt) - gv).abs() < 1e-4 {
+                    continue;
+                }
+                let named = (oth(pt) > gv) == face_high;
+                if named != face(pt) {
+                    bad += 1;
+                    first.get_or_insert(format!(
+                        "{pt:?}: face {} but named {} (run at {gv})",
+                        face(pt),
+                        named
+                    ));
+                }
+            }
+        }
+        if bad == 0 {
+            ProbeOut::Sound
+        } else {
+            ProbeOut::Unsound(format!(
+                "R = {:?} x {:?}, {side:?}, t {:?}, {bad} bad, first {}",
+                q.x, q.y, c.t, first.unwrap_or_default()
+            ))
+        }
+    }
+
+    /// The probe on the PR's own fixtures: the positive row sound, the
+    /// comes-back row not a run.
+    #[test]
+    fn review_probe_fixtures() {
+        let bulb = ProbeConic {
+            c: (0.8, 0.0),
+            a: 0.2,
+            b: 0.2,
+            u: 0.0,
+            cw: true,
+            sweep: core::f64::consts::PI,
+        };
+        let pos = probe_case(&bulb, 0, (0.9, 1.04), (-0.1, 0.1));
+        println!("positive: {pos:?}");
+        assert!(matches!(pos, ProbeOut::Sound), "{pos:?}");
+        let back = probe_case(&bulb, 0, (0.66, 1.04), (-0.18, 0.1));
+        println!("comes back: {back:?}");
+        assert!(!matches!(back, ProbeOut::Unsound(_)), "{back:?}");
+    }
+
+    /// The probe over a family: O a circle or an ellipse through V1 at
+    /// many centres, axes and sweeps, cells about V1 at many sizes and
+    /// offsets, either edge shared.
+    #[test]
+    fn review_probe_sweep() {
+        let mut seed: u64 = std::env::var("PROBE_SEED")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0x5eed_c0de_1234_5678);
+        let cases: usize = std::env::var("PROBE_CASES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(400);
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut runs, mut sound, mut invalid, mut unread) = (0, 0, 0, 0);
+        let mut unsound = Vec::new();
+        for _ in 0..cases {
+            // O's conic: semi-axes, orientation, and a start angle s0 at
+            // which it passes V1; the centre follows.
+            let a = 0.05 + 0.6 * rnd();
+            let b = if rnd() < 0.5 { a } else { 0.05 + 0.6 * rnd() };
+            let u = core::f64::consts::TAU * rnd();
+            let cw = rnd() < 0.5;
+            let sweep = 0.3 + (core::f64::consts::TAU - 0.35) * rnd();
+            // The conic's own parameter 0 is at V1: centre = V1 - a·u.
+            let c = (1.0 - a * u.cos(), -a * u.sin());
+            let o = ProbeConic { c, a, b, u, cw, sweep };
+            let w = 0.01 + 0.5 * rnd();
+            let h = 0.01 + 0.5 * rnd();
+            let (cu, cv) = (1.0 + (rnd() - 0.5) * w, (rnd() - 0.5) * h);
+            let cell = ((cu - w / 2.0, cu + w / 2.0), (cv - h / 2.0, cv + h / 2.0));
+            for shared in [0, 1] {
+                match probe_case(&o, shared, cell.0, cell.1) {
+                    ProbeOut::Invalid => invalid += 1,
+                    ProbeOut::NotRun(_) => unread += 1,
+                    ProbeOut::Sound => {
+                        runs += 1;
+                        sound += 1;
+                    }
+                    ProbeOut::Unsound(m) => {
+                        runs += 1;
+                        unsound.push(format!("{o:?} shared {shared} cell {cell:?}: {m}"));
+                    }
+                }
+            }
+        }
+        println!(
+            "probe: {runs} runs, {sound} sound, {} unsound, {unread} not a run, {invalid} invalid loops",
+            unsound.len()
+        );
+        for m in &unsound {
+            println!("UNSOUND {m}");
+        }
+        assert!(unsound.is_empty());
+    }
+
+
+    /// Targeted: the bulb's small circle turning exactly on, just inside
+    /// and just outside a column end (`v = -0.2`), its return through
+    /// the columns at a column's end, and ellipses nearly closing.
+    #[test]
+    fn review_probe_targeted() {
+        let pi = core::f64::consts::PI;
+        let mut out = Vec::new();
+        let bulb = |sweep: f64, r: f64| ProbeConic {
+            c: (1.0 - r, 0.0),
+            a: r,
+            b: r,
+            u: 0.0,
+            cw: true,
+            sweep,
+        };
+        for r in [0.2, 0.1, 0.35] {
+            for dv in [0.0, 1e-15, -1e-15, 1e-12, -1e-12, 1e-6, -1e-6] {
+                let lo = -r + dv;
+                for ulo in [1.0 - 2.0 * r + 0.06, 1.0 - 2.0 * r, 1.0 - 2.0 * r - 1e-12, 1.0 - r, 0.5] {
+                    for sweep in [pi, pi * 0.75, pi * 1.5, pi * 1.9] {
+                        for shared in [0, 1] {
+                            let o = bulb(sweep, r);
+                            let res = probe_case(&o, shared, (ulo, 1.04), (lo, 0.1));
+                            out.push(format!("r {r} dv {dv:e} ulo {ulo} sweep {sweep:.3} shared {shared}: {res:?}"));
+                        }
+                    }
+                }
+            }
+        }
+        // Ellipses through V1 nearly closing, outside the unit circle.
+        for (a, b) in [(0.3, 0.1), (0.1, 0.3), (0.5, 0.05)] {
+            for sweep in [6.2, 6.28, 2.0 * pi - 1e-3] {
+                let o = ProbeConic { c: (1.0 + a, 0.0), a, b, u: pi, cw: true, sweep };
+                for cell in [((0.95, 1.05), (-0.05, 0.05)), ((0.9, 1.3), (-0.2, 0.2)), ((0.99, 1.01), (-0.01, 0.01))] {
+                    for shared in [0, 1] {
+                        let res = probe_case(&o, shared, cell.0, cell.1);
+                        out.push(format!("ellipse {a} {b} sweep {sweep} cell {cell:?} shared {shared}: {res:?}"));
+                    }
+                }
+            }
+        }
+        let bad: Vec<_> = out.iter().filter(|s| s.contains("Unsound")).collect();
+        let runs = out.iter().filter(|s| s.contains("Sound") || s.contains("Unsound")).count();
+        for s in &out {
+            println!("{s}");
+        }
+        println!("targeted: {} cases, {runs} runs, {} unsound", out.len(), bad.len());
+        assert!(bad.is_empty());
     }
 
     /// **The graph does not run on along an edge that turns back along
