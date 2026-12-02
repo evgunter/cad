@@ -218,4 +218,31 @@ mod rows {
             );
         }
     }
+
+    /// REVIEW PROBE: a short span whose true stretch ends between the last
+    /// doubling probe and the span's end.
+    #[test]
+    fn review_short_span_stretch_overruns() {
+        let esc = band().escalate();
+        let x = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let edges = [(Point3::origin(), Span::new(&x, (0.0, 1.0)))];
+        for k in [4u32, 10, 16] {
+            let len = 0.25 * esc * f64::from(1u32 << k) * 1.9;
+            let sin = esc / (0.6 * len);
+            let d = Vec3::new(-f64::sqrt(1.0 - sin * sin), -sin, 0.0);
+            let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
+            let span = Span::new(&line, (0.0, len));
+            let pass = located_stretched(&span, &edges, &[], band());
+            eprintln!("k {k} len {len:e} sin {sin:e} meetings {:?} undecided {}", pass.meetings(), pass.undecided().len());
+            for m in pass.meetings() {
+                if let Some(s) = m.stretch {
+                    let end = esc / sin;
+                    eprintln!(
+                        "  within.1 {:e} reach.1 {:e} true end {:e} span end {:e}; depth at within {:.3} esc",
+                        s.within.1, s.reach.1, end, len, s.within.1 * sin / esc
+                    );
+                }
+            }
+        }
+    }
 }

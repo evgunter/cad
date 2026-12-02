@@ -1,0 +1,32 @@
+=== M0_baseline rc=0
+     Summary [  27.764s] 60 tests run: 60 passed, 3540 skipped
+=== M1_no_end_piece rc=100
+        FAIL [   0.166s] (13/60) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_and_one_entering_is_not
+        FAIL [   0.188s] (29/60) topo boolean::carrier_touch::carrier_touch_rows::an_end_where_the_rim_is_split_reads_the_same
+        FAIL [   0.241s] (19/60) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval
+        FAIL [   0.346s] (28/60) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope
+     Summary [  25.275s] 60 tests run: 56 passed, 4 failed, 3540 skipped
+error: test run failed
+=== M2_within_is_reach rc=0
+     Summary [  29.202s] 60 tests run: 60 passed, 3540 skipped
+=== M3_no_boundary_clear rc=0
+     Summary [  29.807s] 60 tests run: 60 passed, 3540 skipped
+=== M4_any_carrier_distance rc=100
+        FAIL [   0.195s] (29/60) topo boolean::face_reading::face_reading_rows::a_clusters_ball_carries_its_middles_distance_from_the_carrier
+     Summary [  28.077s] 60 tests run: 59 passed, 1 failed, 3540 skipped
+error: test run failed
+=== M5_no_second_meeting_hold rc=0
+     Summary [  27.111s] 60 tests run: 60 passed, 3540 skipped
+=== M6_no_meeting_owns rc=100
+        FAIL [   0.175s] (54/60) topo boolean::reduce::end_rule_rows::the_spline_count_reads_a_joined_end_through_the_trim
+        FAIL [   0.180s] (33/60) topo boolean::reduce::end_rule_rows::a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_read_at_its_root
+        FAIL [   0.188s] (37/60) topo boolean::reduce::end_rule_rows::a_joined_run_the_faces_boundary_reaches_is_read_at_its_root
+     Summary [  25.948s] 60 tests run: 57 passed, 3 failed, 3540 skipped
+error: test run failed
+=== M7_no_K_check rc=0
+     Summary [  29.425s] 60 tests run: 60 passed, 3540 skipped
+=== M8_no_undecided_hold rc=100
+        FAIL [   0.398s] (29/60) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope
+     Summary [  26.379s] 60 tests run: 59 passed, 1 failed, 3540 skipped
+error: test run failed
+DONE
