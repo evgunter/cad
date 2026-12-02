@@ -2,8 +2,11 @@
 id: the-clearance-split-is-not-told-which-certificate-arm-failed
 kind: issue
 title: The clearance sweep picks the cell and the axis to halve without the certificate arm that failed
-status: open
+status: dispatched
 opened: 2026-11-22
+priority: P0
+cost: M
+branch: embedsmooth/split-arm
 ---
 
 
@@ -32,3 +35,7 @@ halving short of losing the arc, and the cylinder cell has been halved
 to `1.2e-2` rad by `1.2e-3`. The trace is on
 `work/embedsmooth/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`
 (its quarter-turn section).
+
+## 2026-12-02: claimed by EMBEDSMOOTH, banded P0 (EMBEDSMOOTH orchestrator)
+
+Moved from CLEAR (no orchestrator) by the claiming rule (`work/README.md`, Filing and ownership). The section above measured the first body this row refuses: `holes_beside_a_corner_build_in_one_call_as_in_sequence`'s hole at `(0.849, 0.25)` is a valid fillet body that refuses the embedding check at `f64` in all five poses, in both call orders, because `split_by` halves the cylinder as often as the plane whose cell still holds the trim arc it failed to present. A valid body refused at the everyday scalar is P0, and this row is what stands in its way (`work/README.md`, Priority: a blocker inherits the band of what waits on it). The fix is taken as the lane's option (a): the split halves the face whose presentation failed, which the outcome must then carry. It changes which cell is refined, never what certifies.

@@ -1,13 +1,12 @@
 ---
 id: three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced
 kind: issue
-title: Fillet bodies whose support planes now hold at their tangent joints refuse at Interval, and one at f64, on other pairs: a wall plane against a corner patch at a vertex alone, a strip against a patch across their meridian, two walls across a tangent seam, and one depth budget, none traced
-status: dispatched
+title: The rounded bracket at fillet 0.249, 0.002 short of its crossing limit, refuses Budget(Pairs) at f64; untraced past the pair budget
+status: open
 opened: 2026-11-22
-priority: P0
+priority: P1
 cost: M
 refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation]
-branch: embedsmooth/quarter-turn
 ---
 
 ## Finding
@@ -281,3 +280,18 @@ choice.
 
 With 1 and 2 re-homed, nothing tangent-seam-specific is left on this
 row.
+
+## 2026-12-02: narrowed to the bracket (EMBEDSMOOTH orchestrator)
+
+Every other body this row held is placed: the barrel is EMBEDCORNER's
+`a-corner-of-two-curves-is-read-as-no-run` (P0, in review on PR 8028,
+whose acceptance names the barrel; re-ask it at both scalars in the
+five poses once that lands), the holes body is
+`the-clearance-split-is-not-told-which-certificate-arm-failed` (claimed
+here, P0), the octagon is
+`a-cylinders-whole-turn-window-leaves-a-sliver-past-its-ruling-at-an-arcs-end-vertex`.
+What stays is the bracket at fillet 0.249 (`Budget(Pairs)` at `f64`,
+`3v1 × 26v1` as built, other pairs in other poses), untraced past the
+budget. Re-banded P1: a verb's output at a size 0.002 short of its
+crossing limit is breadth beyond the everyday shape, and nothing is
+measured to show it is the same mechanism as a P0 row here.
