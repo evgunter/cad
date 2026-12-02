@@ -2621,3 +2621,17 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - deviation 4 can turn "clear" into an Err;
     - the converted 7920 row's inside half is weaker.
   - Awaiting R1 before adjudication.
+- 2026-12-02 — **U4d R1 (Opus): APPROVE-WITH-FIXES.** Rubric 4/4/3. Same MAJOR as R2, found independently: unsealed `Selection` leaks a proposal's `T`. Also four more convention-only routes: `Cell`, `thread_local!`, `panic_any` and `Debug`.
+- **U4d adjudicated** (`~/.local/share/cad-work/germ-u4d-review/adjudication.md`):
+  - **Required:**
+    - seal `Selection`, with a compile-fail row;
+    - `Proposal`'s `Debug` prints the value only;
+    - a typed zero or straddling F′;
+    - a carrier-moving dual row;
+    - rows for the conic admit check and the joined section;
+    - the 7920 row restored to `NoInterior`;
+    - deviations 4 and 6 fixed or honestly reworded and filed;
+    - two silent fall-throughs made loud;
+    - doc honesty.
+  - **Filed:** the value-channel twins class; the ray-walk spline charge.
+  - Sent to the lane. Both reviewers confirm on the fix head.
