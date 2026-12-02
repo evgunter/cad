@@ -8861,6 +8861,7 @@ fn planes_through(
     let named = named_edge(px, b)
         .map(|r| (r, px, py))
         .or_else(|| named_edge(py, y.boundary).map(|r| (r, py, px)));
+    let vertex = anchor(x, near).map(pmid);
     if let Some((r, side, other)) = named
         && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
     {
@@ -8872,7 +8873,7 @@ fn planes_through(
             let &Zero::Through(s, _, _) = &side.zero else {
                 return None;
             };
-            let at_v = pmid(anchor(x, near)?);
+            let at_v = vertex?;
             let (fx, fy, _) = side.jet();
             let across = vmid(match s.axis() {
                 Axis::U => fx,
@@ -8894,7 +8895,7 @@ fn planes_through(
         if let Some(h) = lean() {
             let h = at(h);
             let c = q + n * h;
-            let r2 = circle.radius().powi(2) + n.dot(n) * h * h;
+            let r2 = circle.radius().powi(2) + n.dot(n) * h.powi(2);
             held.push((
                 Psi::Carrier(Implicit::Sphere { c, r: r2.sqrt() }),
                 through(&[r]),
