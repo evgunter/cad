@@ -2565,3 +2565,13 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **The N2 slow row:** main is equally slow, so it is added as a sighting on main's P0.
   - **At 1e-12:** three reds, all main's. A new elevation fuzz seed was recorded on the nurbs issue.
   - **Next:** an Opus stand-in confirmation of the Fable review was dispatched (outage; no draw).
+- 2026-12-02 15:56 — **S3b last fix pass pushed** at `f0b690935d`.
+  - `of_halves` now decides the ring on the radii it holds; the probe row and the mutant are both red.
+  - The tube-only gap and two raw re-reads are disclosed (deviations 20 and 25).
+  - Fuzz floors are added.
+  - No new review round is needed. The PR is `dirty` against main, so the lane is merging main.
+- 2026-12-02 15:57 — **U4d × 7920 (SPLICE's one end rule): ruling.** Merge, and convert 7920's `OnSpan`/`own_place` shapes to ruling C; no residue route.
+  - `Joined { end, run, several }`: the root stays in `Place`.
+  - `own_place` takes and returns a `Place<T>`.
+  - `run`'s far end is decided by a census of its readers: value channel if every reader only decides (DL5.3), `Place<T>` via the door if any stores or splits.
+  - No Ev: this applies ruling C and DL5.3. The SPLICE overlap is to be named in the PR body, and no 7920 row may be weakened without coming back to me.
