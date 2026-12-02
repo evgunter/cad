@@ -1,0 +1,24 @@
+== v3cvpcvs.donut.log {('f64', 'E'): 67, ('f64', 'R'): 42}
+    12  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Torus:Structural@5134 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     8  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@7286 |  | 
+     6  refuse/d0 BOTH-STUCK Torus:Structural@5134 x Plane:Structural@5134 | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o
+     6  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@5134 |  | Spiric/wall/S+Spiric/wall/o
+     4  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@6624 |  | REFLEX(Spiric/wall,Circle/iso-v(parallel)])
+     4  budget/d40-44 split:unpresented Torus:Structural@7286 x Plane:Of(Curve) |  | 
+     2  budget/d40-44 split:unpresented Torus:Structural@6624 x Plane:Of(Curve) | REFLEX(Spiric/wall,Circle/iso-v(parallel)]) | 
+== v3cvpcvs.fat.log {('f64', 'E'): 25, ('f64', 'R'): 240}
+    96  budget/d40-44 split:unpresented Torus:Structural@5134 x Plane:Of(Curve) | Spiric/wall/S+Spiric/wall/o | 
+    88  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@5134 |  | Spiric/wall/S+Spiric/wall/o
+    28  budget/d40-44 split:unpresented Plane:Pair(Point,Point) x Torus:Structural@5134 |  | Spiric/wall/o+Spiric/wall/o
+    12  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Torus:Structural@5134 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     8  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Torus:Structural@5134 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/S | Spiric/wall/S+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     4  refuse/d0 BOTH-STUCK Torus:Structural@5134 x Plane:Structural@5134 | Spiric/wall/S+Spiric/wall/S Spiric/wall/S+Spiric/wall/o | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/S
+     4  budget/d40-44 split:unpresented Torus:Structural@5134 x Plane:Pair(Point,Point) | Spiric/wall/o+Spiric/wall/o | 
+== v3cvs.fat.log {('f64', 'E'): 25, ('f64', 'R'): 240}
+   112  refuse/d0 BOTH-STUCK Torus:Structural@5134 x Plane:Structural@5134 | Spiric/wall/S+Spiric/wall/o | Line/unread/o+Spiric/unread/S
+    44  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Torus:Structural@5134 | Line/unread/o+Spiric/unread/S | Spiric/wall/S+Spiric/wall/o
+    44  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Plane:Structural@5134 | Line/unread/S+Spiric/unread/o | Line/unread/S+Spiric/unread/o
+    24  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Plane:Structural@5134 | Line/unread/o+Spiric/unread/o | Line/unread/o+Spiric/unread/o
+     8  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Torus:Structural@5134 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     4  refuse/d0 BOTH-STUCK Plane:Structural@5134 x Torus:Structural@5134 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/S | Spiric/wall/S+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     4  refuse/d0 BOTH-STUCK Torus:Structural@5134 x Plane:Structural@5134 | Spiric/wall/S+Spiric/wall/S Spiric/wall/S+Spiric/wall/o | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/S
