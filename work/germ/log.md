@@ -2547,3 +2547,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - MINORs: the recognizer's decline margin is wrong and unrowed (mutant J survives); stale sentences; incomplete census sentence.
   - NOTEs: mutants D and I survive; the slow cone-wall row reached no verdict in 58 min (main not timed).
   - Fix list 1–7 sent; the reviewer confirms.
+- 2026-12-02 14:10 — **Second Fable outage:** the limit was hit about 14:02 and resets 12-06 at 14:00 UTC. It is recorded on the analysis branch.
+  - The user's standing answer from the first outage is applied: Opus only, and hold any unusually tricky design work.
+  - **S3b:** the R2 (Fable) confirmation was cut off, so an Opus stand-in now confirms. R1 (Opus) CONFIRMED `4c60a49f6a`, leaving one NOTE: a tube-only re-decision under a new name escapes, so deviation 20's sentence needs fixing and a pierce-normal door row is optional.
+  - **S4:** the Fable lane stopped mid fix pass with nothing pushed. A fresh Opus session (`session_01BJC3B3z2p2HJinxCRvoaNY`) redoes it from `e85c52e838`.
+  - **U4d:** the Fable lane stopped mid-build, with nothing pushed after `b803b89ea4`. A fresh Opus session (`session_01BJC3B4zc4WNxjuWsybZRi6`) continues from there, with every ruling restated.
+  - The old Fable sessions are archived, so no two writers share a branch.
