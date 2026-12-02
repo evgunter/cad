@@ -98,17 +98,19 @@ pub fn unobservable(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Vec<Uno
     out
 }
 
-/// The lever a verdict about a pose is decided over: the farthest a
-/// point it names sits from the origin, at least the band's own zero.
-fn arm_over(points: &[Point3<f64>], band: Band) -> Option<Arm> {
-    let datum = points
+/// **The lever a verdict about a pose is decided over**: the session
+/// box's reach about the farthest point it names, `times` over
+/// ([`Arm::over_the_session_box`]). The pose consumes no extent, so its
+/// move is decided wherever it could be read: anywhere in the box.
+fn arm_over(points: &[Point3<f64>], times: f64) -> Option<Arm> {
+    let farthest = points
         .iter()
         .map(|p| (*p - Point3::origin()).norm())
         .fold(0.0_f64, f64::max);
-    Arm::of(0.0, datum.max(1.0)).ok()?.decides_over(band).ok()
+    Arm::over_the_session_box(farthest, times).ok()
 }
 
-/// A pose's point, for its lever.
+/// A pose's point, where the box's reach is read about.
 fn point_of(pose: &PoseValue<f64>) -> Point3<f64> {
     match *pose {
         PoseValue::Point { position } => position,
@@ -130,13 +132,13 @@ fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, 
             let Some(dir) = along.heading() else {
                 return false;
             };
-            // A plane slid moves its offset by `by · (along · normal)`
-            // alone, so no point of it is levered over.
+            // A plane slid moves its offset by `by · (along · normal)`,
+            // so it names no point the box's reach is read about.
             let points = match pose {
                 PoseValue::Plane { .. } => vec![],
                 _ => vec![point_of(&pose)],
             };
-            let Some(arm) = arm_over(&points, band) else {
+            let Some(arm) = arm_over(&points, 1.0) else {
                 return false;
             };
             slides_along(pose.symmetry(), dir, band, arm).unwrap_or(false)
@@ -146,7 +148,7 @@ fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, 
                 return false;
             };
             let (foot, dir) = (about.foot(), about.dir());
-            let Some(arm) = arm_over(&[point_of(&pose), foot], band) else {
+            let Some(arm) = arm_over(&[point_of(&pose), foot], 2.0) else {
                 return false;
             };
             match turn_line(pose.symmetry(), dir, band, arm) {
@@ -204,7 +206,9 @@ fn spin_moves_nothing(
         };
         reach = Some(reach.map_or(r, |h: f64| h.max(r)));
     }
-    let Some(arm) = reach.and_then(|reach| Arm::of(reach, (point - Point3::origin()).norm()).ok())
+    // A half-turn doubles a tilt, so the turn is levered twice over.
+    let Some(arm) =
+        reach.and_then(|reach| Arm::of(2.0 * reach, 2.0 * (point - Point3::origin()).norm()).ok())
     else {
         return false;
     };

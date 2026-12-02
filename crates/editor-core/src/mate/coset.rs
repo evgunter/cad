@@ -526,6 +526,23 @@ impl Arm {
         geom_core::Lever::unsourced(self.0)
     }
 
+    /// **The session box's reach about a point `distance` from the
+    /// origin, `times` over** (the geom-core README, "Float rounding":
+    /// the session box, where no geometry is in hand), read from above
+    /// ([`geom_core::tolerance::session_box_reach_from`]): what a verdict
+    /// about a pose, which consumes no extent, is decided over. A spin is
+    /// levered twice, since a half-turn doubles a tilt.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    pub fn over_the_session_box(distance: f64, times: f64) -> Result<Self, LeverRefusal> {
+        Self::of(
+            times * geom_core::tolerance::session_box_reach_from(distance),
+            0.0,
+        )
+    }
+
     /// The longer of two arms, which is one of them.
     pub fn max(self, other: Self) -> Self {
         Self(self.0.max(other.0))
@@ -540,8 +557,7 @@ impl Arm {
     /// before its pole verdict and refuses such an arm
     /// (`mate::value::Chart::read_as`); a reader of a datum's chart asks
     /// it and decides nothing over such an arm, where the turn moves no
-    /// point it reads past the band (`mate::value::DatumChart::decided`);
-    /// the unobservability report asks it of its own lever.
+    /// point it reads past the band (`mate::value::DatumChart::decided`).
     ///
     /// # Errors
     ///

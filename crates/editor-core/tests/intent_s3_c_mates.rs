@@ -1563,3 +1563,147 @@ fn a_part_inlined_twice_lands_at_the_composed_pose() {
         "the copy stands at the three poses composed, {off:e} off"
     );
 }
+
+/// A world datum slid to `at` by its values alone, its axes the world's:
+/// the document and its frame.
+fn frame_at(doc: ProfileDoc, at: [f64; 3]) -> (ProfileDoc, editor_core::VarId) {
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = fixture::insert(
+        doc,
+        Node::datum(Operand::Var(editor_core::VarId::WORLD), bundle),
+    );
+    let values = vec![
+        (Coord::Spin(Some(TargetAxis::X)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
+        (Coord::slide(TargetAxis::X), len(at[0])),
+        (Coord::slide(TargetAxis::Y), len(at[1])),
+        (Coord::slide(TargetAxis::Z), len(at[2])),
+    ];
+    let placed = editor_core::Placed {
+        mates: Vec::new(),
+        values,
+    };
+    let (doc, _) = fixture::write_bundle(doc, datum, placed.bundle());
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    (doc, own)
+}
+
+/// `def` held as a pose variable (a measure's reference, beside a point
+/// `1` up `frame`'s `z`), and whether the unobservable-value report names
+/// it as a move that moves nothing.
+fn moves_nothing(doc: ProfileDoc, frame: editor_core::VarId, def: Operand) -> bool {
+    use editor_core::pose::PoseRole;
+    let point = pose(PoseDef::Slide {
+        pose: RoleRead::through(Operand::Var(frame), PoseRole::Origin),
+        along: RoleRead::through(Operand::Var(frame), PoseRole::Z),
+        by: len(1.0),
+    });
+    let (doc, measure) = fixture::measure_node(
+        &doc,
+        editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
+        vec![def, point],
+    );
+    let Some(Node::Measure { primitive }) = doc.node(measure) else {
+        unreachable!("a measure was inserted")
+    };
+    let var = *primitive.refs()[0];
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    editor_core::unobservable(&doc, &ev, Tol::witness())
+        .iter()
+        .any(|u| matches!(u, editor_core::Unobservable::PoseMove { pose, .. } if *pose == var))
+}
+
+/// `frame`'s `role` axis turned `tilt` about its `about` axis.
+fn tilted(
+    frame: editor_core::VarId,
+    role: editor_core::pose::PoseRole,
+    about: editor_core::pose::PoseRole,
+    tilt: f64,
+) -> Operand {
+    pose(PoseDef::Spin {
+        pose: RoleRead::through(Operand::Var(frame), role),
+        about: RoleRead::through(Operand::Var(frame), about),
+        by: ang(tilt),
+    })
+}
+
+/// **A move is decided over the session box, wherever its pose stands**
+/// (the geom-core README, "Float rounding": a verdict with no consumed
+/// extent is decided over the session box): an axis through a frame's
+/// origin, half-turned about a line through that origin tilted `ε/10`
+/// off it, moves a point of the axis at the box's far corner by about
+/// `350ε`, so the report does not name it as moving nothing; and the same
+/// document translated far from the origin reads the same. An axis spun
+/// about itself is still named. *Breaks if* the lever is the distance of
+/// the pose's own points from the origin, floored at a metre, which
+/// calls the tilted turn parallel beside the origin and not far from it.
+#[test]
+fn a_spin_about_a_slightly_tilted_line_is_decided_over_the_box_wherever_it_stands() {
+    use editor_core::pose::PoseRole;
+    let tilt = Tol::witness().eps() / 10.0;
+    for at in [[0.0, 0.0, 0.0], [500.0, 400.0, -300.0]] {
+        let spun = |doc: ProfileDoc, frame, about: Operand| {
+            moves_nothing(
+                doc,
+                frame,
+                pose(PoseDef::Spin {
+                    pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                    about: RoleRead::plain(about),
+                    by: ang(core::f64::consts::PI),
+                }),
+            )
+        };
+        let (doc, frame) = frame_at(
+            ProfileDoc::empty_derived("s3c_tilted_spin", Tol::witness()),
+            at,
+        );
+        let about = tilted(frame, PoseRole::X, PoseRole::Y, tilt);
+        assert!(
+            !spun(doc, frame, about),
+            "at {at:?}: a half-turn about a line {tilt:e} off the axis moves it"
+        );
+        let (doc, frame) = frame_at(
+            ProfileDoc::empty_derived("s3c_self_spin", Tol::witness()),
+            at,
+        );
+        let about = pose(PoseDef::Slide {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            along: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            by: len(0.0),
+        });
+        assert!(
+            spun(doc, frame, about),
+            "at {at:?}: an axis spun about itself moves nothing"
+        );
+    }
+}
+
+/// **A plane slid along a direction tilted out of it is decided over the
+/// session box**: a frame's `xy` slid along its `x` turned out of the
+/// plane about its `y`. Tilted `ε/10`, the slide moves the plane at the
+/// box's far corner by about `170ε`, so it is not named; tilted
+/// `ε/10⁴`, by about `0.17ε`, within the band's zero, so it is. *Breaks
+/// if* a plane's slide is levered over a hand-written metre, which names
+/// the `ε/10` slide as moving nothing.
+#[test]
+fn a_plane_slid_along_a_tilted_direction_is_decided_over_the_box() {
+    use editor_core::pose::PoseRole;
+    let eps = Tol::witness().eps();
+    for (tilt, named) in [(eps / 10.0, false), (eps / 1e4, true)] {
+        let (doc, frame) = frame_at(
+            ProfileDoc::empty_derived("s3c_tilted_slide", Tol::witness()),
+            [0.0; 3],
+        );
+        let slid = pose(PoseDef::Slide {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::Xy),
+            along: RoleRead::plain(tilted(frame, PoseRole::X, PoseRole::Y, tilt)),
+            by: len(0.25),
+        });
+        assert_eq!(
+            moves_nothing(doc, frame, slid),
+            named,
+            "a plane slid along a direction {tilt:e} out of it: named {named}"
+        );
+    }
+}
