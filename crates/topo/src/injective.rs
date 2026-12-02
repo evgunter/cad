@@ -67,8 +67,10 @@
 //!   every point of the enclosure does (its far bound), so the pose's
 //!   touch is the stored one's, no wider; a posed extent's overlap is
 //!   read as a stored one's;
-//! - **the cover** ([`covered`]): an edge whose range stops within
-//!   [`few_ulps`] of the cell's side covers it. (A side's edge is first
+//! - **the cover** ([`covered`], [`meets`]): an edge whose range stops
+//!   within [`few_ulps`] of the cell's side covers it, and one that
+//!   runs no more than [`few_ulps`] into the cell's span along its line
+//!   reaches none of it. (A side's edge is first
 //!   run on past a corner it makes with a line on the other axis, to
 //!   that line's far bound ([`run_on`]): structure, not a concession,
 //!   as the corner is on both.)
@@ -1617,12 +1619,18 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     reach >= want.1
 }
 
-/// **Whether some of `ranges` reaches into the open span `want`**, each
-/// moved by whole turns where the axis is periodic: an edge that meets
-/// the span only at its end, or not at all, reaches none of it. Each
-/// range is moved as an enclosure, so one whose true end lies inside
-/// the span is read as reaching it.
+/// **Whether some of `ranges` reaches into the span `want`**, each moved
+/// by whole turns where the axis is periodic: an edge that meets the span
+/// only at its end, or not at all, reaches none of it. The span's ends
+/// are taken [`few_ulps`] in, as [`covered`] takes them, since a range
+/// placed by whole turns is rounded outward: an ε concession, since an
+/// edge that truly runs that little into the cell reads as not reaching
+/// it. A span no wider than that is reached by every range.
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
+    let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
+    if want.0 >= want.1 {
+        return true;
+    }
     let near = geom::mid_param(want.0, want.1);
     let into = |r: Interval| r.lo() < want.1 && want.0 < r.hi();
     ranges.iter().any(|&r| {
@@ -2383,7 +2391,11 @@ fn sides_are_the_faces(
     merged: &[Clip],
     rect: ((f64, f64), (f64, f64)),
 ) -> bool {
-    let covers = |c: &Clip| side_covered(b, lines, c, merged, rect);
+    let covers = |c: &Clip| {
+        let axis = c.side.axis().other();
+        run_on(b, lines, c, merged)
+            .is_some_and(|ranges| covered(axis.of(rect), &ranges, lines.periodic[axis.index()]))
+    };
     let other_axis = |c: &Clip, d: &Clip| {
         c.side.axis() != d.side.axis() && c.collapsed.is_none() && d.collapsed.is_none()
     };
@@ -2394,20 +2406,6 @@ fn sides_are_the_faces(
                 .skip(i + 1)
                 .all(|d| !other_axis(c, d) || convex(b, c, d))
         })
-}
-
-/// Whether `c`'s side of `rect` is its edges', run on past its corners
-/// with the other clips of `merged` ([`run_on`]).
-fn side_covered(
-    b: &Boundary,
-    lines: Lines,
-    c: &Clip,
-    merged: &[Clip],
-    rect: ((f64, f64), (f64, f64)),
-) -> bool {
-    let axis = c.side.axis().other();
-    run_on(b, lines, c, merged)
-        .is_some_and(|ranges| covered(axis.of(rect), &ranges, lines.periodic[axis.index()]))
 }
 
 /// **The vertices two clips' edges share**: the corners they make, one
@@ -2644,7 +2642,6 @@ fn present_chart_in<'a>(
         }
     };
     let (mut x, mut y) = (within(Axis::U), within(Axis::V));
-    let held_cell = (x, y);
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
     // Whether some near line has the cell on its face side: then no
@@ -2872,34 +2869,6 @@ fn present_chart_in<'a>(
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, point, band),
                 }),
-            }
-        }
-    }
-    // A clip whose line is on the cell's side or past it cuts nothing
-    // from the cell, and is a side of the face's only where its edges
-    // cover it, run on past its corners: one they do not is no side. The
-    // rectangle keeps the cell's own side there, which holds every point
-    // of the face the cell does, and the zero names nothing on it. A
-    // clip whose cover ran on to one of these is asked again.
-    if !piece.whole {
-        let lines = Lines::of(piece.surface);
-        let cuts = |c: &Clip| {
-            let (lo, hi) = c.side.axis().of(held_cell);
-            match c.side {
-                Side::XLo | Side::YLo => c.at.lo() > lo,
-                Side::XHi | Side::YHi => c.at.hi() < hi,
-            }
-        };
-        while let Some(i) = merged.iter().position(|c| {
-            c.collapsed.is_none() && !cuts(c) && !side_covered(b, lines, c, &merged, (x, y))
-        }) {
-            let c = merged.remove(i);
-            let (lo, hi) = c.side.axis().of(held_cell);
-            match c.side {
-                Side::XLo => x.0 = lo,
-                Side::XHi => x.1 = hi,
-                Side::YLo => y.0 = lo,
-                Side::YHi => y.1 = hi,
             }
         }
     }
@@ -10984,6 +10953,96 @@ mod presentation_rows {
                     chart(&s, &b, &all(4), u, v)
                 );
             }
+        }
+    }
+
+    /// [`wide_rectangle`]'s edges held exact, under an extent that
+    /// reaches half a unit past the rectangle every way, as an L's hull
+    /// does past its notch: no cell beside a corner misses it.
+    fn notched_rectangle() -> Boundary {
+        Boundary {
+            extent: Some([(0.5, 2.5), (-0.5, 1.5)]),
+            ..wide_rectangle(0.0)
+        }
+    }
+
+    /// **A cell past an edge's end beside a convex corner holds none of
+    /// the face** ([`meets`]): at each corner of the rectangle, on the
+    /// stored sheet and a turn round, the cell that runs on past one
+    /// edge's end along its line, on that line's face side, lies on the
+    /// other line's non-face side, which touches it along an edge that
+    /// covers its side ([`vacuous`]). The first line's edge meets the
+    /// cell only at its end, so it bounds none of it. Red if a line's
+    /// face side is read past its edges (the cell then reads `Local` at
+    /// every depth, the edge never covering the side it would clip), or
+    /// if an edge that meets the cell only at its end is read as
+    /// reaching into it.
+    #[test]
+    fn a_cell_past_an_edges_end_beside_a_convex_corner_is_vacuous() {
+        let s = cylinder();
+        let b = notched_rectangle();
+        // Each corner, the side of it the face lies toward on each axis,
+        // and its two edges.
+        let corners = [
+            ((1.0, 0.0), (1.0, 1.0), [3, 0]),
+            ((2.0, 0.0), (-1.0, 1.0), [0, 1]),
+            ((2.0, 1.0), (-1.0, -1.0), [1, 2]),
+            ((1.0, 1.0), (1.0, -1.0), [2, 3]),
+        ];
+        let span = |c: f64, toward: f64| {
+            if toward > 0.0 {
+                (c, c + 0.5)
+            } else {
+                (c - 0.5, c)
+            }
+        };
+        for ((cu, cv), (su, sv), local) in corners {
+            // On the `u` line's face side past its edge's end, and on
+            // the `v` line's past its.
+            for cell in [
+                (span(cu, su), span(cv, -sv)),
+                (span(cu, -su), span(cv, sv)),
+            ] {
+                for turn in [0.0, TURN] {
+                    let (u, v) = turned(cell, turn);
+                    assert_eq!(
+                        chart(&s, &b, &local, u, v),
+                        Read::Vacuous,
+                        "corner ({cu}, {cv}), the cell {u:?} × {v:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A cell an edge runs into is never read empty, however little of
+    /// it the edge runs in** ([`meets`]): a lobe's corner at
+    /// `(1.75, 1.2)`, its edges `u = 1.75` (the lobe to its left) and
+    /// `v = 1.2` (the lobe above), lies inside a cell above the
+    /// rectangle's top edge, which touches the cell from below and
+    /// covers its side. Neither of the lobe's edges covers the cell's
+    /// span along its line; each runs into it. The cell holds the lobe's
+    /// corner, and presents. Red if an edge is read as reaching the cell
+    /// only where it covers its span, or not at all: the cell then lies
+    /// on no line's face side, and the touching edge reads it empty.
+    #[test]
+    fn a_cell_an_edge_runs_into_is_not_vacuous() {
+        let s = cylinder();
+        let mut b = notched_rectangle();
+        b.extent = Some([(0.5, 2.5), (-0.5, 2.5)]);
+        b.edges.extend([
+            rim(5, [5, 6], Axis::V, 1.2, (1.0, 1.2), (1.75, 1.2)),
+            rim(6, [6, 7], Axis::U, 1.75, (1.75, 1.2), (1.75, 2.0)),
+        ]);
+        for turn in [0.0, TURN] {
+            let (u, v) = turned(((1.5, 2.0), (1.0, 1.5)), turn);
+            let read = chart(&s, &b, &[2, 4, 5], u, v);
+            assert!(
+                matches!(read, Read::Of(x, y) if x.0 == u.0
+                    && (x.1 - (1.75 + turn)).abs() < 1e-12
+                    && y == (1.2, 1.5)),
+                "{turn} round: the cell presents the lobe's corner: {read:?}"
+            );
         }
     }
 
