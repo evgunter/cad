@@ -699,7 +699,7 @@ impl<T: Real> Surface<T> {
     pub fn revolved_radii(&self) -> (T, T) {
         match self {
             Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()),
-            Surface::Spindle { sheet, .. } => (sheet.major_radius(), sheet.minor_radius()),
+            Surface::Spindle { sheet, .. } => sheet.radii(),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
@@ -1101,7 +1101,7 @@ impl<T: Real> Surface<T> {
                 ])
             }
             Surface::Spindle { frame, sheet } => {
-                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),

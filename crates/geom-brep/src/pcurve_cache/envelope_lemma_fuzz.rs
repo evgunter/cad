@@ -1332,7 +1332,7 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     let h = match *chart {
         Surface::Cone { half_angle, .. } => rho / half_angle.tan(),
         Surface::Spindle { sheet, .. } => {
-            let (big, r) = (sheet.major_radius(), sheet.minor_radius());
+            let (big, r) = sheet.radii();
             r * (1.0 - ((rho - big) / r).powi(2)).sqrt()
         }
         _ => unreachable!("zero_winding_axis_circle: a cone or a spindle sheet"),

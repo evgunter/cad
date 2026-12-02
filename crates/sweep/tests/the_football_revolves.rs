@@ -239,7 +239,7 @@ fn a_football_restored_on_the_other_sheet_is_refused_at_its_edges() {
             else {
                 unreachable!("the key was read off a sheet")
             };
-            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+            let (major_radius, minor_radius) = sheet.radii();
             body = body
                 .with_surface_moved_for_tests(
                     key,

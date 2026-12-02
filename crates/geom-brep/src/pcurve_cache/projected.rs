@@ -2341,7 +2341,7 @@ impl<S: Real> Meters<S> {
                 }
             }
             Surface::Spindle { sheet, .. } => {
-                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                let (major_radius, minor_radius) = sheet.radii();
                 Self::Spindle {
                     major: cross(major_radius),
                     minor: cross(minor_radius),

@@ -152,7 +152,8 @@ impl core::fmt::Display for SpindleMiss {
                 }
             ),
         };
-        write!(f, "{}: {reading}", self.end.subject())
+        let subject = self.end.subject();
+        write!(f, "{subject}: {reading}")
     }
 }
 
@@ -326,6 +327,13 @@ impl<T: Real> SpindleSheet<T> {
     #[must_use]
     pub fn minor_radius(self) -> T {
         self.minor.get()
+    }
+
+    /// `(R, r)`, `R` signed, in meters: the numbers the revolved circle's
+    /// formulas read.
+    #[must_use]
+    pub fn radii(self) -> (T, T) {
+        (self.major_radius(), self.minor_radius())
     }
 
     /// **This sheet at another scalar**, through a sealed lift, which

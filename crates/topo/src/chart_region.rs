@@ -2857,10 +2857,15 @@ fn extract_face_uv<T: Decide + Bounds>(
 /// `r` at every latitude. Nothing about them is certified here and
 /// nothing about them moves.
 ///
-/// The rest are genuine bounds, and every one but the torus's and a
-/// spindle sheet's tube is gated by the `chart_region_arm_inf` row before
-/// it is used, so a collapsed
-/// arm refuses `ArmUnbounded` and an in-band one escalates:
+/// The rest are genuine bounds. Each arm that varies over the window is
+/// gated by the `chart_region_arm_inf` row before it is used, so a
+/// collapsed arm refuses `ArmUnbounded` and an in-band one escalates: the
+/// sphere's and a spindle sheet's latitude arm, the cone's azimuth arm and
+/// both spline arms. The arms the surface holds are taken as held, with
+/// no gate: the sphere's polar arm `r` and a sheet's tube (each decided
+/// positive where the surface was minted, [`geom::Radius`],
+/// [`geom::SpindleSheet`]), a torus's two (its ring), and the cone's `v`
+/// arm, exactly `1`:
 ///
 /// - **Sphere** `(r·inf|cos v|, r)`. The chart is orthogonal, so the
 ///   per-axis infs ARE the metric bound. `cos` is even and decreasing
@@ -2934,7 +2939,7 @@ fn certified_arms<T: Decide + Bounds>(
         // refuses it. The polar arm is the tube, decided positive past
         // the band where the sheet was minted ([`geom::SpindleSheet`]).
         Surface::Spindle { sheet, .. } => {
-            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+            let (major_radius, minor_radius) = sheet.radii();
             let v_abs = v_lo.abs().max(v_hi.abs());
             if v_abs.hi() > core::f64::consts::PI || v_abs.hi().is_nan() {
                 return Err(ChartRegionError::ArmUnbounded { chart: "spindle" });

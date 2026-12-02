@@ -1949,7 +1949,7 @@ fn singular_ends(
             Some(ends)
         }
         Surface::Spindle { frame, sheet, .. } => {
-            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+            let (major_radius, minor_radius) = sheet.radii();
             let line = geom::Line {
                 origin: frame.origin(),
                 dir: frame.axis_unit(),

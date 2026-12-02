@@ -325,7 +325,7 @@ impl<'a> AnalyticRow<'a> {
                 }
             }
             Surface::Spindle { sheet, .. } => {
-                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                let (major_radius, minor_radius) = sheet.radii();
                 Analytic::Spindle {
                     major: major_radius,
                     minor: minor_radius,
@@ -579,7 +579,7 @@ impl<'a> AnalyticRow<'a> {
                 (bound, cert::uv_scale(bound, uv))
             }
             Surface::Spindle { sheet, .. } => {
-                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                let (major_radius, minor_radius) = sheet.radii();
                 let bound = cert::cert_spindle(major_radius, minor_radius, uv, singular);
                 (bound, cert::uv_scale(bound, uv))
             }

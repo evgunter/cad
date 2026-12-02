@@ -252,7 +252,7 @@ impl<T: Decide> TorusFaceRegion<T> {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
-                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                let (major_radius, minor_radius) = sheet.radii();
                 (
                     frame,
                     minor_radius,

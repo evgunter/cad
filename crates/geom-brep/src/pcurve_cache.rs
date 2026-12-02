@@ -6607,7 +6607,7 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             major_radius - minor_radius
         }
         Surface::Spindle { sheet, .. } => {
-            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+            let (major_radius, minor_radius) = sheet.radii();
             major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
         }
         Surface::Cone { half_angle, .. } => {

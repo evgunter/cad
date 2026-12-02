@@ -204,7 +204,7 @@ impl Fnv {
                 self.v3(&u_ref);
             }
             Surface::Spindle { frame, sheet, .. } => {
-                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(67);
                 self.p3(&center);
