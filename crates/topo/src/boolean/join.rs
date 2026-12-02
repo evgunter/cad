@@ -524,7 +524,7 @@ impl SolidJoin {
     /// half ([`ChordJoiner::segment_curve`]). A match whose two chords
     /// are both skipped — a loop holding both halves of the segment's
     /// edge — is refused.
-    fn curve<T: Decide>(
+    fn curve<T: geom_brep::ScalarLanes>(
         &self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -544,7 +544,7 @@ impl SolidJoin {
     /// [`JoinLane::Split`], its aux plane read from and minted into
     /// [`Self::aux`] under `datum`.
     #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
-    fn split_curve<T: Decide>(
+    fn split_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -571,7 +571,7 @@ impl SolidJoin {
     /// keyed by `partner_face`; `window` is that face's along a cone's
     /// axis.
     #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
-    fn bool_planar_curve<T: Decide>(
+    fn bool_planar_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -599,7 +599,7 @@ impl SolidJoin {
     /// component of the germ pair's carried section, through
     /// [`JoinLane::Carried`]: the partner face's surface `partner` copied
     /// into this body once per `datum` ([`Self::aux`]).
-    fn carried_curve<T: Decide>(
+    fn carried_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -2922,7 +2922,7 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
 /// measure ([`frame_extent`]) from the reading point ([`frame_reading`]),
 /// for the two faces' surfaces `sa` and `sb`, which the caller resolved
 /// from those faces.
-fn frame_lever<T: Decide>(
+fn frame_lever<T: geom_brep::ScalarLanes>(
     (sa, body_a, face_a): (&geom::Surface<T>, &Body<T>, FaceKey),
     (sb, body_b, face_b): (&geom::Surface<T>, &Body<T>, FaceKey),
     band: Band,
@@ -3001,7 +3001,7 @@ pub(super) enum FrameExtent<T: geom_core::Real> {
 /// # Errors
 ///
 /// A wall with no cover, which has no extent.
-pub(super) fn frame_extent<T: Decide>(
+pub(super) fn frame_extent<T: geom_brep::ScalarLanes>(
     (sa, body_a, face_a): (&geom::Surface<T>, &Body<T>, FaceKey),
     (sb, body_b, face_b): (&geom::Surface<T>, &Body<T>, FaceKey),
     at: geom_core::Point3<T>,
@@ -3042,7 +3042,7 @@ const UNCOVERED_WALL: &str = "a germ wall has no cover";
 /// side's section lies in, or the planar face, which the frame's does.
 /// `None` off a cone, or for a face with no cover, which narrows
 /// nothing: the reader's own face's cover holds the section without it.
-fn cone_window<T: Decide>(
+fn cone_window<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     wall: &geom::Surface<T>,
@@ -3057,7 +3057,7 @@ fn cone_window<T: Decide>(
 /// [`frame_extent`]'s plane×cone arm: the cone face's reach from `at`,
 /// its window narrowed to the plane face's, as the planar side's chord
 /// reads the same section ([`JoinLane::BoolPlanar`]).
-fn cone_reach<T: Decide>(
+fn cone_reach<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     (plane_body, plane_face): (&Body<T>, FaceKey),
     at: geom_core::Point3<T>,
@@ -3083,7 +3083,7 @@ fn cone_reach<T: Decide>(
 ///
 /// An empty pair list, or a cone face with no cover or whose reach does
 /// not read (a lone loop).
-pub(super) fn surface_pair_reach<T: Decide>(
+pub(super) fn surface_pair_reach<T: geom_brep::ScalarLanes>(
     (cone_body, plane_body): (&Body<T>, &Body<T>),
     pairs: &[(FaceKey, FaceKey)],
     cone: &geom::Surface<T>,
@@ -5563,7 +5563,7 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// surface of the region it bounds. [`BooleanError::JoinDesync`] where
 /// the chord's edge, curve or region no longer resolves. And the walk's
 /// and [`holding_face_normal`]'s own.
-fn seam_germ_side<T: Decide>(
+fn seam_germ_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     l: LoopKey,
@@ -5707,7 +5707,7 @@ const SEAM_GERM_ON_PLANE: &str = "bool_join_seam_germ_on_plane";
 ///
 /// Where the placement door answers that a face of `other` it walks is
 /// stale, as [`super::ops::place_witness`] does.
-fn holding_face_normal<T: Decide>(
+fn holding_face_normal<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,

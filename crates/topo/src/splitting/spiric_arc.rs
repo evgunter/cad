@@ -111,7 +111,10 @@ impl<T: Decide> SpiricArc<T> {
         normal: Vec3<T>,
         (q, d): (Point3<T>, Vec3<T>),
         band: Band,
-    ) -> Result<Option<usize>, Indeterminate> {
+    ) -> Result<Option<usize>, Indeterminate>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         super::containment::arc_crossings(
             face,
             (&self.carrier(), self.span),
@@ -222,7 +225,7 @@ mod tests {
     /// is inside the ball the arc lies in (about `P(0)`, radius `S·2`).
     /// On the arc it is on; at an end, the end; between the band's two
     /// thresholds off the arc, it refuses.
-    fn the_row_reads_the_arcs_region<T: Decide>(lane: &str) {
+    fn the_row_reads_the_arcs_region<T: geom_brep::ScalarLanes>(lane: &str) {
         let band = Band::linear(Tol::witness()).unwrap();
         let k = arc::<T>();
         let f = T::from_f64;

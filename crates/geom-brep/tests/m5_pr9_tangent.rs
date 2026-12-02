@@ -134,8 +134,9 @@ fn the_tangent_predicates_reach_the_k_funnel() {
         "tangent_on_surface_2",
         "tangent_second_order",
         "tangent_normal_parallel",
-        // The witness between samples is C2's limb 2, under its own name.
-        "ssi_hull_sup",
+        // The witness between samples is the within-band reader (C2's
+        // limb 2 is its last stage), which logs its answer by its name.
+        "within_band",
         "tangent_tube_margin",
         "tangent_gap",
         "tangent_gap_orientation",
