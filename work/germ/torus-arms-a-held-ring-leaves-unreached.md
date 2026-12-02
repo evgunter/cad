@@ -39,10 +39,20 @@ stand with no row:
   read on a torus whose tube (`1.8e-9`) lay in its band. No torus holds
   such a tube now. Whether a ring's tube-rate part can still read Zero
   for another reason (a circle's tilt) is not measured.
-- **The chart arms' `R − r` gates.** `topo::chart_region::certified_arms`'s
-  torus gate on `R − r` and `geom_brep::implicit::min_radius_of_curvature_toward`'s
-  `(R − r).max(0)` read a quantity the ring holds past the band. Their
-  degenerate rows now read a horn sheet, through the sheet's own arm.
+- **The chart arm's `R − r` floor.** `geom_brep::implicit::min_radius_of_curvature_toward`'s
+  `(R − r).max(0)` reads a quantity the ring holds past the band.
+  (`topo::chart_region::certified_arms`' torus gate on the same
+  half retired in S3b's fix pass.) Its degenerate row now reads a horn
+  sheet, through the sheet's own arm.
+- **The dihedral reading's arm gate.** `geom_brep::dihedral`'s
+  `dihedral_arm` decides the lever arm it is handed positive, kind-blind;
+  a torus face's arm is its reach `min(r, R − r)`
+  (`topo::boolean::face_reading::reach`), which the ring holds positive
+  past the band, so on a torus the gate reads the tube's value again.
+  It exists for an arm that can collapse (a cone's reach toward its
+  apex). Retiring it for a held ring needs the lever to carry its
+  witness. Found by `sweep`'s `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
+  under the margin watch, which leaves the tube unwatched.
 - **The ℝ³ sweep's refused enclosure.** `geom_brep::ssi::exhaust`'s
   `UnsupportedCertificate`. Its row's zero-tube torus became a ring
   placed far enough off to overflow; the arm's text now names that
