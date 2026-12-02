@@ -2459,3 +2459,19 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - It proposes changing ratified text: the U4 spec's lane section and C5's sentence approved on 7565.
   - Confidence: sure on the principle, likely on the type shape.
   - Waiting for B.
+- 2026-12-02 08:45 — **Fork designer B's first report:** answer C, "B plus the solve door".
+  - `cross` answers at a dual as at f64.
+  - Every searched root, including the analytic bisection walks, is built as `T` through one solve door that keeps the value's bits and adds the implicit-function tangent at a dual.
+  - Interim "not built" is a typed refusal at the store. The conic/NURBS × patch arm is Bernstein at `T: Decide`. `Enclosed` goes now.
+  - Same premise correction as A (DL5.3 governs). New finding: the analytic conic × quadric and torus bisection roots are stored at a dual with bracket tangents through `wall_crossing` (a P1 candidate).
+  - Confidence: likely.
+- **A and B agree:**
+  - DL5.3 governs;
+  - no lane in `cross`;
+  - the dual gets its selections;
+  - "not built" sits at the store;
+  - the conic/NURBS × patch arm is its own Bernstein row.
+- **They differ:**
+  - A: a proposed place holds NO `T` (a type split); the dual is admitted only via a later lift.
+  - B: every searched root is a `T` through a solve door that lifts the tangent now, the analytic walks included.
+- Reconciliation round 1 dispatched.
