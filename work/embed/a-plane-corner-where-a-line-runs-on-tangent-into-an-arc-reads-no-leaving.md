@@ -2,10 +2,13 @@
 id: a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving
 kind: issue
 title: A plane face's corner where a line runs on tangent into an arc reads no leaving: the arc's rise over the line is zero at the vertex, so leaves_line spends its halvings and refuses
-status: open
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+closed: 2026-12-02
+pr: 8036
+branch: embedcorner/tangent-pair
 ---
 
 
