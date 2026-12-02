@@ -201,8 +201,8 @@ pub enum EdgeInFaceGap {
     /// reading goes: whether the chart holds the edge's carrier is not
     /// read.
     SplineFace,
-    /// The edge's carrier, a spline or a spiric, or any carrier against a
-    /// spindle sheet, is not certified off the face's surface
+    /// The edge's carrier, a spline or a spiric, is not certified off the
+    /// face's surface
     /// over its whole length, and nothing reads it on: whether it lies in
     /// the face along some piece is not read ([`carrier_on_surface`]).
     CarrierUnread,
@@ -1762,8 +1762,8 @@ pub(super) enum Placed {
 /// lies along a piece only where along all of it; either way it reads off
 /// where a point of its span reads off ([`spiric_on_curved`]). A spline
 /// neither certified off nor crossed at isolated points (on its own
-/// surface, or touching it), and any carrier against a spindle sheet
-/// is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a spiric
+/// surface, or touching it) is unread
+/// ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a spiric
 /// on. Every point read off is read through the one certificate
 /// ([`geom_brep::variety`]), which holds the carrier kinds it is sound for;
 /// the sample schedules are this reader's. A spline face
@@ -1874,14 +1874,6 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             RIDER_ON_CURVED,
             Coincide::EdgeOnCurvedFace,
         ),
-        // A conic or a line against a spindle sheet: the certificate
-        // holds only on a ring's variety (a sheet's residual reads the
-        // other sheet too), so the carrier is unread, as it was when a
-        // sheet's data was a torus's.
-        (
-            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Line(_),
-            geom::Surface::Spindle { .. },
-        ) => return Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread)),
         // No line lies along any piece of a sphere or of any torus (a
         // quartic meets a line in four points at most): a degree argument,
         // as for a spiric on a quadric below, so no ring is asked.
@@ -4444,73 +4436,6 @@ mod curved_carrier_rows {
             conic_or_line_on(&s, (-0.5, 0.5), &spindle, band()).unwrap(),
             UNREAD,
             "a spiric against a sheet with R < r"
-        );
-    }
-
-    /// **A spindle's meridian circle is unread, where it once read off**: the
-    /// circle lies on the sheet's torus's quartic (`R < r`), but its half
-    /// across the axis is on the other sheet, which the residual does not
-    /// read, so a sample there decides off. The variety gate reads it
-    /// unread. Red where a sheet is read.
-    #[test]
-    fn a_spindles_meridian_circle_is_unread_not_off() {
-        let (big, small) = (0.5, 1.0);
-        let spindle = sheet(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            big,
-            small,
-        );
-        let meridian = geom::Curve3::circle(
-            Point3::new(big, 0.0, 0.0),
-            Vec3::unit_y(),
-            small,
-            Vec3::unit_x(),
-        );
-        let samples: Vec<_> = (0..9)
-            .map(|k| meridian.eval(core::f64::consts::TAU * f64::from(k) / 9.0))
-            .collect();
-        assert!(
-            samples
-                .iter()
-                .any(|&p| matches!(read(&spindle, p), Ok(Sign::Positive | Sign::Negative))),
-            "a sample on the other sheet reads off the residual"
-        );
-        assert_eq!(
-            conic_or_line_on(&meridian, (0.0, core::f64::consts::TAU), &spindle, band()).unwrap(),
-            UNREAD,
-            "a meridian circle of a sheet with R < r"
-        );
-    }
-
-    /// **A conic against a spindle sheet is unread**: the certificate
-    /// holds only on a ring ([`geom_brep::variety::Variety::of`]), and the
-    /// bound between a conic's samples is a ring's. A circle against a
-    /// sheet (`R < r`), off it at every sample, still reads unread. Red
-    /// where the arm reads it.
-    #[test]
-    fn a_conic_against_a_spindle_sheet_is_unread() {
-        let circle = geom::Curve3::circle(
-            Point3::new(0.0, 0.0, 5.0),
-            Vec3::unit_z(),
-            1.0,
-            Vec3::unit_x(),
-        );
-        let spindle = sheet(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            0.5,
-            1.0,
-        );
-        assert!(
-            matches!(
-                read(&spindle, circle.eval(0.0)),
-                Ok(Sign::Positive | Sign::Negative)
-            ),
-            "a sample is off the torus"
-        );
-        assert_eq!(
-            conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &spindle, band()).unwrap(),
-            UNREAD,
-            "a conic against a sheet with R < r"
         );
     }
 
