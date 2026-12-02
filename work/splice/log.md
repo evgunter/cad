@@ -1831,3 +1831,6 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-02 14:31Z — **`a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` dispatched.**
   - **Letter H; tier DUAL.** The reason: it replaces every face reading's view of a boundary (`off_face`, `face_reading`'s windows, `lying_on`, `overlap`, the own-place fallback) with one reading, plus new plumbing in geom-brep (the end meeting's stretch out of `curve_pair::meet`). That is broad, hard to change later, and tricky certified logic.
   - Branch `splice/stretch-reading`. The implementer is drawn after this commit, and the dual pair's slot order at review.
+- 2026-12-02 14:35Z — **Third conflict-marker slip, caught on the orchestrator branch.** A merge of main stopped on `one-end-rule-for-every-lane.md`, and the commit in the same command chain went through: lint failed, but `;` does not stop the chain. Fixed by taking main's file, which already carries the closing. Lint is ok, the tree is grepped clean, and nothing reached main.
+  - The logged rule (12-01 entry) was not enough as written: "merge in its own call" still let a later call commit.
+  - My practice from here: merge in its own Bash call, read its exit status and `--diff-filter=U` output, and only in a NEXT call edit and commit, never chained after a merge or a lint.

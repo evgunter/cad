@@ -2,20 +2,13 @@
 id: one-end-rule-for-every-lane
 kind: unit
 title: One end rule for every lane: a root joined to a span end by a run everywhere decided on the other object is that end's meeting; a gap chord otherwise escalates
-<<<<<<< HEAD
-status: review
-=======
 status: closed
->>>>>>> origin/main
 opened: 2026-11-30
 priority: P0
 cost: M
 refs: [a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band]
 branch: splice/one-end-rule
-<<<<<<< HEAD
-=======
 closed: 2026-12-02
->>>>>>> origin/main
 pr: 7920
 ---
 
