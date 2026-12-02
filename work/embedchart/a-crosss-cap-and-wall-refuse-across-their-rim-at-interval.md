@@ -1,7 +1,7 @@
 ---
 id: a-crosss-cap-and-wall-refuse-across-their-rim-at-interval
 kind: issue
-title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval at a rod's cap against its own wall across the rim, away from the nodes
+title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval away from the nodes, at a rod's cap against its own wall across the rim, or (mirrored) between the two walls by distance
 status: open
 opened: 2026-12-02
 priority: P2
@@ -22,7 +22,10 @@ cap (`z = 4`, face `1v1`) and `A`'s own wall face reaching that rim
 (`5v3`), the distance walk's cells at the same rim point (cap chart
 `(−0.92, −0.39)`, wall `u ∈ [π, π + 0.003]`, `v ≈ 8`); off the grid a
 hundred units out `Uncertified { Departure }` across the cap's rim
-edge (`6v1`). Each operand alone holds at `Interval` in the same
+edge (`6v1`); mirrored across a generic plane, `Refused(Budget { Depth
+40 })` between the two walls (`3v1`, `A`'s, at `u ≈ π + 0.14`,
+`v ≈ 3.75`; `10v5`, `B`'s, at `u ≈ π + 0.15`, `v ≈ 4.25`), a distance walk
+near the node `N₋` but not at it. Each operand alone holds at `Interval` in the same
 poses, so the union's rebuilt cap and wall faces, not the rods, are
 what refuses.
 
