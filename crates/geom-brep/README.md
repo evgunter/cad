@@ -1441,11 +1441,17 @@ any other window, less the stretches of the boundary meetings at the
 span's ends, refuses the face reading, naming the window and its
 why.
 Implemented: the table (`curve_face::route`), the end rule
-(`curve_pair::Span::place_root`, which `cross` places every root by,
-its run read on a plane, a sphere, a cylinder and a ring torus by
-`curve_face::carrier_distance::run_on`; a face's reader takes a joined
-end as its vertex's only where the face's boundary is clear of the run,
-and refuses the run otherwise), the boundary pass
+(`curve_pair::Span::place_root`, which `cross` places every root by and
+the pose reads a graze's place by, its run read on a plane, a sphere, a
+cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
+on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+run with it, so a root `50ε` inside the span from an end `0.5ε` off the
+surface is that end's meeting and no inside one. The run is read on the
+carrier: the boolean's face reading and its spline count take a joined
+end as its vertex's only where the face's boundary is clear of the run
+and refuse the run otherwise, the covered posture refuses it, the split
+plane takes it by that end's vertex's record, and a reader of an
+untrimmed plane or carrier takes it as the end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, and the spline span × analytic

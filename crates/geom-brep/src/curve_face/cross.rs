@@ -310,6 +310,14 @@ impl<T: Decide> Walked<T> {
 
 /// **The pose, then the door's one method** ([`super::cross()`]).
 ///
+/// Every root is placed by the span's end rule ([`place`]): a root a run
+/// decided on the surface joins to an end is that end's one meeting
+/// ([`OnSpan::Joined`]) and no inside one, whatever its chord to the end,
+/// so a crossing `50ε` into the span from an end `0.5ε` off the surface
+/// is answered at the end, with its run. The run is read on the surface
+/// and not on a face: what a face's reader owes it is [`OnSpan::Joined`]'s
+/// to say.
+///
 /// # Errors
 ///
 /// [`CrossRefusal`]: its windows, and the meetings outside them.
