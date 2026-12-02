@@ -1624,13 +1624,15 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 /// the span is read as reaching it.
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     let near = geom::mid_param(want.0, want.1);
-    let ks: &[f64] = if periodic { &[-1.0, 0.0, 1.0] } else { &[0.0] };
+    let into = |r: Interval| r.lo() < want.1 && want.0 < r.hi();
     ranges.iter().any(|&r| {
-        let r = if periodic { wrap(r, near) } else { r };
-        ks.iter().any(|&k| {
-            let r = if k == 0.0 { r } else { r + turns(k) };
-            r.lo() < want.1 && want.0 < r.hi()
-        })
+        if into(r) || !periodic {
+            return into(r);
+        }
+        let r = wrap(r, near);
+        [-1.0, 0.0, 1.0]
+            .into_iter()
+            .any(|k| into(if k == 0.0 { r } else { r + turns(k) }))
     })
 }
 
