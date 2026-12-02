@@ -6887,7 +6887,7 @@ fn leaves_curve(
     let periodic = periodic_axes(surface);
     let start = h.at(at(t_v));
     let k = turns_to(periodic, start, vertex);
-    let speed = speeds(surface, r.0, r.1);
+    let speed = speeds(rect_jet(surface, r.0, r.1));
     if !on_vertex(shifted(start, k), vertex, speed, band) {
         return None;
     }
@@ -7712,8 +7712,6 @@ fn present_curves_corner<'a>(
     if !reach_holds_only(piece, &reach, &walls, &[v], band) {
         return Err(Unpresented::Local);
     }
-    let (fx, fy, _) = reach.jet();
-    let speeds = [fx.norm().hi(), fy.norm().hi()];
     let zero = at(0.0);
     // Each tangent is inside `Q` by the axes' choice and the face's
     // sector was decided above, so a curve not read into `Q` is not
@@ -7722,14 +7720,13 @@ fn present_curves_corner<'a>(
         for held in [Axis::V, Axis::U] {
             leaves_line(
                 v,
-                [false; 2],
+                &reach,
+                true,
                 curve,
                 spans[i],
                 from_start[i],
                 (held, 1.0),
                 [zero, zero],
-                (x, y),
-                speeds,
                 band,
             )
             .map_err(|_| Unpresented::Local)?;
