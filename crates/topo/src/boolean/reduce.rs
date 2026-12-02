@@ -11811,13 +11811,35 @@ mod end_rule_rows {
             !matches!(inside, SpanVerdict::Pierce { .. }),
             "started inside the face, no crossing inside: {inside:?}"
         );
-        let across = read(-18.0 * k * zero);
+        let x0 = -18.0 * k * zero;
+        let across = read(x0);
         let SpanVerdict::Pierce { p, .. } = across else {
             panic!("started outside the edge, the crossing is read: {across:?}");
         };
+        // The oracle: the cubic's height, `x = x0 + s`, bisected for its
+        // zero on the Bernstein form of the control heights.
+        let height = |s: f64| {
+            let h = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+            let r = 1.0 - s;
+            h[0] * r * r * r + 3.0 * h[1] * s * r * r + 3.0 * h[2] * s * s * r + h[3] * s * s * s
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let crossing = x0 + lo;
         assert!(
-            (p.x - 2.0 * k * zero).abs() < k * zero,
-            "the crossing at its own place, 2K·ε inside the edge: {p:?}"
+            crossing > 0.0,
+            "the oracle's crossing is inside the face: {crossing}"
+        );
+        assert!(
+            (p.x - crossing).abs() < zero,
+            "the crossing at its own place, {crossing}, inside the edge: {p:?}"
         );
     }
 
