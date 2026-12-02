@@ -8594,6 +8594,30 @@ fn departure(
     }) {
         return Outcome::Cusp { shared };
     }
+    if tmp_on() && std::env::var_os("TMP_BIS").is_some() {
+        for qx in &qxs {
+            for qy in &qys {
+                for (i, (psi, on)) in planes_through(x, y, near, qx, qy).into_iter().enumerate() {
+                    let a = sign_on(&psi, Some(&on), qx, Some(qy), arm, band);
+                    let b = sign_on(&psi, Some(&on), qy, Some(qx), arm, band);
+                    let n = match psi {
+                        Psi::Linear { n, .. } => {
+                            format!("n=({:.4},{:.4},{:.4})", n.x.lo(), n.y.lo(), n.z.lo())
+                        }
+                        _ => "non-linear".into(),
+                    };
+                    eprintln!(
+                        "TMPBIS test={} {:?}x{:?} zero {}/{} sep{i} {n} sign {a:?}/{b:?}",
+                        std::thread::current().name().unwrap_or("?"),
+                        x.face,
+                        y.face,
+                        tmp_zero(&qx.zero),
+                        tmp_zero(&qy.zero)
+                    );
+                }
+            }
+        }
+    }
     note("split:unparted");
     split
 }
