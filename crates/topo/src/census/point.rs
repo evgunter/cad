@@ -403,11 +403,17 @@ pub(super) fn edge_face<T: Decide>(
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
             Pose::Tangent(touch) => match found.meetings.first() {
-                // The pose's touch is a closed form: solved.
-                Some(m) if matches!(m.on_span, OnSpan::Inside) => m
-                    .place
-                    .solved()
-                    .map_or(Touch::Apart, |(_, point)| Touch::At(point)),
+                // The pose's touch is a closed form: solved. A proposal
+                // here is a kernel fault, never a miss.
+                Some(m) if matches!(m.on_span, OnSpan::Inside) => {
+                    let Some((_, point)) = m.place.solved() else {
+                        panic!(
+                            "the census was handed a Tangent pose's touch as a searched \
+                             crossing: the pose places its touch in closed form"
+                        );
+                    };
+                    Touch::At(point)
+                }
                 // A touch the end rule gives an end by its run: its
                 // in-band arc reaches the end, and the meeting is the
                 // end's with the surface. The record is of the edge's

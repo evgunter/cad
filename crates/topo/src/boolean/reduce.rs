@@ -6009,13 +6009,10 @@ fn span_verdict<T: Decide + Bounds + geom_brep::curve_face::StoresCrossing>(
         &impl Fn(geom_brep::curve_face::StoreRefusal) -> Result<SpanVerdict<T>, BooleanError>,
     ),
 ) -> Result<SpanVerdict<T>, BooleanError> {
-    // The sweep splits the edge at the crossing the face holds, so every
-    // crossing inside the span is read as it is stored, before it is
-    // placed: a searched one through the storing door.
-    let answer = match super::face_reading::stored(answer, span, surface, band) {
-        Ok(answer) => answer,
-        Err(why) => return unstored(why),
-    };
+    // The sweep splits the edge at the crossing the face holds, so each
+    // crossing the reading places is stored where it is placed, before it
+    // is placed: a searched one through the storing door.
+    let store = |place: &geom_brep::curve_face::Place<T>| place.stored(span, surface, band);
     // A carrier with no root lane against the surface (a spiric) is
     // `cross`'s whole-span window (`PoseRefusal::Unbuilt`), which the
     // face reading reads off the face like any
@@ -6023,10 +6020,11 @@ fn span_verdict<T: Decide + Bounds + geom_brep::curve_face::StoresCrossing>(
     use super::face_reading::{FaceCrossings, FaceMeeting, face_crossings, place_meeting};
     let planar = matches!(surface, geom::Surface::Plane { .. });
     let carrier = span.carrier();
-    let meetings = match face_crossings((y, operand), face, surface, span, answer, band)? {
+    let meetings = match face_crossings((y, operand), face, surface, span, answer, &store, band)? {
         FaceCrossings::Lies => return Ok(SpanVerdict::LiesOn),
         FaceCrossings::Apart => return Ok(SpanVerdict::Miss),
         FaceCrossings::Refused(window) => return refused(window.why),
+        FaceCrossings::Unstored(why) => return unstored(why),
         FaceCrossings::Met { meetings, windowed } => (meetings, windowed),
     };
     let (meetings, windowed) = meetings;
@@ -11690,7 +11688,7 @@ mod end_rule_rows {
     /// ([`super::spline_cross`], [`super::spline_verdict`]): a brick's top
     /// face, and a cubic that leaves `0.5ε` above its plane and crosses it
     /// `20K·ε` along, then dives into the brick. Started well inside the
-    /// face, the crossing is the start's and no crossing is read inside.
+    /// face, the crossing is the start's and the span reads no interior.
     /// Started `18K·ε` outside the face's edge at `x = 0`, the edge cuts
     /// the run, and the crossing is read at its own place, `2K·ε` inside
     /// the edge, and pierces the face there. Red where the reading passes
@@ -11755,8 +11753,8 @@ mod end_rule_rows {
         };
         let inside = read(0.3);
         assert!(
-            !matches!(inside, SpanVerdict::Pierce { .. }),
-            "started inside the face, no crossing inside: {inside:?}"
+            matches!(inside, SpanVerdict::NoInterior),
+            "started inside the face, the crossing is the start's and none is inside: {inside:?}"
         );
         let x0 = -18.0 * k * zero;
         let across = read(x0);

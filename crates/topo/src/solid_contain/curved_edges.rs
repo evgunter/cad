@@ -168,9 +168,11 @@ pub(super) fn read<T: Decide>(
     // A face's own carrier crossings on this ray, where it reads them:
     // `None` for a face read whole or not at all (a closed sphere or torus
     // group, an untrimmable face, a plane the ray runs beside).
-    let crossings = |f: FaceKey| -> Option<Vec<(Cross, T)>> {
+    // An analytic carrier's root is solved ([`RootCross::solved`]); one
+    // that is not is a broken face.
+    let crossings = |f: FaceKey| -> Result<Option<Vec<(Cross, T)>>, RayFault<PointInSolidError>> {
         if let Some(c) = planes.iter().find(|c| c.face == f) {
-            return Some(vec![(Cross::Plane, c.t)]);
+            return Ok(Some(vec![(Cross::Plane, c.t)]));
         }
         match geos.iter().find(|g| g.0 == f).map(|g| &g.1) {
             Some(
@@ -178,15 +180,18 @@ pub(super) fn read<T: Decide>(
                 | FaceGeo::Cone { .. }
                 | FaceGeo::SpherePatch { .. }
                 | FaceGeo::TorusPatch { .. },
-            ) => Some(
-                roots
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| r.face == f)
-                    .filter_map(|(k, r)| Some((Cross::Root(k), r.solved?.0)))
-                    .collect(),
-            ),
-            _ => None,
+            ) => roots
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.face == f)
+                .map(|(k, r)| {
+                    r.solved
+                        .map(|(t, _)| (Cross::Root(k), t))
+                        .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face: f }))
+                })
+                .collect::<Result<_, _>>()
+                .map(Some),
+            _ => Ok(None),
         }
     };
     let mut seen = std::collections::BTreeSet::new();
@@ -201,7 +206,7 @@ pub(super) fn read<T: Decide>(
             if other == face {
                 continue;
             }
-            let (Some(ca), Some(cb)) = (crossings(face), crossings(other)) else {
+            let (Some(ca), Some(cb)) = (crossings(face)?, crossings(other)?) else {
                 continue;
             };
             // A carrier the ray definitely misses holds no point of the
