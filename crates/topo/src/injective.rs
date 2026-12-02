@@ -4847,8 +4847,17 @@ fn beside_curve(
                 d.push_str(&format!("[{v:?}:"));
                 for &w in &at_v {
                     if let Some(e) = b.edges.get(w) {
-                        let carrier = e.arc.as_ref().map_or("none".to_string(), |(c, _)| {
-                            format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+                        let carrier = e.arc.as_ref().map_or("none".to_string(), |(c, sp)| {
+                            let k = format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string();
+                            // MEASUREMENT ONLY (trace-curved): a spiric's identity and span.
+                            match c {
+                                Curve3::Spiric { frame, offset, .. } => format!(
+                                    "{k}<o{:.4},n({:.3},{:.3},{:.3}),t[{:.4},{:.4}]>",
+                                    offset.lo(), frame.u_ref().x.lo(), frame.u_ref().y.lo(), frame.u_ref().z.lo(),
+                                    sp.0.lo(), sp.1.lo()
+                                ),
+                                _ => format!("{k}<t[{:.4},{:.4}]>", sp.0.lo(), sp.1.lo()),
+                            }
                         });
                         let img = e.uses.first().map_or("none", |u| match (&u.iso, &u.curve) {
                             (Some(_), _) => "iso",
@@ -6322,7 +6331,31 @@ fn leaves_graph(
 ) -> Option<Result<(), Unpresented>> {
     match leaving(piece, th, column, tau, ts, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
-        Leaves::Reflex => Some(Err(tmp_st(line!()))),
+        Leaves::Reflex => {
+            if tmp_on() {
+                // MEASUREMENT ONLY (trace-curved): the reflex corner's two edges.
+                let b = piece.boundary;
+                let d = |i: usize| {
+                    b.edges.get(i).map_or("?".to_string(), |e| {
+                        let k = e.arc.as_ref().map_or("none".to_string(), |(c, _)| {
+                            format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+                        });
+                        let img = e.uses.first().map_or("none", |u| match (&u.iso, &u.curve) {
+                            (Some(i), _) if i.held == Axis::U => "iso-u(meridian)",
+                            (Some(_), _) => "iso-v(parallel)",
+                            (None, Some(ChartCurve::Harmonic(_))) => "harm",
+                            (None, Some(ChartCurve::Wall(_))) => "wall",
+                            (None, Some(ChartCurve::Focal(_))) => "focal",
+                            (None, None) => "unread",
+                        });
+                        format!("{:?}={k}/{img}", e.key)
+                    })
+                };
+                let s = format!("[REFLEX@{:?} read {} other {}]", th.corner.vertex, d(th.corner.read), d(th.corner.other));
+                tmp_meas::CORNER.with(|c| c.borrow_mut().push_str(&s));
+            }
+            Some(Err(tmp_st(line!())))
+        }
         Leaves::Undecided => None,
     }
 }
@@ -8481,6 +8514,26 @@ fn departure(
     }
     if stuck(x, &px) && stuck(y, &py) {
         note("BOTH-STUCK");
+        if tmp_on() {
+            // MEASUREMENT ONLY (trace-curved): the two faces at the cell, in space.
+            let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
+            let (cxp, cyp) = (x.surface.point_eval(m(x.u), m(x.v)), y.surface.point_eval(m(y.u), m(y.v)));
+            let nx = x.surface.normal(at(m(x.u)), at(m(x.v)));
+            let ny = y.surface.normal(at(m(y.u)), at(m(y.v)));
+            let cos = nx.dot(ny) / (nx.norm() * ny.norm());
+            let gap = (cxp - cyp).norm();
+            let verts: Vec<String> = near.vertices.iter().map(|v| {
+                let p = x.boundary.vertices.get(v).or_else(|| y.boundary.vertices.get(v));
+                p.map_or(format!("{v:?}"), |p| format!("{v:?}@({:.4},{:.4},{:.4})", p.x.lo(), p.y.lo(), p.z.lo()))
+            }).collect();
+            eprintln!(
+                "TMPGEO test={} {:?}x{:?} ball {:.3e}/{:.3e} centres {:.3e} apart, normals cos {:.6} xc({:.4},{:.4},{:.4}) verts {:?} edges {:?}",
+                std::thread::current().name().unwrap_or("?"), x.face, y.face,
+                x.ball.reach().hi(), y.ball.reach().hi(), gap.hi(), cos.lo(),
+                cxp.x.lo(), cxp.y.lo(), cxp.z.lo(), verts,
+                near.edges.iter().filter_map(|&(i, _)| x.boundary.edges.get(i).map(|e| e.key)).collect::<Vec<_>>()
+            );
+        }
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
