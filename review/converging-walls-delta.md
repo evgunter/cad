@@ -1,7 +1,7 @@
 # Review A, fix-pass delta: PR 8029 `08983c05b2` → `a7d416c8f3`
 
-**Verdict: APPROVE.** Every fix asked for has landed, and each was checked by running it.
-The one undisclosed change is a work budget, not soundness (NOTE 1).
+**Verdict: APPROVE.** Every fix asked for has landed, and each was checked by running it. The one
+undisclosed change is a work budget, not soundness (NOTE 1).
 
 **Executed:** on a worktree of `a7d416c8f3`, my mutant hooks (`REVIEW_MUTANT`), my probes (`ae99fc2544`)
 and B's 5 (`a6ef0f03a8`); all probes, then `injective:: --skip probe_` (262 suite rows) per mutant; CI logs.
@@ -23,7 +23,6 @@ as unshifted. B's five (`…copies_a_turn_away`, `tangent_and_poke`, `probe_floo
 | M6 / my `graph_nocopies` | cylinder graph row |
 | M7 / my `graph_ulp` | cylinder graph row (slope exactly 0) |
 | M8 no shear (`m = 0`) | shear row |
-
 No mutant: nothing red. The table reproduces, and my four mutants (red only on my probes before)
 now go red on suite rows. **The first review's MAJOR is closed.**
 
