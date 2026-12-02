@@ -1388,9 +1388,14 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// quarter turn and cut at `h = 10⁻³` by the same plane: its cone faces
 /// span a quarter turn, where no triangle reaches past one, so the
 /// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
-/// each half meshes to the triangle count it had before the grading
-/// existed. The count is held at the default ε; off it each half meshes,
-/// and a split that refuses is printed and skipped.
+/// each half meshes to the triangle count its ungraded lattice gives.
+/// That count is the lattice's at δ: 558 triangles above and 420 below.
+/// While the lane sized its cone faces at δ/2 the half above held 1,226,
+/// before the grading existed and after it; what the row is for is that
+/// the grading leaves a quarter-turn face alone, and at δ it still shows
+/// that: with the quarter-turn exemption taken out of `reach_graded` the
+/// half above holds 582. The count is held at the default ε; off
+/// it each half meshes, and a split that refuses is printed and skipped.
 #[test]
 fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     let n = Vec3::new(0.3f64.sin(), 0.3f64.cos(), 0.0);
@@ -1434,7 +1439,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![1226, 420],
+            vec![558, 420],
             "the halves' triangles, above and below"
         );
     }

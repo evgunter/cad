@@ -237,18 +237,22 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// `0x3291_1c0a_47a1_aeaa` and `0x018d_08e3_72f2_6f85`, measured against
 /// main with nothing else changed): in each, one vertex by 2.2e-16 m, and
 /// in three of them three to eight triangles of the slab face's fan
-/// turned, the same 185 vertices, 366 triangles and volume.
+/// turned, the same 185 vertices, 366 triangles and volume. All eight
+/// moved again when the trimmed lane's sphere arm sized at δ where it
+/// sized at δ/2 (`tesslane/certificate-decides`): the same bodies on a
+/// coarser lattice, 116 vertices and 228 triangles at `x0 = 0.3` and 106
+/// and 208 at `x0 = 0.6`, each mesh checked here.
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [
-        (0.3, 2e-9, 0xe74d_fd3b_9aee_4a4f),
-        (0.3, 3e-9, 0x6498_bc96_c17a_ae04),
-        (0.3, 5e-9, 0xd96b_84f3_db37_6b98),
-        (0.3, 8e-9, 0xb8d5_04c7_722c_3c91),
-        (0.6, 2e-9, 0x992a_1dd8_5fac_89cc),
-        (0.6, 3e-9, 0x0a0f_3a92_b511_90c8),
-        (0.6, 5e-9, 0xe13e_b4ca_24a6_f2f2),
-        (0.6, 8e-9, 0xda7f_9b6b_d4b3_4a4a),
+        (0.3, 2e-9, 0x1ca5_e8f5_8fa7_0021),
+        (0.3, 3e-9, 0x335c_ddf2_7d3d_222f),
+        (0.3, 5e-9, 0xd2d2_25d0_bfce_e0a8),
+        (0.3, 8e-9, 0xba07_6588_2d96_f092),
+        (0.6, 2e-9, 0xc343_e71b_c639_267c),
+        (0.6, 3e-9, 0x2394_9130_d927_b25f),
+        (0.6, 5e-9, 0xb758_56a8_ff6e_db43),
+        (0.6, 8e-9, 0x72b4_90c9_38b6_4232),
     ];
     for (x0, theta, want) in PINNED {
         let body = ball_less_a_tilted_slab(x0, theta);
@@ -352,7 +356,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x64f4_4265_6ecd_b1f0,
+            0xbc9b_56d3_34c8_5f19,
         ),
         (
             "pipe cut on a tilt",
@@ -364,13 +368,13 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab at 0.3 turned 2e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xe74d_fd3b_9aee_4a4f,
+            0x1ca5_e8f5_8fa7_0021,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xda7f_9b6b_d4b3_4a4a,
+            0x72b4_90c9_38b6_4232,
         ),
     ];
     let corpus = k_corpus();

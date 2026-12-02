@@ -433,11 +433,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ),
     (
         "wide_tilted_above",
-        [0xf997_08a6_fdba_77ae, 0x9984_ab03_c53e_842b],
+        [0x4604_4f30_b307_1cc2, 0x2bd3_f22e_0067_3ba6],
     ),
     (
         "notched_wall",
-        [0x4950_051c_3ec1_9c1d, 0x9372_d3b9_4167_c97a],
+        [0xcecc_5b66_52f5_773f, 0xe925_41d2_d4fd_1332],
     ),
     ("holed_wall", [0xe1ff_b951_d586_0e3c, 0xb30d_7e3b_965c_37c6]),
     (

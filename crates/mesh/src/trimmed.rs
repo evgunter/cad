@@ -5337,22 +5337,25 @@ pub(super) mod tests {
     /// **Which side takes the point decides a body's answer**: the one
     /// row of `mesh` that tells the correction's rule from its two
     /// measured alternatives by outcome and not by a count. The tilted
-    /// pair of balls at `δ = 10⁻³` with the sphere arm's first guess four
+    /// pair of balls at `δ = 10⁻²` with the sphere arm's first guess four
     /// times coarse (`correction::tests::forced`): under the rule (the
-    /// middle of the free side whose chord sags most) the body meshes,
-    /// in exactly the budget's six rounds, and checks. With the point at
-    /// the triangle's centroid, or at the middle of its longest free
-    /// side, the same face is still over δ when the budget ends and
-    /// refuses `CertificateExceeded`; either mutant reds here.
+    /// middle of the free side whose chord sags most) the body meshes
+    /// within the budget and checks. With the point at the triangle's
+    /// centroid, or at the middle of its longest free side, the same body
+    /// is still over δ when the budget ends and refuses
+    /// `CertificateExceeded`; either mutant reds here.
     ///
-    /// It is one cell, at the budget's edge, and it claims no more: the
-    /// rule is not better at every cell. Measured with it, on the
+    /// The row holds the relation and not a round count. Measured when
+    /// it was pinned, the rule took 4 rounds of the budget's 6, so the
+    /// cell is not at the budget's edge (a cell that was, at `δ = 10⁻³`,
+    /// was lost to a change of the arm's first guess). It is one cell
+    /// and claims no more: the rule is not better at every cell. On the
     /// rectangle lane's sphere band at `δ = 10⁻³` and a first guess six
-    /// times coarse, the rule refuses at six rounds where both
-    /// alternatives mesh in six. Over the suites' natural faces the rule
-    /// is the one that needs fewest rounds (the unit's stage-1 table).
+    /// times coarse, the rule refuses at six rounds where a centroid
+    /// meshes in six. Over the suites' natural faces the rule is the one
+    /// that needs fewest rounds (the unit's stage-1 table).
     #[test]
-    fn a_first_guess_four_times_coarse_meshes_in_the_budget_under_the_rule() {
+    fn a_first_guess_four_times_coarse_meshes_under_the_rule() {
         let body = tilted_sphere_pair();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
@@ -5360,17 +5363,17 @@ pub(super) mod tests {
             .expect("a one-thread pool");
         let (mesh, rounds) = pool.install(|| {
             crate::correction::tests::forced(4.0, None, || {
-                crate::tessellate(&body, 1e-3, geom_core::Tol::witness())
+                crate::tessellate(&body, 1e-2, geom_core::Tol::witness())
             })
         });
         let mesh = mesh.unwrap_or_else(|e| {
-            panic!("four times coarse at δ 1e-3: the rule meshes it, got {e:?}")
+            panic!("four times coarse at δ 1e-2: the rule meshes it, got {e:?}")
         });
         crate::validate::check_mesh(&mesh).expect("and the mesh checks");
-        assert_eq!(
-            rounds,
-            crate::correction::MAX_CORRECTION_ROUNDS,
-            "the cell sits at the budget's edge, which is why the other rules lose it"
+        assert!(
+            (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
+            "the correction ran {rounds} rounds, of a budget of {}",
+            crate::correction::MAX_CORRECTION_ROUNDS
         );
     }
 
