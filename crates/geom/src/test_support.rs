@@ -33,11 +33,16 @@ pub struct AnalyticKind<K> {
     pub scalars: usize,
 }
 
-/// A list of distinct, finite, nonzero scalars long enough for any
-/// kind's builder: `1.0, 2.0, …`.
+/// A list of distinct, finite, positive scalars long enough for any
+/// kind's builder, descending (`…, 2.0, 1.0`), so that a torus's or a
+/// spiric's major radius, read before its tube, is the larger by a
+/// whole unit: a ring past any run's band ([`crate::RingTorus`]).
 #[must_use]
 pub fn scalar_base() -> Vec<f64> {
-    (1..=3 * ANALYTIC_DATA_MAX).map(|i| i as f64).collect()
+    (1..=3 * ANALYTIC_DATA_MAX)
+        .rev()
+        .map(|i| i as f64)
+        .collect()
 }
 
 fn pt(x: &[f64]) -> Point3<f64> {

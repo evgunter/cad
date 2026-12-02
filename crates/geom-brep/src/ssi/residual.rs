@@ -763,21 +763,28 @@ mod tests {
     }
 
     /// **The torus's metres are read only on a ring torus, and bound the
-    /// distance both ways.** A spindle torus refuses at the door. On the
+    /// distance both ways.** A spindle sheet is no partner kind and
+    /// refuses at the door; a torus holds a ring (`geom::RingTorus`). On the
     /// ring torus `(1, 0.9)`, a point `1e-6` off its tube on the inner
     /// equator, read over the box that also holds the outer equator's
     /// point: the ceiling at the inner point's `|f|` bounds its distance
     /// from above, at the box's least radial reach, and the floor at the
     /// point bounds it from below. The divisor's upper bound over the box
     /// is the outer equator's, five times the inner's. Red against the
-    /// guard dropped, and against the ceiling read through the floor's
+    /// ceiling read through the floor's
     /// divisor (it then reads a fifth of the distance).
     #[test]
     fn a_torus_reads_metres_only_as_a_ring() {
-        assert!(
-            ImplicitForm::of(&torus(0.2, 0.3)).is_err(),
-            "a spindle torus refuses"
-        );
+        let sheet = Surface::Spindle {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            major_radius: 0.2,
+            minor_radius: 0.3,
+        };
+        assert!(ImplicitForm::of(&sheet).is_err(), "a spindle sheet refuses");
         let ring = ImplicitForm::of(&torus(1.0, 0.9)).expect("a ring torus");
         let off = 1e-6;
         let inner = ring.framed_point(Point3::new(0.1 - off, 0.0, 0.0));

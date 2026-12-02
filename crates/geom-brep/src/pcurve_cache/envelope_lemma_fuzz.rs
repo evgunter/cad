@@ -1308,11 +1308,11 @@ fn every_arm_and_term_is_load_bearing_in_a_pinned_sweep() {
 fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     let (rho, reach) = (axis_rho(), TAU);
     // On the chart: the cone's rim at its own height, the near-horn
-    // torus's inner equator.
+    // lemon sheet's equator.
     let h = match *chart {
         Surface::Cone { half_angle, .. } => rho / half_angle.tan(),
-        Surface::Torus { .. } => 0.0,
-        _ => unreachable!("zero_winding_axis_circle: a cone or a torus"),
+        Surface::Spindle { .. } => 0.0,
+        _ => unreachable!("zero_winding_axis_circle: a cone or a spindle sheet"),
     };
     let on_axis = circle(
         Point3::new(0.0, 0.0, h),
@@ -1756,8 +1756,11 @@ fn axis_rho() -> f64 {
 /// The charts [`zero_winding_axis_circle`] is drawn on, with the arm each
 /// selects: a cone narrow enough that a rim of [`axis_rho`] sits clear
 /// of the apex's sliver (its height `ρ/tan α` a hundred radii up, two
-/// and a half times the band's escalation), and
-/// a near-horn torus whose inner equator is that rim.
+/// and a half times the band's escalation), and a near-horn lemon
+/// spindle sheet (`R < 0`) whose equator is that rim, read by the torus
+/// chart's parallel arm. A ring torus holds `R − r` past the band
+/// (`geom::RingTorus`), so no parallel of one is within the band of its
+/// axis: the sheet is where the arm still meets such a circle.
 fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
     [
         (
@@ -1768,9 +1771,10 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
             "cone rim, zero winding",
         ),
         (
-            Surface::Torus {
+            Surface::Spindle {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                ring: geom::RingTorus::fixture(1.5 + axis_rho(), 1.5, geom_core::Tol::witness()),
+                major_radius: -1.5,
+                minor_radius: 1.5 + axis_rho(),
             },
             "torus parallel, zero winding",
         ),

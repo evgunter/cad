@@ -1874,6 +1874,14 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             RIDER_ON_CURVED,
             Coincide::EdgeOnCurvedFace,
         ),
+        // A conic or a line against a spindle sheet: the certificate
+        // holds only on a ring's variety (a sheet's residual reads the
+        // other sheet too), so the carrier is unread, as it was when a
+        // sheet's data was a torus's.
+        (
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Line(_),
+            geom::Surface::Spindle { .. },
+        ) => return Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread)),
         // No line lies along any piece of a sphere or of any torus (a
         // quartic meets a line in four points at most): a degree argument,
         // as for a spiric on a quadric below, so no ring is asked.

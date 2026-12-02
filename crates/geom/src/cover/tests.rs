@@ -378,8 +378,8 @@ fn curve_samples(curve: &Curve3<f64>, ts: impl IntoIterator<Item = f64>) -> Vec<
 
 /// **A sphere's and a torus's whole cover hold the carrier.** Tilted
 /// frames, odd cases skewed (axis and `u_ref` neither unit nor
-/// orthogonal), both signs of each radius, tori out to spindle data:
-/// every method holds for any frame and sign.
+/// orthogonal), a ring torus's tube out to near its ring: every method
+/// holds for any frame.
 #[test]
 fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
     let mut rng = fuzz::start("cover::the_whole_carrier_covers_hold_the_sphere_and_the_torus");
@@ -425,14 +425,14 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
             dirs: dirs.clone(),
             sites: sites.clone(),
         });
-        let (big, small) = (scale, scale * rng.range(0.05, 1.2));
+        // A torus holds a ring (`RingTorus`): both radii positive, the
+        // tube inside the ring. The signs once drawn for its radii are
+        // kept, unread, so the stream is unmoved.
+        let _ = (sign, minor_sign);
+        let (big, small) = (scale, scale * rng.range(0.05, 0.95));
         let torus = Surface::Torus {
             frame: crate::Frame::new(center, axis, u_ref),
-            ring: crate::RingTorus::fixture(
-                sign * big,
-                minor_sign * small,
-                geom_core::Tol::witness(),
-            ),
+            ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         check(&Case {
             name: format!("torus #{case}"),
@@ -443,7 +443,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
                 .unwrap(),
             samples: chart_samples(
                 &torus,
-                (center, axis, u_ref, sign * big),
+                (center, axis, u_ref, big),
                 (0.0, TAU),
                 (0.0, TAU),
                 &dirs,
@@ -773,12 +773,13 @@ fn trim_rows(part: Trim, label: &str) {
         let v0 = rng.range(-7.0, 7.0);
         let v1 = v0 + rng.range(0.1, 6.0);
         let (big, small) = (scale, scale * rng.range(0.05, 0.95));
-        // The torus patch takes either sign of `r`; the sphere's chart
-        // premise is `r ≥ 0`.
-        let signed = if rng.unit() < 0.5 { -small } else { small };
+        // A torus holds a ring (`RingTorus`), so its tube is positive;
+        // the draw that once signed it is kept so the stream is unmoved.
+        let _ = rng.unit();
+        let signed = small;
         let torus = Surface::Torus {
             frame: crate::Frame::new(center, axis, u_ref),
-            ring: crate::RingTorus::fixture(big, signed, geom_core::Tol::witness()),
+            ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         for (zone, us) in [(false, (u0, u1)), (true, (0.0, TAU))] {
             if part != Trim::Chart {

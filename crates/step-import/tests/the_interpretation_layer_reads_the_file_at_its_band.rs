@@ -547,7 +547,7 @@ fn a_torus_off_the_ring_convention_refuses_at_its_record() {
 /// These are the tori the section arms, the Boolean's pierce and its
 /// sheet and rider readers re-decided before the surface held its ring
 /// (`[sizes]` S3b): none is built, so none of those reads. Past the band
-/// the record is one decision a half, the mint's, tube first.
+/// the record's two decisions, tube first, are the import's first.
 ///
 /// Mutants: `FileBand::ring` minting on the run's band (both in-band
 /// tori import at the run's ε); the ring decided before the tube (the
@@ -589,11 +589,8 @@ fn a_torus_the_files_band_does_not_read_a_ring_refuses_at_its_record() {
         "the ring half follows the tube: {rows:?}"
     );
     assert_eq!(
-        rows.iter()
-            .filter(|&&r| r == "ring_torus_convention")
-            .count(),
-        1,
-        "the ring is decided once, at its record: {rows:?}"
+        at, 0,
+        "the ring is decided at its record, before any edge is built: {rows:?}"
     );
 }
 

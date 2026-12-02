@@ -143,7 +143,8 @@ fn a_bounded_channel_agrees_with_the_old_gate() {
 
 /// **The inf arm per chart kind** (`azimuth_lever_inf`): a cylinder's
 /// radius; a sphere's `r·cos` at the window's widest latitude, zero on
-/// the pole; a ring torus's `R − r`, a spindle's zero; a cone's least
+/// the pole; a ring torus's `R − r`, a spindle sheet's `R + r·cos v` at
+/// the window's widest `|v|`; a cone's least
 /// `|v|·sin α`, zero across the apex.
 #[test]
 fn the_azimuth_inf_arm_is_a_floor_per_kind() {
@@ -175,7 +176,16 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
         ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     };
     assert_eq!(inf(&torus(3.0, 1.0), -1.0, 1.0), 2.0, "a ring torus");
-    assert_eq!(inf(&torus(1.0, 3.0), -1.0, 1.0), 0.0, "a spindle torus");
+    let sheet = Surface::Spindle {
+        frame: geom::Frame::new(o, z, x),
+        major_radius: 1.0,
+        minor_radius: 3.0,
+    };
+    assert_eq!(
+        inf(&sheet, -1.0, 1.0),
+        1.0 + 3.0 * 1.0_f64.cos(),
+        "a spindle sheet: R + r·cos at the widest latitude"
+    );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
         half_angle: 0.5,

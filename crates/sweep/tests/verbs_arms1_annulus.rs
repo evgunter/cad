@@ -35,7 +35,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::FRAC_1_SQRT_2;
-use topo::construction::Construct;
 
 use crate::common::approx::band;
 use geom::Surface;
@@ -46,8 +45,7 @@ use sweep::blend::battery::chain_g1;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed, revolved_about_y};
-use topo::construction::FaceSurface;
-use topo::{Body, EdgeKey, ValidationError, validate_geometric};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -361,57 +359,4 @@ fn the_partial_revolve_of_the_same_profile_still_refuses() {
         Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
         other => panic!("expected the open plane–sphere arc's own refusal, got {other:?}"),
     }
-}
-
-/// **#889's net, planted.** The band's own torus re-stated with
-/// `minor >= major` is a horn/spindle: tier 3 reports it, on a body
-/// that was tier-3 valid one line above. This is the second net behind
-/// the poisoned-spine refusal and the only one that covers the import
-/// door, which reads `TOROIDAL_SURFACE`'s two radii verbatim.
-#[test]
-fn a_planted_horn_torus_is_reported_by_tier_3() {
-    let source = dome(1.0);
-    let rim = source.one_edge_rim(0, EQUATOR);
-    let out = fillet_edges(
-        &sweep::test_support::at_rest(&source.body, tol()),
-        &[rim],
-        0.05,
-        tol(),
-    )
-    .unwrap();
-    validate_geometric(&out.body, tol()).expect("the filleted dome is tier-3 valid");
-    let band_face = out.band_faces[0];
-    let surface = out.body.face_surface(band_face).unwrap().clone();
-    let Surface::Torus {
-        frame: carrier_frame,
-        ring: torus_ring,
-        ..
-    } = surface
-    else {
-        panic!("the band's surface is a torus");
-    };
-    let major_radius = torus_ring.major_radius();
-    // Lifts RechartStrandsDescriptions: the planted horn torus is what tier 3 must report.
-    let mut body = out.body.clone().into_body();
-    body.set_face_surface_unvouched_for_tests(
-        band_face,
-        FaceSurface::New {
-            surface: Surface::Torus {
-                frame: carrier_frame,
-                ring: geom::RingTorus::fixture(
-                    major_radius,
-                    major_radius * 2.0,
-                    geom_core::Tol::witness(),
-                ),
-            },
-            sense: true,
-        },
-    )
-    .unwrap();
-    let errors = validate_geometric(&body, tol())
-        .expect_err("a spindle torus must not pass tier 3")
-        .into_iter()
-        .filter(|e| matches!(e, ValidationError::DegenerateTorus { .. }))
-        .count();
-    assert_eq!(errors, 1, "the ring-torus convention is checked per face");
 }

@@ -1059,14 +1059,13 @@ mod tests {
         }
     }
 
-    /// **The ring convention and the axis are decided where the region is
-    /// read, not premised.** A spindle (`R < r`) refuses under
-    /// `ring_torus_convention`, a tube that is not a length under
-    /// `torus_tube_positive` before the ring is asked, and a point on the
-    /// axis under `bool_torus_frame_radius`, where no foot is its own;
-    /// the ring torus with the same band answers.
+    /// **The axis is decided where the region is read, not premised.** A
+    /// point on the axis refuses under `bool_torus_frame_radius`, where
+    /// no foot is its own; the ring torus with the same band answers.
+    /// (The ring is the surface's, `geom::RingTorus`, and no longer asked
+    /// here.)
     #[test]
-    fn the_region_decides_the_ring_and_the_axis() {
+    fn the_region_decides_the_axis() {
         let b = Band::new(1e-9, 1e-8).unwrap();
         let refusal = |major: f64, minor: f64, p: Point3<f64>| {
             let region = region(major, minor, band(0.3, 1.0).edges);
@@ -1075,9 +1074,6 @@ mod tests {
                 other => panic!("({major}, {minor}) at {p:?}: {other:?}"),
             }
         };
-        let p = Point3::new(0.8, 0.0, 0.1);
-        assert_eq!(refusal(0.2, 0.3, p), Some("ring_torus_convention"));
-        assert_eq!(refusal(0.75, -0.3, p), Some("torus_tube_positive"));
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
             Some("bool_torus_frame_radius")

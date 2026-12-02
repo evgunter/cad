@@ -2466,7 +2466,7 @@ mod tests {
     /// on a torus it must be exactly `r`: a point `δ` off the tube reads
     /// `|∇F| − 1 = δ/r`, and levering by anything smaller would accept
     /// points further off. `min_radius_of_curvature` is the sagitta
-    /// reader's quantity; on a horn or spindle torus it is ZERO, so
+    /// reader's quantity; on a horn or spindle sheet it is ZERO, so
     /// every charge read from it refuses.
     #[test]
     fn the_torus_chart_scale_and_its_curvature_bound_are_different_quantities() {
@@ -2491,9 +2491,18 @@ mod tests {
             );
         }
         assert!((min_radius_of_curvature(&fat, Point3::new(0.3, 0.0, 0.0)) - 0.3).abs() < 1e-15);
+        let sheet = |big_r: f64, r: f64| Surface::Spindle {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            major_radius: big_r,
+            minor_radius: r,
+        };
         for (big_r, r) in [(0.5, 0.5), (0.3, 0.5)] {
             assert_eq!(
-                min_radius_of_curvature(&torus(big_r, r), Point3::new(big_r + r, 0.0, 0.0)),
+                min_radius_of_curvature(&sheet(big_r, r), Point3::new(big_r + r, 0.0, 0.0)),
                 0.0,
                 "R = {big_r}, r = {r}: a horn or spindle torus has no curvature bound"
             );

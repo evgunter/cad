@@ -5946,16 +5946,23 @@ mod inf_arms {
         ));
     }
 
-    /// A ring torus certifies `R − r`; a degenerate one refuses.
+    /// A ring torus certifies `R − r`; a horn, now a sheet's data (a
+    /// torus holds a ring, `geom::RingTorus`), refuses where its window
+    /// reaches the cusp.
     #[test]
     fn a_ring_torus_certifies_and_a_degenerate_one_refuses() {
         let (arm_u, arm_v) =
             arm_values(certified_arms(&torus(5.0, 1.0), -3.0, 3.0, band())).unwrap();
         assert_eq!(arm_u, 4.0);
         assert_eq!(arm_v, 1.0);
+        let horn = Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            major_radius: 1.0,
+            minor_radius: 1.0,
+        };
         assert!(matches!(
-            arm_values(certified_arms(&torus(1.0, 1.0), -3.0, 3.0, band())),
-            Err(ChartRegionError::ArmUnbounded { chart: "torus" })
+            arm_values(certified_arms(&horn, -3.5, 3.5, band())),
+            Err(ChartRegionError::ArmUnbounded { chart: "spindle" })
         ));
     }
 

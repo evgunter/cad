@@ -5050,13 +5050,12 @@ mod spline_off_carrier_rows {
         NurbsSurface::new(Knots::from(ku), Knots::from(kv), control, weights).unwrap()
     }
 
-    /// **A torus carrier reads the sheet off only where it is decided a
-    /// ring**: a sheet clear of a ring torus reads off, and the same sheet
-    /// against a torus whose `R − r` is in band reads not certified off,
-    /// the escalation taken as the bool's `false` (the function's docs).
-    /// Red on the in-band ring read as a member or as a refusal.
+    /// **A torus carrier reads the sheet off**: a sheet clear of a ring
+    /// torus reads off. The ring is the surface's (`geom::RingTorus`),
+    /// decided where the torus was minted, so no torus whose `R − r` is
+    /// in band reaches this reader.
     #[test]
-    fn a_torus_whose_ring_is_in_band_leaves_the_sheet_uncertified() {
+    fn a_sheet_clear_of_a_ring_torus_reads_off() {
         let s = sheet(
             &[(1.2, 0.5), (1.3, 0.6), (1.4, 0.7)],
             vec![0.0, 0.0, 0.1, 1.0, 1.0],
@@ -5066,15 +5065,9 @@ mod spline_off_carrier_rows {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 10.0), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(major_radius, 1.0, geom_core::Tol::witness()),
         };
-        let b = band();
         assert!(
-            spline_off_carrier(&s, &torus(3.0), b),
+            spline_off_carrier(&s, &torus(3.0), band()),
             "a ring torus far off"
-        );
-        let gap = 0.5 * (b.zero() + b.escalate());
-        assert!(
-            !spline_off_carrier(&s, &torus(1.0 + gap), b),
-            "a torus whose ring is in band"
         );
     }
 

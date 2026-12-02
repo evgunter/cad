@@ -1614,9 +1614,11 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
             parallel(v1, 1.0, 0.0),
             meridian(0.0, v1, v0),
         ];
-        let s = Surface::Torus {
+        // `R < r`: an apple sheet (a torus holds a ring, `geom::RingTorus`).
+        let s = Surface::Spindle {
             frame: geom::Frame::new(p3(o[0], o[1], o[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
+            major_radius: T::from_f64(big),
+            minor_radius: T::from_f64(r),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|fc| {
             let (lo, hi) = fc.area.certified_bracket().expect("a certified area");

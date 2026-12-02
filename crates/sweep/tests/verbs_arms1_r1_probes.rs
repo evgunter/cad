@@ -37,7 +37,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use topo::construction::Construct;
 
 use geom::Surface;
 use geom::SurfaceKind;
@@ -47,9 +46,8 @@ use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
 use sweep::test_support::{RevolvedBody, keyed, revolved_about_y};
-use topo::construction::FaceSurface;
 use topo::query::{self, SurfaceKindSet};
-use topo::{Body, EdgeKey, ValidationError, validate_geometric};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -461,63 +459,4 @@ fn the_partial_zone_refuses_through_its_own_gates() {
         Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
         other => panic!("the open arc refuses through its own gates, got {other:?}"),
     }
-}
-
-/// **The `DegenerateTorusEscalated` arm is reachable.** A torus whose
-/// `R − r` margin lands INSIDE the decision band cannot be classified
-/// at this tolerance; tier 3 must say so (escalate), not silently pick
-/// a side. Red if the escalation arm of the new net is dead code.
-#[test]
-fn a_torus_on_the_ring_convention_boundary_escalates_at_tier_3() {
-    let body = bored_dome();
-    let rim = bored_dome_equator(&body, &body);
-    let out = fillet_edges(
-        &sweep::test_support::at_rest(&body.body, tol()),
-        &[rim],
-        0.1,
-        tol(),
-    )
-    .unwrap();
-    validate_geometric(&out.body, tol()).expect("tier-3 valid before the plant");
-    let band_face = out.band_faces[0];
-    let surface = out.body.face_surface(band_face).unwrap().clone();
-    let Surface::Torus {
-        frame: carrier_frame,
-        ring,
-        ..
-    } = surface
-    else {
-        panic!("the band is a torus");
-    };
-    let major_radius = ring.major_radius();
-    // Lifts RechartStrandsDescriptions: the in-band torus is what tier 3 must escalate.
-    let mut body = out.body.clone().into_body();
-    body.set_face_surface_unvouched_for_tests(
-        band_face,
-        FaceSurface::New {
-            surface: Surface::Torus {
-                frame: carrier_frame,
-                ring: geom::RingTorus::fixture(
-                    major_radius,
-                    major_radius - tol().eps() * tol().k().sqrt(),
-                    geom_core::Tol::witness(),
-                ),
-            },
-            sense: true,
-        },
-    )
-    .unwrap();
-    let errors = validate_geometric(&body, tol()).expect_err("the boundary cannot pass");
-    assert!(
-        errors
-            .iter()
-            .any(|e| matches!(e, ValidationError::DegenerateTorusEscalated { .. })),
-        "R − r in-band must escalate, got {errors:?}"
-    );
-    assert!(
-        !errors
-            .iter()
-            .any(|e| matches!(e, ValidationError::DegenerateTorus { .. })),
-        "an in-band margin must not be silently classified, got {errors:?}"
-    );
 }

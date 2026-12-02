@@ -1972,7 +1972,7 @@ fn plane_wall_case<T: Decide>(
         };
     }
     // The cone (C5's plane×cone arm): the tilted ellipse and the
-    // axis-normal circle are conics to select an arc of; let major_radius = ring.major_radius(); the apex lane's
+    // axis-normal circle are conics to select an arc of; the apex lane's
     // generator pair is the ruling case, its tangent generator the
     // tangent one — the cylinder's parallel-axis lane, one kind over.
     // The reach names the wall it measured, and each arm refuses a wall

@@ -3248,10 +3248,9 @@ pub(super) mod tests {
     }
 
     /// **The torus enclosures hold every point they claim**, counterexample
-    /// search over thin, fat, horn and spindle tori on tilted axes and
-    /// boxes from 1e-4 to a third of the tube (a ring torus's enclosures
-    /// never refuse; a spindle's may, and are read only where they do
-    /// not): at sampled points of each box the residual's
+    /// search over thin and fat ring tori on tilted axes and boxes from
+    /// 1e-4 to a third of the tube (a ring torus's enclosures never
+    /// refuse): at sampled points of each box the residual's
     /// point enclosure meets the box's (an unsound mean-value term or a
     /// gradient that is not `g`'s own misses it), a box holding a surface
     /// point keeps zero (exclusion there would lose a section), and the
@@ -3263,7 +3262,11 @@ pub(super) mod tests {
         for _ in 0..fuzz::scaled(200) {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
-            let ring = big > 1.01 * small;
+            // A torus holds a ring (`geom::RingTorus`): the draws that
+            // were spindle or horn data are skipped, the stream unmoved.
+            if big <= 1.05 * small {
+                continue;
+            }
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -3280,7 +3283,7 @@ pub(super) mod tests {
             let grad = implicit_gradient_enclosure(&t, b);
             let ctx = format!("{t:?} over {b:?}: {enc:?}; {}", fuzz::replay());
             let certified = enc.is_certified() && grad.iter().all(|g| g.is_certified());
-            assert!(certified || !ring, "a ring torus never refuses: {ctx}");
+            assert!(certified, "a ring torus never refuses: {ctx}");
             if !certified {
                 continue;
             }
@@ -3298,9 +3301,6 @@ pub(super) mod tests {
                     at.lo() <= enc.hi() && enc.lo() <= at.hi(),
                     "g at {p:?} is {at:?}, outside {ctx}"
                 );
-                if !ring {
-                    continue;
-                }
                 let step = 1e-6 * small;
                 let g_at = implicit_gradient_enclosure(&t, Box3::between(p, p));
                 for (k, e) in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
@@ -3422,11 +3422,17 @@ pub(super) mod tests {
         }
     }
 
-    /// **A spindle torus near its axis refuses**: `A` straddles zero
-    /// there, and `g` and `∇g` divide by it.
+    /// **A spindle sheet has no enclosure, and a ring torus's `A` clears
+    /// zero**: on a sheet `A = |q|² + R² − r²` reaches zero near the axis,
+    /// and `g` and `∇g` divide by it, so the sheet's kind has no arm; a
+    /// torus holds a ring (`geom::RingTorus`), whose `A > 0`.
     #[test]
     fn a_torus_enclosure_refuses_where_a_touches_zero() {
-        let spindle = torus([0.0; 3], [0.0, 0.0, 1.0], 0.2, 0.5);
+        let spindle = Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            major_radius: 0.2,
+            minor_radius: 0.5,
+        };
         let b = Box3::around(Point3::new(0.0, 0.0, 0.0), 0.05);
         assert!(!implicit_enclosure(&spindle, b).is_certified());
         assert!(
