@@ -2437,3 +2437,6 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - On the code head `8419039a33`: lint and test (app) green. Test (kernel) is red only on main's rows, plus one time bar reached through the `pub(crate) mod tests` token, which is now in the slow set with its reason.
   - Mesh budget at 6 h is main's P0.
   - Owed: no model-compare row (dispatched during the outage). Next is U4d, the spline arms, which has to be spec'd and dispatched.
+- 2026-12-02 07:15 — **U4d `the spline arms through cross`, spec'd before the draw:** letter H, tier dual.
+  - The fork was answered by Ev: the spline arms' lane (`9bfa0f7faa8`, fork log row 306).
+  - Depends on U4b (merged) and on U4c, now merged. The C5 sentence on the dual is owed by U4d.
