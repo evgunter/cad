@@ -1986,7 +1986,8 @@ fn door_answer(r: Result<mesh::Mesh, mesh::TessellateError>) -> String {
 /// into the rod's top cap (a plane) and, apart, into its wall: each door,
 /// `tessellate`, `tessellate_with` on a fresh memo, and `tessellate_with`
 /// on a memo that has just meshed the ring-free rod (the twin), gives the
-/// same answer, byte for byte where it meshes. The memo's key folds the
+/// same answer, byte for byte where it meshes; and the twin meshed after
+/// the ringed face through one memo is the twin's plain mesh. The memo's key folds the
 /// ring (`memo::FaceInputs::gather`), so the ringed face never takes its
 /// twin's entry: the cap refuses `EmptyLoop` through every door (its lane
 /// walks every loop) and the wall meshes through every door (its lane reads
@@ -2020,15 +2021,31 @@ fn a_lone_ring_answers_alike_through_both_doors() {
             let after = door_answer(
                 mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh),
             );
+            // And the other way round: the ringed face first, then its
+            // twin through the same memo, which meshes as it does plain.
+            let mut memo = mesh::PatchMemo::new();
+            let first = door_answer(
+                mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh),
+            );
+            let twin_after = door_answer(
+                mesh::tessellate_with(&twin, delta, tol(), &mut memo).map(|t| t.mesh),
+            );
+            let twin_plain = door_answer(mesh::tessellate(&twin, delta, tol()));
             let short = |s: &str| s.chars().take(120).collect::<String>();
             assert!(
                 plain.starts_with(if meshes { "meshed" } else { "refused EmptyLoop" })
                     && fresh == plain
-                    && after == plain,
-                "{what} δ {delta}: plain {} | memo fresh {} | twin first, then {}",
+                    && after == plain
+                    && first == plain
+                    && twin_after == twin_plain,
+                "{what} δ {delta}: plain {} | memo fresh {} | twin first, then {} | ringed \
+                 first {}, then the twin {} against its plain {}",
                 short(&plain),
                 short(&fresh),
-                short(&after)
+                short(&after),
+                short(&first),
+                short(&twin_after),
+                short(&twin_plain)
             );
         }
     }
