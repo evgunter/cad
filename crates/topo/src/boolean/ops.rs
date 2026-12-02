@@ -6119,6 +6119,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     // The row in the keys the lineage reads: a divided cell in its
     // operand's, a kept one as the result holds it.
     let mut removed: Option<super::records::RemovedIn<'b, T>> = None;
+    let mut relabelled = None;
     let (row, lineage) = match divided {
         None => {
             let (Some(x), Some(y)) = (live(0)?, live(1)?) else {
@@ -6136,7 +6137,15 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
-            let cells = ends.map(|(_, c)| c);
+            // The row's cells as the lineage and the removed members key
+            // them, by bare cell: one cell per operand, so where the two
+            // keys are equal the divided face is keyed by the null face
+            // key, which names no cell of either.
+            let mut cells = ends.map(|(_, c)| c);
+            if cells[0] == cells[1] {
+                cells[i] = Cell::Face(FaceKey::default());
+                relabelled = Some((cells[i], ends[i].1));
+            }
             // The removed fragments are the divided face's operand
             // clone's, read with the other cell in the two clones' one
             // body.
@@ -6196,7 +6205,9 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     let refused = |refusal: super::CarryRefusal| match found {
         Some(row) => BooleanError::CarryRefused {
             row: super::RefusedRow::Found,
-            refusal: refusal.renumbered(super::reduce::index(row)),
+            refusal: relabelled
+                .map_or(refusal, |(label, cell)| refusal.relabelled(label, cell))
+                .renumbered(super::reduce::index(row)),
         },
         None => BooleanError::JoinDesync {
             what: "the carry refused a row it places by lineage",
@@ -6953,7 +6964,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // alike: the section certificate places the circle inside
             // one face (R-loop), and that face takes the cut
             // ([`SphereCutIn`]).
-            let ball_box = boxes::centred_box(center, radius, pad);
+            let ball_box = boxes::centred_box(center, radius.get(), pad);
             for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
                 if y_row.face != yf {
                     return Err(BooleanError::ClassificationInvariant {
@@ -6981,7 +6992,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &geom::Surface::Plane { frame } => {
                         let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let (side, s) =
-                            match ball_against_plane(center, radius, origin, normal, band) {
+                            match ball_against_plane(center, radius.get(), origin, normal, band) {
                                 Ok(read) => read,
                                 Err(diag) => {
                                     if !faces()?.is_empty() {
@@ -7009,7 +7020,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // of every boundary-edge box cannot
                                 // cross the boundary, so one exact
                                 // witness extends to the whole circle.
-                                let (foot, rho) = sphere_plane_circle(center, radius, normal, s);
+                                let (foot, rho) =
+                                    sphere_plane_circle(center, radius.get(), normal, s);
                                 let circle = crate::separating::Circle {
                                     frame: frame.with_origin(foot),
                                     radius: rho,
@@ -7053,7 +7065,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         (holder, SectionRefusal::Loop) => {
                                             cut_ins.push(plane_circle_cut_in(
                                                 (x_is, holder),
-                                                (center, radius),
+                                                (center, radius.get()),
                                                 (foot, rho),
                                                 (normal, u_ref),
                                             ));
@@ -7109,7 +7121,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // decided margin.
                         let gap = match crate::validate::decide_nonzero(
                             "bool_sphere_sphere_gap",
-                            Margin::of(d - (radius + r2)),
+                            Margin::of(d - (radius.get() + r2.get())),
                             band,
                         ) {
                             Ok(gap) => gap,
@@ -7128,8 +7140,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // other) is boundary-disjoint too;
                                 // anything else is the sphere×sphere
                                 // seam frontier.
-                                let big = radius.max(r2);
-                                let small = radius.min(r2);
+                                let big = radius.get().max(r2.get());
+                                let small = radius.get().min(r2.get());
                                 // Neither separated nor strictly nested:
                                 // the CARRIERS cross in a circle while the
                                 // crossing layer found no edge crossing a
@@ -7223,7 +7235,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // reach costs the operation its answer.
                         if !ball_may_reach(
                             (y, yf, &y_row.bbox),
-                            (center, radius, &ball_box),
+                            (center, radius.get(), &ball_box),
                             axes.of(a, b, band),
                             pad,
                             band,
@@ -7349,7 +7361,7 @@ fn sphere_pair_cut<T: Decide>(
                 operand,
                 face: holder,
                 center,
-                radius,
+                radius: radius.get(),
                 section: CutSection::Circle {
                     foot,
                     rho,
@@ -7454,14 +7466,47 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
         .collect())
 }
 
+/// **The cut's meridian arc's frame**: about `w`, the meridian plane's
+/// decided normal reversed and held as decided, its seam the low end's
+/// offset `from` the centre. The offset's raw part square to `w` is
+/// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
+/// the one `w` and the seam state
+/// ([`geom_core::RigidMotion::from_aim_and_reference`]), its stated-point
+/// read at an enclosure scalar kept.
+///
+/// # Errors
+///
+/// The seam's refusal: the low end on the meridian's axis, or an offset
+/// not a finite direction, or in the band.
+fn meridian_arc<T: Decide>(
+    center: Point3<T>,
+    w: geom_core::UnitVec3<T>,
+    from: Vec3<T>,
+    band: Band,
+) -> Result<geom::Frame<T>, geom_core::UnitVec3Error> {
+    geom_core::RigidMotion::from_aim_and_reference(
+        center,
+        w,
+        from,
+        "bool_sphere_cut_arc_seam",
+        band,
+    )
+    .map(|motion| geom::Frame::of_motion(&motion))
+    .map_err(|refusal| refusal.error)
+}
+
 /// **The sphere cut's meridian plane** on its normal `k`, which the
-/// cut decided a direction (`bool_sphere_cut_meridian`), and `h` square
-/// to it: the frame they state ([`geom_core::RigidMotion::squared`]),
-/// whose stated-point read at an enclosure scalar a mint at the scalar
-/// would widen. The decision is the cut's own, so nothing is decided
-/// again here.
-fn meridian_plane<T: Real>(center: Point3<T>, k: Vec3<T>, h: Vec3<T>) -> geom::Frame<T> {
-    geom::Frame::of_motion(&geom_core::RigidMotion::squared(center, k, h))
+/// cut decided a direction (`bool_sphere_cut_meridian`) and holds, and
+/// `h` square to it: the frame they state about the held normal
+/// ([`geom_core::RigidMotion::squared_about_stated`]), whose stated-point
+/// read at an enclosure scalar a mint at the scalar would widen. The
+/// decision is the cut's own, so nothing is decided again here.
+fn meridian_plane<T: Real>(
+    center: Point3<T>,
+    k: geom_core::UnitVec3<T>,
+    h: Vec3<T>,
+) -> geom::Frame<T> {
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(center, k, h))
 }
 
 /// Applies the scan's cut-ins ([`SphereCutIn`]): each face is cut along
@@ -7565,7 +7610,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        let k = k.normalize();
+        // The meridian normal, squared and held as a direction: the arc's
+        // and the plane's frames are stated about it.
+        let k_dir = geom_core::UnitVec3::squared(k);
+        let k = k_dir.get();
         let h = k.cross(axis);
         // The cut's half-meridian, a curve on the face's sphere: its chart
         // framed on `h`, its meridian at azimuth `0`. A boundary arc lies
@@ -7578,7 +7626,21 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             true,
         ) {
             Ok(meridian) => meridian,
-            Err(_) => unreachable!("a sphere has meridians"),
+            // A sphere has meridians; one whose seam the band leaves open
+            // (a radius in band of zero, at the interval scalar) escalates,
+            // and one decided a point refuses, typed.
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { diag, .. }) => {
+                return Err(esc(diag));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
+                unreachable!("a sphere has meridians: {refused:?}")
+            }
         };
         // A point of the half-meridian by its coordinates across and
         // along the axis, `r·(cos φ, sin φ)`.
@@ -8111,9 +8173,19 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
-        let carrier = geom::Curve3::circle(cut.center, w, r, u_arc);
+        let carrier = geom::Curve3::Circle(geom::Circle::new(
+            meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
+                |refusal| match refusal {
+                    geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
+                    _ => refuse(
+                        "the cut's low end stands on its meridian's axis: its arc has no seam",
+                    ),
+                },
+            )?,
+            r,
+        ));
         let plane = body.add_surface(geom::Surface::Plane {
-            frame: meridian_plane(cut.center, k, h),
+            frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(
             crate::euler::MefSite::Chords {
@@ -10123,7 +10195,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ruling = geom::Curve3::line(
             Point3::new(0.0, 0.0, 0.0),
@@ -10835,7 +10907,7 @@ mod tests {
                             geom_core::Vec3::new(0.0, 0.0, 1.0),
                             geom_core::Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -10847,7 +10919,7 @@ mod tests {
             panic!("the cap's carrier is the sphere");
         };
         let center = frame.origin();
-        let ball_box = boxes::centred_box(center, radius, pad);
+        let ball_box = boxes::centred_box(center, radius.get(), pad);
         for (what, (x, y, z), reached) in [
             (
                 "inside the ball, off the cap",
@@ -10869,7 +10941,7 @@ mod tests {
                 assert_eq!(
                     ball_may_reach(
                         (&other, yf, &face_box),
-                        (center, radius, &ball_box),
+                        (center, radius.get(), &ball_box),
                         axes.of(&capped, &other, band),
                         pad,
                         band,
@@ -11894,6 +11966,81 @@ mod witness_rows {
                 Ok(super::PieceRead::NotIn)
             ),
             "a trim's Out is NotIn"
+        );
+    }
+}
+
+/// **The sphere cut's arc decides its seam off the raw offset**
+/// ([`meridian_arc`], `bool_sphere_cut_arc_seam`): a low end square to the
+/// meridian's axis states the frame `w` and `from / r` give, bit for bit;
+/// one on the axis refuses as degenerate; and one whose offset stands off
+/// the axis by less than the band does not decide, on a sphere small
+/// enough (`r = 0.01`) that the same offset normalized first would stand
+/// off it by fifty times as much, past the band. Mutants: the decision
+/// dropped (the on-axis end mints a poisoned frame) reds both rows; the
+/// offset normalized before it is decided, `from.normalize()` or
+/// `from / r`, reds the in-band row on the small sphere.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod meridian_arc_rows {
+    use super::meridian_arc;
+    use geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    #[test]
+    fn the_cut_arcs_seam_is_its_raw_offset_decided() {
+        let (center, w, r) = (
+            Point3::new(1.0, -2.0, 0.5),
+            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            2.0,
+        );
+        let from = Vec3::new(0.0, 2.0, 0.0);
+        let Ok(frame) = meridian_arc(center, w, from, band()) else {
+            panic!("a seam square to the axis is a direction");
+        };
+        let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+        assert_eq!(
+            [
+                frame.origin() - Point3::origin(),
+                frame.axis(),
+                frame.u_ref()
+            ]
+            .map(bits),
+            [center - Point3::origin(), w.get(), from / r].map(bits),
+            "the frame the axis and the seam state"
+        );
+        assert!(
+            matches!(
+                meridian_arc(center, w, Vec3::new(0.0, 0.0, 2.0), band()),
+                Err(UnitVec3Error::Degenerate)
+            ),
+            "a low end on the axis has no seam"
+        );
+    }
+
+    #[test]
+    fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
+        let (center, w) = (
+            Point3::new(1.0, -2.0, 0.5),
+            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+        );
+        let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
+        assert!(
+            meridian_arc(center, w, near, band()).is_err(),
+            "a low end off the axis inside the band is not decided a seam"
+        );
+        let small = 0.01;
+        let near = Vec3::new(0.0, 0.5 * band().zero(), small);
+        assert!(
+            0.5 * band().zero() / small > band().escalate(),
+            "normalized, the offset would stand past the band"
+        );
+        assert!(
+            meridian_arc(center, w, near, band()).is_err(),
+            "on a small sphere the raw offset, not its direction, is decided"
         );
     }
 }

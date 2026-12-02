@@ -44,3 +44,44 @@ Also to settle in that unit, from a designer: a divider's lever from below
 assumes the point at the corner's arm along the divider lies in the part
 where both edges run; a face boundary that cuts into the sector before the
 arm would break that.
+
+## Evidence from the two reviews of PR 7942 (2026-12-01)
+
+Reports: `analysis/oneround/sector-departure/review-report.md` on
+`oneround/sector-departure-review-r1` (`b8b919cbf6`) and on
+`oneround/sector-departure-review-r2` (`82c465b9ad`), each with its probes.
+
+- **A first-order definite sign between two curved edges, false on a body,
+  main and the unit alike.** A lamina whose loop passes one point twice: an
+  arc of a circle of radius 2 bending down, and a second pass on a circle of
+  radius 1, also bending down, leaving tilted 1e-6 above the first's tangent.
+  The second stands inside the corner only for arc length under 4e-6, by at
+  most 1.0e-12, and is 0.35 below it at x = 0.9; `validate` refuses
+  `PinchCornerCrossed` on both. Also a lens of two arcs of radius 1000 over a
+  chord of 1.265e-3, every point within 0.4e-9 of the other arc, read
+  definitely convex on both. Past a half turn the unit's bound from below is
+  longer than main's lever, so the sign is read more often there.
+- **The second order is no stand-off either.** `corner_holds` reads, where the
+  first-order side is Zero, the parting `(κ − κ_b)·û·l²/2` at the same arm.
+  That is the separation of the two osculating circles at chord `l`, and the
+  edges' only where both are circles: an ellipse of semi-axes 10 and 1 against
+  a circle 1e-8 off its curvature at the pinch reads 1.25e-7 "inside", where
+  the circle stands inside the corner by at most 5.1e-13 and the ellipse then
+  rises 8.9e-3 clear of it. On main in the cut (`fate`); PR 7942 carried it to
+  tier 3's pinch corners, the split's cone corners and the census's overlap
+  corners, and its fix pass takes it back out of those.
+- **The two orders are decided apart.** The jet `s·l + b·l²/2` is read as the
+  first-order side at the arm and, only if that is Zero, the parting alone;
+  the sum is never decided. On main in the cut.
+- **Two corner predicates, two questions.** `validate::wedge_holds_named` (the
+  base's: first order only, each side levered at the tested direction's own
+  length) and `corner_holds` (the lesser of the pair, with the parting)
+  decide differently on line edges too: a corner reaching 1e-3 against
+  another pass's line reaching 1 at 5e-9 is crossed by the first (the line's
+  far end, a point straight out of the corner, stands 5e-9 across the bound's
+  line) and `Tied` by the second (a Zero over the part where both run, which
+  its consumers then act on as "never part"). Which reading a pinch, a cone
+  corner and an overlap corner are owed, over which extent, is part of this
+  row's unit.
+
+**At the dihedral wedge too (the first review of PR 7262, NOTE 2; added 2026-12-01).** A dome's equator reads `Crease` at margin 1.0 on main and on the turn lever's head alike: the lever from below is 2.0, the diameter, folded with the sphere's curvature arm 1, where no point of the face stands more than 0.7071 off the other's tangent plane. The reviewer could not build a band-flat curved pose (the revolve door merges an arc that lies within the band of its chord), so this is the over-lever shown at a definite margin, not a wrong verdict. The Zero's lever at these doors is measured from the edge's middle while its datum is read at each station (the second review's N4): the same row.

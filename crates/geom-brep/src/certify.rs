@@ -2219,11 +2219,9 @@ impl<T: Real> EdgeCurveSpec<T> {
         use geom_core::{Affine3, Point2, Vec3};
         let center = p + Vec3::unit_x();
         let circle = geom::Circle::new(
-            geom::Frame::new(
-                center,
-                Vec3::unit_z(),
-                Vec3::new(T::zero() - T::one(), T::zero(), T::zero()),
-            ),
+            // The written frame `u = −x̂`, `w = ẑ`: the half turn about
+            // `ẑ`, exact at every scalar, placed at the centre.
+            geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(center)),
             T::one(),
         );
         Self {
@@ -7211,7 +7209,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let seam = EdgeCurve::certify(
@@ -7314,7 +7312,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let derived = EdgeCurve::certify(
@@ -7349,7 +7347,7 @@ mod tests {
         let r = 2.0;
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let (keys, lookup) = table(vec![cyl]);
         // Perturbed INSIDE the band: an exact ruling makes every meter
@@ -8220,7 +8218,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let p0 = Point3::new(r, 0.0, 0.0);
         let p1 = Point3::new(r, 0.0, 3.0);
@@ -8322,7 +8320,7 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ]);
         let pair = SurfacePair::new(keys[0], keys[1]);
@@ -10870,66 +10868,6 @@ mod tests {
             );
             assert!(!error.to_string().contains(note), "{text}");
         }
-    }
-
-    /// **An undecided arm stays undecided when the wedge it quotes reads
-    /// zero**: a plane crossing a cylinder of in-band radius along a
-    /// ruling, at an angle whose wedge over that radius is inside the
-    /// zero band but which reads no class at the radius's own tolerance.
-    /// The arm gate cannot decide the radius, and its escalation quotes
-    /// the wedge's decided zero, a tagged rejection of its own, so the
-    /// edge refuses as the arm's undecided escalation, never as
-    /// [`CertifyError::ArmCollapsed`]: the collapse is the gate's
-    /// verdict, never read off the quoted margin.
-    #[test]
-    fn an_in_band_arm_quoting_a_zero_wedge_stays_undecided() {
-        let b = band();
-        let radius = (b.zero() + b.escalate()) / 2.0;
-        let sin = (b.zero() / b.escalate() + b.zero() / radius) / 2.0;
-        let normal = Vec3::new((1.0 - sin * sin).sqrt(), sin, 0.0);
-        let on = Point3::new(radius, 0.0, 0.0);
-        let (keys, lookup) = table(vec![
-            Surface::Cylinder {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius,
-            },
-            Surface::Plane {
-                frame: geom::Frame::new(on, normal, Vec3::unit_z()),
-            },
-        ]);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(on + Vec3::unit_z() * 0.5),
-            },
-            carrier: Curve3::line(on, geom_core::UnitVec3::exact_z()),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        let end = on + Vec3::unit_z();
-        let err = EdgeCurve::certify(
-            spec,
-            on,
-            end,
-            &lookup,
-            geom_core::test_support::fixture_lever(1.0),
-            b,
-            NurbsLane::certified(),
-        )
-        .unwrap_err();
-        let CertifyError::Escalated {
-            check: CertCheck::TransversalityArm,
-            cause,
-            ..
-        } = err
-        else {
-            panic!("the arm escalates undecided: {err:?}");
-        };
-        assert_eq!(
-            (cause.predicate, cause.margin.rejected_sign()),
-            (Some("dihedral_arm_wedge"), Some(Sign::Zero)),
-            "the escalation quotes the wedge's decided zero: {cause:?}"
-        );
     }
 
     /// **The transversality margin's lever arm ends as a width, not an

@@ -296,11 +296,14 @@ fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>
     Some(match *surface {
         Surface::Plane { .. } => (y2.clone(), T::one()),
         Surface::Cylinder { radius, .. } => (
-            sub(&radial, &scale(radius.powi(2), &w2)),
+            sub(&radial, &scale(radius.get().powi(2), &w2)),
             two * (a.powi(2) + b.powi(2)).sqrt(),
         ),
         Surface::Sphere { radius, .. } => (
-            sub(&add(&radial, &mul(y2, y2)), &scale(radius.powi(2), &w2)),
+            sub(
+                &add(&radial, &mul(y2, y2)),
+                &scale(radius.get().powi(2), &w2),
+            ),
             two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
         ),
         Surface::Cone { half_angle, .. } => {
@@ -560,7 +563,7 @@ mod rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 

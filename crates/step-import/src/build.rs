@@ -1180,6 +1180,29 @@ fn deferred_carrier(
     Ok(carrier)
 }
 
+/// **The meridian circle at the azimuth `radial`** about `axis`, centred
+/// at `center`: normal `radial × axis`, reference direction `radial`.
+/// `radial` is a direction the caller already decided off the axis
+/// (`checked_direction`), so the frame is the one the pair states about
+/// the normal, unit by the pair's squareness and held as such
+/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
+/// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)),
+/// its stated-point read kept.
+fn meridian(
+    center: Point3<f64>,
+    (radial, axis): (Vec3<f64>, Vec3<f64>),
+    radius: f64,
+) -> Curve3<f64> {
+    Curve3::Circle(geom::Circle::new(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            center,
+            geom_core::UnitVec3::held(radial.cross(axis)),
+            radial,
+        )),
+        radius,
+    ))
+}
+
 /// **A periodic surface's own generators through `p`**: the ruling of a
 /// cylinder or a cone, the meridian and the parallel of a sphere, and a
 /// torus's tube circle and parallel, each the surface's iso through the
@@ -1202,7 +1225,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let origin = frame.origin();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius, axis))
+                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
                 .into_iter()
                 .collect()
         }
@@ -1232,13 +1255,11 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 return Vec::new();
             };
             vec![
-                Curve3::circle(center, radial.cross(axis), radius, radial),
-                Curve3::circle(
-                    center + axis * (radius * dir.y),
-                    axis,
-                    radius * dir.x,
-                    frame.square().u_ref,
-                ),
+                meridian(center, (radial, axis), radius.get()),
+                Curve3::Circle(geom::Circle::new(
+                    frame.with_origin(center + axis * (radius.get() * dir.y)),
+                    radius.get() * dir.x,
+                )),
             ]
         }
         Surface::Torus {
@@ -1256,18 +1277,11 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             };
             let (cv, sv) = (tube.x, tube.y);
             vec![
-                Curve3::circle(
-                    center + radial * major_radius,
-                    radial.cross(axis),
-                    minor_radius,
-                    radial,
-                ),
-                Curve3::circle(
-                    center + axis * (minor_radius * sv),
-                    axis,
+                meridian(center + radial * major_radius, (radial, axis), minor_radius),
+                Curve3::Circle(geom::Circle::new(
+                    frame.with_origin(center + axis * (minor_radius * sv)),
                     major_radius + minor_radius * cv,
-                    frame.square().u_ref,
-                ),
+                )),
             ]
         }
         Surface::Plane { .. }
@@ -2014,10 +2028,6 @@ fn circle_column_match(
 /// edge's end). Both the column and the printed spline are then certified
 /// against it ([`circle_column_match`]). `None` where the column reads as
 /// no circle at the band.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn column_circle(
     iso: &geom::NurbsCurve3<f64>,
     ends: (Point3<f64>, Point3<f64>),
@@ -2032,15 +2042,7 @@ fn column_circle(
     if order.forward {
         return Some(circle);
     }
-    match Curve3::circle(
-        circle.frame().origin(),
-        -circle.axis(),
-        circle.radius(),
-        circle.u_ref(),
-    ) {
-        Curve3::Circle(reversed) => Some(reversed),
-        _ => None,
-    }
+    Some(circle.placed(geom::Frame::reversed))
 }
 
 /// Which way round a wall's column's ends `(first, last)` are the edge's
@@ -2333,9 +2335,9 @@ fn singular_point(
             };
             let axis = frame.square().axis;
             let side = if (printed - center).dot(axis) >= 0.0 {
-                radius
+                radius.get()
             } else {
-                -radius
+                -radius.get()
             };
             center + axis * side
         }
@@ -2943,7 +2945,7 @@ mod tests {
         };
         let cylinder = |origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let face = |id: u64| FaceSpec {
             id,
@@ -3395,7 +3397,7 @@ mod tests {
         };
         let wall = |origin: Point3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         SolidSpec {
             id: 1,
@@ -3478,7 +3480,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::new(1.0, 4.0, 5.0);
         let rulings = generators_through(&cylinder, p);

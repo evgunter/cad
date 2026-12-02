@@ -55,8 +55,8 @@ pub use solve::{
 pub use turn::{SNAP_TURN, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
-    ChainTurn, Charted, MatedDirection, MatedHold, chain_turns, face_chart_slides, flipped,
-    mated_direction, read_back, side_flipped, spin_as_chain_turn,
+    ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides,
+    flipped, mated_direction, read_back, side_flipped, spin_as_chain_turn,
 };
 
 /// Which side of a mate a diagnostic is about.
@@ -866,6 +866,16 @@ pub enum LeverRefusal {
         /// Why its reach is not in hand.
         refusal: ReachRefusal,
     },
+    /// **A carriage's reach**, refused: what a reader of a frame's turn
+    /// carries through it (a profile's loops or sweep on a face's chart
+    /// or a datum's frame; a mirror's, a split's or a measure's body
+    /// through a datum's) has no finite extent to lever the turn over.
+    Carried {
+        /// The node whose body it is.
+        shape: RecipeNodeId,
+        /// Why its reach is not in hand.
+        refusal: ReachRefusal,
+    },
     /// Both parts' reach is in hand, but the lever they form with the
     /// datum's own terms is a length the format cannot decide a tilt
     /// over ([`coset::Arm::of`]): each half is finite where it is
@@ -907,6 +917,14 @@ impl crate::spoken::Say for LeverRefusal {
                     "the body ",
                     by.node(*shape),
                     sentence!(" copies ", Said(&refusal, by))
+                )
+            }
+            Self::Carried { shape, refusal } => {
+                say!(
+                    f,
+                    "the body ",
+                    by.node(*shape),
+                    sentence!(", carried through a frame's turn, ", Said(&refusal, by))
                 )
             }
             Self::OutOfRange { parts, datum } => {
@@ -1187,6 +1205,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     (
         value::FACE_CHART_SELECTION_POLE,
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
+    ),
+    (
+        value::DATUM_SELECTION_POLE,
+        "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
         "mate_chart_slides_span",

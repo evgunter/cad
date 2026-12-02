@@ -432,7 +432,7 @@ fn probe_replay_determinism() {
 fn probe_seam_straddle_and_exact_full_wrap() {
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let tau = std::f64::consts::TAU;
     // Same branch: fine.

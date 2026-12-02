@@ -571,13 +571,15 @@ BOUNDS_ALLOWLIST=(
   # `sweep_and_settle`, is the one driver every boolean sweeps through,
   # and rides the same seam: it forwards to `sweep_direction` twice and
   # reads no bracket of its own (`Decide` alone does not compile there).
-  # Six more ride to the touch reading the same way: `curved_face_arm`,
-  # `wall_crossing` and `settle_deferred` to `face_reading::face_crossings`,
-  # and the spline span's `composite_count` and its two lanes,
-  # `spline_plane_crossings` and `spline_wall_event`, to
-  # `carrier_touch::off_face`; none reads a bracket of its own (without
-  # `Bounds` those calls do not compile). 5 + 6 = 11.
-  'crates/topo/src/boolean/reduce.rs 11 2026-07-29 (M5 PR 8), the driver amendment'
+  # Seven more ride to the touch reading the same way: `curved_face_arm`,
+  # `wall_crossing`, `span_verdict` (the one event reading both lanes take,
+  # `wall_crossing`'s body until GERM U4c) and `settle_deferred` to
+  # `face_reading::face_crossings`, and the spline span's
+  # `composite_count` and its two lanes, `spline_plane_crossings` and
+  # `spline_wall_event`, to `carrier_touch::off_face`; none reads a
+  # bracket of its own (without `Bounds` those calls do not compile).
+  # 5 + 7 = 12.
+  'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
   # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
   # and `run_members`, its body: it reads each member's box through
   # `Separation::of` and runs every judgement and fold step through the
@@ -597,7 +599,12 @@ BOUNDS_ALLOWLIST=(
   # which `nary_boolean_apart` now is with no motion: it takes each
   # member into the computing frame (`Placed::taken`) and runs
   # `run_members` over them, and reads no bracket of its own. 4 + 1 = 5.
-  'crates/topo/src/boolean/nary.rs 5 2026-07-29 (M5 PR 8), the driver amendment'
+  # The sixth is `tool_material`, `cut_by_material`'s first half split
+  # out so a cut's refusal and the tests read the same material: it runs
+  # the tool's fold through `run_members` and reads no bracket of its
+  # own; `cut_by_material` keeps the cut through `boolean_op_given`.
+  # 5 + 1 = 6.
+  'crates/topo/src/boolean/nary.rs 6 2026-07-29 (M5 PR 8), the driver amendment'
   # `separation.rs` is THREE. The ledger entry enumerates three seams
   # (`Separation::of`, the pair certificate, `image`), and the pair
   # certificate is `Separation::apart`, every pair of placed copies no

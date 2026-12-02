@@ -195,7 +195,9 @@ fn fit_payload(e: &pncad::geom::FitError) {
 fn node_error_payload(e: &pncad::document::NodeErrorKind) {
     match e {
         pncad::document::NodeErrorKind::Blend { error, .. } => named::<&BlendError>(error),
-        pncad::document::NodeErrorKind::Boolean(inner) => named::<&BooleanError>(inner),
+        pncad::document::NodeErrorKind::Boolean { error: inner, .. } => {
+            named::<&BooleanError>(inner)
+        }
         pncad::document::NodeErrorKind::Transform(inner) => named::<&TransformError>(inner),
         _ => {}
     }
@@ -414,6 +416,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnOverrunChord => "turn_overrun_chord",
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
+        BlendDecision::CarrierFrame => "carrier_frame",
     }
 }
 
@@ -3967,6 +3970,139 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
             other => panic!("expected a Part refusal, got {other:?}"),
         },
         other => panic!("a stale pin must refuse at evaluation, got {other:?}"),
+    }
+}
+
+/// **A part recorded at another ε refuses at the seam before any radius
+/// is minted** (DESIGN `[sizes]`): a radius witness's band is the
+/// process's, the only band there is, so a document recorded at another
+/// ε is never built here. The part is a disc's extrusion, whose wall is
+/// a cylinder: at the process's ε its evaluation mints the wall's
+/// radius (the control, read from the extrude's own decision log), and
+/// recorded at another every door refuses before the extrude runs: the
+/// evaluator fails the node `ToleranceConflict`, the load door returns
+/// no document, and the instance is `EpsilonSeam`. A failed node holds
+/// no value and so no log; the refusals are the evidence that nothing
+/// was built.
+#[test]
+fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_minted() {
+    use pncad::document::{
+        DocEdit, LoopProgram, Node, NodeErrorKind, NodeResult, PartFault, ProfileProgram,
+        ResolveFault,
+    };
+    const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
+    // The radius mints a node's own decision log holds.
+    let mints = |result: Option<&NodeResult<f64>>| match result {
+        Some(NodeResult::Ok(value)) => value
+            .verdicts
+            .iter()
+            .filter(|v| RADIUS_ROWS.contains(&v.predicate))
+            .count(),
+        _ => 0,
+    };
+    let evaluate = |doc: &pncad::document::ProfileDoc| {
+        pncad::document::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            Tol::witness(),
+        )
+    };
+    let dir = WsDir::new("eps-seam-witness");
+    let disc = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Circle {
+            centre: [len(0.0), len(0.0)],
+            radius: len(0.5),
+        }],
+        ids: Vec::new(),
+        on: None,
+    });
+    let part = pncad::document::ProfileDoc::empty(
+        pncad::document::DocumentId::derive("eps-seam-witness-part"),
+        Tol::witness(),
+    );
+    let (part, profile) = insert(part, disc);
+    let (part, body) = insert(
+        part,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.5),
+        },
+    );
+    let (part, copy) = place(part, body);
+    let part = product_is(part, &[copy]);
+
+    // The control: at the process's ε the wall's radius is minted.
+    let built = evaluate(&part);
+    assert!(
+        matches!(built.result(body), Some(NodeResult::Ok(_))),
+        "the control: the disc extrudes at the process's ε"
+    );
+    assert!(
+        mints(built.result(body)) > 0,
+        "the control: the wall's radius is minted in the extrude's log"
+    );
+
+    // Recorded at another ε, the evaluator refuses every node of it, so
+    // the extrude decides nothing.
+    let elsewhere = applied(
+        &part,
+        DocEdit::SetTolerance {
+            eps: 16.0 * Tol::witness().eps(),
+        },
+    )
+    .doc;
+    let refused = evaluate(&elsewhere);
+    assert!(
+        matches!(
+            refused.result(body),
+            Some(NodeResult::Failed(e))
+                if matches!(e.kind, NodeErrorKind::ToleranceConflict { .. })
+        ),
+        "the evaluator refuses a document recorded at another ε"
+    );
+
+    // Through the store the load refuses first: no document, so nothing
+    // of the part is evaluated, and the instance is the ε seam.
+    let text = pncad::document::save(&elsewhere, Tol::witness()).expect("the document saves");
+    assert!(
+        matches!(
+            pncad::document::load(&text, Tol::witness()),
+            Err(pncad::document::PersistError::ToleranceConflict { .. })
+        ),
+        "the load door refuses a document recorded at another ε"
+    );
+    dir.write("part.pncad", &text);
+    let doc_ref = pncad::document::DocRef {
+        id: elsewhere.id(),
+        pin: pncad::document::content_pin(&elsewhere, Tol::witness()).expect("the pin computes"),
+    };
+    let ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
+    let (doc, instance) = insert(
+        pncad::document::ProfileDoc::empty(
+            pncad::document::DocumentId::derive("eps-seam-witness-asm"),
+            Tol::witness(),
+        ),
+        asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
+    );
+    let ev = asm2a_eval(&doc, &ws);
+    match ev.result(instance) {
+        Some(NodeResult::Failed(e)) => assert!(
+            matches!(
+                &e.kind,
+                NodeErrorKind::Part {
+                    fault: PartFault::Unresolved {
+                        fault: ResolveFault::EpsilonSeam,
+                        ..
+                    },
+                    ..
+                }
+            ),
+            "a part recorded at another ε is the ε seam: {:?}",
+            e.kind
+        ),
+        other => panic!("a part recorded at another ε refuses, got {other:?}"),
     }
 }
 

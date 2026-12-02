@@ -525,7 +525,7 @@ fn the_r6_bracket_pocket_edge_no_longer_reaches_the_corner_wall() {
             matches!(
                 plate.face_surface(*fk),
                 Ok(geom::Surface::Cylinder { frame, radius, .. })
-                    if (*radius - 6.0).abs() < 1e-9
+                    if (radius.get() - 6.0).abs() < 1e-9
                         && (frame.origin().x - 6.0).abs() < 1e-9
                         && (frame.origin().y - 6.0).abs() < 1e-9
             )

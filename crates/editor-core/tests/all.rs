@@ -69,6 +69,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
+#[path = "a_node_failure_carries_its_site.rs"]
+mod a_node_failure_carries_its_site;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -671,12 +673,6 @@ mod review_m5_pr1_e2e_interval;
 mod review_m5_pr9_doc_probe;
 #[path = "review_m6_5_pr2_probes.rs"]
 mod review_m6_5_pr2_probes;
-#[path = "review_pick3_r1_probes.rs"]
-mod review_pick3_r1_probes;
-#[path = "review_pick3_r2_probes.rs"]
-mod review_pick3_r2_probes;
-#[path = "review_pick_r2_probes.rs"]
-mod review_pick_r2_probes;
 #[path = "ring_r1_names_probe.rs"]
 mod ring_r1_names_probe;
 #[path = "rv_onepred3_probes.rs"]
@@ -838,6 +834,8 @@ mod a_mirror_is_a_construction;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "datum_carriage.rs"]
+mod datum_carriage;
 #[path = "datum_review_a.rs"]
 mod datum_review_a;
 #[path = "decide_1_self_dot_interval.rs"]

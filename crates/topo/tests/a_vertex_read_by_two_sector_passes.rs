@@ -1969,3 +1969,103 @@ fn a_partner_tipped_off_the_face_still_ends_the_cut() {
         three_prime(&what, &out, &pose, false, None, None);
     }
 }
+
+/// **A cut by a tool read as its material cites the tool's own faces**:
+/// the two blocks in face contact, with a third block under the plate
+/// recorded against it alone, so the cut fuses the plate with the third
+/// block and grafts that material beside the standing upper block
+/// (`crates/topo/README.md`, `[topo.cut-material]`). The standing
+/// pyramid, its apex at [`MEET`], less that tool refuses
+/// `VertexReadTwice` piercing the plate's top and the upper block's
+/// bottom, and its site names those two faces in the tool's keys, the
+/// plate's read back from the material's: red where the material's key
+/// leaks out.
+#[test]
+fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
+    use std::collections::BTreeMap;
+    let pose = Pose::rest();
+    let tool = posed_boxes(
+        "two blocks in face contact over a third recorded on the plate",
+        &[
+            PLATE,
+            [(0.5, 2.5), (0.5, 1.5), (1.0, 1.5)],
+            [(0.5, 2.5), (0.5, 1.5), (-0.5, 0.0)],
+        ],
+        &pose,
+        t(),
+    );
+    let solids: Vec<_> = tool.solids().map(|(k, _)| k).collect();
+    let [plate, _upper, under] = solids[..] else {
+        panic!("three solids: {solids:?}");
+    };
+    // The plate and the block under it are two groups; the upper block
+    // is in none, so only the seat under the plate is recorded.
+    let groups: BTreeMap<_, u32> = [(plate, 0), (under, 1)].into();
+    let records = topo::record_at_rest(
+        &tool,
+        &topo::ContactRecords::default(),
+        |records| {
+            validate_pseudomanifold(&tool, records, t())
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+        0,
+    )
+    .records;
+    assert!(
+        !records.carried().is_empty(),
+        "the seat under the plate is recorded"
+    );
+    // The tool's faces on `z = 1`, by outward normal: the plate's top
+    // (up) and the upper block's bottom (down).
+    let on_meet_plane = |up: bool| {
+        let found: Vec<_> = tool
+            .faces()
+            .filter(|&(f, _)| {
+                let p = readback::face_pose(&tool, f).expect("a planar face");
+                let normal_z = if p.sense { p.axis.z } else { -p.axis.z };
+                (p.origin.z - 1.0).abs() < 1e-12 && (normal_z > 0.5) == up && normal_z.abs() > 0.5
+            })
+            .map(|(f, _)| f)
+            .collect();
+        let [f] = found[..] else {
+            panic!("one face on z = 1 facing up={up}: {found:?}");
+        };
+        f
+    };
+    let (top, bottom) = (on_meet_plane(true), on_meet_plane(false));
+    let cone = standing(240.0, 0.7, 0.5, &pose);
+    let r = topo::boolean_op_with(
+        BooleanOp::Subtract,
+        &cone,
+        &tool,
+        &topo::BooleanInputs {
+            records_a: topo::OperandRecords::default(),
+            records_b: records.carried(),
+        },
+        topo::SweepStrategy::Realized,
+        t(),
+    );
+    let Err(err @ BooleanError::VertexReadTwice { .. }) = r else {
+        panic!("the cut refuses VertexReadTwice, got {:?}", r.map(|_| ()));
+    };
+    let on_b: Vec<_> = site_of(&err)
+        .into_iter()
+        .filter(|&(side, _)| side == Operand::B)
+        .collect();
+    assert!(
+        on_b.contains(&(Operand::B, EntityId::Face(top)))
+            && on_b.contains(&(Operand::B, EntityId::Face(bottom))),
+        "the site names the plate's top {top:?} and the upper block's bottom {bottom:?} in the \
+         tool's keys: {on_b:?} ({err:?})"
+    );
+    for (_, key) in &on_b {
+        if let EntityId::Face(f) = key {
+            assert!(
+                tool.get_face(*f).is_some(),
+                "every face the site cites on B is the tool's: {f:?}"
+            );
+        }
+    }
+}

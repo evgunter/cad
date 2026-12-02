@@ -349,10 +349,9 @@ mod certified {
 
     use crate::common::interval::{iv, p3, v3};
 
-    /// Every case builds at every ε, the windowed tube at major 3.7
-    /// included at ε 1e-12: limb 2 frames the rim's torus by its origin
-    /// and axis, so the window's turned frames, squared over their
-    /// brackets (fork 274), no longer enter its reading.
+    /// Every case builds at every ε row: the window's turned frames are
+    /// the placement spun onto its radial, never squared over their
+    /// brackets.
     #[test]
     fn enclosures_contain_and_stay_tight() {
         for (major, outer, wall, window) in CASES {

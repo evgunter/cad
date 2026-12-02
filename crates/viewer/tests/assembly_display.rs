@@ -691,7 +691,8 @@ fn two_copies_in_one_space_free_move_as_one() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: said, .. } if said.id() == space
+            AdmissionFault::NotShown { space: said, .. }
+                if display::FrameKey::Space(said.id()) == space
         ),
         "{}",
         withdrawn.cause
@@ -775,8 +776,10 @@ fn gesture_on_a_non_root_copy(name: &str, tol: Tol) -> (asm::Bench, DocSession, 
         session.space_evaluation(),
         bench.post_b,
     )
-    .expect("the mated post is in the shelf's space");
-    assert_eq!(Some(space), session.doc().node_space(bench.shelf_i));
+    .expect("the mated post is in the shelf's space")
+    .space();
+    assert_eq!(space, session.doc().node_space(bench.shelf_i));
+    let space = space.expect("a space");
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     (bench, session, space)
@@ -1128,7 +1131,7 @@ fn an_undo_that_moves_a_gestures_copy_kills_it_at_the_edit() {
             session.space_evaluation(),
             bench.post_b
         ),
-        Ok(shelf_space),
+        Ok(display::FrameKey::Space(shelf_space)),
         "post_b is placed into the second shelf's space"
     );
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1620,7 +1623,8 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: left, .. } if left.id() == space
+            AdmissionFault::NotShown { space: left, .. }
+                if display::FrameKey::Space(left.id()) == space
         ),
         "the cause names the space the union reads: {}",
         withdrawn.cause

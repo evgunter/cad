@@ -827,6 +827,58 @@ impl<T: Real> UnitVec3<T> {
     pub fn checked(v: Vec3<T>) -> Self {
         Self::kept_or_squared(v).0
     }
+
+    /// **A direction the caller holds unit, held**: the door a frame's
+    /// axis enters [`RigidMotion::squared_about_stated`](super::RigidMotion::squared_about_stated)
+    /// through where the caller holds it as a bare vector it made unit (a
+    /// squared normal, the cross of a square pair, a rigid map's image).
+    /// Nothing is decided. It is [`UnitVec3::checked`]'s measurement with
+    /// one false poison removed:
+    ///
+    /// - certified points of a plain enclosure ([`Real::stated_point`])
+    ///   that state a direction unit within its own rounding
+    ///   ([`UnitVec3::stated`]) are kept as the points, so the frame door
+    ///   reads them as it reads any stated direction;
+    /// - a direction unit to rounding keeps its bits, and one past its
+    ///   rounding but within `√ε` is squared, as `checked` does;
+    /// - at an enclosure kind, a box whose bracket of `v·v − 1` misses
+    ///   zero but stands within `√ε` of it is squared, where `checked`
+    ///   poisons it: a point box of a rounded unit vector sometimes is
+    ///   one;
+    /// - and one past `√ε` is poison, as `checked` makes it, so a vector
+    ///   not unit by a bug is not squared silently.
+    #[must_use]
+    pub fn held(v: Vec3<T>) -> Self {
+        let stated = || {
+            UnitVec3::stated(Vec3::new(
+                v.x.stated_point()?,
+                v.y.stated_point()?,
+                v.z.stated_point()?,
+            ))
+        };
+        if stated().is_some() {
+            return Self(v);
+        }
+        match Self::measured(v) {
+            Measured::Kept => Self(v),
+            Measured::Squared => Self::squared(v),
+            Measured::Refuted if Self::bracket_within_reach(v) => Self::squared(v),
+            Measured::Refuted => Self::poisoned(),
+        }
+    }
+
+    /// Whether an enclosure's bracket of `v·v − 1` stands within
+    /// [`SQUARING_REACH`] of zero, its ends finite; `false` at a point
+    /// scalar, whose own measure already squares within the reach.
+    fn bracket_within_reach(v: Vec3<T>) -> bool {
+        if !matches!(T::WITNESS, crate::Witness::Exact) {
+            return false;
+        }
+        let Some((lo, hi)) = (v.dot(v) - T::one()).told_reading().ends() else {
+            return false;
+        };
+        lo.is_finite() && hi.is_finite() && lo <= SQUARING_REACH && -SQUARING_REACH <= hi
+    }
 }
 
 impl UnitVec3<f64> {
@@ -1245,6 +1297,75 @@ mod tests {
 mod interval_tests {
     use super::{Band, Decide, Real, Sign, UnitVec3, UnitVec3Error, Vec3};
     use crate::interval::Interval;
+    use crate::real::Bounds;
+
+    /// **A held direction is never poisoned where squaring would not
+    /// poison it** ([`UnitVec3::held`]): over 2,000 drawn directions,
+    /// each squared at `f64` and lifted as a point box, the held one is
+    /// the point box bit for bit, where [`UnitVec3::checked`] poisons
+    /// some (a point box of a rounded unit vector whose bracket of
+    /// `v·v − 1` misses zero; asserted, so the row keeps its reach). At
+    /// `f64` a direction unit to rounding keeps its bits, and one past its
+    /// rounding within `√ε` is squared. One `1e-3` off unit, at `f64` and
+    /// as a point box, is poison, as `checked` makes it: a vector not unit
+    /// by a bug is not squared silently. Red against `held` spelled as
+    /// `checked`, and against `held` squaring whatever it refutes.
+    #[test]
+    fn a_held_direction_keeps_a_stated_point_and_poisons_one_off_unit() {
+        let bits =
+            |v: Vec3<Interval>| [v.x, v.y, v.z].map(|x| (x.lo().to_bits(), x.hi().to_bits()));
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss, reason = "a draw in [-1, 1)")]
+            let x = (seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0;
+            x
+        };
+        let mut checked_poisons = 0_u32;
+        for _ in 0..2_000 {
+            let w = Vec3::new(draw(), draw(), draw());
+            if w.norm() < 0.1 {
+                continue;
+            }
+            let unit = w.normalize();
+            let point = unit.map(Interval::from_f64);
+            assert_eq!(
+                bits(UnitVec3::held(point).get()),
+                bits(point),
+                "a stated unit point is held as the point, at {unit:?}"
+            );
+            if UnitVec3::checked(point).get().x.is_poison() {
+                checked_poisons += 1;
+            }
+            assert!(
+                UnitVec3::held(unit).get().same_bits(unit),
+                "f64, unit to rounding: its bits, at {unit:?}"
+            );
+            let near = unit * (1.0 + 1e-10);
+            assert!(
+                UnitVec3::held(near).get().same_bits(near.normalize()),
+                "f64, past rounding within √ε: squared, at {near:?}"
+            );
+            let off = unit * (1.0 + 1e-3);
+            assert!(
+                UnitVec3::held(off).get().x.is_nan(),
+                "f64, 1e-3 off unit: poison, at {off:?}"
+            );
+            assert!(
+                UnitVec3::held(off.map(Interval::from_f64))
+                    .get()
+                    .x
+                    .is_poison(),
+                "a point box 1e-3 off unit: poison, at {off:?}"
+            );
+        }
+        assert!(
+            checked_poisons > 0,
+            "checked poisons no point box: the row cannot tell held from it"
+        );
+    }
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()

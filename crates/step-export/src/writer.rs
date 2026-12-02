@@ -768,7 +768,7 @@ impl<'a> Writer<'a> {
                     &frame()?,
                     ["cylinder origin", "cylinder axis", "cylinder u_ref"],
                 )?;
-                let r = fmt_real(radius, "cylinder radius")?;
+                let r = fmt_real(radius.get(), "cylinder radius")?;
                 self.emit(&format!("CYLINDRICAL_SURFACE('', #{placement}, {r})"))
             }
             // `conical_surface`: S(u, v) = location + (radius + v·tan
@@ -803,7 +803,7 @@ impl<'a> Writer<'a> {
             Surface::Sphere { radius, .. } => {
                 let placement = self
                     .axis2_placement(&frame()?, ["sphere centre", "sphere axis", "sphere u_ref"])?;
-                let r = fmt_real(radius, "sphere radius")?;
+                let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
             // `toroidal_surface`: S(u, v) = centre + (R + r·cos v)·(cos
