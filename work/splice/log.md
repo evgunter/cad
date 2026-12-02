@@ -1835,3 +1835,21 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - The logged rule (12-01 entry) was not enough as written: "merge in its own call" still let a later call commit.
   - My practice from here: merge in its own Bash call, read its exit status and `--diff-filter=U` output, and only in a NEXT call edit and commit, never chained after a merge or a lint.
   - Stretch lane `session_01VyvYnJjpdi2RAVv8oQkv74`, dispatched 14:13Z.
+- 2026-12-02 20:50Z — **PR 8039 (stretch reading) reported**, head `c17d4e17`, CI run 46951925093. Every red is main's and filed; the lane filed two new ones on GREEN, the rustdoc links and the prism corner at 1e-12.
+  - **The build:**
+    - `curve_face::stretch`: probes at Kε/4·2^k, then bisection;
+    - `located_stretched`;
+    - topo's `stretch_reading::read_run`, with the soundness step written once;
+    - the twin localizers made one;
+    - the own-place fallback retired from `joined_on_face`.
+  - **The witnesses moved:**
+    - klein walls 3/4 → `GermFrameUnsupported{Cone, Nurbs}`, as predicted;
+    - the sweep rim-arc row → ssiedge's `TubeStraddles` (filed);
+    - TANG's pole-to-pole row → `CurvedBooleanUnsupported{Sphere}`.
+  - **Not wired, filed:** `lying_on`/`overlap::edge_witness`.
+  - **Two departures from the ruled C5 text**, for the reviewers to judge:
+    - stretches are computed only in `located_stretched`;
+    - an unreadable member HOLDS the run instead of escalating as the pair reading's refusal.
+- 2026-12-02 20:50Z — **PR 8039 dual review dispatched**, concurrent on frozen head `c17d4e17`, identical briefs with eight claims. Slot order was drawn (byte 123) and recorded on the analysis branch.
+  - Reviewers: R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`.
+  - Blinding was checked: the branch's model-naming commit messages are merged-in commits from main (another orchestrator's and mine), none naming this unit's implementer.

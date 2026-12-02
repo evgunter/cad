@@ -2,12 +2,13 @@
 id: a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door
 kind: unit
 title: A stretch of a span near a face's boundary is read by the boundary pass and the placement door, the pass carrying each end meeting's stretch
-status: dispatched
+status: review
 opened: 2026-11-30
 priority: P0
 cost: H
 refs: [a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band, one-end-rule-for-every-lane]
 branch: splice/stretch-reading
+pr: 8039
 ---
 
 
