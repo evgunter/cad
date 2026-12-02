@@ -8,7 +8,7 @@ fn pst_teapot() {
     let tol = Tol::witness();
     let body = demo_tour::teapot::pst_potted(tol);
     println!("BODY teapot joined (eps {:e})", tol.eps());
-    for mode in [Mode::Lift, Mode::Sampled, Mode::Adaptive] {
+    for mode in [Mode::Lift, Mode::Adaptive] {
         for delta in [2e-2, 5e-3, 1e-3, 2e-4] {
             set(mode);
             let started = std::time::Instant::now();
@@ -24,7 +24,7 @@ fn pst_teapot() {
             set(Mode::Off);
             println!("  {mode:?} δ={delta:e}: {got} [{:.2}s]", started.elapsed().as_secs_f64());
             let log = drain();
-            if mode == Mode::Lift && delta == 5e-3 {
+            if delta == 5e-3 {
                 for l in log {
                     println!("    {l}");
                 }

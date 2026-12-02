@@ -2,7 +2,7 @@
 id: a-sphere-or-torus-face-a-spline-section-bounds-meshes
 kind: unit
 title: A sphere or torus face bounded by a spline section's projected image meshes, and the joined teapot with it; measured first, then built
-status: dispatched
+status: review
 opened: 2026-12-02
 priority: P0
 cost: H
@@ -38,3 +38,16 @@ Branch `tesslane/projected-spline-trims`, cut from main at `cff2be1fe6`. Two pul
 **Stage 2: build what the orchestrator rules**, with rows that pin relations (a chord count within a stated factor of what the sampled speed needs; the bodies meshing closed, wound and within δ by a sampled distance, at three ε), mutants, the class sweep of `docs/prompts/implementer-discipline.md`, patch digests showing no face without a projected-spline boundary moves, and the tour's wall 2 un-pinned if the joined pot meshes. A change to a ratified page is proposed to Ev as its own `[ev]` pull request, not edited here.
 
 **Pre-push for stage 2**, on the tree pushed, after the last commit: fmt and the benches'; `scripts/run-gates.sh`; `python3 scripts/work.py lint`; the lint job's clippy step (`cargo clippy --workspace --exclude viewer --all-targets --all-features -- -D warnings`) and the viewer's; `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`; `geom-brep`'s suite; `mesh` whole with the slow set (`--ignore-default-filter --run-ignored all`) at the three ε; `sweep`'s meshing modules; the tour and the three tools roots; the tess-budget sweep against its baseline; a test costing 0.25 s or more goes in the slow set.
+
+## Corrected (2026-12-02, after stage 1's measurement)
+
+This file said the sphere arm "admits faces bounded by circles only (`trimmed::takes_sphere_arm`) and has never walked a projected net; the torus arm is unread for this", and its rows cite `trim_frontier`, `has_trim_carrier` and `chords::sphere_image`. None of those four names is in the tree, and the claim was not measured: with a sane chord count every sphere, torus and cone face of the corpus meshes with no change to the trimmed lane. The one gate was `chords::chart_image`. It also said lifting the refusal alone "turns it into a refusal at the chord budget": that held only where the loop's control box straddles the chart axis (a torus refused `UnsupportedCurve`, a whole loop on a sphere `ThroughPole`), and elsewhere the face already meshed on the old bound. The unit is therefore a change to one bound and one gate, not an arm of the lane.
+
+## Built (2026-12-02, branch `tesslane/projected-spline-trims`)
+
+- `geom_brep`'s `speed::projected_speeds` reads a net span by span (`net_stretches`): each overlapped knot span's own `sup|C′|` (`geom::NurbsCurve3::span_speed_upper_bounds`) over the lever of its own `p + 1` controls' box, in `Interval`, the largest over the spans. Lever form alone, by ruling; the chart-map form is `a-projected-splines-azimuth-bound-reads-the-whole-carrier-speed`.
+- `mesh::chords::chart_image` admits a spline's projected image. A line's stays refused. Nothing in `trimmed.rs`.
+- Refusals keep their types. No body the kernel builds reaches the remaining `ThroughSingularSet` for a net (`a-coarse-spline-round-a-chart-axis-has-no-speed-bound`).
+- Meshes closed, wound and within δ at δ 2e-2, 5e-3, 1e-3, 2e-4, ε 1e-9: cylinder × ball at four poses, ball × donut, donut × rod, a thin rod by and round a ball's pole, cone × rod, cone × ball, and the teapot's joined pot (256 / 484 / 1838 / 8000 triangles).
+- Still refuses: a rod's wall 1e-4 m from a ball's pole, the unions at δ 2e-2, and 1e-6 m at δ 2e-2 and 5e-3 (`FoldedTriangle`, a triangle of boundary points only); on a scratch merge of PR 7573 the 1e-4 cell meshes (1006 triangles), so it waits on that PR.
+- The cone half: a cone face bounded by a spline section's projected image meshes (cone × rod, cone × ball). A cone face bounded by a conic section is not this unit's and is untouched.

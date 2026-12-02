@@ -2,7 +2,7 @@
 id: a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound
 kind: issue
 title: a torus face bounded by a spline section's projected image refuses in the chord pass, so a rod or a ball through a donut builds and does not mesh
-status: open
+status: review
 opened: 2026-11-17
 priority: P0
 cost: M
@@ -56,3 +56,7 @@ is a stop of the P0 umbrella `splice/curved-demo-joins-build` and
 carries its band. The joined pot needs both this row and its sphere half, `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`.
 
 - 2026-12-02 — (TESSLANE) **Dispatched**: the unit `a-sphere-or-torus-face-a-spline-section-bounds-meshes` (P0, H, dual review; branch `tesslane/projected-spline-trims`) takes this row's torus half with its sibling's, measured first.
+
+## 2026-12-02 — answered, in review (TESSLANE, branch `tesslane/projected-spline-trims`)
+
+The chord pass admits a spline's projected image (`chords::chart_image`), and its speed bound is read span by span (`geom_brep`'s `speed::net_stretches`). Measured at ε 1e-9, δ 5e-3: the donut × rod torus image bounds `(1.094, 4.374)` where it moves at `(1.090, 4.292)` (the whole-net box read `(1.377, 36.99)`); the ball × donut torus image `(6.375, 12.88)` against `(6.281, 12.59)`, and the teapot's `(1.269, 6.625)` against `(0.162, 6.318)`, where the whole-net box held a point of the core circle and refused. Donut × rod (∪, ∩, ∖), ball × donut (six ops) and the teapot's joined pot mesh closed, wound and within δ at δ 2e-2, 5e-3, 1e-3, 2e-4 (`quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops`, the tour's `teapot::wall_probes`).

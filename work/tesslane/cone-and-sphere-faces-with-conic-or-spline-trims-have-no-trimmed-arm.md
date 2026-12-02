@@ -2,7 +2,7 @@
 id: cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm
 kind: issue
 title: a sphere face bounded by a spline has no trimmed-lane arm (its cone half is carried by the torus-and-cone row)
-status: open
+status: review
 opened: 2026-10-28
 priority: P0
 cost: H
@@ -81,3 +81,7 @@ is a stop of the P0 umbrella `splice/curved-demo-joins-build` and
 carries its band. The joined pot needs both this row and its torus half, `a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`. The sphere's half meets `a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose` next: lifting the conic-only rule alone refuses at the chord budget.
 
 - 2026-12-02 — (TESSLANE) **Dispatched**: the unit `a-sphere-or-torus-face-a-spline-section-bounds-meshes` (P0, H, dual review; branch `tesslane/projected-spline-trims`) takes this row's sphere half with its sibling's, measured first.
+
+## 2026-12-02 — the sphere half answered, in review (TESSLANE, branch `tesslane/projected-spline-trims`)
+
+A sphere face bounded by a spline section's projected image meshes: every op of cylinder × ball at four poses, ball × donut, cone × ball and a thin rod by and round a ball's pole, closed, wound and within δ at δ 2e-2, 5e-3, 1e-3, 2e-4, ε 1e-9 (`quadric_pair_sections`, `reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes`, `spline_section_trims`). A cone face bounded by a spline section's projected image meshes too (cone × rod, cone × ball). What this row's title leaves to the torus-and-cone row, a cone face bounded by a CONIC section, is not touched here. The functions this row names (`trim_frontier`, `has_trim_carrier`, `takes_sphere_arm`, `chords::sphere_image`) are not in the tree; the one gate was `chords::chart_image`.

@@ -32,9 +32,9 @@
 //!   finding moved together.
 //! - **the handle** — one `Node::Tube` window, its two roots set into
 //!   the belly wall and stopping short of the cavity (see
-//!   `HANDLE_OVER`). Its `Node::Union` with the pot builds, and the
-//!   joined pot does not mesh, so the montage draws the handle on its
-//!   own (wall 2).
+//!   `HANDLE_OVER`). Its `Node::Union` with the pot builds and meshes;
+//!   the montage still draws the handle on its own
+//!   (`work/splice/the-teapots-handle-union-meshes-and-the-montage-draws-it-apart`).
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -127,8 +127,8 @@
 //!    and its three rims are asked for whole, two names each. A vent
 //!    through the finial would buy nothing a lid wants: a real lid's
 //!    steam hole sits off the axis, which no revolve reaches.
-//! 4. **The handle joins and cannot be drawn joined; the spout does not
-//!    join.**
+//! 4. **The handle joins and meshes joined, and is drawn apart; the
+//!    spout does not join.**
 //!
 //!    handle ∪ pot used to be torus × SPHERE at the operand gate. The
 //!    torus is on the union's KIND roster now, so the join gets past
@@ -146,10 +146,12 @@
 //!    its roots ran 11.2 mm into the cavity, and a joined handle sets
 //!    them into the wall instead (`HANDLE_OVER`). The scene builds the
 //!    union and holds its volume to the two operands' less the overlap,
-//!    integrated off the spine and the sphere. It does not ship it: the
-//!    section edge's image on the sphere and on the torus is the
-//!    projection of a spline, which the mesh's trimmed lane does not
-//!    bound, so the joined pot does not tessellate. Wall 2 pins that.
+//!    integrated off the spine and the sphere. The joined pot meshes:
+//!    the section edge's image on the sphere and on the torus is the
+//!    projection of a spline, and the mesh's chord pass sizes it from
+//!    that image's speed bound. `wall_probes` holds the mesh closed and
+//!    wound on every pass. The montage does not ship the union yet
+//!    (`work/splice/the-teapots-handle-union-meshes-and-the-montage-draws-it-apart`).
 //!
 //!    spout ∪ pot used to be the same shape of refusal — cone × plane
 //!    — and it is not any more. A loft's walls are `Nurbs`, and the
@@ -1076,8 +1078,9 @@ fn wall_one_pot(tol: Tol) -> Body<f64> {
 /// They interpenetrate, and the file says so: the handle's roots are
 /// set into the belly wall and the spout's root disc sits inside it,
 /// which is what makes the two unions real requests. The handle's union
-/// builds and is not placed, because the joined pot does not mesh
-/// (wall 2), and a document the GUI opens is one it can draw. A separation
+/// builds and is not placed: the montage draws the handle apart
+/// (`work/splice/the-teapots-handle-union-meshes-and-the-montage-draws-it-apart`).
+/// A separation
 /// finding on this document is the scene's own subject arriving
 /// through the checks registry.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
@@ -1702,46 +1705,28 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
 /// this one takes an evaluation rather than a tolerance and operands of
 /// its own.
 pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
-    // WALL 2 — the handle JOINS the pot, and the joined pot cannot be
-    // DRAWN. The section value carries the vessel's sphere face meeting
-    // the handle's torus, the segment lays its loops, and the union
-    // builds and validates: its chorded sphere face and the handle's
-    // chorded torus face measure through the rotational lane, and
-    // [`stops`] holds its volume to an independent reading. What
-    // refuses is the mesh: the section edge's image on either face is
-    // the projection of a spline, and the trimmed lane bounds the UV
-    // speed of a conic's image only
-    // (`work/tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`,
-    // the sphere's half, and
-    // `work/tesslane/a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`,
-    // the torus's). So the montage draws the pot and the handle as two
-    // bodies, and this probe asks for the drawing on every pass.
+    // The handle JOINS the pot, and the joined pot MESHES. The section
+    // value carries the vessel's sphere face meeting the handle's torus,
+    // the segment lays its loops, and the union builds and validates:
+    // its chorded sphere face and the handle's chorded torus face measure
+    // through the rotational lane, and [`stops`] holds its volume to an
+    // independent reading. The section edge's image on either face is
+    // the projection of a spline, and the mesh's chord pass sizes it from
+    // that image's speed bound. This was wall 2; what is held here on
+    // every pass is that the drawing exists: closed, and wound outward.
     assert!(
         join_outcome(ev, r.handle_union).is_ok(),
-        "wall 2: the handle no longer joins the vessel: {:?}",
+        "the handle no longer joins the vessel: {:?}",
         join_outcome(ev, r.handle_union).err()
     );
     let tol = Tol::witness();
     let potted = body_at(ev, r.handle_union, tol);
-    crate::walls::join_wall(
-        "teapot",
-        2,
-        "draw the pot with its handle joined (mesh the union)",
-        pncad::mesh::tessellate(&potted, DELTA, tol),
-        |e| {
-            matches!(e, pncad::mesh::TessellateError::UnsupportedCurve { edge, note }
-            if note.contains("projected image of a spline")
-                && query::edge_adjacent_matches(
-                    &potted,
-                    *edge,
-                    SurfaceKindSet::just(SurfaceKind::Sphere),
-                    SurfaceKindSet::just(SurfaceKind::Torus),
-                ))
-        },
-        "ship the union in the montage, the STL/STEP exports and the gallery document in \
-         place of the cup and the handle, and re-state the caption (which says four \
-         solids)",
-    );
+    let joined = pncad::mesh::tessellate(&potted, DELTA, tol)
+        .unwrap_or_else(|e| panic!("the joined pot no longer meshes at δ {DELTA:e}: {e:?}"));
+    pncad::mesh::validate::check_mesh(&joined)
+        .unwrap_or_else(|e| panic!("the joined pot's mesh is not closed: {e:?}"));
+    pncad::mesh::validate::check_winding(&joined)
+        .unwrap_or_else(|e| panic!("the joined pot's mesh has an unresolved triangle: {e:?}"));
 
     // WALL 3 — the spout joined to the pot, and it is a DIFFERENT RUNG
     // of the gate from wall 2 now that the spout is a canal.
@@ -2858,8 +2843,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     vec![TourStop {
         name: "teapot",
         caption: "THE TEAPOT (FOUR solids drawn: the opened pot, the lid lifted, the \
-                  handle, which joins the pot but cannot be drawn joined, and the spout, \
-                  which joins the pot and is drawn apart)"
+                  handle and the spout, each of which joins the pot and is drawn \
+                  apart)"
             .to_string(),
         montage: true,
         story: "shell's designated demo, and ONE recipe document: every body below is a \
@@ -2986,11 +2971,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              {shared:.6e} m³ they share, which is integrated off the spine and the \
              sphere (the inside arc of each tube section closed, the rest by \
              tanh-sinh between the points where that arc changes shape) rather than \
-             read off either body. And it CANNOT BE DRAWN: the section edge's image \
-             on the sphere and on the torus is the projection of a spline, and the \
-             mesh's trimmed lane bounds the UV speed of a conic's image only, so \
-             the montage draws the handle as its own body and wall 2 asks for the \
-             drawing on every pass. The document says a placement in AXIS-ANGLE and the \
+             read off either body. And it MESHES, closed and wound: the section edge's \
+             image on the sphere and on the torus is the projection of a spline, \
+             whose chords the mesh sizes from that image's speed bound. The montage \
+             still draws the handle as its own body. The document says a placement in AXIS-ANGLE and the \
              3-4-5 turn is not a binary-exact angle, so what that costs is MEASURED off \
              the PLACED BODY: the TIP cap, a whole spine-length off the turn's fixed \
              axis, stands {tip_residual:e} m from its own exact image and its normal \
@@ -3058,8 +3042,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 .named(&ev, r.cup),
             SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
             SceneBody::plain("teapotspout", [0.72, 0.70, 0.66], spout).named(&ev, r.spout),
-            // The handle joins the pot, and the joined pot does not mesh
-            // (wall 2), so the montage draws the handle as its own body.
+            // The handle joins the pot and the joined pot meshes; the
+            // montage still draws the handle as its own body
+            // (`work/splice/the-teapots-handle-union-meshes-and-the-montage-draws-it-apart`).
             SceneBody::plain("teapothandle", [0.58, 0.64, 0.72], handle).named(&ev, r.handle),
         ],
     }]

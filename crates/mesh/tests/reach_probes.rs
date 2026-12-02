@@ -1011,6 +1011,8 @@ fn a_sphere_face_bounded_by_a_spline_section_meshes() {
                 );
             }
         }
+        let bounded = section_images_are_bounded_near_their_speed(op, body);
+        assert!(bounded > 0, "{op}: a sphere face's section image was read");
         assert_at_every(
             op,
             body,
@@ -1018,6 +1020,69 @@ fn a_sphere_face_bounded_by_a_spline_section_meshes() {
             &Got::Meshed,
         );
     }
+}
+
+/// How far above its sampled speed a section image's bound may read on
+/// a sphere face, per axis. The ball's loop winds round its pole axis
+/// 0.09 from it; span by span the azimuth bound reads 1.0005 of the
+/// sampled speed and the latitude's 1.016, where the whole net's control
+/// box reaches the axis and read `2.5·10¹³` or nothing.
+const SECTION_SPEED_SLACK: f64 = 1.1;
+
+/// Every spline section half-edge on a sphere face of `body` has a speed
+/// bound at or above its image's sampled speed and within
+/// [`SECTION_SPEED_SLACK`] of it on both axes. Answers how many it read.
+///
+/// *Breaks if* the bound reads the whole net's control box (it refuses,
+/// or reads orders above the image), or one span's for the whole edge.
+fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> usize {
+    let mut read = 0;
+    for (fk, _) in body.faces() {
+        if kind_of(body, fk) != SurfaceKind::Sphere {
+            continue;
+        }
+        for (lk, _, _) in body.face(fk).expect("a live face").loops() {
+            let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).expect("a loop").boundary
+            else {
+                continue;
+            };
+            for hek in body.loop_cycle(first).expect("a loop cycle") {
+                let he = body.get_half_edge(hek).expect("a half-edge");
+                let curve = body
+                    .get_curve_geom(body.get_edge(he.edge).expect("an edge").curve)
+                    .and_then(|g| g.certified())
+                    .expect("a certified edge");
+                if curve.carrier().kind() != CurveKind::Nurbs {
+                    continue;
+                }
+                let image = body.pcurve(hek).expect("a stored image").pcurve();
+                let (t0, t1) = curve.params();
+                let bound = image
+                    .speed_bound(t0, t1)
+                    .unwrap_or_else(|e| panic!("{what}: a section image's bound, got {e:?}"));
+                let n = 20_000;
+                let step = (t1 - t0) / f64::from(n);
+                let mut moved = (0.0f64, 0.0f64);
+                let mut prev = image.eval(t0);
+                for i in 1..=n {
+                    let p = image.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(n));
+                    moved = (
+                        moved.0.max((p.x - prev.x).abs() / step),
+                        moved.1.max((p.y - prev.y).abs() / step),
+                    );
+                    prev = p;
+                }
+                for (axis, m, b) in [("u", moved.0, bound.0), ("v", moved.1, bound.1)] {
+                    assert!(
+                        m <= b * (1.0 + 1e-9) && b <= SECTION_SPEED_SLACK * m,
+                        "{what}: along {axis} the image moves at {m} and its bound reads {b}"
+                    );
+                }
+                read += 1;
+            }
+        }
+    }
+    read
 }
 
 // ---------------------------------------------------------------- rings
