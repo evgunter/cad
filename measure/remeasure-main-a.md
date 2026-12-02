@@ -8,7 +8,7 @@ commits are the harness. This lane added no harness code. Never merged.
 
 | # | row | status | counts |
 |---|---|---|---|
-| 1 | `coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero` | HOLDS | 25 tests run (the bushing + 24 corpus rows), every bushing ask `Embedded`; 4 census witnesses no longer exist |
+| 1 | `coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero` | HOLDS | 27 tests: the bushing, 24 census corpus rows, 1 renamed, 1 substitute; every bushing ask `Embedded`; 3 census witnesses gone |
 | 2 | `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair` | PARTIAL | 4 tests: 2 hold, 2 MOVED (`present_chart_in`'s `sides_are_the_faces`) |
 | 3 | `vacuous-reads-a-cell-at-a-corner-local-at-every-depth` | PARTIAL | 18 tests: 14 hold, 3 SAME (corner shape), 1 MOVED |
 | 4 | `a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero` | PARTIAL | 53 tests. Four shapes + iso-end pair: 8 SAME, 1 hold; fillet modules (22): 4 SAME, 10 hold, 8 other exits; earlier-cut tests: 7 hold, 2 MOVED; 13 more of the modules' tests: 3 hold, 10 other exits |
@@ -43,7 +43,7 @@ commits are the harness. This lane added no harness code. Never merged.
 Enumerated: every census row whose refusal is the bushing's
 (`Uncertified { a: 1v19, b: 3v1, Edge(20v5), Departure }`): 29 tests, 25
 `editor-core::all` and 4 `viewer::all` (the row's "20 tests" is the
-traced subset of these). Four of the 29 are not in this tree:
+traced subset of these). Four of the 29 are not in this tree under their census names:
 `m10_p_fence::the_corpus_evaluation_is_bit_identical_at_f64`,
 `perf12_census_goldens::the_at_rest_census_verdicts_are_goldened_bit_exact`
 and `viewer review_pick_r2::the_certified_determinant_refuses_no_genuine_crossing_over_the_corpus`
@@ -58,7 +58,7 @@ pinned.
 | witness | asks | exit |
 |---|---|---|
 | `coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls` | 4 E (f64) | — (the 10-face, 6-cylinder solid: 29 candidates, 10 pairs certified, **0 splits**) |
-| 20 editor-core corpus rows (`corpus_finish_count`, `docm5_subject`, `edit_placement_corpus_bits`, `intent_s2_c_world`, `lib_g16_corpus_name_digests`, `m10_di_dual_corpus` 4, `m10_p_fence` (ids masked), `m10_p_lift`, `m4_pr6_roundtrip`, `m4_pr8_corpus` 3, `name_words_corpus`, `names_verbatim_edge_evaluator` 2, `perf12_census_bvh_diff`, `r1_dual_probes`, `r2_m10_di_probes`) | 585–1,098 each, all E (f64) | — |
+| 21 editor-core corpus rows (`corpus_finish_count`, `docm5_subject`, `edit_placement_corpus_bits`, `intent_s2_c_world`, `lib_g16_corpus_name_digests`, `m10_di_dual_corpus` 4, `m10_p_fence` (ids masked), `m10_p_lift`, `m4_pr6_roundtrip`, `m4_pr8_corpus` 3, `name_words_corpus`, `names_verbatim_edge_evaluator` 2, `perf12_census_bvh_diff`, `r1_dual_probes`, `r2_m10_di_probes`) | 585–1,098 each, all E (f64) | — |
 | 3 viewer `display_budget` rows | 641 each, all E | — |
 | `perf2…names_read_back…` (renamed) | 585 E | — |
 | `m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes` | 723 E f64; 453 E, 1 R Interval | the one refusal is not the bushing: a 28-face solid, cylinder `24v1` `Of(Side)` against sphere `26v3` `Of(Corner)` across `39v3`, `Uncertified { SecondOrder }` at depth 10 |
