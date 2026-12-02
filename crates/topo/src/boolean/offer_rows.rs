@@ -2123,20 +2123,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
             .into_iter()
             .map(|verdict| BooleanError::CurvedSectorSideUnsupported { verdict })
             .collect(),
-        BooleanErrorKind::DegenerateTorus => [
-            geom_brep::TorusConvention::Tube,
-            geom_brep::TorusConvention::Ring,
-        ]
-        .into_iter()
-        .flat_map(|convention| {
-                refused().map(|verdict| BooleanError::DegenerateTorus {
-                    operand,
-                    face,
-                    convention,
-                    verdict,
-                })
-            })
-            .collect(),
         // Quote no margin: a frontier, a declaration refused, a kernel
         // invariant, or a range fault.
         BooleanErrorKind::Band

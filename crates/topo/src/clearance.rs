@@ -8026,8 +8026,9 @@ mod first_finding_rows {
     }
 
     /// **A face its kind does not make injective ends the ask where it
-    /// is met.** A brick's second window is given a torus whose tube is
-    /// as wide as its ring. The first face is discharged by its kind, the
+    /// is met.** A brick's second window is given a spindle sheet whose
+    /// datums are a ring torus's (`R > r`), which the band does not decide
+    /// a sheet's (`spindle_sheet`). The first face is discharged by its kind, the
     /// second refuses, and every other candidate is abandoned unread. Red
     /// where the site keeps its refusal and reads on: nothing is
     /// abandoned.
@@ -8036,20 +8037,21 @@ mod first_finding_rows {
         let body = brick();
         let mut w = windows(&body);
         let p = |x: f64| Interval::from_bounds(x, x);
-        w.of[1].surface = Surface::Torus {
+        w.of[1].surface = Surface::Spindle {
             frame: geom::Frame::new(
                 Point3::new(p(0.0), p(0.0), p(0.0)),
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            ring: geom::RingTorus::fixture(p(1.0), p(1.0), geom_core::Tol::witness()),
+            major_radius: p(2.0),
+            minor_radius: p(1.0),
         };
         let face = w.of[1].face;
         let report = strict().run(&w, &w, true, |_| Err::<(), _>("unasked".to_owned()));
         assert!(
             matches!(
                 &report.verdict,
-                BoundVerdict::Refused(EngineRefusal::TorusNotRing { face: f, .. }) if *f == face
+                BoundVerdict::Refused(EngineRefusal::Unsupported { face: f, .. }) if *f == face
             ),
             "{:?}",
             report.verdict

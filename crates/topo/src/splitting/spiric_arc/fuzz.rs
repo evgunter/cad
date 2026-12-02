@@ -247,7 +247,14 @@ fn random_arcs<T: Decide>(lane: &str, cases: usize) {
         // A cut the mint refuses at this band (its regime in band, or
         // read past the inner equator): a ray across it is refused typed
         // on the regime's margin, never read and never a fault.
-        if geom::Curve3::<f64>::spiric(c, fr.0, fr.1, t.big, t.r, t.o, band).is_err() {
+        if geom::Curve3::<f64>::spiric(
+            c,
+            fr.0,
+            fr.1,
+            geom::RingTorus::fixture(t.big, t.r, Tol::witness()),
+            t.o,
+            band,
+        ).is_err() {
             unminted += 1;
             let got = k.crossings(
                 crate::geometry::SurfaceKey::default(),

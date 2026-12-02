@@ -6000,7 +6000,7 @@ mod holding_rows {
     /// pending or stale face is read as a limit.
     #[test]
     fn a_spline_face_is_a_limit_and_a_pending_face_or_a_stale_key_a_desync() {
-        use super::super::{BooleanError, Operand};
+        use super::super::BooleanError;
         use super::{HOLDER_GONE, REGION_GONE};
         use crate::test_support_fixtures::half_disc_cap;
         let tol = Tol::witness();
@@ -6156,7 +6156,7 @@ mod holding_rows {
     /// Red where either is read as the other, or as a limit.
     #[test]
     fn a_spline_holders_normal_refusal_is_its_own_and_a_lost_face_a_desync() {
-        use super::super::{BooleanError, Operand};
+        use super::super::BooleanError;
         use super::{HOLDER_GONE, spline_held_normal};
         use crate::test_support_fixtures::{dome, domed_cube};
         let band = Band::linear(Tol::witness()).unwrap();

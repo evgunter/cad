@@ -9305,62 +9305,16 @@ mod rows {
     }
 }
 
-/// **`by_kind` keeps the torus convention's verdict** (D3,
-/// escalate-never-guess): a torus whose ring half falls in the band is
-/// refused as that half undecided, never as a torus decided not a ring,
-/// and one whose tube is wider than its ring as the half decided.
+/// **`by_kind` reads a spindle sheet's range**: a ring torus is
+/// injective by construction (its surface holds a
+/// [`geom::RingTorus`]), so only the sheet's datums are asked.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod by_kind_rows {
     use super::{EngineRefusal, by_kind};
     use geom::Surface;
-    use geom_brep::{TorusConvention, TorusStanding};
     use geom_core::interval::Interval;
     use geom_core::{Band, Point3, Tol, Vec3};
-
-    fn torus(major: f64) -> Surface<Interval> {
-        let p = |x: f64| Interval::from_bounds(x, x);
-        Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(p(0.0), p(0.0), p(0.0)),
-                Vec3::new(p(0.0), p(0.0), p(1.0)),
-                Vec3::new(p(1.0), p(0.0), p(0.0)),
-            ),
-            ring: geom::RingTorus::fixture(p(major), p(1.0), geom_core::Tol::witness()),
-        }
-    }
-
-    #[test]
-    fn a_torus_the_band_cannot_decide_a_ring_escalates_its_half() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let face = crate::FaceKey::default();
-        let verdict = |major: f64| match by_kind(face, &torus(major), band) {
-            Err(EngineRefusal::TorusNotRing { refusal, .. }) => {
-                assert_eq!(refusal.convention, TorusConvention::Ring, "{major}");
-                refusal.standing()
-            }
-            other => panic!("{major}: a torus not decided a ring: {other:?}"),
-        };
-        let in_band = verdict(1.0 + 0.5 * (band.zero() + band.escalate()));
-        assert!(
-            matches!(
-                in_band,
-                TorusStanding::Ranked(geom_core::Indeterminate { predicate, .. })
-                    if predicate == Some(geom::RingReader::SelfIntersection.sites().ring())
-            ),
-            "a ring half in band escalates as its own margin, under the engine's own row: \
-             {in_band:?}"
-        );
-        assert!(
-            matches!(verdict(0.5), TorusStanding::InvalidInput(_)),
-            "a tube wider than its ring is decided outside the convention"
-        );
-        assert_eq!(
-            by_kind(face, &torus(2.0), band),
-            Ok(()),
-            "a ring is injective"
-        );
-    }
 
     /// **A spindle sheet is injective where its datums are a sheet's**:
     /// the lemon, the apple and the horn hold, and the datums past each
@@ -9371,18 +9325,15 @@ mod by_kind_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let face = crate::FaceKey::default();
         let sheet = |major: f64| {
-            let Surface::Torus {
-                frame,
-                ring,
-                ..
-            } = torus(major)
-            else {
-                unreachable!("the row's torus")
-            }; let minor_radius = ring.minor_radius();
+            let p = |x: f64| Interval::from_bounds(x, x);
             Surface::Spindle {
-                frame,
-                major_radius: Interval::from_bounds(major, major),
-                minor_radius,
+                frame: geom::Frame::new(
+                    Point3::new(p(0.0), p(0.0), p(0.0)),
+                    Vec3::new(p(0.0), p(0.0), p(1.0)),
+                    Vec3::new(p(1.0), p(0.0), p(0.0)),
+                ),
+                major_radius: p(major),
+                minor_radius: p(1.0),
             }
         };
         for major in [-0.5, 0.4, 1.0] {

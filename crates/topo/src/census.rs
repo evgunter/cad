@@ -2686,12 +2686,10 @@ impl WedgeRefusal {
 
 /// Every reason [`WedgeRefusal::Unread`] carries, for the samples.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) const WEDGE_UNREAD: [TouchUnread; 7] = [
+pub(crate) const WEDGE_UNREAD: [TouchUnread; 5] = [
     TouchUnread::Curved(CurvedUnread::Unreadable),
     TouchUnread::PendingFace,
     TouchUnread::NormalFault(NormalAbort::KernelFault),
-    TouchUnread::NormalFault(crate::face_normal::NORMAL_INVALID_INPUTS[0]),
-    TouchUnread::NormalFault(crate::face_normal::NORMAL_INVALID_INPUTS[1]),
     TouchUnread::Degenerate,
     TouchUnread::ChordScale,
 ];
@@ -8689,7 +8687,6 @@ mod blocked_rows {
         let causes = TouchUnread::iter().chain(
             [crate::face_normal::NormalAbort::KernelFault]
                 .into_iter()
-                .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
                 .map(TouchUnread::NormalFault),
         );
         for why in causes {
@@ -13818,9 +13815,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let want: Vec<_> = core::iter::once(crate::face_normal::NormalAbort::KernelFault)
-            .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
-            .collect();
+        let want = vec![crate::face_normal::NormalAbort::KernelFault];
         assert_eq!(faults, want, "every normal-abort row WEDGE_UNREAD samples");
     }
 
