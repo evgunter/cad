@@ -1,0 +1,26 @@
+
+running 3 tests
+test injective::presentation_rows::a_curved_next_edge_is_read_with_the_curve_as_one_run ... ok
+test injective::presentation_rows::a_curved_next_edge_on_a_periodic_chart_is_not_read ... ok
+test injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r ... FAILED
+
+failures:
+
+---- injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r stdout ----
+
+thread 'injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r' (25691) panicked at crates/topo/src/injective.rs:22797:9:
+a cell whose face has points on both sides of the run is presented by one side: Of((0.66, 1.04), (-0.18, 0.1))
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: topo::injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r
+   3: <topo::injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 3546 filtered out; finished in 0.08s
+
+EXIT=101

@@ -8867,6 +8867,25 @@ fn departure(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let note = |exit: &str| {
+        if tmp_on() {
+            tmp_note(format!(
+                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={}",
+                tmp_kind(x.surface),
+                x.face,
+                tmp_pk(&px),
+                x.u,
+                x.v,
+                tmp_kind(y.surface),
+                y.face,
+                tmp_pk(&py),
+                y.u,
+                y.v,
+                near.edges.len(),
+                near.vertices.len()
+            ));
+        }
+    };
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -8985,6 +9004,7 @@ fn departure(
     if let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
+        note("BOTH-STUCK");
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
@@ -8993,6 +9013,7 @@ fn departure(
         });
     }
     let (Ok(px), Ok(py)) = (&px, &py) else {
+        note("split:unpresented");
         return split;
     };
     // A plane or the graph holds the faces of a wedge `θ` and of
@@ -9114,6 +9135,7 @@ fn departure(
     {
         return Outcome::Cusp { shared };
     }
+    note("split:unparted");
     split
 }
 
@@ -27146,5 +27168,58 @@ mod margin_reach_rows {
             None,
             "an arm that does not certify"
         );
+    }
+}
+
+/// MEASUREMENT ONLY: the last departure's note.
+mod tmp_meas {
+    use std::cell::RefCell;
+    thread_local! {
+        pub(super) static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
+    }
+    pub(super) fn on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("TMP_GATE").is_some())
+    }
+}
+fn tmp_on() -> bool {
+    tmp_meas::on()
+}
+fn tmp_note(s: String) {
+    tmp_meas::NOTE.with(|n| *n.borrow_mut() = s);
+}
+/// MEASUREMENT ONLY: the last departure's note, taken.
+pub(crate) fn tmp_last_note() -> String {
+    tmp_meas::NOTE.with(|n| std::mem::take(&mut *n.borrow_mut()))
+}
+fn tmp_kind(s: &Surface<Interval>) -> String {
+    format!("{s:?}")
+        .chars()
+        .take_while(|c| c.is_alphanumeric())
+        .collect()
+}
+fn tmp_zero(z: &Zero) -> &'static str {
+    match z {
+        Zero::None => "None",
+        Zero::Side(..) => "Side",
+        Zero::Past(..) => "Past",
+        Zero::Corner(..) => "Corner",
+        Zero::Point(..) => "Point",
+        Zero::Through(..) => "Through",
+        Zero::Curve(_, c) if c.run.is_some() => "Curve(run)",
+        Zero::Curve(_, c) if c.past.is_some() => "Curve(past)",
+        Zero::Curve(..) => "Curve",
+    }
+}
+fn tmp_pk(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(Presentation::Of(q)) => format!("Of({}) x{:?} y{:?}", tmp_zero(&q.zero), q.x, q.y),
+        Ok(Presentation::Pair(a, b)) => {
+            format!("Pair({},{})", tmp_zero(&a.zero), tmp_zero(&b.zero))
+        }
+        Err(Unpresented::Structural(st)) => format!("Structural({st:?})"),
+        Err(Unpresented::Local) => "Local".into(),
+        Err(Unpresented::Collapsed(v)) => format!("Collapsed({v:?})"),
     }
 }

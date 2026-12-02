@@ -10811,10 +10811,20 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             )
             .map(|(certificate, facts)| (certificate.into_parts(), facts))
         })?;
+        let facts = std::sync::Arc::new(facts);
+        if std::env::var_os("TMP_GATE").is_some()
+            && let Ok(band) = linear_band(tol)
+        {
+            crate::clearance::tmp_gate(
+                &crate::Geometric::new(&body, facts.clone()),
+                band,
+                "validate",
+            );
+        }
         Ok(Self {
             body,
             sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            facts,
             held: None,
         })
     }
