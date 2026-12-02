@@ -26602,20 +26602,13 @@ mod margin_reach_rows {
     /// seam.
     #[test]
     fn a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike() {
-        // Pinned red at 1e-12: under a seam the plane through the edge
-        // splits the fold above the band there
-        // (`work/embed/the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12`).
-        test_utils::pinned_red::row(
-            geom_core::Tol::witness().eps(),
-            &[1e-12],
-            "the fold under a seam",
-            &["Some(Seam) above the band", "Split"],
-            a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row,
-        );
+        a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row();
     }
 
     /// The row [`a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`]
-    /// runs, under its pin.
+    /// runs. At `ε = 1e-12` the fold is `1.2e-11` rad, where [`bisector`]
+    /// read off `a − b` alone is one face's own normal: the seam's plane
+    /// split it there until the bisector read `t × (a + b)`.
     fn a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row() {
         use crate::EdgeClass as C;
         let phi = |times: f64| (times * band().escalate()).asin();
