@@ -1,0 +1,43 @@
+# PR 7573: the one delta-fix list (the adjudicated union of both delta reviews of c58b8f5294)
+
+Confirm receipt in one line with the item count (16). It does not say whose each item was. It is built on your merge of main, joins the integration (`briefs/PR-7573-integration.md`), and goes up in the ONE push after the whole pre-push list on the tree you push.
+
+Both delta reviews, apart: the two-face class is cured (1,520 and 1,348 cells of their own: none refused, flat, non-positive or under half; with the trigger off, 28 negative and 19 flat, so the class has teeth); no body lost over `mesh` and `sweep`'s meshing modules; no sampled deviation past δ; the trigger fires only where two faces are closer than δ; with the trigger on, the chart midpoint loses no class body either (your correction, confirmed); one spelling each of the side key, the over-use rule, the shared-sides walk and the fold read; only the split's rows moved between the frozen head and this one. What follows is what they found beside that.
+
+## MAJOR
+
+1. **The memo key and a lone-vertex ring**: `briefs/PR-7573-delta-major-1.md`, already with you (the key folds a marker; the doors answer alike on every lane; the probe as a row, plain, memo fresh, twin first then ringed and ringed first then twin). Unchanged.
+2. **The three-face family**: `briefs/PR-7573-delta-major-2.md`, already with you. Its ruling follows your H1 / H2 table and comes as its own file. Items 7 and 10 below wait on it for the 0.238 cell and two sentences; everything else does not.
+
+## MINOR
+
+3. **No row holds the order of a piece's chart corners.** With two chart corners of each piece swapped where `split` hands them to `held`, both reviews find nothing red (507 of 507 rows; 176 of 176). First find out which it is: does the certificate (`row.cert`) not read the corners' order, so that only the fold read does and no row's piece is near enough a fold to show it; or does nothing read it. Then one of: a row red under the swap; or, if the order cannot matter to anything `held` reads, the argument at the site and a type that does not carry an order nobody reads.
+4. **No natural body holds that the split reads its pieces.** "Pieces unread" and "fold read off" go red only on the forced-census rows and the synthetic torus row. Add one row on a natural body whose census fires unforced (the thin cap, the bored ball or the crossing rods), reading the existing pieces-read counter against the pieces the split made, red under "pieces unread". For the fold read, no natural body of either suite reaches a refusal: say that at the row as a measurement, with what was searched, and do not build one.
+5. **`join::point_at`'s stated range is not what it needs.** The doc says "a side … spans less than a turn". Measured by unit probe: it needs under HALF a turn in each angle (a sphere or cylinder side with ends 3.2 rad apart: `u` returned 4.74, outside 0 to 3.2), and it is false of a torus's `v` at any wide `u` (ends at v 0.3 and 0.5, 3 rad apart in `u`: foot at v 3.04, the tube's inner side, which is another point of the surface and not another copy). Do three things. Say what the lanes guarantee: the widest side each lane can lay in each angle, by which floor, cited by name, and whether that is under half a turn on every kind. If it is guaranteed, the doc states the true range with that citation, and a row at δ 1e9 on the widest lattice of each kind reads the foot between the side's ends. If it is not guaranteed on some kind, a side past the range keeps the chart midpoint there, decided by a test in the code as the no-single-foot case is, not by the doc.
+6. **Nothing places the foot inside the face's region.** A foot outside a concave trim is caught only by the piece checks. Say that at the site with what they refuse with, and spend at most 30 minutes building a body where the foot leaves the region (a side across a notch); if one builds, it is a row (typed refusal or meshes, whichever is true); if none does, say it was tried.
+7. **The cap row pins fits, and one is already red.** The three foot witnesses are pinned to ± 5e-4 of 0.656 and 0.582, and hosted `test (kernel)` on your merge head `65b3569ea2` is red on the first at all three ε ("meshes at its measured 0.656 of the body's, got 0.6575514890056106"): main's change near a pole moved it. Do not re-fit. A witness's contract is that the body meshes at the foot where the chart midpoint refuses `FoldedTriangle`: assert `Ok`, `check_mesh`, a positive volume inside the row's own band, and keep the mutant (chart midpoint) red on it. The 0.238 cell waits on item 2's ruling.
+8. **The census's "a face uses a side at most twice"** omits one id pair reached as two chart edges through a seam copy. On the merge-base that was a typed `OverusedSide`; on the head it is the panic. Unreached in everything either review ran. A panic here asserts a lane's own bug (`[failure.taxonomy]` row 4), so either the site argues from a valid body's structure why the seam-copy case cannot give a third use, or that case goes back to the typed refusal. Not "unreached in the suites".
+9. **The scan's cost.** The comment at `join.rs:349` ("a patch's few splits keep [the scan] small") predates the trigger, under which a plane face can split every inside side: sides times triangles. Correct it, and measure the census and split's share of the meshing time on the fixture where the trigger adds most (the crossing rods at δ 0.1: 64 to 172 triangles a face). If the share is above noise, index it; if not, say the number at the site, marked measured.
+
+## The PR body
+
+10. **The three-face cap's sentences**: "the least is 0.363" and "at 0.238" describe the cells searched, not the shape. Re-worded with item 2's ruling.
+11. **The moved lists are an earlier tree's.** They are re-taken against the merged main in the integration anyway; three numbers to reconcile while you do, measured by a review against `401ffb83b5d3` (the unit alone): the rod sliver +560 triangles (the PR: +3,676), the crossing rods −1,288 (the PR: −116), `bisector_nodes`' cylinder faces 246 to 118 (the PR: −2 to −8 a face). The ringless cone near its apex moved and is not in the PR's named set: add it.
+12. **The trigger's overhead has three counts**: yours +0.012% (`mesh`) and +0.002% (`sweep`); one review's +0.005% and +0.024%; the other's +0.036% of `mesh`. All are far under the condition; say how yours is counted (which modules, per key or per triangle, at which δ), and say that it is large locally (the crossing rods above; the snowman caps and two bodies at δ 0.002 in `sweep`).
+13. **The 52 unpaired `sweep` keys**: one review saw the same 52 recur as its own key's limit and not the PR's. Say what yours were.
+
+## Notes, each a small fix
+
+14. `crates/mesh/tests/rowless_cylinders.rs:17` (main's, by the merge) still counts "the shared-side cure's points". `join.rs` spells the straight midpoint twice (`split`'s plane arm near :316 and `point_at` near :512): once. A spline piece's reason for getting its certificate alone ("no closed-form outward normal") is weaker than the one given for the rectangle lane: give the reason that is true of it.
+15. `PRINT_SHELL` beside `PRINT_CUTS` in `split_rulings.rs`: it stays (`PRINT_CUTS` is main's, and neither changes an assertion); one line at each saying it prints the table the row's doc cites and reads nothing else.
+16. **`sym instrument` on the merge head**: `editor-core`'s `sym11_exact_channel_rows::sym11_the_exact_channel_never_contradicts_past_the_ceiling` reads `r2_link` frozen 668 against a ceiling of 656. It is main's red (`work/green/main-red-sym11-r2-link-frozen-rose-to-669-over-its-ceiling-656.md` records 669). Read the count on `origin/main` at your merge's second parent and on your head, and say in the PR body whether this unit moves it; do not re-pin it.
+
+## Hosted, on `65b3569ea2` (for your (a) / (b) / (c) lists)
+
+- `test (kernel)`: main's `topo` `ruled_region…a_cones_circle_legs_read_no_chart_frame_at_the_escalation` (three ε), `geom-brep` `pcurve_cache::ruling_reading_rows::a_true_ruling_keeps_the_closed_form_on_both_nappes` (ε 1e-12, `work/green`), `sweep`'s prism corner (ε 1e-12); and yours, item 7.
+- `mesh budget meter`: `join::tests::every_lane_reads_the_pieces_of_its_split` (panics at `join.rs:939`) and `trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps`: yours to sort.
+- `tools`: main's tess-lint baseline. `sym instrument`: item 16.
+
+## Report
+
+As the integration brief asks, plus: per item here what was done; for items 3, 5, 6, 8 and 9 the answer to the question before the fix. Both reviewers then read the merge and this pass as one short addendum.
