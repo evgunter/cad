@@ -1787,3 +1787,16 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Every red is attributed to main.** The `m10_bulge` `surface_radius_positive` and impeller-digest reds may be unfiled; the review checks.
   - **Single FULL review dispatched** on the drawn arm, reviewer `session_01VyvYnHjLPMW…` (see the session list).
   - Correction to the line above: the reviewer is `session_01VyvYnHeEEvEYBLTPBjrrpe`.
+- 2026-12-02 12:45Z — **PR 7920 confirming review** (frozen `b130054a`, same reviewer, evidence `splice/review-7920-3848` @ `080564f1`): **APPROVE-WITH-FIXES**, no MAJOR.
+  - **Held:**
+    - M1 and M2 are closed, with `OnSpan::Joined` matched exhaustively at every non-test reader.
+    - All four mutants are red.
+    - The fallback was gridded over 2,079 cells on the sphere cap against main. It never loses a pierce, never turns an escalation into a pierce, and never clears a refusal.
+    - The gate pins are justified.
+    - The run-certificate fuzz is unchanged.
+  - **MINORs:**
+    - six cells escalate where main read a window off the face, against a body that claimed "exactly as main";
+    - a touch at a gap chord is read by its run, not its arc (unreached).
+  - **NOTEs:** several roots in one run now refuse; stale body text; no `composite_count` row.
+  - **Style:** the own-place fallback is written three times and already disagrees on `Place::End`; `reach: None` gives "no pose" a second meaning.
+  - **Adjudication:** all taken, as a small fix pass that gets the orchestrator's read before merge.
