@@ -14,8 +14,9 @@
 //!   reads the span against each boundary cell, each meeting at a span
 //!   end carrying its stretch ([`geom_brep::curve_face::stretch`]), and a
 //!   meeting strictly inside the span reads its own. A member the pass
-//!   cannot read whose window reaches the run escalates as the pair
-//!   reading's own refusal.
+//!   cannot read whose window reaches the run leaves the run unread, and
+//!   the caller refuses by its own why: a window of `cross`'s by the
+//!   window's, a joined end by its typed limit.
 //! - **An end's piece**: the run from a span end to the farthest
 //!   [`Stretch::within`] of the meetings at that end is the end's, where
 //!   no meeting strictly inside the span lies inside that end's reach (a
@@ -151,8 +152,7 @@ pub(super) fn run_off_face<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] where a boundary member the pass cannot
-/// read reaches the run, its margin the pass's; a kernel fault of the
+/// [`BooleanError::ClassificationInvariant`] for a kernel fault of the
 /// pass's; a ball's escalation; a stale face.
 pub(super) fn read_run<T: Decide + Bounds>(
     y: &Body<T>,
@@ -286,23 +286,15 @@ pub(super) fn read_run<T: Decide + Bounds>(
     }))
 }
 
-/// A member the pass cannot read, reaching the run: the pair reading's
-/// own refusal where it has a margin, and otherwise held.
+/// A member the pass cannot read, reaching the run: a fault fails loud,
+/// and any other leaves the run unread, so the caller's own why stands
+/// (its window's, or its typed limit).
 fn unread<R>(why: BoundaryRefusal) -> Result<Option<R>, BooleanError> {
     match why {
         BoundaryRefusal::Met(MeetKind::Fault { what }) => {
             Err(BooleanError::ClassificationInvariant { what })
         }
-        BoundaryRefusal::Escalated(diag)
-        | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)) => {
-            Err(BooleanError::Escalated {
-                decision: super::BooleanDecision::Crossing(
-                    geom_brep::edge_crossing::CrossingDecision::OnEdge,
-                ),
-                diag,
-            })
-        }
-        BoundaryRefusal::Met(MeetKind::Unread(_)) => Ok(None),
+        BoundaryRefusal::Escalated(_) | BoundaryRefusal::Met(_) => Ok(None),
     }
 }
 

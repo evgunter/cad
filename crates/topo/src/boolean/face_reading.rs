@@ -510,7 +510,8 @@ pub(super) enum JoinedRead<T> {
     /// neither, or the root lies in the end's stretch or off the face.
     Vertex,
     /// The run's one root, strictly inside the span at `t`, in a run of
-    /// the span the face holds: a meeting there.
+    /// the span the face holds or a boundary meeting's stretch: a meeting
+    /// there, for the trim to place.
     Inside {
         /// Its parameter.
         t: T,
@@ -529,8 +530,9 @@ pub(super) enum JoinedRead<T> {
 /// face's side of the run's part on the span
 /// ([`super::stretch_reading::read_run`]): a root in the end's stretch,
 /// or in a run off the face, is the end vertex's; a root strictly inside
-/// the span in a run the face holds is a meeting there, for the trim to
-/// place at its point. A root in a boundary meeting's stretch, in a run no
+/// the span in a run the face holds, or in the stretch of the span's
+/// meeting with a boundary edge, is a meeting there, for the trim to place
+/// at its point (on the face, or on its edge). A root in a run no
 /// placement reads, or the run's several roots where the face may hold
 /// any, refuse by `door`'s typed limit, as does a run the reading holds.
 ///
@@ -568,11 +570,11 @@ pub(super) fn joined_on_face<T: Decide + Bounds>(
     };
     Ok(match read.side_at(t) {
         None | Some(Side::End | Side::Out | Side::Clear) => JoinedRead::Vertex,
-        Some(Side::In) => match span.place_param(t, band) {
+        Some(Side::In | Side::Meeting) => match span.place_param(t, band) {
             Ok(geom_brep::curve_pair::Place::Inside) => JoinedRead::Inside { t },
             _ => refused(RUN_ACROSS_THE_TRIM),
         },
-        Some(Side::Meeting | Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),
+        Some(Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),
     })
 }
 
