@@ -14498,6 +14498,9 @@ mod closed_bound;
 pub(crate) mod patch;
 pub mod projected;
 mod speed;
+#[doc(hidden)]
+#[allow(missing_docs, clippy::pedantic, clippy::expect_used, clippy::nursery)]
+pub mod speed_probe;
 pub(crate) mod spline_incidence;
 mod stated;
 mod trig;

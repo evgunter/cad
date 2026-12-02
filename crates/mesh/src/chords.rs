@@ -634,6 +634,27 @@ impl FaceLattice {
                 (cache, joints)
             }
         };
+        if crate::pst_probe::mode() != crate::pst_probe::Mode::Off
+            && let Some(probe) = geom_brep::pcurve_cache::speed_probe::probe(cache.pcurve(), (t0, t1))
+        {
+            let (hu, hv) = self.steps;
+            crate::pst_probe::note(format!(
+                "IMAGE {ek:?} {fk:?} dt={:.4} h=({hu:.3e},{hv:.3e}) need(sampled)=({:.1},{:.1}) {}",
+                t1 - t0,
+                probe.sampled.0 * (t1 - t0) / hu,
+                probe.sampled.1 * (t1 - t0) / hv,
+                probe.line()
+            ));
+            match crate::pst_probe::mode() {
+                crate::pst_probe::Mode::Sampled => {
+                    return Ok(Ask { speeds: probe.sampled, joints });
+                }
+                crate::pst_probe::Mode::Adaptive => {
+                    return Ok(Ask { speeds: probe.adaptive.chart_map, joints });
+                }
+                _ => {}
+            }
+        }
         let speeds = cache
             .pcurve()
             .speed_bound(t0, t1)
@@ -661,6 +682,12 @@ fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> 
     match image {
         Pcurve::Harmonic { .. } | Pcurve::FocalSection(_) | Pcurve::Spiric { .. } => Ok(()),
         Pcurve::Projected(p) if matches!(p.carrier(), geom_brep::FramedCarrier::Conic { .. }) => {
+            Ok(())
+        }
+        Pcurve::Projected(p)
+            if crate::pst_probe::mode() != crate::pst_probe::Mode::Off
+                && matches!(p.carrier(), geom_brep::FramedCarrier::Net(_)) =>
+        {
             Ok(())
         }
         Pcurve::Projected(_) => Err(refuse(

@@ -319,6 +319,9 @@ mod cdt;
 pub mod cert;
 mod chart_table;
 mod chords;
+#[doc(hidden)]
+#[allow(missing_docs, clippy::pedantic, clippy::nursery)]
+pub mod pst_probe;
 mod curved;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the
