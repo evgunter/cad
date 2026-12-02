@@ -71,7 +71,7 @@ impl Chart {
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: ALPHA,
+                half_angle: geom::HalfAngle::fixture(ALPHA),
             },
         }
     }
@@ -515,7 +515,7 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
             },
             Chart::Cone => Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                half_angle: g.range(0.1, 1.2),
+                half_angle: geom::HalfAngle::fixture(g.range(0.1, 1.2)),
             },
         };
         let degree = 1 + g.below(3);
@@ -612,7 +612,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
                 -0.11361528996160745,
             ),
         ),
-        half_angle: 0.8623104825780505,
+        half_angle: geom::HalfAngle::fixture(0.8623104825780505),
     };
     let knots = vec![
         0.0,

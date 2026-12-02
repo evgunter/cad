@@ -80,7 +80,7 @@ fn cylinder(radius: f64) -> Surface<f64> {
 fn cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     }
 }
 

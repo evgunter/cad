@@ -242,7 +242,7 @@ impl<'a> AnalyticRow<'a> {
                 });
             }
             Surface::Cone { half_angle, .. } => {
-                crate::sizing::cone_face_rho_max(body, fk, half_angle)?
+                crate::sizing::cone_face_rho_max(body, fk, half_angle.get())?
             }
             Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
             Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => f64::NAN,
@@ -309,7 +309,7 @@ impl<'a> AnalyticRow<'a> {
                 radius: radius.get(),
             },
             Surface::Cone { half_angle, .. } => Analytic::Cone {
-                half_angle,
+                half_angle: half_angle.get(),
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
@@ -569,8 +569,8 @@ impl<'a> AnalyticRow<'a> {
                 )
             }
             Surface::Cone { half_angle, .. } => (
-                cert::cert_cone(half_angle, uv, singular),
-                cert::cone_scale(half_angle, uv),
+                cert::cert_cone(half_angle.get(), uv, singular),
+                cert::cone_scale(half_angle.get(), uv),
             ),
             Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -746,7 +746,7 @@ mod tests {
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
         let cone = Surface::Cone {
             frame: geom::Frame::new(origin, axis, u_ref),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
@@ -890,7 +890,7 @@ mod tests {
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
             let cone = Surface::Cone {
                 frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             };
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),
@@ -1056,7 +1056,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: core::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
                 },
                 Analytic::Cone {
                     half_angle: core::f64::consts::FRAC_PI_4,

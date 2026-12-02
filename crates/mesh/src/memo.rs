@@ -1133,7 +1133,7 @@ impl KeyWriter {
         match value {
             DatumValue::Point(p) => self.p3(p),
             DatumValue::Direction(v) => self.v3(v),
-            DatumValue::Scalar(x) => self.f64(x),
+            DatumValue::Scalar(x) | DatumValue::Held(x) => self.f64(x),
         }
     }
 

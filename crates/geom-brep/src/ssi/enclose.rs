@@ -372,7 +372,7 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
         }
         Surface::Cone {
             frame, half_angle, ..
-        } => ConeReading::over(b, frame.origin(), frame.axis(), half_angle)
+        } => ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get())
             .elevation()
             .unwrap_or_else(Interval::refused),
         // `Approx` with the no-enclosure group: the implicit forms this
@@ -397,7 +397,7 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     match *surface {
         Surface::Cone {
             frame, half_angle, ..
-        } => match ConeReading::over(b, frame.origin(), frame.axis(), half_angle) {
+        } => match ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get()) {
             ConeReading::Gated(g) => g,
             ConeReading::Off(parts) => parts.quadric(),
         },
@@ -495,7 +495,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         Surface::Cone {
             frame, half_angle, ..
         } => {
-            let angle = cone_angle(half_angle);
+            let angle = cone_angle(half_angle.get());
             let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
@@ -3466,7 +3466,7 @@ pub(super) mod tests {
         };
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         }
     }
 
@@ -3718,7 +3718,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(

@@ -381,7 +381,7 @@ fn face_cover_in<T: Decide>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, *half_angle, h));
+                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
             and_proven(and_trim(carrier, hull), frustum)
         }
         Surface::Sphere { frame, radius, .. } => {

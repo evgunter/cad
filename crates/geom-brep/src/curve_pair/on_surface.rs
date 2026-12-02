@@ -1482,7 +1482,7 @@ mod tests {
     fn cone() -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            half_angle: FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
         }
     }
 

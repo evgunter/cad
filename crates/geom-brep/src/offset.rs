@@ -375,7 +375,7 @@ pub fn offset_surface<T: geom_core::Decide>(
             // The slide is [`ConeOffset`]'s, which is also what every
             // consumer moving a curve or a parameter with this mint
             // reads: one derivation, three faces, no copy to drift.
-            let apex = ConeOffset::new(frame.axis_line(), *half_angle, d).apex();
+            let apex = ConeOffset::new(frame.axis_line(), half_angle.get(), d).apex();
             Ok(Surface::Cone {
                 frame: frame.with_origin(apex),
                 half_angle: *half_angle,

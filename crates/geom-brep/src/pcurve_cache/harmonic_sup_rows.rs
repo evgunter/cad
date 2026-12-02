@@ -255,7 +255,7 @@ fn cone_rim_a_still_winding_reads_its_drift_once() {
     let h = 15.0 * zero();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let carrier = circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), d, Vec3::unit_x());
     let image = chart_pcurve(&carrier, &cone, band()).unwrap();
@@ -333,7 +333,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(center, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(center, axis, u_ref),
@@ -407,7 +407,7 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let tilt: f64 = 0.5;
     let side = Vec3::unit_y();
@@ -649,7 +649,7 @@ fn a_tilt_in_the_band_decides_no_class() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(center, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),

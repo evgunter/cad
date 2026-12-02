@@ -1096,7 +1096,7 @@ fn curved_interior_placement<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle,
+                half_angle.get(),
                 None,
                 q,
             );

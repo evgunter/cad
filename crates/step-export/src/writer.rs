@@ -790,7 +790,7 @@ impl<'a> Writer<'a> {
             Surface::Cone { half_angle, .. } => {
                 let placement =
                     self.axis2_placement(&frame()?, ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(half_angle, "cone half-angle")?;
+                let angle = fmt_real(half_angle.get(), "cone half-angle")?;
                 self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
             }
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·

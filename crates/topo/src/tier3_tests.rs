@@ -414,7 +414,7 @@ fn sphere(radius: f64) -> Surface<f64> {
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -440,18 +440,18 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// Two halves. A datum that is not a number (NaN or `±∞`), or a stored
 /// direction (`normal`, `axis`, `u_ref`) that is the zero vector, is
 /// `PoisonedSurfaceDatum`; a finite datum outside its variant's
-/// convention is `UnrepresentableSurfaceDatum`. The first six rungs are the
+/// convention is `UnrepresentableSurfaceDatum`, which no surface a face
+/// holds now states: each kind's convention is held by its type (a
+/// radius, a ring, a sheet, a half-angle). The first six rungs are the
 /// measurement the carried row took before check 1 read any analytic
 /// datum, when every one of them was refused only by checks 3–5's
 /// escalations.
 #[test]
 fn check_1_names_the_analytic_datum_that_describes_no_locus() {
-    use geom::ConventionEnd::{Lower, Upper};
     use geom::SurfaceDatum as D;
     use geom::SurfaceKind as K;
     enum Verdict {
         Poisoned,
-        Unrepresentable(geom::ConventionEnd),
     }
     let tol = Tol::witness();
     let o = Point3::new(0.0, 0.0, 0.0);
@@ -478,13 +478,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cone, NaN half-angle",
-            cone(f64::NAN),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Poisoned,
-        ),
-        (
             "plane, infinite origin",
             plane(Point3::new(0.0, f64::INFINITY, 0.0), Vec3::unit_z()),
             K::Plane,
@@ -501,27 +494,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cone, zero half-angle",
-            cone(0.0),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cone, half-angle pi/2",
-            cone(core::f64::consts::FRAC_PI_2),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Upper),
-        ),
-        (
-            "cone, half-angle past pi/2",
-            cone(2.0),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Upper),
-        ),
-        (
             "cone, NaN apex",
             Surface::Cone {
                 frame: geom::Frame::new(
@@ -529,7 +501,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Apex,
@@ -592,7 +564,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cone, zero axis",
             Surface::Cone {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Axis,
@@ -635,14 +607,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                 },
             ],
             Verdict::Poisoned => vec![ValidationError::PoisonedSurfaceDatum { face, kind, datum }],
-            Verdict::Unrepresentable(end) => {
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind,
-                    datum,
-                    end,
-                }]
-            }
         };
         assert_eq!(
             errs.first(),

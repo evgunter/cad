@@ -1043,7 +1043,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
 fn cone<T: geom_core::Real>() -> Surface<T> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: T::from_f64(0.5),
+        half_angle: geom::HalfAngle::fixture(T::from_f64(0.5)),
     }
 }
 
@@ -1229,7 +1229,7 @@ impl SkewCone {
                 v3(self.a[0], self.a[1], self.a[2]),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
-            half_angle: T::from_f64(self.alpha),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
         }
     }
     fn rim<T: geom_core::Real>(&self, v: f64, u0: f64, u1: f64) -> LoopEdge<T> {

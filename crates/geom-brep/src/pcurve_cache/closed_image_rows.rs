@@ -554,7 +554,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let alpha = g.range(0.1, 1.2);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let slant = sign(g) * g.range(0.5, 5.0);
             if g.below(2) == 0 {
@@ -1671,7 +1671,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let half_angle = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let tilt = (1.0 - 1e3 * band().zero()) * (core::f64::consts::FRAC_PI_2 - half_angle);
     let normal = (axis * tilt.cos() + axis.cross(u_ref) * tilt.sin()).normalize();
@@ -2075,7 +2075,7 @@ fn an_enclosing_patch_holds_its_chart() {
     let at = |eps: f64| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.6,
+        half_angle: geom::HalfAngle::fixture(0.6),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),

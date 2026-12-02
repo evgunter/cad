@@ -469,7 +469,7 @@ pub(super) enum WallKind<T: Real> {
         /// The generator line's axis crossing, sketch coordinates.
         apex_sk: Point2<T>,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: T,
+        half_angle: geom::HalfAngle<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles).
@@ -703,7 +703,14 @@ pub(super) fn classify_segment<T: Decide>(
             // zero of r along the chord (r is linear on a line).
             let sstar = (T::zero() - va.r) / dr;
             let apex_sk = s.a + (s.b - s.a) * sstar;
-            let half_angle = (dr.abs() / dz.abs()).atan();
+            let half_angle =
+                geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
+                    RevolveError::WallHalfAngle {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        refusal,
+                    }
+                })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Cone {
                     apex_sk,

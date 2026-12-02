@@ -267,7 +267,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         })
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
@@ -339,7 +339,7 @@ mod tests {
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
         let c = z_chart(|apex, axis, u_ref| Surface::Cone {
             frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));

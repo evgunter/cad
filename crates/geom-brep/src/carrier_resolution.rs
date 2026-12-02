@@ -289,7 +289,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            half_angle: 0.5_f64.atan(),
+            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
         };
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
@@ -477,7 +477,7 @@ mod tests {
         let apex = Point3::new(0.2, 0.1, 2.0);
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
-            half_angle: half,
+            half_angle: geom::HalfAngle::fixture(half),
         };
         let parabolic = core::f64::consts::FRAC_PI_2 - half;
         for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
