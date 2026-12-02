@@ -4824,33 +4824,89 @@ fn the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle() {
     assert_holds("the collinear-cap drum", &report, &drum);
 }
 
-/// **A drum whose splits fall a rounding off its half-circle runs out of
-/// depth**: the same drum at radius 0.7, whose half-annulus cells beside
-/// the disc's half-circle are read by no presentation
-/// (`work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
-/// Red when it holds, and that row's reading has landed.
-#[test]
-fn a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle() {
-    use crate::common::latitude_seam::ring_on_cap;
-    use sweep::test_support::{corners, revolved_about_y};
-    let (r, h) = (0.7, 2.0);
-    let mut drum = revolved_about_y(
-        corners(&[(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)]),
+/// The drum of radius `r` and height `h` whose top cap carries a ring at
+/// `r/2` drawn by hand (`common::latitude_seam::ring_on_cap_at`): a disc
+/// and an annulus on one plane, across one closed circle, finished.
+fn ring_drum<T: Scalar>(r: f64, h: f64) -> topo::AtRestBody<T> {
+    use crate::common::latitude_seam::ring_on_cap_at;
+    use sweep::test_support::corners;
+    let mut drum = revolved_about_y_at(
+        corners::<T>(&[(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)]),
         Revolution::Full,
         Tol::witness(),
     );
-    ring_on_cap(&mut drum, h, r, r / 2.0);
-    let report = injective(&drum, None, BUDGET);
-    assert!(
-        matches!(
-            report.verdict,
-            BoundVerdict::Refused(EngineRefusal::Budget { .. })
-        ),
-        "the drum runs out of depth: {:?} {:?}",
-        report.verdict,
-        report.receipt
-    );
-    assert!(report.receipt.refused > 0, "{:?}", report.receipt);
+    ring_on_cap_at(&mut drum, h, r, r / 2.0);
+    sweep::test_support::finished("the ring drum", drum, tol())
+}
+
+/// **A drum whose cap's ring is tangent to its disc's window holds in
+/// every pose**: the drum of radius 0.7 ([`ring_drum`]), whose disc's
+/// window is the ring's bounding square and whose annulus's halvings land
+/// a rounding outside it, at `±0.35000000000000003`. Along each side of
+/// that square an annulus cell lies beside the ring without the ring
+/// meeting it, within its reach, and is read by the ring's run over its
+/// columns, the gap between them spanned
+/// (`work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
+/// As built, turned, mirrored and a hundred units out, at both scalars;
+/// no coordinate of the ring is dyadic. Red, out of depth at the four
+/// tangent points, if a run must meet the cell it is read in.
+#[test]
+fn a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose() {
+    use topo::clearance::Embedding;
+    for pose in FOUR_POSES {
+        for (scalar, report) in [
+            (
+                "f64",
+                embedding_of_finished(&in_named_pose(ring_drum::<f64>(0.7, 2.0), pose)),
+            ),
+            (
+                "Interval",
+                embedding_of_finished(&in_named_pose(ring_drum::<Interval>(0.7, 2.0), pose)),
+            ),
+        ] {
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "the radius-0.7 ring drum {pose} at {scalar} is embedded: {report:?}"
+            );
+        }
+    }
+}
+
+/// **Every drum of the ring family holds in every pose**: the radii and
+/// heights whose windows land their halvings a rounding off the ring
+/// ([`ring_drum`]). Those that ran out of depth beside their ring (0.3,
+/// 1.1, 0.9 and 1.3; 0.7 is the row above) are asked as built, turned,
+/// mirrored and a hundred units out at both scalars. Those whose halvings
+/// land on the ring (1 at two heights, and 2) are asked as built at `f64`,
+/// where they held already. Red if any of them runs out of depth beside
+/// its ring.
+#[test]
+fn every_drum_of_the_ring_family_holds_in_every_pose() {
+    use topo::clearance::Embedding;
+    let held =
+        |r: f64, h: f64, pose: &str, scalar: &str, report: topo::clearance::EmbeddingReport| {
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "the ring drum r = {r}, h = {h} {pose} at {scalar} is embedded: {report:?}"
+            );
+        };
+    for (r, h) in [(1.0, 2.0), (1.0, 1.3), (2.0, 3.0)] {
+        held(
+            r,
+            h,
+            "as built",
+            "f64",
+            embedding_of_finished(&ring_drum::<f64>(r, h)),
+        );
+    }
+    for (r, h) in [(0.3, 0.9), (1.1, 2.3), (0.9, 1.7), (1.3, 2.0)] {
+        for pose in FOUR_POSES {
+            let f = embedding_of_finished(&in_named_pose(ring_drum::<f64>(r, h), pose));
+            held(r, h, pose, "f64", f);
+            let i = embedding_of_finished(&in_named_pose(ring_drum::<Interval>(r, h), pose));
+            held(r, h, pose, "Interval", i);
+        }
+    }
 }
 
 /// **A cylinder–cylinder tee builds at both scalars, and its injectivity
@@ -6276,6 +6332,22 @@ fn rounded<T: Scalar>(
     }
 }
 
+/// **`body`, built**: [`rounded`] builds no body only where the fillet
+/// refuses at `Interval` at the tightest ε, the band's own row, and says
+/// so; anywhere else a missing body fails the row, so no row reading one
+/// goes vacuous.
+fn fillet_built<T: Scalar>(
+    what: &str,
+    body: Option<topo::AtRestBody<T>>,
+) -> Option<topo::AtRestBody<T>> {
+    use crate::band_closed_mixed_chain_shapes::tightest_interval;
+    assert!(
+        body.is_some() || tightest_interval::<T>(),
+        "{what}: no body, which only the tightest ε at Interval excuses"
+    );
+    body
+}
+
 /// `body` asked at the verdict door as built and in each of [`poses`]:
 /// every answer is `want`.
 fn door_reads<T: Scalar + geom_core::Certifies>(
@@ -6283,7 +6355,7 @@ fn door_reads<T: Scalar + geom_core::Certifies>(
     body: Option<topo::AtRestBody<T>>,
     want: &str,
 ) {
-    let Some(body) = body else {
+    let Some(body) = fillet_built(what, body) else {
         return;
     };
     assert_eq!(door_class::<T>(&body), want, "{what}, as built");
@@ -6341,6 +6413,11 @@ fn rounded_plate_drawn_turned<T: Scalar>() -> Option<topo::AtRestBody<T>> {
 /// mint decides it a parallel (`cylinder_rim_axial`). Red if it does
 /// not: the strip's corner is then read by its ruling run on past the
 /// vertex, `Uncertified Departure cylinder x plane across an edge`.
+///
+/// **The four-arc barrel**, whose caps are bounded by arcs alone, each
+/// tangent to the next: the arc and the next are read as one run through
+/// the vertex (`curve_onward`). Red if a corner of two curves is read by
+/// nothing (`Uncertified Departure plane x torus across an edge`).
 #[test]
 fn a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints() {
     door_reads::<f64>("the inset corner", inset_filleted(), "Embedded");
@@ -6350,6 +6427,126 @@ fn a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints() {
         rounded_plate_drawn_turned(),
         "Embedded",
     );
+    door_reads::<f64>("the four-arc barrel", barrel_filleted(), "Embedded");
+}
+
+/// The four-arc barrel (`band_closed_mixed_chain_shapes::barrel`) drawn
+/// at `angle` in its plane, a prism of height `h` from `z0`, every edge
+/// filleted at `0.05`: each cap is bounded by four arcs, each tangent to
+/// the next, no line.
+fn barrel_at<T: Scalar>(angle: f64, z0: f64, h: f64) -> Option<topo::AtRestBody<T>> {
+    use crate::band_closed_mixed_chain_shapes::{barrel, every_edge, prism, rotated};
+    let body = prism::<T>(&rotated(&barrel(), angle), z0, h);
+    rounded("the four-arc barrel", &body, &every_edge(&body), 0.05)
+}
+
+/// [`barrel_at`] as the census row builds it.
+fn barrel_filleted<T: Scalar>() -> Option<topo::AtRestBody<T>> {
+    barrel_at(0.0, 0.0, 0.5)
+}
+
+/// **The four-arc barrel holds at `f64` in every pose, and at `Interval`
+/// is refused at its side walls' tangent seam in six of eight**: as built, turned about a generic axis, mirrored across a
+/// generic plane and a hundred units off, by the finished body's own
+/// move doors; and drawn off the dyadic grid, turned `0.3` in its plane,
+/// its floor at `0.13`, a third taller. At `f64` the whole body is
+/// `Embedded`. At `Interval` every cap asked alone against a corner
+/// patch it shares an arc with is `Embedded`; the whole body is
+/// `Embedded` mirrored, and in the other poses refuses on a pair this
+/// reading does not touch, the side walls `3v1` and `4v1` across their
+/// tangent seam
+/// (`work/embed/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
+/// pinned there, and printed.
+#[test]
+fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose() {
+    use topo::clearance::{Embedding, embedded};
+    // Every pose is asked before any is asserted, so a red run prints
+    // what each reads.
+    fn ask<T: Scalar + geom_core::Certifies>(
+        wrong: &mut Vec<String>,
+        what: &str,
+        body: Option<topo::AtRestBody<T>>,
+        whole: [&str; 4],
+        caps_alone: bool,
+    ) {
+        let Some(body) = fillet_built(what, body) else {
+            return;
+        };
+        for (pose, whole) in FOUR_POSES.into_iter().zip(whole) {
+            let posed = in_named_pose(body.clone(), pose);
+            let of = posed.geometric();
+            let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
+            println!("{what}, {pose}: {got}");
+            if got != whole {
+                wrong.push(format!("{what}, {pose}: {got}, not {whole}"));
+            }
+            if !caps_alone {
+                continue;
+            }
+            let mut asked = 0;
+            for (a, b) in touching_pairs(&posed) {
+                let mut kinds = [kind(&posed, a), kind(&posed, b)];
+                kinds.sort_unstable();
+                if kinds != ["plane", "torus"]
+                    || edges_of(&posed, a).is_disjoint(&edges_of(&posed, b))
+                {
+                    continue;
+                }
+                asked += 1;
+                let budgets = Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                };
+                let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
+                if !matches!(verdict, Embedding::Embedded) {
+                    wrong.push(format!(
+                        "{what}, {pose}: a cap against a patch across their arc: {verdict:?}"
+                    ));
+                }
+            }
+            if asked != 8 {
+                wrong.push(format!(
+                    "{what}, {pose}: {asked} caps against patches, not each cap's four"
+                ));
+            }
+        }
+    }
+    let third = 1.0 / 3.0;
+    let embedded = ["Embedded"; 4];
+    // As built, turned, mirrored, a hundred units off ([`FOUR_POSES`]).
+    let walls = |refusal| [refusal, refusal, "Embedded", refusal];
+    let mut wrong = Vec::new();
+    ask::<f64>(
+        &mut wrong,
+        "the barrel at f64",
+        barrel_filleted(),
+        embedded,
+        false,
+    );
+    ask::<f64>(
+        &mut wrong,
+        "the barrel off the grid at f64",
+        barrel_at(0.3, 0.13, 0.5 + third),
+        embedded,
+        false,
+    );
+    ask::<Interval>(
+        &mut wrong,
+        "the barrel at Interval",
+        barrel_filleted(),
+        walls("Uncertified Departure cylinder x cylinder across an edge"),
+        true,
+    );
+    ask::<Interval>(
+        &mut wrong,
+        "the barrel off the grid at Interval",
+        barrel_at(0.3, 0.13, 0.5 + third),
+        walls(
+            "Refused Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(4v1) }",
+        ),
+        true,
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The edges of `f`'s loops.
@@ -6400,7 +6597,7 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
         ("the inset corner", inset_filleted::<Interval>()),
         ("the rounded plate", rounded_plate::<Interval>()),
     ] {
-        let Some(body) = body else {
+        let Some(body) = fillet_built(what, body) else {
             continue;
         };
         let mut asked = 0;
