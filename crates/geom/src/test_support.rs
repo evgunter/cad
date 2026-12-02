@@ -65,7 +65,7 @@ fn dir(x: &[f64]) -> Vec3<f64> {
 
 /// [`scalar_base`] as `kind`'s builder reads it: a spindle sheet's two
 /// datums swapped, so its major radius, read before its tube, is the
-/// smaller by a whole unit (an apple past any run's band,
+/// smaller (`R = 0.25` against `r = 0.875`, an apple past any run's band,
 /// [`crate::SpindleSheet`]); every other kind's as it is.
 #[must_use]
 pub fn scalar_base_of(kind: SurfaceKind) -> Vec<f64> {
