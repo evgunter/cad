@@ -2485,3 +2485,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
 - 2026-12-02 09:20 — **Model-compare rows merged for S3a (PR-7998) and S6 (PR-7999):** PR 8021.
   - Both S3a reviews gave NOT-MERGEABLE-AS-IS on the same MAJOR, rubric 4/3/3. R1's runs were cut short by the disk. Its correspondence was coded unblinded, with no blind coding.
   - S6: APPROVE-WITH-FIXES, rubric 4/3/4.
+- 2026-12-02 09:30 — **`[ev]` PR 8020 open:** U4d, the spline arms at a dual.
+  - It edits the U4 spec's lane section and §U4d, C5, DL5.2, and fork-log row 8020 (recommendation half, labels only).
+  - The writer corrected the designers on one point: spiric × plane is closed form (`line_torus_roots`), not searched. A's citation was a test oracle's f64 helper. Spot-checked by the orchestrator.
+  - **Issue PR 8022 merged:** the bisected conic dual tangent (P1) and `cross` searches at Sym (P2).
+  - Subscribed to 8020 for Ev's answer.
