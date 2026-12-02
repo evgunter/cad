@@ -4057,7 +4057,13 @@ fn beside_line<'a>(
     }
     let paths = wall_paths(piece.surface, b.edges.get(w)?)?;
     let local = Local {
-        edges: piece.local.edges.iter().copied().filter(|&i| i != w).collect(),
+        edges: piece
+            .local
+            .edges
+            .iter()
+            .copied()
+            .filter(|&i| i != w)
+            .collect(),
         vertices: Vec::new(),
     };
     let alone = Piece {
@@ -4123,7 +4129,11 @@ fn wall_within(
         [Axis::U, Axis::V].map(|axis| h.narrow(axis, t, turns(k[axis.index()])))
     };
     let pieces: Vec<(f64, f64)> = pieces_of(span).iter().map(|t| (t.lo(), t.hi())).collect();
-    let reach = reach_of(pieces.iter().map(|&t| h.at(Interval::from_bounds(t.0, t.1))));
+    let reach = reach_of(
+        pieces
+            .iter()
+            .map(|&t| h.at(Interval::from_bounds(t.0, t.1))),
+    );
     let Some(copies) = copies(periodic, reach, cell) else {
         return false;
     };
@@ -5236,8 +5246,47 @@ fn curved_walls<'a>(
                 vertex_corner(piece, walls, near_edges, near_vertices)
                     .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, band))
             })
-            .unwrap_or_else(|| Err(beside_curve(piece, walls, first, near_edges, near_vertices))),
+            .unwrap_or_else(|| {
+                match beside_curve(piece, walls, first, near_edges, near_vertices) {
+                    Unpresented::Local => {
+                        beside_wall(piece, walls, near_edges, near_vertices, band)
+                    }
+                    unread => Err(unread),
+                }
+            }),
     })
+}
+
+/// **A curve with a wall beside it**: a cell holding two walls and no
+/// vertex, read by a curve of the two alone ([`present_curved`]), the
+/// shared one first, which admits the other only where it decides it on
+/// the face's side of the curve in every column ([`graph_beside`]).
+/// `Local` where neither reads it.
+fn beside_wall<'a>(
+    piece: &Piece<'a>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let b = piece.boundary;
+    if walls.len() != 2 || !piece.local.vertices.is_empty() {
+        return Err(Unpresented::Local);
+    }
+    let mut order: Vec<usize> = walls
+        .iter()
+        .copied()
+        .filter(|&i| {
+            b.edges
+                .get(i)
+                .is_some_and(|e| reads_curve(piece.surface, e))
+        })
+        .collect();
+    order.sort_by_key(|i| !near_edges.contains(i));
+    order
+        .into_iter()
+        .find_map(|i| present_curved(piece, i, None, near_edges, near_vertices, band).ok())
+        .ok_or(Unpresented::Local)
 }
 
 /// **Why a cell is not presented beside a curved edge that is not its
@@ -8007,7 +8056,12 @@ fn apart(rb: (f64, f64), others: &[Interval], periodic: bool) -> bool {
 /// vertex in reach is not an end of the curve, else every local edge
 /// that is neither the curve, its corner's `other` edge, nor an analytic
 /// seam, for [`graph_beside`] to read. Empty is [`alone`].
-fn beside_of(piece: &Piece<'_>, ei: usize, other: Option<usize>, local: &Local) -> Option<Vec<usize>> {
+fn beside_of(
+    piece: &Piece<'_>,
+    ei: usize,
+    other: Option<usize>,
+    local: &Local,
+) -> Option<Vec<usize>> {
     let b = piece.boundary;
     let e = b.edges.get(ei)?;
     if !local.vertices.iter().all(|v| e.ends.contains(v)) {
@@ -8018,7 +8072,14 @@ fn beside_of(piece: &Piece<'_>, ei: usize, other: Option<usize>, local: &Local) 
             || Some(j) == other
             || (!piece.whole && b.edges.get(j).is_some_and(|r| r.arc.is_some() && seam(r)))
     };
-    Some(local.edges.iter().copied().filter(|&j| !admitted(j)).collect())
+    Some(
+        local
+            .edges
+            .iter()
+            .copied()
+            .filter(|&j| !admitted(j))
+            .collect(),
+    )
 }
 
 /// How many column strips of the curve read [`graph_beside`] reads it
@@ -8107,7 +8168,11 @@ fn graph_beside(
         };
         let hs = ChartCurve::Harmonic(shear(hw));
         let pieces: Vec<(f64, f64)> = pieces_of(*span).iter().map(|t| (t.lo(), t.hi())).collect();
-        let reach = reach_of(pieces.iter().map(|&t| h.at(Interval::from_bounds(t.0, t.1))));
+        let reach = reach_of(
+            pieces
+                .iter()
+                .map(|&t| h.at(Interval::from_bounds(t.0, t.1))),
+        );
         let Some(copies) = copies(periodic, reach, rect) else {
             return false;
         };
@@ -8130,13 +8195,9 @@ fn graph_beside(
                     .map(|(_, l)| l)
                     .collect();
                 let told = !meeting.is_empty()
-                    && meeting.iter().all(|l| {
-                        if above {
-                            ell.0 > l.1
-                        } else {
-                            ell.1 < l.0
-                        }
-                    });
+                    && meeting
+                        .iter()
+                        .all(|l| if above { ell.0 > l.1 } else { ell.1 < l.0 });
                 if told {
                     continue;
                 }
@@ -18382,6 +18443,112 @@ mod presentation_rows {
             on_cylinder(&helix, cell.0, cell.1),
             Read::Local,
             "the helix's turn before passes through the cell"
+        );
+    }
+
+    /// **A ruling with a curved wall beside it is read by the ruling
+    /// where the wall stays on its face side in the cell**
+    /// ([`beside_line`]): the ruling `u = 1`, the face at `u < 1`, and
+    /// the curve `u = w`, `v = t` running past the cell, no vertex in
+    /// reach. At `w = 0.97` every point of it in the cell is on the face
+    /// side and the cell is the ruling's rectangle; at `w = 1.02` it
+    /// runs through the cell's part past the ruling, and at
+    /// `u = 0.99 + (t − ½)/10` it crosses the ruling in the cell, so
+    /// neither is read. Red if [`wall_within`] is not asked.
+    #[test]
+    fn a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side() {
+        let (u, v) = ((0.95, 1.05), (0.7, 0.8));
+        let beside = |p0: [f64; 2], lu: f64| {
+            let mut b = ruling_corner(
+                harmonic_rim(11, [3, 4], harmonic(p0, lu, (0.0, 0.0, 1.0)), (0.55, 0.95)),
+                Vec::new(),
+                (p0[0], 0.55),
+            );
+            b.vertices.insert(vertex(4), on_cyl(p0[0], 0.95));
+            let s = cylinder();
+            let local = Local {
+                edges: vec![0, 1],
+                vertices: Vec::new(),
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_chart(&piece, &[0], &[], band()))
+        };
+        assert_eq!(
+            beside([0.97, 0.0], 0.0),
+            Read::Of((0.95, 1.0), v),
+            "a wall on the face side: the ruling's rectangle"
+        );
+        assert_eq!(
+            beside([1.02, 0.0], 0.0),
+            Read::Local,
+            "a wall past the ruling, in the cell"
+        );
+        assert_eq!(
+            beside([0.94, 0.0], 0.1),
+            Read::Local,
+            "a wall crossing the ruling in the cell"
+        );
+    }
+
+    /// **An arc with a second arc beside it is read by the first where
+    /// the second stays on its face side in the columns**
+    /// ([`graph_beside`]): the quarter disc's unit arc, the face inside
+    /// it, and the arc of the circle of radius `r` about `(½, 0)` over
+    /// `t ∈ [0.1, 1.5]`, its ends out of reach. At `r = ½` the second arc
+    /// lies inside the first, tangent to it at `(1, 0)` out of reach, and
+    /// the cell is presented with the second arc below the first in every
+    /// column; at `r = 0.5523` it crosses the first at `u ≈ 0.945`, within
+    /// the columns, and the cell is not read. Red if [`graph_beside`] is
+    /// not asked.
+    #[test]
+    fn an_arc_with_an_arc_beside_it_is_read_only_where_the_second_is_on_its_face_side() {
+        let (u, v) = ((0.93, 0.96), (0.2, 0.33));
+        let beside = |r: f64| {
+            let wall = Rim {
+                stated: None,
+                key: edge(21),
+                arc: Some((
+                    Curve3::circle(
+                        Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
+                        Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                        iv0(r),
+                        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    ),
+                    (iv0(0.1), iv0(1.5)),
+                )),
+                ends: [vertex(5), vertex(6)],
+                uses: vec![Use {
+                    plus: false,
+                    image: None,
+                    iso: None,
+                    wall: None,
+                    harmonic: None,
+                }],
+            };
+            let mut b = quarter(wall, Vec::new());
+            let p = |t: f64| Point3::new(iv0(0.5 + r * t.cos()), iv0(r * t.sin()), iv0(0.0));
+            b.vertices.insert(vertex(5), p(0.1));
+            b.vertices.insert(vertex(6), p(1.5));
+            on_floor(&b, vec![0, 1], Vec::new(), u, v)
+        };
+        assert!(
+            matches!(beside(0.5), Read::Of(x, y) if x == u && y.0 == v.0 && y.1 > 0.36),
+            "a second arc inside the first: the first's graph over the columns: {:?}",
+            beside(0.5)
+        );
+        assert_eq!(
+            beside(0.5523),
+            Read::Local,
+            "a second arc crossing the first in the columns"
         );
     }
 
