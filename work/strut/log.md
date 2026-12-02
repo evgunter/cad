@@ -210,3 +210,8 @@ ratified text, so the orchestrator adopted them rather than opening an
   - **A mesher regression** on the merged half-turn cap (MAJOR, unilateral, demonstrated).
   - Plus MINORs, among them a class: the single-home change left parallel spellings around its home.
   One fix pass was sent to the implementer's arm. The pair correspondence pre-note is kept off-branch until the row lands.
+- 2026-12-02 — U1 (PR 7924) FULL review: NOT-MERGEABLE-AS-IS.
+  - **MAJOR (demonstrated): ruling 4's recourse is false.** Unions of finished bodies (a stadium boss on a round post) put a cylinder's period cut inside a closed mixed rim, and requesting the whole closed rim re-refuses. The designers' premise that no native door does this was wrong. The question is back with Ev on the PR (`[ev]` re-added): recommendation (a), an honest `Unbuilt` refusal with no false workaround, and (b), a mixed/open crossing carve, filed P1.
+  - **MAJOR (demonstrated by mutants):** the new row sees two of five readers.
+  - **The branch conflicts with main.**
+  The fix pass is with the implementer's arm, holding back only the recourse text.
