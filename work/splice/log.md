@@ -1720,6 +1720,101 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Letter M; tier single FULL review.** The reason: it changes how three readers in two crates (`wall_crossing`, `curve_face::cross::place`, `Span::place_param`/`held_end`) place a root near a span end, and a wrong reading drops or invents a meeting.
   - Branch `splice/one-end-rule`. The implementer is drawn after this commit.
   - Lane `session_01VyvYnMJhcSCnTgGtp2dVfd`, dispatched 16:45Z.
+- 2026-11-30 19:05Z — **PR 7920 (`splice/one-end-rule`) reported:** head `4bc729b8`, CI run 46476257900 green except the inherited mesh-budget job.
+  - **Measured on main:** the three readers disagreed both ways on a joined root. At 5ε `meet` reads End while `cross` refuses and `wall_crossing` escalates; at 50ε `meet` refuses while the other two read Inside or Pierce.
+  - **The change:** one home, `Span::place_root`/`end_rule`. The run is certified for curve × face by `carrier_distance::run_on`, moved from topo, and a trim guard applies where the boundary reaches the run.
+  - **Rows moved:** four rows were re-read, not restored to their old pins.
+  - **Filed:** the curve-pair reader past the escalation needs a different certificate; the split plane's window is a second statement of the rule.
+  - **The lane's open doubts:** the past-end and touch readings, the bounds-gate count going 4 → 6, and `Meeting::joined` versus a variant.
+- 2026-11-30 19:05Z — **PR 7920 to a single FULL review**, on frozen head `4bc729b8`, reviewer `session_01VyvYnHYXhexX1roDMQB8tz`. The reviewer arm was drawn and committed to the analysis branch.
+- 2026-11-30 19:45Z — **PR 7920 single FULL review** (frozen head `4bc729b8`; reviewer `session_01VyvYnHYXhexX1roDMQB8tz`; evidence `splice/review-7920-3848`): **NOT-MERGEABLE-AS-IS**.
+  - **Held:**
+    - the rule's home;
+    - the run certificate, fuzzed over 400k runs with the worst point at 0.999995ε and no violation;
+    - the sphere-region re-pin;
+    - the bounds-gate count going 4 → 6, a legitimate entry change.
+  - **MAJOR 1:** three readers drop a run-joined root with no trim reading. The plane lane and `composite_count` drops are DEMONSTRATED at their input; `cross::place` absorbs a 30ε root. The README sentence is false at the first two.
+  - **MAJOR 2:** `pose::reaches` still reads chord-only, giving End, refuse, End at 0.5, 5 and 50ε.
+  - **MINORs:**
+    - the census reads an end touch as stale;
+    - the rows cannot go red under the curvature, off-axis or run-length guard mutants;
+    - classify checks that *some* end is recorded rather than the joined one;
+    - `place_at`'s held arm changed undisclosed.
+  - **Style:** the curvature/clearing bound now exists twice, in two crates, signs flipped; more statements of the rule remain; sweep misses.
+  - **Adjudication:** all taken. The fix is structural: the run becomes a type every consumer must handle.
+  - **Touch reading ruled by me:** a touch inside the span is the end's where its in-band arc reaches the end, up to ~√ε along. The reviewer suggested it might be Ev's. I keep it as the ruling's literal text ("whatever its chord") and C5's stretch rule, not a new fork. The PR body states it with the measured lengths.
+  - **The same reviewer confirms after the fix pass.**
+  - **Class (logged):** a value that changes how consumers must read a meeting, carried as an optional field, lets every old consumer compile unchanged and keep its old reading. A run-joined end was read as a chord end at five sites. Carry such a value in the type the consumers match on.
+- 2026-11-30 20:10Z — **Fable usage limit reached.** PR 7920's implementer (session_01VyvYnMJhcSCnTgGtp2dVfd, the Fable arm) stopped at 19:50Z on the account's Fable limit, which resets on 2026-12-07 at 00:00Z, five minutes into fix pass 1. It pushed nothing past `4bc729b8`.
+  - **Rule 12** (`docs/MODEL-COMPARE-PROTOCOL.md`) applies: I asked Ev in chat whether to proceed on Opus or pause until the reset, and I dispatch nothing in a Fable agent's place until Ev answers.
+  - **Still running:** the pose/limb-2 build (Opus arm, PR 7923), which is unaffected.
+  - **Draws waiting:** that unit's reviewer draw, when it reports, waits on the same answer.
+- 2026-12-01 06:30Z — **PR 7923 (`splice/pose-lies-reads-limb2`) reported** (head `faad6b6e`), building the ruled final state.
+  - **The reader:** `geom_brep::within_band::read`, staged (a) closed forms, each one function shared with the pose; (b) a measured miss at 5 points; (c) limb 2.
+  - **Who reads it:** every `Lies` comes from it, and `not_lies`/`PoseRung::NotLies` are gone. `PoseRefusal::KernelLimit` is new. The edge certificate's limbs and the tangent witness read the reader.
+  - **How every scalar reaches it:** the sealed `ScalarLanes` trait, with a dual forwarding to its base. The bound reaches `splitting::reduce` and `cross` (~340 sites, listed in the PR body).
+  - **Rows:** the Villarceau circle, Dual64 against f64; an ellipse decided to lie on a surface; a stage-(b) miss; a thin-ring KernelLimit; and the closed forms as SHELL's acceptance set. GERM's Villarceau row is closed.
+  - **Lily wall 8 at 1e-12 moved:** it now reaches `GermSectionUnbuilt` (the march budget). The lane filed SPLICE P0 `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
+  - **Also filed:** rows on NEARPOINT, SSIEDGE and PCERT.
+  - **Local sweep:** every red outside the lane's own fixes reproduced at merge base `3f97b223`.
+- 2026-12-01 06:30Z — **Friction: the hosted runner queue.** PR 7923's run 46583717671 has been queued since 05:32Z, with 24 runs queued and 9 in progress repo-wide. Queue time counts against neither CI bar and is a finding of its own (`memories/orchestration-model.md`). The lane's earlier heads' runs were also queued and then superseded.
+- 2026-12-01 06:30Z — **PR 7923's reviewer draw held** on Ev's rule-12 answer: Fable is out until 2026-12-07, and the question was asked in chat 11-30 20:10Z. Under "proceed", the review is dispatched on Opus with no draw and no row; under "pause", it waits.
+- 2026-12-01 11:25Z — **PR 7923 green bar main's reds** (head `eb082e16`, CI run 46624789303).
+  - **The 1e-12 ruling row:** main's. It fails the same on main's tip, and `pcurve_cache` is main's byte for byte. Filed on GREEN.
+  - **The closed-forms acceptance row:** red because main now certifies the old 500 m plane placement by the enclosure alone. The placement moved to 3 km, where the closed form is still needed, and the PR body measures why.
+  - **The merge with main:** main's new plane gate (`extremes_residual_as`) is shared by the pose and stage (a).
+  - **The other reds:** all main's and filed on GREEN (cone frame census, torus ring rows, prism corner, `recourse_roster`, `offer_rows`, `square_search`, the tools baseline census).
+  - **The review** waits on Ev's rule-12 answer.
+- 2026-12-01 17:27Z — **Both open PRs conflict with main.**
+  - **PR 7923:** its lane was asked to merge main.
+  - **PR 7920:** it has no live lane, because the Fable implementer stopped at the limit. Its conflict is left for the fix pass, which merges main first.
+  - **Both still wait on Ev's rule-12 answer.** Check-ins stop here; Ev's next message restarts the session.
+- 2026-12-02 — **Fable is back** (Ev, in chat). Nothing was dispatched in a Fable agent's place during the outage, so PRs 7920 and 7923 still record rows (rule 12; noted on `analysis/model-compare/splice-2026-11-30`).
+  - **PR 7920:** its implementer is resumed in the same session on fix pass 1, merging main first.
+  - **PR 7923:** the reviewer arm is drawn. The lane is merging main again, and its next head is the one frozen for review.
+- 2026-12-02 12:10Z — **PR 7920 fix pass 1 reported**, head `b130054a`, CI run 46874886181. Every red is main's and filed on GREEN.
+  - **The adjudicated list is done.** The run is a typed `OnSpan::Joined`, so the compiler forces every reader, and `pose::reaches` reads `place_root`.
+  - **The mutant rows:** all four certificate and guard mutants are now red on named rows.
+  - **Unasked fixes:** `factored_crossing`, `end_owned_tangencies` and `covered_posture`, needed after main's merge.
+  - **Lane decision, confirmed by me:** where the trim guard cannot clear a run, the root is read at its own place, which is main's reading, rather than refusing.
+    - Strict refusal broke `sweep`'s `short_arcs_at_a_crescents_tip`, a union main builds, because its run ends on a boundary vertex.
+    - The fallback drops nothing and refuses nothing main builds.
+    - It is the point-by-point reading the ruled text retires, so it is noted on the stretch unit as that unit's to replace.
+- 2026-12-02 12:10Z — **PR 7920 confirming review dispatched** to the same reviewer (`session_01VyvYnHYXhexX1roDMQB8tz`) on frozen head `b130054a`, reviewing the whole unit. The claims cover the fallback's soundness and the readers left reading a `Joined` end as an end.
+- 2026-12-02 12:20Z — **PR 7923 frozen for review** at `7892b72c`, CI run 46865027361, after merging main's U4c (the plane wrapper removed) and its radii changes.
+  - **slit's Villarceau certificate arm is deleted** (9 samples plus a Lebesgue bound), under "every Lies from the reader". GERM's row is closed.
+  - **What moved at slit:** the fat torus's near miss now escalates, at 9.29e-9 in band. Main's off-by-a-point rows read On at 1 km and unread at 1e9 m.
+  - **Every red is attributed to main.** The `m10_bulge` `surface_radius_positive` and impeller-digest reds may be unfiled; the review checks.
+  - **Single FULL review dispatched** on the drawn arm, reviewer `session_01VyvYnHjLPMW…` (see the session list).
+  - Correction to the line above: the reviewer is `session_01VyvYnHeEEvEYBLTPBjrrpe`.
+- 2026-12-02 12:45Z — **PR 7920 confirming review** (frozen `b130054a`, same reviewer, evidence `splice/review-7920-3848` @ `080564f1`): **APPROVE-WITH-FIXES**, no MAJOR.
+  - **Held:**
+    - M1 and M2 are closed, with `OnSpan::Joined` matched exhaustively at every non-test reader.
+    - All four mutants are red.
+    - The fallback was gridded over 2,079 cells on the sphere cap against main. It never loses a pierce, never turns an escalation into a pierce, and never clears a refusal.
+    - The gate pins are justified.
+    - The run-certificate fuzz is unchanged.
+  - **MINORs:**
+    - six cells escalate where main read a window off the face, against a body that claimed "exactly as main";
+    - a touch at a gap chord is read by its run, not its arc (unreached).
+  - **NOTEs:** several roots in one run now refuse; stale body text; no `composite_count` row.
+  - **Style:** the own-place fallback is written three times and already disagrees on `Place::End`; `reach: None` gives "no pose" a second meaning.
+  - **Adjudication:** all taken, as a small fix pass that gets the orchestrator's read before merge.
+- 2026-12-02 13:30Z — **PR 7923 single FULL review** (frozen `7892b72c`; reviewer `session_01VyvYnHeEEvEYBLTPBjrrpe`; evidence `splice/review-7923-0d48` @ `c5f31ba8`): **APPROVE-WITH-FIXES**, no MAJOR.
+  - **Held:**
+    - stage (b) is sound;
+    - stage (a) never contradicts (b) over 19,200 coaxial torus circles out to 1e8 m;
+    - no Lies is decided outside the reader;
+    - the fat torus's near miss escalating is right (a true miss of 9.3e-9 is in the gap);
+    - the dual trail is equal;
+    - KernelLimit never routes to InBand;
+    - the four kept closed forms (sphere-first, coaxial, meridian, plane) are each pinned.
+  - **MINOR-1:** the quadric Lane arm of stage (a) has no row showing it is needed, and it turns proven decisions numeric (m10_bulge boss `ssi_hull_sup` 20 → 8).
+  - **MINOR-2:** the torus arm is unguarded against in-band reads (M2t survives). The reviewer's row kills it.
+  - **MINOR-3:** two unfiled main reds, the impeller digest and `m10_bulge`'s `surface_radius_positive`.
+  - **NOTEs:** body misstatements, and an untraced kissing-tori acceptance.
+  - **Style:** two channels disagree on what the reader decided; `Unsettled::Degenerate` has a second meaning; `ConeRead` has parallel variants; a by-name exclusion; a stale row name; locus unstated; a stale doc.
+  - **Adjudication:** all taken. The Lane arm is dropped unless a row shows it is needed, per the ruling's "only where a measured row needs it". The fix pass went to the lane.
 - 2026-12-02 14:20Z — **PR 7920 fix pass 2 accepted** (head `fbf72402`, CI run 46892602087; kernel red only on main's three filed rows). This was the orchestrator's read.
   - **The six regressing cells:** they now read main's window. There is a row at three slopes.
   - **A touch at a gap chord:** it reads the window's hull with its arc.
@@ -1732,3 +1827,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - closed `one-end-rule-for-every-lane`;
   - un-parked `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door`, now P0 and dispatchable;
   - the model-comparison row rides as the last commit.
+- 2026-12-02 14:30Z — **PR 7920 merged** (`12307984`, head `650f965a`; the model-comparison row is its last commit). The implementer session is archived.
+- 2026-12-02 14:31Z — **`a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` dispatched.**
+  - **Letter H; tier DUAL.** The reason: it replaces every face reading's view of a boundary (`off_face`, `face_reading`'s windows, `lying_on`, `overlap`, the own-place fallback) with one reading, plus new plumbing in geom-brep (the end meeting's stretch out of `curve_pair::meet`). That is broad, hard to change later, and tricky certified logic.
+  - Branch `splice/stretch-reading`. The implementer is drawn after this commit, and the dual pair's slot order at review.
+- 2026-12-02 14:35Z — **Third conflict-marker slip, caught on the orchestrator branch.** A merge of main stopped on `one-end-rule-for-every-lane.md`, and the commit in the same command chain went through: lint failed, but `;` does not stop the chain. Fixed by taking main's file, which already carries the closing. Lint is ok, the tree is grepped clean, and nothing reached main.
+  - The logged rule (12-01 entry) was not enough as written: "merge in its own call" still let a later call commit.
+  - My practice from here: merge in its own Bash call, read its exit status and `--diff-filter=U` output, and only in a NEXT call edit and commit, never chained after a merge or a lint.
+  - Stretch lane `session_01VyvYnJjpdi2RAVv8oQkv74`, dispatched 14:13Z.
