@@ -443,7 +443,7 @@ fn finer(below: f64, eps_in: f64, run_eps: f64) -> String {
 /// band says no description, or more than one. Each names the reading,
 /// the distance in metres, and (with the file's ε_in the error carries)
 /// the recourse in the terms that decide it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
     /// **An evidence miss**: two of the file's statements that must agree
     /// for its reading to hold disagree past its band. Either the file is
@@ -481,8 +481,7 @@ pub enum Refusal {
         run_eps: f64,
     },
     /// **An invalid root**: a value no kernel construction takes,
-    /// whatever ε_in is (a radius that is not positive, a half-angle
-    /// outside `(0, π/2)`).
+    /// whatever ε_in is (a radius that is not positive).
     InvalidRoot {
         /// What the value is, and what a construction needs.
         what: &'static str,
@@ -490,6 +489,14 @@ pub enum Refusal {
         value: f64,
         /// The value's unit, as the refusal prints it (`m`, `rad`).
         unit: &'static str,
+    },
+    /// **A cone's semi-angle no surface holds**, whatever ε_in is: the
+    /// file's number read by [`geom::HalfAngle`]'s mint, whose refusal
+    /// tells it exactly as stated and says which end of the range it
+    /// fails, so the range is the type's and is stated nowhere else.
+    HalfAngle {
+        /// The mint's refusal.
+        refusal: geom::HalfAngleRefusal,
     },
     /// **Two statements that read as one where the act needs them
     /// apart**: the distance reads Zero at the band the file is read at
@@ -617,6 +624,9 @@ impl Refusal {
                 "{what}: the file states {value} {unit}, which no kernel construction takes at any \
                  ε_in"
             ),
+            Self::HalfAngle { ref refusal } => format!(
+                "a cone's semi-angle: {refusal}, which no kernel construction takes at any ε_in"
+            ),
             Self::LengthUnread {
                 what,
                 length,
@@ -680,7 +690,9 @@ impl Refusal {
                 "Recourse: {lever}, or, if this length is intended, {}",
                 finer(length / k, eps_in, run_eps)
             ),
-            Self::InvalidRoot { .. } => format!("Recourse: {lever} from a valid model"),
+            Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
+                format!("Recourse: {lever} from a valid model")
+            }
         }
     }
 }

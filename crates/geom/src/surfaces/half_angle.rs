@@ -22,6 +22,13 @@
 //!   the two scalars refuse the same points: a lift of a half-angle is
 //!   one.
 //!
+//!   So `[RIGHT, next_up(RIGHT)]` refuses too, though true π/2 lies
+//!   inside it and so do points of the true range: neither `f64` it
+//!   holds is a half-angle at `f64`. Admitting it (reading the end at
+//!   the scalar's own π) would let an enclosure be a half-angle that
+//!   holds no point the `f64` mint admits, and a re-read of it at a
+//!   point would refuse what the enclosure held.
+//!
 //! None of the four is a band decision. Whether a cone is distinguished
 //! from a line or from a plane *at a tolerance* is a reader's question,
 //! decided where a reader needs it (the section arms' aperture rows);
@@ -41,6 +48,7 @@
 use core::fmt;
 
 use geom_core::lift::{Lift, TryLift};
+use geom_core::size::le_zero;
 use geom_core::told::{Dimension, Tell, Told};
 use geom_core::{Notation, Real, SizeRole};
 
@@ -132,20 +140,6 @@ impl fmt::Display for HalfAngleRefusal {
 }
 
 impl core::error::Error for HalfAngleRefusal {}
-
-/// Whether `x` is at or below zero at every point it carries
-/// (`Some(true)`) or above it at every point (`Some(false)`); `None`
-/// where it straddles zero.
-fn le_zero<T: Real>(x: T) -> Option<bool> {
-    let poison = T::from_f64(f64::NAN);
-    let le = !x.select_le_zero(T::zero(), poison).is_poison();
-    let gt = !x.select_le_zero(poison, T::zero()).is_poison();
-    match (le, gt) {
-        (true, false) => Some(true),
-        (false, true) => Some(false),
-        _ => None,
-    }
-}
 
 impl<T: Real> HalfAngle<T> {
     /// **The one mint, at a computed value**: `angle`, which the kernel
@@ -381,6 +375,11 @@ mod tests {
         assert_eq!(read(-2.0, -1.0), "negative");
         assert_eq!(read(RIGHT, RIGHT), "right");
         assert_eq!(
+            read(RIGHT, above(RIGHT)),
+            "right",
+            "true π/2 lies inside, but every f64 point refuses"
+        );
+        assert_eq!(
             read(RIGHT, 2.0),
             "right",
             "reaching a quarter turn from above"
@@ -511,5 +510,37 @@ mod tests {
             panic!("a cone lifts to a cone");
         };
         assert_eq!(half_angle.get().lo().to_bits(), x.to_bits());
+    }
+
+    /// **A lift mints its image**: a stated map that lands a half-angle
+    /// on a value no half-angle is fails loud at the lift, rather than
+    /// holding the value unminted. A sealed lift never does that
+    /// (`a_point_reads_the_same_at_every_scalar`); a test's stated map
+    /// can, which is what reaches the mint here.
+    ///
+    /// Mutant: `HalfAngle::lifted` wrapping the lift's image without the
+    /// mint holds `RIGHT` as a half-angle, and nothing panics.
+    #[test]
+    #[should_panic(expected = "a lift takes a half-angle to a half-angle")]
+    fn a_lift_onto_no_half_angle_fails_at_the_mint() {
+        let _ = HalfAngle::fixture(0.5).lifted(&Stated(|_: f64| RIGHT));
+    }
+
+    /// **A given angle is told as given, a computed one on the grid**,
+    /// through the two named doors (not `of` with a role): `given` hands
+    /// its refusal's number back exactly, `new` does not.
+    ///
+    /// Mutant: `given` minting in the computed role tells no number back.
+    #[test]
+    fn the_given_door_tells_its_number_as_given() {
+        let x = 2.000_000_000_000_000_4_f64;
+        let Err(R::PastRight { angle }) = HalfAngle::given(x) else {
+            panic!("{x} is past a quarter turn");
+        };
+        assert_eq!(angle.as_given().map(f64::to_bits), Some(x.to_bits()));
+        let Err(R::PastRight { angle }) = HalfAngle::new(x) else {
+            panic!("{x} is past a quarter turn");
+        };
+        assert_eq!(angle.as_given(), None);
     }
 }

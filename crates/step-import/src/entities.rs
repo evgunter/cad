@@ -790,15 +790,9 @@ impl<'a> Resolver<'a> {
                 }
                 // Minted before the derivation below divides by its
                 // tangent.
-                let half_angle = geom::HalfAngle::given(half_angle).map_err(|_| {
-                    self.budget.refused(
-                        id,
-                        interpret::Refusal::InvalidRoot {
-                            what: "a cone's half-angle, which must lie strictly inside (0, π/2)",
-                            value: half_angle,
-                            unit: "rad",
-                        },
-                    )
+                let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
+                    self.budget
+                        .refused(id, interpret::Refusal::HalfAngle { refusal })
                 })?;
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
