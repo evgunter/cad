@@ -38,6 +38,8 @@ unoptimized build is not established here. The nightly's own report for
 | `split_cylindrical_feature_box::a_box_with_a_round_standoff_along_z_splits_on_the_cutaway_plane` | `crates/sweep/tests/split_cylindrical_feature_box.rs`: standoff box: the quadrature's pads sum to 4.9054283924853306e-6, past 4.0000000000000003e-7 |
 | `volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies` | `crates/sweep/tests/volume_premises_door_bodies.rs`: assertion `left == right` failed: walked and lifted differ where both read |
 
+- 2026-12-02: main has since filed the last row, `walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies`, as `work/green/main-red-walked-and-lifted-differ-on-three-moved-sym-interval-faces.md`, which is its home; the other nine stand here.
+
 ## Owed
 
 Read each against the nightly's unoptimized build. One that is red there

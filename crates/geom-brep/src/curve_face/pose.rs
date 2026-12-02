@@ -1843,7 +1843,10 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
                 frame, half_angle, ..
             },
         ) => {
-            let h = door::cone_harmonics(&conic, (frame.origin(), frame.axis_unit(), half_angle));
+            let h = door::cone_harmonics(
+                &conic,
+                (frame.origin(), frame.axis_unit(), half_angle.get()),
+            );
             Some(lane_noise(door::cone_noise(&h), hypot(h.c2, h.s2)))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
