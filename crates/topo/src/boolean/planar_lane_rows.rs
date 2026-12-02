@@ -445,44 +445,53 @@ fn left(
     }
 }
 
-/// **A tangency window beside an end on the face, its stretch within the
-/// band of the plane, is that end's** (`short_arcs_at_a_crescents_tip`'s
-/// tip, read here on `cross`'s own answer): the long arc of [`crescent`]
-/// dips `0.03ζ` past the plane between azimuths `±2s`, so `cross` cannot
-/// tell its two roots from a touch and refuses the window, which reaches
-/// from each end of the arc out to where it stands clear of the plane.
-/// Read beside ends on the face, the window is set aside: the vertex rows
-/// own a dip within the band beside an end.
-/// Read beside ends off the face, it stands.
+/// **A dip within the band beside an end is that end's touch, by the
+/// span's end rule** (`short_arcs_at_a_crescents_tip`'s tip, read here on
+/// `cross`'s own answer): the long arc of [`crescent`] dips `0.03ζ` past
+/// the plane between azimuths `±2s`, which `cross` cannot tell from a
+/// touch. The touch's in-band arc holds the arc's stop, so the run from
+/// the touch to the stop is on the plane and the touch is the stop's
+/// meeting (`geom_brep::curve_pair::Span::place_root`): `cross` answers
+/// it, with no window left for [`super::end_owned_tangencies`] to read,
+/// which hands an answer on as it stands. The face reading then takes it
+/// as the vertex's where the face's boundary is clear of the run.
 ///
-/// Red where the window is kept beside an end on the face (the planar
-/// lane's frontier, where main built), or set aside beside ends off it.
+/// Red where the touch's place is read by its chord alone: the tip is a
+/// tangency window, the planar lane's frontier wherever its end is not
+/// read on the face.
 #[test]
-fn a_tangency_window_beside_an_end_on_the_face_within_the_band_is_the_ends() {
+fn a_dip_within_the_band_beside_an_end_is_the_ends_touch() {
+    use geom_brep::curve_face::{MeetingKind, OnSpan};
     let (circle, params, origin, normal) = crescent(0.0);
     let span = geom_brep::curve_pair::Span::new(&circle, params);
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(origin, normal, Vec3::unit_y()),
     };
     let answer = geom_brep::curve_face::cross(&span, &surface, band());
-    let held = answer
-        .as_ref()
-        .err()
-        .map(|r| r.windows.iter().filter(|w| is_tangency(w)).count());
     assert!(
-        held.is_some_and(|n| n > 0),
-        "cross refuses the crescent's tip as a tangency window: {answer:?}"
+        matches!(
+            &answer,
+            Ok(found) if matches!(
+                found.meetings[..],
+                [geom_brep::curve_face::Meeting {
+                    on_span: OnSpan::Joined {
+                        end: geom_brep::curve_pair::SpanEnd::Stop,
+                        ..
+                    },
+                    kind: MeetingKind::Touch { .. },
+                    ..
+                }]
+            )
+        ),
+        "the crescent's tip is its stop's touch, by its run: {answer:?}"
     );
-    let off = left(&span, (origin, normal), answer.clone(), false);
-    assert!(
-        off.iter().any(is_tangency),
-        "beside ends off the face the window stands: {off:?}"
-    );
-    let on = left(&span, (origin, normal), answer, true);
-    assert!(
-        !on.iter().any(is_tangency),
-        "beside ends on the face the window is the ends': {on:?}"
-    );
+    for on_face in [false, true] {
+        let left = left(&span, (origin, normal), answer.clone(), on_face);
+        assert!(
+            left.is_empty(),
+            "an answer is handed on as it stands: {left:?}"
+        );
+    }
 }
 
 /// **A tangency window whose stretch stands past the band of the plane

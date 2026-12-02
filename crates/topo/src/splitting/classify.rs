@@ -585,6 +585,47 @@ mod tests {
     use geom_brep::curve_pair::Span;
     use geom_core::{Band, Point3, Vec3};
 
+    /// **A run-joined end is its own vertex's, by that vertex's record.**
+    /// A line whose start stands `0.5ε` off a plane it crosses `K/2·ε`
+    /// along: the crossing is the start's meeting, by its run. With the
+    /// start's vertex recorded on the plane it is that vertex's, and
+    /// nothing is inserted. With only the stop's recorded, the run's end
+    /// has no record, and the two readings contradict. Red where any
+    /// recorded end stands for the joined one.
+    #[test]
+    fn a_joined_end_is_read_by_its_own_vertexs_record() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let along = 0.5 * k * zero;
+        let sin = 0.5 * zero / along;
+        let line = geom::Curve3::line(
+            Point3::new(0.0, 0.0, 0.5 * zero),
+            geom_core::UnitVec3::squared(Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin)),
+        );
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, recorded, band);
+        let own = read((true, false));
+        assert!(
+            matches!(&own, Ok(Some((roots, true))) if roots.is_empty()),
+            "the start's vertex recorded: {own:?}"
+        );
+        for recorded in [(false, true), (false, false)] {
+            let other = read(recorded);
+            assert!(
+                matches!(
+                    other,
+                    Err(CrossWhy::Method {
+                        fault: geom_brep::curve_pair::MeetFault::Contradiction { .. },
+                        ..
+                    })
+                ),
+                "the ends recorded {recorded:?}: {other:?}"
+            );
+        }
+    }
+
     /// **The ring composite's in-band meeting is no ordering question at
     /// the split** ([`super::super::window_reading`]): its `Touch` is a
     /// stretch where a spline edge meets the plane in band, not two roots

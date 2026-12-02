@@ -1286,34 +1286,3 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
         );
     }
 }
-
-/// **A foot held at one end escalates on that end's chord alone** (module
-/// docs, "The held end"): an ellipse's span a turn less an arc of `3K·ε`,
-/// and the carrier's point `0.5K·ε` short of the start round the gap,
-/// seeded at the stop. Its foot is held at the stop, whose chord is past
-/// the band; its chord to the start is in the band's gap, which the held
-/// arm does not read as its answer: the point stands past the span by
-/// the stop's chord, which the walk over the span cannot certify beside
-/// the start, and the place escalates as that straddle. Red where the
-/// held arm escalates on either end's gap chord, the start's first.
-#[test]
-fn a_foot_held_at_one_end_escalates_on_that_ends_chord_alone() {
-    let band = witness();
-    let (z, k) = (band.zero(), band.escalate() / band.zero());
-    let c = ellipse();
-    let speed = c.deriv(0.0).norm();
-    let gap = 3.0 * k * z / speed;
-    let span = Span::new(&c, (0.0, TAU - gap));
-    let q = c.eval(-0.5 * k * z / speed);
-    let near = TAU - gap;
-    assert_eq!(
-        span.foot(q, near).seed(),
-        near,
-        "the foot is held at the stop"
-    );
-    let got = span.place(q, near, band);
-    assert_eq!(
-        got.map_err(|refusal| refusal.escalation().unwrap().predicate),
-        Err(Some("curve_pair_span_past_straddle")),
-    );
-}

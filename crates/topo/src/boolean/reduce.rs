@@ -11597,4 +11597,43 @@ mod end_rule_rows {
         let got = read(at, down * f64::sqrt(1.0 - sin * sin) + inward * sin, 50.0);
         assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
     }
+
+    /// **The guard's ball holds the whole run, on a plane face too**: a
+    /// brick's top face, and a line that starts `0.5ε` above its plane
+    /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
+    /// `20K·ε` along, `2K·ε` inside that edge. The edge crosses the run
+    /// near its far end, `8K·ε` from its middle: the start is off the
+    /// face and the root in it, and the reading refuses the run. Red
+    /// where the ball is the middle's own, of the band's reach and not
+    /// the run's (`NoInterior`, the crossing lost), and where the planar
+    /// face is read with no guard.
+    #[test]
+    fn a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_refused() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let along = 20.0 * k * zero;
+        let sin = 0.5 * zero / along;
+        let d = Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin);
+        let line = geom::Curve3::line(
+            Point3::new(2.0 * k * zero, 0.5, 1.0) - d * along,
+            geom_core::UnitVec3::squared(d),
+        );
+        let got = wall_crossing(
+            &body,
+            top,
+            crate::boolean::Operand::B,
+            &plane,
+            &line,
+            0.0,
+            0.5,
+            band,
+            &super::door_escalates,
+        );
+        assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
+    }
 }
