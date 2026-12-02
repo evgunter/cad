@@ -104,7 +104,7 @@ pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
         face,
         (
             stored,
-            &stored.map_scalar(Interval::from_certified),
+            &stored.map_scalar(geom_core::lift::Certified),
             &lift_boundary(body, face),
         ),
         u,

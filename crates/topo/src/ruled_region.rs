@@ -195,7 +195,7 @@ impl<T: Decide> Ruled<T> {
                 Self::Cylinder {
                     origin,
                     axis,
-                    radius,
+                    radius: radius.get(),
                     u_ref,
                     frame,
                 }

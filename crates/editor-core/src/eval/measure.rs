@@ -452,7 +452,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        radius: *radius,
+                        radius: radius.get(),
                         reach,
                         round,
                     }

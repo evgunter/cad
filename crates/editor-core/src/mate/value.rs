@@ -793,8 +793,8 @@ impl<T: SolveScalar> Chart<T> {
 /// **A slide's direction, as the settle runs it**: a unit direction in
 /// what the mates leave, and whether it is one of one orthonormal frame's
 /// axes there (the chart's carried axes, or the target space's own with
-/// no mate), where the slides' coordinates are their directions' dot
-/// products and no system is solved. A read direction is never one.
+/// no mate), where the copy's part along the slides is their dot
+/// products ([`by_dots`]). A read direction is never one.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Heading<T: geom_core::Real> {
     /// The direction.
@@ -823,13 +823,23 @@ fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, arm: Arm, band:
     )
 }
 
+/// **Whether `t`'s coordinates along `heads` are their dot products**:
+/// one direction, or the axes of one orthonormal frame. The settle runs
+/// these through the dot path and every other set through the sum
+/// ([`settle`]); a read-back reads them without a solve
+/// ([`coordinates`]).
+fn by_dots<T: geom_core::Real>(heads: &[Heading<T>]) -> bool {
+    heads.len() < 2 || heads.iter().all(|h| h.frame)
+}
+
 /// **The coordinates of `t` along `heads`**, its part in the space they
-/// span: their dot products where each is an axis of one orthonormal
-/// frame, else the solution of their Gram system. `None` where that
-/// system is singular.
+/// span: their dot products where [`by_dots`], else the solution of their
+/// Gram system. Its one caller is [`read_back`], at `f64`, where the
+/// `exactly_zero` guard never fires: a singular system divides
+/// (`work/msolve/a-gestures-read-back-divides-by-a-gram-determinant-that-rounds-to-zero.md`).
 fn coordinates<T: SolveScalar>(heads: &[Heading<T>], t: Vec3<T>) -> Option<Vec<T>> {
     let dots: Vec<T> = heads.iter().map(|h| h.dir.dot(t)).collect();
-    if heads.iter().all(|h| h.frame) || heads.len() < 2 {
+    if by_dots(heads) {
         return Some(dots);
     }
     let g = |i: usize, j: usize| heads[i].dir.dot(heads[j].dir);
@@ -1342,9 +1352,10 @@ pub(crate) fn point_motion<T: SolveScalar>(
 /// **The slides.** The copy stands where the mate and the spin seat it,
 /// its translation's part in what the mate leaves taken off, plus each
 /// slide's value along its direction there ([`Chart::slide_direction`]):
-/// `t' = t + Σ u_i (v_i − w_i)`, `w` the coordinates of `t` along the
-/// `u_i` (their dot products where they are the chart's own orthonormal
-/// axes, the Gram system's solution otherwise, [`coordinates`]).
+/// `t' = t − p + Σ u_i v_i`, `p` the part of `t` in what the mate leaves:
+/// `Σ u_i (u_i · t)` along one direction or the chart's own orthonormal
+/// axes, the mate's projection ([`Chart::part_left`]) along any other
+/// set. Nothing is solved.
 ///
 /// # Errors
 ///
@@ -1528,14 +1539,33 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         };
         return Err(refuse(slides[0].value, why));
     }
-    let Some(measured) = coordinates(&heads, m.origin() - Point3::origin()) else {
-        return Err(refuse(slides[0].value, NoChartWhy::ReadSlidesDoNotSpan));
+    // The copy stands where the mate seats it plus the sum of its slides:
+    // its translation's part in what the mate leaves taken off, and each
+    // value along its direction added. Along one direction, or along one
+    // orthonormal frame's axes, that part is the dot products along them;
+    // along any other set it is the mate's own projection, so nothing
+    // divides by the directions' Gram determinant.
+    // The bundle rule admits as many slides as the mate leaves
+    // translations, so their directions span what it leaves and the sum
+    // stands where the mate's seat and their coordinates put the copy.
+    assert_eq!(
+        heads.len(),
+        chart.left(),
+        "a settle's slides are as many as the translations its mate leaves"
+    );
+    let t = m.origin() - Point3::origin();
+    let shift = if by_dots(&heads) {
+        heads
+            .iter()
+            .zip(&slides)
+            .fold(Vec3::zero(), |s, (h, v)| s + h.dir * (v.by - h.dir.dot(t)))
+    } else {
+        heads
+            .iter()
+            .zip(&slides)
+            .fold(Vec3::zero(), |s, (h, v)| s + h.dir * v.by)
+            - chart.part_left(t)
     };
-    let shift = heads
-        .iter()
-        .zip(&slides)
-        .zip(measured)
-        .fold(Vec3::zero(), |t, ((h, v), at)| t + h.dir * (v.by - at));
     // The translation composed onto the copy as a motion: the product the
     // slides have always been placed by, identity part and all.
     RigidMotion::translation(shift)
@@ -2227,6 +2257,178 @@ mod tests {
             (t - at.translation).norm() > 1e-3,
             "the slides moved the copy: the row is not vacuous"
         );
+    }
+
+    /// **Where the slides' Gram system is well posed, the sum agrees with
+    /// its solve to within the band**: a rest on a plane tilted off every
+    /// target axis, seated off its own origin, spun and slid along two
+    /// read directions in the plane `α` apart. The settle places it at
+    /// the mate's seat plus the sum of the slides; the copy's origin
+    /// measured along the two directions by their Gram system, then moved
+    /// to each value, stands within `ε` of it. The solve's own rounding
+    /// grows as `1/sin²α`, so the angles stop where it still fits the
+    /// band at `ε` 1e-12. *Breaks if* the sum drops
+    /// the seat's part in the plane, or adds a slide's value along a
+    /// direction other than its own.
+    #[test]
+    fn the_sum_of_read_slides_agrees_with_the_gram_solve_where_it_is_posed() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = unit(Vec3::new(0.3, -0.2, 0.9));
+        let chart = Chart::charted(
+            d,
+            UnitVec3::exact_z(),
+            Seat::Depth(0.25),
+            false,
+            Orientation::IDENTITY,
+            Arm::of(0.5, 0.0).unwrap(),
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let seat = d.get() * 0.25 + chart.carried(0) * 0.4 + chart.carried(1) * -0.3;
+        let coset = Coset {
+            subgroup: Subgroup::Planar { normal: d },
+            representative: chart
+                .least()
+                .standing_at(Point3::new(seat.x, seat.y, seat.z))
+                .unwrap(),
+        };
+        for alpha in [1.0_f64, 3e-1, 1e-1, 3e-2] {
+            let u1 = chart.carried(0);
+            let u2 = u1 * alpha.cos() + d.get().cross(u1) * alpha.sin();
+            let line = |u| Some(crate::pose::AxisLine::through(Point3::origin(), unit(u)));
+            let value = |k: u32, coord, by, line| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line,
+            };
+            let along = || Coord::SlideAlong(crate::pose::RoleRead::plain(crate::VarId::WORLD));
+            let values = [
+                value(1, Coord::SPIN, 0.7, None),
+                value(2, along(), 0.031, line(u1)),
+                value(3, along(), -0.0175, line(u2)),
+            ];
+            let at = settle(coset, &values, Some(chart))
+                .expect("the bundle settles")
+                .origin();
+            let spun = settle(coset, &values[..1], Some(chart)).expect("the spin settles");
+            let t = spun.origin() - Point3::origin();
+            let heads: Vec<super::Heading<f64>> = values[1..]
+                .iter()
+                .map(|v| chart.slide_direction(&v.coord, v.line).unwrap())
+                .collect();
+            let w = super::coordinates(&heads, t).expect("the Gram system is posed");
+            let solved = Point3::origin()
+                + heads
+                    .iter()
+                    .zip(&values[1..])
+                    .zip(w)
+                    .fold(t, |s, ((h, v), w)| s + h.dir * (v.by - w));
+            assert!(
+                (at - solved).norm() <= tol.eps(),
+                "{alpha:e} apart: the sum {at:?}, the solve {solved:?}"
+            );
+            assert!(
+                (at - spun.origin()).norm() > 1e-3,
+                "{alpha:e} apart: the slides moved the copy"
+            );
+        }
+    }
+
+    /// **Carried axes beside a copy direction nearly in the target's plane
+    /// place the copy at the seat plus the sum of their slides, or refuse
+    /// typed**: a rest on the target's `xy` of a copy whose mated
+    /// direction is `(1, 1, s)`, seated off the plane's foot, slid
+    /// `0.031` along carried `x` and `−0.0175` along carried `y`. Their
+    /// parts in the plane close as `s` falls. Wherever the span verdict
+    /// passes, the copy stands at its depth, finite, its in-plane seat
+    /// taken off and each value added along its own direction; below the
+    /// verdict it refuses `SlidesDoNotSpan`. *Breaks if* the settle
+    /// solves the slides' Gram system (its error grows as `1/s²` and
+    /// overflows past `f64`), keeps the seat's part in the plane, or
+    /// runs a value along another slide's direction.
+    #[test]
+    fn oblique_carried_axes_near_parallel_place_by_the_sum_or_refuse_typed() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let (a, b) = (0.031, -0.0175);
+        let mut landed_at_small_s = false;
+        for s in [1e-1_f64, 1e-3, 1e-5, 1e-7, 1e-8] {
+            let chart = Chart::charted(
+                d,
+                unit(Vec3::new(1.0, 1.0, s)),
+                Seat::Depth(0.25),
+                false,
+                Orientation::IDENTITY,
+                Arm::of(0.5, 0.0).unwrap(),
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let seat = Vec3::new(0.4, -0.3, 0.25);
+            let coset = Coset {
+                subgroup: Subgroup::Planar { normal: d },
+                representative: chart
+                    .least()
+                    .standing_at(Point3::new(seat.x, seat.y, seat.z))
+                    .unwrap(),
+            };
+            let value = |k: u32, coord, by| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line: None,
+            };
+            let values = [
+                value(1, Coord::slide(TargetAxis::X), a),
+                value(2, Coord::slide(TargetAxis::Y), b),
+            ];
+            match settle(coset, &values, Some(chart)) {
+                Ok(at) => {
+                    let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+                    let want = Vec3::new(0.0, 0.0, 0.25)
+                        + u(&values[0].coord) * a
+                        + u(&values[1].coord) * b;
+                    let got = at.origin() - Point3::origin();
+                    assert!(
+                        (got - want).norm() <= tol.eps(),
+                        "s {s:e}: the copy stands at {got:?}, the sum at {want:?}"
+                    );
+                    landed_at_small_s |= s <= 1e-7;
+                }
+                Err(refused) => {
+                    assert!(
+                        matches!(
+                            &refused,
+                            crate::NodeErrorKind::Mate(m) if matches!(
+                                **m,
+                                super::MateFault::NoChart {
+                                    why: super::NoChartWhy::SlidesDoNotSpan { .. },
+                                    ..
+                                }
+                            )
+                        ),
+                        "s {s:e}: refuses typed: {refused:?}"
+                    );
+                    assert!(
+                        s * 0.5 < 2.0 * tol.k() * tol.eps(),
+                        "s {s:e}: refuses past the span verdict's edge"
+                    );
+                }
+            }
+        }
+        if 2.0 * 2.0 * tol.k() * tol.eps() <= 1e-7 {
+            assert!(landed_at_small_s, "a copy lands at s 1e-7 or less");
+        }
     }
 
     /// **Beside a mate whose direction is oblique in the source's own

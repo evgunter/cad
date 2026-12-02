@@ -73,7 +73,7 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     );
     let (base, base_trail) = trail(|| class(&c, (0.0, TAU), &s, band));
     let dual = <Dual64 as Real>::from_f64;
-    let (cd, sd) = (c.map_scalar(dual), s.map_scalar(dual));
+    let (cd, sd) = (c.map_scalar(dual), s.map_scalar(geom_core::lift::Embed));
     let (at_dual, dual_trail) = trail(|| class(&cd, (dual(0.0), dual(TAU)), &sd, band));
     assert_eq!(base, "Lies", "the base pose");
     assert_eq!(at_dual, base, "the dual's pose is its base's");
@@ -88,7 +88,7 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     let at_interval = class(
         &c.map_scalar(iv),
         (iv(0.0), iv(TAU)),
-        &s.map_scalar(iv),
+        &s.map_scalar(geom_core::lift::Embed),
         band,
     );
     assert_eq!(at_interval, "Lies", "at Interval");
@@ -113,7 +113,7 @@ fn an_ellipse_is_decided_to_lie_on_a_surface() {
     };
     let wall = Surface::Cylinder {
         frame: fr(o, Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.4,
+        radius: geom::Radius::fixture(0.4, Tol::witness()),
     };
     let tilt = Vec3::new(0.3, -0.4, 0.866).normalize();
     let side = Vec3::unit_x().cross(tilt).normalize();
@@ -197,7 +197,7 @@ fn a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit() {
         "f64: {at_f64:?}"
     );
     let iv = <Interval as Real>::from_f64;
-    let (ci, si) = (c.map_scalar(iv), s.map_scalar(iv));
+    let (ci, si) = (c.map_scalar(iv), s.map_scalar(geom_core::lift::Embed));
     let at_interval = pose(&Span::new(&ci, (iv(0.0), iv(TAU))), &si, band).map_err(|u| u.why);
     assert!(
         matches!(
@@ -234,7 +234,7 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
     let ring = torus_at(at(0.0, 0.0, 0.0), big, small);
     let ball = Surface::Sphere {
         frame: fr(at(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: k,
+        radius: geom::Radius::fixture(k, Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: fr(at(0.1, 0.2, 0.3), tilt, side),
@@ -353,7 +353,11 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
                 assert_eq!(got, Ok(BandReading::Within), "f64 {tag}: the reader");
             }
             if at_interval.contains(&label) {
-                let (ci, si, pi) = (c.map_scalar(iv), s.map_scalar(iv), (iv(p.0), iv(p.1)));
+                let (ci, si, pi) = (
+                    c.map_scalar(iv),
+                    s.map_scalar(geom_core::lift::Embed),
+                    (iv(p.0), iv(p.1)),
+                );
                 let alone = enclosure(&ci, pi, &si, band);
                 assert!(
                     matches!(alone, Err(AnalyticRung3Refusal::Stalled { .. })),

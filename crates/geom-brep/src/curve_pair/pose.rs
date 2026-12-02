@@ -2939,9 +2939,7 @@ mod held_bound_rows {
     /// 5.4e-4 m at 1e6 (the review's `probe_far_roots`, m2), red here.
     #[test]
     fn a_shallow_crossing_of_a_far_centred_conic_reads_its_roots_from_the_belly() {
-        use crate::curve_face::plane_crossing::{
-            ConicPlaneMeet, PlaneCrossingLane, plane_crossing_lane,
-        };
+        use crate::curve_face::plane_crossing::tests::{Meet, on_plane};
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         for far in [1e3_f64, 1e4, 1e5, 1e6] {
             let e = geom::Ellipse::new(
@@ -2976,11 +2974,8 @@ mod held_bound_rows {
                 for depth in [2.0 * band.escalate(), 20.0 * band.escalate()] {
                     let o = vertex - n * depth;
                     let (_, _, want) = truth(o);
-                    let door = match plane_crossing_lane(&Curve3::Ellipse(e), -0.1, 0.1, o, n, band)
-                    {
-                        PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Ok(r))) if r.len() == 2 => {
-                            0.5 * (r[1] - r[0])
-                        }
+                    let door = match on_plane(&Curve3::Ellipse(e), -0.1, 0.1, &(o, n), band) {
+                        Meet::Roots(Ok(r)) if r.len() == 2 => 0.5 * (r[1] - r[0]),
                         other => panic!("a = {far:e}, depth {depth:e}: {other:?}"),
                     };
                     assert!(

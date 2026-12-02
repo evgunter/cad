@@ -597,7 +597,7 @@ mod tests {
 
     /// **A carrier's cover reads its level about its own site**: a ring
     /// or horn torus at its minor radius from its core, a sphere at its
-    /// radius from its centre, each radius by its magnitude; a spindle's
+    /// radius from its centre, a tube radius by its magnitude; a spindle's
     /// points come nearer its core, so it reads from zero. Red where a
     /// shell is read as its solid tube (every least reads zero), or
     /// where a spindle is given its tube's level.
@@ -619,17 +619,13 @@ mod tests {
         assert_eq!(about(torus(0.4, 0.5)), (0.0, 0.5), "a spindle torus");
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: -0.7,
+            radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
         };
         assert!(
             matches!(sphere.cover().unwrap().about()[..], [Around::Point(c)] if c.equals_exactly(p(0.0, 1.0, 0.0))),
             "a sphere is measured about its centre"
         );
-        assert_eq!(
-            about(sphere),
-            (0.7, 0.7),
-            "a sphere stored with a negative radius"
-        );
+        assert_eq!(about(sphere), (0.7, 0.7), "a sphere at its radius");
     }
 
     /// **Two nested tori's faces are apart in their core's depth**: tubes

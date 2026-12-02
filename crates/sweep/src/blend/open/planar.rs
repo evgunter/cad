@@ -256,7 +256,11 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
                 feet.map(Foot::At),
                 Surface::Sphere {
                     frame,
-                    radius: ball.radius.get(),
+                    radius: crate::blend::arms::ball_radius(
+                        ball.radius,
+                        EntityId::Vertex(vertex),
+                        band,
+                    )?,
                 },
             )
         }

@@ -1221,7 +1221,7 @@ fn classify<T: Decide>(
             if !sine(parallel(axis), origin, ALIGNMENT)? || !on_axis(origin)? {
                 return Err(not_axial("a cylinder that is not coaxial with the body"));
             }
-            Constraint::Wall(*radius)
+            Constraint::Wall(radius.get())
         }
         Surface::Cone {
             frame: carrier_frame,
@@ -1250,7 +1250,7 @@ fn classify<T: Decide>(
             }
             Constraint::Ball {
                 h_c: frame.station(center),
-                r: *radius,
+                r: radius.get(),
             }
         }
         Surface::Torus {
@@ -2720,10 +2720,7 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
-                ReplaceFaceError::Escalated { source }
-            }
+            geom_brep::SectionError::Escalated(source) => ReplaceFaceError::Escalated { source },
             _ => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \
@@ -3137,10 +3134,10 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let (origin, normal) = (frame.origin(), frame.axis());
             geom::plane_offset(origin, normal, p)
         }
-        Surface::Cylinder { radius, .. } => frame.radial(p).norm() - *radius,
+        Surface::Cylinder { radius, .. } => frame.radial(p).norm() - radius.get(),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            p.distance(center) - *radius
+            p.distance(center) - radius.get()
         }
         // The double cone's elevation about the frame's own axis line
         // (`frame.axis.dir` is the cone's axis up to sign, and the
@@ -3611,7 +3608,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         for side in [cube.mefs[2].face, cube.mefs[3].face] {
             body.get_face_mut(side).expect("a cube wall").surface = wall;
@@ -4688,7 +4685,7 @@ mod frame_extent_rows {
         }
         let torus = body.solids().map(|(k, _)| k).next().unwrap();
         let top = match sphere {
-            Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius,
+            Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
         let seed = body.mvfs(top, true).unwrap();
@@ -4707,7 +4704,7 @@ mod frame_extent_rows {
     fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -4760,13 +4757,13 @@ mod frame_extent_rows {
     }
 
     /// **A face with no cover poisons the region's bound from above.** The
-    /// sphere's radius is no finite number, so its face has no cover and
+    /// sphere's centre is no finite point, so its face has no cover and
     /// the region reads poison from above, which every margin levered at
     /// it escalates; skipping the face would read the torus's
     /// 2.5.
     #[test]
     fn a_scoped_face_with_no_cover_poisons_the_frame() {
-        let (body, solids) = torus_and_sphere(sphere(Point3::new(0.0, 0.0, 10.0), f64::NAN));
+        let (body, solids) = torus_and_sphere(sphere(Point3::new(0.0, 0.0, f64::NAN), 1.0));
         let band = Band::linear(Tol::witness()).unwrap();
         let scope = crate::offset_together::Scope::of_solids(&body, &solids);
         let frame = axial_frame(&body, &scope, band).unwrap();
@@ -4829,7 +4826,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = classify(
             FaceKey::default(),
@@ -5016,7 +5013,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = classify(FaceKey::default(), &wall, &frame, band);
         assert!(

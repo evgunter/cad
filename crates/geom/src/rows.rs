@@ -221,6 +221,69 @@ impl SpiricRegimeSites {
     }
 }
 
+/// **The row one producer decides a cylinder's or a sphere's radius
+/// positive under** ([`Radius::of`](crate::surfaces::Radius::of)): the
+/// margin is the radius, meters. Minted only by its producer
+/// ([`RadiusMint::site`]), so no two producers share a name ([`ROSTER`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RadiusSite(&'static str);
+
+impl RadiusSite {
+    /// The row named `name`. Private to this module: a producer names
+    /// its row at [`RadiusMint::site`], and no code mints a site
+    /// elsewhere, this crate's included.
+    const fn rows_as(name: &'static str) -> Self {
+        Self(name)
+    }
+
+    /// The row.
+    #[must_use]
+    pub const fn row(self) -> &'static str {
+        self.0
+    }
+}
+
+/// **Every producer that mints a radius under a row of its own**
+/// ([`Self::site`]); the rest mint under the convention's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::VariantArray)]
+pub enum RadiusMint {
+    /// The convention's own row, where a surface is stated: a sweep, an
+    /// import, a blend's band.
+    Convention,
+    /// `geom_brep::offset_surface`: the realized radius `radius + d`.
+    Offset,
+    /// `sweep`'s revolve, classifying a profile vertex against the axis:
+    /// its radial coordinate, a cylinder wall's radius where it is
+    /// decided positive.
+    RevolveVertex,
+}
+
+impl RadiusMint {
+    /// The producer's row.
+    #[must_use]
+    pub const fn site(self) -> RadiusSite {
+        match self {
+            Self::Convention => RadiusSite::rows_as("surface_radius_positive"),
+            Self::Offset => RadiusSite::rows_as("offset_radius_floor"),
+            Self::RevolveVertex => RadiusSite::rows_as("axis_vertex_radius"),
+        }
+    }
+}
+
+const RADII: &[RadiusMint] = RadiusMint::VARIANTS;
+
+/// Every radius producer's row ([`RadiusMint::site`], over every
+/// variant).
+pub const RADIUS_ROWS: [&str; RADII.len()] = {
+    let mut out = [""; RADII.len()];
+    let mut i = 0;
+    while i < RADII.len() {
+        out[i] = RADII[i].site().row();
+        i += 1;
+    }
+    out
+};
+
 const RINGS: &[RingReader] = RingReader::VARIANTS;
 const SPIRICS: &[SpiricReader] = SpiricReader::VARIANTS;
 
@@ -253,12 +316,12 @@ const ROWS: [&str; COUNT] = {
 };
 
 /// **Every reader's rows, as the roster every crate's registry gives**:
-/// one entry, read off the reader enums.
-pub const ROSTER: &[&[&str]] = &[&ROWS];
+/// the reader enums' rows, then the radius witness's.
+pub const ROSTER: &[&[&str]] = &[&ROWS, &RADIUS_ROWS];
 
 const _: () = assert!(
     geom_core::rows::first_shared_in(ROSTER).is_none(),
-    "two readers of the ring convention or the spiric regime share a row name"
+    "two rows of the ring convention, the spiric regime or the radius witness share a name"
 );
 
 #[cfg(test)]

@@ -80,7 +80,7 @@ impl<T: Real> Surface<T> {
                 let center = frame.origin();
                 Some(Surface::Sphere {
                     center,
-                    radius,
+                    radius: radius.get(),
                     arm: geom_brep::uniform_curvature_arm(carrier),
                 })
             }

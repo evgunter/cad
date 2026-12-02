@@ -200,6 +200,13 @@ not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
 (DL5.3), so a dual cannot reach them, and with the evaluators' private
 step for a place they are the only callers of `Real::from_computed`.
+A stored crossing parameter's door has a dual side beside the admit
+door: at a dual it keeps the base value's bits and adds the tangent of
+the equation the root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or
+`−J⁻¹·∂R/∂p` against a chart), and runs no check, since the base build
+made the finding (DL5.3). A dual reaches that side, never the admit
+door; where the lift is not built, that side refuses as not
+implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
 bounded. Another candidate the same check would admit could have been

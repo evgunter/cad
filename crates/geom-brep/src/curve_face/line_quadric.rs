@@ -848,11 +848,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
     use super::pose::{ConeRead, PoseRefusal, PoseRung};
     // The cone as a surface for the within-band reader, which reads it by
-    // its apex and axis alone: its reference direction completes the axis
-    // with no decision.
-    let axis = cone.dir.get();
+    // its apex and axis alone: the frame stands about the cone's decided
+    // axis, its reference any direction squared to it, no decision.
     let surface = geom::Surface::Cone {
-        frame: geom::Frame::new(cone.origin, axis, axis.orthonormal_basis().0),
+        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            cone.origin,
+            cone.dir,
+            cone.dir.get().orthonormal_basis().0,
+        )),
         half_angle,
     };
     let carrier = geom::Curve3::Line(line);
@@ -1790,6 +1793,10 @@ pub mod fixtures {
     /// The torus of major radius `rr` and minor radius `rm` about `+y`,
     /// centred on the origin.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+    )]
     pub fn torus_about_y(rr: f64, rm: f64) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(

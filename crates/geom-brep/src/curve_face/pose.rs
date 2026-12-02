@@ -427,11 +427,11 @@ pub(super) fn culled<T: Decide>(
     };
     let (g, lipschitz) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
-            ((m - frame.origin()).norm() - radius, T::one())
+            ((m - frame.origin()).norm() - radius.get(), T::one())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
-            (rho - radius, T::one())
+            (rho - radius.get(), T::one())
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1260,14 +1260,14 @@ fn line<T: ScalarLanes>(
             line_wall(
                 span,
                 line,
-                (geom::Line { origin, dir: axis }, radius),
+                (geom::Line { origin, dir: axis }, radius.get()),
                 surface,
                 band,
             )
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            line_sphere(span, line, (center, radius), surface, band)
+            line_sphere(span, line, (center, radius.get()), surface, band)
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1947,16 +1947,7 @@ pub(crate) fn quadric_harmonics<T: Decide>(
                 radius: s_radius,
                 ..
             },
-        ) => {
-            let h = crate::circle_sphere_harmonic(&circle, sphere_frame.origin(), s_radius);
-            QuadricHarmonics::First(super::circle_roots::FirstHarmonic {
-                lo: h.lo.with_charge(h.frame_error),
-                hi: h.hi.with_charge(h.frame_error),
-                cos_part: h.e_u,
-                sin_part: h.e_v,
-                phase_noise: h.phase_error,
-            })
-        }
+        ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
         (
             _,
             &geom::Surface::Cone {
@@ -1984,6 +1975,68 @@ pub(crate) fn quadric_harmonics<T: Decide>(
             }
         }
     })
+}
+
+/// A circle against a sphere's first harmonic, its frame's error charged
+/// to both extremes: [`conic_quadric`]'s zero lane there.
+fn sphere_first<T: Decide>(
+    circle: &geom::Circle<T>,
+    center: Point3<T>,
+    radius: T,
+) -> super::circle_roots::FirstHarmonic<T> {
+    let h = crate::circle_sphere_harmonic(circle, center, radius);
+    super::circle_roots::FirstHarmonic {
+        lo: h.lo.with_charge(h.frame_error),
+        hi: h.hi.with_charge(h.frame_error),
+        cos_part: h.e_u,
+        sin_part: h.e_v,
+        phase_noise: h.phase_error,
+    }
+}
+
+/// [`lane`]'s noise on the zero lane: the harmonics' own, with the second
+/// harmonic `A₂` charged to it.
+fn lane_noise<T: Decide>(noise: T, second: T) -> T {
+    noise + second
+}
+
+/// **The noise the conic × quadric arm's meter reads**
+/// (`curve_face_pose_noise`) for `span` against `surface`, computed as the
+/// arm computes it ([`sphere_first`], [`lane_noise`],
+/// [`super::circle_roots::FirstHarmonic::noise`]): a bound on the error of
+/// the residual, in metres, at every point of the carrier. `None` where
+/// the carrier is not a conic or the surface is not a quadric the arm
+/// reads. A reader of a refusal by that meter compares a residual with
+/// this, never with the band alone: past it, the residual's sign is the
+/// representation's, not its noise.
+#[must_use]
+pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
+    use super::conic_quadric as door;
+    let carrier = span.carrier();
+    let conic = carrier.conic()?;
+    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
+    match (carrier, surface) {
+        (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
+            Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
+        }
+        (
+            _,
+            &geom::Surface::Cone {
+                frame, half_angle, ..
+            },
+        ) => {
+            let h = door::cone_harmonics(&conic, (frame.origin(), frame.axis_unit(), half_angle));
+            Some(lane_noise(door::cone_noise(&h), hypot(h.c2, h.s2)))
+        }
+        (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
+            let ladder = door::quadric_ladder(&conic, surface, span.params())?;
+            Some(lane_noise(
+                ladder.frame.walk.noise,
+                hypot(ladder.h.c2, ladder.h.s2),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// **The lane choice** (`[verdicts.consumers]`, C5's conic × quadric
@@ -2028,7 +2081,7 @@ pub(crate) fn lane_first_as<T: Decide>(
     let second = hypot(h.c2, h.s2);
     Ok(match decide(second_harmonic, Margin::of(second), band)? {
         Sign::Zero if !ladder_lane::forced() => {
-            let (a1, noise) = (hypot(h.c1, h.s1), noise + second);
+            let (a1, noise) = (hypot(h.c1, h.s1), lane_noise(noise, second));
             let extreme = |value| Rounded {
                 value,
                 error: noise,
@@ -2067,7 +2120,7 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
 ) -> Result<Option<Constant>, PoseRefusal> {
     let (noise_row, coaxial, constant, reach_row) = names;
     let two = T::from_f64(2.0);
-    let noise = h.lo.error.max(h.hi.error);
+    let noise = h.noise();
     match decide(noise_row, Margin::of(noise), band) {
         Ok(Sign::Zero | Sign::Negative) => {}
         Ok(Sign::Positive) | Err(_) => {

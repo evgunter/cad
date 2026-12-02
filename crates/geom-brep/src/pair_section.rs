@@ -106,7 +106,7 @@ use geom_core::{
 };
 
 use crate::ExtentBall;
-use crate::intersect::{PairRoute, SectionError, SectionRadius, route};
+use crate::intersect::{PairRoute, SectionError, route};
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
 pub mod cone_torus;
@@ -196,8 +196,8 @@ impl CsDecision {
     }
 }
 
-/// **Why a cylinder × sphere pose is not decided**: an operand's radius
-/// not definitely positive, or a pose question in the band.
+/// **Why a cylinder × sphere pose is not decided**: a pose question in
+/// the band.
 ///
 /// Two doors read it, each in its own refusal vocabulary: the section
 /// value as a [`SectionError`] (`From`), and the march as an
@@ -205,14 +205,6 @@ impl CsDecision {
 /// SSI door's endings (D4 ¶1) that a `SectionError` does not.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PoseRefusal {
-    /// The radius guard: `Ok` is a decided `Zero` or `Negative` radius,
-    /// `Err` an undecided one.
-    Radius {
-        /// Whose radius.
-        radius: SectionRadius,
-        /// The guard's reading.
-        verdict: Result<Sign, Indeterminate>,
-    },
     /// A pose question in the band or poisoned.
     Undecided {
         /// Which question.
@@ -225,16 +217,6 @@ pub enum PoseRefusal {
 impl From<PoseRefusal> for SectionError {
     fn from(refusal: PoseRefusal) -> Self {
         match refusal {
-            PoseRefusal::Radius {
-                radius,
-                verdict: Err(diag),
-            } => Self::RadiusEscalated { radius, diag },
-            PoseRefusal::Radius { radius, .. } => Self::DegenerateOperand {
-                what: match radius {
-                    SectionRadius::Cylinder => "the cylinder's radius is not definitely positive",
-                    SectionRadius::Sphere => "the sphere's radius is not definitely positive",
-                },
-            },
             PoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
         }
     }
@@ -298,16 +280,11 @@ impl<T: Decide> CylinderSpherePose<T> {
     /// either order (the order is kept for the readers that march in
     /// it). In order, one margin per question:
     ///
-    /// 1. `cs_cylinder_radius` and `cs_sphere_radius`, `r` and `R`: each
-    ///    definitely positive. The full convention, not a relation
-    ///    between the two: a stored radius that is not definitely
-    ///    positive is refused on every reading of the pair, as the
-    ///    section table refuses it.
-    /// 2. `cs_coaxial`, `d`: `Zero` is the coaxial pose, a coincidence
+    /// 1. `cs_coaxial`, `d`: `Zero` is the coaxial pose, a coincidence
     ///    (D10); definite is off the axis; in band escalates.
-    /// 3. Coaxial: `cs_wall_reach`, `R − r`. The exactly degenerate
+    /// 2. Coaxial: `cs_wall_reach`, `R − r`. The exactly degenerate
     ///    formula is the one read under a `Zero` offset.
-    /// 4. Off the axis: `cs_near_reach`, `R − |d − r|`, then where it is
+    /// 3. Off the axis: `cs_near_reach`, `R − |d − r|`, then where it is
     ///    positive `cs_far_reach`, `R − (d + r)`.
     ///
     /// # Errors
@@ -337,20 +314,25 @@ impl<T: Decide> CylinderSpherePose<T> {
         let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
         let center = sphere_frame.origin();
         Some(
-            Self::decide_stance(geom::Line { origin, dir: axis }, center, r, big_r, band).map(
-                |(foot, offset, stance)| Self {
-                    cylinder: cylinder.clone(),
-                    sphere: sphere.clone(),
-                    cylinder_first,
-                    axis: axis.get(),
-                    foot,
-                    center,
-                    r,
-                    big_r,
-                    offset,
-                    stance,
-                },
-            ),
+            Self::decide_stance(
+                geom::Line { origin, dir: axis },
+                center,
+                r.get(),
+                big_r.get(),
+                band,
+            )
+            .map(|(foot, offset, stance)| Self {
+                cylinder: cylinder.clone(),
+                sphere: sphere.clone(),
+                cylinder_first,
+                axis: axis.get(),
+                foot,
+                center,
+                r: r.get(),
+                big_r: big_r.get(),
+                offset,
+                stance,
+            }),
         )
     }
 
@@ -366,25 +348,6 @@ impl<T: Decide> CylinderSpherePose<T> {
         let read_as = |name: &'static str, value: T| {
             geom_core::k_stats::decide_reported(name, Margin::of(value), band)
         };
-        const CYLINDER_RADIUS: &str = "cs_cylinder_radius";
-        const SPHERE_RADIUS: &str = "cs_sphere_radius";
-        for (name, value, radius) in [
-            (CYLINDER_RADIUS, r, SectionRadius::Cylinder),
-            (SPHERE_RADIUS, big_r, SectionRadius::Sphere),
-        ] {
-            match read_as(name, value) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                verdict => {
-                    return Err(PoseRefusal::Radius {
-                        radius,
-                        verdict: verdict.map(|d| d.sign),
-                    });
-                }
-            }
-        }
         let pose = |decision: CsDecision, value: T| {
             read_as(decision.name(), value)
                 .map_err(|diag| PoseRefusal::Undecided { decision, diag })
@@ -1497,9 +1460,7 @@ impl<T: Decide> HeldRead<T> {
 ///
 /// # Errors
 ///
-/// The arm's [`SectionError`]: an operand's radius not definitely
-/// positive ([`SectionError::DegenerateOperand`], or
-/// [`SectionError::RadiusEscalated`] in band), and a pose question in
+/// The arm's [`SectionError`]: a pose question in
 /// the band ([`SectionError::Escalated`]); a torus outside its ring
 /// convention ([`SectionError::DegenerateTorus`]), two tori decided one
 /// ([`SectionError::CoincidentSurfaces`]), a closed-form count refused
@@ -4964,7 +4925,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Sphere {
                 frame: geom::Frame::new(
@@ -4972,7 +4933,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         )
     }
@@ -4992,7 +4953,7 @@ mod wiring {
         (
             geom::Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
@@ -5132,7 +5093,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let wall = |origin: Point3<f64>, axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let a = wall(Point3::origin(), Vec3::unit_z());
         let b = wall(
@@ -5286,11 +5247,11 @@ mod wiring {
                 turned,
                 turned.orthonormal_basis().0,
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         };
         let ball = |c: (f64, f64, f64), radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (wall, _) = wall_and_ball((0.0, 0.0, 0.0), 1.0);
         let (mut deepest, mut most) = (0, 0);

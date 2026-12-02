@@ -1176,11 +1176,13 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Curve3::Ellipse(e) => {
                 let (t0, t1) = self.span;
                 let at = geom::Conic::point_at(&e, geom::mid_param(t0, t1));
-                Some(Frame::of_motion(&geom_core::RigidMotion::squared_about(
-                    at,
-                    geom::Conic::axis_unit(&e),
-                    geom::Conic::u_ref(&e),
-                )))
+                Some(Frame::of_motion(
+                    &geom_core::RigidMotion::squared_about_stated(
+                        at,
+                        geom::Conic::axis_unit(&e),
+                        geom::Conic::u_ref(&e),
+                    ),
+                ))
             }
             Curve3::Spiric { frame, offset, .. } => {
                 let (center, u_ref) = (frame.origin(), frame.u_ref());
@@ -1422,7 +1424,7 @@ mod tests {
     fn cylinder() -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1471,7 +1473,7 @@ mod tests {
                 && axis.dot(seam).abs() < 1e-15,
             "a parallel off the apex is the cone's circle there, its seam toward its start: {c:?}"
         );
-        let lifted = cone.map_scalar(geom_core::Interval::from_f64);
+        let lifted = cone.map_scalar(geom_core::lift::Embed);
         let straddle = Point2::new(
             geom_core::Interval::from_f64(0.3),
             geom_core::Interval::from_bounds(-1e-12, 1e-12),
@@ -1504,7 +1506,7 @@ mod tests {
     fn sphere() -> geom::Surface<f64> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), z(), x()),
-            radius: 3.0,
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         }
     }
 

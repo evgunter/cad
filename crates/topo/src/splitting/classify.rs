@@ -556,7 +556,6 @@ fn window_at_an_end<T: Decide>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use geom_brep::curve_face::plane_crossing::ConicRootFault;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung, cross};
     use geom_brep::curve_pair::Span;
     use geom_core::{Band, Point3, Vec3};
@@ -918,10 +917,7 @@ mod tests {
                     "{label}: the split's lever: {split}"
                 );
                 let boolean = crate::BooleanError::Escalated {
-                    decision: BooleanDecision::of_conic_root(
-                        ConicRootFault::BellyGraze(diag),
-                        DeclarationRead::Moot,
-                    ),
+                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
                 }
                 .render(geom_brep::recourse::Reading::Build);
@@ -988,7 +984,7 @@ mod thin_ellipse_rows {
         let seed = body.mvfs(p0, true).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), axis, major),

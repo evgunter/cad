@@ -281,7 +281,7 @@ fn adv_asymmetric_downward_invariance() {
                         (
                             (origin.x * 1e6).round() as i64,
                             (origin.y * 1e6).round() as i64,
-                            (radius * 1e6).round() as i64,
+                            (radius.get() * 1e6).round() as i64,
                         )
                     }
                     _ => (0, 0, 0),
@@ -336,7 +336,7 @@ fn adv_reversed_authoring_revolve_same_senses() {
             .map(|&f| {
                 let sk = t.body.get_face(f).unwrap().surface;
                 let key = match *t.body.get_surface(sk).unwrap() {
-                    Surface::Cylinder { radius, .. } => format!("cyl{radius:.3}"),
+                    Surface::Cylinder { radius, .. } => format!("cyl{:.3}", radius.get()),
                     Surface::Plane { frame, .. } => {
                         let origin = frame.origin();
                         format!("pl{:.3}", origin.y)

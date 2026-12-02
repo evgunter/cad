@@ -389,12 +389,10 @@ pub fn ray_crossings_to<T: geom_brep::ScalarLanes>(
 
 /// **The frame a circle's stated axis and seam name, decided**: each is
 /// decided a direction at `trace_circle_frame`, the axis over its length
-/// and the seam's part square to it over its own
-/// ([`geom_core::RigidMotion::from_axis_and_reference`]), and the frame
-/// is then the one they state ([`geom_core::RigidMotion::squared`]):
+/// and the seam's part square to it over its own, and the frame is the
+/// one they state ([`geom_core::RigidMotion::from_axis_and_reference`]):
 /// where both are certified points it is minted at `f64` and read by
-/// its enclosure (DESIGN `[scalars]`), which the decided mint's
-/// arithmetic at the scalar would widen.
+/// its enclosure (DESIGN `[scalars]`).
 ///
 /// # Errors
 ///
@@ -405,22 +403,14 @@ fn circle_frame<T: Decide>(
     (center, axis, u_ref): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<geom::Frame<T>, TraceFault> {
-    geom_core::RigidMotion::from_axis_and_reference(
-        center,
-        axis,
-        u_ref,
-        "trace_circle_frame",
-        band,
-    )
-    .map_err(|refusal| match refusal.error {
-        // An in-band length is the band's, as every other sign the trace
-        // cannot call is: one spelling of undecided.
-        geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
-        _ => TraceFault::Frame(refusal),
-    })?;
-    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-        center, axis, u_ref,
-    )))
+    geom_core::RigidMotion::from_axis_and_reference(center, axis, u_ref, "trace_circle_frame", band)
+        .map(|motion| geom::Frame::of_motion(&motion))
+        .map_err(|refusal| match refusal.error {
+            // An in-band length is the band's, as every other sign the trace
+            // cannot call is: one spelling of undecided.
+            geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
+            _ => TraceFault::Frame(refusal),
+        })
 }
 
 /// **The crossings of the circle about `center` in the plane normal to
@@ -587,7 +577,7 @@ pub fn plane_misses<T: Decide>(
                 Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
                 band,
             )? {
-                Sign::Zero => off(origin, radius),
+                Sign::Zero => off(origin, radius.get()),
                 Sign::Positive | Sign::Negative => Ok(false),
             }
         }

@@ -4518,7 +4518,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let wall = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4526,7 +4526,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let edge = |d: f64| {
             let line = Curve3::line(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4581,7 +4581,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         // Off the wall by 1e-6 at its start and by 3e-6 at its end: the
         // chord between them, its span in metres.
         let (chord, len) =
@@ -4670,8 +4670,8 @@ mod tests {
         let at_iv = analytic_edge_limbs(
             &line.map_scalar(lift),
             (lift(0.0), lift(10.0)),
-            &tilted.map_scalar(lift),
-            &floor.map_scalar(lift),
+            &tilted.map_scalar(geom_core::lift::Stated(&lift)),
+            &floor.map_scalar(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(at_iv.is_err(), "Interval: {at_iv:?}");
@@ -4731,8 +4731,8 @@ mod tests {
         let at_iv = analytic_edge_limbs(
             &line.map_scalar(lift),
             (lift(0.0), lift(1.0)),
-            &wall.map_scalar(lift),
-            &floor.map_scalar(lift),
+            &wall.map_scalar(geom_core::lift::Stated(&lift)),
+            &floor.map_scalar(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(escalates(&at_iv), "Interval: {at_iv:?}");
@@ -4760,7 +4760,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let floor = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4768,7 +4768,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let line = Curve3::line(
             Point3::new(lift(0.0), Interval::from_bounds(-2e-9, 2e-9), lift(0.0)),
             geom_core::UnitVec3::exact_x(),
@@ -4903,7 +4903,7 @@ mod tests {
                     direction(0.0, 0.0, 1.0),
                     direction(1.0, 0.0, 0.0),
                 ),
-                radius: a,
+                radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
             };
             let floor = geom::Surface::Plane {
                 frame: geom::Frame::new(

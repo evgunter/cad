@@ -289,7 +289,7 @@ pub struct BlendRequest<'a, T: Real> {
 /// A chain as the battery holds it: its bands the arms' records.
 pub(crate) type RecordChain<T> = Chain<T, ArmRecord<T>>;
 
-impl<T: Real> Link<T, ArmRecord<T>> {
+impl<T: Decide> Link<T, ArmRecord<T>> {
     /// **The link with its band minted** ([`ArmRecord::mint`]).
     fn minted(
         self,
@@ -299,6 +299,7 @@ impl<T: Real> Link<T, ArmRecord<T>> {
         let at = EntityId::Edge(self.edge);
         let blend = self.blend.mint(regular, band).map_err(|miss| match miss {
             Unminted::Size(refusal) => refused_at(at)(refusal),
+            Unminted::Ball(_) => invariant_broken(at, super::arms::BALL_PAST_THE_BAND),
             Unminted::Unregulated => invariant_broken(
                 at,
                 "a band reached the mint with no spine-regularity token for its own spine, \
@@ -348,7 +349,7 @@ pub(crate) fn link_spine<T: Real>(
 /// # Errors
 ///
 /// [`Link::minted`]'s.
-pub(crate) fn minted<T: Real>(
+pub(crate) fn minted<T: Decide>(
     chains: Vec<Chain<T, ArmRecord<T>>>,
     mut regular: Vec<(EdgeKey, geom::SpineRegular<T>)>,
     band: Band,
@@ -359,7 +360,7 @@ pub(crate) fn minted<T: Real>(
         .collect()
 }
 
-impl<T: Real> Chain<T, ArmRecord<T>> {
+impl<T: Decide> Chain<T, ArmRecord<T>> {
     /// **The chain with every band minted** ([`Link::minted`]), each
     /// torus link taking its own token out of `regular`.
     fn minted(
@@ -1425,7 +1426,7 @@ fn classify_arm<T: Decide + Bounds>(
         ) => {
             let origin = plane_frame.origin();
             let center = sphere_frame.origin();
-            let room = ball_room(origin, n_a, center, *r, senses.1)?;
+            let room = ball_room(origin, n_a, center, r.get(), senses.1)?;
             Ok((
                 BlendArm::PlaneSphereTorus,
                 room.plane_sphere(
@@ -1433,7 +1434,7 @@ fn classify_arm<T: Decide + Bounds>(
                     plane_normal(plane_frame, senses.0),
                     plane_u(sa),
                     center,
-                    *r,
+                    r.get(),
                     radius,
                     (senses.1, convexity),
                     band,
@@ -1454,14 +1455,14 @@ fn classify_arm<T: Decide + Bounds>(
         ) => {
             let center = sphere_frame.origin();
             let origin = plane_frame.origin();
-            let room = ball_room(origin, n_b, center, *r, senses.0)?;
+            let room = ball_room(origin, n_b, center, r.get(), senses.0)?;
             let mut b = room
                 .plane_sphere(
                     origin,
                     plane_normal(plane_frame, senses.1),
                     plane_u(sb),
                     center,
-                    *r,
+                    r.get(),
                     radius,
                     (senses.0, convexity),
                     band,
@@ -1986,8 +1987,14 @@ pub fn run_battery_for<T: Decide + Bounds>(
     let body = req.body;
     let r = req.size;
     let rolling_ball = matches!(kind, BlendKind::Fillet);
-    // Resolve first: this is where the support pairs are enumerated,
-    // so an out-of-scope pair refuses before any margin is taken.
+    // Resolve first, in request order, each link whole before the next
+    // is read: its wedge (predicate 5's per-link sign), its pair's row
+    // in the arm table, then a fillet's ball room or a chamfer
+    // frustum's plane-trim clearance (predicate 2's), and its arm with
+    // the band's frame. So a pair no arm covers refuses before
+    // predicate 1, 3 or 4 is asked of any link, and after whatever an
+    // earlier link's own resolution refuses. Predicate 6 resolves a
+    // corner's unrequested neighbours later (`corner_at`).
     // A smooth seam is left as it is: it joins no chain, and every
     // later predicate reads the request without it.
     let mut links = Vec::with_capacity(req.edges.len());
