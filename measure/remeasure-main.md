@@ -3,6 +3,20 @@
 Tree: `origin/main` at `cff2be1fe6`, plus this branch's `MEASUREMENT ONLY:`
 commits (the harness). Never merged.
 
+## Summary
+
+| # | row | status | counts |
+|---|---|---|---|
+| 1 | `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` | PARTIAL | 42 tests: 32 hold, 10 MOVED (9 only at `Interval`; 1 is row 4's) |
+| 2 | `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` | SAME | 12 tests: 10 SAME, 2 MOVED |
+| 3 | `a-vertex-alone-quadrant-a-cell-holds-along-one-edge-has-no-width-to-depart-across` | HOLDS | 4 of 4 |
+| 4 | `a-corner-of-two-curves-is-read-as-no-run` | SAME | 2 census tests refuse as the row says; unit rows pin unread |
+| 5 | `a-lunes-cavity-refuses-its-shell-at-interval` | SAME | exit is `departure`'s both-stuck return, depth 5 |
+| 6 | `a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth` | MOVED | the distance split's `Budget(Depth)`, no departure asked |
+| 7 | `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` | PARTIAL | 11 tests: 10 hold, 1 MOVED |
+| 8 | `two-plane-faces-on-one-line-through-a-vertex-they-share-alone-refuse-at-interval` | HOLDS | 2 of 2 |
+| 9 | `the-line-edges-plane-bisects-by-headings-read-off-the-rectangles-middle` | MOVED | no same-side plane in 2,840 asks |
+
 ## How the question was asked
 
 - **The door.** `tmp_gate` (`crates/topo/src/clearance.rs`), ported from
@@ -23,13 +37,24 @@ commits (the harness). Never merged.
   `Local@<line>`, the line of the last such value built), and the cell.
   The site-by-line is the probe's `st(line!())` (`3eba5ca7ca`), applied
   to every `Structural` and `Local` built in `injective.rs`'s production
-  code; lines are resolved to their function here. A `Budget(Depth)` with
-  no `TMPREFUSE` line is the distance walk's split past depth (a pair not
-  near a shared cell), which the harness does not print.
-- Release build of the `all` test binaries (31.5 min, cold); each run
-  `--exact --nocapture --test-threads=8`. Each finished body is asked as
-  often as the op finishes it, so a count below is of asks, not of
-  distinct bodies.
+  code; lines are resolved to their function here. Rows 1–4 and 7–8 were
+  run before the next bullet's prints existed: there a `Budget(Depth)`
+  with no `TMPREFUSE` line is the walk's distance split past depth (a
+  pair near no shared cell).
+- Added for rows 5, 6, 9 (a second and third harness commit): the
+  distance split's budget refusal printed (`site=distance`, with both
+  cells); `TMP_READON`, which lets the injectivity walk read on past a
+  refusal as the clearance walk does (row 9 only); a count of `continues`
+  asks that found two rims not `one_conic`, per `departure` call (row 5);
+  `TMP_BIS`, every plane `planes_through` offers at an unparted split,
+  signed on both faces by `sign_on` (row 9).
+- Release builds (`CARGO_TARGET_DIR` this lane's own): the `all` test
+  binaries of `sweep`, `editor-core`, `topo` 31.5 min cold; `topo --lib`
+  and `mesh` 9.5 + 5.3 min; each `sweep` rebuild after a `topo` print
+  12.3 min. Runs `--exact --nocapture --test-threads=8`, release; row 1's
+  39 sweep tests 103 s, row 2's 11 220 s, the rest under 20 s each. Each
+  finished body is asked as often as the op finishes it, so counts are of
+  asks, not of distinct bodies (most bodies are asked twice).
 
 ## 1. `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` — PARTIAL (32 hold, 10 MOVED)
 
@@ -136,39 +161,6 @@ torus is presented, so the pair splits to depth 40 and ends
 `Uncertified { Departure }`. The barrel refuses at `Interval` as well as
 at `f64`.
 
-## 7. `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` — PARTIAL (10 hold, 1 MOVED)
-
-Enumerated from the census: the row's two
-`a_short_shallow_strut_between_wide_walls_is_a_corner` tests, the two
-`review_must_carry_rule_r*_probes`, and every `wedge_end_doors` test in the
-plane/plane `Uncertified/Departure/Edge` bucket — seven, where the row
-counts "5, and `a_cut_across_a_tangent_seam_…`" (six), so one is likely
-not the row's; all measured (11). All pass; `f64` only.
-
-| witness | gate asks | exit |
-|---|---|---|
-| both `a_short_shallow_strut_…` tests, both `review_must_carry_rule_r*` probes, and `wedge_end_doors::{a_cut_across_a_tangent_seam_…, a_cut_turned_about_the_ruling_…, a_split_tangent_to_a_thin_shoulder_…, a_thin_shoulders_seam_is_clean_…, an_offset_cap_re_asks_…, the_shoulder_seam_stores_one_description_…}` | all E (1–75 each) | — |
-| `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` | 5 E, 1 R | plane `2v3` × **cylinder** `7v1` at a **vertex alone** (`5v1`), depth 40, `split:unparted`, both `Of(Point)`: a cell of width 1.3e-3 × 3.3e-4 on the plane, the plane's corner and the cylinder's corner at the vertex, no plane through the vertex parting them — **MOVED** |
-
-**Cause.** `curved_walls`' thin-face `Local` is not an exit on main for
-any of the eleven. The one refusal is a plane against a cylinder at a
-vertex they share alone, both presented as their corner point and not
-parted (`departure`'s vertex-alone plane, `planes_through`), the census's
-plane/plane pair having moved on. Band and price: nothing left of this
-row's cause to price on these witnesses.
-
-## 8. `two-plane-faces-on-one-line-through-a-vertex-they-share-alone-refuse-at-interval` — HOLDS
-
-| witness | result |
-|---|---|
-| `self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling` (slow set: both builds, as built / turned / a hundred out, `f64` and `Interval`, whole body at the door) | pass; door asks 28 E at `f64`, 22 E at `Interval` |
-| `…::a_wall_holds_against_a_face_at_a_vertex_mid_ruling_as_built` | pass; 4 E |
-
-**Cause.** Gone on main: the test now asserts `holds_at_both` for the
-whole body in every pose (it pinned the `Interval` refusal when the row
-was filed), and it passes. The row's second body (the block reaching to
-`x = 2`) is no test and was not built.
-
 ## 5. `a-lunes-cavity-refuses-its-shell-at-interval` — SAME, at `departure`'s both-stuck return
 
 | witness | result |
@@ -212,6 +204,39 @@ main the refusing pair reaches no presentation, so its exit is not
 `graph_read`'s `Local` at step 1. Inferred from the printed cells, not traced: the
 half-annulus cell's local boundary lacks `6v3`, so the pair is not near.
 
+## 7. `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` — PARTIAL (10 hold, 1 MOVED)
+
+Enumerated from the census: the row's two
+`a_short_shallow_strut_between_wide_walls_is_a_corner` tests, the two
+`review_must_carry_rule_r*_probes`, and every `wedge_end_doors` test in the
+plane/plane `Uncertified/Departure/Edge` bucket — seven, where the row
+counts "5, and `a_cut_across_a_tangent_seam_…`" (six), so one is likely
+not the row's; all measured (11). All pass; `f64` only.
+
+| witness | gate asks | exit |
+|---|---|---|
+| both `a_short_shallow_strut_…` tests, both `review_must_carry_rule_r*` probes, and `wedge_end_doors::{a_cut_across_a_tangent_seam_…, a_cut_turned_about_the_ruling_…, a_split_tangent_to_a_thin_shoulder_…, a_thin_shoulders_seam_is_clean_…, an_offset_cap_re_asks_…, the_shoulder_seam_stores_one_description_…}` | all E (1–75 each) | — |
+| `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` | 5 E, 1 R | plane `2v3` × **cylinder** `7v1` at a **vertex alone** (`5v1`), depth 40, `split:unparted`, both `Of(Point)`: a cell of width 1.3e-3 × 3.3e-4 on the plane, the plane's corner and the cylinder's corner at the vertex, no plane through the vertex parting them — **MOVED** |
+
+**Cause.** `curved_walls`' thin-face `Local` is not an exit on main for
+any of the eleven. The one refusal is a plane against a cylinder at a
+vertex they share alone, both presented as their corner point and not
+parted (`departure`'s vertex-alone plane, `planes_through`), the census's
+plane/plane pair having moved on. Band and price: nothing left of this
+row's cause to price on these witnesses.
+
+## 8. `two-plane-faces-on-one-line-through-a-vertex-they-share-alone-refuse-at-interval` — HOLDS
+
+| witness | result |
+|---|---|
+| `self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling` (slow set: both builds, as built / turned / a hundred out, `f64` and `Interval`, whole body at the door) | pass; door asks 28 E at `f64`, 22 E at `Interval` |
+| `…::a_wall_holds_against_a_face_at_a_vertex_mid_ruling_as_built` | pass; 4 E |
+
+**Cause.** Gone on main: the test now asserts `holds_at_both` for the
+whole body in every pose (it pinned the `Interval` refusal when the row
+was filed), and it passes. The row's second body (the block reaching to
+`x = 2`) is no test and was not built.
+
 ## 9. `the-line-edges-plane-bisects-by-headings-read-off-the-rectangles-middle` — MOVED
 
 | witness | result |
@@ -231,8 +256,7 @@ injectivity walk reads on as the clearance walk does): 1,030 refusals;
 of `7.8e-11`–`2.3e-10` across `u = π`: this row's thin rectangle. Under
 `TMP_BIS` every plane `planes_through` offers at every unparted split of
 the test was signed on both faces (2,840 asks): **none** reads both faces
-definite and on one side (the row's signature, `+0.707 / +0.707`); none
-reads them opposite either. 476 read the thin face `None` and its partner
+definite and on one side (the row's signature, `+0.707 / +0.707`). 476 read the thin face `None` and its partner
 definite (`None / Some(Negative)` under a plane `n ≈ (0.02, 1, 0)` through
 the ruling), 1,406 read both `None`.
 
