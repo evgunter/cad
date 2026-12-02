@@ -151,15 +151,18 @@ impl GlueCensus {
 ///   ([`crate::rim_wedge::rides`]) nor an edge whose every face the
 ///   circle does not cut (a face on the glued face's carrier, or one
 ///   ending on the circle, with a boundary edge riding it). The reach is
-///   the larger of the sweep's pad and the second-order strip
-///   `2√(2ρm) + m`, `m` twice the band's escalation threshold, `ρ` the
-///   radius the carriers part at across the circle, read from above
-///   ([`geom_brep::CoaxialTangent::parting`]): the two carriers stand
-///   within `m` of one another out to `√(2ρm)` from the circle, as the
-///   point-touch door's disc (`point_touch`). The edge's distance is its
-///   cover's lower bound against the circle. An edge of a face that cuts
-///   the glued face's trim across or beside the circle leaves a touch
-///   the census cannot confirm.
+///   one parting radius `ρ` ([`geom_brep::CoaxialTangent::parting`], the
+///   radius the carriers part at across the circle, read from above), or
+///   the second-order strip `2√(2ρm) + m` (`m` twice the band's
+///   escalation threshold, as the point-touch door's disc) or the sweep's
+///   pad where either is wider. The edge's distance is its cover's lower
+///   bound against the circle. Within the strip the two carriers stand
+///   within the band of one another, and a face cutting the glued face's
+///   trim there leaves a touch the census cannot confirm. Between the
+///   strip and `ρ` the crossing layer still faults at ε 1e-12
+///   (`work/tang/a-glued-circle-with-an-edge-a-strip-beyond-it-escalates-mapped-source-at-1e-12.md`),
+///   so the reach is scale-relative, not ε-relative: it gives up only the
+///   builds whose cut stands within `ρ` of the circle, which main refuses.
 /// - **The torus clause.** A torus face of the pair has an edge of the
 ///   other operand that is not a circle within the face's reach of its
 ///   core, padded. The strip does not subsume it: it reads the whole
@@ -224,7 +227,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     let m = 2.0 * band.escalate();
     let reach = |parting: Option<T>| match parting.map(|rho| rho.hi()) {
-        Some(rho) if rho.is_finite() && rho >= 0.0 => (2.0 * (2.0 * rho * m).sqrt() + m).max(pad),
+        Some(rho) if rho.is_finite() && rho >= 0.0 => {
+            (2.0 * (2.0 * rho * m).sqrt() + m).max(pad).max(rho)
+        }
         _ => f64::INFINITY,
     };
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {

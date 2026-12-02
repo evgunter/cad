@@ -404,12 +404,10 @@ fn answers_apart(label: &str, got: Result<BooleanResult<f64>, topo::BooleanError
 /// refuses at the crossing layer as on main: the ball first escalates
 /// the rim's crossing count, the block first leaves its touch unsettled
 /// (`CurvedPierceUnsupported`); in the
-/// band's gap (3 of it) every op escalates; at 30 the rim stands inside
-/// the glue door's strip (`2√(2ρm) + m`, `m` twice the escalation
-/// threshold, about 80 of the zero band in `s²/2`), so the circle is not
-/// glued and every op refuses typed; past it (1000) every op builds at
-/// its closed form: the two solids apart, each difference its operand,
-/// the common part empty.
+/// band's gap (3 of it) every op escalates; at 30 and 1000 the rim
+/// stands within the glue door's reach (one parting radius, the ball's
+/// radius here), so the circle is not glued and every op refuses typed,
+/// as on main.
 #[test]
 fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
@@ -434,11 +432,13 @@ fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
                         matches!(got, Err(topo::BooleanError::Escalated { .. })),
                         "{label}: escalates in the band's gap, got {got:?}"
                     ),
-                    30.0 => assert!(
-                        got.as_ref().err().is_some_and(|e| e.refusal().is_ok()),
-                        "{label}: refuses typed inside the glue door's strip, got {got:?}"
-                    ),
-                    _ => answers_apart(&label, got, want),
+                    _ => {
+                        let _ = want;
+                        assert!(
+                            got.as_ref().err().is_some_and(|e| e.refusal().is_ok()),
+                            "{label}: refuses typed inside the glue door's reach, got {got:?}"
+                        );
+                    }
                 }
             }
         }
@@ -635,6 +635,11 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
 
 /// The n-ary union of `bodies`, each its own rank in list order.
 fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
+    nary(topo::NaryOp::Union, bodies)
+}
+
+/// The n-ary `op` of `bodies`, each its own rank in list order.
+fn nary(op: topo::NaryOp, bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
     let inputs: Vec<topo::MemberInputs> = (0..bodies.len())
         .map(|rank| topo::MemberInputs {
             rank: u32::try_from(rank).expect("a small rank"),
@@ -646,12 +651,7 @@ fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
         .zip(&inputs)
         .map(|(body, inputs)| topo::NaryMember { body, inputs })
         .collect();
-    topo::nary_boolean(
-        topo::NaryOp::Union,
-        &members,
-        topo::SweepStrategy::Realized,
-        tol(),
-    )
+    topo::nary_boolean(op, &members, topo::SweepStrategy::Realized, tol())
 }
 
 /// **A touch along the circle unions through the n-ary fold**, a far
@@ -861,21 +861,45 @@ fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
 /// glues no circle such an edge reaches (`glue::decided_glue`), so the
 /// pair is met as on main and refuses typed. Each pose's answer is
 /// pinned per ε ([`beside_the_circle`]), so a later decline of a cell
-/// that builds is red. The cells that build are the ones outside the
-/// strip at that ε: at the default ε the ellipse 1e−2 off (two records on
-/// the torus's plate, four in the ball's bore) and every cut `k = 1000`
-/// off; at 1e−6 the strip reaches the ball's 1e−2; at 1e−12 it narrows
-/// past 1e−4 on the bore and 1e−5 on the plate. On the torus under the
-/// ball, the torus clause holds every cell
-/// (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+/// that builds is red. The glue door's reach is one parting radius `ρ`
+/// (`glue::decided_glue`), so every cell whose cut stands within `ρ` of
+/// the circle refuses, at every ε, and the cells that build are the cuts
+/// past it: `2ρ` on the bore and the plate, and from `ρ/2` on the torus
+/// under the ball, where the notch clears the tube.
+
+/// The offsets a cut stands off a glued circle at: `s = √(2k·zero)` for
+/// `k` from inside the band's second-order strip to past it, and `s` at a
+/// half, one and two of the pair's parting radius `rho`, the glue door's
+/// reach.
+fn offsets(rho: f64) -> Vec<(String, f64)> {
+    let zero = geom_core::Band::linear(tol()).expect("the band").zero();
+    [0.1, 0.6, 3.0, 30.0, 50.0, 80.0, 120.0, 300.0, 1000.0]
+        .into_iter()
+        .map(|k| (format!("k {k}"), (2.0 * k * zero).sqrt()))
+        .chain([0.5, 1.0, 2.0].map(|f| (format!("s {f}ρ"), f * rho)))
+        .collect()
+}
+
+/// The ball's equal bore through the block `[−2, 2]² × [−2, 4]`, notched
+/// `[−3, −0.95] × [−0.3, 0.3]` from `s` above the ball's equator up.
+fn notched_bore(s: f64) -> Body<f64> {
+    less(block_with_a_bore(), notch(s))
+}
+
+/// The block `[−2, 2]² × [−2, 4]` bored by the unit ball's equal bore.
+fn block_with_a_bore() -> Body<f64> {
+    extruded(vec![square(2.0), circle(1.0)], -2.0, 4.0)
+}
+
+/// The notch `[−3, −0.95] × [−0.3, 0.3]` from `s` up to 5.
+fn notch(s: f64) -> Body<f64> {
+    extruded(vec![rectangle((-3.0, -0.95), (-0.3, 0.3))], s, 5.0)
+}
+
 fn variants(pose: usize) -> Vec<(String, Body<f64>, Body<f64>)> {
     let ds = [
         0.0, 1e-6, -1e-6, 1e-5, 1e-4, -1e-4, -1e-3, 1e-2, -1e-2, -0.3,
     ];
-    // `s = √(2k·zero)`: the strip a tangency parts within, by `k`.
-    let zero = geom_core::Band::linear(tol()).expect("the band").zero();
-    let ks = [0.1, 0.6, 3.0, 30.0, 1000.0];
-    let notch_floor = |k: f64| (2.0 * k * zero).sqrt();
     match pose {
         0 | 1 => ds
             .iter()
@@ -923,56 +947,42 @@ fn variants(pose: usize) -> Vec<(String, Body<f64>, Body<f64>)> {
                 )
             })
             .collect(),
-        5 => ks
-            .iter()
-            .map(|&k| {
+        5 => offsets(1.0)
+            .into_iter()
+            .map(|(what, s)| {
                 (
-                    format!("the ball in a bore notched from s above its equator, k {k}"),
+                    format!("the ball in a bore notched from s above its equator, {what}"),
                     ball(1.0, 0.0),
-                    less(
-                        extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0),
-                        extruded(
-                            vec![rectangle((-3.0, -0.95), (-0.3, 0.3))],
-                            notch_floor(k),
-                            3.0,
-                        ),
-                    ),
+                    notched_bore(s),
                 )
             })
             .collect(),
-        6 => ks
-            .iter()
-            .map(|&k| {
+        6 => offsets(2.0 / 3.0)
+            .into_iter()
+            .map(|(what, s)| {
                 // The ball `r = 2` about `(0, 0, 1.5)` meets the torus
                 // `R = 2, r = 0.5` along the circle of radius 1.6 at
-                // `z = 0.3`; the notch's floor stands `s` above it.
+                // `z = 0.3`; the notch's floor stands `s` above it, and
+                // clears the tube past `s = 0.2`.
                 (
-                    format!("the ball on a torus notched from s above the circle, k {k}"),
+                    format!("the ball on a torus notched from s above the circle, {what}"),
                     ball(2.0, 1.5),
                     less(
                         torus(2.0, 0.5, 0.0),
-                        extruded(
-                            vec![rectangle((1.0, 3.0), (-0.3, 0.3))],
-                            0.3 + notch_floor(k),
-                            3.0,
-                        ),
+                        extruded(vec![rectangle((1.0, 3.0), (-0.3, 0.3))], 0.3 + s, 3.0),
                     ),
                 )
             })
             .collect(),
-        _ => ks
-            .iter()
-            .map(|&k| {
+        _ => offsets(0.5)
+            .into_iter()
+            .map(|(what, s)| {
                 (
-                    format!("the torus on a plate pocketed from s outside the circle, k {k}"),
+                    format!("the torus on a plate pocketed from s outside the circle, {what}"),
                     torus(2.0, 0.5, 0.5),
                     less(
-                        extruded(vec![square(3.0)], -1.0, 0.0),
-                        extruded(
-                            vec![rectangle((2.0 + notch_floor(k), 2.6), (-0.3, 0.3))],
-                            -0.5,
-                            1.0,
-                        ),
+                        extruded(vec![square(4.0)], -1.0, 0.0),
+                        extruded(vec![rectangle((2.0 + s, 2.5 + s), (-0.3, 0.3))], -0.5, 1.0),
                     ),
                 )
             })
@@ -1086,20 +1096,21 @@ fn answers(name: &str, a: &Body<f64>, b: &Body<f64>, turned: bool) -> Option<usi
     records.first().copied()
 }
 
+/// The entry of `[default, 1e-6, 1e-12]` for the run's ε.
+fn per_eps<'a>([at_default, at_1e_6, at_1e_12]: [&'a [usize]; 3]) -> &'a [usize] {
+    match Tol::witness().eps() {
+        eps if eps > 1e-12 && eps < 1e-6 => at_default,
+        eps if eps >= 1e-6 => at_1e_6,
+        _ => at_1e_12,
+    }
+}
+
 /// [`answers`] for each of `pose`'s variants ([`variants`]), at rest and
-/// turned: the variants `builds` names at the run's ε (default, 1e-6,
-/// 1e-12) build with `records` records on the union, every other one
-/// refuses. The ones that build stand outside the glue door's strip at
-/// that ε: the strip scales with `√zero`, the offsets `d` do not.
+/// turned: the variants `builds` names at the run's ε, read
+/// `[default, 1e-6, 1e-12]` ([`per_eps`]), build with `records` records
+/// on the union, and every other one refuses.
 fn beside_the_circle(pose: usize, records: usize, builds: [&[usize]; 3]) {
-    let eps = Tol::witness().eps();
-    let builds = if eps >= 1e-6 {
-        builds[1]
-    } else if eps <= 1e-12 {
-        builds[2]
-    } else {
-        builds[0]
-    };
+    let builds = per_eps(builds);
     let print = std::env::var_os("CAD_PROBE_PRINT").is_some();
     for turned in [false, true] {
         for (i, (name, a, b)) in variants(pose).iter().enumerate() {
@@ -1117,7 +1128,7 @@ fn beside_the_circle(pose: usize, records: usize, builds: [&[usize]; 3]) {
 /// [`beside_the_circle`] at the hole's major vertex.
 #[test]
 fn an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(0, 2, [&[7], &[7], &[3, 4, 7]]);
+    beside_the_circle(0, 2, [&[], &[], &[]]);
 }
 
 /// [`beside_the_circle`] at the hole's minor vertex.
@@ -1129,7 +1140,7 @@ fn an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_it
 /// [`beside_the_circle`] beside the ball's equator.
 #[test]
 fn an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(2, 4, [&[7], &[], &[4, 7]]);
+    beside_the_circle(2, 4, [&[], &[], &[]]);
 }
 
 /// [`beside_the_circle`] with the bore notched across the ball's equator.
@@ -1148,19 +1159,100 @@ fn an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form()
 /// equator, `s = √(2k·zero)`.
 #[test]
 fn a_notch_above_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(5, 4, [&[4], &[4], &[4]]);
+    beside_the_circle(5, 4, [&[11], &[11], &[11]]);
 }
 
 /// [`beside_the_circle`]: the torus under the ball notched from `s` above
 /// their circle.
 #[test]
 fn a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(6, 2, [&[], &[], &[]]);
+    beside_the_circle(6, 2, [&[9, 10, 11], &[9, 10, 11], &[9, 10, 11]]);
 }
 
 /// [`beside_the_circle`]: the torus's plate pocketed from `s` outside its
 /// circle.
 #[test]
 fn a_pocket_beside_the_torus_on_a_plate_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(7, 2, [&[4], &[4], &[4]]);
+    beside_the_circle(7, 2, [&[11], &[11], &[11]]);
+}
+
+/// **A notch above the ball's equator subtracts through the n-ary fold
+/// typed or at its closed form**: the bored block less the notch less the
+/// ball, `[block, notch, ball]` and `[block, notch, cube, ball]` (a far
+/// unit cube), the notch's floor at each of [`offsets`]` (1)`, at rest and
+/// turned. The ball sits in the bore's void, so where the fold builds it
+/// is the block less the notch, at that body's volume, with no record.
+/// Where a fold step meets the glued circle with the notch's edge in
+/// reach, the guard drops the given circle there (`glue::decided_glue`),
+/// and the step refuses typed, never a kernel fault. Which build is
+/// pinned per ε, as [`beside_the_circle`].
+fn notch_through_the_fold(builds: [&[usize]; 3]) {
+    let builds = per_eps(builds);
+    let print = std::env::var_os("CAD_PROBE_PRINT").is_some();
+    let cube = || extruded(vec![square(0.5)], 10.0, 11.0);
+    for turned in [false, true] {
+        for (i, (what, s)) in offsets(1.0).into_iter().enumerate() {
+            let body = |b: Body<f64>| at_rest("member", b, turned);
+            let want_v = topo::test_support::pinned_volume(
+                "the block less the notch",
+                &body(notched_bore(s)),
+                tol(),
+            )
+            .volume;
+            for (order, members) in [
+                (
+                    "block, notch, ball",
+                    vec![block_with_a_bore(), notch(s), ball(1.0, 0.0)],
+                ),
+                (
+                    "block, notch, cube, ball",
+                    vec![block_with_a_bore(), notch(s), cube(), ball(1.0, 0.0)],
+                ),
+            ] {
+                let label = format!("{what}, {order}, turned {turned}");
+                let bodies: Vec<AtRestBody<f64>> = members.into_iter().map(body).collect();
+                let run = nary(topo::NaryOp::Subtract, &bodies);
+                let got = match (&run.end, run.result()) {
+                    (_, Some(r)) => {
+                        let v =
+                            topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+                        assert!(
+                            (v - want_v).abs() < 1e-9 * want_v,
+                            "{label}: volume {v}, want {want_v}"
+                        );
+                        assert!(r.contacts().is_empty(), "{label}: no record");
+                        assert_eq!(
+                            topo::validate_geometric(&r.body, tol()),
+                            Ok(()),
+                            "{label}: tier 3"
+                        );
+                        true
+                    }
+                    (topo::NaryEnd::Refused(refusal), None) => {
+                        let error = match refusal {
+                            topo::NaryRefusal::Step { error, .. }
+                            | topo::NaryRefusal::Judgement { error, .. } => error,
+                            other => panic!("{label}: refuses at a step, got {other:?}"),
+                        };
+                        assert!(
+                            error.refusal().is_ok(),
+                            "{label}: a refusal, not a kernel fault: {error:?}"
+                        );
+                        false
+                    }
+                    (other, None) => panic!("{label}: builds or refuses, got {other:?}"),
+                };
+                if print {
+                    eprintln!("PROBE fold [{i}] {label}: builds {got}");
+                } else {
+                    assert_eq!(got, builds.contains(&i), "{label}: whether the fold builds");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_notch_above_the_balls_equator_subtracts_through_the_nary_fold() {
+    notch_through_the_fold([&[11], &[11], &[11]]);
 }
