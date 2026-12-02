@@ -1,0 +1,4 @@
+## band_mixed_vertex::the_odd_edge_with_one_other_chamfers_at_the_flush_fixture [ok] asked=9 f64:Embedded=9
+## join_pierce_runs_sweep::a_shared_vertex_fan_reads_its_cuts_from_its_own_first_entry [ok] asked=70 f64:Embedded=70
+## join_rc_probes::reflex_corner_edge_in_face_poses_build_every_op_undeclared [ok] asked=220 f64:Embedded=220
+## split_through_an_apex::a_split_through_an_apex_closes_each_corner_of_its_section_on_its_own [ok] asked=260 f64:Embedded=260

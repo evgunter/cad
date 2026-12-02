@@ -98,3 +98,73 @@ faces `Structural` at `beside_curve`'s unread-corner arm, and the ringed
 wall refuses there alone: candidates for EMBED's stuck-typing unit
 rather than this row. The tangent-circle cylinders
 now refuse mostly at `present_chart_in` and the unread-corner arm.
+
+## 3. `a-vertex-alone-quadrant-a-cell-holds-along-one-edge-has-no-width-to-depart-across` — HOLDS
+
+The row's four tests, by name. All pass; every solid they finish
+certifies at `f64` (none asks at `Interval`).
+
+| witness | gate asks |
+|---|---|
+| `topo split_through_an_apex::a_split_through_an_apex_closes_each_corner_of_its_section_on_its_own` | 260 E |
+| `sweep join_pierce_runs_sweep::a_shared_vertex_fan_reads_its_cuts_from_its_own_first_entry` | 70 E |
+| `sweep join_rc_probes::reflex_corner_edge_in_face_poses_build_every_op_undeclared` | 220 E |
+| `sweep band_mixed_vertex::the_odd_edge_with_one_other_chamfers_at_the_flush_fixture` | 9 E |
+
+**Cause.** No longer an exit on main: the four pairs the row traced
+(`Zero::Point` on both, a rectangle of no width across the vertex's edge)
+no longer refuse. Not traced which landed unit reads them (the row names
+`embed/remeter`'s metering at the faces' reach as the pin).
+
+## 4. `a-corner-of-two-curves-is-read-as-no-run` — SAME
+
+The row's two census tests, its acceptance's suite row and its three
+`injective` unit rows. All pass.
+
+| witness | result |
+|---|---|
+| `band_closed_mixed_chain_shapes::a_four_arc_barrel_fillets_whole` | f64 3 E, 2 R; Interval 2 E, 2 R: plane `1v1` × torus `15v1` across edge `29v1`, depth 40, `split:unpresented`, plane `Structural` at `beside_curve`'s unread-corner arm, torus `Of(Side)`, at the vertex — both scalars |
+| `band_open_mixed_chain_shapes::a_compound_corner_of_two_arcs_builds` | f64 14 E, 12 R: plane `1v1` × torus `16v1` across edge `32v1`, depth 40, the same exit |
+| `self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints` | f64 19 E (the barrel is not yet a body row there) |
+| `self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval` | Interval 6 E, 1 R: the whole rounded plate, pinned refused, plane × cylinder `Of(Side)`/`Of(Side)` unparted along an edge, `Budget(Pairs)` at depth 37 (row 1's Interval class, not this row's) |
+| `injective::presentation_rows::{a_curved_next_edge_that_comes_back_into_r, two_arcs_of_one_circle_are_read_on_through_their_vertex, an_arc_of_one_circle_that_does_not_continue_the_shared_arc_is_not_read}` | pass: still pinning unread / `Structural` |
+
+**Cause.** As the row says: the corner of two curved edges has no
+reading, so `beside_curve` types the plane `Structural` (its unread-corner
+arm) in every cell holding the vertex. Not the both-stuck return: the
+torus is presented, so the pair splits to depth 40 and ends
+`Uncertified { Departure }`. The barrel refuses at `Interval` as well as
+at `f64`.
+
+## 7. `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` — PARTIAL (10 hold, 1 MOVED)
+
+Enumerated from the census: the row's two
+`a_short_shallow_strut_between_wide_walls_is_a_corner` tests, the two
+`review_must_carry_rule_r*_probes`, and every `wedge_end_doors` test in the
+plane/plane `Uncertified/Departure/Edge` bucket — seven, where the row
+counts "5, and `a_cut_across_a_tangent_seam_…`" (six), so one is likely
+not the row's; all measured (11). All pass; `f64` only.
+
+| witness | gate asks | exit |
+|---|---|---|
+| both `a_short_shallow_strut_…` tests, both `review_must_carry_rule_r*` probes, and `wedge_end_doors::{a_cut_across_a_tangent_seam_…, a_cut_turned_about_the_ruling_…, a_split_tangent_to_a_thin_shoulder_…, a_thin_shoulders_seam_is_clean_…, an_offset_cap_re_asks_…, the_shoulder_seam_stores_one_description_…}` | all E (1–75 each) | — |
+| `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` | 5 E, 1 R | plane `2v3` × **cylinder** `7v1` at a **vertex alone** (`5v1`), depth 40, `split:unparted`, both `Of(Point)`: a cell of width 1.3e-3 × 3.3e-4 on the plane, the plane's corner and the cylinder's corner at the vertex, no plane through the vertex parting them — **MOVED** |
+
+**Cause.** `curved_walls`' thin-face `Local` is not an exit on main for
+any of the eleven. The one refusal is a plane against a cylinder at a
+vertex they share alone, both presented as their corner point and not
+parted (`departure`'s vertex-alone plane, `planes_through`), the census's
+plane/plane pair having moved on. Band and price: nothing left of this
+row's cause to price on these witnesses.
+
+## 8. `two-plane-faces-on-one-line-through-a-vertex-they-share-alone-refuse-at-interval` — HOLDS
+
+| witness | result |
+|---|---|
+| `self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling` (slow set: both builds, as built / turned / a hundred out, `f64` and `Interval`, whole body at the door) | pass; door asks 28 E at `f64`, 22 E at `Interval` |
+| `…::a_wall_holds_against_a_face_at_a_vertex_mid_ruling_as_built` | pass; 4 E |
+
+**Cause.** Gone on main: the test now asserts `holds_at_both` for the
+whole body in every pose (it pinned the `Interval` refusal when the row
+was filed), and it passes. The row's second body (the block reaching to
+`x = 2`) is no test and was not built.
