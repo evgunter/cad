@@ -178,3 +178,6 @@ mod crossing_parameter_rows;
 
 #[cfg(test)]
 mod fuzz_rows;
+
+#[cfg(test)]
+mod window_rows;
