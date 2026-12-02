@@ -5,8 +5,8 @@ title: The curved presentation reads a harmonic image on a plane or a cylinder o
 status: open
 opened: 2026-10-29
 priority: P0
-cost: M
-pr: 7605
+cost: H
+design: true
 ---
 
 ## Finding
@@ -191,3 +191,11 @@ face's chart. Its `cost: M` was set before the cone unit was measured:
 each image in the title is a unit of its own, so re-price it when the
 first is cut. The unit's experiment row is
 `docs/model-compare-log/rows/PR-7605.md`.
+
+## Traced (EMBEDCHART, 2026-12-02)
+
+Re-measured on main and stuck-typing's head (`embedchart/remeasure-main-b`, `-stuck-b`), traced on main (`embedchart/trace-curved-presentation` `8d0a9cf108`, `measure/embedchart-trace-curved-presentation.md`). The cone halves are EMBEDCONE's `a-cones-section-arc-is-presented-as-a-curve-by-no-reading` (a section ellipse's focal image) except the two cone cavities, whose image is a `Projected` hyperbola of a `Nurbs` carrier, which no focal form reads: they are this row's.
+
+**One reading covers the spline (`Nurbs` carrier, `Projected` image on a cone, cylinder or sphere, or a plane bounded by it) and the spiric on a plane** (`SpiricImage::Cap`, which `clearance::curve_of` drops): per parameter piece, a sound enclosure of the chart image and a sound signed enclosure of its derivative, tight enough at a 64th of the span to decide the column monotone. Everything downstream reads a chart curve through `on`, `rate`, `at` and `wind` only; a value along the image (`Curved::psi`) is read only by the carrier arm, and no measured pair needs it. Probed (`TMP_CVP`, the carrier's interval image, not sound by argument): the two cavities' departure pair certifies by the graph separator (the next exit is a distance-walk `Budget(Depth)`, EMBEDWALK's); every plane side of the plane/torus tests is presented, and the plane × plane pairs on a line edge stop refusing, but no plane/torus witness turns, because the torus's side waits on `a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner`. Per kind: the join (`wind`) for a closed image (the spline ring), and a continuation through a vertex (`continues`) for two arcs of one section. No witness holds a Villarceau circle, a non-coordinate harmonic image on a sphere or torus, or a `Fitted`/`General` image. The answer does not depend on stuck-typing, except that the fat bar's plane × plane pairs sharing two corners and no edge are read only with its per-vertex ask.
+
+**A design question is open**: which curve the presentation encloses (the 3-D carrier through the chart's inverse, as `plane_conic` does for a conic, or the stored pcurve row, which `Boundary::extent`, the sheets and the lift read) and where that enclosure lives (`injective.rs` re-deriving what `geom_brep` knows, against PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice…`; or a new `geom_brep` API: `Pcurve::speed_bound` is unsigned). The two agree to rounding for every kind witnessed and differ for `Fitted`/`General` by the row's fit. Weighed by designers before a unit is cut.
