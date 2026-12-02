@@ -20446,20 +20446,50 @@ mod presentation_rows {
         matches!(p, Ok(Presentation::Of(q)) if q.corner)
     }
 
-    /// **A corner of a shared wall is read through its vertex where the
-    /// parallel leaves into the face's side** ([`present_wall`] through
-    /// a corner, [`leaving`]): leaving to lower `u`, inside the
-    /// oval's azimuth, the cell is presented through the corner; leaving
-    /// to higher `u` it is a reflex corner, `Structural`. Red if a
-    /// decided `Negative` is admitted.
+    /// The run a presentation's curve runs on along past its vertex,
+    /// and the side its face is on; `None` for anything else.
+    fn run_on(p: &Result<Presentation<'_>, Unpresented>) -> Option<(Option<RunOn>, Side)> {
+        match p {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(side, c) => Some((c.run, *side)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// **A corner of a shared wall is read through its vertex alone
+    /// where the parallel leaves into the face's side, and as one run
+    /// where it leaves onto the other** ([`present_wall`] through a
+    /// corner, [`leaving`]; the wall read as a curve, [`present_curved`]'s
+    /// run): leaving to lower `u`, inside the oval's azimuth, the cell is
+    /// presented by the wall alone; leaving to higher `u`, a reflex
+    /// corner, by the wall up to the vertex and the parallel on from it,
+    /// one graph over `u` with the face below it, the zero run on along
+    /// the parallel. Red if a decided `Negative` is read by the wall
+    /// alone, or if the reflex corner is not read as a run.
     #[test]
-    fn a_corner_of_a_shared_wall_is_read_only_where_the_parallel_leaves_into_the_face() {
+    fn a_corner_of_a_shared_wall_is_read_alone_where_the_parallel_leaves_into_the_face_else_as_one_run()
+     {
         let convex = wall_corner(-0.5, false, 1.0);
-        assert!(cornered(&corner_cell(&convex, 0)), "convex");
-        let reflex = wall_corner(0.5, true, 1.0);
-        assert!(
-            matches!(corner_cell(&reflex, 0), Err(Unpresented::Structural)),
-            "reflex"
+        assert_eq!(
+            run_on(&corner_cell(&convex, 0)),
+            Some((None, Side::XHi)),
+            "convex: the wall alone"
+        );
+        let reflex = wall_corner(0.5, false, 1.0);
+        let got = corner_cell(&reflex, 0);
+        assert_eq!(
+            run_on(&got),
+            Some((
+                Some(RunOn {
+                    edge: edge(2),
+                    start: true
+                }),
+                Side::YHi
+            )),
+            "reflex: one run over u, the face below it: {:?}",
+            got.as_ref().err()
         );
     }
 
@@ -20476,19 +20506,197 @@ mod presentation_rows {
     /// **A corner of a shared parallel on a torus is read by the line
     /// where the wall leaves into the face's side** ([`reading`]'s torus
     /// line, [`leaves_line`]): the face above the parallel, the wall
-    /// rising from it, is presented through the corner by the line; the
-    /// parallel run the other way puts the face below it, a reflex
-    /// corner, `Structural`. Red if a decided `Negative` is admitted, or
-    /// if the torus is not read by the line.
+    /// rising from it, is presented through the corner by the line. The
+    /// parallel leaving the other way, under the face, makes a reflex
+    /// corner, read by the wall as one run with the parallel
+    /// ([`run_from_line`]), its part on the shared cell the parallel's
+    /// share. Red if a decided `Negative` is read by the line, or if the
+    /// torus is not read by the line.
     #[test]
     fn a_corner_of_a_shared_parallel_is_read_by_the_line_only_where_the_wall_rises_into_the_face() {
         let convex = wall_corner(-0.5, false, 1.0);
         let got = corner_cell(&convex, 1);
         assert!(cornered(&got), "convex: {:?}", got.as_ref().err());
-        let reflex = wall_corner(-0.5, true, 1.0);
         assert!(
-            matches!(corner_cell(&reflex, 1), Err(Unpresented::Structural)),
-            "reflex"
+            matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..))),
+            "convex: by the line"
+        );
+        let reflex = wall_corner(0.5, false, 1.0);
+        let got = corner_cell(&reflex, 1);
+        let Ok(Presentation::Of(q)) = &got else {
+            panic!("reflex: read as one run: {:?}", got.as_ref().err());
+        };
+        let Zero::Curve(side, c) = &q.zero else {
+            panic!("reflex: a curve zero: {:?}", q.zero);
+        };
+        assert_eq!(*side, Side::YHi, "reflex: the face below the run");
+        assert_eq!(
+            c.run,
+            Some(RunOn {
+                edge: edge(1),
+                start: true
+            }),
+            "reflex: the wall's run, read from the parallel"
+        );
+        assert_eq!(c.along.edges, vec![edge(2)], "its shared part the parallel's");
+        let (a, b) = c.along.params.expect("the parallel's share has parameters").t;
+        assert!(
+            g(1.0) - 1e-9 <= a && a < b && b < g(1.0) + 0.5,
+            "the share runs from the vertex along the parallel: {a}..{b}"
+        );
+    }
+
+    /// **A run's share of a parallel has the parameters of its range
+    /// from the vertex** ([`run_params`]): the parallel `v = 1` from
+    /// `g(1)` to `g(1) + 0.5`, its circle's parameter the azimuth, read
+    /// from either end. Red if the share is read from the far end, or
+    /// over the whole edge.
+    #[test]
+    fn a_runs_share_of_a_parallel_has_the_parameters_of_its_range_from_the_vertex() {
+        let s = ring(2.0);
+        let rim = parallel(2, [1, 3], 1.0, (g(1.0), g(1.0) + 0.5), true);
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-9;
+        let (a, b) = run_params(&s, &rim, vertex(1), 0.5).expect("from its start");
+        assert!(near(a, g(1.0)) && near(b, g(1.0) + 0.25), "{a}..{b}");
+        let (a, b) = run_params(&s, &rim, vertex(3), 0.5).expect("from its end");
+        assert!(near(a, g(1.0) + 0.25) && near(b, g(1.0) + 0.5), "{a}..{b}");
+    }
+
+    /// The second spiric: the plane at `0.2` from [`ring`]`(2)`'s axis,
+    /// turned about it so its wall image meets [`wall`]'s at `t = 1`.
+    fn second_spiric() -> (Curve3<Interval>, Wall) {
+        let d = 0.2;
+        let rho: f64 = 2.0 + 0.5 * 1.0f64.cos();
+        let phi = g(1.0) - (rho * rho - d * d).sqrt().atan2(d);
+        let frame = geom::Frame::new(
+            origin(),
+            ez(),
+            Vec3::new(iv0(phi.cos()), iv0(phi.sin()), iv0(0.0)),
+        );
+        let carrier = Curve3::Spiric {
+            frame,
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+            offset: iv0(d),
+        };
+        let w = Wall {
+            u0: iv0(phi),
+            offset: iv0(d),
+            ..wall()
+        };
+        (carrier, w)
+    }
+
+    /// The second spiric over `t` as a wall rim of [`ring`], from vertex
+    /// `ends[0]` at `t.0`.
+    fn second_rim(n: u64, ends: [u64; 2], t: (f64, f64), plus: bool) -> Rim {
+        let (carrier, w) = second_spiric();
+        let at = |t: f64| {
+            let [u, v] = w.at(iv0(t));
+            p2((mid(u), mid(v)))
+        };
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: Some([at(t.0), at(t.1)]),
+                iso: None,
+                curve: Some(ChartCurve::Wall(w)),
+            }],
+        }
+    }
+
+    /// The corner at `(g(1), 1)` of [`wall`] over `[1, 2]` (edge 1, from
+    /// vertex 1, run forward) and `other` (edge 2), ending at vertex 3.
+    fn walls_corner(other: Rim, far: Point3<Interval>) -> Boundary {
+        let mut b = walled(
+            vec![wall_rim(1, [1, 2], (1.0, 2.0), true), other],
+            &[
+                (1, on_ring(g(1.0), 1.0)),
+                (2, on_ring(g(2.0), 2.0)),
+                (3, far),
+            ],
+            true,
+        );
+        b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (-0.5, 2.5)]);
+        b
+    }
+
+    /// **A corner of two wall images is read as one run over `v`**
+    /// ([`present_walls`]): the wall over `[1, 2]` from the vertex, and
+    /// before it the same oval over `[0, 1]`, split there, or an arc of
+    /// another spiric coming to the vertex the same way along `v`. The
+    /// cell at the vertex is presented by the run, the face at lower `u`
+    /// (the zero on its high side), run on along the other arc. Red if
+    /// either corner is not read, or read on the wrong side.
+    #[test]
+    fn a_corner_of_two_wall_images_is_read_as_one_run_over_v() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let run = Some(RunOn {
+            edge: edge(2),
+            start: true,
+        });
+        let one_oval = walls_corner(
+            wall_rim(2, [3, 1], (0.0, 1.0), true),
+            on_ring(g(0.0), 0.0),
+        );
+        let got = on_wall(&s, &one_oval, &local, (&[0], &[vertex(1)]), cell);
+        assert_eq!(
+            run_on(&got),
+            Some((run, Side::XHi)),
+            "one oval: {:?}",
+            got.as_ref().err()
+        );
+        let [u, v] = second_spiric().1.at(iv0(0.4));
+        let two = walls_corner(
+            second_rim(2, [3, 1], (0.4, 1.0), true),
+            on_ring(mid(u), mid(v)),
+        );
+        let got = on_wall(&s, &two, &local, (&[0], &[vertex(1)]), cell);
+        assert_eq!(
+            run_on(&got),
+            Some((run, Side::XHi)),
+            "two spirics: {:?}",
+            got.as_ref().err()
+        );
+    }
+
+    /// **Two wall images on one side of the vertex's column are no graph
+    /// over `v`** ([`present_walls`]' step 1): the other spiric's arc
+    /// leaves the vertex up along `v` as the wall does, a cusp in `v`,
+    /// and is read by no run, at any depth: `Structural`. So is a corner
+    /// whose two edges name opposite sides of the run for the face.
+    /// Red if either is presented.
+    #[test]
+    fn two_wall_images_that_are_no_graph_over_v_or_disagree_on_the_face_refuse_typed() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let [u, v] = second_spiric().1.at(iv0(1.6));
+        let cusp = walls_corner(
+            second_rim(2, [1, 3], (1.0, 1.6), false),
+            on_ring(mid(u), mid(v)),
+        );
+        let got = on_wall(&s, &cusp, &local, (&[0], &[vertex(1)]), cell);
+        assert!(
+            matches!(got, Err(Unpresented::Structural)),
+            "a cusp in v: {:?}",
+            got.as_ref().err()
+        );
+        let [u, v] = second_spiric().1.at(iv0(0.4));
+        let crossed = walls_corner(
+            second_rim(2, [3, 1], (0.4, 1.0), false),
+            on_ring(mid(u), mid(v)),
+        );
+        let got = on_wall(&s, &crossed, &local, (&[0], &[vertex(1)]), cell);
+        assert!(
+            matches!(got, Err(Unpresented::Structural)),
+            "two faces' sides: {:?}",
+            got.as_ref().err()
         );
     }
 
