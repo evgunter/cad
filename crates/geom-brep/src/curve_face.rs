@@ -22,6 +22,11 @@
 //!   span takes the meetings and the windows' ends together
 //!   ([`Located::cuts`]), and asks which window a run reaches
 //!   ([`Located::undecided_over`]).
+//! - **A meeting's stretch** ([`stretch::stretch`]): the run of the span
+//!   about a meeting nowhere read off its cell, out to the first probe
+//!   read off. A reader of the span against the face's trim reads the pass
+//!   with each meeting at a span end carrying it
+//!   ([`located_stretched`]): that end's meeting takes its stretch.
 //!
 //! The pass is given no topology and no surface: the boundary is its
 //! spans, in the face's walk order, and its lone vertices, so it serves
