@@ -263,15 +263,18 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
     topo::transform_rigid(b, &geom_core::test_support::rigid(turn, Tol::witness())).unwrap()
 }
 
-/// **A touch along a whole parallel off the partner's face builds**: a
+/// **A touch along a whole parallel off the partner's face builds past one
+/// parting radius**: a
 /// hub flush with the ring's top (a rod of radius 1 along the axis, its
 /// top `y = 0.5` on the top parallel's plane), and a sleeve above the
 /// widest circle (its inner wall coaxial and tangent along the outer
-/// equator, `y ∈ [0.2, 1]`). The glue door glues each carrier pair
-/// tangent along its parallel (`geom_brep::coaxial_tangent`), which
-/// neither partner face holds, and no straight edge of the partner comes
-/// within reach of the torus, so every op builds at its closed form with
-/// no record.
+/// equator, `y ∈ [0.2, 1]`). The glue door glues the hub's cap tangent
+/// along the top parallel (`geom_brep::coaxial_tangent`), which the cap
+/// does not hold, and the hub's rim stands a whole tube radius off it,
+/// past one parting radius, so every op builds at its closed form with no
+/// record. The sleeve's bottom rim stands 0.2 off the equator, within one
+/// parting radius (0.5), so the glue door glues no circle there
+/// (`glue::decided_glue`) and every op keeps main's R-tan refusal.
 #[test]
 fn a_touch_along_a_parallel_off_its_face_builds() {
     let d = donut(1.0);
@@ -282,12 +285,11 @@ fn a_touch_along_a_parallel_off_its_face_builds() {
         (DONUT_VOLUME, 1.5 * PI),
         Pose::Apart,
     );
-    assert_every_op(
+    assert_every_op_refuses(
         "sleeve",
         &d,
         &sleeve(2.5, (0.2, 1.0), Revolution::Full),
-        (DONUT_VOLUME, PI * (2.8 * 2.8 - 2.5 * 2.5) * 0.8),
-        Pose::Apart,
+        tangent,
     );
 }
 

@@ -449,12 +449,15 @@ fn rod(z0: f64, len: f64) -> AtRestBody<f64> {
 /// wall is a continuation of the capsule's tube, and the glue door glues
 /// the half ball and the rod's wall tangent along the joint circle, the
 /// pair's coaxial tangency (`geom_brep::coaxial_tangent`). A rod of the
-/// capsule's radius ending on the joint, or reaching past it into the
-/// half ball or past the whole ball, unions in both member orders at its
+/// capsule's radius ending on the joint, or reaching past the whole
+/// ball, unions in both member orders at its
 /// closed form, tier 3 and 3′ valid: the half ball lies inside the rod
 /// past the joint, so the rod's wall runs on through the circle and the
-/// union carries no record. A rod starting from the joint, its bottom rim
-/// on the capsule's joint edge, refuses at the crossing layer as before
+/// union carries no record. A rod reaching into the half ball has its top
+/// rim within one parting radius of the joint circle, so the glue door
+/// glues no circle there (`glue::decided_glue`) and it refuses as main
+/// does; so does a rod starting from the joint, its bottom rim on the
+/// capsule's joint edge, at the crossing layer
 /// (`CurvedPierceUnsupported`, or `ArcCylinderRoots` escalated). A rod
 /// stopping short of the joint, which no cover is asked about, builds at
 /// its closed form.
@@ -498,7 +501,7 @@ fn a_rod_continuing_the_capsules_wall_past_its_joint_builds_but_from_it() {
         for (order, a, b) in [("capsule, rod", &cap, &rod), ("rod, capsule", &rod, &cap)] {
             let label = format!("{pose}, {order}");
             let got = topo::union(a, b, tol());
-            if pose == "from the joint" {
+            if pose == "from the joint" || pose == "into the half ball" {
                 assert!(
                     matches!(
                         got,

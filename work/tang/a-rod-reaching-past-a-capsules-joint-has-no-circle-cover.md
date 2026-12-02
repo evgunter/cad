@@ -67,3 +67,14 @@ capsule's own `TangentIntersection` edge, the circle the glue reads, so
 the arc × cylinder lane meets a circle lying on the partner's carrier
 and reads its roots in band rather than as the ride. The work is that
 reading: an edge on the glued circle is ON the partner, not a root.
+
+## 2026-12-02 — the rod into the half ball refuses again (PR 7987's second delta check)
+
+The glue door's reach is now one parting radius (`glue::decided_glue`).
+The rod **into the half ball** has its top rim `R/2` from the joint
+circle, within `R`, so the circle is not glued and the pose refuses as
+it did before PR 7987 (`CurvedPierceEscalated { ArcCylinderRoots }`). The
+rod ending on the joint and the rod over the whole ball still build.
+Building the rod into the half ball again waits on
+`a-glued-circle-with-an-edge-a-strip-beyond-it-escalates-mapped-source-at-1e-12`,
+the condition for widening the reach.
