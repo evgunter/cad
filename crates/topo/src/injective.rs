@@ -2383,7 +2383,11 @@ fn sides_are_the_faces(
     merged: &[Clip],
     rect: ((f64, f64), (f64, f64)),
 ) -> bool {
-    let covers = |c: &Clip| side_covered(b, lines, c, merged, rect);
+    let covers = |c: &Clip| {
+        let axis = c.side.axis().other();
+        run_on(b, lines, c, merged)
+            .is_some_and(|ranges| covered(axis.of(rect), &ranges, lines.periodic[axis.index()]))
+    };
     let other_axis = |c: &Clip, d: &Clip| {
         c.side.axis() != d.side.axis() && c.collapsed.is_none() && d.collapsed.is_none()
     };
@@ -2394,20 +2398,6 @@ fn sides_are_the_faces(
                 .skip(i + 1)
                 .all(|d| !other_axis(c, d) || convex(b, c, d))
         })
-}
-
-/// Whether `c`'s side of `rect` is its edges', run on past its corners
-/// with the other clips of `merged` ([`run_on`]).
-fn side_covered(
-    b: &Boundary,
-    lines: Lines,
-    c: &Clip,
-    merged: &[Clip],
-    rect: ((f64, f64), (f64, f64)),
-) -> bool {
-    let axis = c.side.axis().other();
-    run_on(b, lines, c, merged)
-        .is_some_and(|ranges| covered(axis.of(rect), &ranges, lines.periodic[axis.index()]))
 }
 
 /// **The vertices two clips' edges share**: the corners they make, one
@@ -2644,7 +2634,6 @@ fn present_chart_in<'a>(
         }
     };
     let (mut x, mut y) = (within(Axis::U), within(Axis::V));
-    let held_cell = (x, y);
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
     // Whether some near line has the cell on its face side: then no
@@ -2864,34 +2853,6 @@ fn present_chart_in<'a>(
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, point, band),
                 }),
-            }
-        }
-    }
-    // A clip whose line is on the cell's side or past it cuts nothing
-    // from the cell, and is a side of the face's only where its edges
-    // cover it, run on past its corners: one they do not is no side. The
-    // rectangle keeps the cell's own side there, which holds every point
-    // of the face the cell does, and the zero names nothing on it. A
-    // clip whose cover ran on to one of these is asked again.
-    if !piece.whole {
-        let lines = Lines::of(piece.surface);
-        let cuts = |c: &Clip| {
-            let (lo, hi) = c.side.axis().of(held_cell);
-            match c.side {
-                Side::XLo | Side::YLo => c.at.lo() > lo,
-                Side::XHi | Side::YHi => c.at.hi() < hi,
-            }
-        };
-        while let Some(i) = merged.iter().position(|c| {
-            c.collapsed.is_none() && !cuts(c) && !side_covered(b, lines, c, &merged, (x, y))
-        }) {
-            let c = merged.remove(i);
-            let (lo, hi) = c.side.axis().of(held_cell);
-            match c.side {
-                Side::XLo => x.0 = lo,
-                Side::XHi => x.1 = hi,
-                Side::YLo => y.0 = lo,
-                Side::YHi => y.1 = hi,
             }
         }
     }
