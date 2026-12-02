@@ -9,8 +9,10 @@ cost: M
 ---
 
 
-**Ground.** EMBEDCHART's (a curved face on its chart,
-`present_chart_in` and the extent it reads). Filed on `work/embed/`
+**Ground.** It depends on the reading chosen: reading (1) below is
+in `clearance::extent_of` (`crates/topo/src/clearance.rs`, EMBEDWALK's),
+reading (2) in `present_chart_in` (`injective.rs`, EMBEDCHART's, a
+curved face on its chart). Filed on `work/embed/`
 because the branch that found it (`embedcorner/tangent-pair`) is based
 on `embed/stuck-typing`, which predates the split into `work/embedchart/`;
 move it there when this lands.
