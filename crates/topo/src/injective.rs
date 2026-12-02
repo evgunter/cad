@@ -5983,8 +5983,13 @@ fn present_walls<'a>(
     // `E` lies on the side of `V`'s column it comes from, `O` on the other.
     let (e_far, o_far) = if rising { (a.0, a.1) } else { (a.1, a.0) };
     let (tf_e, tf_o) = (held(&we, ke[1], e_far), held(&wo, ko[1], o_far));
-    let inside = |t: Interval, (lo, hi): (f64, f64)| lo < t.lo() && t.hi() < hi;
-    if !(inside(tf_e, (e0, e1)) && inside(tf_o, (o0, o1))) {
+    // Each edge's far end lies past the columns: its parameter there is
+    // strictly short of the far end's. At `V`'s end the columns stop at
+    // `V`'s own column, so nothing is asked there.
+    let short = |t: Interval, start: bool, (lo, hi): (f64, f64)| {
+        if start { t.hi() < hi } else { lo < t.lo() }
+    };
+    if !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
         return Err(Unpresented::Local);
     }
     let (t_e, t_o) = (hull(tf_e, at(te)), hull(tf_o, at(to)));
@@ -21035,8 +21040,16 @@ mod presentation_rows {
             }),
             "reflex: the wall's run, read from the parallel"
         );
-        assert_eq!(c.along.edges, vec![edge(2)], "its shared part the parallel's");
-        let (a, b) = c.along.params.expect("the parallel's share has parameters").t;
+        assert_eq!(
+            c.along.edges,
+            vec![edge(2)],
+            "its shared part the parallel's"
+        );
+        let (a, b) = c
+            .along
+            .params
+            .expect("the parallel's share has parameters")
+            .t;
         assert!(
             g(1.0) - 1e-9 <= a && a < b && b < g(1.0) + 0.5,
             "the share runs from the vertex along the parallel: {a}..{b}"
@@ -21137,10 +21150,7 @@ mod presentation_rows {
             edge: edge(2),
             start: true,
         });
-        let one_oval = walls_corner(
-            wall_rim(2, [3, 1], (0.0, 1.0), true),
-            on_ring(g(0.0), 0.0),
-        );
+        let one_oval = walls_corner(wall_rim(2, [3, 1], (0.0, 1.0), true), on_ring(g(0.0), 0.0));
         let got = on_wall(&s, &one_oval, &local, (&[0], &[vertex(1)]), cell);
         assert_eq!(
             run_on(&got),
@@ -21160,6 +21170,54 @@ mod presentation_rows {
             "two spirics: {:?}",
             got.as_ref().err()
         );
+    }
+
+    /// **A two-wall run is read in a cell on either side of the vertex,
+    /// and not where its premises fail** ([`present_walls`]): the two
+    /// spirics' corner of [`a_corner_of_two_wall_images_is_read_as_one_run_over_v`]
+    /// is presented in a cell wholly above the vertex's column; and is
+    /// not presented (`Local`) where the other arc's end is off the
+    /// vertex by `0.01` rad of azimuth ([`on_vertex`]), where a meridian
+    /// crosses the rectangle ([`only`]), or where the other arc runs more
+    /// than a turn of `v`, so its copy a turn on crosses the columns over
+    /// the run's own range of `u`. Red if any of those guards is dropped.
+    #[test]
+    fn a_two_wall_run_is_read_beside_its_vertex_and_not_where_its_premises_fail() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let corner = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let two = |rim: Rim, t: f64| {
+            let [u, v] = second_spiric().1.at(iv0(t));
+            walls_corner(rim, on_ring(mid(u), mid(v)))
+        };
+        let read = |b: &Boundary, cell| run_on(&on_wall(&s, b, &local, (&[0], &[vertex(1)]), cell));
+        let good = two(second_rim(2, [3, 1], (0.4, 1.0), true), 0.4);
+        let above = ((g(1.2) - 0.02, g(1.2) - 0.01), (1.15, 1.25));
+        assert!(read(&good, above).is_some(), "a cell above the vertex");
+        let mut off = second_rim(2, [3, 1], (0.4, 1.0), true);
+        if let Some(ChartCurve::Wall(w)) = &mut off.uses[0].curve {
+            w.u0 = w.u0 + iv0(0.01);
+        }
+        assert_eq!(read(&two(off, 0.4), corner), None, "an end off the vertex");
+        let mut crossed = good.clone();
+        crossed
+            .edges
+            .push(meridian(3, [4, 5], g(1.0) + 0.005, (0.9, 1.1)));
+        crossed.vertices.extend([
+            (vertex(4), on_ring(g(1.0) + 0.005, 0.9)),
+            (vertex(5), on_ring(g(1.0) + 0.005, 1.1)),
+        ]);
+        let wide = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(1)],
+        };
+        let got = on_wall(&s, &crossed, &wide, (&[0], &[vertex(1)]), corner);
+        assert_eq!(run_on(&got), None, "a meridian across the rectangle");
+        let long = two(second_rim(2, [3, 1], (-5.8, 1.0), true), -5.8);
+        let up = ((g(1.3) - 0.02, g(1.3) - 0.01), (1.25, 1.35));
+        assert_eq!(read(&long, up), None, "a copy a turn on in the columns");
+        let short = two(second_rim(2, [3, 1], (-4.0, 1.0), true), -4.0);
+        assert!(read(&short, up).is_some(), "under a turn, the same cell");
     }
 
     /// **Two wall images on one side of the vertex's column are no graph
