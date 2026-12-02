@@ -157,14 +157,11 @@ fn on_the_oval<T: Decide>(
     line: geom::Line<T>,
     band: Band,
 ) -> Result<Vec<Point3<T>>, MeetFault> {
-    let &geom::Curve3::Spiric {
-        frame,
-        ring,
-        ..
-    } = span.carrier()
-    else {
+    let &geom::Curve3::Spiric { frame, ring, .. } = span.carrier() else {
         return Err(MeetFault::Desync);
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     let m = axis.cross(frame.u_ref());
     let found = line_torus_roots(
@@ -249,7 +246,8 @@ mod tests {
             Vec3::unit_x(),
             geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
             OFFSET,
-            band())
+            band(),
+        )
         .unwrap()
     }
 
@@ -808,7 +806,8 @@ mod tests {
                 Vec3::unit_x(),
                 geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 offset,
-                band())
+                band(),
+            )
             .unwrap();
             let at = |v: f64| oval_at(torus, v);
             let drift = (0..64)
@@ -880,7 +879,8 @@ mod tests {
             Vec3::unit_x(),
             geom::RingTorus::fixture(torus.0, torus.1, geom_core::Tol::witness()),
             torus.2,
-            band())
+            band(),
+        )
         .unwrap();
         for s in [2.2e-8, 2.3e-8, 3e-8, 4e-8] {
             let normal = Vec3::new(1.0, 0.0, s).normalize();

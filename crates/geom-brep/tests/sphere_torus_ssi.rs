@@ -150,4 +150,3 @@ fn the_sphere_torus_door_refuses_any_other_pair() {
     let got = ssi::cylinder_sphere_ssi(&s, &t, about_handle(), band());
     assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
 }
-

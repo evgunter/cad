@@ -341,7 +341,9 @@ mod interval_probes {
             2.25,
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let composed = c.map_scalar(geom_core::lift::Embed).map_scalar(geom_core::lift::Stated(Dual::constant));
+        let composed = c
+            .map_scalar(geom_core::lift::Embed)
+            .map_scalar(geom_core::lift::Stated(Dual::constant));
         let lifted = c.map_scalar(geom_core::lift::Embed);
         let Curve3::Circle(conic_k) = lifted else {
             panic!("fixture is a circle")

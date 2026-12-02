@@ -414,7 +414,9 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                     ring,
                     ..
                 },
-            ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            ) => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (tc, axis) = (torus_frame.origin(), torus_frame.axis());
                 let d = center - o;
                 let along = k * d.dot(k);

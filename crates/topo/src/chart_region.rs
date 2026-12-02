@@ -2919,13 +2919,14 @@ fn certified_arms<T: Decide + Bounds>(
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
         }
-        Surface::Torus {
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); (
-            gate(major_radius - minor_radius, "torus")?,
-            gate(minor_radius, "torus")?,
-        ) },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            (
+                gate(major_radius - minor_radius, "torus")?,
+                gate(minor_radius, "torus")?,
+            )
+        }
         // `R + r·cos v` at the window's largest `|v|`, as the sphere's
         // latitude arm, on the range `[0, π]` where `cos` is monotone;
         // a window reaching an apex reads zero there and the gate

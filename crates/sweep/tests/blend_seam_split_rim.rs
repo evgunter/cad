@@ -212,7 +212,9 @@ fn band_torus(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, f64) {
             frame,
             ring: torus_ring,
             ..
-        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+        } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let center = frame.origin();
             (center, major_radius, minor_radius)
         }

@@ -282,14 +282,11 @@ mod tests {
                 assert_eq!(truth.len(), *want, "{label}: the pose's own crossings");
                 // The door's noise in residual metres, and the least slope
                 // of the true distance per metre of arc at a crossing.
-                let geom::Surface::Torus {
-                    frame,
-                    ring,
-                    ..
-                } = *s
-                else {
+                let geom::Surface::Torus { frame, ring, .. } = *s else {
                     unreachable!("a torus")
-                }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+                };
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
                 let h = crate::conic_torus_harmonics(

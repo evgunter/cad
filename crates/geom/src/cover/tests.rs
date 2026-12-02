@@ -428,7 +428,11 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
         let (big, small) = (scale, scale * rng.range(0.05, 1.2));
         let torus = Surface::Torus {
             frame: crate::Frame::new(center, axis, u_ref),
-            ring: crate::RingTorus::fixture(sign * big, minor_sign * small, geom_core::Tol::witness()),
+            ring: crate::RingTorus::fixture(
+                sign * big,
+                minor_sign * small,
+                geom_core::Tol::witness(),
+            ),
         };
         check(&Case {
             name: format!("torus #{case}"),
@@ -500,7 +504,11 @@ fn a_bracketed_tube_encloses_every_torus_it_admits() {
             let c = Point3::new(jitter(center.x), jitter(center.y), jitter(center.z));
             let torus = Surface::Torus {
                 frame: crate::Frame::new(c, axis, u_ref),
-                ring: crate::RingTorus::fixture(jitter(big), jitter(small), geom_core::Tol::witness()),
+                ring: crate::RingTorus::fixture(
+                    jitter(big),
+                    jitter(small),
+                    geom_core::Tol::witness(),
+                ),
             };
             let samples = chart_samples(
                 &torus,
@@ -550,7 +558,10 @@ fn a_curves_cover_over_a_span_holds_it() {
             check(&Case {
                 name: format!("{name} #{case}"),
                 at_f64: curve.cover_over(window).unwrap(),
-                at_iv: curve.map_scalar(geom_core::lift::Stated(iv)).cover_over(iwin).unwrap(),
+                at_iv: curve
+                    .map_scalar(geom_core::lift::Stated(iv))
+                    .cover_over(iwin)
+                    .unwrap(),
                 samples: curve_samples(&curve, ts),
                 dirs: dirs.clone(),
                 sites: sites.clone(),
@@ -604,7 +615,15 @@ fn a_curves_cover_over_a_span_holds_it() {
         let (big, small) = (scale, scale * rng.range(0.1, 0.5));
         let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
         let offset = (big - small) * rng.range(0.05, 0.95) * side;
-        let spiric = Curve3::spiric(center, axis, u_ref, crate::RingTorus::fixture(big, small, geom_core::Tol::witness()), offset, band()).unwrap();
+        let spiric = Curve3::spiric(
+            center,
+            axis,
+            u_ref,
+            crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            offset,
+            band(),
+        )
+        .unwrap();
         // The spiric's rectangle over the window turns at the crests of
         // `cos v` and `sin v` in it.
         let turns = [crests(1.0, 0.0), crests(0.0, 1.0)]
@@ -1070,7 +1089,8 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
         Vec3::unit_x(),
         crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         0.7,
-        band())
+        band(),
+    )
     .unwrap();
     let window = ParamWindow::new(0.3, 2.9);
     let f = [

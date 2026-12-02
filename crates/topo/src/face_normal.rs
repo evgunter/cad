@@ -636,11 +636,8 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             .map_err(|_| FootNormalError::NoFoot { band })?;
             clear(Margin::of((p - apex).dot(axis.get())))?;
         }
-        geom::Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius();
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             let radial = geom::Line {
                 origin: center,

@@ -550,14 +550,7 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     let unsupported = method(MeetFault::Unsupported {
         pose: "a row's pose",
     });
-    let edge = |why| {
-        super::crossing_refused(
-            why,
-            &ring(),
-            &cone,
-            &|_, _| Err(frontier()),
-        )
-    };
+    let edge = |why| super::crossing_refused(why, &ring(), &cone, &|_, _| Err(frontier()));
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),
         "{:?}",

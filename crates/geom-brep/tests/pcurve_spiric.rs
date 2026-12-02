@@ -278,7 +278,11 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             inside,
             drifted(&move |s| {
                 if let Surface::Torus { ring, .. } = s {
-                    *ring = geom::RingTorus::fixture(ring.major_radius() + inside, ring.minor_radius(), geom_core::Tol::witness());
+                    *ring = geom::RingTorus::fixture(
+                        ring.major_radius() + inside,
+                        ring.minor_radius(),
+                        geom_core::Tol::witness(),
+                    );
                 }
             }),
         ),
@@ -287,7 +291,11 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             inside,
             drifted(&move |s| {
                 if let Surface::Torus { ring, .. } = s {
-                    *ring = geom::RingTorus::fixture(ring.major_radius(), ring.minor_radius() + inside, geom_core::Tol::witness());
+                    *ring = geom::RingTorus::fixture(
+                        ring.major_radius(),
+                        ring.minor_radius() + inside,
+                        geom_core::Tol::witness(),
+                    );
                 }
             }),
         ),
@@ -343,7 +351,11 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "major",
             drifted(&move |s| {
                 if let Surface::Torus { ring, .. } = s {
-                    *ring = geom::RingTorus::fixture(ring.major_radius() + definite, ring.minor_radius(), geom_core::Tol::witness());
+                    *ring = geom::RingTorus::fixture(
+                        ring.major_radius() + definite,
+                        ring.minor_radius(),
+                        geom_core::Tol::witness(),
+                    );
                 }
             }),
         ),

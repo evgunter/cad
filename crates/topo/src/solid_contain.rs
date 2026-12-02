@@ -1110,11 +1110,9 @@ fn face_geo_arms<T: Decide>(
                 },
             }
         }
-        &Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        &Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             if let Some(representative) = torus_closed_group(body, face, charts)? {
                 return Ok(FaceGeo::Torus {

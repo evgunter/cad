@@ -456,11 +456,9 @@ fn metric_distance(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             let w = q - origin;
             ((w - axis * w.dot(axis)).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = q - center;
             let z = w.dot(axis);

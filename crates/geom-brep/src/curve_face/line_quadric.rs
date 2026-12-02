@@ -131,13 +131,13 @@ pub fn line_quadric_roots<T: Decide>(
         Pose::Through(apex) => Ok(Roots::<T, 2>::all([apex.at, apex.at]).widen()),
         Pose::Isolated(form) => {
             let read = line_method(line, (t0, t1), surface, form.0, band)
-                .and_then(|walked| {
-                    match super::circle_roots::door_shape(&span, &walked, band) {
+                .and_then(
+                    |walked| match super::circle_roots::door_shape(&span, &walked, band) {
                         Ok(found) => Ok(Ok(found)),
                         Err(DoorRefusal::Escalated(diag)) => Ok(Err(diag)),
                         Err(DoorRefusal::Invariant(what)) => Err(what),
-                    }
-                })
+                    },
+                )
                 .map_err(|what| LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)))?;
             match read {
                 Ok(found) => found,
@@ -207,7 +207,9 @@ pub(super) fn line_method<T: Decide>(
                 ring,
                 ..
             },
-        ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        ) => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis_unit());
             let found = line_torus_roots(
                 line,

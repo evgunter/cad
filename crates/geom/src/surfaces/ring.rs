@@ -197,7 +197,11 @@ fn not_positive(verdict: &Result<Decided, Indeterminate>) -> String {
 
 /// A half of the convention, `margin > 0` as a length on `band` under
 /// `site`, logged once.
-fn half<T: Decide>(site: &'static str, margin: T, band: Band) -> Result<(), (&'static str, Result<Decided, Indeterminate>)> {
+fn half<T: Decide>(
+    site: &'static str,
+    margin: T,
+    band: Band,
+) -> Result<(), (&'static str, Result<Decided, Indeterminate>)> {
     match geom_core::k_stats::decide_reported(site, Margin::of(margin), band) {
         Ok(Decided {
             sign: Sign::Positive,

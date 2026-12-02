@@ -171,7 +171,8 @@ fn the_edge_extent_arm_is_the_minor_radius_at_the_elbows_ratio() {
         Vec3::unit_x(),
         geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.05,
-        band)
+        band,
+    )
     .expect("the elbow's numbers are in regime");
     for (a, b) in [
         (0.0, TAU),
@@ -287,7 +288,9 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
         } = g
         else {
             unreachable!()
-        }; let gr = ring.major_radius(); let gm = ring.minor_radius();
+        };
+        let gr = ring.major_radius();
+        let gm = ring.minor_radius();
         let (gc, ga, gn) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -306,7 +309,9 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
         } = w
         else {
             unreachable!()
-        }; let wr = ring.major_radius(); let wm = ring.minor_radius();
+        };
+        let wr = ring.major_radius();
+        let wm = ring.minor_radius();
         let (wc, wa, wn) = (frame.origin(), frame.axis(), frame.u_ref());
         let reach = wc.distance(Point3::origin()) + wr + wm;
         let slack = 4.0 * reach * f64::EPSILON;
@@ -922,14 +927,11 @@ fn an_invalid_uncertainty_refuses_the_same_way_with_or_without_a_spiric() {
 fn the_export_splines_difference_vanishes_at_its_nodes_and_respects_its_bound() {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
     let (edge, carrier, (t0, t1)) = spiric_edges(&cavity).remove(0);
-    let Curve3::Spiric {
-        ring,
-        offset,
-        ..
-    } = carrier
-    else {
+    let Curve3::Spiric { ring, offset, .. } = carrier else {
         panic!("a spiric rim carries a spiric");
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (spline, bound) = step_export::spiric_export_spline(
         1e-4,
         &carrier,
@@ -1109,14 +1111,11 @@ mod interval_rows {
             let Some(c) = cavity.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
                 continue;
             };
-            let Curve3::Spiric {
-                ring,
-                offset,
-                ..
-            } = *c.carrier()
-            else {
+            let Curve3::Spiric { ring, offset, .. } = *c.carrier() else {
                 continue;
-            }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            };
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             for he in [e.he_plus, e.he_minus] {
                 let face = cavity
                     .get_loop(cavity.get_half_edge(he).expect("he").parent_loop)

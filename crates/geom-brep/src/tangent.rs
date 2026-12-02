@@ -414,11 +414,9 @@ fn circle_span_bounds<T: Real>(
                 let drift = eight * dev_rot(frame.axis(), frame.origin(), true) / r.get().powi(2);
                 Some((drift, None))
             }
-            Surface::Torus {
-                frame,
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 // The torus Hessian is not bounded by 1/r_minor alone:
                 // the major-direction term adds `|d|/|w| ≤ r/(R − r)`,
                 // so the effective radius is `r·(R − r)/R`.

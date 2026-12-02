@@ -476,11 +476,17 @@ fn recharted(s: &Surface<f64>) -> Surface<f64> {
             frame: carrier_frame,
             ring,
             ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             Surface::Torus {
                 frame: geom::Frame::new(center, axis, y),
-                ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             }
         }
         other => other,

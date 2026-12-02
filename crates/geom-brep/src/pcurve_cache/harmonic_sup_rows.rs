@@ -887,8 +887,8 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
         let theta = (mid / rho).asin();
         let (s, c) = theta.sin_cos();
         let n = Vec3::new(0.0, -s, c);
-        let carrier =
-            Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(geom_core::lift::Stated(&at));
+        let carrier = Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x())
+            .map_scalar(geom_core::lift::Stated(&at));
         let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);

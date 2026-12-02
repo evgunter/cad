@@ -173,7 +173,9 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
         } = curve.carrier()
         else {
             continue;
-        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        };
+        let major_radius = ring.major_radius();
+        let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
             carrier_frame.axis(),

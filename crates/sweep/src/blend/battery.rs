@@ -3697,7 +3697,11 @@ mod coaxial_spine_rows {
                 let (major_radius, minor_radius) = (spine, tube.get());
                 let surface = Surface::Torus {
                     frame: carrier_frame,
-                    ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
+                    ring: geom::RingTorus::fixture(
+                        major_radius,
+                        minor_radius,
+                        geom_core::Tol::witness(),
+                    ),
                 };
                 let circle = |t: &TrimRecord<f64>| match t.curve {
                     TrimShape::Circle { frame, radius } => geom::Circle::new(frame, radius),

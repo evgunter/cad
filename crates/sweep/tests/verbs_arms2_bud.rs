@@ -106,13 +106,11 @@ fn census(body: &Body<f64>) -> (usize, usize, usize) {
 
 fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (f64, f64) {
     let s = body.face_surface(face).unwrap();
-    let Surface::Torus {
-        ring,
-        ..
-    } = *s
-    else {
+    let Surface::Torus { ring, .. } = *s else {
         panic!("the band's surface is a torus, got {s:?}");
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     (major_radius, minor_radius)
 }
 

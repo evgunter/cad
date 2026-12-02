@@ -158,7 +158,8 @@ fn ring_meters_the_realized_minor_at_scale() {
     let minted = offset_surface(&torus(), d_under, band()).unwrap();
     let Surface::Torus { ring, .. } = minted else {
         panic!("torus offset must stay a torus");
-    }; let minor_radius = ring.minor_radius();
+    };
+    let minor_radius = ring.minor_radius();
     assert_eq!(minor_radius.to_bits(), (2.0 + d_under).to_bits());
     assert_eq!(minor_radius, 1.0e16 - 2.0);
 }
@@ -405,7 +406,11 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            ring: geom::RingTorus::fixture(Interval::from_f64(2.0), Interval::from_f64(1.0), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture(
+                Interval::from_f64(2.0),
+                Interval::from_f64(1.0),
+                geom_core::Tol::witness(),
+            ),
         };
         match offset_surface(&torus, Interval::from_bounds(0.99, 1.01), band()) {
             Err(OffsetError::Escalated { source }) => {

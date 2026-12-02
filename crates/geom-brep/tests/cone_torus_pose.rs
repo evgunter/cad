@@ -56,13 +56,11 @@ fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<
 
 /// The oracle's torus residual: distance from the core circle less `r`.
 fn torus_distance(t: &Surface<f64>, q: Point3<f64>) -> f64 {
-    let Surface::Torus {
-        frame,
-        ring,
-    } = *t
-    else {
+    let Surface::Torus { frame, ring } = *t else {
         unreachable!()
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (c, a) = (frame.origin(), frame.axis().normalize());
     let w = q - c;
     let h = w.dot(a);

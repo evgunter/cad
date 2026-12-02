@@ -361,12 +361,12 @@ pub(crate) fn corner_ring<T: geom_core::Decide>(
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::RingTorus<T>, super::BlendError> {
-    geom::RingTorus::of_sizes(major, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
-        |_| super::BlendError::SurgeryInvariant {
+    geom::RingTorus::of_sizes(major, tube, geom::RadiusMint::TorusTube.site(), band).map_err(|_| {
+        super::BlendError::SurgeryInvariant {
             at,
             detail: RING_PAST_THE_BAND,
-        },
-    )
+        }
+    })
 }
 
 /// **The premise a mixed corner's ring's mint stands on**: its tube and

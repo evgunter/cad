@@ -4534,7 +4534,9 @@ fn seamed_band<T: Decide>(
             frame: carrier_frame,
             ring: torus_ring,
             ..
-        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+        } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let center = carrier_frame.origin();
             Ok((
                 Surface::Torus {

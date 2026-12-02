@@ -342,11 +342,9 @@ fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let d = p - center;
             let h = d.dot(axis);

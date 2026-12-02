@@ -60,7 +60,11 @@ fn surface(
             let big = draw(1.2, 3.0);
             geom::Surface::Torus {
                 frame,
-                ring: geom::RingTorus::fixture(big, draw(0.15, big - 0.3), geom_core::Tol::witness()),
+                ring: geom::RingTorus::fixture(
+                    big,
+                    draw(0.15, big - 0.3),
+                    geom_core::Tol::witness(),
+                ),
             }
         }
     }

@@ -254,11 +254,17 @@ fn a_spiric_off_its_torus_between_samples_refuses_on_limb_2() {
     } = spiric()
     else {
         unreachable!("the section's oval is a spiric")
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let delta = 1e-4;
     let moved = Curve3::Spiric {
         frame: carrier_frame,
-        ring: geom::RingTorus::fixture(major_radius + delta, minor_radius, geom_core::Tol::witness()),
+        ring: geom::RingTorus::fixture(
+            major_radius + delta,
+            minor_radius,
+            geom_core::Tol::witness(),
+        ),
         offset,
     };
     let (tor, plane) = (torus(), spiric_plane());

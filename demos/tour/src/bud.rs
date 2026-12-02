@@ -251,10 +251,7 @@ fn mouth_ball_centre() -> (f64, f64) {
 /// The `(major, minor)` radii of a band face's torus.
 fn band_torus(body: &Body<f64>, face: pncad::topo::FaceKey) -> (f64, f64) {
     match body.face_surface(face) {
-        Ok(Surface::Torus {
-            ring,
-            ..
-        }) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); (*major_radius, *minor_radius) },
+        Ok(Surface::Torus { ring, .. }) => (ring.major_radius(), ring.minor_radius()),
         other => panic!("a coaxial band is a torus, got {other:?}"),
     }
 }

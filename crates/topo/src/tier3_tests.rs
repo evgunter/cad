@@ -986,8 +986,9 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     let lift_poisons_the_frame = ["circle, zero u_ref"];
     for (name, carrier, expected) in cases {
         assert_eq!(verdict(&carrier), expected, "{name}, at f64");
-        let lifted: Curve3<geom_core::Interval> =
-            carrier.map_scalar(geom_core::lift::Stated(<geom_core::Interval as geom_core::Real>::from_f64));
+        let lifted: Curve3<geom_core::Interval> = carrier.map_scalar(geom_core::lift::Stated(
+            <geom_core::Interval as geom_core::Real>::from_f64,
+        ));
         let expected = if lift_poisons_the_frame.contains(&name) {
             Some(V::Poisoned(vec![D::Axis, D::URef]))
         } else {

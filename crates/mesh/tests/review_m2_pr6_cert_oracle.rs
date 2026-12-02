@@ -95,7 +95,9 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             frame,
             ring: torus_ring,
             ..
-        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+        } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             my_dist_torus(center, axis, major_radius, minor_radius, p)
         }

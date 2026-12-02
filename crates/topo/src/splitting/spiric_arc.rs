@@ -83,7 +83,11 @@ impl<T: Decide> SpiricArc<T> {
         let o = self.oval;
         let h = (p.vb - p.va).abs() * T::from_f64(0.5);
         let vm = geom::mid_param(p.va, p.vb);
-        let (speed, _) = geom::spiric_window_rate_bounds((o.ring.major_radius(), o.ring.minor_radius(), o.offset), vm, h);
+        let (speed, _) = geom::spiric_window_rate_bounds(
+            (o.ring.major_radius(), o.ring.minor_radius(), o.offset),
+            vm,
+            h,
+        );
         Bounds {
             center: self.point(vm),
             reach: geom_core::bisect::reach(SupSpeed::new(speed), (p.va, p.vb)),
@@ -333,7 +337,11 @@ mod tests {
         let h = 0.5 * (vb - va).abs();
         let speed = k.bounds(&p).reach / h;
         let (_, accel) = geom::spiric_window_rate_bounds(
-            (k.oval.ring.major_radius(), k.oval.ring.minor_radius(), k.oval.offset),
+            (
+                k.oval.ring.major_radius(),
+                k.oval.ring.minor_radius(),
+                k.oval.offset,
+            ),
             geom::mid_param(va, vb),
             h,
         );
@@ -421,7 +429,8 @@ mod tests {
                 Vec3::unit_x(),
                 geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
                 o,
-                band)
+                band,
+            )
             .is_ok();
             if minted {
                 assert!(matches!(got, Ok(Some(1))), "gap {frac}: {got:?}");

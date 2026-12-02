@@ -677,7 +677,9 @@ impl<T: Decide> Curve3<T> {
                 frame,
                 ring,
                 offset,
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let w = q - center;
                 let plane = (w.dot(u_ref) - offset).abs();

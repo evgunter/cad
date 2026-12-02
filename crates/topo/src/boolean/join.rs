@@ -4306,7 +4306,8 @@ fn pt_germ_frame<T: Decide>(
                         ring,
                         offset,
                         ..
-                    } => { let major_radius = ring.major_radius();
+                    } => {
+                        let major_radius = ring.major_radius();
                         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let side = axis.cross(u_ref);
                         let foot = center + u_ref * offset;
@@ -5634,7 +5635,8 @@ fn seam_germ_side<T: Decide>(
                 Ok(Err(HoldingUnread::Normal { why, .. })) => {
                     return match why.standing() {
                         Ok(standing) => standing.rung(why),
-                        Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(abort,
+                        Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(
+                            abort,
                             "a section chord's point reads off the surface of the region it \
                              bounds",
                         ))),
@@ -5751,10 +5753,7 @@ fn holding_face_normal<T: Decide>(
     let Some((held, uv)) = held else {
         return Ok(Ok(None));
     };
-    match (
-        held_normal(other, held, q, band, HOLDER_GONE)?,
-        uv,
-    ) {
+    match (held_normal(other, held, q, band, HOLDER_GONE)?, uv) {
         (Err(HoldingUnread::Spline), Some(uv)) => {
             spline_held_normal(other, held, uv, q, band).map(|n| n.map(Some))
         }
@@ -5900,9 +5899,7 @@ impl HoldingUnread {
                 refusal,
             },
             Self::Normal { why, .. } => match why.standing() {
-                Err(abort) => {
-                    BooleanError::of_aborted_normal(abort, HOLDING_OFF_SURFACE)
-                }
+                Err(abort) => BooleanError::of_aborted_normal(abort, HOLDING_OFF_SURFACE),
                 Ok(_) => BooleanError::ClassificationInvariant {
                     what: HOLDING_OFF_SURFACE,
                 },
@@ -6048,13 +6045,7 @@ mod holding_rows {
             .map(|(f, _)| f)
             .find(|f| body.face(*f).is_none())
             .expect("the block has a face key the cap does not resolve");
-        let held = held_normal(
-            &body,
-            stale,
-            Point3::origin(),
-            band,
-            HOLDER_GONE,
-        );
+        let held = held_normal(&body, stale, Point3::origin(), band, HOLDER_GONE);
         assert!(
             matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
             "a key that resolves to no face, a desync: {held:?}"

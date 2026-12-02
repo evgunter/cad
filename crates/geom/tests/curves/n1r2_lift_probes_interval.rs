@@ -149,7 +149,9 @@ fn n1r2_surface_interval_lift_encloses_source_on_adversarial_nets() {
 #[test]
 fn n1r2_placeholder_and_poison_at_interval_and_dual_interval() {
     let c: Curve3<f64> = geom::test_support::poisoned_nurbs_segment();
-    let cdi = c.map_scalar(geom_core::lift::Embed).map_scalar(geom_core::lift::Stated(Dual::constant));
+    let cdi = c
+        .map_scalar(geom_core::lift::Embed)
+        .map_scalar(geom_core::lift::Stated(Dual::constant));
     assert!(
         cdi.eval(Dual::variable(Interval::from_f64(0.5)))
             .x
@@ -226,8 +228,9 @@ fn n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit() {
         }
         // And the enum composition equals the direct payload composition.
         let e = Curve3::Nurbs(Arc::new(c.clone()));
-        let ec: Curve3<Dual<Interval>> =
-            e.map_scalar(geom_core::lift::Embed).map_scalar(geom_core::lift::Stated(Dual::constant));
+        let ec: Curve3<Dual<Interval>> = e
+            .map_scalar(geom_core::lift::Embed)
+            .map_scalar(geom_core::lift::Stated(Dual::constant));
         let t = Dual::variable(Interval::from_f64(0.31));
         let a = ec.eval(t);
         let b = composed.eval(t);

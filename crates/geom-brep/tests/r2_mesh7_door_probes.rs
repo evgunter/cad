@@ -60,13 +60,11 @@ fn villarceau_loop() -> (Surface<f64>, Vec<LoopEdge<f64>>) {
 #[test]
 fn the_villarceau_arcs_lie_on_the_torus_and_close_a_loop() {
     let (surface, edges) = villarceau_loop();
-    let Surface::Torus {
-        ring,
-        ..
-    } = surface
-    else {
+    let Surface::Torus { ring, .. } = surface else {
         panic!("torus")
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     for e in &edges {
         for i in 0..=16 {
             let t = e.t0 + (e.t1 - e.t0) * f64::from(i) / 16.0;

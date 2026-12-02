@@ -61,7 +61,8 @@ impl Pose {
     fn carrier<T: Real>(&self) -> geom::Curve3<T> {
         let frame = geom::Frame::admitted(p3(self.center), v3(self.axis), v3(self.u_ref))
             .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
-        geom::Curve3::Circle(geom::Circle::new(frame, self.radius)).map_scalar(geom_core::lift::Stated(T::from_f64))
+        geom::Curve3::Circle(geom::Circle::new(frame, self.radius))
+            .map_scalar(geom_core::lift::Stated(T::from_f64))
     }
 
     fn torus<T: Real>(&self) -> geom::Surface<T> {

@@ -3384,7 +3384,11 @@ mod region_carry_tests {
                     iv(Point3::new(0.0, 0.0, 1.0)) - Point3::origin(),
                     iv(Point3::new(1.0, 0.0, 0.0)) - Point3::origin(),
                 ),
-                ring: geom::RingTorus::fixture(Interval::from_f64(2.0), Interval::from_f64(1.0), geom_core::Tol::witness()),
+                ring: geom::RingTorus::fixture(
+                    Interval::from_f64(2.0),
+                    Interval::from_f64(1.0),
+                    geom_core::Tol::witness(),
+                ),
                 offset: Interval::from_f64(0.5),
             },
             Interval::from_f64(-0.5),

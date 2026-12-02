@@ -2253,7 +2253,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             );
             if (center.y - y).abs() < 1e-12 {
                 assert!(hit.is_none(), "two bands share the spine station {y}");
-                hit = Some((*major_radius, *minor_radius));
+                hit = Some((torus_ring.major_radius(), torus_ring.minor_radius()));
             }
             assert!(
                 f.rings.is_empty(),

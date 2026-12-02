@@ -488,7 +488,8 @@ fn a_torus_on_the_ring_convention_boundary_escalates_at_tier_3() {
     } = surface
     else {
         panic!("the band is a torus");
-    }; let major_radius = ring.major_radius();
+    };
+    let major_radius = ring.major_radius();
     // Lifts RechartStrandsDescriptions: the in-band torus is what tier 3 must escalate.
     let mut body = out.body.clone().into_body();
     body.set_face_surface_unvouched_for_tests(
@@ -496,7 +497,11 @@ fn a_torus_on_the_ring_convention_boundary_escalates_at_tier_3() {
         FaceSurface::New {
             surface: Surface::Torus {
                 frame: carrier_frame,
-                ring: geom::RingTorus::fixture(major_radius, major_radius - tol().eps() * tol().k().sqrt(), geom_core::Tol::witness()),
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    major_radius - tol().eps() * tol().k().sqrt(),
+                    geom_core::Tol::witness(),
+                ),
             },
             sense: true,
         },

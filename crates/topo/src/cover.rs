@@ -392,7 +392,12 @@ fn face_cover_in<T: Decide>(
         }
         Surface::Torus { frame, ring } => {
             let rect = bounded_torus_window(body, face).and_then(|(u, v)| {
-                Cover::patch(frame, (ring.major_radius(), ring.minor_radius()), Some(u), v)
+                Cover::patch(
+                    frame,
+                    (ring.major_radius(), ring.minor_radius()),
+                    Some(u),
+                    v,
+                )
             });
             and_proven(carrier, rect)
         }

@@ -244,11 +244,9 @@ mod tests {
                 };
                 ray((s, c)).min(ray((s, -c)))
             }
-            Surface::Torus {
-                frame,
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let (rho, h) = rho_h(p, center, axis);
                 ((rho - major_radius).hypot(h) - minor_radius).abs()

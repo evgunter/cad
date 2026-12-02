@@ -63,7 +63,11 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             let major = s.range(0.8, 2.0);
             Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                ring: geom::RingTorus::fixture(major, major * s.range(0.15, 0.7), geom_core::Tol::witness()),
+                ring: geom::RingTorus::fixture(
+                    major,
+                    major * s.range(0.15, 0.7),
+                    geom_core::Tol::witness(),
+                ),
             }
         }
     }
@@ -178,10 +182,9 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 span,
             )
         }
-        Surface::Torus {
-            frame,
-            ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             if s.below(2) == 0 {
                 let v = s.range(0.0, TAU);

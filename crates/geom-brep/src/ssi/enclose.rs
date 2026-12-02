@@ -363,11 +363,9 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let r = Interval::from_certified(radius.get());
             (norm_sq(&w) - r.sqr()) / (two * r)
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
@@ -488,11 +486,9 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
                 (q[2] - a[2] * h) / r,
             ]
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
@@ -3218,7 +3214,9 @@ pub(super) mod tests {
         } = *s
         else {
             unreachable!("a torus fixture")
-        }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+        };
+        let major_radius = torus_ring.major_radius();
+        let minor_radius = torus_ring.minor_radius();
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -3238,7 +3236,9 @@ pub(super) mod tests {
         } = *s
         else {
             unreachable!("a torus fixture")
-        }; let big = torus_ring.major_radius(); let small = torus_ring.minor_radius();
+        };
+        let big = torus_ring.major_radius();
+        let small = torus_ring.minor_radius();
         let (center, axis) = (frame.origin(), frame.axis());
         let q = p - center;
         let h = q.dot(axis);

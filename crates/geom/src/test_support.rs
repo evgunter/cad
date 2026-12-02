@@ -256,7 +256,9 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -265,7 +267,11 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
             let (axis, u_ref) = turn(axis, u_ref);
             Surface::Torus {
                 frame: crate::Frame::new(center, axis, u_ref),
-                ring: crate::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
+                ring: crate::RingTorus::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             }
         }
         _ => unreachable!("only a framed analytic surface is reframed"),

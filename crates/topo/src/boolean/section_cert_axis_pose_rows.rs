@@ -69,14 +69,11 @@ fn tori_pose(e: f64, tilt: f64, m: f64) -> Surface<f64> {
 /// and greatest: `D` the donut's core point's distance from the second
 /// torus's core circle.
 fn tori_truth(t2: &Surface<f64>) -> (f64, f64) {
-    let &Surface::Torus {
-        frame,
-        ring,
-        ..
-    } = t2
-    else {
+    let &Surface::Torus { frame, ring, .. } = t2 else {
         panic!("a torus pose is a torus")
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     extremes(|u| {
         let q = p(2.0 * u.cos(), 2.0 * u.sin(), 0.0) - center;

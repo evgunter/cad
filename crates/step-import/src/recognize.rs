@@ -1873,11 +1873,9 @@ mod review_probes {
         for eps_in in [1e-9, 1e-12] {
             let (surface, residual) = promoted(&torus, eps_in, "the exact torus");
             match surface {
-                Surface::Torus {
-                    frame,
-                    ring,
-                    ..
-                } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+                Surface::Torus { frame, ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (center, axis) = (frame.origin(), frame.axis());
                     assert!((major_radius - 3.0).abs() < 1e-12, "R = {major_radius}");
                     assert!((minor_radius - 1.0).abs() < 1e-12, "r = {minor_radius}");

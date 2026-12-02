@@ -31,11 +31,8 @@ fn oracle_turns(s: &Surface<f64>, pts: &[Point3<f64>]) -> Option<Vec<i64>> {
                 ((p - origin).dot(u_ref), (p - origin).dot(e2))
             })]
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let e2 = axis.cross(u_ref);
             vec![

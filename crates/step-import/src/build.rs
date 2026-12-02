@@ -1264,7 +1264,9 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             frame: carrier_frame,
             ring,
             ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             // The tube's direction at `p` in the meridian half-plane,
             // (cos v, sin v) read as the unit vector it is, not an angle.

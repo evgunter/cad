@@ -538,11 +538,9 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             Some(k) => k.speed_hi(),
             None => unreachable!("a circle or an ellipse is a conic"),
         },
-        Curve3::Spiric {
-            ring,
-            offset,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
@@ -705,7 +703,10 @@ fn extent_inf<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             chord.max(fold(radius))
         }
         Curve3::Ellipse(e) => chord.max(fold(e.speed_lo())).max(pairs()),
-        Curve3::Spiric { ring, .. } => { let minor_radius = ring.minor_radius(); chord.max(fold(minor_radius)).max(pairs()) },
+        Curve3::Spiric { ring, .. } => {
+            let minor_radius = ring.minor_radius();
+            chord.max(fold(minor_radius)).max(pairs())
+        }
         Curve3::Nurbs(_) | Curve3::Periodic(_) => chord.max(pairs()),
     }
 }
@@ -794,11 +795,9 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             });
             chord.max((two * e.speed_hi() * fold).min(pieces))
         }
-        Curve3::Spiric {
-            ring,
-            offset,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (big, r, d) = (major_radius.abs(), minor_radius.abs(), *offset);
             let g = |x: T| ((big + x).powi(2) - d.powi(2)).sqrt();
             let (inner, outer) = (g(-r), g(r));

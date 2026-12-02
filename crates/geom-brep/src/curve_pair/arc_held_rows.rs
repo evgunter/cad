@@ -152,7 +152,10 @@ fn read(x: &Curve3<f64>, sx: (f64, f64), y: &Curve3<f64>, sy: (f64, f64)) -> (Re
         .map_err(|r| r.fault);
     let i = <Interval as Real>::from_f64;
     let mid = |x: Interval| 0.5 * (geom_core::Bounds::lo(x) + geom_core::Bounds::hi(x));
-    let (xi, yi) = (x.map_scalar(geom_core::lift::Stated(i)), y.map_scalar(geom_core::lift::Stated(i)));
+    let (xi, yi) = (
+        x.map_scalar(geom_core::lift::Stated(i)),
+        y.map_scalar(geom_core::lift::Stated(i)),
+    );
     let at_i = meet(
         &Span::new(&xi, (i(sx.0), i(sx.1))),
         &Span::new(&yi, (i(sy.0), i(sy.1))),
@@ -3043,7 +3046,8 @@ fn an_interval_window_reads_a_part_it_has_not_decided_empty() {
             let across = e.axis().cross(tan).normalize();
             let w = (across * 0.7_f64.cos() + e.axis() * 0.7_f64.sin()).normalize();
             let in_plane = tan.cross(w.cross(tan)).normalize();
-            let circle = Curve3::circle(p - in_plane, tan, 1.0, in_plane).map_scalar(geom_core::lift::Stated(i));
+            let circle = Curve3::circle(p - in_plane, tan, 1.0, in_plane)
+                .map_scalar(geom_core::lift::Stated(i));
             let got = meet(
                 &Span::new(&carrier, (i(theta - 0.1), i(theta + 0.1))),
                 &Span::new(&circle, (i(-1.0), i(1.0))),

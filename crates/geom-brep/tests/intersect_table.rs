@@ -1526,7 +1526,11 @@ mod interval {
                 iv(Vec3::unit_y()),
                 iv(Vec3::unit_x()),
             ),
-            ring: geom::RingTorus::fixture(Interval::from_f64(0.75), Interval::from_f64(0.3), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture(
+                Interval::from_f64(0.75),
+                Interval::from_f64(0.3),
+                geom_core::Tol::witness(),
+            ),
         };
         // The axis-containing plane (generic in-xz normal) and the
         // axis-normal plane inside the tube — the f64 rows' twins.

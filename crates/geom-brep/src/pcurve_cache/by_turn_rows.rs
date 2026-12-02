@@ -170,13 +170,14 @@ fn twin_net(
             cos2: at(half_angle.cos()).powi(2),
             sin2: at(half_angle.sin()).powi(2),
         },
-        Surface::Torus {
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); CanonicalSurface::Torus {
-            major: at(major_radius),
-            minor: at(minor_radius),
-        } },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            CanonicalSurface::Torus {
+                major: at(major_radius),
+                minor: at(minor_radius),
+            }
+        }
         _ => panic!("the rows' charts are analytic"),
     };
     (net.curve().unwrap(), twin, form)

@@ -1388,7 +1388,9 @@ fn transport_curve<T: Decide>(
             frame: carrier_frame,
             ring,
             ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             match curve {
                 Curve3::Circle(conic_k) => {

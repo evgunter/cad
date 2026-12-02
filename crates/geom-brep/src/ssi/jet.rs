@@ -287,11 +287,9 @@ pub(crate) fn implicit_path_jet(
             let rho = w.dot(w).sqrt();
             rho.scale(c_a).sub(h.abs_stable().scale(s_a))
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(r, center, axis);
             let rho = w.dot(w).sqrt();

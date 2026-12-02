@@ -4892,8 +4892,9 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z))
-                .map_scalar(geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64))
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+                geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
+            )
         };
         let mut refused = super::Refused::default();
         let (_, sup) =

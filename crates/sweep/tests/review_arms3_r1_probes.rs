@@ -70,11 +70,9 @@ fn supports(body: &Body<f64>, edge: EdgeKey) -> (SurfaceKey, SurfaceKey) {
 fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (Point3<f64>, Vec3<f64>, f64, f64) {
     let s = body.face_surface(face).unwrap();
     match s {
-        &Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        &Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             (center, axis, major_radius, minor_radius)
         }

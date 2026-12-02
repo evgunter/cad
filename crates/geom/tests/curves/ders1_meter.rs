@@ -83,7 +83,8 @@ fn ders1_meter() {
                 u_ref,
                 geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                 0.05,
-                Band::new(1e-9, 1e-8).unwrap())
+                Band::new(1e-9, 1e-8).unwrap(),
+            )
             .unwrap(),
         ),
     ];

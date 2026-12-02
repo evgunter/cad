@@ -239,10 +239,9 @@ fn mint_band(
             let (origin, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
             (axis, u_ref, origin, None)
         }
-        Surface::Torus {
-            frame,
-            ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
             (
                 axis,

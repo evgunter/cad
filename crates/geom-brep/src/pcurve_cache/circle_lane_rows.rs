@@ -156,13 +156,11 @@ fn cone_tilt_for(surface: &Surface<f64>, alpha: f64, h: f64, target: f64) -> f64
 /// crest's own parallel at `delta = 0`, otherwise none of the torus's
 /// circles, `δ²/2r` off it at most.
 fn crest_circle(surface: &Surface<f64>, delta: f64, phi: f64) -> Curve3<f64> {
-    let Surface::Torus {
-        ring,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { ring, .. } = *surface else {
         unreachable!("a crest circle is a torus's")
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (s, c) = phi.sin_cos();
     let centre = Vec3::new(c, s, 0.0) * delta + Vec3::new(0.0, 0.0, minor_radius);
     framed_circle(
@@ -593,11 +591,9 @@ fn form_at<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let q = (p - center).norm();
             (q - radius.get()) * (q + radius.get())
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (_, rho, h) = split(center, axis);
             let tube = |x: T| x.powi(2) + h.powi(2) - minor_radius.powi(2);

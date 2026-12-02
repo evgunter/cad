@@ -121,7 +121,9 @@ impl Fnv {
                 frame,
                 ring,
                 offset,
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(44);
                 self.p3(&center);
@@ -190,10 +192,9 @@ impl Fnv {
                 self.v3(&axis);
                 self.v3(&u_ref);
             }
-            Surface::Torus {
-                frame,
-                ring,
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Surface::Torus { frame, ring } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(64);
                 self.p3(&center);

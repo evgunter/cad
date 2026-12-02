@@ -163,11 +163,9 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             let center = frame.origin();
             sphere_dist(center, radius.get(), q)
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             torus_dist(center, axis, major_radius, minor_radius, q)
         }
@@ -231,10 +229,9 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             v(&mut out, axis);
             v(&mut out, u_ref);
         }
-        Surface::Torus {
-            frame,
-            ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             p(&mut out, center);
             v(&mut out, axis);
@@ -537,12 +534,13 @@ fn torus_ring_refuses_spindle_crossing() {
     // Well inside both margins, the mint carries R and updates r.
     let minted = offset_surface(&torus(2.0, 1.0), 0.5, band()).unwrap();
     let Surface::Torus {
-        ring: torus_ring,
-        ..
+        ring: torus_ring, ..
     } = minted
     else {
         panic!("torus offset must stay a torus");
-    }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+    };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     assert_eq!(major_radius.to_bits(), 2.0f64.to_bits());
     assert_eq!(minor_radius.to_bits(), 1.5f64.to_bits());
 }

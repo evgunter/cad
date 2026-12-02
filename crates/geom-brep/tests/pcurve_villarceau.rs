@@ -64,14 +64,11 @@ fn villarceau(phi: f64, family: f64, traversal: f64, psi: f64) -> Curve3<f64> {
 
 /// The worst distance of a carrier's points from `torus()`.
 fn off_torus(carrier: &Curve3<f64>) -> f64 {
-    let Surface::Torus {
-        frame,
-        ring,
-        ..
-    } = torus()
-    else {
+    let Surface::Torus { frame, ring, .. } = torus() else {
         unreachable!()
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     (0..256)
         .map(|i| {
@@ -308,7 +305,9 @@ fn a_wrong_number_in_the_image_refuses() {
     } = surface
     else {
         unreachable!()
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     for (major_radius, minor_radius) in [
         (major_radius + h, minor_radius),
         (major_radius, minor_radius + h),

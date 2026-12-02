@@ -40,13 +40,15 @@ mod review_probes {
     fn torus(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>) {
         let mut found = None;
         for (fk, _) in b.faces() {
-            if let Ok(Surface::Torus {
-                frame,
-                ring,
-            }) = b.face_surface(fk)
-            {
+            if let Ok(Surface::Torus { frame, ring }) = b.face_surface(fk) {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let t = (center, axis, *major_radius, *minor_radius, u_ref);
+                let t = (
+                    center,
+                    axis,
+                    ring.major_radius(),
+                    ring.minor_radius(),
+                    u_ref,
+                );
                 if let Some(prev) = &found {
                     // Both torus half-bands must share ONE carrier, and
                     // that means EVERY component of it: a comparison

@@ -116,7 +116,9 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -234,10 +236,9 @@ fn rim_edge(
                 u_ref,
             )
         }
-        Surface::Torus {
-            frame,
-            ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (
                 center + axis * (minor_radius * v.sin()),
@@ -354,7 +355,9 @@ fn meridian_edge(
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),

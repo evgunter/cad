@@ -578,10 +578,9 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} sphere u_ref");
                     assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} sphere radius");
                 }
-                Surface::Torus {
-                    frame,
-                    ring,
-                } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+                Surface::Torus { frame, ring } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                     assert_eq!(kw, "TOROIDAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);

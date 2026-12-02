@@ -419,7 +419,11 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     let minor = s.range(0.2, 1.5);
                     let chart = Surface::Torus {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        ring: geom::RingTorus::fixture(minor + rho, minor, geom_core::Tol::witness()),
+                        ring: geom::RingTorus::fixture(
+                            minor + rho,
+                            minor,
+                            geom_core::Tol::witness(),
+                        ),
                     };
                     (chart, 0.0)
                 }
@@ -505,7 +509,9 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -514,7 +520,11 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
             let (axis, u_ref) = off(s, axis, u_ref);
             Surface::Torus {
                 frame: geom::Frame::new(center, axis, u_ref),
-                ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             }
         }
         _ => unreachable!("on_chart builds periodic charts only"),
@@ -695,11 +705,9 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
             let center = frame.origin();
             center.distance(Point3::origin()) + radius.get()
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             center.distance(Point3::origin()) + major_radius + minor_radius
         }
@@ -2313,7 +2321,9 @@ fn a_moved_villarceau_circle_is_refused_typed_and_never_off_within_the_band() {
         } = surface
         else {
             unreachable!("villarceau draws a torus")
-        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        };
+        let major_radius = ring.major_radius();
+        let minor_radius = ring.minor_radius();
         let (tc, axis) = (carrier_frame.origin(), carrier_frame.axis());
         let Curve3::Circle(conic_k) = carrier else {
             unreachable!("villarceau draws a circle")

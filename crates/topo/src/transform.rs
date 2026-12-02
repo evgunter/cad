@@ -307,10 +307,10 @@ fn map_surface<T: Real>(
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { Surface::Torus {
+        } => Surface::Torus {
             frame: mapped(&carrier_frame, false),
             ring,
-        } },
+        },
         Surface::Spindle {
             frame: carrier_frame,
             major_radius,
@@ -423,7 +423,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
                 frame: carrier_frame,
                 ring,
                 offset,
-            } => { 
+            } => {
                 // `(axis, u_ref, offset)` and `(−axis, −u_ref, −offset)` name
                 // one oval; under a reflection the image keeps its `v` with
                 // `axis` mapped and the plane's side negated.

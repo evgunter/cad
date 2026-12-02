@@ -330,18 +330,18 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                 r: Dd::of(radius.get()),
             },
         ),
-        geom::Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); (
-            frame.origin(),
-            Form::Torus {
-                axis: polar(&frame)[2],
-                big: Dd::of(major_radius),
-                small: Dd::of(minor_radius),
-            },
-        ) },
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            (
+                frame.origin(),
+                Form::Torus {
+                    axis: polar(&frame)[2],
+                    big: Dd::of(major_radius),
+                    small: Dd::of(minor_radius),
+                },
+            )
+        }
         geom::Surface::Cone {
             frame, half_angle, ..
         } => (

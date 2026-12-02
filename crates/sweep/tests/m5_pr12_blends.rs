@@ -256,7 +256,9 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
     } = b.surface
     else {
         panic!("a plane–sphere blend is a torus");
-    }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+    };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     let center = carrier_frame.origin();
     assert!((center - Point3::new(0.0, 0.0, -r)).norm() < 1e-14);
     assert!((major_radius - s).abs() < 1e-12);
@@ -319,7 +321,9 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
     } = b.surface
     else {
         panic!("a plane–sphere blend is a torus");
-    }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+    };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     let center = carrier_frame.origin();
     assert!(
         (center - Point3::new(0.0, 0.0, r)).norm() < 1e-14,
@@ -555,12 +559,13 @@ fn a_torus_mints_only_on_its_own_links_token() {
         .mint(Some(token(&a)), band)
         .expect("its own token mints it");
     let Surface::Torus {
-        ring: torus_ring,
-        ..
+        ring: torus_ring, ..
     } = minted.surface
     else {
         panic!("a torus");
-    }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+    };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     assert_eq!(
         major_radius.to_bits(),
         spine.to_bits(),

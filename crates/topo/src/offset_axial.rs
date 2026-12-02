@@ -1254,7 +1254,9 @@ fn classify<T: Decide>(
             frame: carrier_frame,
             ring,
             ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), center, ALIGNMENT)? || !on_axis(center)? {
                 return Err(not_axial("a torus whose centre is off the body's axis"));
@@ -2314,7 +2316,8 @@ fn mint_carrier<T: Decide>(
                     ..
                 },
                 Curve3::Circle(circle),
-            ) => { let major_radius = ring.major_radius();
+            ) => {
+                let major_radius = ring.major_radius();
                 let seam_frame = &circle.frame();
                 let cc = seam_frame.origin();
                 let center = torus_frame.origin();
@@ -3159,7 +3162,9 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             frame: carrier_frame,
             ring,
             ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             let rho = frame.radial(p).norm();
             let h = frame.station(p) - frame.station(center);

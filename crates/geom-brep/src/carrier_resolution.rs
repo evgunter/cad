@@ -131,11 +131,9 @@ mod tests {
                     perp * c + h.abs() * s,
                 )
             }
-            Surface::Torus {
-                frame,
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 // (|d|² + R² − r²)² − 4R²ρ⊥² = (D² − r²)(D′² − r²), D and
                 // D′ the distances to the tube's near and far centre points.

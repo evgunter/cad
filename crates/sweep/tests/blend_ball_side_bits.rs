@@ -210,17 +210,13 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             m.blend(ta, tb, RADIUS, Branch::Rim),
             geom_core::Tol::witness(),
         );
-        let Surface::Torus {
-            frame,
-            ring,
-            ..
-        } = blend.surface
-        else {
+        let Surface::Torus { frame, ring, .. } = blend.surface else {
             panic!(
                 "{name}: the coaxial arm mints a torus, got {:?}",
                 blend.surface
             );
-        }; let major_radius = ring.major_radius();
+        };
+        let major_radius = ring.major_radius();
         let c = frame.origin();
         let what = format!("{name} sides ({side_a:?}, {side_b:?})");
         assert_bits(c.x, center[0], &format!("{what} centre.x"));

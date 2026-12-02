@@ -563,12 +563,7 @@ pub fn ring_torus<T: geom_core::Decide>(
     minor_radius: T,
     band: Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    ring_half_as(
-        crate::rows::RING_ROW,
-        major_radius,
-        minor_radius,
-        band,
-    )
+    ring_half_as(crate::rows::RING_ROW, major_radius, minor_radius, band)
 }
 
 /// The ring half's one spelling, `R − r` as a length, under `name`.
@@ -698,7 +693,6 @@ fn same_number<T: Real>(a: T, b: T) -> bool {
     let d = a - b;
     le_zero(d) && le_zero(T::zero() - d)
 }
-
 
 impl<T: Real> Surface<T> {
     /// **The radii of the circle a torus or a spindle sheet revolves**,
@@ -1196,10 +1190,9 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Torus {
-                frame,
-                ring,
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Surface::Torus { frame, ring } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
@@ -2573,7 +2566,8 @@ mod tests {
     /// its offer, and the tolerance it names decides the convention.
     #[test]
     fn a_ring_convention_zero_on_the_spindle_side_offers_no_tolerance() {
-        let refused = |major: f64, minor: f64, band: Band| match RingTorus::new(major, minor, band) {
+        let refused = |major: f64, minor: f64, band: Band| match RingTorus::new(major, minor, band)
+        {
             Err(super::NotARingTorus::NotARing(not)) => not.escalation(band).to_string(),
             got => panic!("refused on the band: {got:?}"),
         };

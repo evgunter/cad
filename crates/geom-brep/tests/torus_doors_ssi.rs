@@ -54,11 +54,9 @@ fn distance(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let w = p - origin;
             ((w - a * w.dot(a)).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - center;
@@ -186,11 +184,9 @@ fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let w = p - origin;
             (w - a * w.dot(a)).norm() - radius.get()
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - center;
@@ -208,13 +204,11 @@ fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// section is one class of crossed edges, at a grid fine enough that no
 /// cell holds a saddle; a cell crossed four times refuses the count.
 fn oracle_loops(t: &Surface<f64>, partner: &Surface<f64>, n: usize) -> usize {
-    let Surface::Torus {
-        frame,
-        ring,
-    } = *t
-    else {
+    let Surface::Torus { frame, ring } = *t else {
         unreachable!("the torus first")
-    }; let big = ring.major_radius(); let small = ring.minor_radius();
+    };
+    let big = ring.major_radius();
+    let small = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let a = axis.normalize();
     let u = (u_ref - a * u_ref.dot(a)).normalize();

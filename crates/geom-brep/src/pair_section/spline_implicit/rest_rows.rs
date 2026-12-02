@@ -328,10 +328,18 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Surface::Torus {
-            frame: carrier_frame,
-            ring: geom::RingTorus::fixture(major_radius, minor_radius + dr, geom_core::Tol::witness()),
-        } },
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            Surface::Torus {
+                frame: carrier_frame,
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius + dr,
+                    geom_core::Tol::witness(),
+                ),
+            }
+        }
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }
 }

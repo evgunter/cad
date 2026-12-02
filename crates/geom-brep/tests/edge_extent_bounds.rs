@@ -169,7 +169,8 @@ fn rows() -> Vec<Row> {
         Vec3::unit_x(),
         geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.05,
-        band())
+        band(),
+    )
     .expect("the elbow's numbers are in regime");
     // The plane stands 0.005 off the inner equator's tangent (`R − r`):
     // near the pinch, where the rate bound grows.
@@ -179,7 +180,8 @@ fn rows() -> Vec<Row> {
         Vec3::unit_x(),
         geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.97,
-        band())
+        band(),
+    )
     .expect("a near-pinch oval is in regime");
     // A spike at t ≈ 0.03, between the schedule's first two samples,
     // and the curve's farthest point from its start and from its end.

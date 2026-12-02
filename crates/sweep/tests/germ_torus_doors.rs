@@ -167,14 +167,11 @@ fn the_half_dumbbell_is_a_valid_torus_waisted_solid_as_built() {
         let tori = faces_where(&body, is_torus);
         assert_eq!(tori.len(), 1, "a full revolve's wall is one face");
         for f in tori {
-            let geom::Surface::Torus {
-                frame,
-                ring,
-                ..
-            } = *surface(&body, f)
-            else {
+            let geom::Surface::Torus { frame, ring, .. } = *surface(&body, f) else {
                 unreachable!()
-            }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            };
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             assert!(center.distance(Point3::origin()) < 1e-12);
             assert!((major_radius - MAJOR).abs() < 1e-12);

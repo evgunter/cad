@@ -158,13 +158,14 @@ impl<T: Real> ChartInverse<T> {
             Surface::Sphere { radius, .. } => ChartArm::Sphere {
                 radius: radius.get(),
             },
-            Surface::Torus {
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); ChartArm::Torus {
-                major: major_radius,
-                minor: minor_radius,
-            } },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                ChartArm::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Spindle {
                 major_radius,
                 minor_radius,
@@ -484,11 +485,9 @@ impl<T: Decide> Surface<T> {
                 let center = frame.origin();
                 along(p - center).map(|d| center + d * radius.get())
             }
-            Self::Torus {
-                frame,
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Self::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let center = frame.origin();
                 about(center, frame.axis_unit()).1.and_then(|r| {
                     let m = center + r * major_radius;
@@ -654,11 +653,8 @@ mod tests {
                         out.push(apex + radial * (0.4 + f64::from(k) * 0.2) + a * off);
                     }
                     // Beside the tube circle, along its plane and across it.
-                    Surface::Torus {
-                        frame,
-                        ring,
-                        ..
-                    } if off != 0.0 => { let major_radius = ring.major_radius();
+                    Surface::Torus { frame, ring, .. } if off != 0.0 => {
+                        let major_radius = ring.major_radius();
                         let m = frame.origin() + radial * major_radius;
                         out.push(m + radial * off);
                         out.push(m + a * off);

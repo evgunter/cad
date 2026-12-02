@@ -436,12 +436,14 @@ pub(super) fn culled<T: Decide>(
                 (sin.powi(2) + cos.powi(2)).sqrt(),
             )
         }
-        geom::Surface::Torus { frame, .. } | geom::Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();let (h, rho) = split(frame.origin(), frame.axis_unit());
+        geom::Surface::Torus { frame, .. } | geom::Surface::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
+            let (h, rho) = split(frame.origin(), frame.axis_unit());
             (
                 ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius,
                 T::one(),
             )
-        },
+        }
         _ => return false,
     };
     matches!(

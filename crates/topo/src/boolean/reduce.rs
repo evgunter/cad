@@ -3244,16 +3244,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // lying on the carrier.
             if covered && !on_carrier {
                 let (t0, t1) = curve.params();
-                if let Ok(SpanVerdict::LiesOn) = wall_crossing(
-                    y,
-                    face,
-                    &surface,
-                    curve.carrier(),
-                    t0,
-                    t1,
-                    band,
-                    &escalate,
-                ) && parents_distinct_from(x, edge, y, face, band)
+                if let Ok(SpanVerdict::LiesOn) =
+                    wall_crossing(y, face, &surface, curve.carrier(), t0, t1, band, &escalate)
+                    && parents_distinct_from(x, edge, y, face, band)
                 {
                     let arc = ArcOnCarrier {
                         x,
@@ -3641,31 +3634,14 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 Some((_, w)) if w.whole => SpanVerdict::NoInterior,
                 Some((end, w)) => {
                     let (a, b) = past_the_window((t0, t1), end, w.at);
-                    match wall_crossing(
-                        y,
-                        face,
-                        &surface,
-                        curve.carrier(),
-                        a,
-                        b,
-                        band,
-                        &escalate,
-                    )? {
+                    match wall_crossing(y, face, &surface, curve.carrier(), a, b, band, &escalate)?
+                    {
                         // The rest of the span stands off the carrier.
                         SpanVerdict::Miss => SpanVerdict::NoInterior,
                         verdict => verdict,
                     }
                 }
-                None => wall_crossing(
-                    y,
-                    face,
-                    &surface,
-                    curve.carrier(),
-                    t0,
-                    t1,
-                    band,
-                    &escalate,
-                )?,
+                None => wall_crossing(y, face, &surface, curve.carrier(), t0, t1, band, &escalate)?,
             };
             match verdict {
                 SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
@@ -3789,16 +3765,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 };
             }
             let crossed = |(a, b): (T, T)| {
-                wall_crossing(
-                    y,
-                    face,
-                    &surface,
-                    curve.carrier(),
-                    a,
-                    b,
-                    band,
-                    &escalate,
-                )
+                wall_crossing(y, face, &surface, curve.carrier(), a, b, band, &escalate)
             };
             let windowed = wu.is_some() || wv.is_some();
             // Two windows that meet or overlap leave no stretch between.
@@ -3848,16 +3815,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // CONTRADICTS the straddle and fails loud ([`straddle_event`]).
         (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
             let (t0, t1) = curve.params();
-            let verdict = wall_crossing(
-                y,
-                face,
-                &surface,
-                curve.carrier(),
-                t0,
-                t1,
-                band,
-                &escalate,
-            )?;
+            let verdict =
+                wall_crossing(y, face, &surface, curve.carrier(), t0, t1, band, &escalate)?;
             straddle_event(verdict, frontier, at_apex)
         }
         // **Both endpoints on one side of a TORUS or a CONE, or of
@@ -3886,16 +3845,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 ) =>
         {
             let (t0, t1) = curve.params();
-            match wall_crossing(
-                y,
-                face,
-                &surface,
-                curve.carrier(),
-                t0,
-                t1,
-                band,
-                &escalate,
-            )? {
+            match wall_crossing(y, face, &surface, curve.carrier(), t0, t1, band, &escalate)? {
                 SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
                     t,
                     p,

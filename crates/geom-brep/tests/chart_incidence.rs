@@ -765,7 +765,12 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
     );
     let at = <Interval as Real>::from_f64;
     let sphere_i = sphere.map_scalar(geom_core::lift::Stated(&at));
-    let image_i = chart_pcurve(&parallel.map_scalar(geom_core::lift::Stated(at)), &sphere_i, band()).unwrap();
+    let image_i = chart_pcurve(
+        &parallel.map_scalar(geom_core::lift::Stated(at)),
+        &sphere_i,
+        band(),
+    )
+    .unwrap();
     let got = PcurveCache::certify(
         image_i,
         at(0.0),

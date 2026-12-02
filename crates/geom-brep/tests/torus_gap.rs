@@ -229,7 +229,8 @@ fn values_of(t: &Surface<f64>, partner: &Surface<f64>) -> Vec<f64> {
     } = t
     else {
         panic!("the first surface is the torus")
-    }; let major_radius = ring.major_radius();
+    };
+    let major_radius = ring.major_radius();
     let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let core = Core::of(center, axis, major_radius);
     match *partner {
@@ -241,11 +242,8 @@ fn values_of(t: &Surface<f64>, partner: &Surface<f64>) -> Vec<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             line_values(core, origin, axis)
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             circle_values(core, Core::of(center, axis, major_radius))
         }
@@ -740,7 +738,12 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         };
         let rho = match partner {
             Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
-            Surface::Torus { ring: torus_ring, .. } => { let minor_radius = torus_ring.minor_radius(); minor_radius },
+            Surface::Torus {
+                ring: torus_ring, ..
+            } => {
+                let minor_radius = torus_ring.minor_radius();
+                minor_radius
+            }
             _ => unreachable!(),
         };
         if rho <= 0.0 {

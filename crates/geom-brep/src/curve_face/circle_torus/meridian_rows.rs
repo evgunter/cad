@@ -120,9 +120,7 @@ fn door(
     circle_torus_roots(&circle.carrier(), 0.3, 2.1, &torus.surface(), band)
 }
 
-fn meridian_escalation(
-    got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal>,
-) -> bool {
+fn meridian_escalation(got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal>) -> bool {
     matches!(
         got,
         Err(DoorRefusal::Escalated(diag))

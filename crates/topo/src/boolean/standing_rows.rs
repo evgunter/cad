@@ -466,15 +466,12 @@ fn the_pierce_pass_ranks_a_then_b() {
 #[test]
 fn an_aborted_normal_is_answered_by_its_row() {
     use crate::face_normal::NormalAbort;
-    let fault =
-        BooleanError::of_aborted_normal(NormalAbort::KernelFault, "off");
+    let fault = BooleanError::of_aborted_normal(NormalAbort::KernelFault, "off");
     assert!(
         matches!(fault, BooleanError::ClassificationInvariant { what: "off" }),
         "a kernel fault: {fault:?}"
     );
 }
-
-
 
 /// **A face door refusal ends on its containment finding's own lever**: a
 /// point at a cap's arc end clear of its corners, at a band finer than

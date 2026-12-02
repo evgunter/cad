@@ -292,11 +292,9 @@ fn torus_data<T: geom_core::Real>(
     torus: &geom::Surface<T>,
 ) -> Option<(Point3<T>, UnitVec3<T>, T, T)> {
     match *torus {
-        geom::Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some((center, axis, major_radius, minor_radius))
         }
@@ -2055,8 +2053,8 @@ mod tests {
             .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
         let torus_frame = geom::Frame::admitted(p(12), w(15), w(15).orthonormal_basis().0)
             .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
-        let carrier =
-            geom::Curve3::Circle(geom::Circle::new(circle_frame, v[8])).map_scalar(geom_core::lift::Stated(T::from_f64));
+        let carrier = geom::Curve3::Circle(geom::Circle::new(circle_frame, v[8]))
+            .map_scalar(geom_core::lift::Stated(T::from_f64));
         let torus = geom::Surface::Torus {
             frame: torus_frame.map_scalar(T::from_f64),
             ring: geom::RingTorus::fixture(at(v[18]), at(v[19]), geom_core::Tol::witness()),

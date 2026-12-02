@@ -268,10 +268,10 @@ pub(super) fn translated_surface<T: Decide>(
         Surface::Torus {
             frame: carrier_frame,
             ring,
-        } => { Surface::Torus {
+        } => Surface::Torus {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             ring,
-        } },
+        },
         Surface::Spindle {
             frame: carrier_frame,
             major_radius,
@@ -299,11 +299,11 @@ pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> O
             frame: carrier_frame,
             ring,
             offset,
-        } => { Curve3::Spiric {
+        } => Curve3::Spiric {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             ring,
             offset,
-        } },
+        },
         Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
         Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
     })
@@ -607,11 +607,9 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 },
             )
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             (
                 center,
@@ -836,7 +834,9 @@ fn spiric_edge_q(
     } = e.carrier
     else {
         return None;
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     Some(spiric::SpiricEdgeQ {
         centre: rv(center - reference),
@@ -2313,7 +2313,8 @@ mod tests {
                 .expect("the cap lies on one nappe");
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
-                    e.carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                    e.carrier
+                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,
@@ -3460,4 +3461,3 @@ mod tests {
         }
     }
 }
-

@@ -140,7 +140,9 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
             frame,
             ring,
             offset,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             // The axes at the enclosure scalar as the frame's lift there
             // gives them (`Frame::map_scalar`): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
@@ -1117,7 +1119,11 @@ mod tests {
             },
         ];
         for carrier in carriers {
-            let h = harmonic(&carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed), None).unwrap();
+            let h = harmonic(
+                &carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed),
+                None,
+            )
+            .unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .0

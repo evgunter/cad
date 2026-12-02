@@ -316,13 +316,14 @@ impl<'a> AnalyticRow<'a> {
                 radius: radius.get(),
                 widest: self.window,
             },
-            Surface::Torus {
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Analytic::Torus {
-                major: major_radius,
-                minor: minor_radius,
-            } },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Analytic::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Spindle {
                 major_radius,
                 minor_radius,
@@ -572,10 +573,9 @@ impl<'a> AnalyticRow<'a> {
                 cert::cert_cone(half_angle, uv, singular),
                 cert::cone_scale(half_angle, uv),
             ),
-            Surface::Torus {
-                ring,
-                ..
-            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let bound = cert::cert_torus(major_radius, minor_radius, uv);
                 (bound, cert::uv_scale(bound, uv))
             }
@@ -773,10 +773,9 @@ mod tests {
                         .into_iter()
                         .fold(f64::INFINITY, f64::min)
                 }
-                Surface::Torus {
-                    ring,
-                    ..
-                } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+                Surface::Torus { ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (h, rho) = split(p - origin);
                     ((rho - major_radius).hypot(h) - minor_radius).abs()
                 }

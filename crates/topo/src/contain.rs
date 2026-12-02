@@ -1220,7 +1220,11 @@ impl<T: Decide> TorusCarrier<T> {
             geom::Surface::Torus {
                 frame,
                 ring: torus_ring,
-            } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius(); (frame, major_radius, minor_radius, false) },
+            } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
+                (frame, major_radius, minor_radius, false)
+            }
             geom::Surface::Spindle {
                 frame,
                 major_radius,

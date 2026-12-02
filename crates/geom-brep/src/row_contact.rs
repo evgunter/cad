@@ -160,16 +160,17 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
                 Ok(row)
             }
         }
-        Surface::Torus {
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); match side("shared_row_ring_torus", major_radius - minor_radius)
-            .map_err(escalated)?
-            .sign
-        {
-            Sign::Positive => Ok(row),
-            _ => singular,
-        } },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            match side("shared_row_ring_torus", major_radius - minor_radius)
+                .map_err(escalated)?
+                .sign
+            {
+                Sign::Positive => Ok(row),
+                _ => singular,
+            }
+        }
         _ => Ok(row),
     }
 }

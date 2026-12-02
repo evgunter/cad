@@ -516,11 +516,8 @@ fn ladder_reading<T: Decide>(
                 coincidence,
                 relation: same,
             };
-            return match crate::tori_coincide(
-                torus((*p1, *a1, *r1)),
-                torus((*p2, *a2, *r2)),
-                band,
-            ) {
+            return match crate::tori_coincide(torus((*p1, *a1, *r1)), torus((*p2, *a2, *r2)), band)
+            {
                 crate::TorusCoincidence::One(margin) => {
                     Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                         relation: same,

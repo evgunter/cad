@@ -29,7 +29,15 @@ fn mirror_oval<T: AtRestPolicy>(sigma: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
     let f = T::from_f64;
     let (big, r, d) = (f(0.09375), f(0.0703125), f(0.0078125));
     let (n, a) = (Vec3::<T>::unit_x(), Vec3::<T>::unit_y());
-    let carrier = geom::Curve3::spiric(Point3::origin(), a, n, geom::RingTorus::fixture(big, r, geom_core::Tol::witness()), d, band).unwrap();
+    let carrier = geom::Curve3::spiric(
+        Point3::origin(),
+        a,
+        n,
+        geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        d,
+        band,
+    )
+    .unwrap();
     let mut body = Body::<T>::new();
     let seed = body.mvfs(carrier.eval(T::zero()), true).unwrap();
     let mirror = body

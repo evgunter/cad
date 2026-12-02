@@ -4198,7 +4198,8 @@ mod curved_carrier_rows {
                 Vec3::unit_x(),
                 geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
                 offset,
-                band())
+                band(),
+            )
         };
         let lever = geom_brep::ExtentBall::of_covered(torus.cover().as_ref().ok()).lever();
         let section = |offset: f64, tilt: f64| {

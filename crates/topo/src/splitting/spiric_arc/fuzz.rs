@@ -254,7 +254,9 @@ fn random_arcs<T: Decide>(lane: &str, cases: usize) {
             geom::RingTorus::fixture(t.big, t.r, Tol::witness()),
             t.o,
             band,
-        ).is_err() {
+        )
+        .is_err()
+        {
             unminted += 1;
             let got = k.crossings(
                 crate::geometry::SurfaceKey::default(),

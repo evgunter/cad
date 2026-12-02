@@ -5248,13 +5248,11 @@ struct WallImage {
 impl WallImage {
     /// The image of `w` on `surface`, a torus; `None` on anything else.
     fn of(surface: &Surface<Interval>, w: Wall) -> Option<Self> {
-        let Surface::Torus {
-            frame,
-            ring,
-        } = *surface
-        else {
+        let Surface::Torus { frame, ring } = *surface else {
             return None;
-        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        };
+        let major_radius = ring.major_radius();
+        let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         let v_ref = axis.cross(u_ref);
         let (su, cu) = w.u0.sin_cos();
@@ -7824,12 +7822,10 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     match (surface, held) {
         (
             &(Surface::Torus {
-                frame: torus_frame,
-                ..
+                frame: torus_frame, ..
             }
             | Surface::Spindle {
-                frame: torus_frame,
-                ..
+                frame: torus_frame, ..
             }),
             Axis::U,
         ) => {
@@ -7844,12 +7840,10 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         }
         (
             &(Surface::Torus {
-                frame: torus_frame,
-                ..
+                frame: torus_frame, ..
             }
             | Surface::Spindle {
-                frame: torus_frame,
-                ..
+                frame: torus_frame, ..
             }),
             Axis::V,
         ) => {
@@ -18954,7 +18948,10 @@ mod presentation_rows {
         let c = Curve3::Ellipse(e);
         Rim {
             key: edge(1),
-            arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(span.0), iv0(span.1)))),
+            arc: Some((
+                c.map_scalar(geom_core::lift::Embed),
+                (iv0(span.0), iv0(span.1)),
+            )),
             stated: Some(c),
             ends: ends.map(vertex),
             uses: vec![Use {

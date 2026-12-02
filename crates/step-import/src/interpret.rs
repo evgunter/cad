@@ -370,8 +370,11 @@ impl FileBand {
                 },
             )
         };
-        for (what, value) in [(major_what, major), (minor_what, minor), (ring_what, major - minor)]
-        {
+        for (what, value) in [
+            (major_what, major),
+            (minor_what, minor),
+            (ring_what, major - minor),
+        ] {
             if !(value.is_finite() && value > 0.0) {
                 return Err(invalid(what, value));
             }

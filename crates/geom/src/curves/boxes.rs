@@ -338,7 +338,9 @@ pub fn spiric_arc_aabb<T: Bounds>(
     } = *carrier
     else {
         return None;
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let (f_lo, f_hi) = crate::curves::spiric_f_range(major_radius, minor_radius, offset);
     let (m, base, tip) = (

@@ -142,10 +142,13 @@ impl<T: Decide> Quadric<T> {
                 axis: surface.axis_line()?,
                 half_angle,
             }),
-            geom::Surface::Torus { ring, .. } => { let major_radius = ring.major_radius(); Some(Self::Torus {
-                axis: surface.axis_line()?,
-                major: major_radius,
-            }) },
+            geom::Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                Some(Self::Torus {
+                    axis: surface.axis_line()?,
+                    major: major_radius,
+                })
+            }
             _ => None,
         }
     }
@@ -2389,9 +2392,9 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
-        CrossWhy::Pose(
-            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)),
-        ) => unreachable!("a circle against a plane raised {refusal:?}, a kernel fault"),
+        CrossWhy::Pose(refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_))) => {
+            unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
+        }
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.

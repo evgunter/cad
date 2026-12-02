@@ -113,13 +113,11 @@ fn tangent_needle(surface: &Surface<f64>, (a, b, tilt): (f64, f64, f64), off: f6
 /// with semi-axes `R` and `R − d`: it leaves the crest circle by `d` at
 /// its minor vertices, so the torus by `d²/2r`.
 fn crest_ellipse(surface: &Surface<f64>, d: f64) -> Curve3<f64> {
-    let Surface::Torus {
-        ring,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { ring, .. } = *surface else {
         unreachable!("a crest ellipse is a torus's")
-    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+    };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     framed_ellipse(
         surface,
         Vec3::new(0.0, 0.0, minor_radius),
@@ -865,11 +863,9 @@ fn oracle_row(
                 projected::nappe_sign(nappe)
             )
         }
-        Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             format!(
                 "torus {} {} {major_radius:e} {minor_radius:e}",

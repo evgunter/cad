@@ -101,13 +101,12 @@ fn tube_minor_radius_is_stored_bit_exact() {
     let tube = tube_donut();
     let mut tori = 0usize;
     for (fk, _) in tube.faces() {
-        let Surface::Torus {
-            frame,
-            ring,
-        } = tube.face_surface(fk).expect("surface resolves")
+        let Surface::Torus { frame, ring } = tube.face_surface(fk).expect("surface resolves")
         else {
             continue;
-        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        };
+        let major_radius = ring.major_radius();
+        let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         tori += 1;
         assert!(minor_radius.to_bits() == MINOR.to_bits(), "minor bit-exact");

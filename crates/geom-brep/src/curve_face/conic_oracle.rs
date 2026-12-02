@@ -56,11 +56,9 @@ pub fn distance_from_anchor(
             let q = from(origin);
             (q - axis * q.dot(axis)).norm() - radius.get()
         }
-        geom::Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let q = from(center);
             let h = q.dot(axis);

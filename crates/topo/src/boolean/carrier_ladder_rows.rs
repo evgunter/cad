@@ -10,8 +10,8 @@ use geom_brep::carrier_eq::fixtures::{OrientationPose, orientation_in_zero_band}
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, PlaneRung, oriented_plane_eq};
 use geom_core::{Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
-use super::carrier_pair::{carrier_pair_decided, carrier_pair_relation};
 use super::BooleanError;
+use super::carrier_pair::{carrier_pair_decided, carrier_pair_relation};
 
 fn band() -> geom_core::Band {
     geom_core::Band::linear(Tol::witness()).unwrap()
