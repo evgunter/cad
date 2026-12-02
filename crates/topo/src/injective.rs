@@ -3116,7 +3116,11 @@ fn present_chart_in<'a>(
                     {
                         let r = beside_line(piece, &walls, near_edges, near_vertices, band, posed);
                         if r.is_some() && std::env::var_os("TMP_BESIDE").is_some() {
-                            eprintln!("TMPBESIDE line face={:?}", piece.face);
+                            eprintln!(
+                                "TMPBESIDE line face={:?} f64={}",
+                                piece.face,
+                                piece.boundary.edges.iter().any(|e| e.stated.is_some())
+                            );
                         }
                         r
                     }
@@ -5492,7 +5496,19 @@ fn curved_walls<'a>(
                     Unpresented::Local => {
                         let r = beside_wall(piece, walls, sheet, near_edges, near_vertices, band);
                         if r.is_ok() && std::env::var_os("TMP_BESIDE").is_some() {
-                            eprintln!("TMPBESIDE wall{} face={:?}", walls.len(), piece.face);
+                            eprintln!(
+                                "TMPBESIDE wall{} face={:?} f64={} cell u{:?} v{:?} walls={:?}",
+                                walls.len(),
+                                piece.face,
+                                piece.boundary.edges.iter().any(|e| e.stated.is_some()),
+                                piece.u,
+                                piece.v,
+                                walls
+                                    .iter()
+                                    .filter_map(|&i| piece.boundary.edges.get(i))
+                                    .map(|e| (e.key, tmp_curve(e)))
+                                    .collect::<Vec<_>>()
+                            );
                         }
                         r
                     }
