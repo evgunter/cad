@@ -2712,7 +2712,13 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
             &windows.map(|(lo, hi)| ParamWindow::new(iv(lo), iv(hi))),
             &dirs.map(ivec),
             &sites.map(|s| lift_site(&s)),
-            Interval::repr_bits,
+            |x| {
+                (
+                    x.lo().to_bits(),
+                    x.hi().to_bits(),
+                    u8::from(x.is_certified()),
+                )
+            },
         );
         assert_eq!(at_iv.0, at_iv.1, "Interval, curve {index}");
     }
