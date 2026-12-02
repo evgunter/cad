@@ -312,7 +312,10 @@ mod tests {
             .iter()
             .map(|m| match m.on_span {
                 crate::curve_face::OnSpan::Inside => m.place.value(),
-                crate::curve_face::OnSpan::End(end) => panic!("{label}: a root at {end:?}"),
+                crate::curve_face::OnSpan::End(end)
+                | crate::curve_face::OnSpan::Joined { end, .. } => {
+                    panic!("{label}: a root at {end:?}")
+                }
             })
             .collect();
         let want = oracle(&curve, origin, normal);

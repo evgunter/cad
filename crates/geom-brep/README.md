@@ -1456,7 +1456,26 @@ with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
 span's ends, refuses the face reading, naming the window and its
 why.
-Implemented: the table (`curve_face::route`), the boundary pass
+Implemented: the table (`curve_face::route`), the end rule
+(`curve_pair::Span::place_root`, which `cross` places every root by and
+the pose reads a graze's place by, its run read on a plane, a sphere, a
+cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
+on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+run with it, so a root `50ε` inside the span from an end `0.5ε` off the
+surface is that end's meeting and no inside one. The meeting's place is
+the run's one root's (a proposal where a search found it), and the run
+is on the value channel, where every reader of it decides. The run is
+read on the carrier, so each reader says what it is to a face: the
+boolean's face reading, which a spline span's reading goes through,
+takes a joined end as its vertex's where the face's boundary is clear
+of the run, and where it is not read the run's one root at its own
+place on the span (`curve_face::own_place`, which hands back the place
+for a reader that splits there to store through the door), as with no
+run (several roots refuse); the planar lane sets a joined touch aside by its own tangency
+reading; the covered posture and the bisector planes read the root at
+its own place; the split plane takes the end by that end's vertex's
+record; and a reader of an untrimmed plane or carrier takes it as the
+end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, and the spline span × analytic

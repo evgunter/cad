@@ -1103,8 +1103,8 @@ pub enum MeetRefusal<T: Real> {
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
     /// A leg's crossing of an edge's plane came back searched, not
-    /// solved: a line's or a circle's crossing of a plane is closed form,
-    /// so this is a kernel fault.
+    /// solved (a line's or a circle's crossing of a plane is closed form),
+    /// or a meeting held an end of a span with none: a kernel fault.
     Unsolved,
     /// The pair is on two records ([`AcrossRefusal::OffRecord`]).
     OffRecord {
@@ -1301,11 +1301,24 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 curve: curve.record(),
             })?;
         let read = direction(curve.family(), self.carrier.kind());
-        let reading = match read {
-            Read::EdgeOverLeg => self.across(curve, band),
+        // The read span's ends: a meeting an end holds by its run is at
+        // that end's point.
+        let (reading, ends) = match read {
+            Read::EdgeOverLeg => (
+                self.across(curve, band),
+                super::Span::new(self.carrier, self.span)
+                    .ends()
+                    .collect::<Vec<_>>(),
+            ),
             Read::LegOverEdge => {
                 let (span, endless) = span();
-                self.under(curve, span, endless, band)
+                let carrier = curve.carrier();
+                let ends = if endless {
+                    Vec::new()
+                } else {
+                    super::Span::new(&carrier, span).ends().collect()
+                };
+                (self.under(curve, span, endless, band), ends)
             }
         };
         // A region's reading decides on its meetings (which side a point
@@ -1318,10 +1331,25 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let section = self.section();
             let mut out = Vec::new();
             for m in meetings {
-                let own = m.place.decide(|_, point| match read {
+                let section_at = |point| match read {
                     Read::EdgeOverLeg => curve.section_of(point, row, band),
                     Read::LegOverEdge => section.of_its_own(point, row, band),
-                });
+                };
+                // A joined end's meeting is at the end's own point, which is
+                // the span's; any other is at its place, decided through the
+                // door.
+                let joined_at = match m.on_span {
+                    OnSpan::Joined { end, .. } => Some(
+                        ends.get(usize::from(end == SpanEnd::Stop))
+                            .map(|&(_, point)| point)
+                            .ok_or(MeetRefusal::Unsolved)?,
+                    ),
+                    OnSpan::Inside | OnSpan::End(_) => None,
+                };
+                let own = match joined_at {
+                    Some(point) => section_at(point),
+                    None => m.place.decide(|_, point| section_at(point)),
+                };
                 let sided = match own.map_err(MeetRefusal::Section)? {
                     Sign::Positive => true,
                     Sign::Negative => continue,
@@ -1330,12 +1358,13 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 let on_edge = match read {
                     Read::EdgeOverLeg => match m.on_span {
                         OnSpan::Inside => OnEdge::Inside { t: m.place.value() },
-                        OnSpan::End(end) => OnEdge::End(end),
+                        // An end's meeting, by its chord or by its run.
+                        OnSpan::End(end) | OnSpan::Joined { end, .. } => OnEdge::End(end),
                     },
                     // The leg is read across the edge's plane: a line's or
                     // a circle's crossing of a plane, solved.
                     Read::LegOverEdge => {
-                        let Some((_, point)) = m.place.solved() else {
+                        let Some(point) = joined_at.or(m.place.solved().map(|(_, p)| p)) else {
                             return Err(MeetRefusal::Unsolved);
                         };
                         match self.place(point, band)? {
@@ -1348,7 +1377,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     }
                 };
                 out.push(CoMeeting {
-                    point: m.place.point(),
+                    point: joined_at.map_or_else(|| m.place.point(), |p| p.map(T::without_tangent)),
                     on_edge,
                     sided,
                 });

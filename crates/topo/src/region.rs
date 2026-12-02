@@ -440,7 +440,8 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
             return Err(in_band(diag));
         }
         Err(MeetRefusal::Unsolved) => unreachable!(
-            "a leg is a line or a circle, and its crossing of an edge's plane is solved"
+            "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
+             meeting an end holds is on a span with ends"
         ),
         Err(MeetRefusal::OffRecord { edge, curve }) => unreachable!(
             "a region door keys its edges and charts its legs from one record: the edge's \

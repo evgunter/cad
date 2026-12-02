@@ -8016,9 +8016,21 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                              is no closed form",
                         ));
                     };
+                    // A meeting an end holds by its run is at that end.
+                    let p = match meeting.on_span {
+                        geom_brep::curve_face::OnSpan::Joined { end, .. } => {
+                            carrier.eval(match end {
+                                geom_brep::curve_pair::SpanEnd::Start => t0,
+                                geom_brep::curve_pair::SpanEnd::Stop => t1,
+                            })
+                        }
+                        geom_brep::curve_face::OnSpan::Inside
+                        | geom_brep::curve_face::OnSpan::End(_) => p,
+                    };
                     let (theta, at_end) = match meeting.on_span {
                         geom_brep::curve_face::OnSpan::Inside => (t, false),
-                        geom_brep::curve_face::OnSpan::End(_) => (t0, true),
+                        geom_brep::curve_face::OnSpan::End(_)
+                        | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
                         "bool_sphere_cut_pole",

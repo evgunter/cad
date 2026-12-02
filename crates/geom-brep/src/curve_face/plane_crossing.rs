@@ -167,7 +167,7 @@ pub(crate) mod tests {
                 .filter_map(|m| match m.on_span {
                     // The plane crossing is a closed form: a root is solved.
                     OnSpan::Inside => m.place.solved().map(|(t, _)| t),
-                    OnSpan::End(_) => None,
+                    OnSpan::End(_) | OnSpan::Joined { .. } => None,
                 })
                 .collect()
         };
@@ -413,7 +413,7 @@ pub(crate) mod tests {
             .iter()
             .filter_map(|m| match m.on_span {
                 OnSpan::Inside => Some(m.place.value()),
-                OnSpan::End(_) => None,
+                OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect();
         assert!(
@@ -524,9 +524,11 @@ pub(crate) mod tests {
     /// roots `δ = acos(1 − z/2)` either side of its extremum, the extremum
     /// `δ/2` before `t₀ = 0.3`, crosses the circle once inside
     /// `[0.3, 2.0]`. The belly reads it a graze and keeps only the
-    /// extremum, which lies off the span; its reach at the band's
-    /// escalation covers part of the span, which is a window, never a
-    /// miss. Clear of the span by twice that reach it misses.
+    /// extremum, which lies off the span; its in-band arc holds the
+    /// span's start, so the run from the graze to the start is on the
+    /// plane and the graze is the start's meeting by the span's end rule
+    /// (`Span::place_root`), carrying that arc, never a miss. Clear of
+    /// the span by twice its reach at the band's escalation it misses.
     #[test]
     fn a_graze_whose_roots_reach_the_span_is_not_a_miss() {
         use crate::curve_face::{Pose, cross};
@@ -547,7 +549,20 @@ pub(crate) mod tests {
         };
         let near = meet(0.3 - 0.5 * root);
         assert!(
-            matches!(&near, Err(refusal) if !refusal.windows.is_empty()),
+            matches!(
+                &near,
+                Ok(read) if matches!(
+                    read.meetings[..],
+                    [crate::curve_face::Meeting {
+                        on_span: crate::curve_face::OnSpan::Joined {
+                            end: crate::curve_pair::SpanEnd::Start,
+                            ..
+                        },
+                        kind: crate::curve_face::MeetingKind::Touch { arc },
+                        ..
+                    }] if arc.1 >= 0.3 + 0.5 * root
+                )
+            ),
             "{near:?}"
         );
         let reach = core::f64::consts::FRAC_PI_2 * (2.0 * (band.escalate() + 0.5 * z)).sqrt();

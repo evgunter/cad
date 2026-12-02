@@ -485,7 +485,7 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's one and face_reading.rs's four are the crossing
+  # carrier_touch.rs's one and face_reading.rs's five are the crossing
   # layer's touch reading (the ball rule and the window's localization
   # are the face reading's; the edge prune stays in carrier_touch, which
   # names the splitting engine's distance floor at its base pin,
@@ -494,7 +494,8 @@ BOUNDS_ALLOWLIST=(
   # at the tangency floor); `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
   # distance bound (a box miss is a terminal clear, the disjointness
-  # direction #571 allows); and `ball_off_face`, `window_off_face` and
+  # direction #571 allows); and `ball_off_face`, which calls it,
+  # `joined_on_face` (which calls `window_off_face`), `window_off_face` and
   # `face_crossings`, which carry the bound to call it and order a
   # `Through` apex among the found meetings by their parameters'
   # brackets' upper ends (an order of points `cross` already placed
@@ -503,7 +504,10 @@ BOUNDS_ALLOWLIST=(
   # where these reads prune and stop a bisection on the base scalar's
   # brackets (`real.rs`'s entry).
   'crates/topo/src/boolean/carrier_touch.rs 1 2026-07-29 (M5 PR 8), the driver amendment'
-  'crates/topo/src/boolean/face_reading.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
+  # The ball's boundary half, `ball_clear_of_boundary`, and the joined
+  # end's `run_clear_of_boundary` read no bracket: the run is on the value
+  # channel, and its ball reads each edge by its arc's distance floor.
+  'crates/topo/src/boolean/face_reading.rs 5 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
   # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).

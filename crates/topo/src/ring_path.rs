@@ -2332,8 +2332,12 @@ fn plane_roots<T: Decide>(
                 || unreachable!("a circle's plane crossing is a closed form"),
                 |(t, _)| t,
             )),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => InSpan::End(p.span.0),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => InSpan::End(p.span.1),
+            // An end's meeting, by its chord or by a run on the plane,
+            // which is no face.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                geom_brep::curve_pair::SpanEnd::Start => InSpan::End(p.span.0),
+                geom_brep::curve_pair::SpanEnd::Stop => InSpan::End(p.span.1),
+            },
         })
         .collect();
     // The meetings ascend along the span, so the last is the nearer the

@@ -7,6 +7,7 @@ arm 2 crates/editor-core/src/eval/measure.rs
 arm 1 crates/geom-brep/src/certify.rs
 ball 1 crates/geom-brep/src/chart_singularity.rs
 arm 2 crates/geom-brep/src/conic_bend.rs
+arm 9 crates/geom-brep/src/curve_face/carrier_distance.rs # from crates/topo/src/boolean/carrier_touch.rs
 arm 1 crates/geom-brep/src/curve_face/circle_torus.rs
 ball 1 crates/geom-brep/src/curve_face/circle_torus.rs
 ball 1 crates/geom-brep/src/curve_face/conic_quadric.rs
@@ -72,7 +73,6 @@ arm 17 crates/sweep/src/blend/reach.rs
 arm 6 crates/sweep/src/blend/surgery.rs
 ball 1 crates/sweep/src/revolve/tube.rs
 arm 1 crates/topo/src/boolean/arcs.rs
-arm 9 crates/topo/src/boolean/face_reading.rs # from crates/topo/src/boolean/carrier_touch.rs
 arm 10 crates/topo/src/boolean/join.rs
 whole 1 crates/topo/src/boolean/join.rs
 arm 6 crates/topo/src/boolean/ops.rs

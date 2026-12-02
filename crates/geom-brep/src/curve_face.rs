@@ -710,12 +710,13 @@ pub fn cross<T: Decide>(
 }
 
 pub use cross::{
-    CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnChart, OnSpan, Place, Proposal,
-    Selection,
+    CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnChart, OnSpan, OwnPlace,
+    Place, Proposal, Selection, own_place,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{StoreRefusal, StoresCrossing};
 
+pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
@@ -734,6 +735,8 @@ pub mod cross;
 mod cull_rows;
 pub mod ellipse_torus;
 pub mod end_root;
+#[cfg(test)]
+mod end_rule_rows;
 #[cfg(test)]
 mod line_clearance_fuzz;
 pub mod line_patch;

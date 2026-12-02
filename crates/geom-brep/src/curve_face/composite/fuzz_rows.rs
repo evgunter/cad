@@ -106,8 +106,15 @@ fn read_of<T: geom_core::Real>(
     for m in meetings {
         match m.on_span {
             OnSpan::Inside => read.inside.push(at(m.place.value())),
-            OnSpan::End(SpanEnd::Start) => read.ends[0] = true,
-            OnSpan::End(SpanEnd::Stop) => read.ends[1] = true,
+            OnSpan::End(SpanEnd::Start)
+            | OnSpan::Joined {
+                end: SpanEnd::Start,
+                ..
+            } => read.ends[0] = true,
+            OnSpan::End(SpanEnd::Stop)
+            | OnSpan::Joined {
+                end: SpanEnd::Stop, ..
+            } => read.ends[1] = true,
         }
     }
     read

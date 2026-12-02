@@ -69,10 +69,11 @@ crates/topo/src/boolean/fate.rs 2
 crates/topo/src/boolean/insert.rs 1
 # join: bool_connect's partners, every segment's: NOT A SEARCH.
 crates/topo/src/boolean/join.rs 1
-# face_reading: face_crossings' meetings, a touch's arc inside the span
-# (1), an end-touch's arc's stretch inside it (1) and a crossing's
-# placement (1), which meeting the face holds first is the event: WHICH.
-crates/topo/src/boolean/face_reading.rs 3
+# face_reading: face_crossings' meetings, a joined end's run against the
+# boundary (1), a touch's arc inside the span (1), an end-touch's arc's
+# stretch inside it (1) and a crossing's placement (1), which meeting the
+# face holds first is the event: WHICH.
+crates/topo/src/boolean/face_reading.rs 4
 # boolean mod: vertex_at, which vertex is at the point: WHICH.
 crates/topo/src/boolean/mod.rs 1
 # node: listed_node's node_side (1) names which listed node stands on a
@@ -86,8 +87,10 @@ crates/topo/src/boolean/overlap.rs 1
 # recl: recl_edges classifies every mention pair: NOT A SEARCH.
 crates/topo/src/boolean/recl.rs 3
 # reduce: arc_chain_reaches' walk (1): NOT A SEARCH; spline_interior (2),
-# spline_wall_event (1) and the planar lane's spline roots (1, each placed
-# by face_reading::place_meeting until the first the face holds), which
+# spline_wall_event (1), the planar lane's spline roots (1, each placed
+# by face_reading::place_meeting until the first the face holds) and
+# composite_count's joined end (1, read through the trim by
+# face_reading::joined_on_face in the meetings' order), which
 # crossing is the event: WHICH. settled_on_locus in settle_deferred's
 # fragment walk (1; the sweep's call sits in no loop the counter reads):
 # the fragment's own event, which every later step of the pair needs: NOT

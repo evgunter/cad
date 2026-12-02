@@ -208,7 +208,7 @@ fn meetings<T: Decide + geom_brep::curve_face::StoresCrossing>(
     // read skips).
     let touches = |m: &&geom_brep::curve_face::Meeting<T>| {
         matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
-            && !matches!(m.on_span, OnSpan::End(end) if skip.contains(&end))
+            && !m.on_span.end().is_some_and(|end| skip.contains(&end))
     };
     match found.pose {
         Pose::Lies => return Err(TraceFault::OnCarrier),
@@ -248,6 +248,15 @@ fn meetings<T: Decide + geom_brep::curve_face::StoresCrossing>(
             OnSpan::End(end) if skip.contains(&end) => None,
             OnSpan::End(SpanEnd::Stop) => Some(Ok(at_end(t1, &m.place))),
             OnSpan::End(SpanEnd::Start) => Some(Ok(at_end(t0, &m.place))),
+            // An end's meeting by a run on the carrier (which is no face):
+            // the piece's end stands on the carrier, whether the root the
+            // run joins to it lies inside the piece or past that end. It is
+            // at the end's own point.
+            OnSpan::Joined { end, .. } => match end {
+                end if skip.contains(&end) => None,
+                SpanEnd::Stop => Some(Ok((t1, span.carrier().eval(t1)))),
+                SpanEnd::Start => Some(Ok((t0, span.carrier().eval(t0)))),
+            },
         })
         .collect()
 }

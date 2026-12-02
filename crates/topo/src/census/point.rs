@@ -405,12 +405,29 @@ pub(super) fn edge_face<T: Decide>(
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(_) => match found.meetings.first() {
+            Pose::Tangent(touch) => match found.meetings.first() {
                 // The pose's touch is a closed form: solved.
-                Some(m) if m.on_span == OnSpan::Inside => m
+                Some(m) if matches!(m.on_span, OnSpan::Inside) => m
                     .place
                     .solved()
                     .map_or(Touch::Apart, |(_, point)| Touch::At(point)),
+                // A touch the end rule gives an end by its run: its
+                // in-band arc reaches the end, and the meeting is the
+                // end's with the surface. The record is of the edge's
+                // interior, which holds the touch's own point wherever
+                // that point is decided inside the span, clear of both
+                // ends by its chord; at an end or past it the touch is
+                // the vertex's, and a chord in the band's gap escalates.
+                Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
+                    match span.span().place_param(touch.at, band) {
+                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                        Ok(_) => Touch::Apart,
+                        Err(cause) => {
+                            errors.push(ValidationError::CensusEscalated { cause });
+                            return Read::Pushed;
+                        }
+                    }
+                }
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,

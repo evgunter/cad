@@ -64,7 +64,9 @@ fn crossing<T: StoresCrossing>(net: &NurbsCurve3<T>, surface: &Surface<T>) -> T 
     match found.meetings[..] {
         [m] => match m.on_span {
             OnSpan::Inside => m.place.stored(&span, surface, band()).unwrap().0,
-            OnSpan::End(end) => panic!("the crossing reads at {end:?}"),
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => {
+                panic!("the crossing reads at {end:?}")
+            }
         },
         ref other => panic!("one crossing: {other:?}"),
     }

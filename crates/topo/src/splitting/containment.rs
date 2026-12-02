@@ -2071,7 +2071,7 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
             // its side row, so this arm answers only where that row and
             // the crossing reading's span reading disagree inside the
             // band — a graze all the same, never a count.
-            OnSpan::End(_) => return Ok(None),
+            OnSpan::End(_) | OnSpan::Joined { .. } => return Ok(None),
         }
     }
     Ok(Some(crossings))

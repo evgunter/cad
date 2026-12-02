@@ -49,7 +49,7 @@ fn stored<T: StoresCrossing>(carrier: &Curve3<T>, span: (T, T), surface: &Surfac
     let inside: Vec<_> = found
         .meetings
         .iter()
-        .filter(|m| m.on_span == OnSpan::Inside)
+        .filter(|m| matches!(m.on_span, OnSpan::Inside))
         .collect();
     let [m] = inside[..] else {
         panic!("one crossing inside the span: {:?}", found.meetings);

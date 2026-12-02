@@ -613,8 +613,16 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
             }
             let at = |m: &super::Meeting<f64>| match m.on_span {
                 super::OnSpan::Inside => m.place.value(),
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Start,
+                    ..
+                } => span.0,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Stop,
+                    ..
+                } => span.1,
             };
             for meeting in &found {
                 let t = at(meeting);
@@ -1012,8 +1020,16 @@ fn every_crossing_answered(
     };
     let at = |m: &super::Meeting<f64>| match m.on_span {
         super::OnSpan::Inside => m.place.value(),
-        super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-        super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+        super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+        | super::OnSpan::Joined {
+            end: crate::curve_pair::SpanEnd::Start,
+            ..
+        } => span.0,
+        super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+        | super::OnSpan::Joined {
+            end: crate::curve_pair::SpanEnd::Stop,
+            ..
+        } => span.1,
     };
     let inside = |t: f64| {
         windows.iter().any(|w| {
@@ -1244,8 +1260,16 @@ fn every_unread_stretch_is_in_a_window(
         found.iter().any(|m| {
             let t = match m.on_span {
                 super::OnSpan::Inside => m.place.value(),
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Start,
+                    ..
+                } => span.0,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Stop,
+                    ..
+                } => span.1,
             };
             let turns: &[f64] = if periodic {
                 &[-2.0, -1.0, 0.0, 1.0, 2.0]
@@ -1612,8 +1636,16 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                 };
                 let at = |m: &super::Meeting<f64>| match m.on_span {
                     super::OnSpan::Inside => m.place.value(),
-                    super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-                    super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+                    super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+                    | super::OnSpan::Joined {
+                        end: crate::curve_pair::SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+                    | super::OnSpan::Joined {
+                        end: crate::curve_pair::SpanEnd::Stop,
+                        ..
+                    } => span.1,
                 };
                 for k in 0..=turns {
                     for root in [TAU * f64::from(k) - w, TAU * f64::from(k) + w] {
