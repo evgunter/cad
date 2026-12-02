@@ -2423,3 +2423,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **S4:** Fable, byte 77. Session `session_01BJC3B5X3PYM1mbGiJMdqVS`, branch `germ/sizes-s4`.
   - The briefs carry S3a's lessons (file-band import, transparent Debug, invariants for unreachable refusals, producer pins) and the slow-set and post-merge clippy rules.
   - The S3a lane is archived.
+- 2026-12-02 04:20 — **U4c merge blocked.**
+  - (1) The PR is dirty against main since S3a merged.
+  - (2) Hosted mesh budget was cancelled at the 6-hour job limit. `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` ran about 5 hours, and the binary finished in 21321 s.
+  - The lane is asked to merge main and to time that row on the branch and on main before it pushes.
