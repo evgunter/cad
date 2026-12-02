@@ -1169,3 +1169,10 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - Ruled: the reach is the second-order strip (step 1's lesson), one reach for every pair kind; notch rows at k ∈ {0.1 … 1000} on all three pair families.
   - Minors: the half-rod lost build filed P3; the guard at fold steps; the exact outcome pinned where cells build; the unread kernel ε reds must be listed.
   - The guard has now found a wider case three times. If the next check finds another, the PR narrows to poses it can defend.
+- 2026-12-02 — PR 7987 fix pass after review 3 (head 38fe05d55, with main merged in).
+  - The guard's reach is now the second-order strip, max(pad, 2√(2ρm)+m). The radius ρ is the pair's relative curvature radius across the circle, read from a new `CoaxialTangent.parting`.
+  - The guard also runs at n-ary fold steps.
+  - Notch rows k ∈ {0.1 … 1000} on three pair families, three ε, all pinned exactly. Cutting the reach back to the pad turns them red.
+  - Hosted CI read to the end: every red is on an open main-red row.
+  - The half-rod lost build and the torus-clause exemption are filed P3.
+  - Focused delta check dispatched: ρ per pair, the strip's edge, the pins, the fold step.
