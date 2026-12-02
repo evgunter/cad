@@ -1617,6 +1617,23 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     reach >= want.1
 }
 
+/// **Whether some of `ranges` reaches into the open span `want`**, each
+/// moved by whole turns where the axis is periodic: an edge that meets
+/// the span only at its end, or not at all, reaches none of it. Each
+/// range is moved as an enclosure, so one whose true end lies inside
+/// the span is read as reaching it.
+fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
+    let near = geom::mid_param(want.0, want.1);
+    let ks: &[f64] = if periodic { &[-1.0, 0.0, 1.0] } else { &[0.0] };
+    ranges.iter().any(|&r| {
+        let r = if periodic { wrap(r, near) } else { r };
+        ks.iter().any(|&k| {
+            let r = if k == 0.0 { r } else { r + turns(k) };
+            r.lo() < want.1 && want.0 < r.hi()
+        })
+    })
+}
+
 /// One line a presentation clips its rectangle by.
 struct Clip {
     side: Side,
@@ -2620,6 +2637,7 @@ fn present_chart_in<'a>(
     // Whether some near line has the cell on its face side: then no
     // line it lies outside of can say the cell holds none of the face.
     let mut inside = false;
+    let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
     for &ei in &piece.local.edges {
         let Some(e) = b.edges.get(ei) else {
             return Err(Unpresented::Local);
@@ -2677,14 +2695,34 @@ fn present_chart_in<'a>(
                 outside.push((side, line, ei));
                 continue;
             }
-            inside = true;
             // A line the cell stops short of bounds nothing in it, unless
             // the gap is no wider than the cell: then the rectangle is
             // widened to it, a superset still, so a side lies on it.
             let reach = hi - lo;
-            if (sigma > 0.0 && line.hi() < lo - reach) || (sigma < 0.0 && line.lo() > hi + reach) {
-                continue;
-            }
+            let clips_it =
+                !((sigma > 0.0 && line.hi() < lo - reach) || (sigma < 0.0 && line.lo() > hi + reach));
+            beside.push((side, line, ei, clips_it));
+        }
+    }
+    // A line bounds the cell, or has it on its face side, only along its
+    // edges: one whose edges, run through their joints, reach the cell's
+    // span along the line at most at an end bounds none of it.
+    let lines = Lines::of(piece.surface);
+    for &(side, line, ei, clips_it) in &beside {
+        let held = side.axis();
+        let along = held.other();
+        let same: Vec<usize> = beside
+            .iter()
+            .filter(|&&(s, ..)| s == side)
+            .map(|&(_, _, e, _)| e)
+            .collect();
+        let reaches = line_ranges(b, lines, &same, held, Some(ei))
+            .is_none_or(|r| meets(along.of((x, y)), &r, lines.periodic[along.index()]));
+        if !reaches {
+            continue;
+        }
+        inside = true;
+        if clips_it {
             clips.push(Clip {
                 side,
                 at: line,
