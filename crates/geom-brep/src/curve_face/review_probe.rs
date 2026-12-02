@@ -5,14 +5,13 @@ use super::cross;
 use crate::curve_pair::Span;
 
 fn eps() -> f64 {
-    std::env::var("PROBE_EPS").ok().and_then(|s| s.parse().ok()).unwrap_or(1e-9)
+    std::env::var("CAD_TOLERANCE_EPS").ok().and_then(|s| s.parse().ok()).unwrap_or(1e-9)
 }
 fn band() -> Band { Band::new(eps(), 10.0 * eps()).unwrap() }
 
 /// P1: the plane lane on a circle span: root 50eps inside the span, start 0.5eps off.
 #[test]
 fn probe_plane_lane_joined_root() {
-    use super::plane_crossing::plane_crossing_lane;
     let z = eps();
     let c = Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_x());
     let beta: f64 = 0.01;
@@ -22,12 +21,11 @@ fn probe_plane_lane_joined_root() {
     println!("P(0)={p0:?} T(0)={t:?}");
     let n = (Vec3::unit_y() * beta.cos() + t * beta.sin()).normalize();
     for along in [0.9, 5.0, 50.0, 500.0] {
-        let lane = plane_crossing_lane(&c, -along * z, 1.0, p0, n, band());
         let start = c.eval(-along * z);
-        println!("P1 along {along}: start off {:.3}eps -> {lane:?}", (start - p0).dot(n) / z);
+        println!("P1 along {along}: start off {:.3}eps", (start - p0).dot(n) / z);
         let s = Surface::Plane { frame: Frame::new(p0, n, Vec3::unit_x()) };
         let got = cross(&Span::new(&c, (-along * z, 1.0)), &s, band());
-        println!("   cross: {:?}", got.map(|f| f.meetings.iter().map(|m| (m.on_span, m.joined)).collect::<Vec<_>>()).map_err(|r| r.windows.len()));
+        println!("   cross: {:?}", got.map(|f| f.meetings.iter().map(|m| (m.on_span)).collect::<Vec<_>>()).map_err(|r| r.windows.len()));
     }
 }
 
@@ -45,7 +43,7 @@ fn probe_held_end_drops_the_run() {
         let placed = place(&span, &roots, &on, band());
         let (m, _w) = placed.read(super::Door::PlaneCrossing, None);
         println!("P2 roots {:?}eps -> {:?}", roots.iter().map(|r| r / z).collect::<Vec<_>>(),
-            m.iter().map(|(m, t)| (*t, m.on_span, m.joined)).collect::<Vec<_>>());
+            m.iter().map(|(m, t)| (*t, m.on_span)).collect::<Vec<_>>());
     }
 }
 
@@ -54,12 +52,12 @@ fn probe_held_end_drops_the_run() {
 fn probe_inside_touch_near_an_end() {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     for radius in [1.0, 1000.0] {
-        let sphere = Surface::Sphere { frame, radius };
+        let sphere = Surface::Sphere { frame, radius: geom::Radius::fixture(radius, geom_core::Tol::witness()) };
         let c = Curve3::line(Point3::new(radius, 0.0, 0.0), UnitVec3::squared(Vec3::unit_y()));
         for back in [1e-7, 1e-6, 1e-5, 3e-5, 1e-4, 1e-3, 1e-2] {
             let got = cross(&Span::new(&c, (-back, 1.0)), &sphere, band());
             println!("P3 R={radius} touch {back} inside from start: {}", match got {
-                Ok(f) => format!("{:?} {:?}", pn(&f.pose), f.meetings.iter().map(|m| (m.on_span, m.kind, m.joined)).collect::<Vec<_>>()),
+                Ok(f) => format!("{:?} {:?}", pn(&f.pose), f.meetings.iter().map(|m| (m.on_span, m.kind)).collect::<Vec<_>>()),
                 Err(r) => format!("refused {} windows, found {:?}", r.windows.len(), r.found.iter().map(|m| m.on_span).collect::<Vec<_>>()),
             });
         }
@@ -76,7 +74,7 @@ fn probe_whole_span_in_band() {
         let c = Curve3::line(Point3::new(0.0, 0.0, 0.5 * len * sin), UnitVec3::squared(Vec3::new(cos, 0.0, -sin)));
         let got = cross(&Span::new(&c, (0.0, len)), &plane, band());
         println!("P4 len {len} sin {sin} (ends {:.3}eps off): {}", 0.5 * len * sin / z, match got {
-            Ok(f) => format!("{:?} {:?}", pn(&f.pose), f.meetings.iter().map(|m| (m.on_span, m.joined)).collect::<Vec<_>>()),
+            Ok(f) => format!("{:?} {:?}", pn(&f.pose), f.meetings.iter().map(|m| (m.on_span)).collect::<Vec<_>>()),
             Err(r) => format!("refused {:?}", r.windows.iter().map(|w| (w.window, w.why.diag().and_then(|d| d.predicate))).collect::<Vec<_>>()),
         });
     }
@@ -104,11 +102,11 @@ fn probe_fuzz_run_on() {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let surfaces = [
         ("plane", Surface::Plane { frame }),
-        ("sphere1", Surface::Sphere { frame, radius: 1.0 }),
-        ("sphere1e-3", Surface::Sphere { frame, radius: 1e-3 }),
-        ("sphere1e-6", Surface::Sphere { frame, radius: 1e-6 }),
-        ("cyl", Surface::Cylinder { frame, radius: 0.5 }),
-        ("cyl1e-5", Surface::Cylinder { frame, radius: 1e-5 }),
+        ("sphere1", Surface::Sphere { frame, radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()) }),
+        ("sphere1e-3", Surface::Sphere { frame, radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()) }),
+        ("sphere1e-6", Surface::Sphere { frame, radius: geom::Radius::fixture(1e-6, geom_core::Tol::witness()) }),
+        ("cyl", Surface::Cylinder { frame, radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()) }),
+        ("cyl1e-5", Surface::Cylinder { frame, radius: geom::Radius::fixture(1e-5, geom_core::Tol::witness()) }),
         ("torus", Surface::Torus { frame, major_radius: 2.0, minor_radius: 0.5 }),
         ("torus-thin", Surface::Torus { frame, major_radius: 1.0, minor_radius: 1e-4 }),
         ("torus-fat", Surface::Torus { frame, major_radius: 1.0, minor_radius: 0.9999 }),
@@ -118,7 +116,7 @@ fn probe_fuzz_run_on() {
     for it in 0..400_000 {
         let (name, s) = &surfaces[it % surfaces.len()];
         // a point on/near the surface: project a random point
-        let scale = match s { Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => *radius, Surface::Torus { .. } => 1.0, _ => 1.0 };
+        let scale = match s { Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(), Surface::Torus { .. } => 1.0, _ => 1.0 };
         let q = match s {
             Surface::Torus { major_radius, minor_radius, .. } => {
                 let (a, b) = (g.r(0.0, 6.28), g.r(0.0, 6.28));
@@ -183,7 +181,7 @@ fn probe_spline_joined_root() {
         let c = Curve3::Nurbs(std::sync::Arc::new(net.clone()));
         let got = cross(&Span::new(&c, net.domain()), &plane, band());
         println!("P7 spline root {along}eps along, start {:.2}eps off: {}", z0 / z, match got {
-            Ok(f) => format!("{:?}", f.meetings.iter().map(|m| (m.on_span, m.joined)).collect::<Vec<_>>()),
+            Ok(f) => format!("{:?}", f.meetings.iter().map(|m| (m.on_span)).collect::<Vec<_>>()),
             Err(r) => format!("refused {:?} found {:?}", r.windows.iter().map(|w| (w.window, w.why.diag().and_then(|d| d.predicate))).collect::<Vec<_>>(), r.found.iter().map(|m| m.on_span).collect::<Vec<_>>()),
         });
     }
@@ -194,12 +192,12 @@ fn probe_spline_joined_root() {
 fn probe_touch_at_a_gap_chord() {
     let z = eps();
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-    let sphere = Surface::Sphere { frame, radius: 1.0 };
+    let sphere = Surface::Sphere { frame, radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()) };
     let c = Curve3::line(Point3::new(1.0, 0.0, 0.0), UnitVec3::squared(Vec3::unit_y()));
     for back in [-500.0, -50.0, -5.0, -0.5, 0.5, 5.0, 50.0, 500.0] {
         let got = cross(&Span::new(&c, (-back * z, 1.0)), &sphere, band());
         println!("P8 touch {back}eps inside from the start: {}", match got {
-            Ok(f) => format!("{} {:?}", pn(&f.pose), f.meetings.iter().map(|m| (m.on_span, m.joined)).collect::<Vec<_>>()),
+            Ok(f) => format!("{} {:?}", pn(&f.pose), f.meetings.iter().map(|m| (m.on_span)).collect::<Vec<_>>()),
             Err(r) => format!("refused {:?}", r.windows.iter().map(|w| (w.window, w.why.diag().and_then(|d| d.predicate))).collect::<Vec<_>>()),
         });
     }

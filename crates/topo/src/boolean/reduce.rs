@@ -11677,6 +11677,73 @@ mod end_rule_rows {
         );
     }
 
+
+    /// REVIEW PROBE: a line tangent to the sphere `delta` zero bands above
+    /// the cap's rim (off the face), heading down the meridian into the
+    /// face; the span starts `back` zero bands before the touch.
+    #[test]
+    #[allow(clippy::print_stdout)]
+    fn review_probe_touch_beside_the_rim() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for back in [5.0, -5.0, 50.0, 0.5] {
+            let mut line = String::new();
+            for i in 0..40 {
+                let delta = 4.0 + 0.5 * f64::from(i);
+                let phi = f64::asin(0.5) + delta * zero;
+                let at = Point3::new(phi.cos(), 0.0, phi.sin());
+                let down = Vec3::new(phi.sin(), 0.0, -phi.cos());
+                let got = read(at, down, back);
+                let tag = match &got {
+                    Ok(SpanVerdict::NoInterior) => "N".to_string(),
+                    Ok(SpanVerdict::Unsettled) => "U".to_string(),
+                    Ok(SpanVerdict::Pierce { .. }) => "P".to_string(),
+                    Ok(_) => "o".to_string(),
+                    Err(BooleanError::Escalated { .. }) => "E".to_string(),
+                    Err(_) => "x".to_string(),
+                };
+                line.push_str(&tag);
+            }
+            println!("PT back {back}: delta 4..23.5 step .5: {line}");
+        }
+    }
+    /// REVIEW PROBE: a grid of crossings near the cap's rim.
+    #[test]
+    #[allow(clippy::print_stdout)]
+    fn review_probe_grid_beside_the_rim() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for dir in ["down", "up", "rim"] {
+            for along in [3.0_f64, 5.0, 20.0, 50.0, 150.0, -5.0, -50.0] {
+                for off in [0.05, 0.5, 0.9] {
+                    let mut line = String::new();
+                    for i in 0..33 {
+                        let delta = -40.0 + 2.5 * f64::from(i);
+                        let phi = f64::asin(0.5) + delta * zero;
+                        let at = Point3::new(phi.cos(), 0.0, phi.sin());
+                        let down = Vec3::new(phi.sin(), 0.0, -phi.cos());
+                        let inward = Vec3::new(-phi.cos(), 0.0, -phi.sin());
+                        let t = match dir {
+                            "down" => down,
+                            "up" => down * -1.0,
+                            _ => Vec3::new(0.0, 1.0, 0.0),
+                        };
+                        let sin: f64 = off / along.abs();
+                        let d = t * f64::sqrt(1.0 - sin * sin) + inward * sin;
+                        let got = read(at, d, along);
+                        line.push_str(match &got {
+                            Ok(SpanVerdict::NoInterior) => "N",
+                            Ok(SpanVerdict::Unsettled) => "U",
+                            Ok(SpanVerdict::Pierce { .. }) => "P",
+                            Ok(_) => "o",
+                            Err(BooleanError::Escalated { .. }) => "E",
+                            Err(_) => "x",
+                        });
+                    }
+                    println!("PG {dir} along {along} off {off}: {line}");
+                }
+            }
+        }
+    }
+
     /// **The guard's ball holds the whole run, on a plane face too**: a
     /// brick's top face, and a line that starts `0.5ε` above its plane
     /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
