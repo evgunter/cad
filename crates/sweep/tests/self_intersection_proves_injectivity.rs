@@ -9008,3 +9008,25 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
         }
     }
 }
+
+/// MEASUREMENT ONLY: every pose's class for the node rows, printed.
+#[test]
+fn tmp_node_classes() {
+    let builds = [("on the grid", 1.0, core::f64::consts::FRAC_PI_2), ("off the grid", 0.7, 1.1)];
+    for (grid, r, theta) in builds {
+        let floats = node_operations::<f64>(r, theta);
+        let twins = node_operations::<Interval>(r, theta);
+        for ((op, float), (_, twin)) in floats.into_iter().zip(twins) {
+            let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+                .into_iter()
+                .map(|(pose, m)| (format!("{grid}, {op}, {pose}"), in_pose(float.clone(), m.as_ref()), in_pose(twin.clone(), m.as_ref())))
+                .collect();
+            poses.push((format!("{grid}, {op}, mirrored"), mirrored_generically(&float.clone().into_body()), mirrored_generically(&twin.clone().into_body())));
+            for (what, float, twin) in poses {
+                let a = injective(&float, None, BUDGET);
+                let b = injective(&twin, None, BUDGET);
+                println!("TMPNODE {what}: f64 {:?} | Interval {:?}", a.verdict, b.verdict);
+            }
+        }
+    }
+}
