@@ -145,6 +145,21 @@ Evidence from the `oneround/conic-pair-readers` implementer, on main
 - The hot loop read in the tree: `refined`'s `held` scans every run, once per knot of every insertion plan. If there is a plan per inserted knot (not yet counted), that is about N·p × N × N for a net of N breakpoints, on section loops of 160 to 2,937 controls.
 - **TESSLANE has dispatched a lane on that loop alone**, and on the mesh-budget job's missing `timeout-minutes`: unit `work/tesslane/the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan.md`, branch `tesslane/spline-incidence-refine-cost`. It changes no answer. The wrong `point_in_solid` answer above, and whatever cost remains once the loop is cheap, stay on this row.
 
+## 2026-12-02: another row, on main (GERM S4, PR 8014's fix pass)
+
+`sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed`
+reached no verdict in 30 minutes on clean `origin/main` `8322ecca16`, run alone
+(`cargo test -p sweep --test all -- --exact …`, one test thread) on the dev
+profile at `opt-level = 2` (`CARGO_PROFILE_{DEV,TEST}_OPT_LEVEL=2`), on a
+4-core box sharing it with one other 2-thread nextest run. A gdb sample at
+6 minutes: `spline_incidence::refined` ← `curve_face::composite::walk::method`
+← `curve_face::cross` ← `OnSurface::meet` ← `topo::region::landings` ←
+`RuledFaceRegion::contains` ← `solid_contain::point_in_solid`, the hot loop
+TESSLANE's unit `the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan`
+takes. PR 8014's head ran the same row 58 minutes without a verdict, with the
+same stack, so the cost is main's and not that PR's. A tracker note prices
+this row at about 20 s (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`).
+
 ## 2026-12-02: the refine lookup made cheap (TESSLANE's unit, PR 8040), and what is left
 
 Timed on one 4-core box at the mesh budget job's profile env (opt-level 1, line tables), with an incremental build, on the branch after it merged main `2e4f3fdb`:

@@ -32,8 +32,7 @@ fn cylinder() -> Surface<f64> {
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: RR,
-        minor_radius: R0,
+        ring: geom::RingTorus::fixture(RR, R0, geom_core::Tol::witness()),
     }
 }
 
@@ -620,8 +619,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
         zig.push(parallel::<T>(rr, r0, 0.0, (phi, 0.0)));
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            major_radius: T::from_f64(rr),
-            minor_radius: T::from_f64(r0),
+            ring: geom::RingTorus::fixture_at(rr, r0, geom_core::Tol::witness()),
         };
         let ends = if with_parallel == Some(true) {
             (0.0, TAU)
@@ -762,8 +760,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
         zig.push(meridian(0.0, (v_end, v_start)));
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            major_radius: T::from_f64(rr),
-            minor_radius: T::from_f64(r0),
+            ring: geom::RingTorus::fixture_at(rr, r0, geom_core::Tol::witness()),
         };
         let ends = if with_meridian == Some(true) {
             (0.0, TAU)
@@ -862,8 +859,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
         l.push(meridian(0.0, 0.0, v1, v0));
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            major_radius: T::from_f64(big),
-            minor_radius: T::from_f64(r),
+            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|_| ())
     }
@@ -985,10 +981,20 @@ fn circles_just_past_the_axis_class_threshold_measure() {
             parallel(v1, 1.0, 0.0),
             meridian(0.0, v1, v0),
         ];
-        let s = Surface::Torus {
-            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            major_radius: T::from_f64(big),
-            minor_radius: T::from_f64(r),
+        let frame = geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        // A torus holds a ring (`geom::RingTorus`); the spindle and the
+        // horn are a sheet's datums.
+        let s = if big > r {
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
+            }
+        } else {
+            Surface::Spindle {
+                frame,
+                major_radius: T::from_f64(big),
+                minor_radius: T::from_f64(r),
+            }
         };
         // `∫∫ r·(R + r·cos v) du dv` over `u ∈ [0, 1]`.
         let want = (r * (big * (v1 - v0) + r * (v1.sin() - v0.sin()))).abs();
@@ -1034,7 +1040,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
 fn cone<T: geom_core::Real>() -> Surface<T> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: T::from_f64(0.5),
+        half_angle: geom::HalfAngle::fixture(T::from_f64(0.5)),
     }
 }
 
@@ -1220,7 +1226,7 @@ impl SkewCone {
                 v3(self.a[0], self.a[1], self.a[2]),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
-            half_angle: T::from_f64(self.alpha),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
         }
     }
     fn rim<T: geom_core::Real>(&self, v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
@@ -1619,7 +1625,8 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
             parallel(v1, 1.0, 0.0),
             meridian(0.0, v1, v0),
         ];
-        let s = Surface::Torus {
+        // `R < r`: an apple sheet (a torus holds a ring, `geom::RingTorus`).
+        let s = Surface::Spindle {
             frame: geom::Frame::new(p3(o[0], o[1], o[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
             major_radius: T::from_f64(big),
             minor_radius: T::from_f64(r),

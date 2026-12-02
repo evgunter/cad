@@ -268,6 +268,52 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
     }
 }
 
+/// **A chamfer frustum whose generator runs along the axis, or square
+/// to it, refuses its half-angle at the mint.** On a rim of radius 1,
+/// two supports of one outward normal put the feet a setback either
+/// side of the rim: along the axis where the normal is radial (a
+/// cylinder's, twice), a generator at zero to the axis, a line and no
+/// cone; across it where the normal is axial (a plane's, twice), a
+/// generator at a quarter turn, a plane and no cone. The battery admits
+/// neither (its frustum arm takes a plane and a cylinder it decided
+/// coaxial, feet an eighth turn off the axis); the bare record refuses
+/// at the post-battery mint, typed, as computed.
+///
+/// Mutant (M12): the frustum arm of `ArmRecord::mint` clamping its
+/// angle into the range before the mint holds a cone at both poses, and
+/// both reads fail. (A mint through `HalfAngle::fixture` panics here
+/// instead; one that skips the mint does not compile, the surface
+/// holding the type.)
+#[test]
+fn a_frustum_along_or_across_its_axis_is_no_cone() {
+    use sweep::blend::arms::{Meridian, Unminted, chamfer_frustum};
+    let band = Band::linear(Tol::witness()).unwrap();
+    let sheet = Meridian::new(
+        geom::Line {
+            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        geom_core::Point3::new(1.0, 0.0, 0.0),
+        band,
+    )
+    .expect("the sheet's frame mints");
+    let frustum = |normal: Vec3<f64>| {
+        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25).mint(None, band)
+    };
+    match frustum(Vec3::new(1.0, 0.0, 0.0)) {
+        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {
+            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        }
+        other => panic!("feet along the axis are a line: {other:?}"),
+    }
+    match frustum(Vec3::new(0.0, 0.0, 1.0)) {
+        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Right { angle })) => {
+            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        }
+        other => panic!("feet across the axis are a plane: {other:?}"),
+    }
+}
+
 fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
         .map(|(k, _)| k)

@@ -26,7 +26,7 @@ fn an_odd_cone_circle_mints_or_is_a_finding_never_excused() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (h, tau) = (1.0_f64, core::f64::consts::TAU);
     let tilts = core::iter::once(0.0)

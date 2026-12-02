@@ -160,8 +160,7 @@ mod tests {
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let empty: &[LoopEdge<f64>] = &[];
         for (what, s, flux, area) in [
@@ -201,7 +200,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
         ];
         for s in &open {

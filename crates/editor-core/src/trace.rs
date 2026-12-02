@@ -234,12 +234,6 @@ impl core::fmt::Display for TraceStepFault {
             TraceStepFault::Carrier(fault @ TraceFault::Escalated(_)) => {
                 return write!(f, "{fault}");
             }
-            // The convention's refusal, in its own words, ended in its
-            // half's lever.
-            TraceStepFault::Carrier(TraceFault::Torus(refusal)) => {
-                f.write_str(&refusal.said("the face's", None))?;
-                refusal.convention.sized().lever
-            }
             // An arc's frame: its pen on its centre names no seam, and a
             // sketch plane with no normal names no axis. An in-band length
             // is the band's escalation, in its own words.
