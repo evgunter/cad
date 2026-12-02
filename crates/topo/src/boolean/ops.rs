@@ -7467,11 +7467,12 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 }
 
 /// **The cut's meridian arc's frame**: about `w`, the meridian plane's
-/// decided normal reversed, its seam the low end's offset `from` the
-/// centre over the radius `r`. The raw offset's part square to `w` is
+/// decided normal reversed and held as decided, its seam the low end's
+/// offset `from` the centre. The offset's raw part square to `w` is
 /// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
-/// then the one `w` and the seam state ([`geom_core::RigidMotion::squared`]),
-/// its stated-point read at an enclosure scalar kept.
+/// the one `w` and the seam state
+/// ([`geom_core::RigidMotion::from_aim_and_reference`]), its stated-point
+/// read at an enclosure scalar kept.
 ///
 /// # Errors
 ///
@@ -7479,26 +7480,33 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// not a finite direction, or in the band.
 fn meridian_arc<T: Decide>(
     center: Point3<T>,
-    w: Vec3<T>,
-    (from, r): (Vec3<T>, T),
+    w: geom_core::UnitVec3<T>,
+    from: Vec3<T>,
     band: Band,
 ) -> Result<geom::Frame<T>, geom_core::UnitVec3Error> {
-    geom_core::UnitVec3::new(from - w * w.dot(from), "bool_sphere_cut_arc_seam", band)?;
-    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+    geom_core::RigidMotion::from_aim_and_reference(
         center,
         w,
-        from / r,
-    )))
+        from,
+        "bool_sphere_cut_arc_seam",
+        band,
+    )
+    .map(|motion| geom::Frame::of_motion(&motion))
+    .map_err(|refusal| refusal.error)
 }
 
 /// **The sphere cut's meridian plane** on its normal `k`, which the
-/// cut decided a direction (`bool_sphere_cut_meridian`), and `h` square
-/// to it: the frame they state ([`geom_core::RigidMotion::squared`]),
-/// whose stated-point read at an enclosure scalar a mint at the scalar
-/// would widen. The decision is the cut's own, so nothing is decided
-/// again here.
-fn meridian_plane<T: Real>(center: Point3<T>, k: Vec3<T>, h: Vec3<T>) -> geom::Frame<T> {
-    geom::Frame::of_motion(&geom_core::RigidMotion::squared(center, k, h))
+/// cut decided a direction (`bool_sphere_cut_meridian`) and holds, and
+/// `h` square to it: the frame they state about the held normal
+/// ([`geom_core::RigidMotion::squared_about_stated`]), whose stated-point
+/// read at an enclosure scalar a mint at the scalar would widen. The
+/// decision is the cut's own, so nothing is decided again here.
+fn meridian_plane<T: Real>(
+    center: Point3<T>,
+    k: geom_core::UnitVec3<T>,
+    h: Vec3<T>,
+) -> geom::Frame<T> {
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(center, k, h))
 }
 
 /// Applies the scan's cut-ins ([`SphereCutIn`]): each face is cut along
@@ -7602,7 +7610,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        let k = k.normalize();
+        // The meridian normal, squared and held as a direction: the arc's
+        // and the plane's frames are stated about it.
+        let k_dir = geom_core::UnitVec3::squared(k);
+        let k = k_dir.get();
         let h = k.cross(axis);
         // The cut's half-meridian, a curve on the face's sphere: its chart
         // framed on `h`, its meridian at azimuth `0`. A boundary arc lies
@@ -8163,18 +8174,18 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // are poles it is a rounded zero of either sign.
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
-            meridian_arc(cut.center, w, (p_lo - cut.center, r), band).map_err(|refusal| {
-                match refusal {
+            meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
+                |refusal| match refusal {
                     geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
                     _ => refuse(
                         "the cut's low end stands on its meridian's axis: its arc has no seam",
                     ),
-                }
-            })?,
+                },
+            )?,
             r,
         ));
         let plane = body.add_surface(geom::Surface::Plane {
-            frame: meridian_plane(cut.center, k, h),
+            frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(
             crate::euler::MefSite::Chords {
@@ -11973,7 +11984,7 @@ mod witness_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod meridian_arc_rows {
     use super::meridian_arc;
-    use geom_core::{Band, Point3, Tol, UnitVec3Error, Vec3};
+    use geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -11981,9 +11992,13 @@ mod meridian_arc_rows {
 
     #[test]
     fn the_cut_arcs_seam_is_its_raw_offset_decided() {
-        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let (center, w, r) = (
+            Point3::new(1.0, -2.0, 0.5),
+            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            2.0,
+        );
         let from = Vec3::new(0.0, 2.0, 0.0);
-        let Ok(frame) = meridian_arc(center, w, (from, r), band()) else {
+        let Ok(frame) = meridian_arc(center, w, from, band()) else {
             panic!("a seam square to the axis is a direction");
         };
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
@@ -11994,12 +12009,12 @@ mod meridian_arc_rows {
                 frame.u_ref()
             ]
             .map(bits),
-            [center - Point3::origin(), w, from / r].map(bits),
+            [center - Point3::origin(), w.get(), from / r].map(bits),
             "the frame the axis and the seam state"
         );
         assert!(
             matches!(
-                meridian_arc(center, w, (Vec3::new(0.0, 0.0, 2.0), r), band()),
+                meridian_arc(center, w, Vec3::new(0.0, 0.0, 2.0), band()),
                 Err(UnitVec3Error::Degenerate)
             ),
             "a low end on the axis has no seam"
@@ -12008,10 +12023,13 @@ mod meridian_arc_rows {
 
     #[test]
     fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
-        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let (center, w) = (
+            Point3::new(1.0, -2.0, 0.5),
+            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+        );
         let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
         assert!(
-            meridian_arc(center, w, (near, r), band()).is_err(),
+            meridian_arc(center, w, near, band()).is_err(),
             "a low end off the axis inside the band is not decided a seam"
         );
         let small = 0.01;
@@ -12021,7 +12039,7 @@ mod meridian_arc_rows {
             "normalized, the offset would stand past the band"
         );
         assert!(
-            meridian_arc(center, w, (near, small), band()).is_err(),
+            meridian_arc(center, w, near, band()).is_err(),
             "on a small sphere the raw offset, not its direction, is decided"
         );
     }

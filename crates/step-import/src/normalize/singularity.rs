@@ -790,7 +790,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // The azimuth is squared about the axis, so the generator
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
-                geom_core::RigidMotion::squared_about(apex, axis, d),
+                geom_core::RigidMotion::squared_about_stated(apex, axis, d),
                 half_angle,
             )),
             from: 0.0,

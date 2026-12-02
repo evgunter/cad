@@ -2112,7 +2112,9 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
             geom_core::RigidMotion::square_to_rounding(axis, u),
             "a frame's midpoint seam is square to its midpoint axis"
         );
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(origin, axis, u))
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            origin, axis, u,
+        ))
     };
     let at_f64 = match *partner {
         Surface::Plane { .. } => Surface::Plane { frame: mid },
