@@ -354,16 +354,14 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
         }
         (
             &Surface::Torus {
-                major_radius: big1,
-                minor_radius: r1,
+                ring: S3B_RING(big1, r1),
                 ..
             },
             &Surface::Torus {
-                major_radius: big2,
-                minor_radius: r2,
+                ring,
                 ..
             },
-        ) => point((big1 - big2).abs() + (r1 - r2).abs(), true),
+        ) => { let big2 = ring.major_radius(); let r2 = ring.minor_radius(); point((big1 - big2).abs() + (r1 - r2).abs(), true) },
         _ => return None,
     })
 }

@@ -210,10 +210,9 @@ fn band_torus(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, f64) {
     match body.face_surface(face).unwrap() {
         &Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
-        } => {
+        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
             let center = frame.origin();
             (center, major_radius, minor_radius)
         }

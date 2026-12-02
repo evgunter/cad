@@ -169,13 +169,12 @@ fn the_half_dumbbell_is_a_valid_torus_waisted_solid_as_built() {
         for f in tori {
             let geom::Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             } = *surface(&body, f)
             else {
                 unreachable!()
-            };
+            }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let center = frame.origin();
             assert!(center.distance(Point3::origin()) < 1e-12);
             assert!((major_radius - MAJOR).abs() < 1e-12);

@@ -152,15 +152,14 @@ impl ImplicitForm {
     }
 
     /// The partner `surface`, or why it is none: a surface of no partner
-    /// kind ([`Self::kind`]) is none; a frame that does not certify, a
-    /// torus's tube not certified positive, or a torus not certified a
-    /// ring torus (`R > r`) refuses. A cylinder's or a sphere's radius
-    /// is its witness ([`geom::Radius`]) and is not read again.
+    /// kind ([`Self::kind`]) is none; a frame that does not certify
+    /// refuses. A cylinder's or a sphere's radius is its witness
+    /// ([`geom::Radius`]), and a torus's radii its ring
+    /// ([`geom::RingTorus`]), and neither is read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
         if Self::kind(surface).is_none() {
             return Err(NOT_A_PARTNER);
         }
-        let positive = |x: f64| x.is_finite() && x > 0.0;
         let form = match *surface {
             Surface::Plane { .. } => Form::Plane,
             Surface::Cylinder { radius, .. } => Form::Cylinder {
@@ -169,23 +168,10 @@ impl ImplicitForm {
             Surface::Sphere { radius, .. } => Form::Sphere {
                 radius: Interval::point(radius.get()),
             },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } if positive(minor_radius) && major_radius.is_finite() => {
-                let (major, minor) = (Interval::point(major_radius), Interval::point(minor_radius));
-                if (major - minor).lo() <= 0.0 {
-                    return Err(
-                        "the torus is not certified a ring torus (R > r), on which alone \
-                                its form's distance divisor has a positive lower bound",
-                    );
-                }
-                Form::Torus { major, minor }
-            }
-            Surface::Torus { .. } => {
-                return Err("the torus's tube radius is not certified positive and finite");
-            }
+            Surface::Torus { ring, .. } => Form::Torus {
+                major: Interval::point(ring.major_radius()),
+                minor: Interval::point(ring.minor_radius()),
+            },
             _ => return Err(NOT_A_PARTNER),
         };
         let stored = surface
@@ -772,8 +758,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     }
 

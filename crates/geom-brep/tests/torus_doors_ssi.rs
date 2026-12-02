@@ -41,8 +41,7 @@ fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<
     let u_ref = axis.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
     Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
 
@@ -57,10 +56,9 @@ fn distance(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - center;
@@ -190,10 +188,9 @@ fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - center;
@@ -213,12 +210,11 @@ fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 fn oracle_loops(t: &Surface<f64>, partner: &Surface<f64>, n: usize) -> usize {
     let Surface::Torus {
         frame,
-        major_radius: big,
-        minor_radius: small,
+        ring,
     } = *t
     else {
         unreachable!("the torus first")
-    };
+    }; let big = ring.major_radius(); let small = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let a = axis.normalize();
     let u = (u_ref - a * u_ref.dot(a)).normalize();
@@ -579,8 +575,7 @@ fn a_tube_circle_tangency_refuses_at_each_door() {
     // (`work/secttorus/the-torus-gaps-rounding-charge-is-first-order-and-reads-the-world-origin.md`).
     let t = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let pipe = cylinder(Point3::new(1.0, 0.0, 0.0), Vec3::unit_y(), 0.25);
     let pose = CylinderTorusPose::decide(&t, &pipe, band())

@@ -213,19 +213,7 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
                 p,
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = s.revolved_radii();let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(p, center, axis);
             let rho = w.norm();
             let d = rho - major_radius;
@@ -238,7 +226,7 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             // its square is tight either way; powi(2) keeps the
             // square-discipline tripwire's scope clean.
             (d.powi(2) + h.powi(2) - minor_radius.powi(2)) / (two * minor_radius)
-        }
+        },
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
         // M5 PR 4) owns that story, not this module. `Approx` joins it:
@@ -277,23 +265,11 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
             let w_hat = w.normalize();
             w_hat * c_a - axis * s_a.copysign(h)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = s.revolved_radii();let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(p, center, axis);
             let (w_hat, rho) = w.direction_and_length();
             (w_hat * (rho - major_radius) + axis * h) / minor_radius
-        }
+        },
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
         // M5 PR 4) owns that story, not this module.
@@ -420,12 +396,11 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         ) => T::from_f64(f64::MAX),
         (
             Surface::Torus {
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             },
             SurfaceSide::Outer,
-        ) => (*major_radius - *minor_radius).max(T::zero()),
+        ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); (major_radius - minor_radius).max(T::zero()) },
         // A sheet bends without bound toward one side at its apexes:
         // the lemon's circumferential bend `(ρ − R)/(ρ·r)` turns inward,
         // the apple's outward where `ρ < R`. Zero on both sides is the
@@ -487,26 +462,14 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         }
         // F = ((ρ − R)² + h² − r²)/2r: ∇²F = ((I − aaᵀ − ŵŵᵀ)·(ρ − R)/ρ
         // + ŵŵᵀ + aaᵀ)/r. Poison on the axis (ρ = 0).
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = s.revolved_radii();let (center, axis) = (frame.origin(), frame.axis());
             let (_, w) = axial_radial(p, center, axis);
             let (w_hat, rho) = w.direction_and_length();
             let d_ax = d.dot(axis);
             let d_w = d.dot(w_hat);
             let d_perp2 = d.norm_squared() - d_ax.powi(2) - d_w.powi(2);
             (d_perp2 * (rho - major_radius) / rho + d_w.powi(2) + d_ax.powi(2)) / minor_radius
-        }
+        },
         // As `implicit_residual`: no implicit form, so no Hessian of
         // one — for the spline fit or the description behind it.
         Surface::Nurbs(_) | Surface::Approx(_) => poison(),
@@ -751,10 +714,9 @@ fn sample_rounding<T: Real>(s: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let center = frame.origin();
             let d = offset(center) + major_radius;
             let four = T::from_f64(4.0);
@@ -1041,13 +1003,12 @@ fn torus_curvature_bound<T: Real>(
 ) -> Option<T> {
     let Surface::Torus {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = *s
     else {
         return None;
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let tn = frame.axis();
     let two = T::from_f64(2.0);
     // `a` bounds `|C′|` and `|C″|` over the whole carrier ([`Conic`]).
@@ -1415,10 +1376,9 @@ pub(crate) fn conic_form_sup<T: Real>(
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let center = frame.origin();
             let h = conic_torus_harmonics(
                 conic,
@@ -2480,8 +2440,7 @@ mod tests {
                     Vec3::new(0.0, 1.0, 0.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: big_r,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             };
             // Around the tube at 24 minor angles, both principal
             // directions: along the parallel (z) and across the tube.
@@ -2520,8 +2479,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         let fat = torus(0.8, 0.5);
         for (v, delta) in [(0.4_f64, 1e-3), (2.9, -2e-3), (3.1, 5e-4)] {
@@ -2575,8 +2533,7 @@ mod tests {
             },
             Surface::Torus {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                major_radius: 3.0,
-                minor_radius: 1.25,
+                ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
             },
         ]
     }
@@ -2758,8 +2715,7 @@ mod tests {
         // it returns encloses.
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let (lo, hi) = circle_residual_extremes(
             &torus,
@@ -2921,8 +2877,7 @@ mod arc_clearance_tests {
                 "torus, coplanar offset circle",
                 Surface::Torus {
                     frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-                    major_radius: 1.0,
-                    minor_radius: 0.25,
+                    ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
                 },
                 Point3::new(1.7, 0.0, 0.0),
                 z,
@@ -2933,8 +2888,7 @@ mod arc_clearance_tests {
                 "torus, tilted circle (a_h large)",
                 Surface::Torus {
                     frame: geom::Frame::new(Point3::new(0.1, -0.2, 0.0), z, x),
-                    major_radius: 1.2,
-                    minor_radius: 0.3,
+                    ring: geom::RingTorus::fixture(1.2, 0.3, geom_core::Tol::witness()),
                 },
                 Point3::new(0.3, 0.4, 0.2),
                 tilt,
@@ -2945,8 +2899,7 @@ mod arc_clearance_tests {
                 "torus, near-axis circle",
                 Surface::Torus {
                     frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-                    major_radius: 0.9,
-                    minor_radius: 0.2,
+                    ring: geom::RingTorus::fixture(0.9, 0.2, geom_core::Tol::witness()),
                 },
                 Point3::new(0.66, 0.0, 0.35),
                 steep,
@@ -3145,8 +3098,7 @@ mod arc_clearance_tests {
     fn a_through_axis_circle_encloses_infinitely_rather_than_branching() {
         let s = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         // A circle in the ring plane whose centre stands exactly its
         // own radius from the axis: it MEETS the axis, at `t = π`.
@@ -3193,8 +3145,7 @@ mod arc_clearance_tests {
                 Vec3::new(i(0.0), i(0.0), i(1.0)),
                 Vec3::new(i(1.0), i(0.0), i(0.0)),
             ),
-            major_radius: i(1.0),
-            minor_radius: i(0.25),
+            ring: geom::RingTorus::fixture(i(1.0), i(0.25), geom_core::Tol::witness()),
         };
         let center = Point3::new(i(0.5), i(0.0), i(0.0));
         let (lo, hi) = circle_arc_residual_range(
@@ -3302,13 +3253,12 @@ mod arc_clearance_tests {
         fn g2(c: &TorusArcCase, t: f64) -> f64 {
             let Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             } = c.surface
             else {
                 unreachable!("torus fixture")
-            };
+            }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (tc, tn) = (frame.origin(), frame.axis());
             let v = c.axis.cross(c.u_ref);
             let (st, ct) = t.sin_cos();
@@ -3422,8 +3372,7 @@ mod arc_clearance_tests {
         let t_u = random_perp(rng, tn);
         let surface = Surface::Torus {
             frame: geom::Frame::new(tc, tn, t_u),
-            major_radius: big_r,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(big_r, minor, geom_core::Tol::witness()),
         };
         let t0 = rng.range(0.0, TAU);
         let span = 10f64.powf(rng.range(-3.0, TAU.log10()));
@@ -3540,8 +3489,7 @@ mod conic_tests {
         let surfaces = [
             Surface::Torus {
                 frame,
-                major_radius: big,
-                minor_radius: small,
+                ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: frame.with_origin(apex),
@@ -3757,8 +3705,7 @@ mod conic_tests {
                     let res = implicit_residual(
                         &Surface::Torus {
                             frame: geom::Frame::new(c, ax, Vec3::new(1.0, 0.0, 0.0)),
-                            major_radius: big,
-                            minor_radius: small,
+                            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                         },
                         conic.point_at(t),
                     );
@@ -3993,8 +3940,7 @@ mod conic_tests {
                     Vec3::new(0.0, 0.3, 1.0).normalize(),
                     x,
                 ),
-                major_radius: 0.8,
-                minor_radius: 0.25,
+                ring: geom::RingTorus::fixture(0.8, 0.25, geom_core::Tol::witness()),
             },
         ]
     }
@@ -4097,8 +4043,7 @@ mod conic_tests {
                         n,
                         (x - n * x.dot(n)).normalize(),
                     ),
-                    major_radius: spine,
-                    minor_radius: spine * rng.range(0.05, 0.6),
+                    ring: geom::RingTorus::fixture(spine, spine * rng.range(0.05, 0.6), geom_core::Tol::witness()),
                 },
                 1 => Surface::Sphere {
                     frame: geom::Frame::new(

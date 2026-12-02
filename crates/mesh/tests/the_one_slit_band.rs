@@ -57,12 +57,12 @@ fn revolved_band(hole: f64, r: f64, turn: Revolution<f64>) -> Body<f64> {
 fn chart(surface: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
     let Surface::Torus {
         frame,
-        major_radius,
+        ring,
         ..
     } = *surface
     else {
         panic!("the band is a torus strip");
-    };
+    }; let major_radius = ring.major_radius();
     let w = p - frame.origin();
     let (axis, x) = (frame.axis(), frame.u_ref());
     let y = axis.cross(x);

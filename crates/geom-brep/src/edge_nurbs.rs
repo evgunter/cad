@@ -2112,9 +2112,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 ///   chain of boxes around the carrier the enclosure of
 ///   `(∇f₁ × ∇f₂)·e` excludes zero, so the solution set in the chain is
 ///   one arc and it spans the carrier over `params`. An operand outside
-///   the tube's enclosure roster (`ssi::enclose::tube_encloses`: a kind
-///   without an arm, or a torus not shown inside its ring convention)
-///   refuses here, by name, before any box is probed.
+///   the tube's enclosure roster (`ssi::enclose::has_implicit_enclosure`:
+///   a kind without an arm) refuses here, by name, before any box is probed.
 ///
 /// Both read the carrier cut to `params` (its bracket's outer ends, so
 /// the piece covers the interval at every scalar): the net past the
@@ -2165,7 +2164,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     }
     if let Some(operand) = [s1, s2]
         .into_iter()
-        .find(|s| !crate::ssi::enclose::tube_encloses(s, band))
+        .find(|s| !crate::ssi::enclose::has_implicit_enclosure(s.kind()))
     {
         return Err(AnalyticRung3Refusal::NoTubeEnclosure {
             operand: operand.kind(),

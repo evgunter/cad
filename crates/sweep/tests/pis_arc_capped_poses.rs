@@ -615,14 +615,13 @@ fn a_spiric_bounded_face_answers_off_its_spiric_edge() {
     }
     let (carrier, t0, t1) = spiric.expect("the face's spiric edge");
     let geom::Curve3::Spiric {
-        major_radius: big,
-        minor_radius: r,
+        ring,
         offset,
         ..
     } = carrier
     else {
         unreachable!("selected as a spiric");
-    };
+    }; let big = ring.major_radius(); let r = ring.minor_radius();
     // The ball the arc lies in: about its midpoint, its speed bound times
     // half its window.
     let centre = carrier.eval(0.5 * (t0 + t1));

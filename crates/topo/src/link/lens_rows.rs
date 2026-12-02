@@ -1788,8 +1788,7 @@ fn tacnode<T: Decide>(
             raw(0.0, 0.0, 1.0),
             raw(1.0, 0.0, 0.0),
         ),
-        major_radius: T::from_f64(rr),
-        minor_radius: T::from_f64(r),
+        ring: geom::RingTorus::fixture(T::from_f64(rr), T::from_f64(r), geom_core::Tol::witness()),
     };
     let k1 = a.cos() / (rr + r * a.cos());
     let cylinder = geom::Surface::Cylinder {

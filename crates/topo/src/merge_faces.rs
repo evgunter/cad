@@ -4805,8 +4805,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
         let mut set = |f: FaceKey, surface: Surface<f64>| {
             let key = body.faces[f].surface;

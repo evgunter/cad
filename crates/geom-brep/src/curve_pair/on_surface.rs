@@ -329,14 +329,12 @@ impl<T: Real> Charted<T> {
             },
             geom::Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
-            } => geom::Surface::Torus {
+            } => { geom::Surface::Torus {
                 frame: turned_to(&carrier_frame, u_ref),
-                major_radius,
-                minor_radius,
-            },
+                ring,
+            } },
             other => unreachable!("only a surface of revolution is turned: {:?}", other.kind()),
         };
         Self { surface, ..self }
@@ -1502,8 +1500,7 @@ mod tests {
     fn torus() -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            major_radius: 5.0,
-            minor_radius: 1.5,
+            ring: geom::RingTorus::fixture(5.0, 1.5, geom_core::Tol::witness()),
         }
     }
 

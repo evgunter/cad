@@ -46,8 +46,7 @@ impl Torus {
     fn surface(self) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(self.c, self.a, unit_perp(self.a)),
-            major_radius: self.big,
-            minor_radius: self.small,
+            ring: geom::RingTorus::fixture(self.big, self.small, geom_core::Tol::witness()),
         }
     }
 

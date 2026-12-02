@@ -1448,8 +1448,7 @@ mod tests {
         };
         let ring = Surface::Torus {
             frame: frame(0.0),
-            major_radius: 0.5,
-            minor_radius: 0.0,
+            ring: geom::RingTorus::fixture(0.5, 0.0, geom_core::Tol::witness()),
         };
         let wall = Surface::Cylinder {
             frame: frame(0.03),
@@ -1784,8 +1783,7 @@ mod tests {
         let (big, small) = (1.0, 0.1);
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (c, rs) = (Point3::new(1.0, 0.0, 0.1), 0.15);
         let sphere = Surface::Sphere {

@@ -447,12 +447,11 @@ pub(super) fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistanc
             Some(MedialDistance::Bounded(radius.get()))
         }
         geom::Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => Some(MedialDistance::Bounded(
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Some(MedialDistance::Bounded(
             minor_radius.min(major_radius - minor_radius),
-        )),
+        )) },
         geom::Surface::Plane { .. } => Some(MedialDistance::Unbounded),
         // A sheet's medial axis reaches its apexes, and no distance to
         // it is written yet.
@@ -492,10 +491,9 @@ pub(super) fn distance<T: Real>(
         }
         geom::Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (e, n) = (q - frame.origin(), frame.axis_unit().get());
             let (h, across) = (e.dot(n), e.cross(n));
             let rho = across.norm();

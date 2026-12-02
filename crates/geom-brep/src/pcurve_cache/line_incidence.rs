@@ -116,19 +116,9 @@ pub(super) fn critical_fractions<T: SpanLocate>(
             let (apex, axis) = (frame.origin(), frame.axis());
             Axial::of(o, u, mid_point(apex), mid3(axis)).cone(middle(half_angle), span)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, _) = surface.revolved_radii();let (center, axis) = (frame.origin(), frame.axis());
             Axial::of(o, u, mid_point(center), mid3(axis)).torus(middle(major_radius), span)
-        }
+        },
     };
     let mut fractions: Vec<f64> = ts
         .into_iter()

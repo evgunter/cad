@@ -27,8 +27,7 @@ const SMALL_R: f64 = 0.5;
 fn donut() -> geom::Surface<f64> {
     geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: BIG_R,
-        minor_radius: SMALL_R,
+        ring: geom::RingTorus::fixture(BIG_R, SMALL_R, geom_core::Tol::witness()),
     }
 }
 
@@ -393,8 +392,7 @@ fn a_torus_off_its_ring_is_refused_as_the_pierce_refuses_it() {
     ] {
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         let got = plane_torus_frame(&torus, &p, b);
         let Err(e) = got else {

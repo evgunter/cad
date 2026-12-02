@@ -639,10 +639,9 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             Some(rho * half_angle.cos() - z.abs() * half_angle.sin())
         }
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (rho, z) = sheet_of(s.axis_line()?, x);
             Some(((rho - *major_radius).powi(2) + z.powi(2)).sqrt() - *minor_radius)
         }
@@ -695,15 +694,14 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             sigma: one,
         },
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => SheetFn::Circle {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); SheetFn::Circle {
             p: *major_radius,
             q: T::zero(),
             r: *minor_radius,
             sigma: one,
-        },
+        } },
         _ => return None,
     };
     Some((f, s.axis_line()?))
@@ -793,10 +791,9 @@ fn sheet_fn<T: Decide + Bounds>(
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (rho, z) = off_axis(center);
             (
@@ -1072,10 +1069,9 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
-        } => foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
-            .map(|c| (c, minor_radius)),
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
+            .map(|c| (c, minor_radius)) },
         _ => None,
     };
     Ok(Station { p, fa, fb, c })

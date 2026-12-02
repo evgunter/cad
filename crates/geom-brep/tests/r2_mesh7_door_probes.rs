@@ -44,8 +44,7 @@ fn villarceau_loop() -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     let third = core::f64::consts::PI / 3.0;
     let surface = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     // A: t ∈ [2π/3, 4π/3] runs P1 → P2; B: t ∈ [−π/3, π/3] runs P2 → P1.
     let loop_edges = vec![
@@ -62,13 +61,12 @@ fn villarceau_loop() -> (Surface<f64>, Vec<LoopEdge<f64>>) {
 fn the_villarceau_arcs_lie_on_the_torus_and_close_a_loop() {
     let (surface, edges) = villarceau_loop();
     let Surface::Torus {
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = surface
     else {
         panic!("torus")
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     for e in &edges {
         for i in 0..=16 {
             let t = e.t0 + (e.t1 - e.t0) * f64::from(i) / 16.0;

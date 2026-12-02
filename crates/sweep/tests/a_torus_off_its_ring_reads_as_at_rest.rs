@@ -67,8 +67,7 @@ fn a_ring_half_in_band_reads_as_at_rest() {
     let charts = vec![topo::construction::Rechart::new(
         geom::Surface::Torus {
             frame: carrier_frame,
-            major_radius: (outer + gap) / 2.0,
-            minor_radius: (outer - gap) / 2.0,
+            ring: geom::RingTorus::fixture((outer + gap) / 2.0, (outer - gap) / 2.0, geom_core::Tol::witness()),
         },
         wall,
         sense,

@@ -134,14 +134,13 @@ impl Frame {
             // A spindle sheet's chart is the torus's with `R` signed.
             Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
             }
             | Surface::Spindle {
                 frame,
                 major_radius,
                 minor_radius,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 (
                     center,

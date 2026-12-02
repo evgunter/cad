@@ -4300,7 +4300,7 @@ fn pt_germ_frame<T: Decide>(
         },
         &geom::Surface::Torus {
             frame: torus_frame,
-            major_radius: big_r,
+            ring,
             ..
         },
     ) = (pose.plane(), pose.torus())
@@ -4313,7 +4313,7 @@ fn pt_germ_frame<T: Decide>(
     let (c, a) = (torus_frame.origin(), torus_frame.axis_unit());
     let carried = || FrameError::Desync("plane×torus classification carried another carrier");
     let circle = |curve: geom::Curve3<T>| match curve {
-        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => {
+        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => { let big_r = ring.major_radius();
             let frame = the_circle.frame();
             Ok(SectionLoop {
                 axis: frame.axis_line(),
@@ -4341,10 +4341,10 @@ fn pt_germ_frame<T: Decide>(
                 match curve {
                     geom::Curve3::Spiric {
                         frame,
-                        major_radius,
+                        ring,
                         offset,
                         ..
-                    } => {
+                    } => { let major_radius = ring.major_radius();
                         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let side = axis.cross(u_ref);
                         let foot = center + u_ref * offset;

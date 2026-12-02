@@ -879,9 +879,7 @@ impl SectionError {
             | Self::Carrier(EllipseInvalid::MinorNotPositive | EllipseInvalid::Frame(_))
             | Self::Spiric(SpiricInvalid::Frame(_))
             | Self::Spiric(
-                SpiricInvalid::MinorNotPositive
-                | SpiricInvalid::NotARing
-                | SpiricInvalid::ThroughAxis
+                SpiricInvalid::ThroughAxis
                 | SpiricInvalid::NotTwoOvals
                 | SpiricInvalid::FrameNotOrthogonal,
             ) => Err(Aborts),
@@ -3005,8 +3003,8 @@ impl ClassRead {
 }
 
 /// **A plane and a torus as the plane × torus readings take them**: the
-/// plane's point and unit normal, the torus's frame and radii shown
-/// inside the ring convention, and the lever its axis-normal tilt is read
+/// plane's point and unit normal, the torus's frame and its ring
+/// ([`geom::RingTorus`]), and the lever its axis-normal tilt is read
 /// over (the torus's own ball).
 struct PlaneTorus<T: Real> {
     site: (Point3<T>, Vec3<T>),
@@ -3019,7 +3017,6 @@ struct PlaneTorus<T: Real> {
 fn plane_torus_parts<T: Decide>(
     plane: &impl SectionPlane<T>,
     torus: &Surface<T>,
-    band: Band,
 ) -> Result<PlaneTorus<T>, SectionError> {
     let wrong = || SectionError::WrongLane {
         expected: "plane×torus",
@@ -3027,19 +3024,13 @@ fn plane_torus_parts<T: Decide>(
     let Some(site) = plane.site() else {
         return Err(wrong());
     };
-    let &Surface::Torus {
-        frame,
-        major_radius: big_r,
-        minor_radius: r,
-    } = torus
-    else {
+    let &Surface::Torus { frame, ring } = torus else {
         return Err(wrong());
     };
-    let ring = TorusRefusal::require(big_r, r, band).map_err(SectionError::DegenerateTorus)?;
     Ok(PlaneTorus {
         site,
         frame,
-        radii: [big_r, r],
+        radii: [ring.major_radius(), ring.minor_radius()],
         ring,
         tilt_lever: ExtentBall::of_covered(torus.cover().as_ref().ok()).lever(),
     })
@@ -3052,7 +3043,7 @@ fn plane_torus_read<T: Decide>(
     band: Band,
     class: ClassRead,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
-    let parts = plane_torus_parts(plane, torus, band)?;
+    let parts = plane_torus_parts(plane, torus)?;
     let ((q, n), [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
     let (c, a) = (parts.frame.origin(), parts.frame.axis());
 
@@ -3123,7 +3114,7 @@ fn plane_torus_read<T: Decide>(
                     // of the plane's trace, and `(a, −n, −d)` the other
                     // (the variant's docs).
                     let oval = |u: Vec3<T>, offset: T| {
-                        Curve3::spiric(c, a, u, big_r, r, offset, band).map_err(|e| {
+                        Curve3::spiric(c, a, u, ring, offset, band).map_err(|e| {
                             match e.escalation() {
                                 Some(diag) => SectionError::Escalated(diag),
                                 None => SectionError::Spiric(e),
@@ -3222,7 +3213,7 @@ pub fn plane_torus_axis_normal<T: Decide>(
     band: Band,
 ) -> Result<Option<PlaneTorusSection<T>>, SectionError> {
     axis_normal(
-        &plane_torus_parts(plane, torus, band)?,
+        &plane_torus_parts(plane, torus)?,
         band,
         ClassRead::Structural,
     )
@@ -3432,8 +3423,7 @@ pub fn cone_torus_section<T: Decide>(
         Some(frame),
         &Surface::Torus {
             frame: torus_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         },
     ) = (cone, cone.frame(), torus)
@@ -3445,7 +3435,7 @@ pub fn cone_torus_section<T: Decide>(
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
         (frame, half_angle),
-        (center, axis, major_radius, minor_radius),
+        (center, axis, ring),
         lever.into().below(),
         band,
     )
@@ -3453,16 +3443,16 @@ pub fn cone_torus_section<T: Decide>(
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
 /// half-angle and frame (its own, which each circle is placed on), the
-/// torus by its centre, axis and radii,
+/// torus by its centre, axis and ring,
 /// `below` the lever's lower bound.
 fn coaxial_cone_torus<T: Decide>(
     (frame, half_angle): (Frame<T>, T),
-    (center, torus_axis, big_r, r): (Point3<T>, Vec3<T>, T, T),
+    (center, torus_axis, ring): (Point3<T>, Vec3<T>, geom::RingTorus<T>),
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
     let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
-    TorusRefusal::require(big_r, r, band).map_err(SectionError::DegenerateTorus)?;
+    let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
         (

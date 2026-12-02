@@ -2975,8 +2975,7 @@ pub(in crate::boolean) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: big_r,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             });
             let refusal = face_outward_normal_at(&body, face, Point3::new(big_r + r, 0.0, 0.0), b)
                 .expect_err("a torus outside the ring convention has no normal");

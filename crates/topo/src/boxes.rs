@@ -1589,8 +1589,7 @@ pub(crate) mod tests {
             },
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ];
         for s in kinds {
@@ -1764,8 +1763,7 @@ pub(crate) mod tests {
         } else {
             Surface::Torus {
                 frame,
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             }
         });
         // A PARALLEL at `v`: the torus cut by the plane ⊥ the axis
@@ -2036,8 +2034,7 @@ pub(crate) mod tests {
                     face,
                     Surface::Torus {
                         frame: geom::Frame::new(center, axis, u_ref),
-                        major_radius: major,
-                        minor_radius: minor,
+                        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                     },
                 );
                 let b = face_box(&body, face, pad(), witness_band());
@@ -2095,8 +2092,7 @@ pub(crate) mod tests {
         let seed = body.mvfs(on(u0, 0.0), true).unwrap();
         let torus = body.add_surface(Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         });
         // The seed wears the torus before any circle is minted on it:
         // each circle's description names the torus and its cap's plane,
@@ -2853,8 +2849,7 @@ pub(crate) mod tests {
                             face,
                             Surface::Torus {
                                 frame: geom::Frame::new(c, axis, u_ref),
-                                major_radius: major,
-                                minor_radius: minor,
+                                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                             },
                         );
                         let b = face_box(&body, face, pad, witness_band());
@@ -3052,8 +3047,7 @@ pub(crate) mod tests {
         };
         let torus_surface = Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         let (t0, t1) = (0.4, 2.9);
         let (body, face) = conic_sector(

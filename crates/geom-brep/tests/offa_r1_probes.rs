@@ -122,8 +122,7 @@ fn realized_floor_at_scale_sphere_torus_and_negative_exact() {
     ));
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0e16,
-        minor_radius: 1.0e16,
+        ring: geom::RingTorus::fixture(3.0e16, 1.0e16, geom_core::Tol::witness()),
     };
     assert!(matches!(
         offset_surface(&torus, d, band()),
@@ -148,8 +147,7 @@ fn realized_floor_at_scale_sphere_torus_and_negative_exact() {
 fn ring_meters_the_realized_minor_at_scale() {
     let torus = || Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0e16,
-        minor_radius: 2.0,
+        ring: geom::RingTorus::fixture(1.0e16, 2.0, geom_core::Tol::witness()),
     };
     let d_cross = 1.0e16 - 2.0;
     assert!(matches!(
@@ -158,9 +156,9 @@ fn ring_meters_the_realized_minor_at_scale() {
     ));
     let d_under = 1.0e16 - 4.0;
     let minted = offset_surface(&torus(), d_under, band()).unwrap();
-    let Surface::Torus { minor_radius, .. } = minted else {
+    let Surface::Torus { ring, .. } = minted else {
         panic!("torus offset must stay a torus");
-    };
+    }; let minor_radius = ring.minor_radius();
     assert_eq!(minor_radius.to_bits(), (2.0 + d_under).to_bits());
     assert_eq!(minor_radius, 1.0e16 - 2.0);
 }
@@ -407,8 +405,7 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            major_radius: Interval::from_f64(2.0),
-            minor_radius: Interval::from_f64(1.0),
+            ring: geom::RingTorus::fixture(Interval::from_f64(2.0), Interval::from_f64(1.0), geom_core::Tol::witness()),
         };
         match offset_surface(&torus, Interval::from_bounds(0.99, 1.01), band()) {
             Err(OffsetError::Escalated { source }) => {

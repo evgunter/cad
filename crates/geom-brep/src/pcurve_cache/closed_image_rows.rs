@@ -603,8 +603,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let surface = if kind == Kind::Torus {
                 Surface::Torus {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    major_radius: major,
-                    minor_radius: minor,
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 }
             } else {
                 Surface::Spindle {
@@ -715,9 +714,8 @@ impl Mirror {
             }
             Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
-            } => {
+                ring,
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),
@@ -725,8 +723,7 @@ impl Mirror {
                 );
                 Surface::Torus {
                     frame: geom::Frame::new(p(center), v(axis), v(u_ref)),
-                    major_radius,
-                    minor_radius,
+                    ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
                 }
             }
             Surface::Spindle {
@@ -1085,11 +1082,10 @@ fn spiric(g: &mut fuzz::Rng) -> (Curve3<f64>, [Surface<f64>; 3]) {
     let minor = g.range(0.1, 1.0);
     let major = minor * g.range(1.5, 4.0);
     let offset = sign(g) * (major - minor) * g.range(0.1, 0.9);
-    let carrier = Curve3::spiric(o, axis, n, major, minor, offset, band()).unwrap();
+    let carrier = Curve3::spiric(o, axis, n, geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()), offset, band()).unwrap();
     let mut torus = |center| Surface::Torus {
         frame: geom::Frame::new(center, axis * sign(g), perpendicular(g, axis)),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let own = torus(o);
     let mirror = torus(o + n * (2.0 * offset));
@@ -2070,8 +2066,7 @@ fn an_enclosing_patch_holds_its_chart() {
     };
     let torus = |center, major, minor| Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let spindle = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -2495,8 +2490,7 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
                 Curve3::circle(centre, normal, r, axis * f64::cos(s) + radial * f64::sin(s));
             let torus = Surface::Torus {
                 frame: geom::Frame::new(centre, axis, u_ref),
-                major_radius: r,
-                minor_radius: s * r,
+                ring: geom::RingTorus::fixture(r, s * r, geom_core::Tol::witness()),
             };
             let lean = radial.cross(axis) * f64::cos(s.asin()) + axis * (sense * s);
             let villarceau = Curve3::circle(

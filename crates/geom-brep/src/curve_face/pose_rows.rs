@@ -56,8 +56,7 @@ fn cone() -> geom::Surface<f64> {
 fn torus() -> geom::Surface<f64> {
     geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.7,
+        ring: geom::RingTorus::fixture(2.0, 0.7, geom_core::Tol::witness()),
     }
 }
 

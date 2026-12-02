@@ -16758,8 +16758,7 @@ mod tests {
             crate::test_support_fixtures::spiric_cap(10.0, 1.0, 5.0, (v0, v1), Tol::witness()).0;
         let spiric = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 10.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(10.0, 1.0, geom_core::Tol::witness()),
             offset: 5.0,
         };
         let (start, end) = (spiric.eval(v0), spiric.eval(v1));
@@ -19068,8 +19067,7 @@ mod tests {
             let cuts = cuts.expect("decided");
             let oval = geom::Curve3::Spiric {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
                 offset: 0.5,
             };
             assert!(!cuts.is_empty(), "the straddling edge is cut");

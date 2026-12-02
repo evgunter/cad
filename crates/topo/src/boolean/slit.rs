@@ -1971,10 +1971,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     match *surface {
         geom::Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             torus_between(
                 &points,
@@ -2323,8 +2322,7 @@ mod torus_rows {
     fn fat_torus() -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 0.98,
+            ring: geom::RingTorus::fixture(1.0, 0.98, geom_core::Tol::witness()),
         }
     }
 
@@ -3579,8 +3577,7 @@ mod marched_rider {
         let z = Vec3::new(0.0, 0.0, 1.0);
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z, Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let n = Vec3::new(0.5, 0.0, 0.75_f64.sqrt());
         let plane = geom::Surface::Plane {
@@ -3836,8 +3833,7 @@ mod spline_rider {
     fn a_spiric_reads_on_its_own_plane_and_off_any_other() {
         let spiric = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let plane =
@@ -4070,8 +4066,7 @@ mod curved_carrier_rows {
         let b = band();
         geom::Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: 0.3 + 0.5 * (b.zero() + b.escalate()),
-            minor_radius: 0.3,
+            ring: geom::RingTorus::fixture(0.3 + 0.5 * (b.zero() + b.escalate()), 0.3, geom_core::Tol::witness()),
         }
     }
 
@@ -4090,8 +4085,7 @@ mod curved_carrier_rows {
     fn spiric(offset: f64) -> geom::Curve3<f64> {
         geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset,
         }
     }
@@ -4108,8 +4102,7 @@ mod curved_carrier_rows {
         let u = Vec3::new(0.644_217_687_237_691, 0.0, 0.764_842_187_284_488_5);
         let chord = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), -Vec3::unit_y(), -u),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 0.240_408_162_972_156_28,
         };
         let wall = geom::Surface::Cylinder {
@@ -4243,8 +4236,7 @@ mod curved_carrier_rows {
         let eps = Tol::witness().eps();
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         let mint = |offset: f64| {
             geom::Curve3::spiric(
@@ -4342,8 +4334,7 @@ mod curved_carrier_rows {
         let d = Tol::witness().eps().sqrt() / 10.0;
         let s = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: d,
         };
         let wall = geom::Surface::Cylinder {
@@ -4372,8 +4363,7 @@ mod curved_carrier_rows {
     fn spiric_of(major: f64, minor: f64, offset: f64) -> geom::Curve3<f64> {
         geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             offset,
         }
     }
@@ -4431,8 +4421,7 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let other = geom::Surface::Torus {
             frame: geom::Frame::new(s.eval(0.0), Vec3::unit_x(), Vec3::unit_y()),
-            major_radius: 0.3,
-            minor_radius: 0.1,
+            ring: geom::RingTorus::fixture(0.3, 0.1, geom_core::Tol::witness()),
         };
         assert!(
             matches!(
@@ -4456,8 +4445,7 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let own = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         for f in [0.25_f64, 0.5, 0.75] {
             assert_eq!(
@@ -4483,8 +4471,7 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let at = |major_radius: f64| geom::Surface::Torus {
             frame: geom::Frame::new(s.eval(0.0), Vec3::unit_x(), Vec3::unit_y()),
-            major_radius,
-            minor_radius: 0.3,
+            ring: geom::RingTorus::fixture(major_radius, 0.3, geom_core::Tol::witness()),
         };
         let spindle = at(0.1);
         assert!(
@@ -4518,8 +4505,7 @@ mod curved_carrier_rows {
         let b = band();
         let ring = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.3,
+            ring: geom::RingTorus::fixture(2.0, 0.3, geom_core::Tol::witness()),
         };
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 5.0),
@@ -4550,8 +4536,7 @@ mod curved_carrier_rows {
         let (big, small) = (0.5, 1.0);
         let spindle = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let meridian = geom::Curve3::circle(
             Point3::new(big, 0.0, 0.0),
@@ -4590,8 +4575,7 @@ mod curved_carrier_rows {
         );
         let spindle = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 0.5,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(0.5, 1.0, geom_core::Tol::witness()),
         };
         assert!(
             matches!(

@@ -38,8 +38,7 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
         let axis = axis.normalize();
         geom::Surface::Torus {
             frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     };
     let ring = (Point3::origin(), Vec3::unit_z(), 2.0, 0.5);

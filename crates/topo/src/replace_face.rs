@@ -1403,10 +1403,9 @@ fn transport_curve<T: Decide>(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             match curve {
                 Curve3::Circle(conic_k) => {
@@ -1501,15 +1500,13 @@ pub(crate) fn translate_curve<T: Real>(curve: &Curve3<T>, delta: Vec3<T>) -> Cur
         Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(delta)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
-        } => Curve3::Spiric {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Curve3::Spiric {
             frame: carrier_frame.with_origin(carrier_frame.origin() + delta),
-            major_radius: *major_radius,
-            minor_radius: *minor_radius,
+            ring: S3B_RING(*major_radius, *minor_radius),
             offset: *offset,
-        },
+        } },
         // A translation is affine: the net's image, knots and weights
         // as they are held.
         Curve3::Nurbs(n) => Curve3::Nurbs(Arc::new(n.map_points(|p| p + delta))),
@@ -5343,8 +5340,7 @@ mod pose_reach_rows {
     fn a_general_cylinder_torus_pose_is_served() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         let rod = |axis: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(
@@ -5411,8 +5407,7 @@ mod pose_reach_rows {
         };
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(x, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         // On the coaxial pose's outer crossing circle, `λ = 2√2 + 1` from
         // the apex: radius and height `λ/√2`.
@@ -6541,8 +6536,7 @@ mod moved_radius_rows {
     fn a_torus_parallel_moves_from_its_own_radius() {
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         assert_eq!(
             moved(&torus, 0.125, 1.25, 0.0),
@@ -6575,8 +6569,7 @@ mod moved_radius_rows {
     fn a_parallel_near_the_axis_keeps_its_own_radius() {
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.99,
+            ring: geom::RingTorus::fixture(1.0, 0.99, geom_core::Tol::witness()),
         };
         let (radius, d) = (0.063, 0.038);
         let cos_v: f64 = (radius - 1.0) / 0.99;
@@ -6611,8 +6604,7 @@ mod moved_radius_rows {
         assert!(escalates_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         assert!(
             escalates_at_interval(&torus, max, 1.25, 0.0),

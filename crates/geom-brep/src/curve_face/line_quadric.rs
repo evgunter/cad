@@ -207,11 +207,10 @@ pub(super) fn line_method<T: Decide>(
             Formed::LineTorus,
             geom::Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             },
-        ) => {
+        ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis_unit());
             let found = line_torus_roots(
                 line,
@@ -1782,8 +1781,7 @@ pub mod fixtures {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: rr,
-            minor_radius: rm,
+            ring: geom::RingTorus::fixture(rr, rm, geom_core::Tol::witness()),
         }
     }
 

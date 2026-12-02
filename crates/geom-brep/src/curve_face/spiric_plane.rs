@@ -159,13 +159,12 @@ fn on_the_oval<T: Decide>(
 ) -> Result<Vec<Point3<T>>, MeetFault> {
     let &geom::Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = span.carrier()
     else {
         return Err(MeetFault::Desync);
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     let m = axis.cross(frame.u_ref());
     let found = line_torus_roots(
@@ -985,8 +984,7 @@ mod tests {
         for offset in [gap + 0.5, 0.0, gap - 5e-9, gap - 5e-10, gap - 1e-13] {
             let curve = Curve3::Spiric {
                 frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: R,
-                minor_radius: MINOR,
+                ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
                 offset,
             };
             let got = cross(

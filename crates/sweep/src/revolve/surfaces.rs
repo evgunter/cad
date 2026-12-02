@@ -51,8 +51,7 @@ pub(super) fn wall_surface<T: Real>(
             minor,
         } => Surface::Torus {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
-            major_radius: major,
-            minor_radius: minor,
+            ring: S3B_RING(major, minor),
         },
         WallKind::Spindle {
             center_sk,

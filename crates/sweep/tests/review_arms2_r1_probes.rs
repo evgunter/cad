@@ -39,13 +39,12 @@ fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (f64, f64, f64) {
     let s = body.face_surface(face).unwrap();
     let Surface::Torus {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = *s
     else {
         panic!("the band's surface is a torus, got {s:?}");
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let center = frame.origin();
     (major_radius, minor_radius, center.y)
 }

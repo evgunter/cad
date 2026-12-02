@@ -89,8 +89,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                major_radius: 4.0,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(4.0, 1.0, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -166,10 +165,9 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             torus_dist(center, axis, major_radius, minor_radius, q)
         }
@@ -235,9 +233,8 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
-        } => {
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             p(&mut out, center);
             v(&mut out, axis);
@@ -454,8 +451,7 @@ fn cyl(radius: f64) -> Surface<f64> {
 fn torus(major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -541,13 +537,12 @@ fn torus_ring_refuses_spindle_crossing() {
     // Well inside both margins, the mint carries R and updates r.
     let minted = offset_surface(&torus(2.0, 1.0), 0.5, band()).unwrap();
     let Surface::Torus {
-        major_radius,
-        minor_radius,
+        ring: torus_ring,
         ..
     } = minted
     else {
         panic!("torus offset must stay a torus");
-    };
+    }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
     assert_eq!(major_radius.to_bits(), 2.0f64.to_bits());
     assert_eq!(minor_radius.to_bits(), 1.5f64.to_bits());
 }
@@ -769,8 +764,7 @@ fn offset_distance_reads_back_the_minted_distance() {
         },
         Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         },
         Surface::Cone {
             frame: geom::Frame::new(o, z, x),

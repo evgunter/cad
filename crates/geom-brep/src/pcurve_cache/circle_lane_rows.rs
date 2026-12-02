@@ -70,8 +70,7 @@ pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.3, 1.0).normalize(),
             Vec3::unit_x(),
         ),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -158,13 +157,12 @@ fn cone_tilt_for(surface: &Surface<f64>, alpha: f64, h: f64, target: f64) -> f64
 /// circles, `δ²/2r` off it at most.
 fn crest_circle(surface: &Surface<f64>, delta: f64, phi: f64) -> Curve3<f64> {
     let Surface::Torus {
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = *surface
     else {
         unreachable!("a crest circle is a torus's")
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let (s, c) = phi.sin_cos();
     let centre = Vec3::new(c, s, 0.0) * delta + Vec3::new(0.0, 0.0, minor_radius);
     framed_circle(
@@ -597,10 +595,9 @@ fn form_at<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (_, rho, h) = split(center, axis);
             let tube = |x: T| x.powi(2) + h.powi(2) - minor_radius.powi(2);
@@ -648,8 +645,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         ] {
             let surface = Surface::Torus {
                 frame: geom::Frame::new(at, axis, u_ref),
-                major_radius: major,
-                minor_radius: major * ratio,
+                ring: geom::RingTorus::fixture(major, major * ratio, geom_core::Tol::witness()),
             };
             for target in [1e-12, 2e-10, 1e-9] {
                 let delta = (2.0 * major * ratio * target).sqrt();
@@ -1151,8 +1147,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 let (major, minor) = (scale, scale * ratio);
                 let surface = Surface::Torus {
                     frame: geom::Frame::new(place, axis, u_ref),
-                    major_radius: major,
-                    minor_radius: minor,
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 };
                 let carrier = if s.below(2) == 0 {
                     let delta = (2.0 * minor * off(&mut s)).sqrt();

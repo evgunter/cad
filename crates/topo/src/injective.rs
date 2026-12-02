@@ -682,16 +682,15 @@ pub(crate) fn by_kind(
         | Surface::Cone { .. }
         | Surface::Sphere { .. } => Ok(()),
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => geom_brep::TorusRefusal::require_at(*major_radius, *minor_radius, RING_TORUS, band)
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); geom_brep::TorusRefusal::require_at(*major_radius, *minor_radius, RING_TORUS, band)
             .map(|_| ())
             .map_err(|refusal| EngineRefusal::TorusNotRing {
                 face,
                 side: Which::First,
                 refusal: Box::new(refusal),
-            }),
+            }) },
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -5268,12 +5267,11 @@ impl WallImage {
     fn of(surface: &Surface<Interval>, w: Wall) -> Option<Self> {
         let Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
         } = *surface
         else {
             return None;
-        };
+        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         let v_ref = axis.cross(u_ref);
         let (su, cu) = w.u0.sin_cos();
@@ -7844,8 +7842,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         (
             &(Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
             }
             | Surface::Spindle {
                 frame: torus_frame,
@@ -7853,7 +7850,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
                 minor_radius,
             }),
             Axis::U,
-        ) => {
+        ) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let radial = torus_frame.radial(b);
             Some(Trig {
@@ -7865,8 +7862,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         (
             &(Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
             }
             | Surface::Spindle {
                 frame: torus_frame,
@@ -7874,7 +7870,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
                 minor_radius,
             }),
             Axis::V,
-        ) => {
+        ) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let (s, c) = b.sin_cos();
             Some(ring(
@@ -9347,8 +9343,7 @@ mod by_kind_rows {
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            major_radius: p(major),
-            minor_radius: p(1.0),
+            ring: geom::RingTorus::fixture(p(major), p(1.0), geom_core::Tol::witness()),
         }
     }
 
@@ -9395,12 +9390,12 @@ mod by_kind_rows {
         let sheet = |major: f64| {
             let Surface::Torus {
                 frame,
-                minor_radius,
+                ring,
                 ..
             } = torus(major)
             else {
                 unreachable!("the row's torus")
-            };
+            }; let minor_radius = ring.minor_radius();
             Surface::Spindle {
                 frame,
                 major_radius: Interval::from_bounds(major, major),
@@ -11455,8 +11450,7 @@ mod presentation_rows {
                 "torus",
                 Surface::Torus {
                     frame: frame(),
-                    major_radius: iv0(2.0),
-                    minor_radius: iv0(0.5),
+                    ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
                 },
                 [true, true],
             ),
@@ -19585,8 +19579,7 @@ mod presentation_rows {
     fn ring(major: f64) -> Surface<Interval> {
         Surface::Torus {
             frame: geom::Frame::new(origin(), ez(), ex()),
-            major_radius: iv0(major),
-            minor_radius: iv0(0.5),
+            ring: geom::RingTorus::fixture(iv0(major), iv0(0.5), geom_core::Tol::witness()),
         }
     }
 
@@ -19601,8 +19594,7 @@ mod presentation_rows {
     fn spiric() -> Curve3<Interval> {
         Curve3::Spiric {
             frame: geom::Frame::new(origin(), ez(), ex()),
-            major_radius: iv0(2.0),
-            minor_radius: iv0(0.5),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
             offset: iv0(OFF),
         }
     }
@@ -19906,8 +19898,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.6), iv0(0.8)),
                 ex(),
             ),
-            major_radius: iv0(2.03),
-            minor_radius: iv0(0.47),
+            ring: geom::RingTorus::fixture(iv0(2.03), iv0(0.47), geom_core::Tol::witness()),
         };
         for (sigma, kappa) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
             let w = Wall {
@@ -20283,8 +20274,7 @@ mod presentation_rows {
             };
             Surface::Torus {
                 frame: geom::Frame::new(center, ez(), ex()),
-                major_radius: iv0(2.0),
-                minor_radius: iv0(0.5),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
             }
         }
 
@@ -20295,8 +20285,7 @@ mod presentation_rows {
             };
             Curve3::Spiric {
                 frame: geom::Frame::new(origin(), axis, ex()),
-                major_radius: iv0(2.0),
-                minor_radius: iv0(0.5),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
                 offset: iv0(OFF),
             }
         }
@@ -20924,8 +20913,7 @@ mod presentation_rows {
         );
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 + rho)), ez(), ex()),
-            major_radius: iv0(1.0),
-            minor_radius: iv0(rho),
+            ring: geom::RingTorus::fixture(iv0(1.0), iv0(rho), geom_core::Tol::witness()),
         };
         let on_torus = |u: f64, v: f64| {
             let r = 1.0 + rho * v.cos();
@@ -25499,8 +25487,7 @@ mod focal_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            major_radius: iv0(2.0),
-            minor_radius: iv0(0.5),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
         };
         let image = FocalImage {
             va: 0.0,

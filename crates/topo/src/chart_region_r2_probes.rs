@@ -153,8 +153,7 @@ fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     }
     let torus = |major: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(major, 0.5, geom_core::Tol::witness()),
     };
     // A ring torus certifies `R − r` in azimuth and `r` in the
     // meridian; a degenerate one (R = r, the horn torus) refuses.

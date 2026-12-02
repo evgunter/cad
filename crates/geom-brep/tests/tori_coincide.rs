@@ -34,8 +34,7 @@ fn data(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> TorusData
 fn surface(t: TorusData<f64>) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(t.center, t.axis.get(), t.axis.orthonormal_basis().0),
-        major_radius: t.major_radius,
-        minor_radius: t.minor_radius,
+        ring: geom::RingTorus::fixture(t.major_radius, t.minor_radius, geom_core::Tol::witness()),
     }
 }
 

@@ -36,8 +36,7 @@ fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<
     let axis = axis.normalize();
     Surface::Torus {
         frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
 
@@ -225,12 +224,12 @@ fn oracle_gap(values: &[f64], [ra, rb]: [f64; 2]) -> f64 {
 fn values_of(t: &Surface<f64>, partner: &Surface<f64>) -> Vec<f64> {
     let &Surface::Torus {
         frame: carrier_frame,
-        major_radius,
+        ring,
         ..
     } = t
     else {
         panic!("the first surface is the torus")
-    };
+    }; let major_radius = ring.major_radius();
     let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let core = Core::of(center, axis, major_radius);
     match *partner {
@@ -244,9 +243,9 @@ fn values_of(t: &Surface<f64>, partner: &Surface<f64>) -> Vec<f64> {
         }
         Surface::Torus {
             frame,
-            major_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             circle_values(core, Core::of(center, axis, major_radius))
         }
@@ -369,8 +368,7 @@ fn a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band() {
             Vec3::new(a[0], a[1], a[2]),
             Vec3::new(u[0], u[1], u[2]),
         ),
-        major_radius: big,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
     };
     let z = band().zero();
     let r1 = 12.656385726945569;
@@ -686,8 +684,7 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         let center = p(0.0, 0.0, 0.0) + unit_vector(&mut g) * far;
         let t = Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         // The core point, in the sweep's own frame: on a first cut or
         // anywhere.
@@ -737,14 +734,13 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
                 }
                 Surface::Torus {
                     frame: geom::Frame::new(q + radial * big2, axis2, square_to(&mut g, axis2)),
-                    major_radius: big2,
-                    minor_radius: rho,
+                    ring: geom::RingTorus::fixture(big2, rho, geom_core::Tol::witness()),
                 }
             }
         };
         let rho = match partner {
             Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
-            Surface::Torus { minor_radius, .. } => minor_radius,
+            Surface::Torus { ring: torus_ring, .. } => { let minor_radius = torus_ring.minor_radius(); minor_radius },
             _ => unreachable!(),
         };
         if rho <= 0.0 {
@@ -811,8 +807,7 @@ fn two_tori_read_alike_in_either_order() {
             Vec3::new(a[0], a[1], a[2]),
             Vec3::new(u[0], u[1], u[2]),
         ),
-        major_radius: big,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
     };
     let donut = torus(p(0.0, 0.0, 0.0), Vec3::unit_z(), 2.0, 0.5);
     let pairs = [
@@ -910,7 +905,8 @@ fn two_tori_read_alike_in_either_order() {
                 minor_radius: r1, ..
             },
             Surface::Torus {
-                minor_radius: r2, ..
+                ring,
+                ..
             },
         ) = (x, y)
         else {
@@ -918,7 +914,7 @@ fn two_tori_read_alike_in_either_order() {
         };
         let gap = oracle_gap(&values_of(x, y), [*r1, *r2]);
         match read {
-            Some(true) => assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}"),
+            Some(true) => { let r2 = ring.minor_radius(); assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}") },
             Some(false) => assert!(
                 gap >= b.escalate() - 1e-11,
                 "pose {i}: transverse at {gap:e}"

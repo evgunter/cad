@@ -849,8 +849,7 @@ impl<'a> Resolver<'a> {
                     .positive_length(id, TORUS_RING, major_radius - minor_radius)?;
                 Ok(Surface::Torus {
                     frame: carrier_frame,
-                    major_radius,
-                    minor_radius,
+                    ring: S3B_RING(major_radius, minor_radius),
                 })
             }
             "QUASI_UNIFORM_SURFACE" => {

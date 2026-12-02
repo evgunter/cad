@@ -118,7 +118,7 @@ fn p2_storage_contract_holds_at_unaligned_constants() {
         .body
         .faces()
         .filter_map(|(fk, _)| match hollow.body.face_surface(fk) {
-            Ok(Surface::Torus { minor_radius, .. }) => Some(minor_radius.to_bits()),
+            Ok(Surface::Torus { ring, .. }) => { let minor_radius = ring.minor_radius(); Some(minor_radius.to_bits()) },
             _ => None,
         })
         .collect();

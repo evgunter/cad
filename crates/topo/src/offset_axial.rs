@@ -1252,10 +1252,9 @@ fn classify<T: Decide>(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), center, ALIGNMENT)? || !on_axis(center)? {
                 return Err(not_axial("a torus whose centre is off the body's axis"));
@@ -2314,11 +2313,11 @@ fn mint_carrier<T: Decide>(
             (
                 Surface::Torus {
                     frame: torus_frame,
-                    major_radius,
+                    ring,
                     ..
                 },
                 Curve3::Circle(circle),
-            ) => {
+            ) => { let major_radius = ring.major_radius();
                 let seam_frame = &circle.frame();
                 let cc = seam_frame.origin();
                 let center = torus_frame.origin();
@@ -3161,10 +3160,9 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // and certify an edge it never measured.
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             let rho = frame.radial(p).norm();
             let h = frame.station(p) - frame.station(center);
@@ -4591,8 +4589,7 @@ mod keep_turn_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let (floor, ceiling) = param_speeds(&carrier)

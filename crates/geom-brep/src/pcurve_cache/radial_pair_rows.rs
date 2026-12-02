@@ -66,8 +66,7 @@ fn unit_sphere() -> Surface<f64> {
 fn ring_torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 

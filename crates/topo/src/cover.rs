@@ -392,9 +392,8 @@ fn face_cover_in<T: Decide>(
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
-        } => {
+            ring: torus_ring,
+        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
             let ring = constraint(|| {
                 geom::is_ring_torus(*major_radius, *minor_radius, band)
                     .then_some(())
@@ -1232,8 +1231,7 @@ pub(crate) fn bounded_torus_window<T: Decide>(
     face: FaceKey,
 ) -> Option<TorusWindowPair<T>> {
     let Ok(&Surface::Torus {
-        major_radius,
-        minor_radius,
+        ring,
         ..
     }) = body.proven_face(face).surface()
     else {

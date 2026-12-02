@@ -159,13 +159,12 @@ impl<T: Real> ChartInverse<T> {
                 radius: radius.get(),
             },
             Surface::Torus {
-                major_radius,
-                minor_radius,
+                ring,
                 ..
-            } => ChartArm::Torus {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); ChartArm::Torus {
                 major: major_radius,
                 minor: minor_radius,
-            },
+            } },
             Surface::Spindle {
                 major_radius,
                 minor_radius,
@@ -487,10 +486,9 @@ impl<T: Decide> Surface<T> {
             }
             Self::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let center = frame.origin();
                 about(center, frame.axis_unit()).1.and_then(|r| {
                     let m = center + r * major_radius;
@@ -538,8 +536,7 @@ mod tests {
             },
             Surface::Torus {
                 frame: crate::Frame::new(o, axis, u_ref),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ]
     }
@@ -659,9 +656,9 @@ mod tests {
                     // Beside the tube circle, along its plane and across it.
                     Surface::Torus {
                         frame,
-                        major_radius,
+                        ring,
                         ..
-                    } if off != 0.0 => {
+                    } if off != 0.0 => { let major_radius = ring.major_radius();
                         let m = frame.origin() + radial * major_radius;
                         out.push(m + radial * off);
                         out.push(m + a * off);
@@ -779,8 +776,7 @@ mod tests {
             },
             Surface::Torus {
                 frame: crate::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ];
         for s in &surfaces {
@@ -908,8 +904,7 @@ mod tests {
             (
                 Surface::Torus {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    major_radius: iv(2.0),
-                    minor_radius: iv(0.5),
+                    ring: crate::RingTorus::fixture(iv(2.0), iv(0.5), geom_core::Tol::witness()),
                 },
                 on_axis,
                 "the torus's axis",
@@ -917,8 +912,7 @@ mod tests {
             (
                 Surface::Torus {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    major_radius: iv(2.0),
-                    minor_radius: iv(0.5),
+                    ring: crate::RingTorus::fixture(iv(2.0), iv(0.5), geom_core::Tol::witness()),
                 },
                 tube,
                 "the torus's tube circle",

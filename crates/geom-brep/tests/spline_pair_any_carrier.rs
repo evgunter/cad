@@ -705,8 +705,7 @@ fn a_carrier_the_door_cannot_enclose_is_refused_by_kind_and_span() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         offset: 1.5,
     };
     let plane = Surface::Plane {

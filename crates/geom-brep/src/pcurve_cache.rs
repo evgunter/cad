@@ -3884,19 +3884,10 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
         }
         // A sheet's form is its whole torus's: the conversion reads the
         // sheet's factor of it (`projected::Meters::over`).
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => CanonicalSurface::Torus {
+        Surface::Torus { .. } | Surface::Spindle { .. } => { let (major_radius, minor_radius) = twin.revolved_radii();CanonicalSurface::Torus {
             major: cross(major_radius),
             minor: cross(minor_radius),
-        },
+        } },
         Surface::Nurbs(_) | Surface::Approx(_) => {
             return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
         }
@@ -4695,7 +4686,10 @@ mod limb2_memo {
                 };
                 format!("{:?}|{:?}|{:?}", carrier.kind(), ends(&lo), ends(&hi))
             }
-            _ => format!("{:?}|{:?}", carrier.map_scalar(lo), carrier.map_scalar(hi)),
+            geom::CurveData::Nurbs(n) => format!("{:?}|{:?}", n.map_scalar(lo), n.map_scalar(hi)),
+            geom::CurveData::Periodic(n) => {
+                format!("{:?}|{:?}", n.map_scalar(lo), n.map_scalar(hi))
+            }
         };
         let surface = match surface.data() {
             geom::SurfaceData::Analytic(data) => {
@@ -6480,7 +6474,7 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
         Surface::Sphere { frame, .. } | Surface::Torus { frame, .. } => {
             let radius = match *surface {
                 Surface::Sphere { radius, .. } => radius.get(),
-                Surface::Torus { minor_radius, .. } => minor_radius,
+                Surface::Torus { ring, .. } => { let minor_radius = ring.minor_radius(); minor_radius },
                 _ => unreachable!("the arm matched a sphere or a torus"),
             };
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -6488,7 +6482,7 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
             // algebra with the spine offset `rad·R` added (R = 0
             // recovers the sphere — the sphere arm passes 0).
             let major = match *surface {
-                Surface::Torus { major_radius, .. } => major_radius,
+                Surface::Torus { ring, .. } => { let major_radius = ring.major_radius(); major_radius },
                 _ => T::zero(),
             };
             let cv = axis.cross(u_ref);
@@ -6570,16 +6564,7 @@ struct ChartWindings {
 fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
     match *surface {
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => major_radius + minor_radius,
+        Surface::Torus { .. } | Surface::Spindle { .. } => { let (major_radius, minor_radius) = surface.revolved_radii();major_radius + minor_radius },
         Surface::Cone { half_angle, .. } => v_sup * half_angle.sin(),
         // Non-periodic charts have no azimuth, so there is no lever to
         // answer — not even 1. Every caller asks on a periodic chart
@@ -6616,10 +6601,9 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             radius.get() * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
         }
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => major_radius - minor_radius,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); major_radius - minor_radius },
         Surface::Spindle {
             major_radius,
             minor_radius,
@@ -7154,14 +7138,12 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
         Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => Surface::Torus {
+        } => { Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
-        },
+            ring,
+        } },
         Surface::Spindle {
             major_radius,
             minor_radius,
@@ -7294,19 +7276,7 @@ fn frame_defect<T: Real>(surface: &Surface<T>, v_reach: T) -> T {
             let defect = mutants::frame(d_radial, d_axis).unwrap_or(defect);
             defect * radius.get()
         }
-        Surface::Torus {
-            frame: carrier_frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame: carrier_frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            // `(R + r·cos v)·Δrad + r·sin v·Δaxis`: the tube's share is
+        Surface::Torus { frame: carrier_frame, .. } | Surface::Spindle { frame: carrier_frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();// `(R + r·cos v)·Δrad + r·sin v·Δaxis`: the tube's share is
             // the sphere's, `r` levering the two defects at their norm,
             // and the spine's `|R|`, signed on a spindle sheet.
             let (d_axis, d_radial) = defect(&carrier_frame);
@@ -7314,7 +7284,7 @@ fn frame_defect<T: Real>(surface: &Surface<T>, v_reach: T) -> T {
             #[cfg(test)]
             let tube = mutants::frame(d_radial, d_axis).unwrap_or(tube);
             d_radial * major_radius.abs() + tube * minor_radius
-        }
+        },
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("frame_defect: check 4's periodic arm reads an analytic periodic chart")
         }
@@ -7764,20 +7734,10 @@ fn incidence<T: Decide>(
             }
         }
         (
-            &Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            }
-            | &Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            },
+            &Surface::Torus { frame, .. } | &Surface::Spindle { frame, .. },
             Derivation::TorusParallel { .. } | Derivation::TorusMeridian { .. },
         ) => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = c - center;
@@ -8304,7 +8264,7 @@ fn run_focal_section_checks<T: Decide>(
     };
     let tube = match (surface, carrier) {
         (Surface::Cone { .. }, Curve3::Ellipse(..)) => None,
-        (Surface::Torus { minor_radius, .. }, Curve3::Circle(..)) => Some(*minor_radius),
+        (Surface::Torus { ring, .. }, Curve3::Circle(..)) => { let minor_radius = ring.minor_radius(); Some(minor_radius) },
         (Surface::Cone { .. } | Surface::Torus { .. }, _) => {
             return Err(mismatch(
                 "a focal-section image is a cone's ellipse or a torus's circle, and the \
@@ -8497,10 +8457,9 @@ fn focal_section_envelope<T: Real>(
         }
         Surface::Torus {
             frame,
-            major_radius: big,
-            minor_radius: r,
+            ring,
             ..
-        } => {
+        } => { let big = ring.major_radius(); let r = ring.minor_radius();
             let center = frame.origin();
             let v_r = v0 + vl * t0;
             let (sv, cv_r) = v_r.sin_cos();
@@ -8675,8 +8634,7 @@ fn run_spiric_checks_as<T: Decide>(
     // ---- Check 1: the certified lane. ----
     let Curve3::Spiric {
         frame,
-        major_radius: r_major,
-        minor_radius: r_minor,
+        ring,
         offset: c_offset,
     } = *carrier
     else {
@@ -8684,7 +8642,7 @@ fn run_spiric_checks_as<T: Decide>(
             image: PcurveKind::Spiric,
             why: "the carrier is not a spiric, so no spiric image is its own",
         });
-    };
+    }; let r_major = ring.major_radius(); let r_minor = ring.minor_radius();
     let (c_c, a_c, n_c) = (frame.origin(), frame.axis(), frame.u_ref());
     let chart = surface.kind();
     // The image kind IS the chart kind, exhaustively: a spiric lies on
@@ -8734,11 +8692,10 @@ fn run_spiric_checks_as<T: Decide>(
             SpiricImage::Wall { torus, .. },
             &Surface::Torus {
                 frame: torus_frame,
-                major_radius: s_major,
-                minor_radius: s_minor,
+                ring,
                 ..
             },
-        ) => {
+        ) => { let s_major = ring.major_radius(); let s_minor = ring.minor_radius();
             let (s_center, s_axis) = (torus_frame.origin(), torus_frame.axis());
             let arm = crate::ExtentBall::of_covered(surface.cover().as_ref().ok()).lever();
             let torus_center = |t: WallTorus| t.center(c_c, n_c, c_offset);
@@ -8883,12 +8840,12 @@ fn run_spiric_checks_as<T: Decide>(
         }
         SpiricImage::Wall { .. } => {
             let Surface::Torus {
-                minor_radius: chart_minor,
+                ring,
                 ..
             } = *surface
             else {
                 return Err(PcurveCertifyError::UnsupportedChart { chart });
-            };
+            }; let chart_minor = ring.minor_radius();
             // The identity's own residue is zero; what is left is the
             // drift check 1 admitted, carried through the two channels
             // it reaches.
@@ -9016,9 +8973,8 @@ pub fn chart_stretch_sup<T: Real>(
         // The sphere/torus second parameter IS an angle (M6-3): its
         // arm is the polar / meridional radius.
         Surface::Sphere { radius, .. } => Ok((azimuth(), SupSpeed::new(radius.get()))),
-        Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
-            Ok((azimuth(), SupSpeed::new(minor_radius)))
-        }
+        Surface::Torus { .. } | Surface::Spindle { .. } => { let (_, minor_radius) = surface.revolved_radii();Ok((azimuth(), SupSpeed::new(minor_radius)))
+        },
         // A described NURBS chart's honest arms are its derivative-net
         // stretch bounds (`sup |S_u|`, `sup |S_v|`) — over-statements
         // of the local stretch, the safe direction exactly as the
@@ -10740,9 +10696,8 @@ impl<T: Decide> Placement<T> {
             }
         });
         let (tube, latitude) = match *surface {
-            Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
-                (minor_radius, T::one())
-            }
+            Surface::Torus { .. } | Surface::Spindle { .. } => { let (_, minor_radius) = surface.revolved_radii();(minor_radius, T::one())
+            },
             Surface::Sphere { radius, .. } => (T::one(), radius.get()),
             _ => (T::one(), T::one()),
         };
@@ -11288,21 +11243,9 @@ fn farthest_at<T: Real>(
             let center = frame.origin();
             (center, radius.get())
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let center = frame.origin();
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();let center = frame.origin();
             (center, major_radius.abs() + minor_radius)
-        }
+        },
         Surface::Cone { frame, .. } => {
             let apex = frame.origin();
             (apex, T::zero())
@@ -12706,17 +12649,8 @@ fn derive_class_zero<T: Decide>(
         // sheet holds the same parallels and meridians, its tube angle
         // named in [`Window::Sheet`], and its oblique circles take the
         // general lane.
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
-            let (t_center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();
+let (t_center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let Some(tube) = RevolvedTube::of(surface) else {
                 unreachable!("the arm matched a torus or a sheet")
             };
@@ -13474,13 +13408,13 @@ fn torus_oblique_circle<T: Decide>(
         &Curve3::Circle(circle),
         &Surface::Torus {
             frame: torus_frame,
-            major_radius: big,
-            minor_radius: r,
+            ring,
         },
     ) = (carrier, surface)
     else {
         unreachable!("torus_oblique_circle: the torus arm reads a circle carrier")
     };
+    let (big, r) = (ring.major_radius(), ring.minor_radius());
     let (c, n) = (circle.frame().origin(), circle.axis());
     let (center, axis, u_ref) = (
         torus_frame.origin(),
@@ -13669,19 +13603,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             )
             .abs()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = crate::implicit::axial_radial(p, center, axis);
             ((w.norm() - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius
         }
@@ -14259,13 +14181,12 @@ fn spiric_chart_pcurve<T: Decide>(
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
     let Curve3::Spiric {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring: torus_ring,
         offset,
     } = *carrier
     else {
         unreachable!("spiric_chart_pcurve: the one caller, `chart_pcurve`, routes spirics only")
-    };
+    }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
     let (center, axis, n) = (
         carrier_frame.origin(),
         carrier_frame.axis(),
@@ -15884,8 +15805,7 @@ mod tests {
         let (major, minor) = (2.0_f64, 1.0_f64);
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
         let circle = |center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>| {
             Curve3::Circle(geom::Circle::new(
@@ -17114,8 +17034,7 @@ mod off_chart_class_rows {
         let (major, minor, offset) = (2.0, 0.75, 0.5);
         let spiric = Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             offset,
         };
         let crossed_torus = Surface::Torus {
@@ -17124,8 +17043,7 @@ mod off_chart_class_rows {
                 (Vec3::unit_x() + Vec3::unit_y() * (mid / major)).normalize(),
                 Vec3::unit_z(),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
         let cases: [(&str, Curve3<f64>, Surface<f64>); 4] = [
             (
@@ -17952,14 +17870,12 @@ mod limb2_quick_rows {
         let carrier_frame = geom::Frame::new(center, axis, u_ref);
         let spiric = Curve3::Spiric {
             frame: carrier_frame,
-            major_radius: 1.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
             offset: 0.8,
         };
         let torus = Surface::Torus {
             frame: carrier_frame,
-            major_radius: 1.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(center + u_ref * 0.8, u_ref, axis.cross(u_ref)),

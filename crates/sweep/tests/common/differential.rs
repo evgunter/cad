@@ -1136,14 +1136,14 @@ pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
             // lemon sheet, where `R < 0`.
             geom::Surface::Torus {
                 frame,
-                major_radius,
+                ring,
                 ..
             }
             | geom::Surface::Spindle {
                 frame,
                 major_radius,
                 ..
-            } => {
+            } => { let major_radius = ring.major_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let w = p - center;
                 let radial = w - axis * w.dot(axis);

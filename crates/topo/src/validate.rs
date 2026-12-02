@@ -7753,8 +7753,7 @@ pub(crate) fn tier3_local_checks_marked<
                 // a nonpositive `r` would quote it: at `r = −R` the
                 // difference reads `2R`, definitely positive.
                 if let Surface::Torus {
-                    major_radius,
-                    minor_radius,
+                    ring,
                     ..
                 } = surface
                 {
@@ -8023,7 +8022,7 @@ pub(crate) fn tier3_local_checks_marked<
         } else {
             let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band)
             else {
-                continue; // unreachable on tier-1 input
+                continue; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); // unreachable on tier-1 input
             };
             let wrap = curve.description().is_wrap();
             let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
@@ -16577,8 +16576,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let (p0, p1) = (spiric.eval(-FRAC_PI_2), spiric.eval(FRAC_PI_2));
@@ -16597,8 +16595,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         });
         let arc = body
             .mev(

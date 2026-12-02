@@ -72,8 +72,7 @@ fn circle_carriers_are_in_the_certified_lane_on_every_revolution_kind() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     for s2 in [&sphere, &cylinder, &plane, &torus] {
         assert!(

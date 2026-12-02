@@ -365,10 +365,9 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
@@ -491,10 +490,9 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
@@ -755,28 +753,6 @@ pub(crate) const fn has_implicit_enclosure(kind: geom::SurfaceKind) -> bool {
         kind,
         K::Plane | K::Sphere | K::Cylinder | K::Torus | K::Cone
     )
-}
-
-/// Whether the tube can enclose `surface` at all: its kind is in
-/// [`has_implicit_enclosure`]'s roster and, for a torus, it is shown
-/// inside its ring convention, since a spindle or horn torus's `A`
-/// reaches zero and both enclosures refuse there. A cone needs no such
-/// test: its gate refuses only the boxes at its axis and its apex's
-/// plane, which every cone has.
-pub(crate) fn tube_encloses<T: geom_core::Decide>(
-    surface: &Surface<T>,
-    band: geom_core::Band,
-) -> bool {
-    match *surface {
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            crate::torus_convention::TorusRefusal::require(major_radius, minor_radius, band).is_ok()
-        }
-        _ => has_implicit_enclosure(surface.kind()),
-    }
 }
 
 /// `(∇f₁ × ∇f₂)·e` over `b` — **the uniqueness-tube quantity** (module
@@ -3230,8 +3206,7 @@ pub(super) mod tests {
         let u_ref = axis.cross(Vec3::new(0.3, -0.7, 0.2)).normalize();
         Surface::Torus {
             frame: geom::Frame::new(Point3::new(c[0], c[1], c[2]), axis, u_ref),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         }
     }
 
@@ -3239,12 +3214,11 @@ pub(super) mod tests {
     pub(in crate::ssi) fn on_torus(s: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
         } = *s
         else {
             unreachable!("a torus fixture")
-        };
+        }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -3259,13 +3233,12 @@ pub(super) mod tests {
     fn torus_g(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         let Surface::Torus {
             frame,
-            major_radius: big,
-            minor_radius: small,
+            ring: torus_ring,
             ..
         } = *s
         else {
             unreachable!("a torus fixture")
-        };
+        }; let big = torus_ring.major_radius(); let small = torus_ring.minor_radius();
         let (center, axis) = (frame.origin(), frame.axis());
         let q = p - center;
         let h = q.dot(axis);
@@ -3739,8 +3712,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.2,
+            ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
         };
         let b = Box3::around(Point3::new(0.8, 0.2, 0.1), 0.05);
         let mut seen = Vec::new();

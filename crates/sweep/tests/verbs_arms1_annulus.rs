@@ -106,13 +106,12 @@ fn the_dome_equator_fillets_to_a_tier_3_valid_solid_with_a_pinned_census() {
     assert_eq!(out.band_faces.len(), 1);
     let surface = out.body.face_surface(out.band_faces[0]).unwrap();
     let Surface::Torus {
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = *surface
     else {
         panic!("the band's surface is a torus, got {surface:?}");
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     assert!(
         (minor_radius - 0.05).abs() < 1e-12,
         "the tube is the requested radius, got {minor_radius}"
@@ -387,12 +386,12 @@ fn a_planted_horn_torus_is_reported_by_tier_3() {
     let surface = out.body.face_surface(band_face).unwrap().clone();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
+        ring: torus_ring,
         ..
     } = surface
     else {
         panic!("the band's surface is a torus");
-    };
+    }; let major_radius = torus_ring.major_radius();
     // Lifts RechartStrandsDescriptions: the planted horn torus is what tier 3 must report.
     let mut body = out.body.clone().into_body();
     body.set_face_surface_unvouched_for_tests(
@@ -400,8 +399,7 @@ fn a_planted_horn_torus_is_reported_by_tier_3() {
         FaceSurface::New {
             surface: Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius: major_radius * 2.0,
+                ring: geom::RingTorus::fixture(major_radius, major_radius * 2.0, geom_core::Tol::witness()),
             },
             sense: true,
         },

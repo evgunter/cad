@@ -251,10 +251,9 @@ fn carrier_desc_on<T: Decide>(
         }),
         geom::Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
-        } => {
+        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some(CarrierDesc::Torus {
                 center,
@@ -602,8 +601,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             // tube meets the axis. The tube is asked first, since `R − r`
             // alone passes a negative `r`.
             if let geom::Surface::Torus {
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             } = surface
             {
@@ -620,7 +618,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             }
             // The chart's own length scale, which turns `|∇F| − 1` (the
             // elevation over it) into metres — not a curvature bound.
-            let arm = geom_brep::curvature_lever_arm(surface, p);
+            let arm = geom_brep::curvature_lever_arm(surface, p); let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let grad = geom_brep::implicit_gradient(surface, p);
             let margin = Margin::levered(grad.norm() - T::one(), arm);
             match decide("bool_pierce_normal_on_chart", margin, band) {
@@ -778,9 +776,9 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
         }
         geom::Surface::Torus {
             frame,
-            major_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             let radial = geom::Line {
                 origin: center,
@@ -1691,8 +1689,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         });
         let (sv, cv) = v.sin_cos();
         let p = Point3::new(big_r + r * cv, r * sv, 0.0);
@@ -1730,8 +1727,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         let (body, face) = face_on(torus(0.8, 0.5));
         // Off the tube by one and a half escalation widths: definite at
@@ -1769,8 +1765,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 0.75,
-            minor_radius: -0.3,
+            ring: geom::RingTorus::fixture(0.75, -0.3, geom_core::Tol::witness()),
         });
         let got = face_outward_normal_at(&body, face, Point3::new(1.05, 0.0, 0.0), band());
         assert!(

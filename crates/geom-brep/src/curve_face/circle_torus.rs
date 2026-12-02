@@ -297,10 +297,9 @@ fn torus_data<T: geom_core::Real>(
     match *torus {
         geom::Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some((center, axis, major_radius, minor_radius))
         }
@@ -789,8 +788,7 @@ mod tests {
                 Vec3::new(T::zero(), T::zero(), T::one()),
                 Vec3::new(T::one(), T::zero(), T::zero()),
             ),
-            major_radius: T::from_f64(R),
-            minor_radius: T::from_f64(RT),
+            ring: geom::RingTorus::fixture(T::from_f64(R), T::from_f64(RT), geom_core::Tol::witness()),
         }
     }
 
@@ -1667,8 +1665,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: R,
-            minor_radius: RT,
+            ring: geom::RingTorus::fixture(R, RT, geom_core::Tol::witness()),
         };
         for alpha in [0.3_f64, 1.9, 3.4, 5.1] {
             for &depth in depths {
@@ -1905,8 +1902,7 @@ mod tests {
             let (eps, rho) = (v[0], v[1]);
             let torus = geom::Surface::Torus {
                 frame: geom::Frame::new(p(11), w(14), w(14).orthonormal_basis().0),
-                major_radius: v[17],
-                minor_radius: v[18],
+                ring: geom::RingTorus::fixture(v[17], v[18], geom_core::Tol::witness()),
             };
             let band = Band::new(eps, 10.0 * eps).unwrap();
             match roots_of(p(2), w(5), rho, w(8), v[19], v[20], &torus, band) {
@@ -2066,8 +2062,7 @@ mod tests {
             geom::Curve3::Circle(geom::Circle::new(circle_frame, v[8])).map_scalar(T::from_f64);
         let torus = geom::Surface::Torus {
             frame: torus_frame.map_scalar(T::from_f64),
-            major_radius: at(v[18]),
-            minor_radius: at(v[19]),
+            ring: geom::RingTorus::fixture(at(v[18]), at(v[19]), geom_core::Tol::witness()),
         };
         match circle_torus_roots(&carrier, at(v[0]), at(v[1]), &torus, band) {
             Ok(Ok(CircleRoots::Certified(found))) => {

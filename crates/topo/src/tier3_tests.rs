@@ -421,8 +421,7 @@ fn cone(half_angle: f64) -> Surface<f64> {
 fn torus(major_radius: f64, minor_radius: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     }
 }
 
@@ -648,8 +647,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "torus, zero axis",
             Surface::Torus {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             K::Torus,
             D::Axis,
@@ -898,8 +896,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     };
     let spiric = |minor_radius: f64, offset: f64| Curve3::Spiric {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius,
+        ring: geom::RingTorus::fixture(2.0, minor_radius, geom_core::Tol::witness()),
         offset,
     };
     let band = geom_core::Band::linear(Tol::witness()).unwrap();

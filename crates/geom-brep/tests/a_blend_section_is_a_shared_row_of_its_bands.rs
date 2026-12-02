@@ -67,8 +67,7 @@ fn junction(centre: Point3<f64>, big: f64, r: f64, heading: f64) -> Row<f64> {
             },
             Surface::Torus {
                 frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             },
         ],
         carrier: Curve3::circle(spine, -d, r, n),

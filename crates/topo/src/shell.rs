@@ -3879,8 +3879,7 @@ mod cavity_torus_endings {
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            major_radius: p(major),
-            minor_radius: p(minor),
+            ring: geom::RingTorus::fixture(p(major), p(minor), geom_core::Tol::witness()),
         };
         match crate::injective::by_kind(crate::FaceKey::default(), &torus, band) {
             Err(refusal @ EngineRefusal::TorusNotRing { .. }) => refusal,
@@ -6564,8 +6563,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
             offset: d,
         };
         let pi = core::f64::consts::PI;

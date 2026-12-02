@@ -62,7 +62,7 @@ pub fn speed_floor<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<InfSpeed
     match carrier {
         crate::Curve3::Circle(c) => Some(InfSpeed::new(crate::Conic::speed_lo(c))),
         crate::Curve3::Ellipse(e) => Some(InfSpeed::new(crate::Conic::speed_lo(e))),
-        crate::Curve3::Spiric { minor_radius, .. } => Some(InfSpeed::new(*minor_radius)),
+        crate::Curve3::Spiric { ring, .. } => { let minor_radius = ring.minor_radius(); Some(InfSpeed::new(minor_radius)) },
         // Of the carriers with no closed form, the one with a period.
         crate::Curve3::Line(_) | crate::Curve3::Nurbs(_) | crate::Curve3::Periodic(_) => carrier
             .as_periodic()
@@ -291,15 +291,14 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
             crate::Curve3::Circle(c) => Self::Conic(c),
             crate::Curve3::Ellipse(e) => Self::Conic(e),
             crate::Curve3::Spiric {
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
                 ..
-            } => Self::Spiric {
-                major: *major_radius,
-                minor: *minor_radius,
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Self::Spiric {
+                major: major_radius,
+                minor: minor_radius,
                 offset: *offset,
-            },
+            } },
             crate::Curve3::Nurbs(n) => Self::Nurbs(n),
             // Its rates over every parameter are the whole loop's.
             crate::Curve3::Periodic(p) => Self::Nurbs(p.whole_loop()),

@@ -5140,18 +5140,17 @@ pub(super) mod tests {
                         );
                         let own = match *carrier {
                             geom::Curve3::Spiric {
-                                major_radius,
-                                minor_radius,
+                                ring,
                                 offset,
                                 ..
-                            } => (span
+                            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); (span
                                 / crate::sizing::spiric_step(
                                     target,
                                     major_radius,
                                     minor_radius,
                                     offset,
                                 ))
-                            .ceil(),
+                            .ceil() },
                             geom::Curve3::Ellipse(ref e) => {
                                 (span / crate::sizing::ellipse_step(target, e)).ceil()
                             }
@@ -5385,8 +5384,7 @@ pub(super) mod tests {
                 (
                     Surface::Torus {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        major_radius: 2.0 * scale,
-                        minor_radius: 0.5 * scale,
+                        ring: geom::RingTorus::fixture(2.0 * scale, 0.5 * scale, geom_core::Tol::witness()),
                     },
                     Analytic::Torus {
                         major: 2.0 * scale,

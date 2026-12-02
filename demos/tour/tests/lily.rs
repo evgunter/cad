@@ -42,8 +42,7 @@ mod review_probes {
         for (fk, _) in b.faces() {
             if let Ok(Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
             }) = b.face_surface(fk)
             {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());

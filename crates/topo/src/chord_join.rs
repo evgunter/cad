@@ -1904,7 +1904,7 @@ fn plane_wall_case<T: Decide>(
     // closed form exactly where the value and the join's frame do.
     if let geom::Surface::Torus {
         frame,
-        major_radius,
+        ring,
         ..
     } = *wall
     {
@@ -1943,11 +1943,10 @@ fn plane_wall_case<T: Decide>(
             geom_brep::PlaneTorusSection::SpiricOvals { s1, s2 } => {
                 let oval = |s: &geom::Curve3<T>| match *s {
                     geom::Curve3::Spiric {
-                        major_radius,
-                        minor_radius,
+                        ring,
                         offset,
                         ..
-                    } => {
+                    } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                         let (f_min, f_max) =
                             geom::spiric_f_range(major_radius, minor_radius, offset);
                         Ok(SectionCurve::Oval(SectionOval {
@@ -1976,7 +1975,7 @@ fn plane_wall_case<T: Decide>(
         };
     }
     // The cone (C5's plane×cone arm): the tilted ellipse and the
-    // axis-normal circle are conics to select an arc of; the apex lane's
+    // axis-normal circle are conics to select an arc of; let major_radius = ring.major_radius(); the apex lane's
     // generator pair is the ruling case, its tangent generator the
     // tangent one — the cylinder's parallel-axis lane, one kind over.
     // The reach names the wall it measured, and each arm refuses a wall

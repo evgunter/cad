@@ -590,8 +590,7 @@ fn only_an_incidence_reading_ends_as_one() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let ellipse = |z: f64, r: f64, d: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
@@ -687,8 +686,7 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
     );
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let got = chart_pcurve(
         &Curve3::circle(
@@ -1062,8 +1060,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a torus's parallel",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             coaxial(0.0, 2.5 + d),
         ),
@@ -1215,8 +1212,7 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
             "the torus",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(

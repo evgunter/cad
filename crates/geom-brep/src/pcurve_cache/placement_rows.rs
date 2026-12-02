@@ -32,8 +32,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let d = u_ref * phi.cos() + axis.cross(u_ref) * phi.sin();
     let tilt = (minor / major).asin();
@@ -96,8 +95,7 @@ fn arms() -> Vec<Arm> {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let lat: f64 = 0.5;
     let tube: f64 = 0.3;
@@ -106,13 +104,11 @@ fn arms() -> Vec<Arm> {
     let (wall_r, wall_rr, wall_d) = (0.09375, 0.0703125, 0.0078125);
     let wall_torus = Surface::Torus {
         frame: geom::Frame::new(o, y, x),
-        major_radius: wall_r,
-        minor_radius: wall_rr,
+        ring: geom::RingTorus::fixture(wall_r, wall_rr, geom_core::Tol::witness()),
     };
     let spiric = Curve3::Spiric {
         frame: geom::Frame::new(o, y, x),
-        major_radius: wall_r,
-        minor_radius: wall_rr,
+        ring: geom::RingTorus::fixture(wall_r, wall_rr, geom_core::Tol::witness()),
         offset: wall_d,
     };
     let wall_t = 0.8911225078866529;
@@ -405,8 +401,7 @@ fn a_projected_torus_image_names_both_its_angles_in_the_window() {
     let (major, minor, phi) = (2.0_f64, 0.5_f64, 1.1_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);
     let centre = Point3::new(0.0, 0.0, 0.0) + radial * major;
@@ -906,8 +901,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         },
         Surface::Torus {
             frame: geom::Frame::new(o, a, e1),
-            major_radius: 2.0,
-            minor_radius: 0.7,
+            ring: geom::RingTorus::fixture(2.0, 0.7, geom_core::Tol::witness()),
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),

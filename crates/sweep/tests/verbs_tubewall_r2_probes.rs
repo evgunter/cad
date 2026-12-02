@@ -80,7 +80,7 @@ fn tiers(body: &Body<f64>, what: &str) {
 fn minors(body: &Body<f64>) -> Vec<u64> {
     let mut out: Vec<u64> = Vec::new();
     for (fk, _) in body.faces() {
-        if let Ok(Surface::Torus { minor_radius, .. }) = body.face_surface(fk) {
+        if let Ok(Surface::Torus { ring, .. }) = body.face_surface(fk) {
             out.push(minor_radius.to_bits());
         }
     }

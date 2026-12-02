@@ -1938,8 +1938,7 @@ fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
     for (fk, _) in body.faces() {
         if let Ok(&pncad::geom::Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         }) = body.face_surface(fk)
         {
@@ -2476,9 +2475,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
             let lower_tube = |f| match stem.face_surface(f) {
                 Ok(pncad::topo::Surface::Torus {
                     frame,
-                    major_radius,
+                    ring: torus_ring,
                     ..
-                }) => {
+                }) => { let major_radius = torus_ring.major_radius();
                     let center = frame.origin();
                     let c = Point3::new(center.x.f(), center.y.f(), center.z.f());
                     (c - lower.center).norm() < 1e-9 && (major_radius.f() - lower.ring).abs() < 1e-9

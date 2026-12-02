@@ -305,8 +305,7 @@ fn the_torus_parallels_still_winding_reads_its_drift_once() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let mut terms = EnvelopeTerms::new();
     incidence(
@@ -342,8 +341,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let off = 0.85 * zero();
     for (what, surface, rim_center, radius) in [
@@ -443,8 +441,7 @@ fn focal_torus_a_drifted_meridional_pair_reads_once() {
     let (major, minor) = (1.0, 0.25);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let tilt = (minor / major).asin();
     let carrier = circle(
@@ -656,8 +653,7 @@ fn a_tilt_in_the_band_decides_no_class() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let off = 0.8 * band().escalate();
     for (what, surface, rim_center, radius, want) in [

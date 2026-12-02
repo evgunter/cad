@@ -168,13 +168,12 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
         };
         let &geom::Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } = curve.carrier()
         else {
             continue;
-        };
+        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -197,8 +196,7 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
         };
         let torus = geom::Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
         };
         assert_eq!(
             geom_brep::analytic_rung3(&spline, spline.domain(), &plane, &torus, band),

@@ -437,8 +437,7 @@ impl<T: Real> ArmRecord<T> {
                 let ring = geom::RingTorus::of_regular_spine(token);
                 Surface::Torus {
                     frame,
-                    major_radius: ring.major_radius(),
-                    minor_radius: ring.minor_radius(),
+                    ring: S3B_RING(ring.major_radius(), ring.minor_radius()),
                 }
             }
             (BandRecord::Torus { .. }, _) | (_, Some(_)) => return Err(Unminted::Unregulated),

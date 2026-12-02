@@ -61,9 +61,8 @@ fn solid_door_fingerprint() {
             match b.face_surface(fk) {
                 Ok(Surface::Torus {
                     frame,
-                    major_radius,
-                    minor_radius,
-                }) => {
+                    ring,
+                }) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                     row.push(1u64);
                     for v in [

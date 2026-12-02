@@ -121,8 +121,7 @@ fn torus() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -172,13 +171,12 @@ fn twin_net(
             sin2: at(half_angle.sin()).powi(2),
         },
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => CanonicalSurface::Torus {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); CanonicalSurface::Torus {
             major: at(major_radius),
             minor: at(minor_radius),
-        },
+        } },
         _ => panic!("the rows' charts are analytic"),
     };
     (net.curve().unwrap(), twin, form)

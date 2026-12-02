@@ -458,7 +458,7 @@ fn the_chain_fixture_is_g1_with_one_shared_rim() {
     let radii = |body: &Body<f64>| {
         body.faces()
             .filter_map(|(fk, _)| match body.face_surface(fk) {
-                Ok(&geom::Surface::Torus { minor_radius, .. }) => Some(minor_radius),
+                Ok(&geom::Surface::Torus { ring, .. }) => { let minor_radius = ring.minor_radius(); Some(minor_radius) },
                 _ => None,
             })
             .collect::<Vec<_>>()

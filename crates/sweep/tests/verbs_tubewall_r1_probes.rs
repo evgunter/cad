@@ -102,8 +102,7 @@ fn tori(body: &Body<f64>) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
         if let Ok(Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
         }) = body.face_surface(fk)
         {
@@ -125,7 +124,7 @@ fn closed_forms_at_varied_geometry() {
         let props = measured(&t.body);
         let ring = outer * outer - inner * inner;
         let (v, a) = match window {
-            Some((t0, t1)) => {
+            Some((t0, t1)) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
                 let th = t1 - t0;
                 (
                     th * major * PI * ring,
@@ -324,7 +323,7 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
         let inner = outer - wall;
         for f in &cavity.faces {
             match t.body.face_surface(*f) {
-                Ok(Surface::Torus { minor_radius, .. }) => {
+                Ok(Surface::Torus { ring: torus_ring, .. }) => { let minor_radius = torus_ring.minor_radius();
                     assert_eq!(
                         minor_radius.to_bits(),
                         inner.to_bits(),

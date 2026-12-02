@@ -445,8 +445,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Plane {
             frame: geom::Frame::new(

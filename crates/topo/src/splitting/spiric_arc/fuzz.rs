@@ -101,8 +101,7 @@ fn carrier<T: Decide>(
     let v3 = |v: Vec3<f64>| Vec3::new(f(v.x), f(v.y), f(v.z));
     geom::Curve3::Spiric {
         frame: geom::Frame::new(Point3::new(f(c.x), f(c.y), f(c.z)), v3(axis), v3(u)),
-        major_radius: f(t.big),
-        minor_radius: f(t.r),
+        ring: geom::RingTorus::fixture(f(t.big), f(t.r), geom_core::Tol::witness()),
         offset: f(t.o),
     }
 }
@@ -135,8 +134,7 @@ fn the_rate_bounds_hold_over_every_admitted_regime() {
         );
         let c = geom::Curve3::Spiric {
             frame: k.oval.frame,
-            major_radius: t.big,
-            minor_radius: t.r,
+            ring: geom::RingTorus::fixture(t.big, t.r, geom_core::Tol::witness()),
             offset: t.o,
         };
         let mut windows = vec![(0.0, core::f64::consts::TAU)];

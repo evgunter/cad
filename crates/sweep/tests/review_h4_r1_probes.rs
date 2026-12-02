@@ -93,8 +93,7 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
     let mirror = 0.5 - WAIST_R * 2f64.sqrt();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = link.blend.surface
     else {
@@ -102,7 +101,7 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
             "the coaxial arm mints a torus, got {:?}",
             link.blend.surface
         )
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let center = carrier_frame.origin();
     assert_eq!(
         major_radius, want_spine,
@@ -208,12 +207,12 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
         .minted(geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
+            ring,
             ..
         } = blend.surface
         else {
             panic!("the plane–sphere arm mints a torus")
-        };
+        }; let major_radius = ring.major_radius();
         let center = carrier_frame.origin();
         // The ball centre, anywhere on the spine: `major_radius` out
         // along `u` from the spine's centre.
@@ -329,8 +328,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     let s = ((big_r - r).powi(2) - r * r).sqrt();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = link.blend.surface
     else {
@@ -338,7 +336,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
             "the plane–sphere arm mints a torus, got {:?}",
             link.blend.surface
         )
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let center = carrier_frame.origin();
     assert!(
         (center.y - (floor + r)).abs() < 1e-15 && center.x.abs() < 1e-15,

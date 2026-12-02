@@ -113,9 +113,8 @@ impl<T: Decide> PlaneTorusPose<T> {
             _ => return None,
         };
         let site = crate::intersect::SectionPlane::site(plane)?;
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring?;
             let read = plane_torus_closed_form(plane, torus, band);
             let closed = match &read {
                 Err(SectionError::RoutesToGeneralRung { .. }) => false,
@@ -252,8 +251,8 @@ pub fn plane_torus_closed_form<T: Decide>(
     torus: &Surface<T>,
     band: Band,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
-    let ring = match Ring::of(torus, band) {
-        Some(ring) => ring?,
+    let ring = match Ring::of(torus) {
+        Some(ring) => ring,
         None => {
             return Err(SectionError::WrongLane {
                 expected: "plane×torus",

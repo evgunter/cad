@@ -493,8 +493,7 @@ mod tests {
             (
                 Curve3::Spiric {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    major_radius: 2.0,
-                    minor_radius: 1.0,
+                    ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
                     offset: 0.5,
                 },
                 "unlaned",

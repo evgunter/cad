@@ -306,13 +306,11 @@ fn map_surface<T: Real>(
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
-        } => Surface::Torus {
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Surface::Torus {
             frame: mapped(&carrier_frame, false),
-            major_radius,
-            minor_radius,
-        },
+            ring,
+        } },
         Surface::Spindle {
             frame: carrier_frame,
             major_radius,
@@ -423,10 +421,9 @@ pub(crate) fn map_carrier_stretched<T: Real>(
             // re-decision (the mint decided; this is data motion).
             Curve3::Spiric {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 // `(axis, u_ref, offset)` and `(−axis, −u_ref, −offset)` name
                 // one oval; under a reflection the image keeps its `v` with
                 // `axis` mapped and the plane's side negated.
@@ -441,8 +438,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
                 };
                 Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 }
             }
@@ -1049,8 +1045,7 @@ mod tests {
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(c, a, u),
-                    major_radius: 2.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                     offset: 0.2,
                 },
             ),
@@ -1090,8 +1085,7 @@ mod tests {
             &Isometry::Improper(r),
             &Curve3::Spiric {
                 frame,
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 offset: 0.3,
             },
         )
@@ -1161,8 +1155,7 @@ mod tests {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, a, u_ref),
-                    major_radius: 2.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 },
                 -1.0,
             ),

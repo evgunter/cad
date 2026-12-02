@@ -44,10 +44,9 @@ impl<T: Real> Surface<T> {
             }
             Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
-            } => Cover::torus(frame, *major_radius, *minor_radius)
-                .ok_or_else(|| refuse(Unknown::NonFinite)),
+                ring,
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Cover::torus(frame, major_radius, minor_radius)
+                .ok_or_else(|| refuse(Unknown::NonFinite)) },
             // The sheet lies on its whole revolved circle, which is the
             // tube about the circle of radius `|R|`: the signed centre
             // and its mirror across the axis sweep the same set.
@@ -154,17 +153,16 @@ impl<T: SpanLocate> Curve3<T> {
             Curve3::Ellipse(ellipse) => ellipse.cover_over(window).ok_or_else(non_finite),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let tube = Cover::tube(frame, *major_radius, *minor_radius);
+                let tube = Cover::tube(frame, major_radius, minor_radius);
                 let rectangle = crate::curves::spiric_rectangle(
                     center,
                     axis,
                     u_ref,
-                    (*major_radius, *minor_radius),
+                    (major_radius, minor_radius),
                     *offset,
                     window,
                 );

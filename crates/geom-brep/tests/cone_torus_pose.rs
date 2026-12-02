@@ -50,8 +50,7 @@ fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<
     let axis = axis.normalize();
     Surface::Torus {
         frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
 
@@ -59,12 +58,11 @@ fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<
 fn torus_distance(t: &Surface<f64>, q: Point3<f64>) -> f64 {
     let Surface::Torus {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
     } = *t
     else {
         unreachable!()
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let (c, a) = (frame.origin(), frame.axis().normalize());
     let w = q - c;
     let h = w.dot(a);

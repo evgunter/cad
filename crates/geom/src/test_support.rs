@@ -85,8 +85,7 @@ pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
                 SurfaceKind::Torus => AnalyticKind {
                     build: |x, _tol| Surface::Torus {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
-                        major_radius: x[6],
-                        minor_radius: x[7],
+                        ring: crate::RingTorus::fixture(x[6], x[7], geom_core::Tol::witness()),
                     },
                     scalars: 11,
                 },
@@ -134,8 +133,7 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
                 CurveKind::Spiric => AnalyticKind {
                     build: |x, _tol| Curve3::Spiric {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[6..9])),
-                        major_radius: x[9],
-                        minor_radius: x[10],
+                        ring: crate::RingTorus::fixture(x[9], x[10], geom_core::Tol::witness()),
                         offset: x[11],
                     },
                     scalars: 12,
@@ -257,9 +255,8 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
-        } => {
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -268,8 +265,7 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
             let (axis, u_ref) = turn(axis, u_ref);
             Surface::Torus {
                 frame: crate::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
+                ring: crate::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
             }
         }
         _ => unreachable!("only a framed analytic surface is reframed"),

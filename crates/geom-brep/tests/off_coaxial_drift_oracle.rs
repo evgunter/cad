@@ -114,8 +114,7 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
     for (big, r) in [(1.0, 0.2), (0.3, 0.2), (0.21, 0.2), (5.0, 0.1)] {
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let top = Point3::new(0.0, 0.0, r);
         poses.push((

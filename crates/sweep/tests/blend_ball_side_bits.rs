@@ -212,7 +212,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         );
         let Surface::Torus {
             frame,
-            major_radius,
+            ring,
             ..
         } = blend.surface
         else {
@@ -220,7 +220,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
                 "{name}: the coaxial arm mints a torus, got {:?}",
                 blend.surface
             );
-        };
+        }; let major_radius = ring.major_radius();
         let c = frame.origin();
         let what = format!("{name} sides ({side_a:?}, {side_b:?})");
         assert_bits(c.x, center[0], &format!("{what} centre.x"));

@@ -169,11 +169,9 @@ fn the_edge_extent_arm_is_the_minor_radius_at_the_elbows_ratio() {
         Point3::new(0.3, -0.2, 0.7),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        1.2,
-        0.225,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.05,
-        band,
-    )
+        band)
     .expect("the elbow's numbers are in regime");
     for (a, b) in [
         (0.0, TAU),
@@ -284,13 +282,12 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
     for (_, g, _) in got {
         let Curve3::Spiric {
             frame: carrier_frame,
-            major_radius: gr,
-            minor_radius: gm,
+            ring,
             offset: gd,
         } = g
         else {
             unreachable!()
-        };
+        }; let gr = ring.major_radius(); let gm = ring.minor_radius();
         let (gc, ga, gn) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -304,13 +301,12 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
         let (_, w, _) = want.remove(i);
         let Curve3::Spiric {
             frame,
-            major_radius: wr,
-            minor_radius: wm,
+            ring,
             offset: wd,
         } = w
         else {
             unreachable!()
-        };
+        }; let wr = ring.major_radius(); let wm = ring.minor_radius();
         let (wc, wa, wn) = (frame.origin(), frame.axis(), frame.u_ref());
         let reach = wc.distance(Point3::origin()) + wr + wm;
         let slack = 4.0 * reach * f64::EPSILON;
@@ -927,14 +923,13 @@ fn the_export_splines_difference_vanishes_at_its_nodes_and_respects_its_bound() 
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
     let (edge, carrier, (t0, t1)) = spiric_edges(&cavity).remove(0);
     let Curve3::Spiric {
-        major_radius,
-        minor_radius,
+        ring,
         offset,
         ..
     } = carrier
     else {
         panic!("a spiric rim carries a spiric");
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let (spline, bound) = step_export::spiric_export_spline(
         1e-4,
         &carrier,
@@ -1115,14 +1110,13 @@ mod interval_rows {
                 continue;
             };
             let Curve3::Spiric {
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
                 ..
             } = *c.carrier()
             else {
                 continue;
-            };
+            }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             for he in [e.he_plus, e.he_minus] {
                 let face = cavity
                     .get_loop(cavity.get_half_edge(he).expect("he").parent_loop)

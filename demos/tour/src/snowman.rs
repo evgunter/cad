@@ -301,10 +301,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         match *rolled.body.face_surface(f).expect("its surface") {
             Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
                 ..
-            } => {
+            } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 assert!(
                     axis.x == 0.0 && axis.z == 0.0 && axis.y.abs() == 1.0,

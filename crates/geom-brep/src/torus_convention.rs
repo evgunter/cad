@@ -192,45 +192,6 @@ impl TorusRefusal {
         })
     }
 
-    /// Both halves of the convention on a torus of radii `major` and
-    /// `minor`, the tube first ([`geom::ring_torus`] says why): the ring
-    /// they read, or the first that refuses.
-    ///
-    /// # Errors
-    ///
-    /// The refusing half's [`TorusRefusal`].
-    pub fn require<T: geom_core::Decide>(
-        major: T,
-        minor: T,
-        band: Band,
-    ) -> Result<geom::RingTorus<T>, Self> {
-        Self::require_at(major, minor, geom::RingReader::Convention.sites(), band)
-    }
-
-    /// [`Self::require`] under a reader's own funnel rows `sites`
-    /// ([`geom::RingTorus::of_at`]): a reader that decides the
-    /// convention on its own rows reads its refusal here, the half
-    /// undecided kept apart from the half decided outside.
-    ///
-    /// # Errors
-    ///
-    /// The refusing half's [`TorusRefusal`].
-    pub fn require_at<T: geom_core::Decide>(
-        major: T,
-        minor: T,
-        sites: geom::RingSites,
-        band: Band,
-    ) -> Result<geom::RingTorus<T>, Self> {
-        geom::RingTorus::of_at(major, minor, sites, band).map_err(|not| {
-            let (convention, verdict) = match not {
-                geom::NotARing::Tube { verdict, .. } => (TorusConvention::Tube, verdict),
-                geom::NotARing::Ring { verdict, .. } => (TorusConvention::Ring, verdict),
-            };
-            Self::of(convention, verdict, band).unwrap_or_else(|| {
-                unreachable!("`RingTorus::of` refuses only a half that did not read Positive")
-            })
-        })
-    }
 }
 
 impl TorusRefusal {

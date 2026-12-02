@@ -470,8 +470,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
                             EntityId::Vertex(vertex),
                         ),
                     )?,
-                    major_radius: ring.major_radius(),
-                    minor_radius: ring.minor_radius(),
+                    ring: S3B_RING(ring.major_radius(), ring.minor_radius()),
                 },
             )
         }
@@ -2194,13 +2193,12 @@ mod tests {
         };
         let built = plan(0.1).expect("the buildable size plans");
         let Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
         } = built.surface
         else {
             panic!("a mixed fillet corner's patch is a torus");
-        };
+        }; let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
         assert_eq!(
             (major_radius, minor_radius),
             (0.2, 0.1),

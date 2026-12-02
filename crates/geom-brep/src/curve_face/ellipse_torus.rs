@@ -285,13 +285,12 @@ mod tests {
                 // of the true distance per metre of arc at a crossing.
                 let geom::Surface::Torus {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     ..
                 } = *s
                 else {
                     unreachable!("a torus")
-                };
+                }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
                 let h = crate::conic_torus_harmonics(
@@ -1129,8 +1128,7 @@ mod torus_rows {
                         geom::Curve3::Ellipse(ellipse),
                         geom::Surface::Torus {
                             frame,
-                            major_radius,
-                            minor_radius,
+                            ring: torus_ring,
                             ..
                         },
                     ) = (&e, &s)
@@ -1145,7 +1143,7 @@ mod torus_rows {
                     let (hub, t_axis) = (frame.origin(), frame.axis());
                     let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                     let (answer, roots) = match ellipse_torus_roots(&e, t0, t1, &s, band) {
-                        Ok(Ok(CircleRoots::Certified(found))) => {
+                        Ok(Ok(CircleRoots::Certified(found))) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
                             ("certified", found.roots().to_vec())
                         }
                         Ok(Ok(CircleRoots::Miss)) => ("miss", vec![]),

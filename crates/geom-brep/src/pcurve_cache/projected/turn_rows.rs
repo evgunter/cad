@@ -172,8 +172,7 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
     assert!(inf(&sphere, 0.0, 7.0) < 1e-15, "past the pole");
     let torus = |major_radius, minor_radius| Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     };
     assert_eq!(inf(&torus(3.0, 1.0), -1.0, 1.0), 2.0, "a ring torus");
     assert_eq!(inf(&torus(1.0, 3.0), -1.0, 1.0), 0.0, "a spindle torus");
@@ -270,8 +269,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                major_radius: f(3.0),
-                minor_radius: f(1.0),
+                ring: geom::RingTorus::fixture(f(3.0), f(1.0), geom_core::Tol::witness()),
             },
             _ => Surface::Cone {
                 frame: geom::Frame::new(

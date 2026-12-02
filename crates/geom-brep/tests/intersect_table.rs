@@ -1528,8 +1528,7 @@ mod interval {
                 iv(Vec3::unit_y()),
                 iv(Vec3::unit_x()),
             ),
-            major_radius: Interval::from_f64(0.75),
-            minor_radius: Interval::from_f64(0.3),
+            ring: geom::RingTorus::fixture(Interval::from_f64(0.75), Interval::from_f64(0.3), geom_core::Tol::witness()),
         };
         // The axis-containing plane (generic in-xz normal) and the
         // axis-normal plane inside the tube — the f64 rows' twins.
@@ -2043,8 +2042,7 @@ fn sphere_sphere_carrier_trilean_trio() {
 fn torus_y(big_r: f64, r: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     }
 }
 
@@ -3217,8 +3215,7 @@ fn a_coaxial_cone_torus_section_is_circles_on_both() {
     };
     let torus = |major: f64, minor: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let crossed = torus(0.140625, 0.078125);
     let s = cone_torus_section(&cone, &crossed, fixture_lever(1.0), band())
@@ -3270,8 +3267,7 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.01, 0.109375, 0.0), axis, u_ref),
-        major_radius: 0.140625,
-        minor_radius: 0.078125,
+        ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
     };
     let refused = cone_torus_section(&cone, &torus, fixture_lever(1.0), band());
     assert!(
@@ -3327,8 +3323,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
     );
     let torus: Surface<f64> = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let inside = coaxial_tangent_circle(&sphere(2.0), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies")

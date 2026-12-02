@@ -65,8 +65,7 @@ impl<T: Decide> SpiricArc<T> {
         let o = self.oval;
         geom::Curve3::Spiric {
             frame: o.frame,
-            major_radius: o.major,
-            minor_radius: o.minor,
+            ring: S3B_RING(o.major, o.minor),
             offset: o.offset,
         }
     }
@@ -342,8 +341,7 @@ mod tests {
         );
         let c = geom::Curve3::Spiric {
             frame: k.oval.frame,
-            major_radius: k.oval.major,
-            minor_radius: k.oval.minor,
+            ring: geom::RingTorus::fixture(k.oval.major, k.oval.minor, geom_core::Tol::witness()),
             offset: k.oval.offset,
         };
         let (mut s, mut a) = (0.0_f64, 0.0_f64);

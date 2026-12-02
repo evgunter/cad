@@ -44,8 +44,7 @@ fn band() -> Band {
 fn carrier() -> Curve3<f64> {
     Curve3::Spiric {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: R,
-        minor_radius: RR,
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
         offset: D,
     }
 }
@@ -54,8 +53,7 @@ fn carrier() -> Curve3<f64> {
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: R,
-        minor_radius: RR,
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     }
 }
 
@@ -103,8 +101,7 @@ fn mirror_torus() -> Surface<f64> {
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        major_radius: R,
-        minor_radius: RR,
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     }
 }
 
@@ -280,7 +277,7 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "major",
             inside,
             drifted(&move |s| {
-                if let Surface::Torus { major_radius, .. } = s {
+                if let Surface::Torus { ring, .. } = s {
                     *major_radius += inside;
                 }
             }),
@@ -289,7 +286,7 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "minor",
             inside,
             drifted(&move |s| {
-                if let Surface::Torus { minor_radius, .. } = s {
+                if let Surface::Torus { ring, .. } = s {
                     *minor_radius += inside;
                 }
             }),
@@ -345,7 +342,7 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
         (
             "major",
             drifted(&move |s| {
-                if let Surface::Torus { major_radius, .. } = s {
+                if let Surface::Torus { ring, .. } = s {
                     *major_radius += definite;
                 }
             }),
@@ -532,8 +529,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
     // answer there, so the mint refuses rather than picking one.
     let perpendicular = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: R,
-        minor_radius: RR,
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     };
     let e = geom_brep::chart_pcurve(&c, &perpendicular, band())
         .unwrap_err_or_else_msg("perpendicular torus");
@@ -569,8 +565,7 @@ fn a_plane_or_torus_off_the_oval_is_read_off_at_the_mint() {
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        major_radius: R,
-        minor_radius: RR,
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     };
     let lift = Interval::from_f64;
     for (what, surface, why) in [
@@ -693,8 +688,7 @@ fn a_wall_image_names_one_torus_and_is_refused_on_the_other() {
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        major_radius: R,
-        minor_radius: RR,
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     };
     for (what, image) in [("own", own), ("mirror", mirrored)] {
         let e = certify(image, &neither, band()).unwrap_err_or_else_msg(what);
@@ -737,8 +731,7 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
     let (inside, past) = (2.0 * eps, 3.0 * k * eps);
     let chart = |center: Point3<f64>, axis: Vec3<f64>, major: f64, minor: f64| Surface::Torus {
         frame: geom::Frame::new(center, axis, Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let mirror = Point3::new(2.0 * D, 0.0, 0.0);
     let tilted = (Vec3::unit_y() + Vec3::unit_z() * (past / ARM)).normalize();

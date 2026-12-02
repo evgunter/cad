@@ -162,30 +162,16 @@ pub enum CarrierEqError {
         /// or [`CarrierRelation::SameOpposite`], never `Distinct`.
         relation: CarrierRelation,
     },
-    /// A torus outside its ring convention, whose coincidence the ring's
-    /// bound does not hold for: which torus of the pair, and the
-    /// convention's refusal, which ends in the half's lever
-    /// ([`crate::TorusConvention::sized`]). The body's own validity
-    /// refuses such a torus (`ValidationError::DegenerateTorus`), but the
-    /// ladder also reads bodies no validation has passed.
-    OffRing {
-        /// The torus refused, in the order the pair was read.
-        torus: crate::PairSide,
-        /// Its refusal.
-        refusal: crate::TorusRefusal,
-    },
 }
 
 impl CarrierEqError {
     /// The margin the refusal quotes: the escalated rung's, or the
-    /// undecided coincidence's measure; `None` for a torus off its ring
-    /// convention, whose refusal is the convention's and not a margin.
+    /// undecided coincidence's measure.
     #[must_use]
-    pub const fn reported(&self) -> Option<Indeterminate> {
+    pub const fn reported(&self) -> Indeterminate {
         match *self {
-            Self::Escalated { diag, .. } => Some(diag),
-            Self::Undecided { coincidence, .. } => Some(coincidence.reported()),
-            Self::OffRing { .. } => None,
+            Self::Escalated { diag, .. } => diag,
+            Self::Undecided { coincidence, .. } => coincidence.reported(),
         }
     }
 }
@@ -290,10 +276,8 @@ pub enum CarrierDesc<T: geom_core::Real> {
         center: Point3<T>,
         /// The unit axis of revolution.
         axis: UnitVec3<T>,
-        /// The major radius: centre to tube centre (positive).
-        major_radius: T,
-        /// The minor radius: the tube radius (positive).
-        minor_radius: T,
+        /// The radii, the ring the torus holds ([`geom::RingTorus`]).
+        ring: geom::RingTorus<T>,
         /// Whether the face's outward normal points OUT of the tube (a
         /// pipe wall) rather than into it (a toroidal cavity).
         outward: bool,
@@ -513,15 +497,13 @@ fn ladder_reading<T: Decide>(
             CarrierDesc::Torus {
                 center: p1,
                 axis: a1,
-                major_radius: r1,
-                minor_radius: t1,
+                ring: r1,
                 outward: w1,
             },
             CarrierDesc::Torus {
                 center: p2,
                 axis: a2,
-                major_radius: r2,
-                minor_radius: t2,
+                ring: r2,
                 outward: w2,
             },
         ) => {
@@ -535,8 +517,8 @@ fn ladder_reading<T: Decide>(
                 relation: same,
             };
             return match crate::tori_coincide(
-                torus((*p1, *a1, *r1, *t1)),
-                torus((*p2, *a2, *r2, *t2)),
+                torus((*p1, *a1, *r1)),
+                torus((*p2, *a2, *r2)),
                 band,
             ) {
                 crate::TorusCoincidence::One(margin) => {
@@ -554,9 +536,6 @@ fn ladder_reading<T: Decide>(
                 }
                 crate::TorusCoincidence::Undecided(diag) => {
                     Err(undecided(CoincidenceMeasure::not_zero(diag)))
-                }
-                crate::TorusCoincidence::OffRing { torus, refusal } => {
-                    Err(CarrierEqError::OffRing { torus, refusal })
                 }
             };
         }
@@ -755,14 +734,9 @@ fn cone_data<T: Decide>(
 
 /// A torus description's data as the pair's coincidence reads them.
 fn torus<T: geom_core::Real>(
-    (center, axis, major_radius, minor_radius): (Point3<T>, UnitVec3<T>, T, T),
+    (center, axis, ring): (Point3<T>, UnitVec3<T>, geom::RingTorus<T>),
 ) -> crate::TorusData<T> {
-    crate::TorusData {
-        center,
-        axis,
-        major_radius,
-        minor_radius,
-    }
+    crate::TorusData { center, axis, ring }
 }
 
 /// `v`'s part perpendicular to the unit `axis`.
@@ -1115,8 +1089,7 @@ pub mod fixtures {
         CarrierDesc::Torus {
             center: Point3::from_array(c),
             axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             outward,
         }
     }
@@ -1733,31 +1706,6 @@ mod tests {
             carrier_eq(&ring, &other, &ext, b),
             Err(CarrierEqError::Undecided { .. })
         ));
-    }
-
-    /// **A torus off its ring convention has no carrier to compare**:
-    /// a spindle (`r > R`) is refused at the ladder on the convention's
-    /// own decided verdict, naming which torus of the pair it is, as the
-    /// pose refuses it, never one carrier on a bound that holds only for
-    /// a ring.
-    #[test]
-    fn a_spindle_torus_is_refused_on_its_convention_at_the_ladder() {
-        let spindle = torus([0.0; 3], [0.0, 0.0, 1.0], 1.0, 1.5, true);
-        let ring = torus([0.0; 3], [0.0, 0.0, 1.0], 2.0, 0.5, true);
-        for (x, y, side) in [
-            (ring, spindle, crate::PairSide::Second),
-            (spindle, ring, crate::PairSide::First),
-        ] {
-            match carrier_eq(&x, &y, &ConsumedExtent::arm(1.0), band()) {
-                Err(CarrierEqError::OffRing { torus, refusal })
-                    if refusal.convention == crate::TorusConvention::Ring
-                        && matches!(refusal.standing(), crate::TorusStanding::InvalidInput(_)) =>
-                {
-                    assert_eq!(torus, side, "the refusal names the spindle");
-                }
-                other => panic!("the spindle on the {side:?} side: {other:?}"),
-            }
-        }
     }
 
     /// Aligned coincidence is the carrier ladder's honest

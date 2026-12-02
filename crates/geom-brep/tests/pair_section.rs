@@ -495,8 +495,7 @@ fn every_other_pair_is_read_elsewhere() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (a, b) in [(&plane, &plane), (&plane, &torus), (&torus, &plane)] {
         assert_eq!(
@@ -1061,8 +1060,7 @@ fn ring() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -1232,8 +1230,7 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     let center = Point3::new(0.3, -0.7, 1.1);
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let (big, r) = (2.0_f64, 0.5_f64);
     let mut checked = 0;

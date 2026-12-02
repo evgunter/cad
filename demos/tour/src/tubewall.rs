@@ -126,7 +126,7 @@ fn hollow(window: TubeWindow<f64>, tol: Tol) -> pncad::sweep::Revolved<f64> {
 fn stored_minors(body: &Body<f64>) -> Vec<f64> {
     body.faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
+            Ok(Surface::Torus { ring, .. }) => { let minor_radius = ring.minor_radius(); Some(*minor_radius) },
             _ => None,
         })
         .collect()

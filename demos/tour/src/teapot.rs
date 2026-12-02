@@ -2240,8 +2240,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         for (fk, f) in rolled.faces() {
             let Ok(Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
                 ..
             }) = rolled.face_surface(fk)
             else {

@@ -60,8 +60,7 @@ pub(super) fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 pub(super) fn torus(center: Point3<f64>, major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -375,8 +374,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
             v(0.0, (0.5f64).sin(), (0.5f64).cos()),
             Vec3::unit_x(),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (what, partner, count) in [
         ("the tilted rod", rod.clone(), 2),
@@ -460,10 +458,9 @@ fn metric_distance(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = q - center;
             let z = w.dot(axis);
@@ -3122,8 +3119,7 @@ impl Tor {
     fn surface(&self) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(self.c, self.a, self.e1),
-            major_radius: self.big_r,
-            minor_radius: self.r,
+            ring: geom::RingTorus::fixture(self.big_r, self.r, geom_core::Tol::witness()),
         }
     }
 }

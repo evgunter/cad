@@ -315,10 +315,9 @@ fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>
             )
         }
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let rr = major_radius.powi(2);
             let shifted = add(
                 &add(&radial, &mul(y2, y2)),

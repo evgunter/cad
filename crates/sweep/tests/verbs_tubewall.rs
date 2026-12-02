@@ -229,8 +229,7 @@ fn tori(body: &Body<f64>) -> Vec<TorusWall> {
     for (fk, _) in body.faces() {
         if let Ok(Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
         }) = body.face_surface(fk)
         {
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());

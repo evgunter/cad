@@ -167,11 +167,11 @@ pub enum Curve3<T: Real> {
     ///   offset ↦ −offset` alone the OTHER oval is named.
     ///
     /// [`Curve3::spiric`] is the one deciding door into this variant:
-    /// it decides the ring, the two-oval regime and the frame's
-    /// orthogonality through named predicates, exactly as
-    /// [`Curve3::ellipse`] decides its axis ordering. A struct literal
-    /// that bypasses it owns the consequences (well-defined garbage or
-    /// poison, never a panic).
+    /// it takes the torus's ring as the torus holds it, and decides the
+    /// two-oval regime and the frame's orthogonality through named
+    /// predicates, exactly as [`Curve3::ellipse`] decides its axis
+    /// ordering. A struct literal that bypasses it owns the consequences
+    /// (well-defined garbage or poison, never a panic).
     ///
     /// The locus is a bicircular quartic of genus 1 — no rational
     /// parameterization exists, so no `Nurbs` is its exact locus.
@@ -181,10 +181,9 @@ pub enum Curve3<T: Real> {
         /// `u_ref` the cutting plane's normal, square to the axis; the
         /// plane stands `offset` along it from the centre.
         frame: Frame<T>,
-        /// The torus's major radius `R` in meters.
-        major_radius: T,
-        /// The torus's minor radius `r` in meters (`R > r > 0`).
-        minor_radius: T,
+        /// The torus's radii, the ring the torus it was sectioned from
+        /// holds ([`crate::RingTorus`]): `R > r > 0`, decided there.
+        ring: crate::RingTorus<T>,
         /// The plane's signed stand-off from the torus centre along
         /// `u_ref`, in meters (`|offset| < R − r` by convention).
         offset: T,
@@ -281,20 +280,18 @@ impl<T: Real> Curve3<T> {
             (
                 Self::Spiric {
                     frame: f,
-                    major_radius,
-                    minor_radius,
+                    ring: a,
                     offset,
                 },
                 Self::Spiric {
                     frame: g,
-                    major_radius: big,
-                    minor_radius: small,
+                    ring: b,
                     offset: off,
                 },
             ) => {
                 frame(f, g)
-                    && same(*major_radius, *big)
-                    && same(*minor_radius, *small)
+                    && same(a.major_radius(), b.major_radius())
+                    && same(a.minor_radius(), b.minor_radius())
                     && same(*offset, *off)
             }
             (Self::Nurbs(n), Self::Nurbs(m)) => n.same_content(m, &same),
@@ -569,12 +566,6 @@ pub fn spiric_regime<T: Decide>(
 /// [`spiric_regime`]'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SpiricInvalid {
-    /// The minor radius is not definitely positive (a degenerate tube,
-    /// not a torus).
-    MinorNotPositive,
-    /// `R ≤ r`: not a ring torus (a horn or spindle torus, whose
-    /// axis-parallel sections are not two ovals).
-    NotARing,
     /// `offset = 0`: the cutting plane contains the axis, so each oval
     /// is a meridian circle of the torus — a [`Curve3::Circle`], the
     /// more exact kind (C1).
@@ -587,9 +578,8 @@ pub enum SpiricInvalid {
     /// cutting plane is not parallel to the torus axis.
     FrameNotOrthogonal,
     /// A constructor predicate landed in the ambiguity band or was
-    /// poisoned (`spiric_minor_positive`, `ring_torus_convention`,
-    /// `spiric_off_axis`, `spiric_two_ovals`, `spiric_two_ovals_floor`,
-    /// `spiric_frame_orthogonal`).
+    /// poisoned (`spiric_off_axis`, `spiric_two_ovals`,
+    /// `spiric_two_ovals_floor`, `spiric_frame_orthogonal`).
     Escalated(Indeterminate),
     /// The spiric's frame has no decided basis (`spiric_frame`): its axis
     /// has no direction, or its `u_ref` none square to it.
@@ -628,16 +618,6 @@ impl SpiricInvalid {
 impl core::fmt::Display for SpiricInvalid {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::MinorNotPositive => write!(
-                f,
-                "spiric construction: the minor radius is not positive (a degenerate tube, \
-                 not a torus)"
-            ),
-            Self::NotARing => write!(
-                f,
-                "spiric construction: major ≤ minor — not a ring torus, whose axis-parallel \
-                 sections are the two ovals this kind carries"
-            ),
             Self::ThroughAxis => write!(
                 f,
                 "spiric construction: offset = 0 — the cutting plane contains the axis, so \
@@ -1342,10 +1322,9 @@ impl<T: Real> Curve3<T> {
             }
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
                 offset,
-            } => {
+            } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
@@ -1376,9 +1355,10 @@ impl<T: Real> Curve3<T> {
     /// - `Ellipse`: `semi_u` and `semi_v`, each at its lower end (a zero
     ///   semi-axis is a segment or a point). Their order is free —
     ///   `u_ref` is either principal direction — so it is no margin;
-    /// - `Spiric`: `minor_radius`, lower end (the `r > 0` half of the
-    ///   ring convention). `R > r` and `|offset| < R − r` relate datums,
-    ///   and [`Curve3::spiric`] decides them;
+    /// - `Spiric`: none — its radii are its torus's ring
+    ///   ([`crate::RingTorus`]), decided where the torus was minted, and
+    ///   `|offset| < R − r` relates datums, which [`Curve3::spiric`]
+    ///   decides;
     /// - **no frame margin**: a conic's or a spiric's frame is a
     ///   [`crate::Frame`], rigid by its type, as on the surface door;
     /// - `Line`, `Nurbs`: none — a line's `dir` spans the same line at
@@ -1398,11 +1378,12 @@ impl<T: Real> Curve3<T> {
             ],
             Curve3::Spiric {
                 frame: _,
-                major_radius: _,
-                minor_radius,
+                ring: _,
                 offset: _,
-            } => vec![lower(CurveDatum::MinorRadius, *minor_radius)],
-            Curve3::Line(Line { origin: _, dir: _ }) | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+            }
+            | Curve3::Line(Line { origin: _, dir: _ })
+            | Curve3::Nurbs(_)
+            | Curve3::Periodic(_) => {
                 Vec::new()
             }
         }
@@ -1450,11 +1431,11 @@ impl<T: Decide> Curve3<T> {
             Curve3::Ellipse(e) => Some(e.azimuth(p)),
             Curve3::Spiric {
                 frame,
-                major_radius,
+                ring,
                 ..
-            } => {
+            } => { let major_radius = ring.major_radius();
                 let (center, axis) = (frame.origin(), frame.axis_unit());
-                Some(tube_section(center, axis, *major_radius, p))
+                Some(tube_section(center, axis, major_radius, p))
             }
             Curve3::Line(_) | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
         }
@@ -1618,16 +1599,13 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
-    /// The one deciding door into [`Curve3::Spiric`]: refuses a
-    /// non-positive minor radius, a non-ring torus, a plane through the
-    /// axis, a stand-off at or past the inner equator, and a cutting
-    /// plane not parallel to the axis, each through a named trilean:
+    /// The one deciding door into [`Curve3::Spiric`]: the section of
+    /// the ring torus `ring` (its radii as the torus holds them, decided
+    /// there) by the axis-parallel plane at `offset`, refusing a plane
+    /// through the axis, a stand-off at or past the inner equator, and a
+    /// cutting plane not parallel to the axis, each through a named
+    /// trilean:
     ///
-    /// - `spiric_minor_positive` — margin `minor_radius` (m): Positive
-    ///   required; else [`SpiricInvalid::MinorNotPositive`].
-    /// - `ring_torus_convention` ([`crate::ring_torus`], the convention's
-    ///   one home) — margin `major_radius − minor_radius` (m):
-    ///   Positive required; else [`SpiricInvalid::NotARing`].
     /// - the regime, [`spiric_regime`] at no swing under
     ///   [`SpiricReader::Mint`]: two ovals required;
     ///   through the axis ⇒ [`SpiricInvalid::ThroughAxis`] (one kind per
@@ -1657,23 +1635,12 @@ impl<T: Decide> Curve3<T> {
         center: Point3<T>,
         axis: Vec3<T>,
         u_ref: Vec3<T>,
-        major_radius: T,
-        minor_radius: T,
+        ring: crate::RingTorus<T>,
         offset: T,
         band: Band,
     ) -> Result<Self, SpiricInvalid> {
         use geom_core::k_stats::decide;
-        match decide("spiric_minor_positive", Margin::of(minor_radius), band) {
-            Ok(Sign::Positive) => {}
-            Ok(Sign::Zero | Sign::Negative) => return Err(SpiricInvalid::MinorNotPositive),
-            Err(diag) => return Err(SpiricInvalid::Escalated(diag)),
-        }
-        match crate::ring_torus(major_radius, minor_radius, band).map(|d| d.sign) {
-            Ok(Sign::Positive) => {}
-            Ok(Sign::Zero | Sign::Negative) => return Err(SpiricInvalid::NotARing),
-            Err(diag) => return Err(SpiricInvalid::Escalated(diag)),
-        }
-        let ring = crate::RingTorus::decided(major_radius, minor_radius);
+        let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
         match spiric_regime(ring, offset, T::zero(), SpiricReader::Mint.sites(), band) {
             Ok(SpiricRegime::TwoOvals) => {}
             Ok(SpiricRegime::ThroughAxis) => return Err(SpiricInvalid::ThroughAxis),
@@ -1711,27 +1678,19 @@ impl<T: Decide> Curve3<T> {
         .map_err(SpiricInvalid::Frame)?;
         Ok(Curve3::Spiric {
             frame: crate::Frame::of_motion(&frame),
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         })
     }
 }
 
 impl<T: Real> Curve3<T> {
-    /// A [`Curve3::Spiric`]'s torus; `None` for every other kind. It
-    /// rests on a premise, not a decision: that the spiric's data came
-    /// from its mint ([`Curve3::spiric`], the kind's one deciding door,
-    /// D3), which decided this torus a ring. A spiric spelled as a
-    /// literal past the mint carries no such verdict.
+    /// A [`Curve3::Spiric`]'s torus, the ring it holds; `None` for every
+    /// other kind.
     #[must_use]
     pub fn spiric_torus(&self) -> Option<crate::RingTorus<T>> {
         match *self {
-            Self::Spiric {
-                major_radius,
-                minor_radius,
-                ..
-            } => Some(crate::RingTorus::decided(major_radius, minor_radius)),
+            Self::Spiric { ring, .. } => Some(ring),
             _ => None,
         }
     }
@@ -1760,10 +1719,9 @@ impl<T: Real> Curve3<T> {
             Curve3::Ellipse(e) => Curve3::Ellipse(e.reversed()),
             Curve3::Spiric {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { 
                 // The axis and the seam both run back, `v` kept: a signed
                 // permutation of the stored frame, nothing squared.
                 let turned = carrier_frame
@@ -1772,8 +1730,7 @@ impl<T: Real> Curve3<T> {
                     .unwrap_or_else(|| unreachable!("u and v are two axes"));
                 Curve3::Spiric {
                     frame: crate::Frame::of_motion(&turned),
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset: T::zero() - offset,
                 }
             }
@@ -1797,15 +1754,13 @@ impl<T: Real> Curve3<T> {
             Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(by)),
             Curve3::Spiric {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { 
                 // A translation keeps the frame's axes as they are.
                 Curve3::Spiric {
                     frame: carrier_frame.translated(by),
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 }
             }
@@ -2114,14 +2069,13 @@ impl<T: SpanLocate> Curve3<T> {
             Curve3::Ellipse(e) => e.point_at(t),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let ((s, c), m) = azimuth::basis(frame, t);
-                let (_, f) = spiric_radial(*major_radius, *minor_radius, *offset, c);
-                center + u_ref * *offset + m * f + axis * (*minor_radius * s)
+                let (_, f) = spiric_radial(major_radius, minor_radius, *offset, c);
+                center + u_ref * *offset + m * f + axis * (minor_radius * s)
             }
             Curve3::Nurbs(n) => n.eval(t),
             Curve3::Periodic(n) => n.eval(t),
@@ -2162,15 +2116,14 @@ impl<T: SpanLocate> Curve3<T> {
             Curve3::Ellipse(e) => e.derivative_at(t),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let axis = frame.axis();
                 let ((s, c), m) = azimuth::basis(frame, t);
-                let (rho, f) = spiric_radial(*major_radius, *minor_radius, *offset, c);
-                let f1 = -(*minor_radius * rho * s) / f;
-                m * f1 + axis * (*minor_radius * c)
+                let (rho, f) = spiric_radial(major_radius, minor_radius, *offset, c);
+                let f1 = -(minor_radius * rho * s) / f;
+                m * f1 + axis * (minor_radius * c)
             }
             Curve3::Nurbs(n) => n.deriv(t),
             Curve3::Periodic(n) => n.deriv(t),
@@ -2213,17 +2166,16 @@ impl<T: SpanLocate> Curve3<T> {
             Curve3::Ellipse(e) => e.jet_at(t),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let ((s, c), m) = azimuth::basis(frame, t);
-                let (rho, f) = spiric_radial(*major_radius, *minor_radius, *offset, c);
-                let f1 = -(*minor_radius * rho * s) / f;
+                let (rho, f) = spiric_radial(major_radius, minor_radius, *offset, c);
+                let f1 = -(minor_radius * rho * s) / f;
                 (
-                    center + u_ref * *offset + m * f + axis * (*minor_radius * s),
-                    m * f1 + axis * (*minor_radius * c),
+                    center + u_ref * *offset + m * f + axis * (minor_radius * s),
+                    m * f1 + axis * (minor_radius * c),
                 )
             }
             Curve3::Nurbs(n) => n.ders1(t),
@@ -2261,14 +2213,13 @@ impl<T: SpanLocate> Curve3<T> {
             Curve3::Ellipse(e) => e.second_derivative_at(t),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let axis = frame.axis();
                 let ((s, c), m) = azimuth::basis(frame, t);
-                let r = *minor_radius;
-                let (rho, f) = spiric_radial(*major_radius, r, *offset, c);
+                let r = minor_radius;
+                let (rho, f) = spiric_radial(major_radius, r, *offset, c);
                 let f2 = -(r
                     * ((rho * c - r * s.powi(2)) / f + r * rho.powi(2) * s.powi(2) / f.powi(3)));
                 m * f2 - axis * (r * s)
@@ -2326,8 +2277,7 @@ mod tests {
             Curve3::Ellipse(Ellipse::new(frame, 2.0, 1.0)),
             Curve3::Spiric {
                 frame,
-                major_radius: 3.0,
-                minor_radius: 1.0,
+                ring: crate::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
                 offset: 0.5,
             },
         ];
@@ -2458,7 +2408,7 @@ mod tests {
             Point3::new(1.0, -2.0, 0.5),
             stated_direction(Vec3::new(0.6, 0.8, 0.0)),
         );
-        let Curve3::Line(lifted) = line.map_scalar(Interval::from_f64) else {
+        let Curve3::Line(lifted) = line.map_scalar(geom_core::lift::Embed) else {
             panic!("a line lifts to a line")
         };
         let at = lifted.at(Interval::from_f64(2.5));
@@ -2521,8 +2471,7 @@ mod tests {
             Curve3::Ellipse(crate::Ellipse::new(crate::Frame::new(c, n, u), 0.9, 0.4)),
             Curve3::Spiric {
                 frame: crate::Frame::new(c, n, u),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 offset: 0.3,
             },
         ];
@@ -2663,7 +2612,7 @@ mod tests {
             seed in prop_oneof![-100.0..-0.01f64, 0.01..100.0f64],
         ) {
             let c = tilted_circle();
-            let cd: Curve3<Dual64> = c.map_scalar(Dual::constant);
+            let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
             let p = cd.eval(Dual::new(theta, seed));
             let d = c.deriv(theta);
             // Value channel: bit-identical to the f64 evaluation.
@@ -2682,7 +2631,7 @@ mod tests {
         #[test]
         fn circle_deriv2_matches_dual_of_deriv(theta in -50.0..50.0f64) {
             let c = tilted_circle();
-            let cd: Curve3<Dual64> = c.map_scalar(Dual::constant);
+            let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
             let d = cd.deriv(Dual::variable(theta));
             let d2 = c.deriv2(theta);
             prop_assert!((d.x.deriv - d2.x).abs() <= 1e-12);
@@ -2695,7 +2644,7 @@ mod tests {
         #[test]
         fn line_deriv_matches_dual_of_eval(t in -1.0e3..1.0e3f64) {
             let line = Curve3::line(Point3::new(1.0, -2.0, 0.5), crate::stated_direction(Vec3::new(3.0 / 13.0, 4.0 / 13.0, 12.0 / 13.0)));
-            let ld: Curve3<Dual64> = line.map_scalar(Dual::constant);
+            let ld: Curve3<Dual64> = line.map_scalar(geom_core::lift::Embed);
             let p = ld.eval(Dual::variable(t));
             let d = line.deriv(t);
             prop_assert_eq!(p.x.deriv.to_bits(), d.x.to_bits());
@@ -3019,11 +2968,11 @@ mod tests {
         // as not square to it (`spiric_frame_orthogonal`); a zero seam
         // passes that reading and reaches the frame's own.
         assert!(matches!(
-            Curve3::spiric(Point3::origin(), z, along, 5.0, 1.0, 2.0, b),
+            Curve3::spiric(Point3::origin(), z, along, crate::RingTorus::fixture(5.0, 1.0, geom_core::Tol::witness()), 2.0, b),
             Err(SpiricInvalid::FrameNotOrthogonal)
         ));
         assert!(matches!(
-            Curve3::spiric(Point3::origin(), z, Vec3::zero(), 5.0, 1.0, 2.0, b),
+            Curve3::spiric(Point3::origin(), z, Vec3::zero(), crate::RingTorus::fixture(5.0, 1.0, geom_core::Tol::witness()), 2.0, b),
             Err(SpiricInvalid::Frame(_))
         ));
         let bits = |f: &Frame<f64>| {
@@ -3040,7 +2989,7 @@ mod tests {
             panic!("an ellipse on a square frame mints")
         };
         assert_eq!(bits(&e.frame()), bits(&squared), "the ellipse's frame");
-        let Ok(Curve3::Spiric { frame, .. }) = Curve3::spiric(c, axis, seam, 5.0, 1.0, 2.0, b)
+        let Ok(Curve3::Spiric { frame, .. }) = Curve3::spiric(c, axis, seam, crate::RingTorus::fixture(5.0, 1.0, geom_core::Tol::witness()), 2.0, b)
         else {
             panic!("a spiric on a square frame mints")
         };
@@ -3103,7 +3052,7 @@ mod tests {
         };
         assert!(unit_z(&e.frame()), "{:?}", e.frame());
         let Ok(Curve3::Spiric { frame, .. }) =
-            Curve3::spiric(Point3::origin(), short, seam, 5.0, 1.0, 2.0, b)
+            Curve3::spiric(Point3::origin(), short, seam, crate::RingTorus::fixture(5.0, 1.0, geom_core::Tol::witness()), 2.0, b)
         else {
             panic!("a spiric about a 1e-12-long axis mints")
         };
@@ -3135,7 +3084,7 @@ mod tests {
             }
             other => panic!("an in-band axis escalates the ellipse's frame: {other:?}"),
         }
-        let spiric = Curve3::spiric(o, straddle, lift(seam), i(5.0), i(1.0), i(2.0), b);
+        let spiric = Curve3::spiric(o, straddle, lift(seam), crate::RingTorus::fixture(i(5.0), i(1.0), geom_core::Tol::witness()), i(2.0), b);
         match spiric {
             Err(
                 ref refused @ SpiricInvalid::Frame(OrthonormalizeError {
@@ -3251,7 +3200,7 @@ mod tests {
         #[test]
         fn ellipse_derivs_match_duals(theta in -50.0..50.0f64) {
             let e = tilted_ellipse();
-            let ed: Curve3<Dual64> = e.map_scalar(Dual::constant);
+            let ed: Curve3<Dual64> = e.map_scalar(geom_core::lift::Embed);
             let p = ed.eval(Dual::variable(theta));
             let pf = e.eval(theta);
             prop_assert_eq!(p.x.value.to_bits(), pf.x.to_bits());
@@ -3298,34 +3247,25 @@ mod tests {
             Point3::new(-0.5, 4.0, 1.25),
             Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
             Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
-            1.2,
-            0.225,
+            crate::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
             0.05,
-            band(),
-        )
+            band())
         .expect("the elbow's numbers are a ring torus cut short of its inner equator")
     }
 
-    /// **The constructor's five refusals, each on the number that
-    /// breaks its predicate**, and the acceptance the fixture relies
-    /// on. The ellipse constructor's row shape.
+    /// **The constructor's refusals, each on the number that breaks its
+    /// predicate**, and the acceptance the fixture relies on. The
+    /// ellipse constructor's row shape. The ring is its torus's, decided
+    /// at the ring's mint (`surfaces::ring`'s table).
     #[test]
     fn spiric_constructor_decides_its_regime() {
         let mk = |big_r: f64, r: f64, d: f64, u_ref: Vec3<f64>| {
-            Curve3::spiric(Point3::origin(), Vec3::unit_z(), u_ref, big_r, r, d, band())
+            Curve3::spiric(Point3::origin(), Vec3::unit_z(), u_ref, crate::RingTorus::fixture(big_r, r, geom_core::Tol::witness()), d, band())
         };
         assert!(matches!(
             mk(1.2, 0.225, 0.05, Vec3::unit_x()),
             Ok(Curve3::Spiric { .. })
         ));
-        assert_eq!(
-            mk(1.2, 0.0, 0.05, Vec3::unit_x()).err(),
-            Some(SpiricInvalid::MinorNotPositive)
-        );
-        assert_eq!(
-            mk(0.2, 0.225, 0.05, Vec3::unit_x()).err(),
-            Some(SpiricInvalid::NotARing)
-        );
         // A plane through the axis cuts two meridian circles, and a
         // circle is a `Circle`: the more exact kind, refused here so no
         // spiric is ever one.
@@ -3361,7 +3301,7 @@ mod tests {
     /// decided under another caller's name.
     #[test]
     fn spiric_regime_reads_its_margin_across_the_swing() {
-        let ring = crate::RingTorus::decided(1.2, 0.225);
+        let ring = crate::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness());
         let sites = SpiricReader::PlaneTorus.sites();
         let [off_axis, _, floor] = sites.rows();
         let at = |margin: f64| spiric_regime(ring, 0.975 - margin, 0.5, sites, band());
@@ -3385,13 +3325,12 @@ mod tests {
     fn spiric_fields(c: &Curve3<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, f64, f64, f64) {
         let Curve3::Spiric {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } = *c
         else {
             panic!("fixture is a spiric");
-        };
+        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         (center, axis, u_ref, major_radius, minor_radius, offset)
     }
@@ -3496,8 +3435,7 @@ mod tests {
         let (center, axis, u_ref, big_r, r, d) = spiric_fields(&c);
         let other = Curve3::Spiric {
             frame: crate::Frame::new(center, axis, -u_ref),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: crate::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             offset: -d,
         };
         for i in 0..1_000 {
@@ -3609,7 +3547,7 @@ mod tests {
         fn spiric_eval_encloses_the_f64_point_and_its_residuals_straddle_zero() {
             let c = tilted_spiric();
             let (center, axis, u_ref, big_r, r, d) = spiric_fields(&c);
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.map_scalar(geom_core::lift::Embed);
             let (ci_center, ci_axis, ci_u_ref) = (
                 center.map(Interval::from_f64),
                 axis.map(Interval::from_f64),
@@ -3644,7 +3582,7 @@ mod tests {
         #[test]
         fn spiric_arc_aabb_contains_every_sample_at_interval() {
             let c = tilted_spiric();
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.map_scalar(geom_core::lift::Embed);
             let (t0, t1) = (Interval::from_f64(0.4), Interval::from_f64(2.9));
             let b = boxes::conic_arc_aabb(&ci, t0, t1, ci.eval(t0), ci.eval(t1)).expect("boxes");
             for i in 0..10_000 {
@@ -3680,8 +3618,7 @@ mod tests {
                     Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                     Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                 ),
-                major_radius: iv(1.2),
-                minor_radius: iv(0.225),
+                ring: crate::RingTorus::fixture(iv(1.2), iv(0.225), geom_core::Tol::witness()),
                 offset: Interval::from_bounds(0.05, 0.06),
             };
             let (t0, t1) = (iv(0.0), iv(TAU));
@@ -3694,8 +3631,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    major_radius: 1.2,
-                    minor_radius: 0.225,
+                    ring: crate::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                     offset: d,
                 };
                 for i in 0..10_000 {
@@ -3727,7 +3663,7 @@ mod tests {
         #[test]
         fn ellipse_residuals_enclose_zero() {
             let e = super::tilted_ellipse();
-            let ei = e.map_scalar(geom_core::Interval::from_f64);
+            let ei = e.map_scalar(geom_core::lift::Embed);
             let Curve3::Ellipse(ellipse) = ei else {
                 panic!("fixture is an ellipse");
             };
@@ -3807,7 +3743,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let c = quarter_circle_nurbs();
-        let cd: Curve3<Dual64> = c.map_scalar(Dual::constant);
+        let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
         for t in [0.0, 0.3, 0.5, 0.75, 1.0] {
             let p = cd.eval(Dual::variable(t));
             let q = c.eval(t);
@@ -3883,7 +3819,7 @@ mod tests {
         let Curve3::Nurbs(source) = &c else {
             panic!("fixture is a NURBS");
         };
-        let cd: Curve3<Dual64> = c.map_scalar(Dual::constant);
+        let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
         let Curve3::Nurbs(lifted) = &cd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -4107,7 +4043,7 @@ mod tests {
         #[test]
         fn circle_residuals_enclose_zero() {
             let c = super::tilted_circle();
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.map_scalar(geom_core::lift::Embed);
             let (center, axis, r) = match ci {
                 Curve3::Circle(circle) => {
                     let (center, axis) = (circle.frame().origin(), circle.frame().axis());
@@ -4142,7 +4078,7 @@ mod tests {
                 Point3::new(1.0, -2.0, 0.5),
                 crate::stated_direction(Vec3::new(3.0 / 13.0, 4.0 / 13.0, 12.0 / 13.0)),
             );
-            let li = line.map_scalar(Interval::from_f64);
+            let li = line.map_scalar(geom_core::lift::Embed);
             for t in [0.0, 1.75, -3.5e2, 1234.5678] {
                 let p = line.eval(t);
                 let pi = li.eval(Interval::from_f64(t));
@@ -4156,7 +4092,7 @@ mod tests {
         /// so the θ-evaluation and the shifted evaluation must overlap.
         #[test]
         fn circle_periodicity_containment_form() {
-            let ci = super::tilted_circle().map_scalar(Interval::from_f64);
+            let ci = super::tilted_circle().map_scalar(geom_core::lift::Embed);
             let theta = Interval::from_f64(0.7);
             let k = Interval::from_f64(3.0);
             let p = ci.eval(theta);
@@ -4178,7 +4114,7 @@ mod tests {
         /// and an all-poison Nurbs net poisons at interval type too.
         #[test]
         fn poison_propagates_at_interval() {
-            let ci = super::xy_circle(2.0).map_scalar(Interval::from_f64);
+            let ci = super::xy_circle(2.0).map_scalar(geom_core::lift::Embed);
             let p = ci.eval(Interval::from_f64(f64::NAN));
             assert!(p.x.lo().is_nan() && p.y.lo().is_nan() && p.z.lo().is_nan());
             let n: Curve3<Interval> = crate::test_support::poisoned_nurbs_segment();
@@ -4193,7 +4129,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let c = super::quarter_circle_nurbs();
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.map_scalar(geom_core::lift::Embed);
             for t in [0.0, 0.3, 0.5, 0.75, 1.0] {
                 let p = ci.eval(Interval::from_f64(t));
                 let q = c.eval(t);
@@ -4226,7 +4162,7 @@ mod tests {
             let Curve3::Nurbs(source) = &c else {
                 panic!("fixture is a NURBS");
             };
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.map_scalar(geom_core::lift::Embed);
             let Curve3::Nurbs(lifted) = &ci else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -4270,9 +4206,9 @@ mod tests {
             // Lift f64 → Interval → Dual<Interval>, constants throughout
             // except the evaluation parameter.
             let cd: Curve3<DualInterval> =
-                c.map_scalar(Interval::from_f64).map_scalar(Dual::constant);
+                c.map_scalar(geom_core::lift::Embed).map_scalar(geom_core::lift::Stated(Dual::constant));
             let p = cd.eval(Dual::variable(Interval::from_f64(0.7)));
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.map_scalar(geom_core::lift::Embed);
             let d = ci.deriv(Interval::from_f64(0.7));
             for (dual_ch, closed) in [(p.x.deriv, d.x), (p.y.deriv, d.y), (p.z.deriv, d.z)] {
                 assert!(

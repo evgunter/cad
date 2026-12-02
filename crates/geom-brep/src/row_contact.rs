@@ -161,16 +161,15 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
             }
         }
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => match side("shared_row_ring_torus", major_radius - minor_radius)
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); match side("shared_row_ring_torus", major_radius - minor_radius)
             .map_err(escalated)?
             .sign
         {
             Sign::Positive => Ok(row),
             _ => singular,
-        },
+        } },
         _ => Ok(row),
     }
 }
@@ -541,8 +540,7 @@ mod tests {
             },
             Surface::Torus {
                 frame: geom::Frame::new(o, x, u_ref),
-                major_radius: 1.1,
-                minor_radius: 0.3,
+                ring: geom::RingTorus::fixture(1.1, 0.3, geom_core::Tol::witness()),
             },
         ];
         let angle = |phase: f64, winding: i32| Channel::Angle { phase, winding };

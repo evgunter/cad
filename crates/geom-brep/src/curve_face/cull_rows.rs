@@ -60,8 +60,7 @@ fn surface(
             let big = draw(1.2, 3.0);
             geom::Surface::Torus {
                 frame,
-                major_radius: big,
-                minor_radius: draw(0.15, big - 0.3),
+                ring: geom::RingTorus::fixture(big, draw(0.15, big - 0.3), geom_core::Tol::witness()),
             }
         }
     }
@@ -441,8 +440,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let small = big * rng.range(0.05, 0.9);
                 let s = geom::Surface::Torus {
                     frame: frame(o, axis),
-                    major_radius: big,
-                    minor_radius: small,
+                    ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                 };
                 // Outward from the tube circle at `o + u·R`, in the
                 // meridian plane, away from the axis.

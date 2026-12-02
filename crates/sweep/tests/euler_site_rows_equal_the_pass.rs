@@ -333,9 +333,9 @@ fn meridian(
         }
         Surface::Torus {
             frame,
-            major_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let d = p0 - center;
             let h = (d - axis * d.dot(axis)).normalize();

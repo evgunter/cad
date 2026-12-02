@@ -63,8 +63,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             let major = s.range(0.8, 2.0);
             Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: major * s.range(0.15, 0.7),
+                ring: geom::RingTorus::fixture(major, major * s.range(0.15, 0.7), geom_core::Tol::witness()),
             }
         }
     }
@@ -181,9 +180,8 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
-        } => {
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             if s.below(2) == 0 {
                 let v = s.range(0.0, TAU);
@@ -1467,8 +1465,7 @@ fn an_off_chart_spline_refuses_by_incidence() {
     let b = band();
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
     };
     let off = arc(
         Point3::origin(),
@@ -1985,8 +1982,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             (
                 Surface::Torus {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    major_radius: big,
-                    minor_radius: small,
+                    ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                 },
                 arc(
                     Point3::new(0.0, 0.0, (small + delta) * v.sin()),
@@ -2152,8 +2148,7 @@ fn each_conversion_reads_its_stated_floors() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             {
                 let outer = (rho + 1.2_f64).powi(2) - 0.4_f64.powi(2);
@@ -2282,8 +2277,7 @@ fn turned_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             arc(
                 Point3::new(1.2, 0.0, 0.0),
@@ -2335,8 +2329,7 @@ fn grazing_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             arc(
                 Point3::new(1.2, 0.0, 0.0),

@@ -1392,10 +1392,9 @@ pub(crate) fn carrier_loop<T: Decide>(
                 geom::Curve3::Line(_) => LoopEdge::Chord,
                 geom::Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
-                } => LoopEdge::Spiric(SpiricArc::new(
+                } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); LoopEdge::Spiric(SpiricArc::new(
                     Oval {
                         frame,
                         major: major_radius,
@@ -1403,7 +1402,7 @@ pub(crate) fn carrier_loop<T: Decide>(
                         offset,
                     },
                     curve.params(),
-                )),
+                )) },
                 // A certified edge's span is forward, between point
                 // parameters.
                 geom::Curve3::Nurbs(ref n) => {

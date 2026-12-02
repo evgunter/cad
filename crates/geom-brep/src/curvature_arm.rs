@@ -92,7 +92,7 @@ fn uniform_radius<T: Real>(s: &Surface<T>) -> T {
     match *s {
         Surface::Plane { .. } => T::from_f64(f64::MAX),
         Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
-        Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => minor_radius,
+        Surface::Torus { .. } | Surface::Spindle { .. } => { let (_, minor_radius) = s.revolved_radii();minor_radius },
         // A spline has no implicit form, and its stand-in no closed arm
         // to lend.
         Surface::Cone { .. } | Surface::Nurbs(_) | Surface::Approx(_) => poison(),

@@ -401,18 +401,17 @@ impl SegmentQ {
             }
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let rv = |v: Vec3<Interval>| [v.x, v.y, v.z];
                 Self::Spiric(Box::new(super::spiric::SpiricEdgeQ {
                     centre: rv(center - carrier.eval(t0)),
                     axis: rv(axis),
                     normal: rv(u_ref),
-                    major: *major_radius,
-                    minor: *minor_radius,
+                    major: major_radius,
+                    minor: minor_radius,
                     offset: *offset,
                     t0,
                     t1,

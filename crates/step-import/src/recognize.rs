@@ -929,8 +929,7 @@ fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f
     let u_ref = plus_zero(seam_reference(patch, center, axis)?);
     Some(Surface::Torus {
         frame: decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
-        major_radius,
-        minor_radius,
+        ring: S3B_RING(major_radius, minor_radius),
     })
 }
 
@@ -1859,10 +1858,9 @@ mod review_probes {
             match surface {
                 Surface::Torus {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     ..
-                } => {
+                } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                     let (center, axis) = (frame.origin(), frame.axis());
                     assert!((major_radius - 3.0).abs() < 1e-12, "R = {major_radius}");
                     assert!((minor_radius - 1.0).abs() < 1e-12, "r = {minor_radius}");

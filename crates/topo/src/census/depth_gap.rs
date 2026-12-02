@@ -606,8 +606,7 @@ mod tests {
         };
         let torus = |major_radius, minor_radius| Surface::Torus {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            major_radius,
-            minor_radius,
+            ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
         };
         assert_eq!(about(torus(2.0, 0.5)), (0.5, 0.5), "a ring torus");
         assert_eq!(about(torus(0.5, 0.5)), (0.5, 0.5), "a horn torus");
@@ -636,8 +635,7 @@ mod tests {
         let face = |minor: f64| {
             let carrier = Surface::Torus {
                 frame,
-                major_radius: 2.0,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
             }
             .cover()
             .unwrap();

@@ -119,10 +119,9 @@ impl Fnv {
             }
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(44);
                 self.p3(&center);
@@ -193,9 +192,8 @@ impl Fnv {
             }
             Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
-            } => {
+                ring,
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(64);
                 self.p3(&center);

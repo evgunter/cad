@@ -98,8 +98,7 @@ fn carrier(rng: &mut Rng, kind: usize) -> (geom::Curve3<f64>, (f64, f64)) {
             (
                 geom::Curve3::Spiric {
                     frame: geom::Frame::new(center, axis, u_ref),
-                    major_radius: big,
-                    minor_radius: r,
+                    ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
                     offset,
                 },
                 window(rng),

@@ -70,8 +70,7 @@ impl Pose {
             .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
         geom::Surface::Torus {
             frame: frame.map_scalar(T::from_f64),
-            major_radius: T::from_f64(self.big),
-            minor_radius: T::from_f64(self.small),
+            ring: geom::RingTorus::fixture(T::from_f64(self.big), T::from_f64(self.small), geom_core::Tol::witness()),
         }
     }
 

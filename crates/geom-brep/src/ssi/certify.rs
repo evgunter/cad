@@ -2128,14 +2128,11 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Torus {
+        Surface::Torus { ring, .. } => Surface::Torus {
             frame: mid,
-            major_radius: exact(major_radius)?,
-            minor_radius: exact(minor_radius)?,
+            ring: ring
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         _ => return Err(no_form()),
     };

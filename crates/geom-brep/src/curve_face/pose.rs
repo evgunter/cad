@@ -438,24 +438,12 @@ pub(super) fn culled<T: Decide>(
                 (sin.powi(2) + cos.powi(2)).sqrt(),
             )
         }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | geom::Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (h, rho) = split(frame.origin(), frame.axis_unit());
+        geom::Surface::Torus { frame, .. } | geom::Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();let (h, rho) = split(frame.origin(), frame.axis_unit());
             (
                 ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius,
                 T::one(),
             )
-        }
+        },
         _ => return false,
     };
     matches!(
@@ -2160,23 +2148,16 @@ fn conic_torus<T: Decide>(
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use super::circle_torus as door;
-    let geom::Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = *surface
-    else {
+    let geom::Surface::Torus { frame, ring, .. } = *surface else {
         return Err(PoseRefusal::Fault(
             "the conic × torus arm was handed a surface that is not a torus",
         ));
     };
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
-    // The doors read only a ring, asked of the convention before any
-    // pose, the cull included: their harmonics take the witness, whose floor on `|F|` per
-    // metre and whose meridian bound lean on `R − r > 0`.
-    let ring = crate::TorusRefusal::require(major_radius, minor_radius, band)
-        .map_err(PoseRefusal::Torus)?;
+    let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
+    // The doors read only a ring: their harmonics take the witness the
+    // torus holds, whose floor on `|F|` per metre and whose meridian
+    // bound lean on `R − r > 0`.
     let conic = span.carrier().conic().ok_or(PoseRefusal::Fault(
         "the conic × torus arm was handed a carrier that is not a conic",
     ))?;

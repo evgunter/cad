@@ -237,10 +237,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
         // major radius, so it reads the torus's closed forms.
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             torus_material_sign(
                 center,
@@ -468,19 +467,8 @@ pub fn iso_rectangle_sides<T: Decide>(
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();
+let (center, axis) = (frame.origin(), frame.axis_unit());
             let tube_arm = crate::uniform_curvature_arm(surface);
             let p = torus_parse(
                 center,
@@ -554,21 +542,12 @@ impl<T: Real> IsoChart<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            }
-            | Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Some(Self::Torus {
+            Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => { let (major_radius, minor_radius) = surface.revolved_radii();Some(Self::Torus {
                 center: frame.origin(),
                 axis: frame.axis(),
                 major: major_radius,
                 minor: minor_radius,
-            }),
+            }) },
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
@@ -2028,10 +2007,9 @@ pub fn curved_face_holding<T: Decide>(
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
-        } => {
+        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             torus_face(
                 center,
@@ -2190,13 +2168,12 @@ pub fn closed_surface<T: Real>(
             radius: radius.get(),
         }),
         Surface::Torus {
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => Some(ClosedSurface::Torus {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Some(ClosedSurface::Torus {
             major: major_radius,
             minor: minor_radius,
-        }),
+        }) },
         Surface::Spindle {
             major_radius,
             minor_radius,

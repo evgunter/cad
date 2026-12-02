@@ -152,14 +152,13 @@ pub(crate) fn compute_chords(
             // the curvature-bound step from the closed-form `sup|C″|`
             // (`spiric_step`).
             Curve3::Spiric {
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
                 ..
-            } => ceil_count(
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); ceil_count(
                 span,
                 spiric_step(target, major_radius, minor_radius, offset),
-            )?,
+            )? },
             // B-spline carriers (rung-3 edges at rest, M5 PR 9):
             // the hull-bounded sagitta generalization (C9/PR 11) —
             // secant deviation on a parameter step h is ≤ h²·sup|C″|/8
@@ -1063,8 +1062,7 @@ pub(crate) mod tests {
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
                         geom::Surface::Torus {
-                            major_radius,
-                            minor_radius,
+                            ring,
                             ..
                         }
                         | geom::Surface::Spindle {
@@ -1072,7 +1070,7 @@ pub(crate) mod tests {
                             minor_radius,
                             ..
                         },
-                    ) => torus_grid_steps(target, *major_radius, *minor_radius),
+                    ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); torus_grid_steps(target, *major_radius, *minor_radius) },
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
                         (sagitta_step(target, radius.get()), f64::INFINITY)
                     }

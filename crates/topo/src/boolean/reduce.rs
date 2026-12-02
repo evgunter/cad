@@ -5145,8 +5145,7 @@ mod spline_off_carrier_rows {
         );
         let torus = |major_radius: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 10.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(major_radius, 1.0, geom_core::Tol::witness()),
         };
         let b = band();
         assert!(
@@ -5317,8 +5316,7 @@ mod spline_off_carrier_review_rows {
 
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let tube = revolved(&[(2.5, 0.0, 1.0), (2.5, 0.5, w), (2.0, 0.5, 1.0)]);
         let above = revolved(&[(2.0, 1.0, 1.0), (2.0, 2.0, 1.0)]);
@@ -10549,8 +10547,7 @@ mod review_5993_rows {
                 geom_core::Vec3::new(0.0, 1.0, 0.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.9,
+            ring: geom::RingTorus::fixture(1.0, 0.9, geom_core::Tol::witness()),
         }
     }
 
@@ -10658,8 +10655,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         junction_end_window(
             &JunctionEnd {
@@ -10853,8 +10849,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let q = JunctionEnd {
             carrier: &ruling,
@@ -10941,8 +10936,7 @@ mod junction_end_rows {
                     Vec3::new(0.0, 1.0, 0.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: major,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(major, 1.0, geom_core::Tol::witness()),
             };
             junction_end_window(
                 &JunctionEnd {
@@ -10992,8 +10986,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let spread = elbow(Sign::Negative).unwrap().unwrap().spread;
         let tight = 0.1 * spread;

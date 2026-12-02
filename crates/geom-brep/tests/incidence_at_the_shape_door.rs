@@ -174,11 +174,9 @@ fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
         p3(0.0, 0.0, 0.0),
         v3(0.0, 0.0, 1.0),
         v3(1.0, 0.0, 0.0),
-        2.0,
-        0.5,
+        geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         0.3,
-        band(),
-    )
+        band())
     .expect("the spiric's numbers are in regime");
     assert_eq!(
         door(&surf::cylinder(1.0), spiric),

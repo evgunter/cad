@@ -217,60 +217,31 @@ pub struct Ring<T: Real> {
     frame: geom::Frame<T>,
     center: Point3<T>,
     axis: geom_core::UnitVec3<T>,
+    ring: geom::RingTorus<T>,
     big_r: T,
     r: T,
 }
 
-impl<T: Decide> Ring<T> {
-    /// The torus `s` shown inside its ring convention; `None` for another
-    /// kind. A centre, axis or `u_ref` that is not a finite number reaches
-    /// the convention's margins as poison, so the torus is not shown a
-    /// ring and refuses typed there: every ring this mints has finite
-    /// data.
-    pub(super) fn of(s: &Surface<T>, band: Band) -> Option<Result<Self, TorusPoseRefusal>> {
+impl<T: Real> Ring<T> {
+    /// The torus `s`, its ring as the torus holds it ([`geom::RingTorus`],
+    /// decided where the torus was minted); `None` for another kind.
+    pub(super) fn of(s: &Surface<T>) -> Option<Self> {
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } = *s
         else {
             return None;
         };
         // The frame's own axis, the witness it holds: not squared again.
-        let (center, axis, u_ref) = (
-            carrier_frame.origin(),
-            carrier_frame.axis_unit(),
-            carrier_frame.u_ref(),
-        );
-        let finite = [
-            center.x,
-            center.y,
-            center.z,
-            axis.get().x,
-            axis.get().y,
-            axis.get().z,
-            u_ref.x,
-            u_ref.y,
-            u_ref.z,
-        ]
-        .into_iter()
-        .all(geom_core::is_finite_length);
-        let defect = if finite {
-            T::zero()
-        } else {
-            (T::zero() - T::one()).sqrt()
-        };
-        Some(
-            TorusRefusal::require(major_radius + defect, minor_radius + defect, band)
-                .map_err(TorusPoseRefusal::Torus)
-                .map(|_| Self {
-                    frame: carrier_frame,
-                    center,
-                    axis,
-                    big_r: major_radius,
-                    r: minor_radius,
-                }),
-        )
+        Some(Self {
+            frame: carrier_frame,
+            center: carrier_frame.origin(),
+            axis: carrier_frame.axis_unit(),
+            ring,
+            big_r: ring.major_radius(),
+            r: ring.minor_radius(),
+        })
     }
 }
 
@@ -301,8 +272,7 @@ impl<T: Real> Ring<T> {
         TorusData {
             center: self.center,
             axis: self.axis,
-            major_radius: self.big_r,
-            minor_radius: self.r,
+            ring: self.ring,
         }
     }
 
@@ -311,13 +281,12 @@ impl<T: Real> Ring<T> {
     }
 
     /// The ball holding the torus, and so every section of it: its
-    /// tube's ([`Cover::tube`]). A ring's data is finite ([`Ring::of`]),
-    /// so it has one.
+    /// tube's ([`Cover::tube`]). A ring's radii are sizes, so only a
+    /// placement that is no finite number has no tube, and its ball is
+    /// poison ([`ExtentBall::of_covered`]), which a reading levered at it
+    /// escalates.
     pub fn ball(self) -> ExtentBall<T> {
-        match Cover::tube(&self.frame(), self.big_r, self.r) {
-            Some(tube) => ExtentBall::of_cover(&tube),
-            None => unreachable!("Ring::of mints a ring of finite data only"),
-        }
+        ExtentBall::of_covered(Cover::tube(&self.frame(), self.big_r, self.r).as_ref())
     }
 
     /// The size of the torus's coordinates: its centre's distance from
@@ -571,9 +540,8 @@ impl<T: Decide> SphereTorusPose<T> {
             return None;
         };
         let center = frame.origin();
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring?;
             let q = center - ring.center;
             let (perp, s) = square_part(q, ring.axis.get());
             let coaxial =
@@ -855,9 +823,8 @@ impl<T: Decide> CylinderTorusPose<T> {
             return None;
         };
         let cylinder_axis = cylinder.axis_line()?;
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring?;
             let ring_axis = ring.frame().axis_line();
             let line = Spine::Line(cylinder_axis);
             let sweep = || swept(ring, line, [ring.r, radius.get()], &CT_GAP, band);
@@ -1117,15 +1084,11 @@ impl<T: Decide> TorusTorusPose<T> {
         b: &Surface<T>,
         band: Band,
     ) -> Option<Result<Self, TorusPoseRefusal>> {
-        let (ra, rb) = (Ring::of(a, band)?, Ring::of(b, band)?);
+        let (r1, r2) = (Ring::of(a)?, Ring::of(b)?);
         Some((|| {
-            let (r1, r2) = (ra?, rb?);
             match tori_coincide(r1.data(), r2.data(), band) {
                 TorusCoincidence::One(_) => return Err(TorusPoseRefusal::Coincident),
                 TorusCoincidence::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                TorusCoincidence::OffRing { refusal, .. } => {
-                    return Err(TorusPoseRefusal::Torus(refusal));
-                }
                 TorusCoincidence::Apart { .. } => {}
             }
             // Both balls hold the section: the smaller is the tighter

@@ -894,8 +894,7 @@ mod tests {
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [
             (&line, &sphere),

@@ -279,10 +279,10 @@ fn channels(surface: &Surface<f64>) -> Vec<Channel> {
         (Surface::Cylinder { .. } | Surface::Cone { .. }, Some(frame)) => {
             vec![Channel::Axis(frame)]
         }
-        (Surface::Torus { major_radius, .. }, Some(frame)) => vec![
+        (Surface::Torus { ring, .. }, Some(frame)) => { let major_radius = ring.major_radius(); vec![
             Channel::Axis(frame),
-            Channel::Core(geom::Circle::new(frame, *major_radius)),
-        ],
+            Channel::Core(geom::Circle::new(frame, major_radius)),
+        ] },
         _ => Vec::new(),
     }
 }
@@ -572,8 +572,7 @@ mod tests {
     fn torus() -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         }
     }
 

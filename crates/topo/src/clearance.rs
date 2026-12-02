@@ -6767,8 +6767,7 @@ mod support_rows {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    major_radius: 1.6,
-                    minor_radius: 0.8,
+                    ring: geom::RingTorus::fixture(1.6, 0.8, geom_core::Tol::witness()),
                 },
                 (2.5, 2.6),
             ),
@@ -8058,8 +8057,7 @@ mod first_finding_rows {
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            major_radius: p(1.0),
-            minor_radius: p(1.0),
+            ring: geom::RingTorus::fixture(p(1.0), p(1.0), geom_core::Tol::witness()),
         };
         let face = w.of[1].face;
         let report = strict().run(&w, &w, true, |_| Err::<(), _>("unasked".to_owned()));

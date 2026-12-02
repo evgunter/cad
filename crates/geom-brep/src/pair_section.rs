@@ -4957,8 +4957,7 @@ mod wiring {
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
-                major_radius: 0.6,
-                minor_radius: 0.2,
+                ring: geom::RingTorus::fixture(0.6, 0.2, geom_core::Tol::witness()),
             },
         )
     }

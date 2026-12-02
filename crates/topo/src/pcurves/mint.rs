@@ -1665,7 +1665,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
     surface.angle_periods()?.1?;
     match *surface {
         Surface::Sphere { radius, .. } => Some(radius.get()),
-        Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
+        Surface::Torus { ring, .. } | Surface::Spindle { minor_radius, .. } => { let minor_radius = ring.minor_radius();
             Some(minor_radius)
         }
         // The second channel is not an ANGLE on these charts, so no

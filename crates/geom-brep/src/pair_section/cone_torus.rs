@@ -192,12 +192,8 @@ impl<T: Decide> ConeTorusPose<T> {
             _ => return None,
         };
         let cone_axis = cone.axis_line()?;
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring.map_err(|refusal| match refusal {
-                TorusPoseRefusal::Torus(t) => ConeTorusRefusal::Torus(t),
-                other => unreachable!("a ring refuses by its convention alone, not {other:?}"),
-            })?;
             let apex = cone_axis.origin;
             let ball = ring.ball();
             let (sin, cos) = half_angle.sin_cos();

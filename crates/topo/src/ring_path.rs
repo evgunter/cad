@@ -142,10 +142,10 @@ impl<T: Decide> Quadric<T> {
                 axis: surface.axis_line()?,
                 half_angle,
             }),
-            geom::Surface::Torus { major_radius, .. } => Some(Self::Torus {
+            geom::Surface::Torus { ring, .. } => { let major_radius = ring.major_radius(); Some(Self::Torus {
                 axis: surface.axis_line()?,
                 major: major_radius,
-            }),
+            }) },
             _ => None,
         }
     }
@@ -1059,8 +1059,7 @@ impl<T: Decide> Oval<T> {
     fn carrier(&self) -> geom::Curve3<T> {
         geom::Curve3::Spiric {
             frame: self.frame,
-            major_radius: self.major,
-            minor_radius: self.minor,
+            ring: S3B_RING(self.major, self.minor),
             offset: self.offset,
         }
     }
@@ -1216,8 +1215,7 @@ impl<T: Decide> Quadric<T> {
             Self::Torus { .. },
             &geom::Curve3::Spiric {
                 frame: spiric_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             },
         ) = (*self, carrier)

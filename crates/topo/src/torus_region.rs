@@ -253,9 +253,8 @@ impl<T: Decide> TorusFaceRegion<T> {
         let (frame, major, minor, apex) = match *charted.surface() {
             geom::Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
-            } => (frame, major_radius, minor_radius, None),
+                ring: torus_ring,
+            } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius(); (frame, major_radius, minor_radius, None) },
             geom::Surface::Spindle {
                 frame,
                 major_radius,
@@ -387,10 +386,9 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
             }
             geom::Curve3::Spiric {
                 frame,
-                major_radius: major,
-                minor_radius: minor,
+                ring,
                 offset,
-            } => {
+            } => { let major = ring.major_radius(); let minor = ring.minor_radius();
                 let oval = Oval {
                     frame,
                     major,
@@ -550,8 +548,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
         TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges)
     }
@@ -1306,8 +1303,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: R,
-                minor_radius: MINOR,
+                ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
                 offset: 1.0,
             },
             t0: -2.5,
@@ -1531,8 +1527,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: R,
-            minor_radius: MINOR,
+            ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
         };
         let (us, vs) = PATCH;
         geom::test_support::CHART_FRAMES
@@ -1654,8 +1649,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: R,
-            minor_radius: MINOR,
+            ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
         };
         let meridian = |u: f64, forward: bool, key: u64| {
             let mut e = meridian_arc(u, vs);

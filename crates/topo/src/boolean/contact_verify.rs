@@ -1071,8 +1071,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.1,
+            ring: geom::RingTorus::fixture(1.0, 0.1, geom_core::Tol::witness()),
         };
         let (near, far) = (torus(0.0), torus(2.0));
         let meridian = geom::Curve3::circle(
@@ -1145,8 +1144,7 @@ mod tests {
             let a = a.normalize();
             Surface::Torus {
                 frame: geom::Frame::new(c, a, a.orthonormal_basis().0),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             }
         };
         let first = torus(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 2.0, 0.5);
@@ -1486,8 +1484,7 @@ mod tests {
         let mirror = |v: Vec3<f64>| v - m * (2.0 * v.dot(m));
         let torus = |axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let circle = geom::Curve3::circle(
@@ -1615,8 +1612,7 @@ mod tests {
         };
         let torus = Surface::Torus {
             frame: frame([3.0, 0.0, 2.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: frame([0.0, 0.0, 2.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),

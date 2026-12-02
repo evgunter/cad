@@ -20,10 +20,10 @@
 //! `nurbs_iso` module docs.
 //!
 //! **One roster of the readers' funnel rows** lives in the
-//! module [`rows`]: every reader of the ring convention
-//! ([`RingReader`], the only minter of [`RingSites`]) and of the spiric
-//! regime ([`SpiricReader`], the only minter of [`SpiricRegimeSites`]),
-//! read off the two enums and checked distinct when this crate compiles.
+//! module [`rows`]: every reader of the spiric regime ([`SpiricReader`],
+//! the only minter of [`SpiricRegimeSites`]) and every producer's radius
+//! row ([`RadiusMint`]), with the ring's ([`RING_ROW`]), checked distinct
+//! when this crate compiles.
 //!
 //! # Conventions (normative, stated once)
 //!
@@ -190,7 +190,7 @@ pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
-pub use rows::{RadiusMint, RadiusSite, RingReader, RingSites, SpiricReader, SpiricRegimeSites};
+pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites};
 // The §6.1 policy module is interior — its body is the argument for
 // these four values, not API — but the values themselves are the
 // public names both halves' callers have always used.
@@ -198,11 +198,10 @@ pub use projection_policy::{
     PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN,
 };
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NurbsSurface,
-    OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
-    SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, is_ring_torus,
-    meridian_side, require_ring_torus, ring_torus, sheet_apex, sheet_distance, spindle_sheet,
-    torus_tube,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NotARingTorus,
+    NurbsSurface, OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingRefusal,
+    RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular,
+    Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
+    SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow,
+    meridian_side, ring_torus, sheet_apex, sheet_distance, spindle_sheet,
 };

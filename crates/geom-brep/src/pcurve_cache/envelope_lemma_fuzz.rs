@@ -205,8 +205,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Torus {
                 frame: geom::Frame::new(at, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             },
             major,
             minor,
@@ -420,8 +419,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     let minor = s.range(0.2, 1.5);
                     let chart = Surface::Torus {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        major_radius: minor + rho,
-                        minor_radius: minor,
+                        ring: geom::RingTorus::fixture(minor + rho, minor, geom_core::Tol::witness()),
                     };
                     (chart, 0.0)
                 }
@@ -506,9 +504,8 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
-        } => {
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -517,8 +514,7 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
             let (axis, u_ref) = off(s, axis, u_ref);
             Surface::Torus {
                 frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
+                ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
             }
         }
         _ => unreachable!("on_chart builds periodic charts only"),
@@ -701,10 +697,9 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let center = frame.origin();
             center.distance(Point3::origin()) + major_radius + minor_radius
         }
@@ -1767,8 +1762,7 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.5 + axis_rho(),
-                minor_radius: 1.5,
+                ring: geom::RingTorus::fixture(1.5 + axis_rho(), 1.5, geom_core::Tol::witness()),
             },
             "torus parallel, zero winding",
         ),
@@ -1822,8 +1816,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(2.0, 0.0, 0.0),
@@ -2085,8 +2078,7 @@ pub(super) fn villarceau(s: &mut fuzz::Rng) -> (Surface<f64>, Curve3<f64>) {
     (
         Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         },
         circle(
             center + d * minor,
@@ -2243,8 +2235,7 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let surface = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        major_radius: big,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(big, minor, geom_core::Tol::witness()),
     };
     let tilt = (minor / big).asin();
     let lean = Vec3::unit_y() * tilt.cos() + axis * tilt.sin();
@@ -2317,13 +2308,12 @@ fn a_moved_villarceau_circle_is_refused_typed_and_never_off_within_the_band() {
         let (surface, carrier) = villarceau(&mut s);
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } = surface
         else {
             unreachable!("villarceau draws a torus")
-        };
+        }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
         let (tc, axis) = (carrier_frame.origin(), carrier_frame.axis());
         let Curve3::Circle(conic_k) = carrier else {
             unreachable!("villarceau draws a circle")
@@ -2457,8 +2447,7 @@ mod focal_section_term_rows {
     fn torus(big: f64, r: f64) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         }
     }
 

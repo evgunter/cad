@@ -94,8 +94,7 @@ fn charts() -> Vec<Chart> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, axis, u_ref),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             vec![c],
         ),
@@ -473,8 +472,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
         "torus chord through the core".into(),
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-            major_radius: 1.2,
-            minor_radius: 0.4,
+            ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
         },
         on_unit(Point3::new(0.8, 0.0, 0.0), Vec3::new(0.8, 0.0, 0.0)),
     ));

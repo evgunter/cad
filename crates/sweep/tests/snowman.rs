@@ -873,10 +873,9 @@ fn the_snowman_waist_fillets() {
         match *out.body.face_surface(f).unwrap() {
             geom::Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
-            } => {
+            } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let center = frame.origin();
                 assert!(
                     (center.y - y).abs() < 1e-12,

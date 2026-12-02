@@ -411,11 +411,10 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 Some((o, k)),
                 Surface::Torus {
                     frame: torus_frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     ..
                 },
-            ) => {
+            ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let (tc, axis) = (torus_frame.origin(), torus_frame.axis());
                 let d = center - o;
                 let along = k * d.dot(k);
@@ -540,14 +539,12 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
         let (
             Surface::Torus {
                 frame: torus_frame_2,
-                major_radius: m0,
-                minor_radius: n0,
+                ring: geom::RingTorus::fixture(m0, n0, geom_core::Tol::witness()),
                 ..
             },
             Surface::Torus {
                 frame: torus_frame,
-                major_radius: m1,
-                minor_radius: n1,
+                ring,
                 ..
             },
         ) = (old.surface.clone(), new.surface.clone())

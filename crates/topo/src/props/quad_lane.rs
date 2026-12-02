@@ -267,13 +267,11 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
-        } => Surface::Torus {
+            ring,
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Surface::Torus {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
-        },
+            ring,
+        } },
         Surface::Spindle {
             frame: carrier_frame,
             major_radius,
@@ -299,15 +297,13 @@ pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> O
         Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
-        } => Curve3::Spiric {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Curve3::Spiric {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
             offset,
-        },
+        } },
         Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
         Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
     })
@@ -613,10 +609,9 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
-        } => {
+        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let center = frame.origin();
             (
                 center,
@@ -836,13 +831,12 @@ fn spiric_edge_q(
 ) -> Option<spiric::SpiricEdgeQ> {
     let Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = e.carrier
     else {
         return None;
-    };
+    }; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     Some(spiric::SpiricEdgeQ {
         centre: rv(center - reference),
@@ -2028,8 +2022,7 @@ mod tests {
                         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                     ),
-                    major_radius: iv(major),
-                    minor_radius: iv(minor),
+                    ring: geom::RingTorus::fixture(iv(major), iv(minor), geom_core::Tol::witness()),
                     offset: iv(0.05),
                 },
                 iv(0.3),
@@ -2229,8 +2222,7 @@ mod tests {
                     Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                     Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                 ),
-                major_radius: iv(2.0),
-                minor_radius: iv(1.0),
+                ring: geom::RingTorus::fixture(iv(2.0), iv(1.0), geom_core::Tol::witness()),
                 offset: iv(0.5),
             };
             let (p0, p1) = (spiric.eval(iv(-FRAC_PI_2)), spiric.eval(iv(FRAC_PI_2)));

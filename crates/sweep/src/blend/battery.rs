@@ -3697,8 +3697,7 @@ mod coaxial_spine_rows {
                 let (major_radius, minor_radius) = (spine, tube.get());
                 let surface = Surface::Torus {
                     frame: carrier_frame,
-                    major_radius,
-                    minor_radius,
+                    ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
                 };
                 let circle = |t: &TrimRecord<f64>| match t.curve {
                     TrimShape::Circle { frame, radius } => geom::Circle::new(frame, radius),
@@ -3744,8 +3743,7 @@ mod coaxial_spine_rows {
                 // The signed form's surface, chart for chart.
                 let signed = Surface::Torus {
                     frame: geom::Frame::new(center, axis, radial),
-                    major_radius: s,
-                    minor_radius,
+                    ring: geom::RingTorus::fixture(s, minor_radius, geom_core::Tol::witness()),
                 };
                 for (i, j) in (0..6).flat_map(|i| (0..6).map(move |j| (i, j))) {
                     let (u, v) = (f64::from(i) * 1.1, f64::from(j) * 1.1);

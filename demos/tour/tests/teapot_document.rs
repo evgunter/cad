@@ -172,10 +172,9 @@ fn bands(b: &Body<f64>) -> Vec<(u64, u64, u64)> {
         .filter_map(|(fk, _)| match b.face_surface(fk) {
             Ok(Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
-            }) => {
+            }) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
                 let center = frame.origin();
                 Some((
                     center.y.to_bits(),
