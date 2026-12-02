@@ -123,7 +123,7 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
         ),
         (

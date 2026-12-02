@@ -2145,8 +2145,7 @@ pub mod bounds_allowlist {
     //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
     //! analytic surface's or edge carrier's conventions state (`geom`'s
     //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius, and a cone half-angle's distance from each end
-    //! of `(0, π/2)` — and `Curve3::representability_margins`, a circle's
+    //! torus tube's radius — and `Curve3::representability_margins`, a circle's
     //! radius, an ellipse's semi-axes and a spiric's tube radius; a
     //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
     //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum

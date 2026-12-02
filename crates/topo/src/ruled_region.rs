@@ -205,7 +205,7 @@ impl<T: Decide> Ruled<T> {
                 Self::Cone {
                     apex,
                     axis,
-                    half_angle,
+                    half_angle: half_angle.get(),
                     u_ref,
                     frame,
                 }

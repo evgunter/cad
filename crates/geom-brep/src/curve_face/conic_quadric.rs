@@ -387,7 +387,13 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 frame, half_angle, ..
             } => {
                 let (apex, axis) = (frame.origin(), frame.axis_unit());
-                cone_ladder(&conic, (apex, axis, half_angle), (t0, t1), surface, band)?
+                cone_ladder(
+                    &conic,
+                    (apex, axis, half_angle.get()),
+                    (t0, t1),
+                    surface,
+                    band,
+                )?
             }
             _ => {
                 let QuadricLadder { h, quadric, frame } =
@@ -647,7 +653,7 @@ pub(super) fn through_the_apex<T: Decide>(
     Ok(
         match deflated_roots(
             &conic,
-            (frame.axis_unit(), half_angle),
+            (frame.axis_unit(), half_angle.get()),
             span.params(),
             apex,
             band,

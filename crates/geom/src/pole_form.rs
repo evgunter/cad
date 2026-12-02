@@ -101,7 +101,7 @@ mod tests {
         let frame = crate::Frame::new(apex, axis, u_ref);
         let cone = Surface::Cone {
             frame,
-            half_angle: alpha,
+            half_angle: crate::HalfAngle::fixture(alpha),
         };
         for (u, d) in [(0.0, u_ref), (core::f64::consts::PI, -u_ref)] {
             let g = cone_generator(

@@ -3152,7 +3152,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                *half_angle,
+                half_angle.get(),
                 None,
                 p,
             )

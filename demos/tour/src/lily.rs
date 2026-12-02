@@ -1848,7 +1848,7 @@ fn cone_station_circles<S: Scalar>(
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / half_angle.f().tan();
+        let off = rho / half_angle.get().f().tan();
         for s in [1.0, -1.0] {
             out.push((
                 k,

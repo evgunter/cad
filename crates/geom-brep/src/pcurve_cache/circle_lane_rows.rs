@@ -59,7 +59,7 @@ pub(super) fn cone(half_angle: f64) -> Surface<f64> {
             Vec3::new(0.2, 0.1, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.2).normalize(),
         ),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -656,7 +656,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         for (alpha, h) in [(0.003, 1e-4), (1.567, 1e-4), (0.6, 2.0)] {
             let surface = Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             rows.push((
                 format!("cone α {alpha}, h {h:e}, far {far}"),
@@ -755,7 +755,7 @@ pub(super) fn cone_coefficient_excess(
             origin: apex,
             dir: geom::stated_direction(axis),
         },
-        half_angle,
+        half_angle.get(),
     );
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
@@ -802,7 +802,7 @@ pub(super) fn cone_coefficient_excess(
         hu.mul(&hu).sub(&hv.mul(&hv)).mul(&half),
         hu.mul(&hv),
     ];
-    let (sin_a, cos_a) = Interval::from_f64(half_angle).sin_cos();
+    let (sin_a, cos_a) = Interval::from_f64(half_angle.get()).sin_cos();
     let (cc, ss) = (cos_a * cos_a, sin_a * sin_a);
     let per = Q::of(h.per);
     let stored = [h.c0, h.c1, h.s1, h.c2, h.s2];
@@ -842,7 +842,7 @@ fn a_cone_sections_coefficients_stay_within_their_charge() {
             axis,
             u_ref,
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
     let surface = needle(1e5, axis, axis.cross(Vec3::unit_x()).normalize(), 0.003);
@@ -904,7 +904,7 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
             axis,
             axis.cross(Vec3::unit_x()).normalize(),
         ),
-        half_angle: 0.003,
+        half_angle: geom::HalfAngle::fixture(0.003),
     };
     let carrier = cone_section_circle(&surface, 0.003, 1.0, 1e-7);
     let exact = 2.723_422_719_786_418_5e-12;
@@ -1114,7 +1114,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 let alpha = s.log_uniform(0.003, 1.567);
                 let surface = Surface::Cone {
                     frame: geom::Frame::new(place, axis, u_ref),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 };
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(&mut s);
                 let tau = if s.below(2) == 0 {
@@ -1201,7 +1201,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 let alpha = s.log_uniform(0.003, 1.567);
                 let surface = Surface::Cone {
                     frame: geom::Frame::new(place, axis, u_ref),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 };
                 let (sa, ca) = alpha.sin_cos();
                 let phi = s.range(-3.1, 3.1);
@@ -1367,7 +1367,7 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
             ),
             Vec3::new(-0.7808453755737287, -0.590498825246728, 0.203940277599489),
         ),
-        half_angle: 0.016142392389299435,
+        half_angle: geom::HalfAngle::fixture(0.016142392389299435),
     };
     let (sa, ca) = 0.016142392389299435_f64.sin_cos();
     let phi = 1.9_f64;

@@ -63,7 +63,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
-            half_angle: s.range(0.1, 1.4),
+            half_angle: geom::HalfAngle::fixture(s.range(0.1, 1.4)),
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -338,7 +338,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        half_angle: ha,
+                        half_angle: geom::HalfAngle::fixture(ha),
                     },
                     arc(
                         Point3::new(0.0, 0.0, sign * delta * ha.cos()),

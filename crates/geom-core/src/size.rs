@@ -169,7 +169,10 @@ impl<T: Real> Size<T> {
 /// (`Some(true)`) or above it at every point (`Some(false)`); `None`
 /// where it straddles zero. Each candidate is read against the poison,
 /// so a straddle, which hulls both, reads as neither side decided.
-fn le_zero<T: Real>(x: T) -> Option<bool> {
+///
+/// An exact read, with no band: the one [`Size::new`] and `geom`'s
+/// `HalfAngle` mint read their ends by.
+pub fn le_zero<T: Real>(x: T) -> Option<bool> {
     let poison = T::from_f64(f64::NAN);
     let le = !x.select_le_zero(T::zero(), poison).is_poison();
     let gt = !x.select_le_zero(poison, T::zero()).is_poison();

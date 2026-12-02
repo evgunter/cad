@@ -154,7 +154,9 @@ impl<T: Real> ChartInverse<T> {
             Surface::Cylinder { radius, .. } => ChartArm::Cylinder {
                 radius: radius.get(),
             },
-            Surface::Cone { half_angle, .. } => ChartArm::Cone { half_angle },
+            Surface::Cone { half_angle, .. } => ChartArm::Cone {
+                half_angle: half_angle.get(),
+            },
             Surface::Sphere { radius, .. } => ChartArm::Sphere {
                 radius: radius.get(),
             },
@@ -527,7 +529,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, axis, u_ref),
-                half_angle: 0.4,
+                half_angle: crate::HalfAngle::fixture(0.4),
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, axis, u_ref),
@@ -570,7 +572,7 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: alpha,
+                half_angle: crate::HalfAngle::fixture(alpha),
             });
         }
         // A lemon (`v* ≈ 1.459`) and apples from `v* ≈ 1.982` to within
@@ -764,7 +766,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, z, x),
-                half_angle: 0.4,
+                half_angle: crate::HalfAngle::fixture(0.4),
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, z, x),
@@ -876,7 +878,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    half_angle: iv(0.4),
+                    half_angle: crate::HalfAngle::fixture(iv(0.4)),
                 },
                 on_axis,
                 "the cone's axis",
@@ -884,7 +886,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    half_angle: iv(0.4),
+                    half_angle: crate::HalfAngle::fixture(iv(0.4)),
                 },
                 o,
                 "the cone's apex",
@@ -990,7 +992,7 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: alpha,
+                half_angle: crate::HalfAngle::fixture(alpha),
             };
             let in_band = wide.chart_point(wide.eval(0.7, -2e-8), band()).unwrap();
             assert!(in_band.singular, "α {alpha}: an apex-plane point in band");

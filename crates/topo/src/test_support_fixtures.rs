@@ -182,7 +182,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     );
     let cone = || Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        half_angle: f(alpha),
+        half_angle: geom::HalfAngle::fixture(f(alpha)),
     };
     let r = z * alpha.tan();
     let on = |u: f64| p(r * u.cos(), r * u.sin(), z);

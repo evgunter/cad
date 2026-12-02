@@ -1075,8 +1075,8 @@ pub(crate) mod tests {
                     ) => (
                         cone_grid_step(
                             target,
-                            *half_angle,
-                            cone_face_rho_max(body, s.face, *half_angle).unwrap(),
+                            half_angle.get(),
+                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
                         ),
                         f64::INFINITY,
                     ),

@@ -140,7 +140,7 @@ impl<T: Decide> Quadric<T> {
             }
             geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle,
+                half_angle: half_angle.get(),
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();

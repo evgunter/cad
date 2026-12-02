@@ -113,7 +113,7 @@ fn face_shapes(body: &Body<f64>) -> Vec<String> {
             }
             Ok(Surface::Sphere { radius, .. }) => format!("sphere {:.17e}", radius.get()),
             Ok(Surface::Cylinder { radius, .. }) => format!("cyl {:.17e}", radius.get()),
-            Ok(Surface::Cone { half_angle, .. }) => format!("cone {half_angle:.17e}"),
+            Ok(Surface::Cone { half_angle, .. }) => format!("cone {:.17e}", half_angle.get()),
             Ok(Surface::Plane { .. }) => "plane".to_string(),
             other => format!("{:?}", other.map(Surface::kind)),
         })

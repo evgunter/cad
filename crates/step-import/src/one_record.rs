@@ -347,7 +347,7 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some((h1 - h2).abs()),
+            half_angles: Some((h1.get() - h2.get()).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
             point((r1.get() - r2.get()).abs(), false)

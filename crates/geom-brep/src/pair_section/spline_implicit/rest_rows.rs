@@ -707,7 +707,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
 fn the_curved_lane_takes_no_plane_and_no_cone() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(pt(0.0, 3.0, 1.0), -Vec3::unit_y(), Vec3::unit_x()),
-        half_angle: 0.3,
+        half_angle: geom::HalfAngle::fixture(0.3),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),

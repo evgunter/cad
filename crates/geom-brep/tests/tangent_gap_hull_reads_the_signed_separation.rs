@@ -221,7 +221,7 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
     let alpha = 0.5f64;
     let cone = Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (h, slant) = (0.7, g / alpha.cos());
     let rows: [(&str, Surface<f64>, Curve3<f64>, f64); 7] = [
