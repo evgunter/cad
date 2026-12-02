@@ -180,8 +180,7 @@ impl<T: Real> Proposal<T> {
         self.rect
     }
 
-    /// The search's iterate at `T`, for the storing door, the placement
-    /// and the co-surface reading's decisions alone.
+    /// The search's iterate at `T`, for the storing door alone.
     pub(crate) const fn iterate(&self) -> T {
         self.t
     }
@@ -190,11 +189,6 @@ impl<T: Real> Proposal<T> {
     /// it moves before its check stays between them.
     pub(crate) const fn iterate_bracket(&self) -> (T, T) {
         self.bracket
-    }
-
-    /// The carrier's point at the iterate, at `T`, for the same readers.
-    pub(crate) const fn iterate_point(&self) -> Point3<T> {
-        self.point
     }
 }
 

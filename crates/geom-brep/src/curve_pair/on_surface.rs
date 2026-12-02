@@ -1051,13 +1051,17 @@ pub enum OnEdge<T> {
 /// **A meeting of an edge and a curve on one surface**
 /// ([`OnSurface::meet`]): on both curves' own sections of their planes,
 /// placed on the edge's span.
+///
+/// Its point and its parameter are on the value channel ([`Real::Value`]):
+/// a reader of it decides, and stores nothing, and a spline edge's
+/// meeting is a proposal, with no `T` (DUAL-DESIGN DL5.3).
 #[derive(Clone, Copy, Debug)]
 pub struct CoMeeting<T: Real> {
     /// The meeting's point.
-    pub point: Point3<T>,
+    pub point: Point3<T::Value>,
     /// Its place on the edge's span: inside at the edge's parameter, or
     /// at an end.
-    pub on_edge: OnEdge<T>,
+    pub on_edge: OnEdge<T::Value>,
     /// `false` where the section reading could not tell the curve from
     /// another of its plane's at the point (a point both share: the axis,
     /// where a chart's angle has no direction). Such a meeting may be
@@ -1098,6 +1102,10 @@ pub enum MeetRefusal<T: Real> {
     Section(Indeterminate),
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
+    /// A leg's crossing of an edge's plane came back searched, not
+    /// solved: a line's or a circle's crossing of a plane is closed form,
+    /// so this is a kernel fault.
+    Unsolved,
     /// The pair is on two records ([`AcrossRefusal::OffRecord`]).
     OffRecord {
         /// The edge's face's record.
@@ -1300,24 +1308,20 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 self.under(curve, span, endless, band)
             }
         };
+        // A region's reading decides on its meetings (which side a point
+        // stands, how many crossings a leg holds) and stores none: a
+        // meeting's section is decided through the place's one door
+        // ([`crate::curve_face::Place::decide`]), and what it hands on is
+        // on the value channel. A spline edge's proposed crossing holds no
+        // `T`.
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
+            let section = self.section();
             let mut out = Vec::new();
             for m in meetings {
-                // A region's reading decides on its meetings (which side a
-                // point stands, how many crossings a leg holds) and stores
-                // none, so a spline edge's proposed crossing is read at the
-                // search's own iterate: its value is the candidate, and
-                // nothing downstream of a [`CoMeeting`] splits an edge at it.
-                let (t, point) = match m.place {
-                    crate::curve_face::Place::Solved { t, point } => (t, point),
-                    crate::curve_face::Place::Proposed(found) => {
-                        (found.iterate(), found.iterate_point())
-                    }
-                };
-                let own = match read {
+                let own = m.place.decide(|_, point| match read {
                     Read::EdgeOverLeg => curve.section_of(point, row, band),
-                    Read::LegOverEdge => self.section().of_its_own(point, row, band),
-                };
+                    Read::LegOverEdge => section.of_its_own(point, row, band),
+                });
                 let sided = match own.map_err(MeetRefusal::Section)? {
                     Sign::Positive => true,
                     Sign::Negative => continue,
@@ -1325,16 +1329,26 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 };
                 let on_edge = match read {
                     Read::EdgeOverLeg => match m.on_span {
-                        OnSpan::Inside => OnEdge::Inside { t },
+                        OnSpan::Inside => OnEdge::Inside { t: m.place.value() },
                         OnSpan::End(end) => OnEdge::End(end),
                     },
-                    Read::LegOverEdge => match self.place(point, band)? {
-                        Some(on_edge) => on_edge,
-                        None => continue,
-                    },
+                    // The leg is read across the edge's plane: a line's or
+                    // a circle's crossing of a plane, solved.
+                    Read::LegOverEdge => {
+                        let Some((_, point)) = m.place.solved() else {
+                            return Err(MeetRefusal::Unsolved);
+                        };
+                        match self.place(point, band)? {
+                            Some(OnEdge::Inside { t }) => OnEdge::Inside {
+                                t: t.without_tangent(),
+                            },
+                            Some(OnEdge::End(end)) => OnEdge::End(end),
+                            None => continue,
+                        }
+                    }
                 };
                 out.push(CoMeeting {
-                    point,
+                    point: m.place.point(),
                     on_edge,
                     sided,
                 });

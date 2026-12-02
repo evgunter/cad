@@ -552,6 +552,16 @@ impl<T: Decide> Legs<T> for SphereFaceRegion<T> {
         let w = y - self.center;
         geom_brep::OutwardNormal::from_chart(w.normalize(), self.sense).vec()
     }
+
+    fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value> {
+        let c = self.center;
+        let centre = Point3::new(
+            c.x.without_tangent(),
+            c.y.without_tangent(),
+            c.z.without_tangent(),
+        );
+        geom_brep::OutwardNormal::from_chart((y - centre).normalize(), self.sense).vec()
+    }
 }
 
 #[cfg(test)]
@@ -1512,7 +1522,7 @@ mod tests {
     /// lands once, inside the arc, and the second once, at its end.
     #[test]
     fn a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight() {
-        fn read<T: Decide>(
+        fn read<T: Decide + geom_core::Real<Value = T>>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
             hi: fn(T) -> f64,

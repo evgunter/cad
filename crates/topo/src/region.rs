@@ -248,8 +248,14 @@ pub(crate) fn side_at_closest_as<T: Decide>(
 
 /// Where a leg crosses an edge: the crossing's point, the edge's
 /// parameter there, and whether it lies within the band of an end of the
-/// edge, where no side is read.
-pub(crate) type Landing<T> = (Point3<T>, T, bool);
+/// edge, where no side is read. On the value channel ([`Real::Value`]): a
+/// path's reading decides, and a spline edge's crossing is a proposal,
+/// with no `T` ([`CoMeeting`](geom_brep::curve_pair::on_surface::CoMeeting)).
+pub(crate) type Landing<T> = (
+    Point3<<T as geom_core::Real>::Value>,
+    <T as geom_core::Real>::Value,
+    bool,
+);
 
 /// **A query read onto its surface**: its chart coordinates and its point
 /// on the surface. A leg's locus is built from the coordinates (C5), so
@@ -371,7 +377,8 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
     // A point decided past the leg's end, or at an open one, before its
     // section is asked: where the leg stops (a sheet's or a cone's apex)
     // no curve of the plane is told from another.
-    let off_leg = |y: Point3<T>| matches!(leg.place(y, D::AT, band), Ok(None));
+    let values = leg.values();
+    let off_leg = |y| matches!(values.place(y, D::AT, band), Ok(None));
     // An edge in the leg's plane: run along where it lies on the leg's
     // own curve, read at its middle.
     let in_plane = || -> Result<Vec<Landing<T>>, Fault> {
@@ -403,7 +410,7 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
                     },
                 ) => {
                     let y = edge.at(geom::mid_param(w.window.0, w.window.1));
-                    Ok(off_leg(y) || !on_leg(y)?)
+                    Ok(off_leg(y.map(T::without_tangent)) || !on_leg(y)?)
                 }
                 // The ring composite's limits (a piece at the floor, a
                 // budget run out, a located crossing off the surface, a
@@ -432,6 +439,9 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
         Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
             return Err(in_band(diag));
         }
+        Err(MeetRefusal::Unsolved) => unreachable!(
+            "a leg is a line or a circle, and its crossing of an edge's plane is solved"
+        ),
         Err(MeetRefusal::OffRecord { edge, curve }) => unreachable!(
             "a region door keys its edges and charts its legs from one record: the edge's \
              {edge:?}, the leg's {curve:?}"
@@ -450,8 +460,8 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
         }
         let (t, sideless) = match m.on_edge {
             OnEdge::Inside { t } => (t, false),
-            OnEdge::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
-            OnEdge::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
+            OnEdge::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0.without_tangent(), true),
+            OnEdge::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1.without_tangent(), true),
         };
         out.push((m.point, t, sideless));
     }
@@ -559,10 +569,20 @@ impl<T: Decide> RegionEdge<T> {
 
     /// The loop's unit traversal direction at `t`.
     pub(crate) fn traversal(&self, t: T) -> Vec3<T> {
-        let d = self.carrier.deriv(t);
-        let d = d.normalize();
-        if self.forward { d } else { -d }
+        traversal(&self.carrier, self.forward, t)
     }
+
+    /// [`Self::traversal`] on the value channel.
+    pub(crate) fn traversal_value(&self, t: T::Value) -> Vec3<T::Value> {
+        traversal(&self.carrier.value_view(), self.forward, t)
+    }
+}
+
+/// The unit direction `carrier` is traversed at `t`, along its
+/// parameter where `forward`.
+fn traversal<T: Decide>(carrier: &geom::Curve3<T>, forward: bool, t: T) -> Vec3<T> {
+    let d = carrier.deriv(t).normalize();
+    if forward { d } else { -d }
 }
 
 /// **`face`'s boundary**: its surface boundary
@@ -711,9 +731,9 @@ pub(crate) trait Region<T: Decide> {
     }
 }
 
-/// **A leg's course**: the line or circle it runs along from its start
-/// at place `0`, places measured in metres along it.
-pub(crate) trait Course<T: Decide> {
+/// **Where points lie along a leg's course**: the line or circle it runs
+/// along from its start at place `0`, places measured in metres along it.
+pub(crate) trait Placing<T: Decide> {
     /// Where `y`, a crossing on the course, lies along it, on the row
     /// `at`: `Some(place)` ahead of the start, `None` behind it.
     ///
@@ -735,6 +755,14 @@ pub(crate) trait Course<T: Decide> {
 
     /// The unit direction of travel at `y`.
     fn heading(&self, y: Point3<T>) -> Vec3<T>;
+}
+
+/// **A leg's course** ([`Placing`]), as a curve on the door's surface.
+pub(crate) trait Course<T: Decide>: Placing<T> {
+    /// The course's places on the value channel ([`Real::Value`]): a
+    /// crossing a search proposed holds no `T`, and is placed along the
+    /// leg there ([`landings`]).
+    fn values(&self) -> Places<T::Value>;
 
     /// The course as a curve on the door's surface: its carrier, its
     /// plane and its section of it ([`SurfaceCurve`]).
@@ -768,6 +796,20 @@ pub(crate) struct Leg<T: geom_core::Real, C> {
 }
 
 impl<T: Decide, C: Course<T>> Leg<T, C> {
+    /// The leg on the value channel ([`Course::values`]).
+    pub(crate) fn values(&self) -> Leg<T::Value, Places<T::Value>> {
+        Leg {
+            course: self.course.values(),
+            end: self.end.map(|end| End {
+                place: end.place.without_tangent(),
+                row: end.row,
+                open: end.open,
+            }),
+        }
+    }
+}
+
+impl<T: Decide, C: Placing<T>> Leg<T, C> {
     /// A leg running its whole course.
     pub(crate) fn whole(course: C) -> Self {
         Self { course, end: None }
@@ -873,6 +915,10 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
 
     /// The face's unit outward normal at `y`.
     fn outward(&self, y: Point3<T>) -> Vec3<T>;
+
+    /// [`Legs::outward`] on the value channel, read the same way on the
+    /// face's data without its tangent.
+    fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value>;
 }
 
 /// A path to read: a leg from `p`, or two through a corner.
@@ -1019,10 +1065,15 @@ pub(crate) fn read_leg<T: Decide, D: Legs<T>>(
 /// lies wholly on one side.
 fn side<T: Decide, D: Legs<T>>(
     door: &D,
-    crossings: Crossings<T, Hit<T>>,
+    crossings: Crossings<T::Value, Hit<T::Value>>,
     band: Band,
 ) -> Result<bool, Fault> {
-    side_at_closest_as(crossings, D::SIDE_ROWS, door.lever(), band)
+    side_at_closest_as(
+        crossings,
+        D::SIDE_ROWS,
+        door.lever().without_tangent(),
+        band,
+    )
 }
 
 /// **The crossing offer**: every crossing of `leg` with the boundary,
@@ -1032,20 +1083,23 @@ fn side<T: Decide, D: Legs<T>>(
 fn offer<T: Decide, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
-    crossings: &mut Crossings<T, Hit<T>>,
+    crossings: &mut Crossings<T::Value, Hit<T::Value>>,
     band: Band,
 ) -> Result<bool, Fault> {
     let mut offered = false;
+    // A path's crossings are placed and ordered on the value channel
+    // ([`Landing`]).
+    let values = leg.values();
     for edge in door.edges() {
         for (y, t, sideless) in landings(door, edge, leg, band)? {
-            let Some(s) = leg.place(y, D::AT, band)? else {
+            let Some(s) = values.place(y, D::AT, band)? else {
                 continue;
             };
             crossings.push(
                 s,
                 Hit {
-                    heading: leg.course.heading(y),
-                    face_side: door.outward(y).cross(edge.traversal(t)),
+                    heading: values.course.heading(y),
+                    face_side: door.outward_value(y).cross(edge.traversal_value(t)),
                 },
                 sideless,
             );
@@ -1074,54 +1128,96 @@ impl<T: Decide> Round<T> {
         Self { curve, circle }
     }
 
-    /// The angle round the circle between the start and `y`, a point of
-    /// the circle, the shorter way, in `[0, π]` ([`between`]).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
-    fn swept(&self, y: Point3<T>) -> T {
-        let w = y - self.circle.frame().origin();
-        between(w.normalize(), self.circle.u_ref())
-    }
-
-    /// The arc length from the start round to `y`, a point of the
-    /// circle, in `[0, 2π·radius)`: the shorter way where `y` lies ahead
-    /// of the start's diameter, the longer way where it lies behind.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// The arc length from the start round to `y` ([`Places::Round`]).
     pub(crate) fn arc(&self, y: Point3<T>) -> T {
-        let s = self.swept(y);
-        let ahead = (y - self.circle.frame().origin()).dot(self.circle.v_ref());
-        let turn = geom::conic_period::<T>().length();
-        self.circle.radius() * (T::zero() - ahead).select_le_zero(s, turn - s)
+        arc(&self.circle, y)
     }
 }
 
-/// Places round the circle are arc lengths in `[0, 2π·radius)`: a
-/// circle has no behind.
-impl<T: Decide> Course<T> for Round<T> {
-    /// Read the shorter way round ([`ray_walk::apart_as`]), then as a turn
-    /// ahead.
+/// The angle round `circle` between the start and `y`, a point of the
+/// circle, the shorter way, in `[0, π]` ([`between`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn swept<T: Decide>(circle: &geom::Circle<T>, y: Point3<T>) -> T {
+    let w = y - circle.frame().origin();
+    between(w.normalize(), circle.u_ref())
+}
+
+/// The arc length from the start round `circle` to `y`, a point of the
+/// circle, in `[0, 2π·radius)`: the shorter way where `y` lies ahead of
+/// the start's diameter, the longer way where it lies behind.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn arc<T: Decide>(circle: &geom::Circle<T>, y: Point3<T>) -> T {
+    let s = swept(circle, y);
+    let ahead = (y - circle.frame().origin()).dot(circle.v_ref());
+    let turn = geom::conic_period::<T>().length();
+    circle.radius() * (T::zero() - ahead).select_le_zero(s, turn - s)
+}
+
+/// **A course's places at any scalar** ([`Placing`]): round a circle
+/// ([`Round`]) or along a line ([`Line`]), each read as its course reads
+/// it. [`Course::values`] gives a course's on the value channel.
+#[derive(Clone, Copy)]
+pub(crate) enum Places<T: geom_core::Real> {
+    /// Round a circle, places arc lengths in `[0, 2π·radius)`.
+    Round(geom::Circle<T>),
+    /// Along a line, places metres along its unit direction.
+    Line(geom::Line<T>),
+}
+
+impl<T: Decide> Places<T> {
+    /// `curve`'s circle or line, on the value channel.
+    fn values_of(curve: &geom::Curve3<T>) -> Places<T::Value> {
+        match &*curve.value_view() {
+            geom::Curve3::Circle(circle) => Places::Round(*circle),
+            geom::Curve3::Line(line) => Places::Line(*line),
+            _ => unreachable!("a leg runs round a circle or along a line"),
+        }
+    }
+}
+
+impl<T: Decide> Placing<T> for Places<T> {
+    /// Round a circle: read the shorter way round
+    /// ([`ray_walk::apart_as`]), then as a turn ahead. Along a line: ahead
+    /// of the start ([`ray_walk::advance_as`]).
     fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
-        let s = self.swept(y);
-        ray_walk::apart_as(at, Margin::of((self.circle.radius() * s).abs()), band)
-            .map_err(|f| f.map(RegionRefusal::Escalated))?;
-        Ok(Some(self.arc(y)))
+        match self {
+            Self::Round(circle) => {
+                let s = swept(circle, y);
+                ray_walk::apart_as(at, Margin::of((circle.radius() * s).abs()), band)
+                    .map_err(|f| f.map(RegionRefusal::Escalated))?;
+                Ok(Some(arc(circle, y)))
+            }
+            Self::Line(line) => {
+                let s = line.height(y);
+                match ray_walk::advance_as(at, Margin::of(s), band)
+                    .map_err(|f| f.map(RegionRefusal::Escalated))?
+                {
+                    Sign::Negative => Ok(None),
+                    _ => Ok(Some(s)),
+                }
+            }
+        }
     }
 
-    /// Read without a decision: a circle has no behind, so every point of
-    /// it is ahead of the start. A leg round its whole circle runs along an
-    /// edge on it wherever the edge lies. A bounded leg (a first leg to its
-    /// corner, a sheet's meridian to its apex) decides each end of such an
-    /// edge against its own end ([`Leg::short_of_end`]). An edge's end at
-    /// the leg's start reads `0`, short of the end, so the leg grazes, or
-    /// a whole turn, past it; both are true of an edge that ends at the
-    /// start.
-    fn reach(&self, y: Point3<T>, _: &'static str, _: Band) -> Result<Option<T>, Fault> {
-        Ok(Some(self.arc(y)))
+    /// Round a circle, read without a decision: a circle has no behind,
+    /// so every point of it is ahead of the start. A leg round its whole
+    /// circle runs along an edge on it wherever the edge lies. A bounded
+    /// leg (a first leg to its corner, a sheet's meridian to its apex)
+    /// decides each end of such an edge against its own end
+    /// ([`Leg::short_of_end`]). An edge's end at the leg's start reads
+    /// `0`, short of the end, so the leg grazes, or a whole turn, past it;
+    /// both are true of an edge that ends at the start.
+    fn reach(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+        match self {
+            Self::Round(circle) => Ok(Some(arc(circle, y))),
+            Self::Line(_) => self.place(y, at, band),
+        }
     }
 
     #[expect(
@@ -1129,8 +1225,31 @@ impl<T: Decide> Course<T> for Round<T> {
         reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
     fn heading(&self, y: Point3<T>) -> Vec3<T> {
-        let h = self.circle.axis().cross(y - self.circle.frame().origin());
-        h.normalize()
+        match self {
+            Self::Round(circle) => circle.axis().cross(y - circle.frame().origin()).normalize(),
+            Self::Line(line) => line.dir.get(),
+        }
+    }
+}
+
+/// Places round the circle ([`Places::Round`]).
+impl<T: Decide> Placing<T> for Round<T> {
+    fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+        Places::Round(self.circle).place(y, at, band)
+    }
+
+    fn reach(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+        Places::Round(self.circle).reach(y, at, band)
+    }
+
+    fn heading(&self, y: Point3<T>) -> Vec3<T> {
+        Places::Round(self.circle).heading(y)
+    }
+}
+
+impl<T: Decide> Course<T> for Round<T> {
+    fn values(&self) -> Places<T::Value> {
+        Places::values_of(&geom::Curve3::Circle(self.circle))
     }
 
     fn curve(&self) -> SurfaceCurve<T> {
@@ -1165,19 +1284,20 @@ impl<T: Decide> Line<T> {
     }
 }
 
-impl<T: Decide> Course<T> for Line<T> {
+/// Places along the line ([`Places::Line`]).
+impl<T: Decide> Placing<T> for Line<T> {
     fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
-        let s = self.line.height(y);
-        match ray_walk::advance_as(at, Margin::of(s), band)
-            .map_err(|f| f.map(RegionRefusal::Escalated))?
-        {
-            Sign::Negative => Ok(None),
-            _ => Ok(Some(s)),
-        }
+        Places::Line(self.line).place(y, at, band)
     }
 
-    fn heading(&self, _: Point3<T>) -> Vec3<T> {
-        self.line.dir.get()
+    fn heading(&self, y: Point3<T>) -> Vec3<T> {
+        Places::Line(self.line).heading(y)
+    }
+}
+
+impl<T: Decide> Course<T> for Line<T> {
+    fn values(&self) -> Places<T::Value> {
+        Places::values_of(&geom::Curve3::Line(self.line))
     }
 
     fn curve(&self) -> SurfaceCurve<T> {
