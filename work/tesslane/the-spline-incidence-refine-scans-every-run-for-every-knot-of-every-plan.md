@@ -2,12 +2,14 @@
 id: the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan
 kind: unit
 title: refined() looks each knot up by a scan of the runs, for every knot of every insertion plan: cubic in a section net's knots, the hot loop of main's slowdown since PR 7801
-status: dispatched
+status: closed
+closed: 2026-12-02
 opened: 2026-12-02
 priority: P0
 cost: M
 refs: [main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours]
 branch: tesslane/spline-incidence-refine-cost
+pr: 8040
 ---
 
 
@@ -70,3 +72,7 @@ every scalar). Letter: M.
    sized from its time once this lands, with room.
 5. **INSIDE's row** gets the before and after timings as a dated
    section, and is NOT closed by this unit.
+
+## Closed (2026-12-02, PR 8040)
+
+`refined` looks a knot up in a sorted table and carries values across plans. Its answers are held to the old scan's bit for bit by `a_refined_row_is_the_scanned_rows_bit_for_bit`, which is red under the `spline-refine-neighbour-run` mutant. The mesh budget job has `timeout-minutes: 45` and runs nextest's `ci` profile. On the PR's run on `b30c7b9d0d` it passed in 5 min 38 s, where every run since 11-26 had been cancelled at 6 h. Locally, `tests/all` under the old `cargo test` spelling took 705 s rather than hours. Item 1's share measurement was taken after the fact rather than first. gdb shows the remaining cost in `algebra::refine_plan` (a plan per inserted knot), recorded on INSIDE's row, which stays open with the wrong `point_in_solid` answer. The plan count and whether one net is refined repeatedly were not measured.

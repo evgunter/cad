@@ -449,7 +449,7 @@ impl<T: Decide> Walked<T> {
 /// # Errors
 ///
 /// [`CrossRefusal`]: its windows, and the meetings outside them.
-pub fn cross<T: Decide>(
+pub fn cross<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,

@@ -333,7 +333,7 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 ///
 /// A planar face that does not walk, or whose in-face walk refuses
 /// other than in band; a face that does not resolve.
-fn aim_at<T: Decide>(
+fn aim_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     geo: &FaceGeo<T>,
@@ -569,7 +569,7 @@ fn aim_turn() -> (f64, f64) {
 ///
 /// A refusal about the body: a face that does not walk, or whose plane
 /// or in-face walk refuses other than in band.
-pub(crate) fn side_at_infinity<T: Decide, V>(
+pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
@@ -643,7 +643,7 @@ enum Rays {
 }
 
 /// The aimed rays of [`side_at_infinity`], before the volume.
-fn cast_aims<T: Decide>(
+fn cast_aims<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
@@ -748,7 +748,7 @@ enum Aimed {
 /// face's stored normal is unit is the body's to hold, and nothing here
 /// checks it.
 #[allow(clippy::too_many_arguments)] // the selection, the aim and the band
-fn aimed_ray<T: Decide>(
+fn aimed_ray<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     geos: &[(FaceKey, FaceGeo<T>)],
@@ -860,7 +860,10 @@ pub(crate) fn beyond_report(
 /// **What each solid's aimed rays read**, before the volume, as text:
 /// the probe surface `test_support::aimed_rays` renders.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn aimed_rays_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn aimed_rays_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     body.solids()
         .map(|(solid, _)| match SolidFaces::of(body, solid) {
             Ok(sel) => format!("{:?}", cast_aims(body, &sel, band)),
@@ -872,7 +875,10 @@ pub(crate) fn aimed_rays_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
 /// **What each shell's aimed rays read**, before the volume, as text:
 /// a shell's role is read off its own faces (`SolidFaces::of_shell`).
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn shell_aims_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     body.shells()
         .map(|(shell, _)| {
             format!(
@@ -887,7 +893,10 @@ pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
 /// only until one decides), as `(face, reading)` text: the curved
 /// edge-meeting ray's probes read it.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn each_aim_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn each_aim_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     let mut out = Vec::new();
     for (solid, _) in body.solids() {
         let Ok(sel) = SolidFaces::of(body, solid) else {
@@ -1017,7 +1026,7 @@ pub(crate) fn edge_rays_report(body: &Body<f64>, offsets: &[f64], band: Band) ->
 /// aimed incidence to `normal`, read as an aimed ray is: the probes aim
 /// it at and about an edge.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ray_at_report<T: Decide>(
+pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     aim: Point3<T>,

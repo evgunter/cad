@@ -76,11 +76,18 @@ use crate::m10_9_pins_interval::measured_studies;
 /// frozen, which is what these columns exist to red on. It is pinned
 /// where it is measured and owed an account
 /// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+///
+/// The link's and the bracket's frozen ceilings rose with the edge
+/// certificate's within-band reader, whose first stage decides each
+/// rim's closed form before limb 2's enclosure: decisions added, not
+/// theorems gone numeric, since their symbolic columns rose with them
+/// (the link 805 → 829 symbolic, 656 → 670 frozen; the bracket 1310 →
+/// 1342, 374 → 376).
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
-    ("r2_link", None, 805, 656),
-    ("r2_filleted_bracket", None, 1310, 374),
+    ("r2_link", None, 805, 670),
+    ("r2_filleted_bracket", None, 1310, 376),
     ("r2_rounded_pad", None, 1471, 59),
 ];
 
