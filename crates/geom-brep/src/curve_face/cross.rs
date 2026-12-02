@@ -162,7 +162,7 @@ pub enum Place<T: Real> {
 ///     place.decide(|t, _| (t - at).sign_within(band).is_ok_and(|d| d.sign.is_positive()))
 /// }
 /// ```
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Proposal<T: Real> {
     /// The search's iterate as it was computed at `T`: its value is the
     /// candidate, and at a dual its tangent is the bracket's, which no
@@ -172,6 +172,23 @@ pub struct Proposal<T: Real> {
     point: Point3<T>,
     door: Door,
     rect: Option<[f64; 4]>,
+}
+
+/// Printed on the value channel alone: the search's iterate carries its
+/// bracket's tangent at a dual, which no reader is handed.
+impl<T: Real> core::fmt::Debug for Proposal<T>
+where
+    T::Value: core::fmt::Debug,
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Proposal")
+            .field("candidate", &self.candidate())
+            .field("bracket", &self.bracket())
+            .field("point", &self.point())
+            .field("door", &self.door)
+            .field("rect", &self.rect)
+            .finish()
+    }
 }
 
 /// A point without its tangent.
@@ -260,10 +277,35 @@ impl<T: Decide> Proposal<T> {
 /// **A reading that selects and holds no scalar of the build**
 /// (DUAL-DESIGN DL5.3): a side, a sign, a count, a placement, a refusal.
 /// It is what a decision on a proposed place returns
-/// ([`Place::decide`]). Implement it only for a type that can hold no
-/// `T`: a `T` returned through it would be a proposal stored without its
-/// door.
-pub trait Selection {}
+/// ([`Place::decide`]). Sealed: its implementations are the ones below,
+/// each built from types that hold no `T`, and no crate can add one, so
+/// no `T` leaves a decision by its answer:
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::{Place, Selection};
+/// struct Leak<T>(T);
+/// impl<T> Selection for Leak<T> {}
+/// fn stored<T: geom_core::Decide>(place: &Place<T>) -> Leak<T> {
+///     place.decide(|t, _| Leak(t))
+/// }
+/// ```
+pub trait Selection: selection::Sealed {}
+
+mod selection {
+    /// [`super::Selection`]'s seal.
+    pub trait Sealed {}
+    impl Sealed for () {}
+    impl Sealed for bool {}
+    impl Sealed for usize {}
+    impl Sealed for geom_core::Sign {}
+    impl Sealed for crate::curve_pair::SpanEnd {}
+    impl Sealed for geom_core::Indeterminate {}
+    impl<S: Sealed> Sealed for Option<S> {}
+    impl<S: Sealed> Sealed for Vec<S> {}
+    impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
+    impl<A: Sealed, B: Sealed> Sealed for (A, B) {}
+    impl<A: Sealed, B: Sealed, C: Sealed> Sealed for (A, B, C) {}
+}
 
 impl Selection for () {}
 impl Selection for bool {}
@@ -311,16 +353,22 @@ impl<T: Real> Place<T> {
     /// handed as the search computed them, and nothing of them leaves:
     /// the return type holds no `T`.
     ///
-    /// **Why no `T` leaves.** The answer is a [`Selection`], and every
-    /// implementation of it is built from types that hold no `T`. The
-    /// closure is `Copy`, so it holds no `&mut` borrow and owns no handle
-    /// to shared state: a capture it writes, or a cell it moves in, does
-    /// not compile ([`Proposal`]'s rows). What it can read is shared
-    /// borrows of the reader's own inputs. The one path left is a shared
-    /// borrow of a cell that takes a `T`, which no reader holds. A number
-    /// read out as an `f64` and entered again as a constant
-    /// (`Real::from_f64`) is no type's to stop: the from-f64 gate holds
-    /// every such site.
+    /// **Why no `T` leaves, and where only convention holds it.** The
+    /// answer is a [`Selection`], which is sealed: every implementation is
+    /// built from types that hold no `T`, and no crate can add one
+    /// ([`Selection`]'s row). The closure is `Copy`, so it holds no `&mut`
+    /// borrow and owns no handle to shared state: a capture it writes, or
+    /// a cell it moves in, does not compile ([`Proposal`]'s rows). What no
+    /// type here can close, and convention alone holds (no reader does
+    /// any of them):
+    ///
+    /// - a shared borrow of a cell that takes a `T` (`&RefCell`,
+    ///   `&Cell`), written through from inside the closure;
+    /// - a `thread_local!` (or any static) the closure writes;
+    /// - `std::panic::panic_any` carrying the `T`, caught by the caller's
+    ///   `catch_unwind`;
+    /// - a number read out as an `f64` and entered again as a constant
+    ///   (`Real::from_f64`), which the from-f64 gate holds at every site.
     pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R + Copy) -> R {
         match *self {
             Self::Solved { t, point } => read(t, point),

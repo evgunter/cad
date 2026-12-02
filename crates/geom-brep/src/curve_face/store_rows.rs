@@ -545,3 +545,173 @@ fn a_moved_candidate_that_fails_the_check_refuses() {
     }
     assert!(moved > 0, "the door moved some candidate before its check");
 }
+
+/// **A spline edge whose own control height is the variable**, against a
+/// fixed plane: the lift's `∂F/∂p` is read off the carrier, not only the
+/// surface. The cubic's third control height `p` moves its points by
+/// `3(1 − t)t²` along `z`, so with the plane `(x − o)·n = 0` the crossing
+/// solves `F(t, p) = (C(t; p) − o)·n = 0` and
+/// `dt/dp = −3(1 − t)t²·n_z / (C′(t)·n)`.
+#[test]
+fn a_spline_crossing_whose_own_control_point_moves_is_stored_with_its_own_tangent() {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let o = Point3::new(0.1, -0.2, 0.537_109_375);
+    let p = -0.109_375;
+    let with = |p: f64| {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let (y, z) = ([0.0, 0.0, 0.1, 0.3], [Z[0], Z[1], p, Z[3]]);
+        let control = (0..4)
+            .map(|k| Point3::new(f64::from(k as u8) / 3.0, y[k], z[k]))
+            .collect();
+        Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(kv, control, vec![1.0; 4]).unwrap(),
+        ))
+    };
+    let read = lifted(p, |p| {
+        (
+            with(p),
+            (0.5, 1.0),
+            Surface::Plane {
+                frame: geom::Frame::new(o, n, n.cross(Vec3::unit_x()).normalize()),
+            },
+        )
+    });
+    // The cubic's point and derivative at the crossing, its third height
+    // `p`.
+    let t = read.base;
+    let s = 1.0 - t;
+    let z = [Z[0], Z[1], p, Z[3]];
+    let at = Point3::new(
+        t,
+        0.3 * t * t,
+        z[0] * s * s * s + 3.0 * z[1] * s * s * t + 3.0 * z[2] * s * t * t + z[3] * t * t * t,
+    );
+    let dz = 3.0 * ((z[1] - z[0]) * s * s + 2.0 * (z[2] - z[1]) * s * t + (z[3] - z[2]) * t * t);
+    let tangent = Vec3::new(1.0, 0.6 * t, dz);
+    assert!(
+        (at - o).dot(n).abs() < 1e-9,
+        "the oracle's crossing is on the plane"
+    );
+    read.check(
+        "a spline whose own height moves",
+        -3.0 * s * t * t * n.z / tangent.dot(n),
+    );
+}
+
+/// **A slope that reads zero, or straddles zero, stores no tangent**:
+/// it refuses typed ([`StoreRefusal::FlatSlope`]) rather than dividing by
+/// it. The line `(t, 0.2, 0)` lies along the plane `z = 0`, so its
+/// residual's slope is exactly zero at `Dual64`; at `Dual<Interval>`,
+/// the same run as a flat spline whose control points are widened by
+/// `10⁻³`, its rise straddles zero.
+#[test]
+fn a_flat_or_straddling_slope_refuses_its_lift() {
+    use geom_core::{DualInterval, Interval};
+    let line = Curve3::line(
+        Point3::new(0.0, 0.2, 0.0),
+        geom::stated_direction(Vec3::unit_x()),
+    );
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let lift = Dual64::constant;
+    let (carrier, surface) = (
+        line.map_scalar(geom_core::lift::Stated(&lift)),
+        plane.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let found = Proposal::stated(&carrier, lift(0.5), super::Door::SplineComposite);
+    let span = Span::new(&carrier, (lift(0.0), lift(1.0)));
+    let got = Place::Proposed(found).stored(&span, &surface, band());
+    assert!(
+        matches!(got, Err(StoreRefusal::FlatSlope(None))),
+        "a slope of zero: {got:?}"
+    );
+    // The same run as a flat degree-one spline, its control points
+    // widened; the plane lifted exactly.
+    let flat = Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point3::new(0.0, 0.2, 0.0), Point3::new(1.0, 0.2, 0.0)],
+            vec![1.0; 2],
+        )
+        .unwrap(),
+    ));
+    let wide = |x: f64| DualInterval::constant(Interval::from_bounds(x - 1e-3, x + 1e-3));
+    let exact = |x: f64| DualInterval::constant(Interval::from_bounds(x, x));
+    let (carrier, surface) = (
+        flat.map_scalar(geom_core::lift::Stated(&wide)),
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(exact(0.0), exact(0.0), exact(0.0)),
+                Vec3::new(exact(0.0), exact(0.0), exact(1.0)),
+                Vec3::new(exact(1.0), exact(0.0), exact(0.0)),
+            ),
+        },
+    );
+    let found = Proposal::stated(&carrier, wide(0.5), super::Door::SplineComposite);
+    let span = Span::new(&carrier, (wide(0.0), wide(1.0)));
+    let got = Place::Proposed(found).stored(&span, &surface, band());
+    assert!(
+        matches!(got, Err(StoreRefusal::FlatSlope(Some(_)))),
+        "a slope straddling zero: {got:?}"
+    );
+}
+
+/// **A bisected conic root is checked at `f64` before it is stored**: a
+/// candidate of [`leaning_circle`]'s on the cylinder through its point at
+/// `0.3` is admitted, and one at `0.9`, off the cylinder, refuses as read
+/// off it. The oracle is the circle's own distance from the axis.
+#[test]
+fn a_bisected_conic_root_off_its_surface_refuses_at_f64() {
+    let (circle, jet) = leaning_circle();
+    let o = Point3::new(0.1, -0.2, 0.0);
+    let (rho, _) = from_axis(jet(0.3).0, o);
+    let (far, _) = from_axis(jet(0.9).0, o);
+    assert!(
+        (far - rho).abs() > 1e-3,
+        "the far candidate is off the wall"
+    );
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
+    };
+    let span = Span::new(&circle, (0.0, 1.0));
+    let store = |t: f64| {
+        Place::Proposed(Proposal::stated(&circle, t, super::Door::ConicQuadric)).stored(
+            &span,
+            &wall,
+            band(),
+        )
+    };
+    assert!(store(0.3).is_ok(), "on the wall: {:?}", store(0.3));
+    assert!(
+        matches!(
+            store(0.9),
+            Err(StoreRefusal::Unadmitted(
+                geom_core::solved::Unadmitted::Off { .. }
+            ))
+        ),
+        "off the wall: {:?}",
+        store(0.9)
+    );
+}
+
+/// **A proposal prints its value channel alone**: at `Dual64` the
+/// search's iterate carries a tangent, which no reader is handed, and its
+/// `Debug` shows the candidate and none of it.
+#[test]
+fn a_proposal_prints_no_tangent() {
+    let lift = Dual64::constant;
+    let line = Curve3::line(
+        Point3::new(0.0, 0.2, 0.0),
+        geom::stated_direction(Vec3::unit_x()),
+    )
+    .map_scalar(geom_core::lift::Stated(&lift));
+    let found = Proposal::stated(&line, Dual64::variable(0.25), super::Door::SplineComposite);
+    let shown = format!("{found:?}");
+    assert!(
+        shown.contains("candidate: 0.25") && !shown.contains("deriv"),
+        "{shown}"
+    );
+}

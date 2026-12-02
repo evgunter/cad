@@ -3374,11 +3374,16 @@ pub enum BooleanError {
     },
     /// An edge of the other operand crosses `face` of `operand` at a
     /// place a search found, and the storing door did not store it
-    /// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
-    /// candidate's point does not read on the face, or this scalar's side
-    /// of the door is not built for the door that proposed it
+    /// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2), as
+    /// `why` says. From a spline span's reading: the candidate has no
+    /// foot on a chart, this scalar's side of the door is not built for
+    /// the door that proposed it
     /// ([`geom_brep::curve_face::StoreRefusal::NotBuilt`]: a line against
-    /// a spline face at a dual).
+    /// a spline face at a dual), or the residual's slope reads zero there
+    /// at a dual (`FlatSlope`); a candidate read off the face is
+    /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
+    /// curved lane's conic spans: any of those, a candidate read off the
+    /// face included. A refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {

@@ -1367,8 +1367,10 @@ against a spline chart, a conic's bisected against a cylinder, a cone,
 a sphere or a torus) is a proposal and holds no `T`, only its candidate,
 the bracket the search closed on and its point, on the value channel
 (DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal through
-one door (`Place::decide`: its answer is a selection, and its closure
-can write nothing a `T` could leave by), or, where its decision joins
+one door (`Place::decide`: its answer is a sealed selection, and its
+closure is `Copy`, so neither its answer nor a capture it owns can carry a
+`T` out; a shared cell, a thread-local or a caught panic payload could,
+and convention alone holds those), or, where its decision joins
 many meetings (point containment's ray, a region's legs), places them
 all on the value channel; a dual reads the arm's selection as its base
 does. A proposal becomes a stored

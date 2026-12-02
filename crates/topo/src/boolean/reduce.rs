@@ -5608,20 +5608,21 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         })
     };
     let unstored = |why: StoreRefusal| match why {
-        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag)) => refuse(escalated(diag)),
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => refuse(escalated(diag)),
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)
         }
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a spline crossing's proposal was stored against another span or surface",
         }),
-        why @ (StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. }) => {
-            Err(BooleanError::CrossingNotStored {
-                operand: x_is.other(),
-                face,
-                why,
-            })
-        }
+        why @ (StoreRefusal::NoFoot
+        | StoreRefusal::NotBuilt { .. }
+        | StoreRefusal::FlatSlope(None)) => Err(BooleanError::CrossingNotStored {
+            operand: x_is.other(),
+            face,
+            why,
+        }),
     };
     let span = geom_brep::curve_pair::Span::new(carrier, params);
     let verdict = span_verdict(
@@ -5966,7 +5967,8 @@ fn crossing_unstored<T: geom_core::Real>(
     use geom_brep::curve_face::StoreRefusal;
     use geom_core::solved::Unadmitted;
     match why {
-        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag)) => {
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => {
             escalate(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
         }
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {

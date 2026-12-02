@@ -45,6 +45,11 @@ pub enum StoreRefusal {
         /// The scalar.
         scalar: &'static str,
     },
+    /// The residual's slope along the carrier at the candidate reads zero,
+    /// or straddles zero, at the band: the implicit-function tangent
+    /// `−(∂F/∂p)/F′` has no bound there, so no tangent is stored. The
+    /// reading where it was in the band's gap; `None` where it read zero.
+    FlatSlope(Option<geom_core::Indeterminate>),
     /// A proposal handed to the door with a span or a surface its searched
     /// door does not read: a kernel fault.
     Desync,
@@ -66,6 +71,11 @@ impl StoreRefusal {
             Self::NotBuilt { door, scalar } => format!(
                 "keeping a crossing that {door:?} finds is not built at the scalar {scalar}"
             ),
+            Self::FlatSlope(_) => {
+                "the crossing is too shallow for how it moves with the document's values to be \
+                 known"
+                    .to_owned()
+            }
             Self::Desync => "the crossing was read against another edge or face".to_owned(),
         }
     }
@@ -150,7 +160,7 @@ where
         found: &Proposal<Self>,
         span: &Span<'_, Self>,
         surface: &Surface<Self>,
-        _band: Band,
+        band: Band,
     ) -> Result<Self, StoreRefusal> {
         let value: B = found.candidate();
         let carrier = span.carrier();
@@ -161,7 +171,19 @@ where
                 let (on_surface, on_carrier) = (surface.value_view(), carrier.value_view());
                 let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
                     .dot(on_carrier.deriv(value));
-                Ok(Self::new(value, -(held.deriv / slope)))
+                // A slope that reads zero, or straddles it, bounds no
+                // tangent: refused typed rather than divided by.
+                match geom_core::k_stats::decide(
+                    "curve_face_lift_slope",
+                    geom_core::Margin::of(slope),
+                    band,
+                ) {
+                    Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
+                        Ok(Self::new(value, -(held.deriv / slope)))
+                    }
+                    Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
+                    Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
+                }
             }
             door @ Door::SplineFace => Err(StoreRefusal::NotBuilt {
                 door,

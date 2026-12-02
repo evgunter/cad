@@ -449,9 +449,12 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                 Place::Solved { .. } => geom_brep::curve_face::Door::PlaneCrossing,
             };
             match why {
-                StoreRefusal::Unadmitted(Unadmitted::Undecided(diag)) => {
-                    fault(door, MeetFault::Escalated(diag))
-                }
+                StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+                | StoreRefusal::FlatSlope(Some(diag)) => fault(door, MeetFault::Escalated(diag)),
+                StoreRefusal::FlatSlope(None) => fault(
+                    door,
+                    MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
+                ),
                 StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => fault(
                     door,
                     MeetFault::Unsettled(geom_brep::roots::Unsettled::Meter { row }),

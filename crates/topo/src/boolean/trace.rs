@@ -267,7 +267,9 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
     use geom_brep::curve_face::StoreRefusal;
     use geom_core::solved::Unadmitted;
     match why {
-        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag)) => TraceFault::Escalated(diag),
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => TraceFault::Escalated(diag),
+        StoreRefusal::FlatSlope(None) => TraceFault::Unsettled(Unsettled::Tangency),
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             TraceFault::Unsettled(Unsettled::Meter { row })
         }
