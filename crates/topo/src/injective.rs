@@ -5478,10 +5478,11 @@ fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bo
 /// lift of every boundary curve by whole turns), so no sheet is chosen:
 ///
 /// 1. Every lift of the curve whose column coordinate can meet `A` is
-///    cut into runs of consecutive pieces ([`runs`]); exactly one is in
-///    reach of the cell, its column coordinate strictly monotone over
-///    it and running past both ends of `A` ([`monotone_run`]). So each
-///    column holds exactly one point of that run, `(a, g(a))`.
+///    cut into runs of consecutive pieces ([`runs`]); the one read is
+///    the run nearest the cell on the other axis, which need not meet
+///    it, its column coordinate strictly monotone over it and running
+///    past both ends of `A` ([`monotone_run`]). So each column holds
+///    exactly one point of that run, `(a, g(a))`.
 /// 2. No other run, nor any other copy of this one across the other
 ///    axis, meets `R` ([`apart`]), and every other edge, every vertex
 ///    off the curve too, is decided clear of `R`'s ball ([`alone`]), so
@@ -7648,8 +7649,8 @@ fn graph_read(
     };
     let (a0, a1) = column.of(cell);
     let (b0, b1) = other.of(cell);
-    // Step 1: the ONE run in reach of the cell, monotone across the
-    // columns, narrowed to them.
+    // Step 1: the run nearest the cell, monotone across the columns,
+    // narrowed to them.
     let mut all = runs(p, surface, (a0, a1))?;
     let nearest = |g: Interval| {
         if periodic(surface, other) {
@@ -7667,11 +7668,25 @@ fn graph_read(
                 .map(nearest)
         })
         .collect::<Option<_>>()?;
-    let inside = |g: &Interval| g.lo() <= b1 && b0 <= g.hi();
-    // A second run held by the cell is refused by `apart` below, which is
-    // the load-bearing guard: `R`'s range holds the cell's, so a run that
-    // meets the cell meets `R`. The first held run is the one read.
-    let (chosen, _) = reaches.iter().enumerate().find(|(_, g)| inside(g))?;
+    // The run read is the one nearest the cell on the other axis, which
+    // need not meet it: `R` spans the gap between them, so a cell the
+    // curve passes beside without crossing is read as one it crosses.
+    // Any other run in `R` is refused by `apart` below, the load-bearing
+    // guard: `R`'s range holds the cell's and the run's, so a second run
+    // meeting the cell, or lying between it and the run read, meets `R`.
+    // A run whose reach is poisoned is ranked last, not nearest.
+    let gap = |g: &Interval| {
+        let d = crate::chain_parity::gap((g.lo(), g.hi()), (b0, b1));
+        if d.is_nan() || g.lo().is_nan() || g.hi().is_nan() {
+            f64::INFINITY
+        } else {
+            d
+        }
+    };
+    let (chosen, _) = reaches
+        .iter()
+        .enumerate()
+        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))?;
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
@@ -7724,8 +7739,9 @@ fn graph_read(
     if let Some(th) = through {
         // The vertex is in `R`, on the run read: its parameter in the
         // run's, and its point on the run's copy. The cell was widened to
-        // the vertex, so the vertex's own run meets it; a run read that is
-        // not that one has it among `others`, which `apart` refused above.
+        // the vertex, so the vertex's own run meets it and is nearest; a
+        // run read that is not that one meets it too, a tie, and has it
+        // among `others`, which `apart` refused above.
         // So this is not load-bearing; it states step 3's premise.
         let ends = Ends::of(p, &run, rising, (a0, a1));
         let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
@@ -8021,14 +8037,14 @@ fn narrowed(p: &Pieces<'_>, run: &Run, rising: bool, a: (f64, f64)) -> Option<(f
 /// **No other run in reach of `R`'s range `rb` on the other axis**
 /// ([`present_curved`]'s step 2), each other run's reach on the copy
 /// nearest the cell and, on a periodic axis, the copies a turn either
-/// side. The copies a turn away are defence for the charts to come: on
-/// a cylinder — the one periodic other axis read today, `u`, the column
-/// `v` — the curve is `u = φ ± t`, one point per azimuth. A copy a turn
-/// away can meet `rb` while the nearest misses it only within `rb`'s
-/// reach past the cell on one side, where it reaches further than on
-/// the other; those azimuths are the chosen run's own, its pieces
-/// running on from the curve over the columns to the cell, and no other
-/// run lies there.
+/// side (on a cylinder, the one periodic other axis read today, `u`,
+/// the column `v`). `rb` reaches past the cell toward the run read, by
+/// the gap between them and by the run's own reach, so a copy a turn
+/// from the one nearest the cell's middle can meet `rb` where that one
+/// misses it. `rb` spans less than a turn, so a copy two turns from the
+/// nearest lies past it wherever its run's reach spans less than a
+/// turn: the nearest's middle is within half a turn of the cell's, and
+/// `rb` holds the cell.
 ///
 /// It is the one guard against a second run: a run the cell itself
 /// holds meets `rb`, which holds the cell's range, so [`graph`] does not
@@ -15532,6 +15548,203 @@ mod presentation_rows {
         assert!(
             matches!(annulus, Outcome::Certified { .. }),
             "across the rim the pair certifies: {annulus:?}"
+        );
+    }
+
+    /// The cells of the radius-0.7 drum's cap beside its ring of radius
+    /// 0.35, at `u = −0.35` where the disc's window is tangent to the
+    /// ring: the annulus's cell a rounding outside the window, the
+    /// disc's cell inside it that the ring crosses, and the disc's cell
+    /// inside it a little further up that the ring passes beside.
+    const ANNULUS_CELL: ((f64, f64), (f64, f64)) = (
+        (-0.350_683_593_75, -0.350_000_000_000_000_03),
+        (-0.017_773_437_500_000_003, -0.016_406_25),
+    );
+    const CROSSED_CELL: ((f64, f64), (f64, f64)) = (
+        (-0.350_000_000_000_000_03, -0.349_316_406_250_000_04),
+        (-0.019_140_625, -0.017_773_437_500_000_003),
+    );
+    const BESIDE_CELL: ((f64, f64), (f64, f64)) = (
+        (-0.350_000_000_000_000_03, -0.349_316_406_250_000_04),
+        (-0.027_343_75, -0.025_976_562_5),
+    );
+
+    /// **A cell the rim passes beside without meeting is read by the rim
+    /// over its columns** ([`graph_read`]'s step 1): the run nearest the
+    /// cell is read, and `R` spans the gap to it. The annulus's cell a
+    /// rounding outside the ring, where the run's reach over the columns
+    /// ends at `−0.35`, and the disc's cell the ring passes `3.4e−4`
+    /// beside, off the disc: each is presented over `v`, its rectangle
+    /// the cell's columns and the hull of the cell and the ring there.
+    /// Red, `Local` at every depth, if the run read must meet the cell.
+    #[test]
+    fn a_cell_the_rim_passes_beside_is_read_by_the_rim_over_its_columns() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        for (what, plus, side, (u, v)) in [
+            ("the annulus's cell", false, Side::XHi, ANNULUS_CELL),
+            (
+                "the disc's cell beside the ring",
+                true,
+                Side::XLo,
+                BESIDE_CELL,
+            ),
+        ] {
+            let b = disk(0.35, x, plus, true);
+            assert_eq!(
+                zero_on_disk(&b, u, v),
+                Some(side),
+                "{what}: the face's side of the ring"
+            );
+            match on_disk(&b, u, v) {
+                Read::Of(rx, ry) => {
+                    assert_eq!(ry, v, "{what}: the cell's columns");
+                    assert!(
+                        rx.0 <= u.0 && u.1 <= rx.1,
+                        "{what}: R holds the cell: {rx:?}"
+                    );
+                    let ring = -(0.35_f64.powi(2) - v.1.powi(2)).sqrt();
+                    assert!(
+                        rx.0 <= ring && ring <= rx.1,
+                        "{what}: R reaches the ring at {ring}: {rx:?}"
+                    );
+                }
+                got => panic!("{what} is presented: {got:?}"),
+            }
+        }
+    }
+
+    /// **Every cell the rim passes beside is read on the face's side**:
+    /// a square cell wholly inside or wholly outside the radius-0.7 disk,
+    /// every point of it at least a gap off the rim, at 97 azimuths, two
+    /// sizes and
+    /// gaps from a rounding to 0.1, under all four runs and senses of the
+    /// rim. Each is presented by the rim, and the side of the presented
+    /// rectangle the rim bounds is the face's: toward the circle's centre
+    /// where the face is outside it, away where inside, whichever side of
+    /// the rim the cell lies. Red if a cell beside the rim is read on the
+    /// wrong side, or not read.
+    #[test]
+    fn every_cell_the_rim_passes_beside_is_read_on_the_faces_side() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let r = 0.7_f64;
+        let mut asked = 0;
+        for (plus, sense) in [(true, true), (false, true), (true, false), (false, false)] {
+            let b = disk(r, x, plus, sense);
+            let inside = plus == sense;
+            for k in 0..97 {
+                let th = f64::from(k) * TURN / 97.0 + 0.013;
+                for h in [0.01_f64, 7.0e-4] {
+                    for gap in [1e-15, 1e-9, 1e-4, 3.4e-4, 2e-3, 0.02, 0.1] {
+                        for out in [true, false] {
+                            let rho = if out { r + gap + h } else { r - gap - h };
+                            let (cx, cy) = (rho * th.cos(), rho * th.sin());
+                            let (u, v) =
+                                ((cx - h / 2.0, cx + h / 2.0), (cy - h / 2.0, cy + h / 2.0));
+                            let off = |a: f64, c: f64| a.hypot(c) > r;
+                            assert!(
+                                [(u.0, v.0), (u.0, v.1), (u.1, v.0), (u.1, v.1)]
+                                    .iter()
+                                    .all(|&(a, c)| off(a, c) == out),
+                                "the cell at {th}, {h}, {gap} lies on one side of the rim"
+                            );
+                            asked += 1;
+                            let what = format!(
+                                "plus {plus}, sense {sense}, azimuth {th:.4}, size {h}, \
+                                 gap {gap}, outside {out}"
+                            );
+                            let side = zero_on_disk(&b, u, v)
+                                .unwrap_or_else(|| panic!("{what}: the cell is not read"));
+                            // The rim bounds the face toward the circle's
+                            // centre where the face is outside it.
+                            let centre_is_lo = match side.axis() {
+                                Axis::U => cx > 0.0,
+                                Axis::V => cy > 0.0,
+                            };
+                            let rim_is_lo = centre_is_lo != inside;
+                            assert_eq!(
+                                side,
+                                Side::of(side.axis(), rim_is_lo),
+                                "{what}: the face's side"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(asked, 4 * 97 * 2 * 7 * 2, "every cell is asked");
+    }
+
+    /// **Across the ring at the window's tangent the drum's pair
+    /// certifies**: the disc's cell the ring crosses against the annulus's
+    /// cell a rounding outside the window, both on the ring, by the graph
+    /// separator. Red, split to the depth floor, if the annulus's cell is
+    /// read by no presentation.
+    #[test]
+    fn the_drums_disc_and_annulus_certify_across_the_ring_at_the_windows_tangent() {
+        let s = floor();
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let local = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let (disc, annulus) = (disk(0.35, x, true, true), disk(0.35, x, false, true));
+        let piece = |boundary, face, (u, v)| Piece {
+            face,
+            surface: &s,
+            whole: false,
+            boundary,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let got = certify_pair(
+            &piece(&disc, face(1), CROSSED_CELL),
+            &piece(&annulus, face(2), ANNULUS_CELL),
+            &near,
+            band(),
+        );
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "the disc and the annulus certify across the ring: {got:?}"
+        );
+    }
+
+    /// **A cell beside the rim is not read past another edge in the gap**:
+    /// the radius-0.7 disk's cell `(0.705, 0.745) × (−0.02, 0.02)`
+    /// beside its rim at `+x`, with a line edge from `(0.7005, 0.019)` up
+    /// out of the columns, between the cell and the rim and clear of the
+    /// cell's own ball. `R` holds the line, so the rim is not the only
+    /// boundary in it: `Local`. Red, presented by the rim alone, if
+    /// step 2 reads only the cell's own local features and not `R`'s.
+    #[test]
+    fn a_cell_beside_the_rim_is_not_read_past_an_edge_in_the_gap() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let (u, v) = ((0.705, 0.745), (-0.02, 0.02));
+        let (from, to) = ((0.7005, 0.019), (0.7005, 0.04));
+        let reach = 0.02_f64.hypot(0.02);
+        assert!(
+            (from.0 - 0.725_f64).hypot(from.1) > reach,
+            "the line is clear of the cell's ball, {reach} about its centre"
+        );
+        let alone = on_disk(&disk(0.7, x, true, true), u, v);
+        assert!(
+            matches!(alone, Read::Of(..)),
+            "without the line, the cell is read by the rim: {alone:?}"
+        );
+        let mut b = disk(0.7, x, true, true);
+        b.edges.push(segment(30, [5, 6], from, to));
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        b.vertices.insert(vertex(5), p(from));
+        b.vertices.insert(vertex(6), p(to));
+        assert_eq!(
+            on_disk(&b.with_runs(), u, v),
+            Read::Local,
+            "the line in the gap"
         );
     }
 
