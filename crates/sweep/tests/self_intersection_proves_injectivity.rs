@@ -6642,6 +6642,109 @@ fn posed<T: Scalar>(
     Some(body)
 }
 
+/// The full-turn collar `ρ ∈ [0.5, 1.5]`, `y ∈ [1, 2]` united with the
+/// wedge `ρ ∈ [0.3, 0.9]`, `y ∈ [0.5, 1.5]` turned a quarter, every
+/// length times `s`: the bore's wall, cut where the wedge enters it, ends
+/// at the wedge's floor on a ruling of the wedge's side, a lone clip's
+/// end beside the collar's seam.
+fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let rect = |r0: f64, r1: f64, y0: f64, y1: f64| -> Vec<(Point2<T>, T)> {
+        [(r0, y0), (r1, y0), (r1, y1), (r0, y1)]
+            .map(|(x, y)| {
+                (
+                    Point2::new(T::from_f64(x * s), T::from_f64(y * s)),
+                    T::zero(),
+                )
+            })
+            .to_vec()
+    };
+    let collar = finished(
+        "the collar",
+        revolved_about_y_at(rect(0.5, 1.5, 1.0, 2.0), Revolution::Full, tol()),
+        tol(),
+    );
+    let wedge = finished(
+        "the wedge",
+        revolved_about_y_at(
+            rect(0.3, 0.9, 0.5, 1.5),
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        ),
+        tol(),
+    );
+    built(topo::union(&collar, &wedge, tol()))
+}
+
+/// **A wedge through a full-turn collar holds where the bore's wall ends
+/// beside the seam, in the program's five poses**: as built, turned
+/// about a generic axis, a hundred units off, mirrored across a generic
+/// plane, and every length times 1.1 (no coordinate dyadic). The wall's
+/// cells past its edge's end lie on a line whose edge meets them only at
+/// that end, so it bounds none of them. Red if a line is read as
+/// bounding the cell past its edge (each pose at `f64` then refuses
+/// `Uncertified { Departure }` at the wall's cell, `Local` at every
+/// depth). Pinned refusing: the turned pose at `Interval`, where the
+/// arc's end, a rounding wide, reads as reaching into the cell past it
+/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+#[test]
+fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
+    use topo::clearance::Embedding;
+    let far = geom_core::Affine3::translation(geom_core::Vec3::new(60.0, -80.0, 0.0));
+    for what in [
+        "as built",
+        "turned about a generic axis",
+        "a hundred units off",
+        "mirrored across a generic plane",
+        "every length times 1.1",
+    ] {
+        let posed = |b: topo::AtRestBody<f64>, c: topo::AtRestBody<Interval>| match what {
+            "turned about a generic axis" => {
+                (moved(&b, &generic_turn()), moved(&c, &generic_turn()))
+            }
+            "a hundred units off" => (moved(&b, &far), moved(&c, &far)),
+            "mirrored across a generic plane" => (
+                mirrored_across_a_generic_plane(&b),
+                mirrored_across_a_generic_plane(&c),
+            ),
+            _ => (b, c),
+        };
+        let s = if what == "every length times 1.1" {
+            1.1
+        } else {
+            1.0
+        };
+        let (float, interval) = posed(wedge_through_a_collar(s), wedge_through_a_collar(s));
+        let (float, interval) = (float.into_body(), interval.into_body());
+        let float = embedding(&float);
+        assert_eq!(
+            float.verdict,
+            Embedding::Embedded,
+            "the wedge through the collar {what} at f64: {float:?}"
+        );
+        let interval = embedding(&interval);
+        if what == "turned about a generic axis" {
+            assert!(
+                matches!(
+                    interval.verdict,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        shared: SharedCell::Edge(_),
+                        ..
+                    })
+                ),
+                "the wedge through the collar {what} at Interval refuses at the wall's cell past its arc's end: {interval:?}"
+            );
+        } else {
+            assert_eq!(
+                interval.verdict,
+                Embedding::Embedded,
+                "the wedge through the collar {what} at Interval: {interval:?}"
+            );
+        }
+    }
+}
+
 /// **A notched rod holds across its reflex corners in every pose and
 /// size**, at both scalars and through the verdict door: radius 1 as
 /// built, turned about a generic axis, a hundred units up and across its
