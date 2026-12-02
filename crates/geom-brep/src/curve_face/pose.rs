@@ -640,7 +640,12 @@ fn arc<T: Real>(g: &Graze<T>, width: T) -> T {
 /// [`PoseRung::Kappa`] in band, from [`reaches`] or [`curvature`]; the
 /// arm's own refusal where it could not confirm the root.
 /// Every refusal is a window over the reach ([`graze_reach`]).
-fn kappa<T: Decide>(span: &Span<'_, T>, on: OnRun<'_, T>, g: Graze<T>, band: Band) -> Result<Pose<T>, Refused<T>> {
+fn kappa<T: Decide>(
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
+    g: Graze<T>,
+    band: Band,
+) -> Result<Pose<T>, Refused<T>> {
     let local = |why| Refused {
         why,
         window: local(span, graze_reach(&g, band), band),
@@ -676,7 +681,8 @@ fn graze_reach<T: Real>(g: &Graze<T>, band: Band) -> (T, T) {
 /// `Apart` where the reach definitely misses the span ([`reaches`]),
 /// otherwise a window over the reach, clipped to the span.
 fn graze_window<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     g: Graze<T>,
     why: PoseRefusal,
     band: Band,
@@ -707,7 +713,8 @@ fn graze_window<T: Decide>(
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band.
 fn reaches<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     g: Graze<T>,
     band: Band,
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
@@ -862,7 +869,8 @@ pub(super) fn plane_line<T: Decide>(
 /// and whose curvature [`kappa`] reads. A belly in its gap is a window
 /// over the graze's reach ([`graze_window`]).
 pub(super) fn plane_conic<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     (origin, normal): (Point3<T>, geom_core::Vec3<T>),
     band: Band,
@@ -954,7 +962,8 @@ pub(super) fn plane_conic<T: Decide>(
         }
         Ok(Sign::Zero) => kappa(span, on, graze(extreme()?), band),
         Err(diag) => graze_window(
-            span, on,
+            span,
+            on,
             graze(extreme()?),
             PoseRefusal::in_band(PoseRung::BellyGraze)(diag),
             band,
@@ -1169,7 +1178,8 @@ fn line<T: Decide>(
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             line_cone(
-                span, on,
+                span,
+                on,
                 line,
                 (
                     geom::Line {
@@ -1240,12 +1250,7 @@ pub(super) enum LineQuadric<T: Real> {
 impl<T: Decide> LineQuadric<T> {
     /// The pose, a graze's curvature read on `span`, a discriminant in its
     /// gap a window over the graze's reach ([`graze_window`]).
-    fn pose(
-        self,
-        span: &Span<'_, T>,
-        on: OnRun<'_, T>,
-        band: Band,
-    ) -> Result<Pose<T>, Refused<T>> {
+    fn pose(self, span: &Span<'_, T>, on: OnRun<'_, T>, band: Band) -> Result<Pose<T>, Refused<T>> {
         let graze = |at, value, bend, radius| Graze {
             at,
             value,
@@ -1275,7 +1280,8 @@ impl<T: Decide> LineQuadric<T> {
                 bend,
                 radius,
             } => graze_window(
-                span, on,
+                span,
+                on,
                 graze(at, value, bend, radius),
                 PoseRefusal::in_band(PoseRung::Discriminant)(diag),
                 band,
@@ -1289,7 +1295,8 @@ impl<T: Decide> LineQuadric<T> {
 /// over the span, `|d⊥|·(t₁ − t₀)`, about that distance less the radius
 /// at the span's middle), then the discriminant ([`discriminant`]).
 fn line_wall<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     wall: (geom::Line<T>, T),
     band: Band,
@@ -1354,7 +1361,8 @@ pub(super) fn line_wall_read<T: Decide>(
 /// **A line against a sphere**: the discriminant alone ([`discriminant`]):
 /// a line never lies on a sphere.
 fn line_sphere<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     sphere: (Point3<T>, T),
     band: Band,
@@ -1701,7 +1709,8 @@ pub(super) fn line_cone_read<T: Decide>(
 /// ([`ConeRead::ApexUndecided`], the read's own datum, so no meeting lies
 /// past it), widened by `Kε`.
 fn line_cone<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     cone: (geom::Line<T>, T),
     band: Band,
@@ -1801,7 +1810,8 @@ fn conic_quadric<T: Decide>(
             let ladder = door::quadric_ladder(&conic, surface, span.params())
                 .ok_or(PoseRefusal::Fault(door::DESYNC))?;
             lane(
-                span, on,
+                span,
+                on,
                 &conic,
                 surface,
                 (&ladder.h, ladder.frame.walk.noise),
@@ -1883,7 +1893,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
 /// `|res|/|F|` where `F` is a cone's form.
 fn lane<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
     (h, noise): (&crate::ConicHarmonics<T>, T),
@@ -1938,7 +1949,8 @@ fn lane<T: Decide>(
 ///   (`curve_face_pose_cone_graze`), its zero reading rejected
 ///   otherwise.
 fn first_harmonic<T: Decide>(
-    span: &Span<'_, T>, on: OnRun<'_, T>,
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     h: super::circle_roots::FirstHarmonic<T>,
     cone: Option<T>,

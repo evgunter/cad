@@ -166,7 +166,7 @@ pub(crate) mod tests {
             ms.into_iter()
                 .filter_map(|m| match m.on_span {
                     OnSpan::Inside { t } => Some(t),
-                    OnSpan::End(_) => None,
+                    OnSpan::End(_) | OnSpan::Joined { .. } => None,
                 })
                 .collect()
         };
@@ -412,7 +412,7 @@ pub(crate) mod tests {
             .iter()
             .filter_map(|m| match m.on_span {
                 OnSpan::Inside { t } => Some(t),
-                OnSpan::End(_) => None,
+                OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect();
         assert!(

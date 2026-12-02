@@ -875,14 +875,16 @@ impl<'a, T: Decide> Span<'a, T> {
         band: Band,
     ) -> Result<(Place, Option<Decided>), Indeterminate> {
         let t = self.branch(t);
-        Ok(match self.ends_place(self.carrier.eval(t), None, t, band)? {
-            EndsPlace::Inside => (Place::Inside, None),
-            EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
-            EndsPlace::Past { side, .. } => (Place::Past, Some(side)),
-            EndsPlace::Joined(_) | EndsPlace::Along => {
-                unreachable!("a parameter read with no object has no run to join")
-            }
-        })
+        Ok(
+            match self.ends_place(self.carrier.eval(t), None, t, band)? {
+                EndsPlace::Inside => (Place::Inside, None),
+                EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
+                EndsPlace::Past { side, .. } => (Place::Past, Some(side)),
+                EndsPlace::Joined(_) | EndsPlace::Along => {
+                    unreachable!("a parameter read with no object has no run to join")
+                }
+            },
+        )
     }
 
     /// The one reading of a point `q` of the carrier at parameter `t`

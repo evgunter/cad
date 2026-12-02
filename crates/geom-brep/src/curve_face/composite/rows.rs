@@ -58,7 +58,7 @@ fn read(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> Result<Vec<f64>, Meet
             .iter()
             .filter_map(|m| match m.on_span {
                 OnSpan::Inside { t } => Some(t),
-                OnSpan::End(_) => None,
+                OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect()),
         Err(refusal) => match refusal.leading().why {

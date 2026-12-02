@@ -384,7 +384,10 @@ fn plane_reads<T: Decide>(
                 .into_iter()
                 .filter_map(|m| match m.on_span {
                     OnSpan::Inside { t } => Some(t),
-                    OnSpan::End(_) => None,
+                    // An end's meeting, by its chord or by a run on the
+                    // bisector plane, which is no face: the endpoint
+                    // posture reads it.
+                    OnSpan::End(_) | OnSpan::Joined { .. } => None,
                 })
                 .collect(),
             // Every window refuses: the plane is no face whose trim could

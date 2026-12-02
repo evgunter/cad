@@ -285,7 +285,6 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
         on_span: OnSpan::Inside { t: 0.0 },
         kind: MeetingKind::Touch { arc: (-w, w) },
         chart: None,
-        joined: None,
     };
     let answer = Err(CrossRefusal {
         found: vec![touch],

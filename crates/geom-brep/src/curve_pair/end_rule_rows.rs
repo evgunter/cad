@@ -13,14 +13,22 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
-use geom_core::{Band, Point3, UnitVec3, Vec3};
+use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
 use super::{Hit, MeetFault, MeetRefusal, Span, SpanEnd, meet};
 
-const ZERO: f64 = 1e-9;
-
 fn band() -> Band {
-    Band::new(ZERO, 10.0 * ZERO).unwrap()
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// The band's zero, `ε`.
+fn eps() -> f64 {
+    band().zero()
+}
+
+/// The band's escalation in zero bands, `K`.
+fn k() -> f64 {
+    band().escalate() / band().zero()
 }
 
 /// `meet` of the `x` axis from `from` zero bands along with a line
@@ -30,11 +38,11 @@ fn read(along: f64, sin: f64, from: f64) -> [Result<Vec<Hit<f64>>, Option<&'stat
     let a = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
     let cos = f64::sqrt(1.0 - sin * sin);
     let b = Curve3::line(
-        Point3::new(along * ZERO, 0.0, 0.0),
+        Point3::new(along * eps(), 0.0, 0.0),
         UnitVec3::squared(Vec3::new(cos, sin, 0.0)),
     );
     let (sa, sb) = (
-        Span::new(&a, (from * ZERO, 1.0)),
+        Span::new(&a, (from * eps(), 1.0)),
         Span::new(&b, (-1.0, 1.0)),
     );
     let why = |refusal: MeetRefusal<f64>| match refusal.fault {
@@ -52,13 +60,13 @@ fn read(along: f64, sin: f64, from: f64) -> [Result<Vec<Hit<f64>>, Option<&'stat
 }
 
 /// **A root joined to the end by an in-band run is the end's**: the
-/// start `0.5ε` off the other line, the crossing `5ε` along inside the
-/// span, and `5ε` and `50ε` along past its start. One meeting, at the
+/// start `0.5ε` off the other line, the crossing `K/2·ε` along inside the
+/// span, and `K/2·ε` and `5K·ε` along past its start. One meeting, at the
 /// start, in either order.
 #[test]
 fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
-    for (along, sin, from) in [(5.0, 0.1, 0.0), (5.0, 0.1, 10.0), (50.0, 0.01, 100.0)] {
-        for got in read(along, sin, from) {
+    for (along, from) in [(0.5 * k(), 0.0), (0.5 * k(), k()), (5.0 * k(), 10.0 * k())] {
+        for got in read(along, 0.5 / along, from) {
             assert!(
                 matches!(got.as_deref(), Ok([Hit::End(SpanEnd::Start)])),
                 "a crossing {along}ε along, the span from {from}ε: {got:?}"
@@ -67,13 +75,14 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
     }
 }
 
-/// **A root near an end no run joins it to refuses**: the start `3ε`,
-/// `9.5ε` and `1.5ε` off the other line, the crossing `3ε` or `9.5ε`
-/// along. The start's own reading on the other span is in the band's
-/// gap, so nothing is decided on it and the pair escalates there.
+/// **A root near an end no run joins it to refuses**: the start
+/// `0.3K·ε`, `(K − ½)ε` and `0.15K·ε` off the other line, the crossing
+/// `0.3K·ε` or `(K − ½)ε` along. The start's own reading on the other
+/// span is in the band's gap, so nothing is decided on it and the pair
+/// escalates there.
 #[test]
 fn a_root_near_an_end_no_run_joins_it_to_refuses() {
-    for (along, sin) in [(3.0, 1.0), (9.5, 1.0), (3.0, 0.5)] {
+    for (along, sin) in [(0.3 * k(), 1.0), (k() - 0.5, 1.0), (0.3 * k(), 0.5)] {
         for got in read(along, sin, 0.0) {
             assert_eq!(
                 got,
@@ -85,7 +94,7 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
 }
 
 /// **A joined root past the band's escalation from its end is not yet
-/// read as the end's here**: the start `0.5ε` off, the crossing `50ε`
+/// read as the end's here**: the start `0.5ε` off, the crossing `5K·ε`
 /// along inside the span. `meet` finds the end's meeting and the
 /// crossing, reads the point between them on the other span, and
 /// escalates on the stretch (`curve_pair_meet_stretch`), where the rule
@@ -94,7 +103,7 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
 /// The pin is the refusal: it reads no second meeting.
 #[test]
 fn a_joined_root_past_the_escalation_refuses_on_its_stretch() {
-    for got in read(50.0, 0.01, 0.0) {
+    for got in read(5.0 * k(), 0.1 / k(), 0.0) {
         assert_eq!(got, Err(Some("curve_pair_meet_stretch")), "{got:?}");
     }
 }

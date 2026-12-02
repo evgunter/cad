@@ -61,8 +61,8 @@ use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign};
 
-use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
 pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
+use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
 
 use super::BooleanDecision;
 use super::BooleanError;
@@ -161,12 +161,33 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     if let Some(Pose::Through(apex)) = pose {
         // A root of the carrier on this surface, placed as `cross` places
         // every root: by the span's end rule, its run read on the surface.
+        // A run that joins it to an end is carried as one, so the trim's
+        // guard below reads it like any other.
+        use geom_brep::curve_pair::{RootPlace, SpanEnd};
         let on =
             |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
-        let on_span = match span.place_root(apex.at, on, band).map(|(place, _)| place) {
-            Ok(geom_brep::curve_pair::Place::Inside) => Some(OnSpan::Inside { t: apex.at }),
-            Ok(geom_brep::curve_pair::Place::End(end)) => Some(OnSpan::End(end)),
-            Ok(geom_brep::curve_pair::Place::Past) => None,
+        let (t0, t1) = span.params();
+        let on_span = match span.place_root(apex.at, on, band) {
+            Ok(RootPlace::Inside) => Some(OnSpan::Inside { t: apex.at }),
+            Ok(RootPlace::End(end)) => Some(OnSpan::End(end)),
+            Ok(RootPlace::Joined(end)) => {
+                let at = match end {
+                    SpanEnd::Start => t0,
+                    SpanEnd::Stop => t1,
+                };
+                Some(OnSpan::Joined {
+                    end,
+                    run: (at.min(apex.at), at.max(apex.at)),
+                })
+            }
+            // The pose read the span through the apex, not lying on the
+            // cone: a run from the apex to both ends contradicts it.
+            Ok(RootPlace::Along) => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a span read through a cone's apex and on the cone from end to end",
+                });
+            }
+            Ok(RootPlace::Past) => None,
             Err(diag) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
@@ -183,18 +204,14 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 on_span,
                 kind: MeetingKind::Cross,
                 chart: None,
-                joined: None,
             };
             // Whether the meeting at `b` comes after the one at `a` along
             // the span from its start: an end before or after every inside
             // meeting, two inside ones by their parameters in the span's
             // direction.
-            let (t0, t1) = span.params();
             let after = |a: OnSpan<T>, b: OnSpan<T>| {
                 use geom_brep::curve_pair::SpanEnd::{Start, Stop};
                 match (a, b) {
-                    (_, OnSpan::End(Start)) | (OnSpan::End(Stop), _) => false,
-                    (OnSpan::End(Start), _) | (_, OnSpan::End(Stop)) => true,
                     (OnSpan::Inside { t: ta }, OnSpan::Inside { t: tb }) => {
                         if t1.hi() < t0.hi() {
                             tb.hi() < ta.hi()
@@ -202,6 +219,12 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                             ta.hi() < tb.hi()
                         }
                     }
+                    // A meeting at an end, by its chord or its run.
+                    (a, b) => match (a.end(), b.end()) {
+                        (_, Some(Start)) | (Some(Stop), _) => false,
+                        (Some(Start), _) | (_, Some(Stop)) => true,
+                        (None, None) => unreachable!("two inside meetings are read above"),
+                    },
                 }
             };
             let at = meetings
@@ -215,21 +238,28 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     let mut out = Vec::with_capacity(meetings.len());
     for m in meetings {
         // An end's meeting by its run is the end vertex's only where the
-        // trim reads one side over the whole run.
-        if let Some(run) = m.joined
-            && !run_clear_of_boundary(y, face, surface, carrier, run, band)?
-        {
-            return Ok(FaceCrossings::Refused(Undecided {
-                window: run,
-                why: CrossWhy::Method {
-                    door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-                    fault: geom_brep::curve_pair::MeetFault::Unsupported {
-                        pose: RUN_ACROSS_THE_TRIM,
-                    },
-                },
-            }));
-        }
-        match (m.on_span, m.kind) {
+        // trim reads one side over the whole run; past that guard it is
+        // read as any meeting at that end.
+        let on_span = match m.on_span {
+            OnSpan::Joined { end, run } => {
+                if !run_clear_of_boundary(y, face, surface, carrier, run, band)? {
+                    return Ok(FaceCrossings::Refused(Undecided {
+                        window: run,
+                        why: CrossWhy::Method {
+                            door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                            fault: geom_brep::curve_pair::MeetFault::Unsupported {
+                                pose: RUN_ACROSS_THE_TRIM,
+                            },
+                        },
+                    }));
+                }
+                OnSpan::End(end)
+            }
+            at @ (OnSpan::Inside { .. } | OnSpan::End(_)) => at,
+        };
+        match (on_span, m.kind) {
+            // Read above.
+            (OnSpan::Joined { .. }, _) => unreachable!("a joined end is read as its end above"),
             (OnSpan::End(_), MeetingKind::Cross) => out.push(FaceMeeting::End),
             // The arc's stretch inside the span is the span's: the end's
             // point is the vertex's only once that stretch is off the face.
@@ -589,7 +619,7 @@ fn ball_clear_of_boundary<T: Decide + Bounds>(
 /// # Errors
 ///
 /// [`ball_clear_of_boundary`]'s.
-fn run_clear_of_boundary<T: Decide + Bounds>(
+pub(super) fn run_clear_of_boundary<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,

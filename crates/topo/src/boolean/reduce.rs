@@ -5589,8 +5589,24 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
             // by its check (DUAL-DESIGN DL5.2).
             let mut ts = Vec::with_capacity(found.meetings.len());
             for m in &found.meetings {
-                let OnSpan::Inside { t } = m.on_span else {
-                    continue;
+                let t = match m.on_span {
+                    OnSpan::Inside { t } => t,
+                    // At an end by its chord: the end vertex's.
+                    OnSpan::End(_) => continue,
+                    // An end's by a run on the carrier: the vertex's only
+                    // where the face's boundary is clear of the run.
+                    OnSpan::Joined { run, .. } => {
+                        if super::face_reading::run_clear_of_boundary(
+                            y, face, surface, carrier, run, band,
+                        )? {
+                            continue;
+                        }
+                        return Ok(Counted::Refused(spline_unsettled(
+                            (x, x_is, edge_key),
+                            face,
+                            geom_brep::roots::Unsettled::Tangency,
+                        )?));
+                    }
                 };
                 match lane.admit_crossing(carrier, t, surface, band) {
                     Ok(t) => ts.push(t),
@@ -6384,6 +6400,17 @@ fn covered_posture<T: geom_core::Real>(
             (OnSpan::Inside { .. }, MeetingKind::Cross)
         )
     };
+    // A crossing the end rule gives an end by its run is a crossing of
+    // the carrier that this posture has no trim to read the run in: the
+    // frontier, never a touch or a miss.
+    let joined = |m: &Meeting<T>| matches!(m.on_span, OnSpan::Joined { .. });
+    match &answer {
+        Ok(Crossings { meetings, .. }) if meetings.iter().any(joined) => {
+            return CoveredPosture::Frontier;
+        }
+        Err(refusal) if refusal.found.iter().any(joined) => return CoveredPosture::Frontier,
+        _ => {}
+    }
     match answer {
         Ok(Crossings {
             pose: Pose::Apart, ..
@@ -11483,7 +11510,7 @@ mod end_rule_rows {
         let (body, cap) = sphere_cap(0.5, tol);
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, tol),
         };
         let line = geom::Curve3::line(
             at - d * (along * band.zero()),

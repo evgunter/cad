@@ -394,9 +394,11 @@ fn a_touch_reaching_into_the_span_is_its_ends_meeting() {
                 Ok(found) if matches!(
                     found.meetings[..],
                     [super::Meeting {
-                        on_span: super::OnSpan::End(crate::curve_pair::SpanEnd::Start),
+                        on_span: super::OnSpan::Joined {
+                            end: crate::curve_pair::SpanEnd::Start,
+                            ..
+                        },
                         kind: super::MeetingKind::Touch { arc },
-                        joined: Some(_),
                         ..
                     }] if arc.0 <= start && arc.1 >= start + 3.2e-5 - 2e-5
                 )

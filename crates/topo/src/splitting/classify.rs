@@ -367,7 +367,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             edge: edge_key,
             fault,
         };
-        let recorded = on_plane.contains_key(u) || on_plane.contains_key(v);
+        // Whether each end's vertex is recorded on the plane, the start's
+        // first, and whether either is.
+        let ends_recorded = (on_plane.contains_key(u), on_plane.contains_key(v));
+        let recorded = ends_recorded.0 || ends_recorded.1;
         let opposite_sides = matches!(
             (sides[u], sides[v]),
             (PlaneSide::Above, PlaneSide::Below) | (PlaneSide::Below, PlaneSide::Above)
@@ -379,11 +382,12 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let (roots, at_end) = match edge_roots(curve.carrier(), params, &surface, recorded, band) {
-            Ok(None) => continue,
-            Ok(Some(found)) => found,
-            Err(fault) => return Err(refused(fault)),
-        };
+        let (roots, at_end) =
+            match edge_roots(curve.carrier(), params, &surface, ends_recorded, band) {
+                Ok(None) => continue,
+                Ok(Some(found)) => found,
+                Err(fault) => return Err(refused(fault)),
+            };
         // Sides decided opposite past the band: both offsets read off the
         // plane, not a section's side of a vertex on it.
         let opposite = !recorded && opposite_sides;
@@ -466,35 +470,42 @@ fn stored_crossing<T: Decide + crate::props::AtRestPolicy>(
 /// in band of one) is that vertex's, read by its record, and the
 /// meetings outside the windows stand. A meeting the span's end rule
 /// gives an end by a run decided on the plane
-/// (`geom_brep::curve_face::Meeting::joined`) is that vertex's by the
-/// same record; with none it contradicts the vertices' own readings, and
-/// refuses.
+/// (`geom_brep::curve_face::OnSpan::Joined`) is that end's vertex's by
+/// that vertex's own record (`ends_recorded`, the start's first); without
+/// it the run contradicts the vertex's reading, and refuses.
 fn edge_roots<T: Decide>(
     carrier: &geom::Curve3<T>,
     params: (T, T),
     surface: &geom::Surface<T>,
-    recorded: bool,
+    ends_recorded: (bool, bool),
     band: Band,
 ) -> Result<Option<(Vec<T>, bool)>, CrossWhy> {
+    let recorded = ends_recorded.0 || ends_recorded.1;
     let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
         let mut roots = Vec::new();
         let mut at_end = at_end;
         for m in meetings {
             match m.on_span {
                 OnSpan::Inside { t } => roots.push(t),
-                // An end's meeting by its run stands on the carrier's end
-                // being on the plane, which is the vertex's record here.
-                OnSpan::End(_) if m.joined.is_some() && !recorded => {
+                // An end's meeting by its run stands on that end of the
+                // carrier being on the plane, which is that end's own
+                // vertex's record here: the other end's says nothing of it.
+                OnSpan::Joined { end, .. }
+                    if !match end {
+                        geom_brep::curve_pair::SpanEnd::Start => ends_recorded.0,
+                        geom_brep::curve_pair::SpanEnd::Stop => ends_recorded.1,
+                    } =>
+                {
                     return Err(CrossWhy::Method {
                         door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
                         fault: MeetFault::Contradiction {
                             readings: "an edge's carrier reaching the split plane along a run \
-                                       from its end, and neither of its vertices recorded on \
-                                       the plane",
+                                       from its end, and that end's vertex not recorded on the \
+                                       plane",
                         },
                     });
                 }
-                OnSpan::End(_) => at_end = true,
+                OnSpan::End(_) | OnSpan::Joined { .. } => at_end = true,
             }
         }
         Ok(Some((roots, at_end)))
