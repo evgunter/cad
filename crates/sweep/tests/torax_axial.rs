@@ -1031,16 +1031,31 @@ fn torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap() {
     };
     let sides = topo::readback::edge_sides(&body, edge).expect("the refused edge is the operand's");
     let (a, b) = sides.surfaces();
+    let kinds = [a, b].map(|s| body.get_surface(s).map(Surface::kind).ok());
+    let e = body.get_edge(edge).expect("the refused edge is live");
+    let ends = [e.he_plus, e.he_minus].map(|h| {
+        let v = body.get_half_edge(h).expect("a live half-edge").start;
+        topo::readback::vertex_point(&body, v).expect("a live vertex")
+    });
+    println!("[torax] the refused edge: {kinds:?} {ends:?} gap {gap}");
+    // Measured: the half circle the one cap meets the sphere wall along,
+    // pole to pole, its curve 0.050254481002604094 off a moved surface.
     assert!(
-        [a, b]
-            .iter()
-            .any(|&s| matches!(body.get_surface(s), Ok(Surface::Plane { .. }))),
-        "the refused edge bounds the one cap"
+        kinds.contains(&Some(geom::SurfaceKind::Plane))
+            && kinds.contains(&Some(geom::SurfaceKind::Sphere)),
+        "the refused edge lies between the one cap and the sphere wall: {kinds:?}"
     );
-    println!("[torax] the refused edge's gap: {gap}");
+    let mut ys = ends.map(|p| p.y);
+    ys.sort_by(f64::total_cmp);
     assert!(
-        gap >= t - 1e-12,
-        "the edge's curve stands at least the offset off a moved surface, got {gap}"
+        ends.iter().all(|p| p.x.hypot(p.z) <= 1e-12)
+            && (ys[0] + 0.3).abs() <= 1e-12
+            && (ys[1] - 0.3).abs() <= 1e-12,
+        "the refused edge runs pole to pole: {ends:?}"
+    );
+    assert!(
+        (gap - 0.050_254_481_002_604_094).abs() <= 1e-12,
+        "the measured gap: {gap}"
     );
 }
 

@@ -88,21 +88,13 @@ fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<to
             )
             .unwrap_or_else(|e| panic!("{what}: the seam rests in its plane's chart: {e:?}"));
     }
-    let one_plane = |found: &[ValidationError]| {
-        found
-            .iter()
-            .all(|f| matches!(f, ValidationError::MergeableFacesAtRest { .. }))
-            && edges.iter().all(|seam| {
-                found.iter().any(|f| {
-                    matches!(f, ValidationError::MergeableFacesAtRest { edge, .. } if edge == seam)
-                })
-            })
-    };
     let found = topo::finish(topo::Built::of(rested.clone()), tol)
-        .expect_err("a non-maximal body is not finished");
+        .map(drop)
+        .map_err(topo::NotFinished::into_findings);
+    let rest = topo::test_support::but_mergeable_at(found, &edges);
     assert!(
-        one_plane(&found),
-        "{what}: rested, check 12 refuses it on every seam, and nothing else: {found:?}"
+        rest.is_empty(),
+        "{what}: rested, check 12 refuses it on every seam, and nothing else: {rest:?}"
     );
     let err = topo::test_support::maximal_faces_gate(&rested, topo::Operand::B, tol).unwrap_err();
     assert!(
@@ -126,7 +118,7 @@ fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<to
         "{what}: the at-rest gate refuses on every seam edge's scaffold: {errors:?}"
     );
     assert!(
-        one_plane(rest),
+        topo::test_support::but_mergeable_at(Err(rest.to_vec()), &edges).is_empty(),
         "{what}: then check 12 on every seam: {errors:?}"
     );
     edges

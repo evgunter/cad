@@ -5,8 +5,10 @@
 //! - a host face carrying a strut spur in its outer cycle, and a CURVED
 //!   single face carrying both arcs over a slit, are scaffolding: the
 //!   operand does not finish, so neither reaches a blend door;
-//! - a host whose outer cycle is pinched at a rim vertex by a coplanar
-//!   triangle cut into the disc does not finish (check 12, the triangle
+//! - a finished host whose outer cycle is pinched at a rim vertex (a
+//!   tetrahedral pocket whose mouth has a corner there) refuses at the
+//!   hostless host gate, and the chamfer refuses its arm; the same pinch
+//!   cut as a coplanar triangle does not finish (check 12, the triangle
 //!   and the disc one plane), nor does the mirrored triangle;
 //! - a finished CURVED single face carrying both arcs (a cylinder wall
 //!   merged into one face over its wrap edge, on either meridian,
@@ -309,6 +311,215 @@ fn a_host_pinched_by_a_coplanar_triangle_does_not_finish() {
              else is found: {errors:?}"
         );
     }
+}
+
+/// The half-edge of `face`'s outer loop leaving `v`.
+fn leaving(body: &Body<f64>, face: FaceKey, v: topo::VertexKey) -> topo::HalfEdgeKey {
+    let outer = body.get_face(face).unwrap().outer;
+    let topo::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+        panic!("{face:?}'s outer loop is a cycle");
+    };
+    body.loop_cycle(first)
+        .unwrap()
+        .into_iter()
+        .find(|&h| body.get_half_edge(h).unwrap().start == v)
+        .unwrap_or_else(|| panic!("{face:?} has no half-edge leaving {v:?}"))
+}
+
+/// **A finished host pinched at a rim vertex refuses at the one-edge
+/// rim door.** The repaired cylinder's base disc carries a tetrahedral
+/// pocket whose triangular mouth has a corner at the base rim's vertex:
+/// three walls, each on its own plane through one side of the mouth,
+/// meeting at an apex inside the material. The disc's one outer cycle is
+/// the rim plus the mouth's path, visiting the vertex twice, and every
+/// neighbour across that path is a wall off the disc's plane, so the
+/// body finishes (no pair the merge would glue). Both the fillet and the
+/// chamfer refuse the rim's support as no revolution wall, the door
+/// `blend/surgery.rs`' arm comment relies on.
+#[test]
+fn a_host_pinched_by_a_pocket_at_a_rim_vertex_refuses_at_the_one_edge_rim_door() {
+    use sweep::blend::BlendError;
+    use sweep::blend::build::chamfer_edges;
+    let cylinder = repaired(pole_cylinder());
+    let arcs = cylinder.rim(0, BASE);
+    let mut body = cylinder.body;
+    let (fa, fb) = faces_of(&body, arcs[0]);
+    let host = if is_plane(&body, fa) { fa } else { fb };
+    let plane = body.get_face(host).unwrap().surface;
+    let ed = body.get_edge(arcs[0]).unwrap();
+    let he = [ed.he_plus, ed.he_minus]
+        .into_iter()
+        .find(|&h| {
+            body.get_loop(body.get_half_edge(h).unwrap().parent_loop)
+                .unwrap()
+                .face
+                == host
+        })
+        .unwrap();
+    let v0 = body.get_half_edge(he).unwrap().start;
+    let p0 = *body.get_point(body.get_vertex(v0).unwrap().point).unwrap();
+    let inward = Point3::new(p0.x * 0.5, p0.y, p0.z * 0.5);
+    let side = Point3::new(-p0.z, 0.0, p0.x);
+    let w1 = Point3::new(inward.x + 0.2 * side.x, p0.y, inward.z + 0.2 * side.z);
+    let w2 = Point3::new(inward.x - 0.2 * side.x, p0.y, inward.z - 0.2 * side.z);
+    let q = Point3::new(
+        (p0.x + w1.x + w2.x) / 3.0,
+        p0.y + 0.2,
+        (p0.z + w1.z + w2.z) / 3.0,
+    );
+    // Scaffold lines: each is described at rest once the walls stand,
+    // so none names the disc's chart the walls replace.
+    let seg = |a, b| EdgeCurveSpec::line_between(a, b);
+    let _ = plane;
+    let a = body
+        .mev(MevSite::Fan { he1: he, he2: he }, w1, seg(p0, w1), tol())
+        .expect("the first side cuts in");
+    let b = body
+        .mev(
+            MevSite::Fan {
+                he1: a.he_minus,
+                he2: a.he_minus,
+            },
+            w2,
+            seg(w1, w2),
+            tol(),
+        )
+        .expect("the second side cuts in");
+    let c = body
+        .mef(
+            MefSite::Chords {
+                he1: b.he_minus,
+                he2: a.he_plus,
+            },
+            seg(w2, p0),
+            FaceSurface::Inherit,
+            tol(),
+        )
+        .expect("the third side closes the mouth");
+    let mut scaffold = vec![a.edge, b.edge, c.edge];
+    // The mouth: the plane face whose outer loop is the three sides.
+    let (v1, v2) = (a.vertex, b.vertex);
+    let mouth = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| {
+            let outer = body.get_face(f).unwrap().outer;
+            let topo::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+                return false;
+            };
+            is_plane(&body, f) && body.loop_cycle(first).unwrap().len() == 3
+        })
+        .expect("the mouth face");
+    // The host is the plane face on the rim, whichever key it kept.
+    let host = {
+        let (fa, fb) = faces_of(&body, arcs[0]);
+        if is_plane(&body, fa) { fa } else { fb }
+    };
+    let apex = body
+        .mev(
+            MevSite::Fan {
+                he1: leaving(&body, mouth, v1),
+                he2: leaving(&body, mouth, v1),
+            },
+            q,
+            EdgeCurveSpec::line_between(w1, q),
+            tol(),
+        )
+        .expect("the apex strut");
+    let vq = apex.vertex;
+    scaffold.push(apex.edge);
+    for (v, p) in [(v2, w2), (v0, p0)] {
+        let face = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&f| {
+                [vq, v].iter().all(|&x| {
+                    body.half_edges()
+                        .any(|(h, d)| d.start == x && body.face_of_half_edge(h) == Some(f))
+                }) && f != host
+            })
+            .expect("a face holding the apex and the corner");
+        let wall_edge = body
+            .mef(
+                MefSite::Chords {
+                    he1: leaving(&body, face, vq),
+                    he2: leaving(&body, face, v),
+                },
+                EdgeCurveSpec::line_between(q, p),
+                FaceSurface::Inherit,
+                tol(),
+            )
+            .expect("a wall's edge from the apex");
+        scaffold.push(wall_edge.edge);
+    }
+    // Each wall on its own plane, its outward normal toward the corner
+    // it does not hold (into the pocket, out of the material).
+    let corners = [(v0, p0), (v1, w1), (v2, w2)];
+    let walls: Vec<FaceKey> = body
+        .faces()
+        .map(|(k, _)| k)
+        .filter(|&f| {
+            body.half_edges()
+                .any(|(h, d)| d.start == vq && body.face_of_half_edge(h) == Some(f))
+        })
+        .collect();
+    assert_eq!(walls.len(), 3, "three walls meet at the apex");
+    for wall in walls {
+        let held: Vec<(topo::VertexKey, Point3<f64>)> = corners
+            .iter()
+            .copied()
+            .filter(|&(v, _)| {
+                body.half_edges()
+                    .any(|(h, d)| d.start == v && body.face_of_half_edge(h) == Some(wall))
+            })
+            .collect();
+        let [(va, a), (vb, b)] = held[..] else {
+            panic!("a wall holds two corners: {held:?}");
+        };
+        let other = corners
+            .iter()
+            .find(|&&(v, _)| v != va && v != vb)
+            .unwrap()
+            .1;
+        let n = (b - a).cross(q - a);
+        let n = n * (1.0 / n.norm());
+        let n = if n.dot(other - a) > 0.0 { n } else { -n };
+        let u = (b - a) * (1.0 / (b - a).norm());
+        body.set_face_surface(
+            wall,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(a, n, u),
+                },
+                sense: true,
+            },
+        )
+        .expect("the wall takes its plane");
+    }
+    for e in scaffold {
+        body.describe_at_rest(e, tol())
+            .unwrap_or_else(|err| panic!("{e:?} rests: {err:?}"));
+    }
+    let operand = topo::finish(topo::Built::of(body), tol())
+        .unwrap_or_else(|e| panic!("the pocketed disc finishes: {e:?}"));
+    let fillet = fillet_edges(&operand, &arcs, 0.05, tol()).map(drop);
+    assert!(
+        matches!(
+            &fillet,
+            Err(r) if matches!(&r.error, BlendError::UnsupportedChain { detail, .. }
+                if detail.contains("support is not a revolution wall"))
+        ),
+        "the one-edge rim door refuses the fillet: {fillet:?}"
+    );
+    let chamfer = chamfer_edges(&operand, &arcs, 0.05, tol()).map(drop);
+    assert!(
+        matches!(
+            &chamfer,
+            Err(r) if matches!(&r.error, BlendError::UnsupportedChain { detail, .. }
+                if detail.contains("support is not a revolution wall"))
+        ),
+        "the one-edge rim door refuses the chamfer too: {chamfer:?}"
+    );
 }
 
 // ------------------------------------------------------------------

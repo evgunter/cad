@@ -139,7 +139,7 @@ fn winding_kinds(
 /// complement, `loop_windings` answers the same for every face,
 /// and the involution restores the bits.
 fn assert_reverted(label: &str, body: &Body<f64>) {
-    assert_reverted_beside(label, body, |found| found);
+    assert_reverted_beside(label, body, |_, found| found);
 }
 
 /// [`assert_reverted`] on a body whose cap is one plane in several
@@ -147,8 +147,8 @@ fn assert_reverted(label: &str, body: &Body<f64>) {
 /// which `revert` takes, read beside check 12's findings on the cap
 /// ([`but_check_12`]).
 fn assert_reverted_split(label: &str, body: &Body<f64>) {
-    assert_reverted_beside(label, body, |found| {
-        let rest = but_check_12(found);
+    assert_reverted_beside(label, body, |body, found| {
+        let rest = but_check_12(body, found);
         if rest.is_empty() { Ok(()) } else { Err(rest) }
     });
 }
@@ -157,16 +157,16 @@ fn assert_reverted_split(label: &str, body: &Body<f64>) {
 fn assert_reverted_beside(
     label: &str,
     body: &Body<f64>,
-    beside: impl Fn(Result<(), Vec<ValidationError>>) -> Result<(), Vec<ValidationError>>,
+    beside: impl Fn(&Body<f64>, Result<(), Vec<ValidationError>>) -> Result<(), Vec<ValidationError>>,
 ) {
     assert_eq!(
-        beside(topo::validate_geometric(body, tol())),
+        beside(body, topo::validate_geometric(body, tol())),
         Ok(()),
         "{label}: the source is tier-3 valid"
     );
     let reverted = body.revert().unwrap();
     assert_eq!(
-        beside(topo::validate_geometric(&reverted, tol())),
+        beside(&reverted, topo::validate_geometric(&reverted, tol())),
         Err(vec![ValidationError::NegativeVolume {
             solid: reverted.solids().next().expect("one solid").0
         }]),

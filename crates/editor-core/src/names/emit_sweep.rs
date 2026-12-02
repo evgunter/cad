@@ -712,14 +712,17 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                     if named[s] {
                         continue;
                     }
-                    let held: Vec<usize> = (0..n).filter(|&k| ss[k] == ss[s]).collect();
+                    // An axis edge inside a half turn's one cap is no
+                    // edge: nothing to name, and no run to group it in.
+                    let Some(start) = ss[s] else {
+                        named[s] = true;
+                        continue;
+                    };
+                    let held: Vec<usize> = (0..n).filter(|&k| ss[k] == Some(start)).collect();
                     let run = run_at(pieces, l, &held);
                     for &k in &held {
                         named[k] = true;
                     }
-                    let Some(start) = ss[s] else {
-                        continue;
-                    };
                     if walls[l][s].is_none() {
                         // The shared axis edge of an on-axis run.
                         insert_edge(&mut t, RoleSeg::AxisEdge(run.clone()), start)?;

@@ -58,8 +58,9 @@
 //! operand pair before any edge is split: the operand gate
 //! ([`gate_operand_pairs`]: a kind with no wired arm may not enter an
 //! undeclared pair), and the
-//! maximal-faces gate ([`gate_maximal_faces`]: no operand carries two
-//! coplanar neighbours).
+//! maximal-faces gate ([`gate_maximal_faces`]: no operand carries a
+//! pair the merge would glue; the raw-body instruments' gate, since
+//! the public doors take finished operands).
 
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
@@ -742,47 +743,61 @@ fn vertex_refusal(
     }
 }
 
-/// F7: the maximal-faces precondition — tier 3's check 12, read by the
-/// merge's own test ([`crate::merge_faces::unmerged_planar_pairs`]): a
-/// planar pair the merge would glue is
-/// [`BooleanError::NonMaximalFaces`], and one whose reading refuses
-/// surfaces as that reading's typed escalation. Asked of an operand
-/// whatever its tier, so a body built by hand meets it here too.
-pub(super) fn gate_maximal_faces<T: Decide>(
+/// F7: the maximal-faces precondition — tier 3's check 12
+/// ([`crate::merge_faces::unmerged_pairs`]) as a [`BooleanError`]: a
+/// pair the merge would glue is [`BooleanError::NonMaximalFaces`], and
+/// one the merge cannot read surfaces as that reading's typed refusal.
+///
+/// No public boolean door asks it: they take finished operands, which
+/// check 12 has already read. The pipeline's re-entry over cut operands
+/// must not ask it either: a cut-in divides a curved face along a
+/// meridian on purpose, leaving a pair the merge would glue, which the
+/// output stage's own merge glues back. It is the raw-body instruments'
+/// gate (`sweep-testing`'s sweep doors) and the test vocabulary's
+/// (`test_support::maximal_faces_gate`), so a body built by hand below
+/// tier 3 still meets the reading.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<(), BooleanError> {
-    use crate::merge_faces::PlanePairUnread;
-    let Some(pair) = crate::merge_faces::unmerged_planar_pairs(body, band).next() else {
+    use crate::merge_faces::{ContinuationUnread, UnmergedReading};
+    let Some(pair) = crate::merge_faces::unmerged_pairs(body, band, tol)
+        .into_iter()
+        .next()
+    else {
         return Ok(());
     };
     let [f1, f2] = pair.faces;
     let sides = [(operand, f1), (operand, f2)];
     Err(match pair.reading {
-        Ok(()) => BooleanError::NonMaximalFaces {
+        UnmergedReading::Glued => BooleanError::NonMaximalFaces {
             operand,
             edge: pair.edge,
         },
-        Err(PlanePairUnread::Carrier(geom_brep::CarrierEqError::Undecided {
-            coincidence, ..
-        })) => BooleanError::CoplanarNeighbours {
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Undecided { coincidence, .. },
+        )) => BooleanError::CoplanarNeighbours {
             operand,
             faces: pair.faces,
             offset: super::readable_coincidence(coincidence, sides)?,
         },
-        Err(PlanePairUnread::Carrier(geom_brep::CarrierEqError::Escalated { rung, diag })) => {
-            BooleanError::plane_identity(rung, diag)
-        }
-        Err(PlanePairUnread::Carrier(geom_brep::CarrierEqError::OffRing { torus, refusal })) => {
-            super::off_ring_torus(torus, refusal, sides)
-        }
-        Err(PlanePairUnread::Extent(_)) => BooleanError::InvalidInput {
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Escalated { rung, diag },
+        )) => BooleanError::plane_identity(rung, diag),
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::OffRing { torus, refusal },
+        )) => super::off_ring_torus(torus, refusal, sides),
+        UnmergedReading::Unread(ContinuationUnread::Extent(_)) => BooleanError::InvalidInput {
             operand,
-            what: "a face's consumed extent cannot be read (its box has no claim to make, or \
-                   its boundary cannot be walked), so whether it continues its neighbour's \
-                   plane is unread",
+            what: concat!(
+                crate::merge_faces::extent_unread!("a face's"),
+                ", so whether it continues its neighbour's carrier is unread"
+            ),
         },
+        UnmergedReading::Refused(error) => error.into(),
     })
 }
 
@@ -9242,7 +9257,7 @@ mod neighbour_extent_rows {
                 .expect("a corner of the unit triangle");
             body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
         }
-        let err = gate_maximal_faces(&body, Operand::A, band())
+        let err = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
             .expect_err("the triangle shares the top's plane");
         assert!(
             matches!(
@@ -9272,7 +9287,7 @@ mod neighbour_extent_rows {
         let curve = body.edges[disc.edge].curve;
         body.curves.remove(curve).expect("the circle's entry");
         let report = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
-            let _ = gate_maximal_faces(&body, Operand::A, band());
+            let _ = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness());
         }));
         let want = format!(
             "{}'s curve names {}, which does not resolve",

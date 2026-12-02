@@ -1583,7 +1583,7 @@ fn bent_neighbours(margin: f64) -> Result<(), BooleanError> {
         let up = Vec3::new(0.0, 0.0, 1.0);
         plane_through(p0, along, up * theta.cos() + along.cross(up) * theta.sin())
     });
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// A unit prism's top split on its diagonal, one half re-described on
@@ -1594,7 +1594,7 @@ fn lifted_neighbours(offset: f64) -> Result<(), BooleanError> {
         let up = Vec3::new(0.0, 0.0, 1.0);
         plane_through(p0 + up * offset, along, up)
     });
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// A brick's top with a disc of radius ½ planted in it, the disc bent
@@ -1629,7 +1629,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
         },
     )
     .unwrap();
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// The public op `k` (0 union, 1 subtract, else intersect) of `a` and

@@ -311,11 +311,6 @@ pub(crate) const ALLOWED: &[(&str, &str)] = &[
          scope and runs `join_edges` on its staging clone before adopting it",
     ),
     (
-        "merge_coplanar_planes",
-        "runs `merge_coplanar_faces_staged` as `merge_coplanar_faces` does, its scan read \
-         over planar pairs alone",
-    ),
-    (
         "replace_faces_offset",
         "runs `replace_faces_offset_staged`, whose asserting door works on a staging clone \
          that `join_edges` finishes before it is adopted",

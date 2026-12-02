@@ -838,7 +838,7 @@ mod kernel {
             SliverRadius, WallRadius, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
-            PinnedRunStation, CapsNotMerged, Op, NotFinished,
+            PinnedRunStation, MergeUndecided, Op, NotFinished,
         ];
     }
 
@@ -2315,10 +2315,11 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             },
         ),
         (
-            "CapsNotMerged",
-            E::CapsNotMerged {
-                refusal: Box::new(topo::MergeCoplanarError::UnsupportedConfiguration {
-                    edge: topo::EdgeKey::default(),
+            "MergeUndecided",
+            E::MergeUndecided {
+                refusal: Box::new(topo::MergeCoplanarError::Escalated {
+                    decision: topo::MergeDecision::NeighbourCoincidence,
+                    diag: diag(),
                 }),
             },
         ),

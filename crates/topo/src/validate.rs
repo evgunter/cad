@@ -1545,20 +1545,20 @@ pub enum ValidationError {
     },
     /// Tier 3, check 12 (`docs/DESIGN.md`, maximal faces; Ev's PR 7891
     /// ruling): a body at rest holds a **mergeable face pair** — two
-    /// planar faces either side of an edge are one plane facing one
-    /// way, read by the merge's own test
-    /// ([`crate::merge_faces::unmerged_planar_pairs`]). Every door that
-    /// can leave such a pair ends with a merge, so a finished body holds
-    /// none.
+    /// faces either side of an edge that [`crate::Body::merge_coplanar_faces`]
+    /// would glue ([`crate::merge_faces::unmerged_pairs`]). Every door
+    /// that can leave such a pair ends with that merge, so a finished
+    /// body holds none.
     MergeableFacesAtRest {
         /// The edge the merge would kill.
         edge: EdgeKey,
         /// The faces either side of it.
         faces: [FaceKey; 2],
     },
-    /// Tier 3, check 12's refusing arm: the merge's test does not read
-    /// whether the planar faces either side of an edge are one face,
-    /// carried as the merge's own refusal of the pair. Refused at rest
+    /// Tier 3, check 12's refusing arm: the merge cannot say whether the
+    /// faces either side of an edge are one face (its test does not read
+    /// the pair, or, for a curved pair its test continues, the merge
+    /// refuses), carried as the merge's own refusal. Refused at rest
     /// rather than exempt, as check 11's band arm is.
     MergeUndecidedAtRest {
         /// The edge the pair meets at.
@@ -4924,8 +4924,8 @@ impl ValidationError {
             },
             Self::MergeableFacesAtRest { .. } => write!(
                 f,
-                "two flat faces either side of an edge lie on one plane facing one way and are \
-                 one face, so the operation that finished the body did not merge them. {DEFECT}"
+                "two faces either side of an edge lie on one surface facing one way and are one \
+                 face, so the operation that finished the body did not merge them. {DEFECT}"
             ),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
                 crate::merge_faces::MergeCoplanarError::Escalated { diag, .. } => write!(
@@ -4939,7 +4939,11 @@ impl ValidationError {
                 ),
                 crate::merge_faces::MergeCoplanarError::PairExtentUnread { .. } => write!(
                     f,
-                    "a flat face's extent cannot be read, so {MERGE_SUBJECT} is unread. {DEFECT}"
+                    concat!(
+                        crate::merge_faces::extent_unread!("a face's"),
+                        ", so {} is unread. {}"
+                    ),
+                    MERGE_SUBJECT, DEFECT
                 ),
                 refusal => refusal.write(f, at),
             },
@@ -9028,39 +9032,42 @@ pub(crate) fn tier3_local_checks_marked<
 
     // ------------------------------------------------------------------
     // Tier 3, check 12: no mergeable face pair at rest (`docs/DESIGN.md`,
-    // maximal faces; Ev's PR 7891 ruling). Read by the merge's own test,
-    // so the check and the merge cannot disagree on which pair is one
-    // face; the boolean's operand gate reads the same. A refused reading
+    // maximal faces; Ev's PR 7891 ruling): exactly what the merge leaves.
+    // Read by the merge's own test over its own enumeration, and a curved
+    // pair by the merge itself on a copy, so the check and the merge
+    // cannot disagree on which pair is one face. A refused reading
     // refuses too.
     // ------------------------------------------------------------------
-    errors.extend(mergeable_at_rest_errors(body, band));
+    errors.extend(mergeable_at_rest_errors(body, band, tol));
 
     (errors, certificate)
 }
 
 /// Check 12's undecided subject.
-const MERGE_SUBJECT: &str = "whether two flat faces either side of an edge are one face";
+const MERGE_SUBJECT: &str = "whether two faces either side of an edge are one face";
 
 /// Check 12's geometry lever.
-const MERGE_LEVER: &str = "move one face onto its neighbour's plane or clearly off it";
+const MERGE_LEVER: &str = "move one face onto its neighbour's surface or clearly off it";
 
 /// Tier 3's check 12 on its own: a [`ValidationError::MergeableFacesAtRest`]
-/// for every planar pair the merge's test glues, and a
-/// [`ValidationError::MergeUndecidedAtRest`] for every one it does not
-/// read, in edge-arena order.
-pub(crate) fn mergeable_at_rest_errors<T: geom_core::Decide>(
+/// for every pair the merge glues, and a
+/// [`ValidationError::MergeUndecidedAtRest`] for every one it cannot
+/// read, in edge-arena order ([`crate::merge_faces::unmerged_pairs`]).
+pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
+    tol: Tol,
 ) -> Vec<ValidationError> {
-    crate::merge_faces::unmerged_planar_pairs(body, band)
-        .map(|pair| match pair.reading {
-            Ok(()) => ValidationError::MergeableFacesAtRest {
+    crate::merge_faces::unmerged_pairs(body, band, tol)
+        .into_iter()
+        .map(|pair| match pair.refusal() {
+            None => ValidationError::MergeableFacesAtRest {
                 edge: pair.edge,
                 faces: pair.faces,
             },
-            Err(unread) => ValidationError::MergeUndecidedAtRest {
+            Some(refusal) => ValidationError::MergeUndecidedAtRest {
                 edge: pair.edge,
-                refusal: Box::new(unread.merge_refusal(pair.faces)),
+                refusal: Box::new(refusal),
             },
         })
         .collect()

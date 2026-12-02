@@ -109,12 +109,6 @@ pub(crate) const DECLARED: &[(&str, Posture, &str)] = {
                  `join_edges`, on that entry's terms",
         ),
         (
-            "merge_coplanar_planes",
-            Transfers,
-            "calls `merge_coplanar_faces_staged` as `merge_coplanar_faces` does, its scan \
-                 read over planar pairs alone",
-        ),
-        (
             "replace_faces_offset",
             Transfers,
             "drops the rows of every edge ending at a vertex it moves, and re-charts \

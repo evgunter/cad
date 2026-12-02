@@ -44,10 +44,9 @@ Each row is resolved by its subject. Check 12 is not weakened and no row is igno
   - Its subject, the station-line arm, is a vertex whose only surface is a plane. Every face round such a vertex lies on that plane, which check 12 refuses, so no finished operand carries one and `shell` cannot reach the arm.
   - `offset_charts_together` takes construction state. The row keeps its closed-form cavity and ring foot, measured on the cavity with its coplanar faces merged (the same point set).
   - `offset_axial.rs`' module docs are re-worded to match. Seam notes are on EMBEDGATE's `the-f64-cavity-gate-refuses-thirty-two-valid-shells` and EMBEDCHART's `departure-reads-no-curved-corner-off-its-shared-edge`, which counted both drum rows as `shell` witnesses.
-- **`fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_one_edge_rim_door` → (c).**
-  - A host pinched at a rim vertex by a coplanar triangle cannot be finished, and the blend doors take only finished bodies.
-  - The row is now `a_host_pinched_by_a_coplanar_triangle_does_not_finish`. It pins that the finish refuses the pinch with check 12 on the triangle's edges and nothing else, beside the mirrored triangle's `LoopRoleInverted`. The strut-spur row beside it already pins its own case the same way.
-  - `blend/surgery.rs`' comment citing the old row is re-worded.
+- **`fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_one_edge_rim_door` → (a)** (corrected on the PR's review; it was first retired as (c)).
+  - A pinch is reachable through a neighbour off the host's plane. `a_host_pinched_by_a_pocket_at_a_rim_vertex_refuses_at_the_one_edge_rim_door` cuts a tetrahedral pocket whose mouth has a corner at the rim's vertex. The body finishes, and the fillet and the chamfer both refuse "support is not a revolution wall", which is the door `blend/surgery.rs`' arm comment relies on and now cites.
+  - The coplanar-triangle row stays, renamed `a_host_pinched_by_a_coplanar_triangle_does_not_finish`, pinning that the coplanar cut is construction state.
 - **`offset_restates_a_neighbour_chart_rim::the_planar_door_keeps_a_seams_image…` → (b).**
   - The subject, a seam across one plane keeping its image through `offset_planes_together`, needs the split, and the planar door takes construction state.
   - "tier-3 valid" now reads "tier 3 finds the seam and nothing else" (`MergeableFacesAtRest` at that edge).

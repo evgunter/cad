@@ -495,8 +495,7 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
     let sweep::RevolvedKind::Partial {
         start_cap,
         end_cap,
-        coplanar_caps,
-        caps_merge,
+        closing_merge,
         ..
     } = &t.kind
     else {
@@ -509,7 +508,13 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
         kept.same_content_by(start_record, |a, b| a == b),
         "the start cap's record survives: kept {kept:?}, start cap's {start_record:?}"
     );
-    let row = coplanar_caps.expect("the caps' coincidence is recorded");
+    let closing = closing_merge
+        .as_ref()
+        .expect("the half turn reports its closing merge");
+    let row = closing
+        .caps
+        .as_ref()
+        .expect("the caps' coincidence is recorded");
     let cells = row.cells.map(|c| match c {
         topo::RowCell::Result {
             cell: topo::Cell::Face(f),
@@ -521,9 +526,7 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
         [Some(*start_cap); 2],
         "the row names the one cap twice: {row:?}"
     );
-    let merge = caps_merge
-        .as_ref()
-        .expect("the half turn reports its merge");
+    let merge = &closing.merge;
     assert!(
         merge
             .groups

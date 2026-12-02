@@ -521,17 +521,20 @@ fn lamina() -> (
 /// so check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
     let found = validate_geometric(body, Tol::witness());
+    let found = topo::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([
-                ValidationError::OrientationUndecided {
-                    reading: topo::OrientationUnread::Volume { .. },
-                    ..
-                },
-                ValidationError::MergeableFacesAtRest { .. },
-                ValidationError::MergeableFacesAtRest { .. },
-            ])
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
+                reading: topo::OrientationUnread::Volume { .. },
+                ..
+            }]
         ),
         "the lamina's one finding is its unread orientation: {found:?}"
     );

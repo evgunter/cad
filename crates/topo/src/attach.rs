@@ -4491,12 +4491,13 @@ mod tests {
     /// does.
     #[track_caller]
     fn rests_but_for_its_one_plane(body: &Body<f64>) {
-        let found = validate_geometric(body, tol());
+        let rest = crate::test_support::but_mergeable_at(
+            validate_geometric(body, tol()),
+            &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+        );
         assert!(
-            found.as_ref().is_err_and(|findings| findings
-                .iter()
-                .all(|f| matches!(f, ValidationError::MergeableFacesAtRest { .. }))),
-            "valid at rest but for its mergeable faces: {found:?}"
+            rest.is_empty(),
+            "valid at rest but for its one plane: {rest:?}"
         );
     }
 

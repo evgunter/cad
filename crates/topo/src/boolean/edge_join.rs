@@ -3430,13 +3430,13 @@ mod pair_carrier {
         {
             // The two records of one plane are the fixture's construction
             // state: one face the merge would make, check 12's one finding.
-            let found = crate::validate_geometric(&body, tol());
+            let rest = crate::test_support::but_mergeable_at(
+                crate::validate_geometric(&body, tol()),
+                &crate::test_support::glued_edges(&body, geom_core::Tol::witness()),
+            );
             assert!(
-                matches!(
-                    found.as_ref().map_err(Vec::as_slice),
-                    Err([crate::ValidationError::MergeableFacesAtRest { .. }])
-                ),
-                "{label}: the joined brick is valid at rest but for its split top: {found:?}"
+                rest.is_empty(),
+                "{label}: the joined brick is valid at rest but for its split top: {rest:?}"
             );
         }
     }

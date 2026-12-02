@@ -468,7 +468,7 @@ fn cavity_at_closed_form(
     want: f64,
     mid: impl Fn((f64, f64)) -> Option<(f64, f64)>,
 ) -> Body<f64> {
-    cavity_at_closed_form_reading(what, body, t, want, mid, |found| found)
+    cavity_at_closed_form_reading(what, body, t, want, mid, |_, found| found)
 }
 
 /// [`cavity_at_closed_form`] with tier 3's findings read through
@@ -481,10 +481,13 @@ fn cavity_at_closed_form_reading(
     t: f64,
     want: f64,
     mid: impl Fn((f64, f64)) -> Option<(f64, f64)>,
-    beside: impl Fn(Result<(), Vec<topo::ValidationError>>) -> Result<(), Vec<topo::ValidationError>>,
+    beside: impl Fn(
+        &Body<f64>,
+        Result<(), Vec<topo::ValidationError>>,
+    ) -> Result<(), Vec<topo::ValidationError>>,
 ) -> Body<f64> {
     assert_eq!(
-        beside(topo::test_support::validate_completed(body, tol())),
+        beside(body, topo::test_support::validate_completed(body, tol())),
         Ok(()),
         "{what}: operand"
     );
@@ -499,7 +502,10 @@ fn cavity_at_closed_form_reading(
         },
     );
     assert_eq!(
-        beside(topo::test_support::validate_completed(&cavity, tol())),
+        beside(
+            &cavity,
+            topo::test_support::validate_completed(&cavity, tol())
+        ),
         Ok(()),
         "{what}: cavity tier 3"
     );
@@ -543,9 +549,10 @@ fn cavity_at_closed_form_reading(
 /// Tier 3's findings but check 12's on a cap in several faces of one
 /// plane ([`but_check_12`]), as `Ok` where nothing else is found.
 fn split_cap(
+    body: &Body<f64>,
     found: Result<(), Vec<topo::ValidationError>>,
 ) -> Result<(), Vec<topo::ValidationError>> {
-    let rest = but_check_12(found);
+    let rest = but_check_12(body, found);
     if rest.is_empty() { Ok(()) } else { Err(rest) }
 }
 

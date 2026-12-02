@@ -110,8 +110,7 @@ pub fn rest_pair_verdict<T: Decide>(
                     }
                 }
                 super::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
-                    what: "a recorded face's consumed extent cannot be read (its box has no \
-                           claim to make, or its boundary cannot be walked)",
+                    what: crate::merge_faces::extent_unread!("a recorded face's"),
                     reach: crate::contact::ContactReach::Unread,
                 },
             }

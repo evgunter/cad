@@ -127,7 +127,7 @@ fn reverted_drum_cavity_re_certifies_edge_for_edge_and_tier_3_reports_only_the_c
         "the reverted body refuses: {failures:?}"
     );
     assert_eq!(
-        but_check_12(topo::validate_geometric(&reverted, tol())),
+        but_check_12(&reverted, topo::validate_geometric(&reverted, tol())),
         [ValidationError::NegativeVolume {
             solid: reverted.solids().next().expect("one solid").0
         }],

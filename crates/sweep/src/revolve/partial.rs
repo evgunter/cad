@@ -322,36 +322,44 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
             end_cap: end_face,
             start_meridians: start_mer,
             end_meridians: end_mer,
-            coplanar_caps,
-            caps_merge: None,
+            closing_merge: None,
             joints: [frame.world(joint), far.point(joint)],
         },
         scalar: core::marker::PhantomData,
     };
-    if coplanar_caps.is_some() {
-        one_cap(revolved, tol)
-    } else {
-        Ok(revolved)
-    }
+    closing_merge(revolved, coplanar_caps, tol)
 }
 
-/// **A half turn emits one cap** (`docs/DESIGN.md`, maximal faces; Ev's
-/// PR 7891 ruling): where an axis edge joins the caps smoothly, they are
-/// one plane facing one way on one record, so the build ends with the
-/// merge ([`topo::Body::merge_coplanar_planes`]), reported as
-/// [`RevolvedKind::Partial`]'s `caps_merge`. Every key the revolve names
+/// **A partial turn ends with the merge** (`docs/DESIGN.md`, maximal
+/// faces; Ev's PR 7891 ruling: every door that can leave a pair the
+/// merge would glue ends with it, reported). Where an axis edge joins
+/// the caps smoothly (`caps`, a half turn) they are one plane facing one
+/// way on one record, and the merge makes them one cap; walls the turn
+/// built on one record from arcs of one circle are glued too. Where the
+/// merge acted it is reported as [`RevolvedKind::Partial`]'s
+/// `closing_merge` ([`super::ClosingMerge`]), and every key the revolve names
 /// is read through the merge's lineage onto the cell that holds it now:
-/// both caps name the one cap, an axis edge the merge killed is no
-/// meridian, a meridian the join made one with its twin across a pole
+/// both caps name the one cap, walls glued into one name it alike, a
+/// rim the merge killed between them is no rim, an axis edge the merge
+/// killed is no meridian, a meridian the join made one with its twin across a pole
 /// names the joined edge, and a pole the join took is no pole.
+///
+/// # Errors
+///
+/// [`RevolveError::MergeUndecided`]: the merge reads a pair of the
+/// turn's faces, or the join a vertex, inside the band.
 ///
 /// # Panics
 ///
 /// Where the merge's lineage sends a face, a wall's rim or a meridian
 /// anywhere but a cell of its own dimension or the one cap: the merge
 /// glues faces, and the join it ends with joins edges across a vertex.
-fn one_cap<T: Decide + topo::AtRestPolicy>(
+/// On any other refusal of the merge: the turn's body is tier-2 valid,
+/// and its caps are two simple regions of one record either side of
+/// axis edges, which the merge's planar inventory takes.
+fn closing_merge<T: Decide + topo::AtRestPolicy>(
     revolved: Revolved<T, Body<T>>,
+    caps: Option<topo::Coincidence>,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
     use topo::Cell;
@@ -371,18 +379,45 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
         end_cap,
         start_meridians,
         end_meridians,
-        coplanar_caps,
-        caps_merge: None,
+        closing_merge: None,
         joints,
     } = kind
     else {
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
     };
     let outcome =
-        body.merge_coplanar_planes(tol)
-            .map_err(|refusal| RevolveError::CapsNotMerged {
-                refusal: Box::new(refusal),
+        body.merge_coplanar_faces(tol)
+            .map_err(|refusal| match refusal {
+                topo::MergeCoplanarError::Escalated { .. }
+                | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
+                    refusal: Box::new(refusal),
+                },
+                refusal => unreachable!(
+                    "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
+                     simple regions of one record each: {refusal:?}"
+                ),
             })?;
+    if caps.is_none() && outcome.groups.is_empty() && outcome.joins.is_empty() {
+        // Nothing merged and nothing joined: every key stands.
+        return Ok(Revolved {
+            body,
+            solid,
+            shell,
+            cavities,
+            bands,
+            rims,
+            poles,
+            kind: RevolvedKind::Partial {
+                start_cap,
+                end_cap,
+                start_meridians,
+                end_meridians,
+                closing_merge: None,
+                joints,
+            },
+            scalar,
+        });
+    }
     let lineage = outcome.lineage();
     let one = |cell: Cell| match lineage.images(cell)[..] {
         [image] => image,
@@ -397,22 +432,20 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
         Cell::Face(_) => None,
         Cell::Vertex(_) => unreachable!("the merge holds edge {e:?} in an edge or a face"),
     };
-    let rim = |e: EdgeKey| {
-        edge(e).unwrap_or_else(|| unreachable!("rim {e:?} bounds a wall, which no merge takes"))
-    };
+
     let meridians = |chains: Vec<Vec<Option<EdgeKey>>>| -> Vec<Vec<Option<EdgeKey>>> {
         chains
             .into_iter()
             .map(|chain| chain.into_iter().map(|m| m.and_then(edge)).collect())
             .collect()
     };
-    let coplanar_caps = coplanar_caps.map(|mut row| {
-        for cell in &mut row.cells {
+    let caps = caps.map(|mut coincidence| {
+        for cell in &mut coincidence.cells {
             if let topo::RowCell::Result { cell } = cell {
                 *cell = one(*cell);
             }
         }
-        row
+        coincidence
     });
     let bands = bands
         .into_iter()
@@ -428,7 +461,7 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
         .collect();
     let rims = rims
         .into_iter()
-        .map(|vs| vs.into_iter().map(|r| r.map(rim)).collect())
+        .map(|vs| vs.into_iter().map(|r| r.and_then(edge)).collect())
         .collect();
     let poles = poles
         .into_iter()
@@ -456,8 +489,10 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
             end_cap: face(end_cap),
             start_meridians: meridians(start_meridians),
             end_meridians: meridians(end_meridians),
-            coplanar_caps,
-            caps_merge: Some(Box::new(outcome)),
+            closing_merge: Some(super::ClosingMerge {
+                caps,
+                merge: Box::new(outcome),
+            }),
             joints,
         },
         scalar,

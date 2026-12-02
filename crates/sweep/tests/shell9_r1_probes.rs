@@ -415,7 +415,7 @@ fn r1_drum_reverted_cavity_alone() {
     let v = topo::validate_geometric(&reverted, tol());
     println!("[r1drum] reverted cavity alone: {v:?}");
     assert_eq!(
-        but_check_12(v),
+        but_check_12(&reverted, v),
         [topo::ValidationError::NegativeVolume {
             solid: reverted.solids().next().expect("one solid").0
         }],

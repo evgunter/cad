@@ -94,17 +94,20 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
 /// the tier passes.
 fn assert_pillow_rests(body: &Body<f64>, tol: Tol) {
     let found = validate_geometric(body, tol);
+    let found = crate::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([
-                ValidationError::OrientationUndecided {
-                    reading: crate::OrientationUnread::Volume { .. },
-                    ..
-                },
-                ValidationError::MergeableFacesAtRest { .. },
-                ValidationError::MergeableFacesAtRest { .. },
-            ])
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
+                reading: crate::OrientationUnread::Volume { .. },
+                ..
+            }]
         ),
         "the pillow's findings are its unread orientation and its one plane: {found:?}"
     );

@@ -42,7 +42,7 @@ fn check_wedge(theta: f64) {
         end_cap,
         start_meridians,
         end_meridians,
-        coplanar_caps,
+        closing_merge,
         ..
     } = &t.kind
     else {
@@ -56,7 +56,7 @@ fn check_wedge(theta: f64) {
         key(end_cap),
         "the wedge's caps are two surfaces"
     );
-    assert_eq!(*coplanar_caps, None, "no coincidence is decided");
+    assert_eq!(*closing_merge, None, "no coincidence is decided");
     // The axis segment (canonical 3) has no wall and ONE shared edge.
     assert_eq!(t.walls()[0][3], None);
     assert_eq!(start_meridians[0][3], end_meridians[0][3]);
@@ -121,7 +121,7 @@ fn a_half_revolve_emits_one_cap() {
     let RevolvedKind::Partial {
         start_meridians,
         end_meridians,
-        caps_merge,
+        closing_merge,
         ..
     } = &t.kind
     else {
@@ -129,9 +129,10 @@ fn a_half_revolve_emits_one_cap() {
     };
     let quarter = revolve(&vp, axis_y(), Revolution::Partial(FRAC_PI_2), tol).unwrap();
     assert_half_turn_caps(&t, &start_cap_record(&quarter));
-    let merge = caps_merge
+    let merge = &closing_merge
         .as_ref()
-        .expect("the half turn reports its merge");
+        .expect("the half turn reports its closing merge")
+        .merge;
     assert_eq!(merge.joins.len(), 2, "one join at each pole: {merge:?}");
     assert_eq!(
         (start_meridians[0][3], end_meridians[0][3]),

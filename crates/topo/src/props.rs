@@ -10884,12 +10884,15 @@ mod shell_reference_rows {
                     mass_properties(&finished, tol, crate::test_support::pinned_resolution(tol))
                 }
                 Err(errors) => {
+                    let errors = crate::test_support::but_mergeable_at(
+                        Err(errors),
+                        &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+                    );
                     assert!(
                         errors.iter().all(|e| matches!(
                             e,
                             ValidationError::ScaffoldAtRest { .. }
                                 | ValidationError::LoopRoleInverted { .. }
-                                | ValidationError::MergeableFacesAtRest { .. }
                         )),
                         "{name}: tier 3 refuses the body for more than its scaffolding and \
                          its planted faces: {errors:?}"

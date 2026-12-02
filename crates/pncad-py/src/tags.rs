@@ -1500,7 +1500,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::PinnedRunStation { .. } => "pinned_run_station",
         RevolveError::Op { .. } => "op",
         RevolveError::NotFinished { .. } => "not_finished",
-        RevolveError::CapsNotMerged { .. } => "caps_not_merged",
+        RevolveError::MergeUndecided { .. } => "merge_undecided",
     }
 }
 

@@ -1006,11 +1006,15 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// 477 / 600. A full revolve's curved wall is one band closed on its
 /// wrap edge, which is certified once more, restated from what it stores
 /// so its certificate is a fresh run's (`revolve/upgrade.rs`,
-/// `upgrade_meridian_wrap`): the full washer reads 503 / 442.
+/// `upgrade_meridian_wrap`): the full washer reads 503 / 442. A partial
+/// turn then ends with the closing merge (`revolve/partial.rs`,
+/// `closing_merge`; Ev's PR 7891 ruling), whose adjacency scan reads
+/// the turn's pairs: four numeric decisions more, all on the partial
+/// washer, 477 / 604.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 503, 442), "the full washer");
-    assert_eq!(washer_counts(false), (true, 477, 600), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 477, 604), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world

@@ -142,7 +142,7 @@ fn assert_caps(
     let RevolvedKind::Partial {
         start_cap,
         end_cap,
-        coplanar_caps,
+        closing_merge,
         ..
     } = &t.kind
     else {
@@ -158,7 +158,7 @@ fn assert_caps(
         );
     } else {
         assert_ne!(key(start_cap), key(end_cap), "{label}: two cap records");
-        assert_eq!(*coplanar_caps, None, "{label}: no coincidence");
+        assert_eq!(*closing_merge, None, "{label}: no coincidence");
         for e in edges {
             let e = e.unwrap_or_else(|| panic!("{label}: an axis edge stands between two caps"));
             assert!(
@@ -239,10 +239,10 @@ fn a_zigzag_touching_its_axis_at_two_vertices_revolves_by_every_partial_angle() 
             "{label}: no axis edge"
         );
         assert_eq!(t.poles[0].iter().flatten().count(), 2, "{label}: two poles");
-        let RevolvedKind::Partial { coplanar_caps, .. } = &t.kind else {
+        let RevolvedKind::Partial { closing_merge, .. } = &t.kind else {
             panic!("{label}: a partial revolve");
         };
-        assert_eq!(*coplanar_caps, None, "{label}: no edge decides the caps");
+        assert_eq!(*closing_merge, None, "{label}: no edge decides the caps");
     }
 }
 

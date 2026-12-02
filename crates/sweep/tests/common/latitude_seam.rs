@@ -375,10 +375,10 @@ pub fn split_cap_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("band");
     topo::offset_charts_together(&mut cavity, &hollow_moves(body, t), band, Tol::witness())
         .expect("the door takes it");
-    let rest = but_check_12(topo::test_support::validate_completed(
+    let rest = but_check_12(
         &cavity,
-        Tol::witness(),
-    ));
+        topo::test_support::validate_completed(&cavity, Tol::witness()),
+    );
     assert!(
         rest.is_empty(),
         "the split cap's cavity refuses only check 12: {rest:?}"
@@ -387,21 +387,19 @@ pub fn split_cap_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
         .unwrap_or_else(|e| panic!("the cavity's rows complete: {e:?}"))
 }
 
-/// **Tier 3's findings but check 12's** on a body whose cap is one
-/// plane in several faces: `found` asserted to carry at least one
-/// `MergeableFacesAtRest`, and every other finding, in order.
-pub fn but_check_12(found: Result<(), Vec<ValidationError>>) -> Vec<ValidationError> {
-    let found = found.expect_err("a split cap is refused at rest");
-    assert!(
-        found
-            .iter()
-            .any(|e| matches!(e, ValidationError::MergeableFacesAtRest { .. })),
-        "check 12 names the split cap: {found:?}"
-    );
-    found
-        .into_iter()
-        .filter(|e| !matches!(e, ValidationError::MergeableFacesAtRest { .. }))
-        .collect()
+/// **Tier 3's findings of `body` but check 12's** on its split cap: the
+/// kernel's one spelling (`topo::test_support::but_mergeable_at`),
+/// pinned to the edges the merge kills
+/// (`topo::test_support::glued_edges`), every other finding
+/// returned in order.
+pub fn but_check_12(
+    body: &Body<f64>,
+    found: Result<(), Vec<ValidationError>>,
+) -> Vec<ValidationError> {
+    topo::test_support::but_mergeable_at(
+        found,
+        &topo::test_support::glued_edges(body, geom_core::Tol::witness()),
+    )
 }
 
 /// Every edge of `body` re-certified as `graft_solid`'s re-certifying

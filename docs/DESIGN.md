@@ -1094,8 +1094,8 @@ tiers".
 - **Maximal faces and maximal edges.** Merging is never silent: a
   boolean's output stage merges, on a Zero verdict between the
   carriers and never on bit-equality, and joins every joinable vertex;
-  every door that can leave two faces one plane ends with a reported
-  merge, and every door that finishes a body ends with the join. A body is
+  every door that can leave a pair the merge would glue ends with a
+  reported merge, and every door that finishes a body ends with the join. A body is
   then the unique complex with maximal faces and maximal edges over its
   face partition, up to the position of each closed edge's
   conventional vertex and the place of each wrap edge that reaches a
