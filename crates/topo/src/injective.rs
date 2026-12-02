@@ -8246,7 +8246,7 @@ const REACH: u32 = 8;
 
 /// **A chart curve's reach on `axis` over the parameters between `a` and
 /// `b`**, in either order: the hull of its [`REACH`] slices' enclosures.
-fn sliced(chart: &Harmonic, axis: Axis, (a, b): (f64, f64)) -> Option<Interval> {
+fn sliced(chart: &ChartCurve, axis: Axis, (a, b): (f64, f64)) -> Option<Interval> {
     let slice = |j: u32| a + (b - a) * f64::from(j) / f64::from(REACH);
     (0..REACH)
         .map(|j| {
@@ -23412,8 +23412,7 @@ mod presentation_rows {
                 plus,
                 image: None,
                 iso: None,
-                wall: None,
-                harmonic: None,
+                curve: None,
             }]
         };
         let upper = Rim {
@@ -23708,8 +23707,7 @@ mod presentation_rows {
                 plus,
                 image: None,
                 iso: None,
-                wall: None,
-                harmonic: None,
+                curve: None,
             }]
         };
         let arc = Rim {
