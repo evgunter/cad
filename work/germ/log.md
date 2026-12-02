@@ -2482,3 +2482,6 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The `[ev]` PR is being written by a subagent: the U4 spec's lane section, §U4d's retires, C5, DL5.2, and the fork-log row with labels only.
   - A separate issue PR files the dual tangent bug (P1) and Sym searches (P2).
   - The U4d lane is told to stay off the `Meeting` shape until Ev rules.
+- 2026-12-02 09:20 — **Model-compare rows merged for S3a (PR-7998) and S6 (PR-7999):** PR 8021.
+  - Both S3a reviews gave NOT-MERGEABLE-AS-IS on the same MAJOR, rubric 4/3/3. R1's runs were cut short by the disk. Its correspondence was coded unblinded, with no blind coding.
+  - S6: APPROVE-WITH-FIXES, rubric 4/3/4.
