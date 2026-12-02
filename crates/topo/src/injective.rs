@@ -23053,6 +23053,78 @@ mod presentation_rows {
         );
     }
 
+    #[test]
+    fn review_probe_own_edge_sign() {
+        let pi = core::f64::consts::PI;
+        let cyl = cylinder();
+        let wide = Interval::from_bounds(1.0 - 1e-9, 1.0 + 1e-9);
+        let wall = |u: (f64, f64), up: bool| Presented {
+            surface: &cyl,
+            map: Map::Chart,
+            x: u,
+            y: if up { (0.0, 0.02) } else { (-0.02, 0.0) },
+            zero: Zero::Side(
+                if up { Side::YLo } else { Side::YHi },
+                Along {
+                    edges: vec![edge(10)],
+                    vertex: None,
+                    whole: true,
+                    params: Some(Params { t: u, periodic: true }),
+                    on_edges: true,
+                    stops: Vec::new(),
+                },
+            ),
+            corner: false,
+            cache: Cache::default(),
+        };
+        let near = Near { edges: vec![(0, 0)], vertices: Vec::new() };
+        let s = floor();
+        let local = both_arcs();
+        for radius in [iv0(1.0), wide] {
+            for (span, ua, ub) in [
+                ((0.0, 3.5), (0.0, 3.5), (0.0, 3.5)),       // turns back: half-width 1.75 > pi/2
+                ((0.0, 3.5), (0.0, 1.0), (2.5, 3.5)),       // two walls whose hull turns back
+                ((0.0, pi), (0.0, pi), (0.0, pi)),          // advance zero to rounding at both ends
+                ((0.0, pi), (0.0, pi - 1e-9), (0.0, pi - 1e-9)), // positive by 5e-10
+                ((0.0, pi), (0.0, pi - 1e-14), (0.0, pi - 1e-14)), // positive by 5e-15
+                ((0.0, 1.0), (0.5, 0.5 + 1e-12), (0.5, 0.5 + 1e-12)), // shorter than band
+                ((0.0, 1.0), (0.2, 0.4), (0.2, 0.4)),       // plain
+                ((0.0, pi), (0.0, pi - 1e-6), (0.0, pi - 1e-6)),
+                ((0.0, pi), (0.0, pi - 1e-3), (0.0, pi - 1e-3)),
+                ((0.0, pi), (0.0, pi - 1e-6), (0.0, 0.1)),
+            ] {
+                let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+                b.edges[0].arc = Some((
+                    Curve3::circle(origin(), Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)), radius, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0))),
+                    (iv0(span.0), iv0(span.1)),
+                ));
+                let x = piece_on(&s, &b, &local, 1);
+                for (pa, pb, label) in [
+                    (wall(ua, true), wall(ub, false), "up/down (parted)"),
+                    (wall(ua, true), wall(ub, true), "up/up (overlap: never parted)"),
+                ] {
+                    let g = graph_of(&x, &x, &near, &pa, &pb);
+                    let detail = g.as_ref().map(|(psi, on)| {
+                        let Psi::Graph { slope, piece, .. } = psi else { panic!() };
+                        let sides = [band(), Band::linear_at(Tol::witness(), 1e-6).unwrap()].map(|bd| (
+                            signed(psi, Some(on), &pa, Some(&pb), arm(1.0), bd),
+                            signed(psi, Some(on), &pb, Some(&pa), arm(1.0), bd),
+                        ));
+                        (*slope, *piece, psi.lipschitz(), sides)
+                    });
+                    eprintln!("PROBE r={radius:?} span={span:?} ua={ua:?} ub={ub:?} {label}: {detail:?}");
+                    if label.starts_with("up/up") {
+                        if let Some((_, _, _, sides)) = &detail {
+                            for (a, b2) in sides {
+                                assert!(!matches!((a, b2), (Some(x1), Some(x2)) if *x1 == flip(*x2)), "FALSE PART {label}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// **The graph's own edge is read by its sign over a piece shorter
     /// than the band** ([`graph_advances`]): the floor and the wall of
     /// [`the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone`]
