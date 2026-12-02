@@ -18592,71 +18592,126 @@ mod presentation_rows {
         );
     }
 
+    /// [`present_chart`] of `b` on the [`cylinder`] in the cell `u × v`,
+    /// its local edges `edges`, the ruling (edge 0) shared, the face's
+    /// extent widened to `u ≤ 1.5` (its loop reaches past the ruling
+    /// elsewhere), so no sheet clips the cell's part past the ruling and
+    /// only the wall check refuses a wall there.
+    fn by_ruling(
+        mut b: Boundary,
+        edges: Vec<usize>,
+        at: &[VertexKey],
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Read {
+        b.extent = Some([(0.0, 1.5), (0.0, 1.0)]);
+        let s = cylinder();
+        let local = Local {
+            edges,
+            vertices: at.to_vec(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_chart(&piece, &[0], at, band()))
+    }
+
     /// **A ruling with a curved wall beside it is read by the ruling
     /// where the wall stays on its face side in the cell**
-    /// ([`beside_line`]): the ruling `u = 1`, the face at `u < 1`, and
-    /// the curve `u = w`, `v = t` running past the cell, no vertex in
-    /// reach. At `w = 0.97` every point of it in the cell is on the face
-    /// side and the cell is the ruling's rectangle; at `w = 1.02` it
-    /// runs through the cell's part past the ruling, and at
-    /// `u = 0.99 + (t − ½)/10` it crosses the ruling in the cell, so
-    /// neither is read. Red if [`wall_within`] is not asked.
+    /// ([`beside_line`], [`wall_within`]): the ruling `u = 1`, the face at
+    /// `u < 1`, and the curve `u = w + l·(t − ½)`, `v = t`, `t ∈ [0.55,
+    /// 0.95]`, through the cell, no vertex in reach.
+    ///
+    /// - `w = 0.97`: on the face side, the ruling's rectangle; stored a
+    ///   turn back, the same.
+    /// - `w = 1.02`, in the cell's part past the ruling, and the same
+    ///   stored a turn back, whose copy a turn on is there: not read.
+    ///   Red if the copies by whole turns are not read.
+    /// - `w = 1`: on the ruling's line itself, its box `[1, 1]` on the
+    ///   rectangle's side: not read. Red if that side is not strict.
+    /// - `w = 0.99`, `l = 0.1`: crossing the ruling in the cell.
+    ///
+    /// Red, all but the first, if [`wall_within`] is not asked.
     #[test]
     fn a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side() {
         let (u, v) = ((0.95, 1.05), (0.7, 0.8));
-        let beside = |p0: [f64; 2], lu: f64| {
+        let beside = |w: f64, l: f64| {
             let mut b = ruling_corner(
-                harmonic_rim(11, [3, 4], harmonic(p0, lu, (0.0, 0.0, 1.0)), (0.55, 0.95)),
+                harmonic_rim(
+                    11,
+                    [3, 4],
+                    harmonic([w - l * 0.5, 0.0], l, (0.0, 0.0, 1.0)),
+                    (0.55, 0.95),
+                ),
                 Vec::new(),
-                (p0[0], 0.55),
+                (w, 0.55),
             );
-            b.vertices.insert(vertex(4), on_cyl(p0[0], 0.95));
-            let s = cylinder();
-            let local = Local {
-                edges: vec![0, 1],
-                vertices: Vec::new(),
-            };
-            let piece = Piece {
-                face: FaceKey::default(),
-                surface: &s,
-                whole: false,
-                boundary: &b,
-                u,
-                v,
-                local: &local,
-                ball: Ball::holding(origin(), origin()),
-            };
-            read(present_chart(&piece, &[0], &[], band()))
+            b.vertices.insert(vertex(4), on_cyl(w, 0.95));
+            by_ruling(b, vec![0, 1], &[], (u, v))
         };
-        assert_eq!(
-            beside([0.97, 0.0], 0.0),
-            Read::Of((0.95, 1.0), v),
-            "a wall on the face side: the ruling's rectangle"
-        );
-        assert_eq!(
-            beside([1.02, 0.0], 0.0),
-            Read::Local,
-            "a wall past the ruling, in the cell"
-        );
-        assert_eq!(
-            beside([0.94, 0.0], 0.1),
-            Read::Local,
-            "a wall crossing the ruling in the cell"
-        );
+        for (w, what) in [(0.97, "on the face side"), (0.97 - TURN, "a turn back")] {
+            assert_eq!(
+                beside(w, 0.0),
+                Read::Of((0.95, 1.0), v),
+                "{what}: the ruling's rectangle"
+            );
+        }
+        for (w, l, what) in [
+            (1.02, 0.0, "past the ruling, in the cell"),
+            (1.02 - TURN, 0.0, "a turn back, its copy past the ruling"),
+            (1.0, 0.0, "on the ruling's line"),
+            (0.99, 0.1, "crossing the ruling in the cell"),
+        ] {
+            assert_eq!(beside(w, l), Read::Local, "{what}");
+        }
     }
 
     /// **A ruling's corner with a third wall beside it is read by the line
     /// where the wall stays on its face side** ([`present_line_corner`],
     /// [`corner_beside`]): the convex corner at `(1, ½)` of
-    /// [`a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`],
-    /// and a third wall `u = w`, `v = t`, through the cell, no end of it in
-    /// reach. At `w = 0.97` it is on the ruling's face side; at `w = 1.02`
-    /// it runs through the cell's part past the ruling, which is not read.
-    /// Red if the third wall is admitted unread.
+    /// [`a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`]
+    /// (the ruling up from it, the face at `u < 1` above the curve
+    /// `v = 1.5 − u`), and a third wall, the arc `u = c + 0.01·cos t`,
+    /// `v = 0.6 + 0.07·sin t` below its middle, dipping into the cell and
+    /// out, no end of it in reach. At `c = 0.98` it lies within the face,
+    /// between the ruling and the curve, a hole's rim: read, and the same
+    /// stored a turn back. At `c = 1.0`, past the ruling in the cell and
+    /// within the face's extent, and the same stored a turn back: not
+    /// read; red if the copies are not read. The wall `u = 1`, `v = t`, on
+    /// the ruling's line: not read; red if the line's side is not strict.
+    /// Red, all but the first, if the third wall is admitted unread.
     #[test]
     fn a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side() {
-        let (u, v) = ((0.95, 1.03), (0.45, 0.55));
-        let with = |w: f64| {
+        let cell = ((0.95, 1.03), (0.45, 0.55));
+        let zero = iv0(0.0);
+        let dip = |c: f64| {
+            let mut rim = harmonic_rim(
+                12,
+                [5, 6],
+                harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)),
+                (-2.84, -0.3),
+            );
+            rim.uses[0].harmonic = Some(Harmonic {
+                p0: [iv0(c), iv0(0.6)],
+                pa: [iv0(0.01), zero],
+                pb: [zero, iv0(0.07)],
+                pl: [zero, zero],
+            });
+            rim
+        };
+        let on_line = harmonic_rim(
+            12,
+            [5, 6],
+            harmonic([1.0, 0.0], 0.0, (0.0, 0.0, 1.0)),
+            (0.3, 0.9),
+        );
+        let with = |third: Rim| {
             let b = ruling_corner(
                 harmonic_rim(
                     11,
@@ -18664,41 +18719,25 @@ mod presentation_rows {
                     harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
                     (0.5, 1.0),
                 ),
-                vec![harmonic_rim(
-                    12,
-                    [5, 6],
-                    harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
-                    (0.3, 0.9),
-                )],
+                vec![third],
                 (0.5, 1.0),
             );
-            let s = cylinder();
-            let local = Local {
-                edges: vec![0, 1, 2],
-                vertices: vec![vertex(1)],
-            };
-            let piece = Piece {
-                face: FaceKey::default(),
-                surface: &s,
-                whole: false,
-                boundary: &b,
-                u,
-                v,
-                local: &local,
-                ball: Ball::holding(origin(), origin()),
-            };
-            read(present_chart(&piece, &[0], &[vertex(1)], band()))
+            by_ruling(b, vec![0, 1, 2], &[vertex(1)], cell)
         };
-        assert!(
-            matches!(with(0.97), Read::Of(..)),
-            "a third wall on the face side: {:?}",
-            with(0.97)
-        );
-        assert_eq!(
-            with(1.02),
-            Read::Local,
-            "a third wall past the ruling, in the cell"
-        );
+        for (c, what) in [(0.98, "within the face"), (0.98 - TURN, "a turn back")] {
+            assert!(
+                matches!(with(dip(c)), Read::Of(..)),
+                "a third wall {what}: {:?}",
+                with(dip(c))
+            );
+        }
+        for (third, what) in [
+            (dip(1.0), "past the ruling, in the cell"),
+            (dip(1.0 - TURN), "a turn back, its copy past the ruling"),
+            (on_line, "on the ruling's line"),
+        ] {
+            assert_eq!(with(third), Read::Local, "a third wall {what}");
+        }
     }
 
     /// **An arc with a second arc beside it is read by the first where
@@ -18751,6 +18790,137 @@ mod presentation_rows {
             beside(0.5523),
             Read::Local,
             "a second arc crossing the first in the columns"
+        );
+    }
+
+    /// [`present_chart`] on the [`cylinder`] of a cell `(0.9, 1) ×
+    /// (0.4, 0.6)` holding two walls and no vertex: the curve `u = t`,
+    /// `v = ½ + b·sin t` (edge 0, shared) and the wall `u = t + shift`,
+    /// `v = v0 + b·sin t + l·t` (edge 1), both over `t ∈ [0, 2]`. The
+    /// column axis is `u`, a periodic one, so a wall stored a turn off
+    /// is read on its copies.
+    fn graph_on_cylinder(b: f64, (v0, l): (f64, f64), shift: f64) -> Read {
+        let curve = harmonic_rim(
+            10,
+            [1, 2],
+            harmonic([0.0, 0.5], 1.0, (0.0, b, 0.0)),
+            (0.0, 2.0),
+        );
+        let wall = harmonic_rim(
+            11,
+            [3, 4],
+            harmonic([shift, v0], 1.0, (0.0, b, l)),
+            (0.0, 2.0),
+        );
+        let bd = Boundary {
+            sense: true,
+            edges: vec![curve, wall],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(0.0, 0.5)),
+                (vertex(2), on_cyl(2.0, 0.5)),
+                (vertex(3), on_cyl(0.0, v0)),
+                (vertex(4), on_cyl(2.0, v0)),
+            ]),
+            extent: Some([(-0.5, 2.5), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &bd,
+            u: (0.9, 1.0),
+            v: (0.4, 0.6),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_chart(&piece, &[0], &[], band()))
+    }
+
+    /// **A curve on a periodic column axis with a wall beside it is read
+    /// only where every copy of the wall is on its face side, strictly**
+    /// ([`graph_beside`]), on [`graph_on_cylinder`]: the face lies above
+    /// the curve `v = ½ + sin t / 20` (`sense`, the loop running it
+    /// forward).
+    ///
+    /// - The wall `0.05` above it: read, and stored a turn on or back,
+    ///   the same.
+    /// - The wall crossing it at `u = 0.95` (`v = 0.31 + sin t / 20 +
+    ///   t / 5`), and the same stored a turn back, whose copy a turn on
+    ///   crosses it in `R`: not read. Red if the copies are not read.
+    /// - The curve `v = ½` and a wall on it exactly, `ℓ` both `[½, ½]`
+    ///   (the slope `0`): not read. Red if the face's side is not strict.
+    #[test]
+    fn a_curve_with_a_wall_beside_it_reads_every_copy_of_the_wall_strictly() {
+        for shift in [0.0, TURN, -TURN] {
+            assert!(
+                matches!(graph_on_cylinder(0.05, (0.55, 0.0), shift), Read::Of(..)),
+                "a wall above the curve, stored {shift} on: {:?}",
+                graph_on_cylinder(0.05, (0.55, 0.0), shift)
+            );
+        }
+        for shift in [0.0, -TURN] {
+            assert_eq!(
+                graph_on_cylinder(0.05, (0.31, 0.2), shift),
+                Read::Local,
+                "a wall crossing the curve in the columns, stored {shift} on"
+            );
+        }
+        assert_eq!(
+            graph_on_cylinder(0.0, (0.5, 0.0), 0.0),
+            Read::Local,
+            "a wall on the curve, exactly"
+        );
+    }
+
+    /// **The shear tells two walls that run on close and parallel**
+    /// ([`graph_beside`]'s `ℓ`): the quarter disc's unit arc, the face
+    /// inside it, and a second arc of radius `0.999` about the origin
+    /// over `t ∈ [0.2, 1.4]`, `0.001` inside it, in the cell `(0.69,
+    /// 0.72) × (0.68, 0.73)`, where the arc falls at about 45°. Over
+    /// each of the sixteen strips the arc falls by `0.0019` in `v`, more
+    /// than the two walls' `0.0014` apart in `v`, so on `v` itself (no
+    /// shear) every strip's range meets the wall's; on `ℓ` the strip
+    /// barely moves. Read. Red if `m` is `0`.
+    #[test]
+    fn two_arcs_close_and_parallel_are_told_apart_by_the_shear() {
+        let r = 0.999;
+        let wall = Rim {
+            stated: None,
+            key: edge(21),
+            arc: Some((
+                Curve3::circle(
+                    origin(),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(r),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.2), iv0(1.4)),
+            )),
+            ends: [vertex(5), vertex(6)],
+            uses: vec![Use {
+                plus: false,
+                image: None,
+                iso: None,
+                wall: None,
+                harmonic: None,
+            }],
+        };
+        let mut b = quarter(wall, Vec::new());
+        let p = |t: f64| Point3::new(iv0(r * t.cos()), iv0(r * t.sin()), iv0(0.0));
+        b.vertices.insert(vertex(5), p(0.2));
+        b.vertices.insert(vertex(6), p(1.4));
+        let got = on_floor(&b, vec![0, 1], Vec::new(), (0.69, 0.72), (0.68, 0.73));
+        assert!(
+            matches!(got, Read::Of(..)),
+            "the parallel arc beside: {got:?}"
         );
     }
 
