@@ -7,7 +7,7 @@ commits (the harness). Never merged.
 
 | # | row | status | counts |
 |---|---|---|---|
-| 1 | `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` | PARTIAL | 42 tests: 32 hold, 10 MOVED (9 only at `Interval`; 1 is row 4's) |
+| 1 | `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` | PARTIAL | 42 tests: 32 hold, 10 MOVED (8 only at `Interval`; 1 is row 4's) |
 | 2 | `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` | SAME | 12 tests: 10 SAME, 2 MOVED |
 | 3 | `a-vertex-alone-quadrant-a-cell-holds-along-one-edge-has-no-width-to-depart-across` | HOLDS | 4 of 4 |
 | 4 | `a-corner-of-two-curves-is-read-as-no-run` | SAME | 2 census tests refuse as the row says; unit rows pin unread |
@@ -86,7 +86,7 @@ refuse exit with both faces presented and no separator parting them
 (`departure`'s piece-pair loop, `planes_through` / `graph_of` under
 `sign_on`): at the vertex with the plane read as the run through it
 (`Of(Curve(run))`) or as two corner pieces (`Pair`), or along the line edge
-alone with both faces `Of(Side)`; nine of the ten only at `Interval`. The
+alone with both faces `Of(Side)`; eight of the ten only at `Interval`. The
 compound corner is row 4's.
 
 ## 2. `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` — SAME (10 of 12), 2 MOVED
