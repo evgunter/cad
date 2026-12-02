@@ -56,6 +56,7 @@ use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign};
 
+use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
 pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
 
 use super::BooleanDecision;
@@ -355,21 +356,13 @@ struct Unlocalized;
 /// ([`geom_core::bisect::reach`] at the speed bound), and it meets the
 /// carrier nowhere within `escalate` when a lower bound on `|dist|` over
 /// it, less `escalate`, decides positive (`curve_face_window_piece_clear`,
-/// in metres). Two bounds are taken, the larger deciding:
-///
-/// - `|dist(m)| − ℓ`, since the distance is 1-Lipschitz;
-/// - where the piece keeps clear of the carrier's medial axis
-///   (`curve_face_window_piece_off_axis`), the second-order
-///   `|dist(m)| − ℓ·|g| − ℓ²·H/2`, `g` the distance's derivative along
-///   the curve at `m` (the unit normal at the foot against the unit
-///   tangent) and `H` a bound on its second: `1/(ρ − |dist(m)| − ℓ)` for
-///   the carrier's level sets, plus the curve's own curvature
-///   ([`geom::carrier_speed::curvature_hi`]). On a plane the level sets
-///   are flat and `H` is the curve's curvature alone. A curvature bound
-///   is finite only where the curve is `C¹` across the piece: a spline
-///   with a crease bounds none, and the first bound decides alone (at
-///   `Interval`, a bound unbounded above leaves the second unbounded
-///   below, which the larger-of drops).
+/// in metres): the least of `|dist|`'s range over the piece
+/// (`geom_brep::curve_face::carrier_distance::piece_range`, the one home
+/// of the bound), its second-order bound taken where the piece is
+/// decided clear of the carrier's medial axis
+/// (`curve_face_window_piece_off_axis`) and the curve's curvature
+/// ([`geom::carrier_speed::curvature_hi`]) is finite: a spline with a
+/// crease bounds none, and the 1-Lipschitz bound decides alone.
 ///
 /// Near a tangency the first clears nothing finer than the band; the
 /// second clears pieces in proportion to their distance from the touch.
@@ -394,7 +387,6 @@ fn localize<T: Decide + Bounds>(
     };
     let floor = geom_core::bisect::tangency_floor(parting, band.escalate()).hi();
     let escalate = T::from_f64(band.escalate());
-    let half = T::from_f64(0.5);
     let mut out: Vec<(T, T)> = Vec::new();
     // Whether a cleared piece came after the last open one: the next open
     // piece starts a cluster.
@@ -405,31 +397,17 @@ fn localize<T: Decide + Bounds>(
         let Some((dist, _, normal)) = distance(surface, carrier.eval(mid)) else {
             return Step::Stop(Unlocalized);
         };
-        let tangent = carrier.deriv(mid);
-        let slope = (normal.dot(tangent) / tangent.norm()).abs();
-        let lipschitz = dist.abs() - ell;
-        // A bend with no finite bound (a spline's crease or cusp) takes
-        // the first bound alone; a plane's level sets do not bend.
-        let curl = match rho {
-            _ if !geom_core::is_finite_length(bend) => None,
-            MedialDistance::Unbounded => Some(bend),
-            MedialDistance::Bounded(rho) => {
-                let axis_gap = rho - dist.abs() - ell;
-                matches!(
-                    decide(
-                        "curve_face_window_piece_off_axis",
-                        Margin::of(axis_gap),
-                        band
-                    ),
-                    Ok(Sign::Positive)
-                )
-                .then(|| T::one() / axis_gap + bend)
-            }
-        };
-        let bound = match curl {
-            Some(curl) => lipschitz.max(dist.abs() - ell * slope - ell.powi(2) * curl * half),
-            None => lipschitz,
-        };
+        let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
+            matches!(
+                decide(
+                    "curve_face_window_piece_off_axis",
+                    Margin::of(axis_gap),
+                    band
+                ),
+                Ok(Sign::Positive)
+            )
+        });
+        let (bound, _) = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
         if let Ok(Sign::Positive) = decide(
             "curve_face_window_piece_clear",
             Margin::of(bound - escalate),

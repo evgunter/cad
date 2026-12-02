@@ -105,6 +105,63 @@ pub fn distance<T: Real>(
     }
 }
 
+/// **A bound on the second derivative of the distance along a curve,
+/// over a piece** ([`piece_range`]'s `curl`): `1/(ρ − |dist(m)| − ℓ)` for
+/// the surface's level sets, where `off_axis` reads that gap decided
+/// positive (the piece keeps clear of the medial axis), plus the curve's
+/// own curvature `bend`; on a plane, whose level sets are flat, `bend`
+/// alone. `None` where the piece is not read clear of the axis, and
+/// where `bend` is no finite length (a spline's crease or cusp).
+pub fn piece_curl<T: Real>(
+    rho: MedialDistance<T>,
+    bend: T,
+    dist: T,
+    ell: T,
+    off_axis: impl FnOnce(T) -> bool,
+) -> Option<T> {
+    match rho {
+        _ if !geom_core::is_finite_length(bend) => None,
+        MedialDistance::Unbounded => Some(bend),
+        MedialDistance::Bounded(rho) => {
+            let axis_gap = rho - dist.abs() - ell;
+            off_axis(axis_gap).then(|| T::one() / axis_gap + bend)
+        }
+    }
+}
+
+/// The distance's derivative along a curve, in magnitude: the unit
+/// normal at the foot against the curve's unit tangent.
+pub fn slope_along<T: Real>(normal: Vec3<T>, tangent: Vec3<T>) -> T {
+    (normal.dot(tangent) / tangent.norm()).abs()
+}
+
+/// **The range of `|dist|` over a piece of a curve**, the least it can be
+/// and the greatest: the one home of the bound, read below by a reader
+/// that clears a piece past a width and above by one that certifies a
+/// piece within one. The piece reaches at most `ell` metres along the
+/// curve from its middle, where the distance is `dist` and its
+/// derivative along the curve `slope` ([`slope_along`]). Two bounds, the
+/// tighter taken at each end:
+///
+/// - `|dist| ∓ ell`, since the distance is 1-Lipschitz;
+/// - with `curl` a bound on the distance's second derivative along the
+///   curve over the piece ([`piece_curl`]), `|dist| ∓ (ell·slope +
+///   ell²·curl/2)`.
+///
+/// At `Interval`, a `curl` unbounded above leaves the second bound
+/// unbounded, which the tighter-of drops.
+pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T) {
+    let at = dist.abs();
+    let (lo, hi) = (at - ell, at + ell);
+    match curl {
+        Some(curl) => {
+            let swing = ell * slope + ell.powi(2) * curl * T::from_f64(0.5);
+            (lo.max(at - swing), hi.min(at + swing))
+        }
+        None => (lo, hi),
+    }
+}
+
 /// The most pieces [`run_on`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
 
@@ -141,18 +198,15 @@ pub fn run_on_plane<T: Decide>(
 /// foot and `rho` its reach. The run is bisected. A piece reaches at most
 /// `ℓ` metres along the curve from its middle `m`
 /// ([`geom_core::bisect::reach`] at the carrier's greatest speed over the
-/// run), and every point of it is on the surface where an upper bound on
-/// `|dist|` over it decides zero (`curve_face_end_run`). Two bounds are
-/// taken, the smaller deciding:
+/// run), and every point of it is on the surface where the greater end
+/// of `|dist|`'s range over it ([`piece_range`], its second-order bound
+/// taken where the piece is decided clear of the surface's medial axis,
+/// `curve_face_end_run_off_axis`) decides zero (`curve_face_end_run`).
 ///
-/// - `|dist(m)| + ℓ`, since the distance is 1-Lipschitz;
-/// - where the piece keeps clear of the surface's medial axis
-///   (`curve_face_end_run_off_axis`), the second-order
-///   `|dist(m)| + ℓ·|g| + ℓ²·H/2`, `g` the distance's derivative along
-///   the curve at `m` and `H` a bound on its second: `1/(ρ − |dist(m)| −
-///   ℓ)` for the surface's level sets, plus the curve's own curvature
-///   ([`geom::carrier_speed::curvature_hi_over`]). A curvature with no
-///   finite bound leaves the first bound alone.
+/// The speed is [`geom::carrier_speed::speed_between`]'s over the run. On
+/// a rational spline that bound is certified at `Interval`; at `f64` it
+/// is the same expression in round-to-nearest, not a bound at extreme
+/// weights, and the run's certificate is as good as it.
 ///
 /// A piece whose own middle is not decided on the surface
 /// (`curve_face_end_run_at`) answers `false` at once: the run holds a
@@ -173,7 +227,6 @@ pub fn run_within<T: Decide>(
     let run = super::ascending(run);
     let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
     let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
-    let half = T::from_f64(0.5);
     let piece = |(a, b): (T, T)| {
         let mid = geom::mid_param(a, b);
         let Some((dist, normal)) = dist(carrier.eval(mid)) else {
@@ -186,25 +239,13 @@ pub fn run_within<T: Decide>(
             return Step::Stop(());
         }
         let ell = geom_core::bisect::reach(speed, (a, b));
-        let tangent = carrier.deriv(mid);
-        let slope = (normal.dot(tangent) / tangent.norm()).abs();
-        let curl = match rho {
-            _ if !geom_core::is_finite_length(bend) => None,
-            MedialDistance::Unbounded => Some(bend),
-            MedialDistance::Bounded(rho) => {
-                let axis_gap = rho - dist.abs() - ell;
-                matches!(
-                    decide("curve_face_end_run_off_axis", Margin::of(axis_gap), band),
-                    Ok(Sign::Positive)
-                )
-                .then(|| T::one() / axis_gap + bend)
-            }
-        };
-        let lipschitz = dist.abs() + ell;
-        let bound = match curl {
-            Some(curl) => lipschitz.min(dist.abs() + ell * slope + ell.powi(2) * curl * half),
-            None => lipschitz,
-        };
+        let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
+            matches!(
+                decide("curve_face_end_run_off_axis", Margin::of(axis_gap), band),
+                Ok(Sign::Positive)
+            )
+        });
+        let (_, bound) = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
         match decide("curve_face_end_run", Margin::of(bound), band) {
             Ok(Sign::Zero) => Step::Settled,
             _ => Step::Halve([(a, mid), (mid, b)]),

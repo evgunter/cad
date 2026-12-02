@@ -149,6 +149,14 @@ pub fn plane_crossing_lane<T: Decide>(
     }
 }
 
+/// **The plane lane reads the end rule with no run** ([`Span::place_root`]):
+/// its answer is parameters to split at, with no place to say "the end's
+/// by a run", and its callers read a face's trim at each root's point. So
+/// a root is an end's here only by its chord.
+fn no_run<T>(_run: (T, T)) -> bool {
+    false
+}
+
 /// The conic arm of [`plane_crossing_lane`].
 fn conic_plane_meet<T: Decide>(
     conic: &dyn geom::Conic<T>,
@@ -157,7 +165,7 @@ fn conic_plane_meet<T: Decide>(
     band: Band,
 ) -> ConicPlaneMeet<T> {
     use super::pose::{Formed, Pose, PoseRefusal, PoseRung};
-    let roots = match super::pose::plane_conic(span, conic, plane, band).map_err(|r| r.why) {
+    let roots = match super::pose::plane_conic(span, &no_run, conic, plane, band).map_err(|r| r.why) {
         Ok(Pose::Lies) => return ConicPlaneMeet::InPlane,
         Ok(Pose::Apart) => return ConicPlaneMeet::Miss,
         Ok(Pose::Tangent(touch)) => vec![touch.at],
@@ -174,13 +182,15 @@ fn conic_plane_meet<T: Decide>(
         }
         Err(other) => unreachable!("the plane arm refuses in band only: {other:?}"),
     };
-    let on = |run| super::carrier_distance::run_on_plane(plane, span.carrier(), run, band);
-    let placed = super::cross::place(span, &roots, &on, band);
+    let placed = super::cross::place(span, &roots, &no_run, band);
     if let Some(&(_, why)) = placed.refused.first() {
         return ConicPlaneMeet::Roots(match why {
             super::cross::PlaceWhy::End(diag) => Err(ConicRootFault::CrossingInterior(diag)),
             super::cross::PlaceWhy::Apart(diag) => Err(ConicRootFault::RootOrder(diag)),
             super::cross::PlaceWhy::Together(t) => Ok(vec![t]),
+            super::cross::PlaceWhy::Along => {
+                unreachable!("the plane lane reads no run, so none joins a root to both ends")
+            }
             // A kernel fault this wrapper's shape has no arm for: it fails
             // loud.
             super::cross::PlaceWhy::Contradiction(what) => {
