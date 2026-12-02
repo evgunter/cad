@@ -2500,3 +2500,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - 17 deviations, among them: CornerRing becomes an invariant; the revolve WallInvariant; a non-finite placement is a poison ball; U4c merged in.
   - The slow set did not complete (debug build too slow, opt build OOM-killed). Ruled: the hosted per-PR selection plus the nightly cover it; no nightly dispatch.
   - **Dual review dispatched.** Slot order by byte 124: R1 Opus, R2 Fable. One brief (`germ-s3b-review/brief.md`), with the S3a import hazard named.
+- 2026-12-02 — **S3b R2 (Fable): APPROVE-WITH-FIXES**, no MAJOR; rubric 4/3/3.
+  - MINORs:
+    - `section_cert`'s padded band reached `require_ring_torus`, so "the band was the run's" is false in the letter;
+    - `row_contact.rs:166` and `chart_region.rs:2926` still re-decide the ring;
+    - the claim-4 row catches 2 of 7 restored readers;
+    - the `RING_PAST_THE_BAND` string is mangled;
+    - the `Debug` doc contradicts deviation 7.
+  - All five asked mutants are red. Holding for R1.
