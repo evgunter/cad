@@ -123,7 +123,7 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
         ),
         (
@@ -137,8 +137,7 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                major_radius: 3.0,
-                minor_radius: 0.75,
+                ring: geom::RingTorus::fixture(3.0, 0.75, geom_core::Tol::witness()),
             },
         ),
         ("nurbs", Surface::Nurbs(Arc::new(rational_patch()))),

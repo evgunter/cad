@@ -2,11 +2,13 @@
 id: a-corner-of-two-curves-is-read-as-no-run
 kind: issue
 title: A corner where a curve gives way to another curve (an arc into an arc of another radius, two conics at a lens tip) is read as no run: the next edge would need the read curve's own runs, others and apart
-status: open
+status: review
 opened: 2026-11-22
 priority: P0
 cost: M
 refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, departure-reads-no-curved-corner-off-its-shared-edge]
+branch: embedcorner/curve-corner
+pr: 8028
 ---
 
 ## Finding

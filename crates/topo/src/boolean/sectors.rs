@@ -859,7 +859,9 @@ fn at_departure<T: Decide>(
 /// tangent plane to show, is outvoted by any bound that does show it,
 /// and a bound riding the locus reads an exact `On`. The locus gates
 /// the descent: it exists exactly where the witness lane reaches, and
-/// nowhere else.
+/// for the coaxial circle the glue decided the pair tangent along
+/// (`glued`, [`geom_brep::coaxial_tangent`]), whose pairs are one-signed
+/// off it too, and nowhere else.
 ///
 /// The lump opens for every tangency the glue door decides, whichever
 /// side the two materials lie on (C7): an internal tangency reads `In`
@@ -886,12 +888,15 @@ pub(super) fn tangent_lump<T: Decide>(
     sector_face: FaceKey,
     bounds: [(Vec3<T>, Lever<T>); 2],
     arm: Lever<T>,
+    glued: Option<geom::Curve3<T>>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
     use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
     match tangent_locus(sector_surface, other_surface, reach, band) {
         Ok(TangentLocus::Line { .. }) => {}
+        Err(TangentLocusError::Unsupported { .. })
+            if matches!(glued, Some(geom::Curve3::Circle(_))) => {}
         Err(TangentLocusError::Escalated(diag)) => {
             return Err(BooleanError::coincidence(
                 Coincide::TangentLocus,
@@ -4889,6 +4894,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4909,6 +4915,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4939,6 +4946,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.25),
             geom_core::test_support::fixture_lever(0.25),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4960,6 +4968,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(zero_arm),
             geom_core::test_support::fixture_lever(zero_arm),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -5007,6 +5016,7 @@ mod tests {
                 FaceKey::default(),
                 bounds,
                 geom_core::test_support::fixture_lever(arm),
+                None,
                 DeclarationRead::Spent(GlueClass::Tangent),
                 b,
             )
@@ -5077,6 +5087,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         ) {
@@ -5103,6 +5114,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         ) {
@@ -5200,7 +5212,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    half_angle: 0.5,
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
                 sense: true,
             },
@@ -5238,7 +5250,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());

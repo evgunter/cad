@@ -380,13 +380,51 @@ fn plane_reads<T: Decide>(
                 }
                 Vec::new()
             }
-            Ok(Crossings { meetings, .. }) => meetings
-                .into_iter()
-                .filter_map(|m| match m.on_span {
-                    OnSpan::Inside { t } => Some(t),
-                    OnSpan::End(_) => None,
-                })
-                .collect(),
+            Ok(Crossings { pose, meetings }) => {
+                let mut inside = Vec::with_capacity(meetings.len());
+                for m in meetings {
+                    match m.on_span {
+                        OnSpan::Inside { t } => inside.push(t),
+                        // At an end by its chord: the endpoint posture
+                        // reads it.
+                        OnSpan::End(_) => {}
+                        // An end's by a run on the bisector plane. This
+                        // read holds each end to its own vertex's
+                        // distance (`ends`), not to the run, so it reads
+                        // the run's one root at its own place on the
+                        // span, as with no run
+                        // (`geom_brep::curve_face::own_place`).
+                        OnSpan::Joined { root, .. } => {
+                            use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
+                            use geom_brep::curve_pair::MeetFault;
+                            let kind = JoinedKind::of(m.kind, Some(&pose));
+                            let fault = match own_place(&span, root, kind, band) {
+                                OwnPlace::Inside { t } => {
+                                    inside.push(t);
+                                    continue;
+                                }
+                                OwnPlace::Past => continue,
+                                // The plane is no face whose trim could
+                                // set a window aside.
+                                OwnPlace::Window(_, fault) => fault,
+                                OwnPlace::Several => MeetFault::Unsupported {
+                                    pose: "several roots joined to an edge's end by a run on a \
+                                           bisector plane",
+                                },
+                            };
+                            let why = geom_brep::curve_face::CrossWhy::Method {
+                                door: geom_brep::curve_face::Door::PlaneCrossing,
+                                fault,
+                            };
+                            match refused(why) {
+                                Some(e) => return Err(e),
+                                None => return Ok(None),
+                            }
+                        }
+                    }
+                }
+                inside
+            }
             // Every window refuses: the plane is no face whose trim could
             // set one aside.
             Err(refusal) => match refused(refusal.leading().why) {

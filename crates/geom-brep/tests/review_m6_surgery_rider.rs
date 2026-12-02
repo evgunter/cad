@@ -116,8 +116,11 @@ fn enclosure_never_beaten_by_dense_sampling() {
                         ta,
                         tu,
                     ),
-                    major_radius: big_r,
-                    minor_radius: big_r * rng.range(0.05, 0.6),
+                    ring: geom::RingTorus::fixture(
+                        big_r,
+                        big_r * rng.range(0.05, 0.6),
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             _ => {
@@ -302,8 +305,11 @@ fn the_arc_enclosure_is_never_beaten_by_a_dense_oracle() {
         );
         let s = Surface::Torus {
             frame: geom::Frame::new(t_center, t_axis, t_u),
-            major_radius: big_r,
-            minor_radius: big_r * rng.range(0.05, 0.6),
+            ring: geom::RingTorus::fixture(
+                big_r,
+                big_r * rng.range(0.05, 0.6),
+                geom_core::Tol::witness(),
+            ),
         };
         // A quarter of the circles are drawn close to the torus, where
         // the residual is small and an escape is cheapest to make; one

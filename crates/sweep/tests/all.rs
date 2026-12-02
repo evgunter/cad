@@ -54,6 +54,7 @@
 mod common;
 mod euler_cube_support;
 mod mate2_common;
+mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 
@@ -75,6 +76,8 @@ mod a_circle_of_one_radius_elsewhere_is_no_rim;
 mod a_closed_cut_leaves_each_ball_one_face;
 #[path = "a_closed_rider_lying_in_a_face_refuses_its_slit_form.rs"]
 mod a_closed_rider_lying_in_a_face_refuses_its_slit_form;
+#[path = "a_coaxial_kiss_along_a_circle.rs"]
+mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
 mod a_cone_on_a_torus_meridian_in_every_order;
 #[path = "a_cone_with_a_ball_or_a_cone_in_every_order.rs"]
@@ -167,6 +170,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
+#[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
+mod a_revolved_torus_holds_the_ring_its_wall_decided;
 #[path = "a_rigid_turn_keeps_a_slivers_volume.rs"]
 mod a_rigid_turn_keeps_a_slivers_volume;
 #[path = "a_rim_arc_on_a_cylinder_beside_a_spline_wall.rs"]
@@ -217,8 +222,6 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
-#[path = "a_torus_off_its_ring_reads_as_at_rest.rs"]
-mod a_torus_off_its_ring_reads_as_at_rest;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]

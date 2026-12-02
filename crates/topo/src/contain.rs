@@ -1096,7 +1096,7 @@ fn curved_interior_placement<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle,
+                half_angle.get(),
                 None,
                 q,
             );
@@ -1219,9 +1219,12 @@ impl<T: Decide> TorusCarrier<T> {
         let (frame, major_radius, minor_radius, sheet) = match *surface {
             geom::Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
-            } => (frame, major_radius, minor_radius, false),
+                ring: torus_ring,
+            } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
+                (frame, major_radius, minor_radius, false)
+            }
             geom::Surface::Spindle {
                 frame,
                 major_radius,
