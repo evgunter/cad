@@ -181,7 +181,7 @@ fn slop_of(carrier: &Surface<f64>) -> Slop {
             dir: unit,
         },
         Surface::Cylinder { radius, .. } => Slop {
-            base: unit * radius,
+            base: unit * radius.get(),
             dir: 0.0,
         },
         _ => unreachable!("the search's charts rule cylinders and cones"),
@@ -207,7 +207,12 @@ fn along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>, slop: Slop) -> ([
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            (b - origin, axis.normalize(), 1.0, radius * radius)
+            (
+                b - origin,
+                axis.normalize(),
+                1.0,
+                radius.get() * radius.get(),
+            )
         }
         _ => unreachable!("the search's partners are cylinders and cones"),
     };
@@ -498,7 +503,7 @@ fn cylinder(o: Point3<f64>, d: Vec3<f64>, r: f64, scale: f64) -> Partner {
     Partner {
         surface: Surface::Cylinder {
             frame: geom::Frame::new(o, d, e1),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         },
         line: Box::new(move |u| geom::Line {
             origin: o + (e1 * u.cos() + e2 * u.sin()) * r,
@@ -864,8 +869,8 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
                 dir: geom::stated_direction(d),
             }
             .distance(k.apex)
-                - radius)
-                .abs();
+                - radius.get())
+            .abs();
             let aperture = (d.dot(k.a).abs().acos() - k.alpha).abs() * lever;
             apex.min(aperture)
         }
@@ -960,7 +965,7 @@ fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
     match *surface {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            cylinder(origin, axis.normalize(), radius, scale)
+            cylinder(origin, axis.normalize(), radius.get(), scale)
         }
         Surface::Cone {
             frame: carrier_frame,
@@ -1293,9 +1298,10 @@ fn json_surface(s: &Surface<f64>) -> String {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             format!(
-                r#"{{"kind": "cylinder", "origin": {}, "axis": {}, "radius": {radius:e}}}"#,
+                r#"{{"kind": "cylinder", "origin": {}, "axis": {}, "radius": {:e}}}"#,
                 json_point(origin),
-                json_vec(axis)
+                json_vec(axis),
+                radius.get()
             )
         }
         _ => unreachable!("the search's partners are cylinders and cones"),

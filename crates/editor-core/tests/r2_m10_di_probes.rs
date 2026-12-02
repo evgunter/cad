@@ -172,7 +172,7 @@ impl Fnv {
                 self.u64(61);
                 self.p3(&origin);
                 self.v3(&axis);
-                self.s(*radius);
+                self.s(radius.get());
                 self.v3(&u_ref);
             }
             Surface::Cone { frame, half_angle } => {
@@ -187,7 +187,7 @@ impl Fnv {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(63);
                 self.p3(&center);
-                self.s(*radius);
+                self.s(radius.get());
                 self.v3(&axis);
                 self.v3(&u_ref);
             }

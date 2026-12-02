@@ -305,13 +305,15 @@ impl<'a> AnalyticRow<'a> {
     /// from the surface's own data and the face's window.
     pub(crate) fn kind(&self) -> Analytic {
         match *self.surface {
-            Surface::Cylinder { radius, .. } => Analytic::Cylinder { radius },
+            Surface::Cylinder { radius, .. } => Analytic::Cylinder {
+                radius: radius.get(),
+            },
             Surface::Cone { half_angle, .. } => Analytic::Cone {
                 half_angle,
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
-                radius,
+                radius: radius.get(),
                 widest: self.window,
             },
             Surface::Torus {
@@ -556,14 +558,14 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 (
-                    cert::cert_cylinder(origin, axis, radius, tri),
+                    cert::cert_cylinder(origin, axis, radius.get(), tri),
                     cert::position_scale(origin, tri),
                 )
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 (
-                    cert::cert_sphere(center, radius, tri),
+                    cert::cert_sphere(center, radius.get(), tri),
                     cert::position_scale(center, tri),
                 )
             }
@@ -1007,7 +1009,7 @@ mod tests {
         );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(frame.0, frame.1, frame.2),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
@@ -1040,7 +1042,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Cylinder { radius: 1.0 },
                 foot,
@@ -1050,7 +1052,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Sphere {
                     radius: 1.0,

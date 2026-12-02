@@ -34,3 +34,18 @@ reaches it by calling the plan directly.
 
 One decision per corner: the reach and the plan sharing one minted
 geometry, or the plan reading the ring the reach decided.
+
+## The corner sphere, the same way (S3a)
+
+Filed by GERM's S3a lane (`germ/sizes-s3a`). A convex or concave
+corner's sphere takes `corner_ball`'s minted radius, and S3a mints its
+radius witness (`geom::Radius::of_size`, `surface_radius_positive`)
+where each of the two callers states the sphere: `reach::corner_reach`
+and `open::planar::corner_plan`, through `arms::ball_radius`. One
+corner's radius is so decided twice on the same band, as its ring is.
+The mint's refusal is likewise reached by no request: predicate 1
+escalates a radius in the band first, so S3a's fix pass types it as the
+surgery's invariant (`BlendError::SurgeryInvariant`, its detail
+`sweep::blend::arms::BALL_PAST_THE_BAND`), and a mutant minting the
+ball on `Band::least()` stays green through the door. The same fix
+serves both: the plan reading the geometry the reach minted.

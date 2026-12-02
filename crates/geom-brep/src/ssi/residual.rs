@@ -153,8 +153,9 @@ impl ImplicitForm {
 
     /// The partner `surface`, or why it is none: a surface of no partner
     /// kind ([`Self::kind`]) is none; a frame that does not certify, a
-    /// radius not certified positive, or a torus not certified a ring
-    /// torus (`R > r`) refuses.
+    /// torus's tube not certified positive, or a torus not certified a
+    /// ring torus (`R > r`) refuses. A cylinder's or a sphere's radius
+    /// is its witness ([`geom::Radius`]) and is not read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
         if Self::kind(surface).is_none() {
             return Err(NOT_A_PARTNER);
@@ -162,11 +163,11 @@ impl ImplicitForm {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         let form = match *surface {
             Surface::Plane { .. } => Form::Plane,
-            Surface::Cylinder { radius, .. } if positive(radius) => Form::Cylinder {
-                radius: Interval::point(radius),
+            Surface::Cylinder { radius, .. } => Form::Cylinder {
+                radius: Interval::point(radius.get()),
             },
-            Surface::Sphere { radius, .. } if positive(radius) => Form::Sphere {
-                radius: Interval::point(radius),
+            Surface::Sphere { radius, .. } => Form::Sphere {
+                radius: Interval::point(radius.get()),
             },
             Surface::Torus {
                 major_radius,
@@ -182,8 +183,8 @@ impl ImplicitForm {
                 }
                 Form::Torus { major, minor }
             }
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => {
-                return Err("the partner's radius is not certified positive and finite");
+            Surface::Torus { .. } => {
+                return Err("the torus's tube radius is not certified positive and finite");
             }
             _ => return Err(NOT_A_PARTNER),
         };
@@ -960,7 +961,10 @@ mod tests {
         for (n, (frame, p)) in poses(4096, 1e4).into_iter().enumerate() {
             for surface in [
                 Surface::Plane { frame },
-                Surface::Cylinder { frame, radius: 1e4 },
+                Surface::Cylinder {
+                    frame,
+                    radius: geom::Radius::fixture(1e4, geom_core::Tol::witness()),
+                },
             ] {
                 let form = ImplicitForm::of(&surface).expect("a partner");
                 let q = form.framed_point(p);

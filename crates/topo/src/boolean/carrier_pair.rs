@@ -1124,7 +1124,7 @@ mod lever_rows {
                 Vec3::unit_z(),
                 Vec3::unit_x(),
             ),
-            radius: 1.0 + 0.9 * e,
+            radius: geom::Radius::fixture(1.0 + 0.9 * e, geom_core::Tol::witness()),
         };
         let sense = a.get_face(fa).unwrap().sense;
         b.set_face_sense(fb, !sense).unwrap();

@@ -221,11 +221,11 @@ mod tests {
             }
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
-                (rho_h(p, origin, axis).0 - radius).abs()
+                (rho_h(p, origin, axis).0 - radius.get()).abs()
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                ((p - center).norm() - radius).abs()
+                ((p - center).norm() - radius.get()).abs()
             }
             Surface::Cone {
                 frame, half_angle, ..
@@ -286,7 +286,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Sphere {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -305,7 +305,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 

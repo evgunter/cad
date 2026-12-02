@@ -629,10 +629,10 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let (origin, normal) = (frame.origin(), frame.axis());
             Some((x - origin).dot(normal.normalize()))
         }
-        Surface::Cylinder { radius, .. } => Some(sheet_of(s.axis_line()?, x).0 - *radius),
+        Surface::Cylinder { radius, .. } => Some(sheet_of(s.axis_line()?, x).0 - radius.get()),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            Some((x - center).norm() - *radius)
+            Some((x - center).norm() - radius.get())
         }
         Surface::Cone { half_angle, .. } => {
             let (rho, z) = sheet_of(s.axis_line()?, x);
@@ -667,8 +667,8 @@ fn surface_range<T: Real>(s: &Surface<T>, cell: &Cell<T>) -> Option<(T, T)> {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                nearest(center, cell) - *radius,
-                corner_max(cell.lo, cell.hi, |x| (x - center).norm()) - *radius,
+                nearest(center, cell) - radius.get(),
+                corner_max(cell.lo, cell.hi, |x| (x - center).norm()) - radius.get(),
             )
         }
         _ => {
@@ -686,7 +686,7 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
         Surface::Cylinder { radius, .. } => SheetFn::Line {
             alpha: one,
             beta: T::zero(),
-            gamma: -*radius,
+            gamma: -radius.get(),
         },
         Surface::Cone { half_angle, .. } => SheetFn::Cone {
             q: T::zero(),
@@ -758,7 +758,7 @@ fn sheet_fn<T: Decide + Bounds>(
                 SheetFn::Line {
                     alpha: one,
                     beta: T::zero(),
-                    gamma: -*radius,
+                    gamma: -radius.get(),
                 },
                 off_axis(foot).0 + tilt(axis) * lever(foot),
             )
@@ -770,7 +770,7 @@ fn sheet_fn<T: Decide + Bounds>(
                 SheetFn::Circle {
                     p: T::zero(),
                     q: z,
-                    r: *radius,
+                    r: radius.get(),
                     sigma: one,
                 },
                 rho,
@@ -1069,7 +1069,7 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .blend
             .surface
             .axis_line()
-            .map(|axis| (axis.foot(p), radius)),
+            .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus {
             frame,
             major_radius,
@@ -1821,7 +1821,7 @@ fn corner_reach<T: Decide + Bounds>(
             }
             let sphere = Surface::Sphere {
                 frame: ball.frame,
-                radius: ball.radius.get(),
+                radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
             };
             (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
         }
@@ -4270,7 +4270,7 @@ mod tests {
                             b * 3.0,
                             b.cross(Vec3::new(0.3, 1.0, 0.1)).normalize(),
                         ),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     };
                     let plane = geom::Surface::Plane {
                         frame: geom::Frame::new(
@@ -4283,7 +4283,7 @@ mod tests {
                         geom::Surface::Cylinder { frame, radius, .. } => {
                             let (origin, axis) = (frame.origin(), frame.axis());
                             let (v, n) = (x - origin, axis.normalize());
-                            (v - n * v.dot(n)).norm() - radius
+                            (v - n * v.dot(n)).norm() - radius.get()
                         }
                         geom::Surface::Plane { frame, .. } => {
                             let (origin, normal) = (frame.origin(), frame.axis());

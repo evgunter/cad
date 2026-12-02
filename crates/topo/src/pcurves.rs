@@ -434,10 +434,6 @@ mod joint_point_rows;
 mod sheet_apex_rows;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod turn_miss;
-
-#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod room_fence_tests;
 

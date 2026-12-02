@@ -658,6 +658,8 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         "product_recorded(",
         "product(",
         "pick_face(",
+        "pick_front(",
+        "mark_in_front(",
         "run_checks_at_rest_on(",
     ];
     /// The re-reads a door call may sit inside, or share a statement
@@ -725,8 +727,13 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         ),
         (
             "pickindex.rs",
-            "pick_face(",
-            "the moved instances' pass; the same argument as the one above",
+            "pick_front(",
+            "the front set's read; the same argument as `pick_face`'s above",
+        ),
+        (
+            "pickindex.rs",
+            "mark_in_front(",
+            "the occlusion probe's read; the same argument as `pick_face`'s above",
         ),
         (
             "scene.rs",
