@@ -2444,7 +2444,8 @@ where
                         walk.receipt.refused += 1;
                         if std::env::var_os("TMP_GATE").is_some() {
                             eprintln!(
-                                "TMPREFUSE site=refuse depth={} r={r:?} :: {}",
+                                "TMPREFUSE test={} site=refuse depth={} r={r:?} :: {}",
+                                std::thread::current().name().unwrap_or("?"),
                                 pair.depth,
                                 injective::tmp_last_note()
                             );
@@ -2476,7 +2477,8 @@ where
                         if let Err(stop) = split {
                             if std::env::var_os("TMP_GATE").is_some() {
                                 eprintln!(
-                                    "TMPREFUSE site=budget depth={} stop={stop:?} arm={arm:?} a={:?} b={:?} :: {}",
+                                    "TMPREFUSE test={} site=budget depth={} stop={stop:?} arm={arm:?} a={:?} b={:?} :: {}",
+                                    std::thread::current().name().unwrap_or("?"),
                                     pair.depth,
                                     x.face,
                                     y.face,
