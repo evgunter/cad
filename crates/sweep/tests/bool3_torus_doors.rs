@@ -655,16 +655,70 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 
 /// **No reader of a torus decides its ring again** (`[sizes]`): the
 /// donut's torus faces hold the ring the revolve minted, and a union
-/// with it, its containment walk and its tier-3 finish read that ring
-/// and log no `torus_tube_positive` or `ring_torus_convention` verdict.
+/// with it, its containment walk and its tier-3 finish decide nothing of
+/// that ring beyond what tier 3's check 1 asks of every torus face it
+/// reads (until S7 retires it), the same over the union and over a
+/// tier-3 run on its result alone. Two readings of "decides":
 ///
-/// Mutant: any retired reader's decision restored (e.g. the cover's
-/// `is_ring_torus`) logs the convention's rows.
+/// - by name: the verdicts logged under `torus_tube_positive` and
+///   `ring_torus_convention`;
+/// - by value, under any name: every margin the funnel classifies whose
+///   value is the ring half `R − r`, spelled as a reader spells it, at
+///   `f64` or as either bound of its `Interval` enclosure
+///   (`geom_core::k_stats::margin_watch`). A ring's decision decides the
+///   tube and then this half, so a restored one classifies it.
+///
+/// Its limits. The watch matches bit for bit, so a re-decision spelled
+/// otherwise (`r − R`, or `R − r` with a term added) escapes it. The tube
+/// `r` is not watched: it is the radius of the torus's own meridian
+/// circles, which every reading of those circles' geometry classifies
+/// (`pcurve_torus_chart_axial`, `bool_join_arc_facing`), so a decision of
+/// the tube alone is caught by its name only. `dihedral_arm` reads the
+/// tube's value as the lever arm it is handed (a torus face's reach
+/// `min(r, R − r)`), kind-blind, and is named in
+/// `work/germ/torus-arms-a-held-ring-leaves-unreached.md`.
+///
+/// Mutant: any retired reader's decision restored, under its own row or
+/// any other (the cover's chart window, the torus region's guard, the
+/// injective arm, the section certificate's guard, the shared-row reader,
+/// the chart arm's gate), logs a watched margin the tier-3 run does not.
 #[test]
 fn a_boolean_on_a_torus_decides_no_ring() {
-    let a = finished("the donut", donut(), Tol::witness());
-    let b = brick::<f64>((5.0, 6.0), (0.0, 1.0), (-1.0, 0.0), Tol::witness());
-    let b = finished("the brick", b, Tol::witness());
+    use geom_core::Bounds as _;
+    use geom_core::k_stats::margin_watch;
+    // Turned about a skew axis off the origin, so that no coordinate of
+    // either body is the tube or the ring half: only a reading of the
+    // ring classifies those values.
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.123, -0.456, 0.789),
+        geom_core::Vec3::new(0.3, 0.5, 0.8),
+        0.37,
+    );
+    let turned = |what: &str, body: Body<f64>| {
+        let moved = topo::transform::transform_rigid(
+            &body,
+            &geom_core::test_support::rigid(&turn, Tol::witness()),
+        )
+        .expect("a rigid motion carries the body");
+        finished(what, moved, Tol::witness())
+    };
+    let a = turned("the turned donut", donut());
+    let ring = a
+        .faces()
+        .find_map(|(fk, _)| match a.face_surface(fk) {
+            Ok(geom::Surface::Torus { ring, .. }) => Some(*ring),
+            _ => None,
+        })
+        .expect("the donut has a torus face");
+    // The half as `f64` reads it, and the bounds of its enclosure as
+    // `Interval` reads it (a reader at `Interval` subtracts outward).
+    let at_interval = <geom_core::Interval as geom_core::Real>::from_f64(ring.major_radius())
+        - <geom_core::Interval as geom_core::Real>::from_f64(ring.minor_radius());
+    let watched = [
+        ring.major_radius() - ring.minor_radius(),
+        at_interval.lo(),
+        at_interval.hi(),
+    ];
     let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
         log.finish()
             .verdicts
@@ -673,20 +727,50 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
             .collect()
     };
-    let log = geom_core::k_stats::Bracket::open();
-    let out = topo::union(&a, &b, Tol::witness()).expect("a disjoint union assembles");
-    let during = ring_rows(log);
-    let result = out.body().expect("a disjoint union is not empty");
-    // Tier 3's check 1 still asks the ring of every torus face it reads
-    // (`[sizes]` S7 retires it); the union's own reading asks nothing
-    // beyond the finish's tier 3 over its result.
-    let log = geom_core::k_stats::Bracket::open();
-    assert_eq!(
-        topo::validate_geometric(&result.body, Tol::witness()),
-        Ok(())
-    );
-    let tier3 = ring_rows(log);
-    assert_eq!(during, tier3, "a reader re-decided the ring");
+    for (what, b, crossing) in [
+        (
+            "a brick clear of the donut",
+            brick::<f64>((5.0, 6.0), (0.0, 1.0), (-1.0, 0.0), Tol::witness()),
+            false,
+        ),
+        (
+            "a brick through the donut's tube",
+            brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.137, 2.0), Tol::witness()),
+            true,
+        ),
+    ] {
+        let b = turned(what, b);
+        let log = geom_core::k_stats::Bracket::open();
+        let watch = margin_watch::watch(&watched);
+        let out = if crossing {
+            topo::subtract(&a, &b, Tol::witness())
+        } else {
+            topo::union(&a, &b, Tol::witness())
+        }
+        .unwrap_or_else(|e| panic!("{what}: the boolean builds: {e:?}"));
+        let during_values = watch.finish();
+        let during = ring_rows(log);
+        let result = out.body().expect("the boolean is not empty");
+        // Tier 3's check 1 still asks the ring of every torus face it
+        // reads (`[sizes]` S7 retires it); the boolean's own reading asks
+        // nothing beyond the finish's tier 3 over its result.
+        let log = geom_core::k_stats::Bracket::open();
+        let watch = margin_watch::watch(&watched);
+        assert_eq!(
+            topo::validate_geometric(&result.body, Tol::witness()),
+            Ok(())
+        );
+        let tier3_values = watch.finish();
+        let tier3 = ring_rows(log);
+        assert_eq!(
+            during, tier3,
+            "{what}: a reader re-decided the ring, by name"
+        );
+        assert_eq!(
+            during_values, tier3_values,
+            "{what}: a reader decided the ring half again"
+        );
+    }
 }
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
