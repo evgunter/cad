@@ -2612,3 +2612,12 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - its debug slow set could not finish in time.
   - Hosted reds on the prior head are main's; a new fast-set-bar row is filed.
   - **Single FULL review dispatched:** Opus, no draw (outage). The brief asks the reviewer to run the slow set at opt.
+- 2026-12-02 — **U4d R2 (Opus): APPROVE-WITH-FIXES.** Rubric 4/4/3.
+  - **MAJOR M1, demonstrated:** `Selection` is unsealed, so an external `impl Selection for Leak<T>` extracts a proposal's `T` through `Place::decide`. A shared `Cell` capture also leaks.
+  - **MINORs:**
+    - F′ is unguarded;
+    - no dual row moves the carrier (a carrier-held-constant mutant survives);
+    - deviation 6 can refuse a whole span;
+    - deviation 4 can turn "clear" into an Err;
+    - the converted 7920 row's inside half is weaker.
+  - Awaiting R1 before adjudication.
