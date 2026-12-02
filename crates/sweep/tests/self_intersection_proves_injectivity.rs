@@ -5807,15 +5807,22 @@ fn edges_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<topo::EdgeKey> {
 /// at the arc
 /// (`work/embed/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
 ///
-/// The whole bodies do not hold, on pairs this reading does not touch
+/// The whole rounded plate does not hold, on a pair this reading does
+/// not touch
 /// (`work/embed/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
-/// pinned as refused, and printed.
+/// pinned as refused, and printed. The whole inset corner is `Embedded`,
+/// its `f64` verdict: since GERM U4c (the planar lane reads `cross`) its
+/// fillet's six crossing vertices are built at enclosures inside the ones
+/// they had (`z` at `[0.1, 0.1]` where it was
+/// `[0.09999999999999976, 0.10000000000000026]`), with the same topology,
+/// and the pair it refused on before (`Uncertified { Departure }`, a
+/// cylinder against a plane across an edge) then departs.
 #[test]
 fn a_support_face_c1_through_a_vertex_at_interval() {
     use topo::clearance::{Embedding, embedded};
-    for (what, body) in [
-        ("the inset corner", inset_filleted::<Interval>()),
-        ("the rounded plate", rounded_plate::<Interval>()),
+    for (what, body, holds) in [
+        ("the inset corner", inset_filleted::<Interval>(), true),
+        ("the rounded plate", rounded_plate::<Interval>(), false),
     ] {
         let Some(body) = body else {
             continue;
@@ -5851,10 +5858,17 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
         );
         let whole = door_class::<Interval>(&body);
         println!("[tangent] {what} at Interval: {asked} pairs; whole: {whole}");
-        assert!(
-            whole.starts_with("Uncertified") || whole.starts_with("Refused"),
-            "{what} at Interval, whole: refused on another pair, not {whole}"
-        );
+        if holds {
+            assert_eq!(
+                whole, "Embedded",
+                "{what} at Interval, whole: its f64 verdict"
+            );
+        } else {
+            assert!(
+                whole.starts_with("Uncertified") || whole.starts_with("Refused"),
+                "{what} at Interval, whole: refused on another pair, not {whole}"
+            );
+        }
     }
 }
 

@@ -74,3 +74,12 @@ Find what made these tests (or the `budget` feature's instrumentation in them) a
 - Run it under nextest's `ci` profile filter, so the rows above go to
   the slow set the `test` job already runs, and the budget job keeps
   only what it meters.
+
+## Evidence from PR 7818 (GERM U4c `germ/u4c-planar-lane`, 2026-12-02)
+
+- The job was cancelled at the 6 h limit on heads `96c61bdca3` and `8c6c338b0b`. On `8c6c338b0b`, `a_loops_edges_read_simple_knots_at_every_scale` ran from about 23:22 to 04:14 UTC. Main's nightly `k-lint (dev-budget)` step was also cancelled at 6 h on 2026-11-30 and 2026-12-01.
+- Timed locally, with the job's profile env (opt-level 1, line tables) and `cargo test -p mesh --features budget --test all -- --exact quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`, the test alone under a 45-minute cap, RSS sampled each minute:
+  - main `4966c9b680`: still running at 2700 s; RSS about 680 MB until about 950 s, then about 6.0–6.2 GB;
+  - the branch `8c6c338b0b`: the same profile, still running at 2700 s, about 690 MB until about 950 s, then about 6.0–6.2 GB.
+  
+  The step at about 1000 s is the same on both, so the test's cost is main's.
