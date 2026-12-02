@@ -94,6 +94,17 @@ impl SpindleEnd {
         }
     }
 
+    /// The end's margin, a length on the datums `(major, minor)`, `major`
+    /// signed: `r`, `R + r`, `R`, `R − r`.
+    fn margin<T: Real>(self, major: T, minor: T) -> T {
+        match self {
+            Self::Tube => minor,
+            Self::Far => major + minor,
+            Self::Sphere => major,
+            Self::Horn => major - minor,
+        }
+    }
+
     /// The row the end is decided under.
     #[must_use]
     pub const fn row(self) -> &'static str {
@@ -151,20 +162,21 @@ impl<T: Decide> SpindleSheet<T> {
     /// end decided it.
     fn decided(major: T, minor: T, band: Band) -> Result<SheetSide, SpindleMiss> {
         use Sign::{Negative, Positive, Zero};
-        let held = |end: SpindleEnd, margin: T, passes: &[Sign]| {
-            let verdict = geom_core::k_stats::decide_reported(end.row(), Margin::of(margin), band);
+        let held = |end: SpindleEnd, passes: &[Sign]| {
+            let margin = Margin::of(end.margin(major, minor));
+            let verdict = geom_core::k_stats::decide_reported(end.row(), margin, band);
             match verdict {
                 Ok(d) if passes.contains(&d.sign) => Ok(d.sign),
                 _ => Err(SpindleMiss { end, verdict }),
             }
         };
-        held(SpindleEnd::Tube, minor, &[Positive])?;
-        held(SpindleEnd::Far, major + minor, &[Positive])?;
-        let side = match held(SpindleEnd::Sphere, major, &[Positive, Negative])? {
+        held(SpindleEnd::Tube, &[Positive])?;
+        held(SpindleEnd::Far, &[Positive])?;
+        let side = match held(SpindleEnd::Sphere, &[Positive, Negative])? {
             Positive => SheetSide::Apple,
             _ => SheetSide::Lemon,
         };
-        held(SpindleEnd::Horn, major - minor, &[Negative, Zero])?;
+        held(SpindleEnd::Horn, &[Negative, Zero])?;
         Ok(side)
     }
 
@@ -227,9 +239,9 @@ impl<T: Decide> SpindleSheet<T> {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        let read = |end: SpindleEnd, margin: T, passes: &[Sign]| {
+        let read = |end: SpindleEnd, passes: &[Sign]| {
             // NO-DECISION: a fixture states its surface; no reader decides on this reading.
-            match margin.sign_within(band) {
+            match end.margin(major, minor).sign_within(band) {
                 Ok(d) if passes.contains(&d.sign) => d.sign,
                 verdict => panic!(
                     "a fixture sheet's datums ({major:?}, {minor:?}) miss {}: {verdict:?}",
@@ -237,13 +249,13 @@ impl<T: Decide> SpindleSheet<T> {
                 ),
             }
         };
-        read(SpindleEnd::Tube, minor, &[Positive]);
-        read(SpindleEnd::Far, major + minor, &[Positive]);
-        let side = match read(SpindleEnd::Sphere, major, &[Positive, Negative]) {
+        read(SpindleEnd::Tube, &[Positive]);
+        read(SpindleEnd::Far, &[Positive]);
+        let side = match read(SpindleEnd::Sphere, &[Positive, Negative]) {
             Positive => SheetSide::Apple,
             _ => SheetSide::Lemon,
         };
-        read(SpindleEnd::Horn, major - minor, &[Negative, Zero]);
+        read(SpindleEnd::Horn, &[Negative, Zero]);
         let size = |x: T| match Size::given(x) {
             Ok(size) => size,
             Err(e) => panic!("a fixture sheet's datum is no size: {e}"),
