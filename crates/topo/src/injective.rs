@@ -4816,6 +4816,7 @@ fn curved_walls<'a>(
             })
             .or_else(|| {
                 curves_corner(piece, walls, near_edges, near_vertices)
+                    .filter(|_| !tmp_nc_off())
                     .map(|(v, w, h)| present_curves_corner(piece, v, w, h, band))
             })
             .unwrap_or_else(|| Err(beside_curve(piece, walls, first, near_edges, near_vertices))),
@@ -4855,7 +4856,7 @@ fn beside_curve(
             .filter(|&w| ends(w).contains(v))
             .collect();
         let alone = [*v];
-        let near_v = if near_edges.is_empty() && near_vertices.contains(v) {
+        let near_v = if !tmp_nc_off() && near_edges.is_empty() && near_vertices.contains(v) {
             &alone[..]
         } else {
             near_vertices
@@ -4865,7 +4866,9 @@ fn beside_curve(
             && corner_of(b, &at_v, near_edges, near_v, &[*v])
                 .is_none_or(|c| reading(piece, c).is_none())
             && vertex_corner(piece, &at_v, near_edges, near_v).is_none()
-            && curves_corner(piece, &at_v, near_edges, near_v).is_none()
+            && curves_corner(piece, &at_v, near_edges, near_v)
+                .filter(|_| !tmp_nc_off())
+                .is_none()
     });
     if unread_corner {
         if tmp_on() {
@@ -5928,7 +5931,7 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         if let Some(w) = wall_image(s, e) {
             return (straight && parallel(o)).then_some(Reading::Wall(w));
         }
-        let curve = curved(o) && reads_curve(s, o);
+        let curve = !tmp_nc_off() && curved(o) && reads_curve(s, o);
         (reads_curve(s, e) && (straight || curve)).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
         let [_] = o.uses.as_slice() else {
@@ -6990,6 +6993,11 @@ fn present_vertex_corner<'a>(
         corner: true,
         cache: Cache::default(),
     })))
+}
+
+/// MEASUREMENT ONLY: `TMP_NC_OFF` turns node-corner's readings off.
+fn tmp_nc_off() -> bool {
+    std::env::var_os("TMP_NC_OFF").is_some()
 }
 
 /// **A corner of two curves at a vertex the pair shares alone**: the
