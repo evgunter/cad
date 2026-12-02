@@ -340,6 +340,239 @@ pub(crate) enum ChartCurve {
     Wall(Wall),
     /// A focal section's image.
     Focal(Focal),
+    /// MEASUREMENT ONLY (trace-curved probe, `TMP_CVP`): a spiric
+    /// carrier's own image through a plane's affine chart.
+    Carrier(CarrierImage),
+}
+
+/// MEASUREMENT ONLY (trace-curved probe): `(C(t) − o)·e[axis] − c[axis]`
+/// for a spiric carrier `C`, enclosed by the carrier's own interval
+/// evaluators (`Curve3::eval`, `Curve3::deriv`) over the parameters.
+#[derive(Clone, Copy)]
+pub(crate) struct CarrierImage {
+    spiric: Option<(geom::Frame<Interval>, geom::RingTorus<Interval>, Interval)>,
+    o: Point3<Interval>,
+    e: [Vec3<Interval>; 2],
+    c: [Interval; 2],
+    /// A registered carrier (`probe_carriers`) in place of the spiric.
+    net: Option<usize>,
+    /// A curved chart in place of the affine one.
+    curved: Option<ProbeChart>,
+}
+
+/// MEASUREMENT ONLY (trace-curved probe): a curved chart read by its
+/// inverse, `u` the azimuth on the sheet the stored image's ends place,
+/// `v` by kind.
+#[derive(Clone, Copy)]
+struct ProbeChart {
+    kind: u8, // 0 cylinder, 1 cone, 2 sphere
+    frame: geom::Frame<Interval>,
+    cos_a: Interval,
+    neg: bool,
+    t: (f64, f64),
+    u: (f64, f64),
+}
+
+impl ProbeChart {
+    /// The azimuth sheet at `t`: the stored ends' azimuths interpolated.
+    fn guess(&self, t: f64) -> f64 {
+        let s = (t - self.t.0) / (self.t.1 - self.t.0);
+        self.u.0 + s * (self.u.1 - self.u.0)
+    }
+    /// `(x, y, h)` of `w` in the chart's frame, `x, y` negated on the
+    /// negative nappe.
+    fn local(&self, w: Vec3<Interval>) -> (Interval, Interval, Interval) {
+        let (axis, u_ref) = (self.frame.axis(), self.frame.u_ref());
+        let v_ref = axis.cross(u_ref);
+        let (x, y) = (w.dot(u_ref), w.dot(v_ref));
+        let sgn = at(if self.neg { -1.0 } else { 1.0 });
+        (x * sgn, y * sgn, w.dot(axis))
+    }
+    fn on(&self, c: &Curve3<Interval>, axis: Axis, t: Interval) -> Interval {
+        let (x, y, h) = self.local(c.eval(t) - self.frame.origin());
+        match axis {
+            Axis::U => {
+                // Relative to the direction at the sheet's azimuth at the
+                // middle, so no enclosure straddles atan2's cut.
+                let tm = geom::mid_param(t.lo(), t.hi());
+                let pm = c.eval(at(tm)) - self.frame.origin();
+                let (xm, ym, _) = self.local(pm);
+                let um = mid(ym).atan2(mid(xm));
+                let g = self.guess(tm);
+                let k = ((g - um) / TURN).round();
+                let um = um + k * TURN;
+                let (sn, cs) = at(um).sin_cos();
+                let rel = (y * cs - x * sn).atan2(x * cs + y * sn);
+                at(um) + rel
+            }
+            Axis::V => match self.kind {
+                0 => h,
+                1 => h / self.cos_a,
+                _ => h.atan2((x.powi(2) + y.powi(2)).sqrt()),
+            },
+        }
+    }
+    fn rate(&self, c: &Curve3<Interval>, axis: Axis, t: Interval) -> Interval {
+        let (x, y, h) = self.local(c.eval(t) - self.frame.origin());
+        let (dx, dy, dh) = self.local(c.deriv(t));
+        let rr = x.powi(2) + y.powi(2);
+        match axis {
+            Axis::U => (x * dy - y * dx) / rr,
+            Axis::V => match self.kind {
+                0 => dh,
+                1 => dh / self.cos_a,
+                _ => {
+                    let rho = rr.sqrt();
+                    let drho = (x * dx + y * dy) / rho;
+                    (rho * dh - h * drho) / (rr + h.powi(2))
+                }
+            },
+        }
+    }
+}
+
+thread_local! {
+    static PROBE_CARRIERS: core::cell::RefCell<Vec<(usize, Curve3<Interval>)>> =
+        const { core::cell::RefCell::new(Vec::new()) };
+}
+
+fn probe_register(c: &Curve3<Interval>) -> Option<usize> {
+    let key = match c {
+        Curve3::Nurbs(n) => std::sync::Arc::as_ptr(n) as usize,
+        Curve3::Periodic(n) => std::sync::Arc::as_ptr(n) as usize,
+        _ => return None,
+    };
+    PROBE_CARRIERS.with(|r| {
+        let mut r = r.borrow_mut();
+        if let Some(i) = r.iter().position(|(k, _)| *k == key) {
+            return Some(i);
+        }
+        r.push((key, c.clone()));
+        Some(r.len() - 1)
+    })
+}
+
+impl core::fmt::Debug for CarrierImage {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("CarrierImage")
+    }
+}
+
+impl CarrierImage {
+    fn curve(&self) -> Curve3<Interval> {
+        if let Some(i) = self.net {
+            return PROBE_CARRIERS.with(|r| r.borrow()[i].1.clone());
+        }
+        let (frame, ring, offset) = self.spiric.expect("a spiric or a registered carrier");
+        Curve3::Spiric {
+            frame,
+            ring,
+            offset,
+        }
+    }
+    fn on(&self, axis: Axis, t: Interval) -> Interval {
+        if let Some(ch) = self.curved {
+            return ch.on(&self.curve(), axis, t);
+        }
+        (self.curve().eval(t) - self.o).dot(self.e[axis.index()]) - self.c[axis.index()]
+    }
+    fn rate(&self, axis: Axis, t: Interval) -> Interval {
+        if let Some(ch) = self.curved {
+            return ch.rate(&self.curve(), axis, t);
+        }
+        self.curve().deriv(t).dot(self.e[axis.index()])
+    }
+    /// A curved chart's image of an edge with no closed form, where the
+    /// probe is on: a cylinder's, a cone's or a sphere's.
+    fn of_chart(surface: &Surface<Interval>, rim: &Rim, u: &Use) -> Option<Self> {
+        if std::env::var_os("TMP_CVP").is_none() || u.curve.is_some() || u.iso.is_some() {
+            return None;
+        }
+        let (carrier, span) = rim.arc.as_ref()?;
+        let net = probe_register(carrier)?;
+        let ends = u.image?;
+        let (kind, frame, cos_a) = match *surface {
+            Surface::Cylinder { frame, .. } => (0, frame, at(1.0)),
+            Surface::Cone { frame, half_angle } => (1, frame, half_angle.sin_cos().1),
+            Surface::Sphere { frame, .. } => (2, frame, at(1.0)),
+            _ => return None,
+        };
+        let neg = kind == 1 && mid(ends[0].y) < 0.0;
+        let z = at(0.0);
+        let zv = Vec3::new(z, z, z);
+        Some(Self {
+            spiric: None,
+            o: frame.origin(),
+            e: [zv, zv],
+            c: [z, z],
+            net: Some(net),
+            curved: Some(ProbeChart {
+                kind,
+                frame,
+                cos_a,
+                neg,
+                t: (span.0.lo(), span.1.hi()),
+                u: (mid(ends[0].x), mid(ends[1].x)),
+            }),
+        })
+    }
+    /// The image read in the frame `w ↦ lin(w − o)`, `lin` linear.
+    fn reframed(&self, o: [Interval; 2], lin: impl Fn([Interval; 2]) -> [Interval; 2]) -> Self {
+        let (z, one) = (at(0.0), at(1.0));
+        let (l0, l1) = (lin([one, z]), lin([z, one]));
+        Self {
+            e: [
+                self.e[0] * l0[0] + self.e[1] * l1[0],
+                self.e[0] * l0[1] + self.e[1] * l1[1],
+            ],
+            c: lin([self.c[0] + o[0], self.c[1] + o[1]]),
+            ..*self
+        }
+    }
+    /// A plane's image of a spiric edge, where the probe is on.
+    fn of_plane(surface: &Surface<Interval>, rim: &Rim) -> Option<Self> {
+        if std::env::var_os("TMP_CVP").is_none() {
+            return None;
+        }
+        let Surface::Plane { frame: pf } = *surface else {
+            return None;
+        };
+        let (spiric, net) = match rim.arc.as_ref()? {
+            (Curve3::Spiric { frame, ring, offset }, _) => (Some((*frame, *ring, *offset)), None),
+            (c, _) => (None, Some(probe_register(c)?)),
+        };
+        let (normal, u_ref) = (pf.axis(), pf.u_ref());
+        Some(Self {
+            spiric,
+            o: pf.origin(),
+            net,
+            curved: None,
+            e: [u_ref, normal.cross(u_ref)],
+            c: [at(0.0), at(0.0)],
+        })
+    }
+}
+
+/// MEASUREMENT ONLY (trace-curved probe): a plane's chart curve, a
+/// conic's harmonic image or the probe's spiric image.
+fn plane_curve(surface: &Surface<Interval>, rim: &Rim) -> Option<ChartCurve> {
+    plane_conic(surface, rim)
+        .map(ChartCurve::Harmonic)
+        .or_else(|| CarrierImage::of_plane(surface, rim).map(ChartCurve::Carrier))
+}
+
+/// MEASUREMENT ONLY (trace-curved probe): a chart curve read in the
+/// affine frame `w ↦ lin(w − o)`.
+fn reframe(
+    h: &ChartCurve,
+    o: [Interval; 2],
+    lin: impl Fn([Interval; 2]) -> [Interval; 2],
+) -> Option<ChartCurve> {
+    match h {
+        ChartCurve::Harmonic(h) => Some(ChartCurve::Harmonic(in_frame(h, o, lin))),
+        ChartCurve::Carrier(c) => Some(ChartCurve::Carrier(c.reframed(o, lin))),
+        _ => None,
+    }
 }
 
 /// One edge of a face's boundary, lifted.
@@ -4651,6 +4884,9 @@ enum Form {
     Harmonic { chart: Harmonic, image: Trig },
     /// A spiric's wall image on a torus, and its image on the face.
     Wall(WallImage),
+    /// MEASUREMENT ONLY (trace-curved probe): a chart curve read by no
+    /// value along its image.
+    Probe(ChartCurve),
 }
 
 impl Form {
@@ -4667,6 +4903,7 @@ impl Form {
             (ChartCurve::Harmonic(chart), _) => {
                 Trig::of(surface, &chart).map(|image| Self::Harmonic { chart, image })
             }
+            (c @ ChartCurve::Carrier(_), _) => Some(Self::Probe(c)),
             (ChartCurve::Focal(_) | ChartCurve::Wall(_), _) => None,
         }
     }
@@ -4676,6 +4913,7 @@ impl Form {
         match *self {
             Self::Harmonic { chart, .. } => ChartCurve::Harmonic(chart),
             Self::Wall(w) => ChartCurve::Wall(w.wall),
+            Self::Probe(c) => c,
         }
     }
 }
@@ -4687,6 +4925,7 @@ impl Curved {
         match self.form {
             Form::Harmonic { image, .. } => image.psi(psi, t),
             Form::Wall(w) => w.psi(psi, t),
+            Form::Probe(_) => None,
         }
     }
 
@@ -4730,8 +4969,10 @@ fn conic(c: &Curve3<Interval>) -> Option<Trig> {
 /// [`Form::of`]'s to say, and nobody else's.
 fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use) -> Option<ChartCurve> {
     match surface {
-        Surface::Plane { .. } => plane_conic(surface, rim).map(ChartCurve::Harmonic),
-        _ => u.curve,
+        Surface::Plane { .. } => plane_curve(surface, rim),
+        _ => u
+            .curve
+            .or_else(|| CarrierImage::of_chart(surface, rim, u).map(ChartCurve::Carrier)),
     }
 }
 
@@ -4864,6 +5105,7 @@ fn beside_curve(
                             (None, Some(ChartCurve::Harmonic(_))) => "harm",
                             (None, Some(ChartCurve::Wall(_))) => "wall",
                             (None, Some(ChartCurve::Focal(_))) => "focal",
+                            (None, Some(ChartCurve::Carrier(_))) => "probe",
                             (None, None) => "unread",
                         });
                         let sh = if near_edges.contains(&w) { "S" } else { "o" };
@@ -5226,6 +5468,7 @@ impl ChartCurve {
             Self::Harmonic(h) => h.on(axis, t),
             Self::Wall(w) => w.on(axis, t),
             Self::Focal(f) => f.on(axis, t),
+            Self::Carrier(c) => c.on(axis, t),
         }
     }
 
@@ -5241,6 +5484,7 @@ impl ChartCurve {
             Self::Harmonic(h) => h.rate(axis, t),
             Self::Wall(w) => w.rate(axis, t),
             Self::Focal(f) => f.rate(axis, t),
+            Self::Carrier(c) => c.rate(axis, t),
         }
     }
 
@@ -5258,7 +5502,7 @@ impl ChartCurve {
         };
         match self {
             Self::Harmonic(h) => whole(h.pl[axis.index()]),
-            Self::Wall(_) | Self::Focal(_) => None,
+            Self::Wall(_) | Self::Focal(_) | Self::Carrier(_) => None,
         }
     }
 }
@@ -5882,7 +6126,7 @@ enum Reading {
     Line(ChartCurve),
     /// The shared edge is a plane's line edge, the other edge a conic,
     /// its chart curve this.
-    PlaneLine(Harmonic),
+    PlaneLine(ChartCurve),
 }
 
 /// **Which reading a corner has, if any**: one fixed by the two edges'
@@ -5912,7 +6156,7 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         if !curved(o) || piece.whole {
             return None;
         }
-        plane_conic(s, o).map(Reading::PlaneLine)
+        plane_curve(s, o).map(Reading::PlaneLine)
     } else {
         // The argument is made on a rectangle the chart maps one-to-one
         // with no collapse: any of a cylinder's or a ring torus's, and a
@@ -6346,6 +6590,7 @@ fn leaves_graph(
                             (None, Some(ChartCurve::Harmonic(_))) => "harm",
                             (None, Some(ChartCurve::Wall(_))) => "wall",
                             (None, Some(ChartCurve::Focal(_))) => "focal",
+                            (None, Some(ChartCurve::Carrier(_))) => "probe",
                             (None, None) => "unread",
                         });
                         format!("{:?}={k}/{img}", e.key)
@@ -6528,7 +6773,7 @@ fn present_line_corner<'a>(
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
-    h: Harmonic,
+    h: ChartCurve,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -6588,11 +6833,11 @@ fn present_plane_corner<'a>(
         return Err(tmp_lo(line!()));
     }
     let zero = at(0.0);
-    let curve = in_frame(&h, p, lin);
+    let curve = reframe(&h, p, lin).ok_or_else(|| tmp_lo(line!()))?;
     let speed = |w: [Interval; 2]| (u_ref * w[0] + v_ref * w[1]).norm().hi();
     leaves_line(
         [false; 2],
-        &ChartCurve::Harmonic(curve),
+        &curve,
         (span.0.lo(), span.1.hi()),
         o.ends[0] == c.vertex,
         (Axis::V, 1.0),
@@ -6628,7 +6873,7 @@ fn vertex_corner(
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
-) -> Option<(VertexKey, usize, usize, Harmonic)> {
+) -> Option<(VertexKey, usize, usize, ChartCurve)> {
     let b = piece.boundary;
     let (&[e, f], &[v]) = (walls, near_vertices) else {
         return None;
@@ -6660,9 +6905,10 @@ fn vertex_corner(
     // A focal image at a vertex the pair shares alone is read by no
     // quadrant
     // (`work/embed/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
-    let ChartCurve::Harmonic(h) = chart_curve(surface, ro, u)? else {
+    let h = chart_curve(surface, ro, u)?;
+    if !matches!(h, ChartCurve::Harmonic(_) | ChartCurve::Carrier(_)) {
         return None;
-    };
+    }
     Some((v, line, other, h))
 }
 
@@ -6714,7 +6960,7 @@ fn present_vertex_corner<'a>(
     v: VertexKey,
     line: usize,
     other: usize,
-    h: Harmonic,
+    h: ChartCurve,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -6757,7 +7003,7 @@ fn present_vertex_corner<'a>(
     let d1 = unit2(a_mid).ok_or_else(|| tmp_lo(line!()))?;
     let tv = at(t_v);
     let d2 = unit2(core::array::from_fn(|i| {
-        away * mid(-h.pa[i] * tv.sin() + h.pb[i] * tv.cos() + h.pl[i])
+        away * mid(h.rate(if i == 0 { Axis::U } else { Axis::V }, tv))
     }))
     .ok_or_else(|| tmp_lo(line!()))?;
     // `B` leans back off the curve's tangent by a quarter of `A`, so the
@@ -6814,7 +7060,7 @@ fn present_vertex_corner<'a>(
     }) {
         return Err(tmp_lo(line!()));
     }
-    let chart = ChartCurve::Harmonic(h);
+    let chart = h;
     let kc = turns_to(periodic, chart.at(tv), vc);
     let curve_reach = reach_of(pieces_of((t0, t1)).iter().map(|&t| chart.at(t)));
     for c in copies(periodic, curve_reach, footprint).ok_or_else(|| tmp_lo(line!()))? {
@@ -6825,7 +7071,7 @@ fn present_vertex_corner<'a>(
     if !reach_holds_only(piece, &reach, &[line, other], &[v], band) {
         return Err(tmp_lo(line!()));
     }
-    let curve = ChartCurve::Harmonic(in_frame(&h, shifted(vc, kc.map(|k| -k)), lin));
+    let curve = reframe(&h, shifted(vc, kc.map(|k| -k)), lin).ok_or_else(|| tmp_lo(line!()))?;
     let (fx, fy, _) = reach.jet();
     let speeds = [fx.norm().hi(), fy.norm().hi()];
     let zero = at(0.0);
