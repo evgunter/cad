@@ -69,7 +69,9 @@ scope it by test and by census bucket:
   pencil pin ported (`tmp_measure_pencil_cuts`: eight cuts, both
   scalars, printed not asserted).
 
-The SEAMDIAG tour bodies (lily leaves, Klein loop) are under row 4's walk.
+The tour bodies the row names (`chute`, the buds, `diefillet`, the
+heatsinks, SEAMDIAG's lily leaves and Klein loop) all hold on row 4's
+walk.
 
 Classification per test: **SAME** where every refused ask's first exit
 has a face `Structural` at `beside_curve`'s unread corner (`@5139`, the
@@ -263,6 +265,32 @@ the block's unsigned corner at `Interval`) are both closed on this tree,
 as the row's 2026-11-24 and 2026-11-30 sections found on main. Which
 change closed the block's half on this tree was not traced.
 
-## 4. `the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame`
+## 4. `the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame` — HOLDS (1 of 1, f64 only)
 
-(in progress: the tour walk is building)
+The tour walk (`demos/tour`, `cargo run --example embed_walk`, built
+release at opt 1, `TMP_TRACE` on), whole walk, ε 1e-9, depth 40, 65,536
+pairs:
+
+| witness | verdict | cand | disc | refused | splits | time |
+|---|---|---:|---:|---:|---:|---:|
+| `lily/lily_lantern` | `Embedded` | 14 | 1,498 | 0 | 1,484 | 0.25 s |
+
+The row's refusal was `Uncertified { 3v1, 12v1, Edge(19v1), Departure }`
+at 33 candidates, 20,254 discharged, 76 refused (main `2da45c59f`); EMBED's
+collinear-cover lane read it `Embedded` at 33 / 5,620 / 0 / 5,587. Here
+the lantern holds with **14 candidate pairs**, not 33: the body differs
+from the one the row traced (fewer touching face pairs; not traced which
+faces, nor whether the cone–torus pair across a split circle is still in
+it). The walk prints no departure refusal for the lantern.
+
+**The walk as a whole**: 82 of 85 hold; the three that do not are the
+bench assemblies (`bench`, `bench60`, `bench90`), `Crosses (1v1, 8v1)`
+at their recorded contacts, as on main. Row 1's tour bodies all hold
+here: `chute`, the three buds, `diefillet`, `heatsink5/7/9`, the lily's
+leaves (`lily_leaf_a` 3,339 splits) and both Klein bodies
+(`klein_loop` 46,414 splits).
+
+**Cause.** No exit at `f64`. The walk asks at `f64` only, so the
+program's other poses and `Interval` were **not** asked of the lantern
+(the tour builds its bodies at `f64`; no harness here re-poses it).
+
