@@ -2,10 +2,11 @@
 id: the-line-edges-plane-bisects-by-headings-read-off-the-rectangles-middle
 kind: issue
 title: planes_through bisects a line edge by each face's heading to its rectangle's middle; a rectangle with no width across the edge gives a heading whose across part is rounding, and the other bisecting plane is taken
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
+closed: 2026-12-02
 ---
 
 
@@ -31,3 +32,19 @@ The side a face leaves an edge on is a fact about the face at the edge, not abou
 
 - Reproducer: `sweep parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region` with the at-rest gate asking (the census harness on `origin/embed/gate-measure`).
 - Checked: the headings, the chosen plane and both planes' signs, printed, on five tests. Not checked: whether any test certifies wrongly (none can by this route), and whether other heading-built separators (`planes_through`'s vertex arm, the wedge plane) take a rounding the same way.
+
+## Closed (2026-12-02): not reproduced
+
+Through the census door on main `cff2be1fe6` (`embedcorner/remeasure-main`),
+reading on past each solid's first refusal (`TMP_READON`) and signing
+every plane offered at an unparted split on both faces (`TMP_BIS`): the
+row's thin rectangle is still there (width 7.8e-11 to 2.3e-10 across
+u = π), but of 2,840 planes offered at unparted splits none signs both
+faces definite on one side; 476 read the thin face undecided in the band
+and its partner definite, 1,406 both undecided. The 42 refusing asks
+(of 189) are unpresented faces (`present_chart_in` `Local`, the
+unread-corner arm) or both-stuck returns, none an unparted pair, and
+on stuck-typing's head (`embedcorner/remeasure-stuck`) none is at the
+bisector either. Those exits are other rows' (the corner of two curves,
+EMBED's stuck-typing). If a pair parted by the wrong bisecting plane is
+seen again, it is a new row with its witness.

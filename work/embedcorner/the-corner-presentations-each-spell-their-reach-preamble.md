@@ -2,10 +2,12 @@
 id: the-corner-presentations-each-spell-their-reach-preamble
 kind: issue
 title: The corner presentations each spell their reach preamble and leaves_line call: present_line_corner by hand beside the shared reach_holds_only and in_frame of the two affine ones
-status: open
+status: dispatched
 opened: 2026-11-17
 priority: P1
 cost: M
+branch: embedcorner/reach-preamble
+refs: [7974]
 ---
 
 ## Finding

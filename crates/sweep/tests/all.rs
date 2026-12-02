@@ -54,6 +54,7 @@
 mod common;
 mod euler_cube_support;
 mod mate2_common;
+mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 
@@ -75,6 +76,8 @@ mod a_circle_of_one_radius_elsewhere_is_no_rim;
 mod a_closed_cut_leaves_each_ball_one_face;
 #[path = "a_closed_rider_lying_in_a_face_refuses_its_slit_form.rs"]
 mod a_closed_rider_lying_in_a_face_refuses_its_slit_form;
+#[path = "a_coaxial_kiss_along_a_circle.rs"]
+mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
 mod a_cone_on_a_torus_meridian_in_every_order;
 #[path = "a_cone_with_a_ball_or_a_cone_in_every_order.rs"]

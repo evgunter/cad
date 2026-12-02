@@ -1,9 +1,12 @@
 ---
 id: a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local
 kind: issue
-title: curved_walls reads a plane cell with one curved edge alone or at a corner, so a cell across a thin face between an arc and a line, or a curved edge and its neighbours, is read only below the face's width
+title: A plane tangent to a hole at a vertex it shares alone with the hole's wall: both faces presented as points and no separator parts them (once: a thin face between an arc and a line read Local)
 status: open
 opened: 2026-11-22
+priority: P0
+cost: M
+rides_with: a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving
 ---
 
 
@@ -37,3 +40,18 @@ Their other face exits elsewhere (`leaves_line`'s corner departure,
 this one. The strip lane did not run these tests. Measure them first,
 with `STRIP_TRACE` on `embed/strip-measure` or `CV_TRACE` on
 `embed/gate-measure`, before reading them as this cause.
+
+## Re-measured (2026-12-02): ten of eleven hold; a plane tangent to a hole remains
+
+Through the census door on main `cff2be1fe6` and on stuck-typing's head
+`e8d3e2cd5f` (`embedcorner/remeasure-main`, `embedcorner/remeasure-stuck`):
+the census's plane/plane exits are all gone (11 tests measured, the row's
+10 plus a seventh `wedge_end_doors` test). Nothing of the row's cause
+(`curved_walls` reading a thin face only below its width) remains on
+its witnesses. The one test left,
+`wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op`, refuses
+on both trees at a plane × cylinder pair sharing vertex `5v1` alone, both
+presented `Zero::Point`, unparted at depth 40: the plane is tangent to
+the hole (by the fixture's name), so the two faces meet at zero angle at
+the vertex. Banded P0 (a valid body refused at the door) and priced M on
+that witness; the row is re-titled to it.
