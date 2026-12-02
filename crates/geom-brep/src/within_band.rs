@@ -89,14 +89,14 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
             what: "the within-band reader reads an analytic surface",
         }));
     }
-    // The log holds the reader's answer, not the stage that reached it:
-    // which stage answers depends on the scalar (a closed form decided at
-    // a point can read in the band's gap over a box, where the enclosure
-    // answers the same), and a build's replay over a box certifies on its
-    // log matching the build's row for row. So the stages run detached;
-    // an answer is recorded once, as the reader's own verdict, its
-    // stages' readings dropped, and a refusal keeps every reading,
-    // escalations included, since those are its cause.
+    // Two channels see the stages differently. The `k_stats` verdict
+    // log holds the answer only: one `within_band` verdict, Zero within,
+    // Positive off, so it is the same at every scalar that answers alike
+    // (the invariant a replay over a box is checked by, verdict for
+    // verdict); a refusal splices every stage reading back, escalations
+    // included, since those are its cause. The symbolic scalar's own
+    // decision tables (`Sym`'s session counts) are not this log: they
+    // count every decision each stage took, answering or not.
     let (answer, recorded) =
         geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
     match answer {
@@ -121,6 +121,8 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     locus: Limb2Locus,
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
+    // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
+    // closed forms read a plane, a torus or a sphere only, each one sheet.
     if closed_form_lies(&Span::new(carrier, params), surface, band) {
         return Ok(BandReading::Within);
     }
@@ -174,7 +176,7 @@ pub(crate) fn as_limb(
 /// whether one of the closed-form shapes the kind pair can show reads
 /// the span on the surface — a circle coaxial with a ring torus at a
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
-/// a conic's first harmonic against a quadric at a constant residual
+/// a circle's first harmonic against a sphere at a constant residual
 /// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
 /// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
 /// its other classes. `false` hands on, whatever the shape read: this
@@ -220,18 +222,15 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
                         | pose::CircleTorus::Meridian)
                 )
         }
-        geom::Surface::Sphere { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
-            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface) {
-                Some(pose::QuadricHarmonics::First(first)) => (first, None),
-                Some(pose::QuadricHarmonics::Lane { h, noise, cone }) => {
-                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
-                        Ok(Some(first)) => (first, cone),
-                        Ok(None) | Err(_) => return false,
-                    }
-                }
-                None => return false,
+        // A sphere's circle reads its first harmonic directly. A cylinder's
+        // or a cone's conic is read by limb 2 alone: no measured row needs
+        // the harmonic ladder's constant there, and limb 2 decides it a
+        // theorem where that constant reads numeric.
+        geom::Surface::Sphere { .. } => {
+            let Some(pose::QuadricHarmonics::First(first)) =
+                pose::quadric_harmonics(span, &conic, surface)
+            else {
+                return false;
             };
             matches!(
                 pose::harmonic_constant_as(
@@ -242,7 +241,7 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
                         "within_band_cone_on_surface",
                     ),
                     &first,
-                    cone,
+                    None,
                     band,
                 ),
                 Ok(Some(pose::Constant::Lies))

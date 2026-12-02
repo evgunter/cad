@@ -5583,6 +5583,9 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
+        U::KernelLimit => {
+            "the kernel cannot read whether it lies on the face to within the tolerance"
+        }
     }
 }
 
@@ -8683,7 +8686,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 /// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
 /// the circle a coaxial pair's pose reading certifies
 /// ([`coaxial_circle`]), over its whole turn, or no locus.
-fn coaxial_pair_at_rest<T: Decide>(
+fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (fa, sa): (FaceKey, &geom::Surface<T>),
     (fb, sb): (FaceKey, &geom::Surface<T>),
@@ -9049,7 +9052,7 @@ type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
 ///
 /// The outer [`BooleanError`] where a face's extent cannot be read; the
 /// inner [`geom_brep::SectionError`], the pose reading's refusal.
-pub(in crate::boolean) fn coaxial_circle<T: Decide>(
+pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
@@ -9082,7 +9085,7 @@ pub(in crate::boolean) fn coaxial_circle<T: Decide>(
 /// # Errors
 ///
 /// That refusal, typed.
-fn coaxial_circle_typed<T: Decide>(
+fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey, &geom::Surface<T>),
     b: (&Body<T>, FaceKey, &geom::Surface<T>),
     read: DeclarationRead,

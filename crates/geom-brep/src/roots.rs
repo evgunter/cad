@@ -166,11 +166,13 @@ pub enum Unsettled {
     /// tangent plane.
     AtApex,
     /// The residual's form degenerates where the band reads its leading
-    /// term zero (a line along a cone's generator), or nothing decides
-    /// whether the span lies on the surface (the within-band reader at
-    /// the kernel's limit, `PoseRefusal::KernelLimit`, as the root doors'
-    /// test readers and the boolean trace read it).
+    /// term zero (a line along a cone's generator).
     Degenerate,
+    /// Nothing decides whether the span lies on the surface: the
+    /// within-band reader at the kernel's limit
+    /// (`PoseRefusal::KernelLimit`), as the root doors' test readers and
+    /// the boolean trace read it.
+    KernelLimit,
     /// A meeting within the band of a crease of a spline carrier, where
     /// it has no tangent to read a crossing by.
     Crease,
@@ -190,6 +192,7 @@ impl Unsettled {
             Self::CountDisagrees { .. } => "the built roots disagree with the certified count",
             Self::AtApex => "a root at a cone's apex",
             Self::Degenerate => "a residual whose leading term vanishes",
+            Self::KernelLimit => "a carrier the kernel cannot read within the band of the surface",
             Self::Crease => "a meeting at a spline's crease",
         }
     }
@@ -200,7 +203,8 @@ impl Unsettled {
     /// - a meeting within the band of a cone's apex stands as every such
     ///   reading does ([`crate::ladder::Refusal::of_apex`]);
     /// - a line along a cone's generator is a limit, its lead decided
-    ///   zero: a pose the crossing layer does not read (row 2);
+    ///   zero: a pose the crossing layer does not read (row 2); so is the
+    ///   within-band reader at the kernel's limit;
     /// - a meeting at a spline's crease aborts until it is split: its
     ///   producers name a floor refusal near a crease, and a meeting not
     ///   decided apart from one (in band, or decided zero), so the abort
@@ -216,7 +220,7 @@ impl Unsettled {
         use crate::ladder::{Aborts, Refusal};
         match self {
             Self::AtApex => Ok(Refusal::of_apex()),
-            Self::Degenerate => Ok(Refusal::Limit),
+            Self::Degenerate | Self::KernelLimit => Ok(Refusal::Limit),
             Self::Crease => Err(Aborts),
             Self::Tangency
             | Self::Meter { .. }

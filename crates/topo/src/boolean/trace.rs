@@ -165,7 +165,9 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
         }
         // The within-band reader's kernel limit: nothing decides whether
         // the piece lies on the carrier.
-        CrossWhy::Pose(PoseRefusal::KernelLimit(_)) => TraceFault::Unsettled(Unsettled::Degenerate),
+        CrossWhy::Pose(PoseRefusal::KernelLimit(_)) => {
+            TraceFault::Unsettled(Unsettled::KernelLimit)
+        }
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("the curve × face pose faulted: {what}")
         }

@@ -4076,14 +4076,14 @@ mod curved_carrier_rows {
         assert!(matches!(read, Placed::Off), "{read:?}");
     }
 
-    /// **A rim the meter refuses with no point decided off stays unread**:
-    /// the wall's own circle at `z = 0.3`, every sampled point on it within
-    /// the noise. The reading answers off only, never on. The pose no
-    /// longer hands it this rim: past its meter the within-band reader
-    /// reads the wall's own circle within the band, so the pose answers
-    /// `Lies` and `slit` reads it on; the reading is asked directly.
+    /// **A far wall's own rim reads on, and the point reading never reads
+    /// it on**: the wall's own circle at `z = 0.3`, every sampled point on
+    /// it within the noise. Past the pose's meter the within-band reader
+    /// reads the circle within the band, so the pose answers `Lies` and
+    /// `slit` reads it on. [`super::off_by_a_point`], asked directly,
+    /// answers off only, never on, so it leaves the rim unread.
     #[test]
-    fn a_rim_the_meter_refuses_with_every_point_on_stays_unread() {
+    fn a_far_walls_own_rim_reads_on_and_the_point_reading_leaves_it_unread() {
         let tip = 0.2 * band().zero();
         let (wall, rim) = far_wall_and_rim(far(), Point3::new(0.0, 0.0, 0.3), 0.5, tip);
         let span = geom_brep::curve_pair::Span::new(&rim, (0.0, core::f64::consts::TAU));

@@ -352,15 +352,9 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         let doc = crate::m10_7_plate::plate(5.0e-5 * s, 1.0e-5 * s, tol).0;
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
-        // The within-band reader's first stage reads each rim's
-        // first-harmonic noise (`within_band_noise`) over the box, where
-        // its enclosure runs past the band (the rims' centres move with
-        // the spacing); past the band the stage hands on and limb 2
-        // answers the rim, as it did before the reader. That reading
-        // decides nothing the plate returns, so it is not this row's.
         over_band_set(&shapes)
             .into_iter()
-            .filter(|e| e.over > 0 && e.predicate != "within_band_noise")
+            .filter(|e| e.over > 0)
             .collect::<Vec<_>>()
     };
     // Below the flip by twenty ε of margin: the true margin clears the

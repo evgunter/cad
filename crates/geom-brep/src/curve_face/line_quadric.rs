@@ -118,7 +118,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
-        Err(PoseRefusal::KernelLimit(_)) => return Ok(Some(Err(Unsettled::Degenerate))),
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Some(Err(Unsettled::KernelLimit))),
         // A kernel fault fails loud, never "not this door's".
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
@@ -863,9 +863,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     let lies = || super::pose::within(&span, &surface, band);
     match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
         // A ruling, or a line parallel to one: the quadratic degenerates.
-        Ok(ConeRead::Lies | ConeRead::Within | ConeRead::Parallel) => {
-            Ok(Err(Unsettled::Degenerate))
-        }
+        Ok(ConeRead::Lies | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
         // The apex or its spread in band: refused as the rung refused it.
         Ok(ConeRead::ApexUndecided {
@@ -903,7 +901,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
         // The reader's kernel limit: nothing decides whether the run lies
         // on the cone.
-        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::Degenerate)),
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
         Err(other) => unreachable!("the cone's rungs refuse in band only: {other:?}"),
     }
 }

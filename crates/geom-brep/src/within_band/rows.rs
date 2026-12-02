@@ -387,3 +387,33 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
         band,
     )
 }
+
+/// **A coaxial circle a gap off its torus is not read within**: its
+/// constant residual sits in the band's gap, so stage (a) reads it
+/// neither on nor off and hands on, and the reader does not answer
+/// within (here a later stage reads the gap). Red under a stage (a)
+/// that reads an in-band torus shape as within.
+#[test]
+fn a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (big, small, h) = (2.0_f64, 0.7_f64, 0.3_f64);
+    let s = torus_at(Point3::origin(), big, small);
+    for d in [
+        0.5 * (band.zero() + band.escalate()),
+        -0.5 * (band.zero() + band.escalate()),
+    ] {
+        let rad = big + (small * small - h * h).sqrt() + d;
+        let c = Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            Vec3::unit_z(),
+            rad,
+            Vec3::unit_x(),
+        );
+        assert!(
+            !super::closed_form_lies(&Span::new(&c, (0.0, TAU)), &s, band),
+            "stage (a) at {d:e}"
+        );
+        let got = read(&c, (0.0, TAU), &s, Limb2Locus::Carrier, band);
+        assert_ne!(got, Ok(BandReading::Within), "the reader at {d:e}");
+    }
+}

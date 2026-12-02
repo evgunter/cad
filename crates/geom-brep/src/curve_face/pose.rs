@@ -253,8 +253,9 @@ impl PoseRefusal {
         matches!(self, Self::InBand { diag, .. } if diag.margin.rejected_sign() == Some(Sign::Zero))
     }
 
-    /// **What a zero-band refusal is, in the root doors' shape** (the
-    /// sweep's one map from `CrossWhy`, and the door rows' test readers):
+    /// **What a zero-band refusal is, in the root doors' shape** (read by
+    /// the root doors' readers here, `line_quadric`, `conic_quadric` and
+    /// `circle_torus`, and by topo's `boolean::reduce`):
     /// a rung's zero reading is a graze the class cannot call,
     /// [`crate::roots::Unsettled::Tangency`]. `None` for a refusal that
     /// is not a zero-band one.
@@ -1542,11 +1543,9 @@ fn discriminant<T: Decide>(
 /// wrapper reads too.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ConeRead<T: Real> {
-    /// A generator, through the apex or off it: the rungs read it on the
-    /// cone, for the within-band reader.
+    /// The run lies on the cone: the within-band reader read it within
+    /// the band, whether the rungs read a generator first or not.
     Lies,
-    /// The within-band reader read the run on the cone where no rung did.
-    Within,
     /// Off the apex, parallel to a generator: the method's own
     /// degenerate form.
     Parallel,
@@ -1695,6 +1694,17 @@ pub(super) fn line_cone_read<T: Decide>(
             Sign::Positive | Sign::Negative => Ok(false),
         }
     };
+    // A generator the rungs read on the cone is `Lies` only as the
+    // within-band reader reads it: off is a fault, the two contradicting.
+    let confirmed = |within: bool| {
+        if within {
+            Ok(ConeRead::Lies)
+        } else {
+            Err(PoseRefusal::Fault(
+                "the within-band reader read off the cone a generator the rungs read on it",
+            ))
+        }
+    };
     // The apex's rung in its gap: the run may reach it, which only a
     // reading past `Lies` may answer locally ([`ConeRead::ApexUndecided`]).
     let mut apex_gap = None;
@@ -1727,11 +1737,11 @@ pub(super) fn line_cone_read<T: Decide>(
             }
         }
         if lead()? == Sign::Zero && on_surface()? {
-            return Ok(ConeRead::Lies);
+            return confirmed(lies()?);
         }
         // `Lies` unexcluded, the apex's gap refuses the whole run.
         match lies() {
-            Ok(true) => return Ok(ConeRead::Within),
+            Ok(true) => return Ok(ConeRead::Lies),
             Ok(false) => {}
             Err(refusal) => return Err(apex_gap.unwrap_or(refusal)),
         }
@@ -1760,10 +1770,10 @@ pub(super) fn line_cone_read<T: Decide>(
     if lead()? == Sign::Zero {
         // A segment of a generator off the apex lies on the cone too.
         if on_surface()? {
-            return Ok(ConeRead::Lies);
+            return confirmed(lies()?);
         }
         return Ok(if lies()? {
-            ConeRead::Within
+            ConeRead::Lies
         } else {
             ConeRead::Parallel
         });
@@ -1834,8 +1844,7 @@ fn line_cone<T: ScalarLanes>(
     let lies = || within(span, surface, band);
     let read = line_cone_read(line, cone, span.params(), &lies, band)?;
     Ok(match read {
-        ConeRead::Lies => on_surface(span, surface, band)?,
-        ConeRead::Within => Pose::Lies,
+        ConeRead::Lies => Pose::Lies,
         ConeRead::Parallel => Pose::Isolated(Form(Formed::LineCone { parallel: true })),
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,

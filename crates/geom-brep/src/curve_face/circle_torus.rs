@@ -229,7 +229,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
-        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::Degenerate)),
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
         Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
     }
 }

@@ -300,7 +300,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
-        Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::Degenerate)),
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::KernelLimit)),
         Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }

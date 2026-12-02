@@ -429,8 +429,17 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
             // The edge's touch, read in the band's gap, escalates on the
             // circle × torus roots, at the edge and the torus; or the
             // touch keeps the frontier; or, at the finest band, where the
-            // kissing circle certifies on both tori, the contact's
-            // tangent touch reads in band.
+            // kissing circle certifies on both tori, the contact's tangent
+            // touch (`contact_tangent_touch`) reads in band: the tori
+            // kiss exactly, so the true margin is zero, and at ε 1e-12 its
+            // enclosure (about ±8.2e-12, measured) straddles zero inside
+            // the band, wider than the zero band.
+            let contact_touch_in_band = |diag: &geom_core::Indeterminate| {
+                diag.predicate == Some("contact_tangent_touch")
+                    && geom_core::test_support::lower(diag.margin) < 0.0
+                    && geom_core::test_support::upper(diag.margin) > 0.0
+                    && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
+            };
             assert!(
                 matches!(
                     err,
@@ -441,14 +450,14 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                         }
                 ) || (Tol::witness().eps() <= 1e-12
                     && matches!(
-                        err,
+                        &err,
                         BooleanError::Escalated {
                             decision: topo::BooleanDecision::Coincidence(
                                 topo::Coincide::Contact,
                                 _
                             ),
-                            ..
-                        }
+                            diag,
+                        } if contact_touch_in_band(diag)
                     )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );
