@@ -5595,23 +5595,14 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
                     OnSpan::Inside { t } => t,
                     // At an end by its chord: the end vertex's.
                     OnSpan::End(_) => continue,
-                    // An end's by a run on the carrier: the vertex's only
-                    // where the face's boundary is clear of the run, and
-                    // otherwise its one root at its own place.
-                    OnSpan::Joined { run, root, .. } => {
+                    // An end's by a run on the carrier: the vertex's where
+                    // the face's boundary is clear of the run, or the run
+                    // past the end's stretch is off the face.
+                    OnSpan::Joined { run, .. } => {
                         use super::face_reading::{JoinedRead, joined_on_face};
                         let span = geom_brep::curve_pair::Span::new(carrier, params);
-                        // The ring composite answers crossings alone
-                        // (`geom_brep::curve_face::composite`).
-                        let geom_brep::curve_face::MeetingKind::Cross = m.kind else {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "the ring composite answered a touch",
-                            });
-                        };
-                        let kind = geom_brep::curve_face::JoinedKind::Cross;
-                        match joined_on_face(y, face, surface, &span, (run, root), kind, band)? {
-                            JoinedRead::Vertex | JoinedRead::Past | JoinedRead::OffFace => continue,
-                            JoinedRead::Inside { t } => t,
+                        match joined_on_face(y, face, surface, &span, run, band)? {
+                            JoinedRead::Vertex => continue,
                             JoinedRead::Refused(why) => {
                                 return Ok(Counted::Refused(match why.diag() {
                                     Some(diag) => escalated(diag),
@@ -5657,7 +5648,8 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
             what: pose,
         });
     }
-    if super::carrier_touch::off_face(y, face, surface, carrier, params, band)? {
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    if super::carrier_touch::off_face(y, face, surface, &span, params, band)? {
         return Ok(Counted::OffFace);
     }
     Ok(Counted::Refused(match (why.diag(), why) {

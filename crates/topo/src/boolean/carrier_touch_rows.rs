@@ -19,7 +19,7 @@ use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Walk, ball_off_face, edge_clear_of_ball, off_face, parting, reach};
+use super::{Walk, ball_off_face, edge_clear_of_ball, parting, reach};
 use crate::body::Body;
 use crate::boolean::face_reading::MedialDistance;
 use crate::boxes;
@@ -44,11 +44,25 @@ fn clusters(
         bend,
         rho,
         floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()),
-        ends: [carrier.eval(span.0), carrier.eval(span.1)],
+        ends: vec![carrier.eval(span.0), carrier.eval(span.1)],
         band,
     };
     walk.clusters(span, |_| Ok(false))
         .expect("no piece is read against a face")
+}
+
+/// The off-face reading of the span `carrier(span)` over its whole
+/// length.
+fn off_face<T: geom_core::Decide + geom_core::Bounds>(
+    body: &Body<T>,
+    face: crate::entity::FaceKey,
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Result<bool, crate::boolean::BooleanError> {
+    let whole = geom_brep::curve_pair::Span::new(carrier, span);
+    super::off_face(body, face, surface, &whole, span, band)
 }
 
 fn band() -> Band {
@@ -743,4 +757,327 @@ fn a_crossing_within_the_band_of_the_rim_is_the_faces() {
         read.iter().all(|(_, got)| matches!(got, Ok(false))),
         "a crossing within the band of the rim, by δ/ε: {read:?}"
     );
+}
+
+// ---- The stretch reading (C5's curve × face clause): a span ending on
+// the face's boundary, read through the boundary pass and the placement.
+
+/// The sheet of the canonical unit cylinder over azimuths `[0, π/2]`,
+/// heights `[0, 1]` for azimuths below `uc` and `[0, 1 + h]` above: its
+/// top a low rim, a riser at `uc` and a high rim. With `h = 0` there is no
+/// riser, and the top is one rim split at `uc`.
+fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::euler::{FaceSurface, MefSite};
+    let tol = Tol::witness();
+    let frame = CylFrame::canonical(1.0);
+    let big_u = FRAC_PI_2;
+    let mut body = Body::<f64>::new();
+    let a = frame.at::<f64>(0.0, 0.0);
+    let seed = body.mvfs(a, true).unwrap();
+    let cyl = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: frame.surface(tol),
+                sense: true,
+            },
+        )
+        .unwrap();
+    let rim = |body: &mut Body<f64>, v: f64, (u0, u1): (f64, f64), ccw: bool| {
+        let centre = Point3::new(0.0, 0.0, v);
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(centre, frame.axis, frame.u_ref),
+        });
+        let (axis, seam, t0, t1) = if ccw {
+            (frame.axis, frame.u_ref, u0, u1)
+        } else {
+            (-frame.axis, frame.radial(u1), 0.0, u1 - u0)
+        };
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(cyl, plane),
+                selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
+            },
+            carrier: Curve3::circle(centre, axis, frame.radius, seam),
+            param_start: t0,
+            param_end: t1,
+        }
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let bottom = rim(&mut body, 0.0, (0.0, big_u), true);
+    let e1 = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            frame.at(big_u, 0.0),
+            bottom,
+            tol,
+        )
+        .unwrap();
+    let e2 = body
+        .mev_line(fan(e1.he_minus), frame.at(big_u, 1.0 + h), tol)
+        .unwrap();
+    let top_hi = rim(&mut body, 1.0 + h, (uc, big_u), false);
+    let e3 = body
+        .mev(fan(e2.he_minus), frame.at(uc, 1.0 + h), top_hi, tol)
+        .unwrap();
+    let e4 = if h == 0.0 {
+        e3
+    } else {
+        body.mev_line(fan(e3.he_minus), frame.at(uc, 1.0), tol)
+            .unwrap()
+    };
+    let top_lo = rim(&mut body, 1.0, (0.0, uc), false);
+    let e5 = body
+        .mev(fan(e4.he_minus), frame.at(0.0, 1.0), top_lo, tol)
+        .unwrap();
+    let he = body
+        .find_half_edge(seed.face, e5.vertex, e4.vertex)
+        .unwrap();
+    let face = body
+        .mef(
+            MefSite::Chords {
+                he1: he,
+                he2: e1.he_plus,
+            },
+            EdgeCurveSpec::line_between(frame.at(0.0, 1.0), a),
+            FaceSurface::Shared {
+                key: cyl,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap()
+        .face;
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    (body, face)
+}
+
+/// The lamina of the plane `z = 0` bounded by the line polygon `corners`,
+/// counter-clockwise about `+z`.
+fn lamina(corners: &[Point3<f64>]) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::euler::{FaceSurface, MefSite};
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(corners[0], true).unwrap();
+    let plane = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                },
+                sense: true,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let first = body
+        .mev_line(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            corners[1],
+            tol,
+        )
+        .unwrap();
+    let (mut last, mut prev) = (first, first.vertex);
+    for &c in &corners[2..] {
+        prev = last.vertex;
+        last = body.mev_line(fan(last.he_minus), c, tol).unwrap();
+    }
+    let n = corners.len();
+    let he = body.find_half_edge(seed.face, last.vertex, prev).unwrap();
+    let face = body
+        .mef(
+            MefSite::Chords {
+                he1: he,
+                he2: first.he_plus,
+            },
+            EdgeCurveSpec::line_between(corners[n - 1], corners[0]),
+            FaceSurface::Shared {
+                key: plane,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap()
+        .face;
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    (body, face)
+}
+
+/// **An end at a reflex kink of the boundary charges the slack between
+
+/// The quadratic Bézier from the quarter sheet's top rim at azimuth `u`,
+/// leaving it upward along the wall and turning along the azimuth
+/// (`up`), or downward into the face and in off the wall: either way it
+/// starts tangent to the wall, so it runs within the band of the carrier
+/// over a stretch far longer than the band beside its start.
+fn spline_from_the_rim(u: f64, up: bool) -> Curve3<f64> {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let (p, n, t) = on_unit_cylinder(u);
+    let p = p + Vec3::new(0.0, 0.0, 0.5);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let control = if up {
+        vec![p, p + z * 0.5, p + z + t * 0.5]
+    } else {
+        vec![p, p - z * 0.5, p - z - n * 0.5]
+    };
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(knots), control, vec![1.0; 3]).unwrap(),
+    ))
+}
+
+/// **A span leaving the face across its rim is off it, and one entering
+/// it is not** (the designers' fixture, PR 7887). Each span starts on the
+/// quarter sheet's top rim at azimuth `7/10`, tangent to the wall. The
+/// boundary pass reads one meeting at its start, on the rim, whose
+/// stretch is the start's; leaving, the run past it is placed once, `Out`;
+/// entering, `In`, and the face holds it. A span only `3 nm` long, every
+/// point of it in the start's stretch, is the start's alone.
+#[test]
+fn a_span_leaving_the_rim_is_off_the_face_and_one_entering_is_not() {
+    let (body, face, surface) = quarter_sheet();
+    for (up, want) in [(true, true), (false, false)] {
+        let c = spline_from_the_rim(0.7, up);
+        let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "{}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
+    let c = spline_from_the_rim(0.7, true);
+    for hi in [3e-9, 2e-8, 6e-8, 1e-6] {
+        let got = off_face(&body, face, &surface, &c, (0.0, hi), band());
+        assert!(
+            matches!(got, Ok(true)),
+            "a span {hi:e} long from the rim, leaving: {got:?}"
+        );
+    }
+}
+
+/// **At `Interval`**, the span leaving the rim is off the face and the
+/// one entering it is not, as at `f64`.
+#[test]
+fn a_span_leaving_the_rim_is_off_the_face_at_interval() {
+    use geom_core::Interval;
+    let tol = Tol::witness();
+    let mut body = Body::<Interval>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    let surface = frame.surface::<Interval>(tol);
+    let span = (
+        Interval::from_bounds(0.0, 0.0),
+        Interval::from_bounds(1.0, 1.0),
+    );
+    for (up, want) in [(true, true), (false, false)] {
+        let Curve3::Nurbs(net) = spline_from_the_rim(0.7, up) else {
+            unreachable!("the row's span is a spline")
+        };
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            net.map_scalar(<Interval as geom_core::Real>::from_f64),
+        ));
+        let got = off_face(&body, face, &surface, &c, span, band());
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "at Interval, {}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
+}
+
+/// **An end where the rim is split reads the same** (the designers'
+/// fixture). The stepped sheet with no step: its top rim is two arcs
+/// meeting at azimuth `7/10`, where each span starts. The pass reads three
+/// meetings there, the vertex and each arc's end, each with its stretch;
+/// leaving, the run past them is off the face, and entering it is not.
+#[test]
+fn an_end_where_the_rim_is_split_reads_the_same() {
+    let (body, face) = stepped_sheet(0.7, 0.0);
+    let surface = CylFrame::canonical(1.0).surface::<f64>(Tol::witness());
+    for (up, want) in [(true, true), (false, false)] {
+        let got = off_face(
+            &body,
+            face,
+            &surface,
+            &spline_from_the_rim(0.7, up),
+            (0.0, 1.0),
+            band(),
+        );
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "{}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
+}
+
+/// **A span leaving a straight edge at a grazing slope** (the designers'
+/// fixture). The lamina's top edge runs along `+x` from the origin; a
+/// span in its plane starts on it at `x = 1/2` and leaves above it at
+/// slope `α`, curving away (`y = αx + x²/2` over `x = 0.4t`). Its stretch
+/// against the edge is about `escalate/α` long, and past it the run is
+/// placed once, `Out`, at slopes `1`, `10⁻²` and `10⁻⁴`. At `10⁻⁶`, `0`
+/// and `−10⁻⁴` the span runs within the band of the edge past where it
+/// turns away, so the curve-pair reading cannot part the start's stretch
+/// from the rest, and it escalates (`curve_pair_meet_stretch`): the pass's
+/// own refusal.
+#[test]
+fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let p = Point3::new(0.5, 0.0, 0.0);
+    let read: Vec<_> = [1.0, 1e-2, 1e-4, 1e-6, 0.0, -1e-4]
+        .into_iter()
+        .map(|alpha| {
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let c = Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(
+                    Knots::from(knots),
+                    vec![
+                        p,
+                        p + Vec3::new(0.2, 0.2 * alpha, 0.0),
+                        p + Vec3::new(0.4, 0.4 * alpha + 0.08, 0.0),
+                    ],
+                    vec![1.0; 3],
+                )
+                .unwrap(),
+            ));
+            (
+                alpha,
+                off_face(&body, face, &surface, &c, (0.0, 1.0), band()),
+            )
+        })
+        .collect();
+    for (alpha, got) in &read {
+        let ok = if *alpha >= 1e-4 {
+            matches!(got, Ok(true))
+        } else {
+            matches!(
+                got,
+                Err(crate::boolean::BooleanError::Escalated { diag, .. })
+                    if diag.predicate == Some("curve_pair_meet_stretch")
+            )
+        };
+        assert!(ok, "slope {alpha:e}: {read:?}");
+    }
 }

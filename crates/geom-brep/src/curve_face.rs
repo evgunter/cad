@@ -252,7 +252,7 @@ pub enum OnBoundary<T: geom_core::Real> {
 }
 
 /// A meeting of the span with the face's boundary: its point, where it
-/// sits on the span, and where on the boundary.
+/// sits on the span, where on the boundary, and at a span end its stretch.
 #[derive(Clone, Copy, Debug)]
 pub struct BoundaryMeeting<T: geom_core::Real> {
     /// The point.
@@ -261,6 +261,10 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
     pub on_span: Hit<T>,
     /// Where it sits on the boundary.
     pub on_boundary: OnBoundary<T>,
+    /// At an end of the span, the meeting's stretch along it, where the
+    /// pass read it ([`located_stretched`]); otherwise `None`, and a
+    /// reader that needs it reads it ([`stretch::stretch`]).
+    pub stretch: Option<stretch::Stretch<T>>,
 }
 
 /// **Every meeting of a span with a face's boundary** ([`read`]), in the
@@ -345,7 +349,43 @@ pub fn located<T: Decide>(
     pass(span, edges, lone, band, true)
 }
 
+/// **The boundary pass, located, each meeting at a span end carrying
+/// its stretch** ([`located`], and [`stretch::stretch`] for each meeting
+/// at an end): the pass a reader of the span against the face's trim
+/// reads, where an end's meeting takes its stretch (C5's curve × face
+/// clause). A pass read only for its meetings ([`read`], [`located`])
+/// reads no stretch.
+pub fn located_stretched<T: Decide>(
+    span: &Span<'_, T>,
+    edges: &[(Point3<T>, Span<'_, T>)],
+    lone: &[Point3<T>],
+    band: Band,
+) -> Located<T> {
+    let mut pass = pass(span, edges, lone, band, true);
+    for m in &mut pass.reading.meetings {
+        if let Hit::End(_) = m.on_span {
+            m.stretch = Some(stretch::stretch(span, edges, lone, m, band));
+        }
+    }
+    pass
+}
+
 impl<T: Decide> Located<T> {
+    /// **The meetings read**, in the pass's order ([`read`]'s), each at a
+    /// span end with its stretch where the pass read them
+    /// ([`located_stretched`]).
+    #[must_use]
+    pub fn meetings(&self) -> &[BoundaryMeeting<T>] {
+        &self.reading.meetings
+    }
+
+    /// **The members not read**, each over its window, in the pass's
+    /// order.
+    #[must_use]
+    pub fn undecided(&self) -> &[Undecided<T>] {
+        &self.undecided
+    }
+
     /// **Where the span is cut**: each meeting's parameter strictly inside
     /// it, and each undecided window's two ends. No member crosses the
     /// open run between two cuts outside every window.
@@ -539,6 +579,7 @@ fn pass<T: Decide>(
             point,
             on_span,
             on_boundary,
+            stretch: None,
         }),
         Ok(None) => {}
         Err(refusal) => pass.undecided.push(Undecided {
@@ -591,6 +632,7 @@ fn pass<T: Decide>(
                 point: m.point,
                 on_span: m.on_a,
                 on_boundary: OnBoundary::Edge(i, m.on_b),
+                stretch: None,
             }));
     }
     pass
@@ -719,6 +761,7 @@ pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
+pub mod stretch;
 // The conic rows' shared test oracles (test builds, and `topo`'s through
 // `test-support`).
 #[cfg(any(test, feature = "test-support"))]

@@ -71,11 +71,12 @@
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
-use super::face_reading::{MedialDistance, ball_off_face, distance, reach};
+use super::face_reading::{MedialDistance, ball_off_face, cluster_off_face, distance, reach};
 use crate::body::Body;
 use crate::boxes;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::validate::decide;
+use geom_brep::curve_pair::Span;
 use geom_core::bisect::Step;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
@@ -100,13 +101,14 @@ pub(super) fn off_face<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
-    carrier: &geom::Curve3<T>,
+    span: &Span<'_, T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<bool, BooleanError> {
     let Some(rho) = reach(surface) else {
         return Ok(false);
     };
+    let carrier = span.carrier();
     let speed = geom::carrier_speed::speed_range(carrier).1;
     let bend = geom::carrier_speed::curvature_hi(carrier);
     let parting = parting(rho, bend);
@@ -151,7 +153,7 @@ pub(super) fn off_face<T: Decide + Bounds>(
         bend,
         rho,
         floor: geom_core::bisect::tangency_floor(parting, band.escalate()).hi(),
-        ends: [carrier.eval(t0), carrier.eval(t1)],
+        ends: span.ends().map(|(_, p)| p).collect(),
         band,
     };
     let Some(clusters) = walk.clusters((t0, t1), off)? else {
@@ -166,7 +168,8 @@ pub(super) fn off_face<T: Decide + Bounds>(
             return Rung::Answers(Ok(()));
         };
         Rung::holds(
-            ball_off_face(y, face, foot, radius, rho, band).map(|off| !off),
+            cluster_off_face(y, (face, surface), span, (a, b), (foot, radius, rho), band)
+                .map(|off| !off),
             (),
             BooleanError::refusal,
         )
@@ -209,7 +212,7 @@ struct Walk<'a, T: geom_core::Real> {
     bend: T,
     rho: MedialDistance<T>,
     floor: f64,
-    ends: [Point3<T>; 2],
+    ends: Vec<Point3<T>>,
     band: Band,
 }
 

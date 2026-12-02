@@ -56,14 +56,13 @@
 //! ([`edge_clear_of_ball`]).
 
 use geom_brep::curve_face::{
-    CrossRefusal, CrossWhy, Crossings, JoinedKind, MeetingKind, OnSpan, Pose, Undecided,
+    CrossRefusal, CrossWhy, Crossings, MeetingKind, OnSpan, Pose, Undecided,
 };
 use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign};
 
 pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
-use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
 
 use super::BooleanDecision;
 use super::BooleanError;
@@ -147,7 +146,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     // a window whose ball reads in band is kept by its standing.
     let held = climb(Answering::Any, windows.iter().copied(), |w| {
         Rung::holds(
-            window_off_face(y, face, surface, carrier, w.window, band).map(|off| !off),
+            window_off_face(y, face, surface, span, w.window, band).map(|off| !off),
             w,
             BooleanError::refusal,
         )
@@ -230,22 +229,15 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
         }
     }
     let nappe = super::reduce::cone_nappe(y, face, surface, band)?;
-    let mut windowed = !windows.is_empty();
+    let windowed = !windows.is_empty();
     let mut out = Vec::with_capacity(meetings.len());
     for m in meetings {
         // An end's meeting by its run is the end vertex's only where the
         // trim reads one side over the whole run ([`joined_on_face`]).
         let (on_span, point) = match m.on_span {
-            OnSpan::Joined { end, run, root } => {
-                let kind = JoinedKind::of(m.kind, pose.as_ref());
-                match joined_on_face(y, face, surface, span, (run, root), kind, band)? {
+            OnSpan::Joined { end, run, .. } => {
+                match joined_on_face(y, face, surface, span, run, band)? {
                     JoinedRead::Vertex => (OnSpan::End(end), m.point),
-                    JoinedRead::Inside { t } => (OnSpan::Inside { t }, carrier.eval(t)),
-                    JoinedRead::Past => continue,
-                    JoinedRead::OffFace => {
-                        windowed = true;
-                        continue;
-                    }
                     JoinedRead::Refused(why) => {
                         return Ok(FaceCrossings::Refused(Undecided { window: run, why }));
                     }
@@ -271,7 +263,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 let (a, b) = span.params();
                 let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
                 if inside.0.hi() < inside.1.hi()
-                    && !window_off_face(y, face, surface, carrier, inside, band)?
+                    && !window_off_face(y, face, surface, span, inside, band)?
                 {
                     out.push(FaceMeeting::TouchOnFace(None));
                     break;
@@ -279,7 +271,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 out.push(FaceMeeting::End);
             }
             (OnSpan::Inside { t }, MeetingKind::Touch { arc }) => {
-                if !window_off_face(y, face, surface, carrier, arc, band)? {
+                if !window_off_face(y, face, surface, span, arc, band)? {
                     out.push(FaceMeeting::TouchOnFace(Some((t, point))));
                     break;
                 }
@@ -337,164 +329,49 @@ pub(super) fn place_meeting<T: Decide>(
     })
 }
 
-/// **The most clusters a window localizes into** ([`window_off_face`]):
-/// the most meetings a span of a line or a conic has with these
-/// carriers. A conic against a torus is degree 8 in the conic's
-/// half-angle tangent, and every other such pair (a line against a
-/// torus, any of them against a quadric) is at most 4. A spiric or a
-/// spline window meeting the carrier more often than that is not
-/// localized, and the window is held. The cap counts clusters, runs of
-/// adjacent pieces that do not clear; the halving itself stops at the
-/// tangency floor ([`geom_core::bisect::tangency_floor`] of the carrier's
-/// reach), and the walk reads within [`geom_core::bisect::PIECE_BUDGET`]
-/// pieces, past which the window is held too.
-const CLUSTER_BUDGET: usize = 8;
-
-/// **Whether the window `(lo, hi)` of `carrier` holds no point of
-/// `face`** (module docs): its meetings with the carrier localized into
-/// clusters ([`localize`]), and each cluster read by its ball
-/// ([`ball_off_face`]). A cluster reaching `ℓ` about its middle `m`
-/// meets the carrier, if at all, within `ℓ + |dist(m)|` of `m`'s foot,
-/// and that radius, widened by `escalate`, is its ball's. The window
-/// holds no point of the face only when every cluster's ball does: the
-/// meetings it can hold lie in the union of the clusters' discs, each off
-/// the face. A cluster whose ball does not clear keeps the window
-/// (`false`), whatever another read; one whose reading escalated keeps
-/// it too, and its escalation is the answer only where no cluster is
-/// kept outright. A window the walk cannot localize, and a carrier with
-/// no distance and foot here, hold the window (`false`).
+/// **Whether the window `(lo, hi)` of `span` holds no point of `face`**
+/// ([`super::carrier_touch::off_face`], the one localization of a span's
+/// meetings with a carrier into clusters, each read by its ball, or where
+/// the boundary reaches the ball by the stretch reading).
 ///
 /// # Errors
 ///
-/// [`ball_off_face`]'s, for a cluster whose ball escalated.
+/// [`super::carrier_touch::off_face`]'s.
 pub(super) fn window_off_face<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
-    carrier: &geom::Curve3<T>,
-    (lo, hi): (T, T),
+    span: &Span<'_, T>,
+    window: (T, T),
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let Some(rho) = reach(surface) else {
-        return Ok(false);
-    };
-    let speed = geom::carrier_speed::speed_range(carrier).1;
-    let bend = geom::carrier_speed::curvature_hi(carrier);
-    let Some(clusters) = localize(surface, carrier, (speed, bend), rho, (lo, hi), band) else {
-        return Ok(false);
-    };
-    let escalate = T::from_f64(band.escalate());
-    // Every cluster off the face, an identity: any cluster not certified
-    // off answers `false`, whatever an earlier cluster read ([`climb`],
-    // [`Answering::Any`]). A cluster in band is kept by its standing
-    // ([`BooleanError::refusal`]), refusing only where every other is off.
-    let not_off = climb(Answering::Any, clusters, |(a, b)| {
-        let Some((dist, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
-            return Rung::Answers(Ok(()));
-        };
-        let radius = geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate;
-        Rung::holds(
-            ball_off_face(y, face, foot, radius, rho, band).map(|off| !off),
-            (),
-            BooleanError::refusal,
-        )
-    });
-    match not_off {
-        Climb::Answered { answer, .. } => answer.map(|()| false),
-        Climb::Passed => Ok(true),
-        Climb::Undecided(e) => Err(e),
-    }
+    super::carrier_touch::off_face(y, face, surface, span, window, band)
 }
 
-/// A localization that stopped with no clusters to answer: a piece
-/// with no distance, or more clusters than [`CLUSTER_BUDGET`].
-struct Unlocalized;
-
-/// **The parameter runs of `(lo, hi)` that may meet the carrier**, in
-/// order, the curve's speed and curvature bounds and the carrier's reach
-/// given; `None` past the budgets. The window is bisected. A piece
-/// reaches at most `ℓ` metres along the curve from its middle `m`
-/// ([`geom_core::bisect::reach`] at the speed bound), and it meets the
-/// carrier nowhere within `escalate` when a lower bound on `|dist|` over
-/// it, less `escalate`, decides positive (`curve_face_window_piece_clear`,
-/// in metres): the least of `|dist|`'s range over the piece
-/// (`geom_brep::curve_face::carrier_distance::piece_range`, the one home
-/// of the bound), its second-order bound taken where the piece is
-/// decided clear of the carrier's medial axis
-/// (`curve_face_window_piece_off_axis`) and the curve's curvature
-/// ([`geom::carrier_speed::curvature_hi`]) is finite: a spline with a
-/// crease bounds none, and the 1-Lipschitz bound decides alone.
+/// **Whether a cluster of `span` holds no point of `face`**: by its ball
+/// (`foot`, `radius`) where every boundary member of the face is decided
+/// clear of it ([`ball_off_face`]), and otherwise by the stretch reading
+/// over the cluster ([`super::stretch_reading::run_off_face`]), which
+/// reads the face's side of the run at its meetings with the boundary.
 ///
-/// Near a tangency the first clears nothing finer than the band; the
-/// second clears pieces in proportion to their distance from the touch.
-/// A piece neither clears is halved down to the tangency floor of the
-/// radius the carrier's level sets part from the curve over (its reach,
-/// or on a plane the curve's own radius of curvature; no finite bend sets
-/// no floor, and the walk runs to its budget), and the pieces left at the
-/// floor run together into clusters.
-fn localize<T: Decide + Bounds>(
-    surface: &geom::Surface<T>,
-    carrier: &geom::Curve3<T>,
-    (speed, bend): (geom_core::SupSpeed<T>, T),
-    rho: MedialDistance<T>,
-    (lo, hi): (T, T),
+/// # Errors
+///
+/// [`ball_off_face`]'s and the stretch reading's.
+pub(super) fn cluster_off_face<T: Decide + Bounds>(
+    y: &Body<T>,
+    (face, surface): (FaceKey, &geom::Surface<T>),
+    span: &Span<'_, T>,
+    cluster: (T, T),
+    (foot, radius, rho): (Point3<T>, T, MedialDistance<T>),
     band: Band,
-) -> Option<Vec<(T, T)>> {
-    use geom_core::bisect::Step;
-    let parting = match rho {
-        MedialDistance::Bounded(rho) => rho,
-        MedialDistance::Unbounded if geom_core::is_finite_length(bend) => T::one() / bend,
-        MedialDistance::Unbounded => T::zero(),
-    };
-    let floor = geom_core::bisect::tangency_floor(parting, band.escalate()).hi();
-    let escalate = T::from_f64(band.escalate());
-    let mut out: Vec<(T, T)> = Vec::new();
-    // Whether a cleared piece came after the last open one: the next open
-    // piece starts a cluster.
-    let mut broken = true;
-    let walk = geom_core::bisect::bisect([(lo, hi)], |(a, b)| {
-        let mid = geom::mid_param(a, b);
-        let ell = geom_core::bisect::reach(speed, (a, b));
-        let Some((dist, _, normal)) = distance(surface, carrier.eval(mid)) else {
-            return Step::Stop(Unlocalized);
-        };
-        let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
-            matches!(
-                decide(
-                    "curve_face_window_piece_off_axis",
-                    Margin::of(axis_gap),
-                    band
-                ),
-                Ok(Sign::Positive)
-            )
-        });
-        let (bound, _) = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
-        if let Ok(Sign::Positive) = decide(
-            "curve_face_window_piece_clear",
-            Margin::of(bound - escalate),
-            band,
-        ) {
-            broken = true;
-            return Step::Settled;
+) -> Result<bool, BooleanError> {
+    match ball_clear_of_boundary(y, face, foot, radius, rho, band) {
+        Ok(true) => ball_off_face(y, face, foot, radius, rho, band),
+        Ok(false) => super::stretch_reading::run_off_face(y, face, surface, span, cluster, band),
+        Err(e) if e.refusal().is_ok() => {
+            super::stretch_reading::run_off_face(y, face, surface, span, cluster, band)
         }
-        if ell.hi() > floor {
-            return Step::Halve([(a, mid), (mid, b)]);
-        }
-        match out.last_mut() {
-            Some(last) if !broken => last.1 = b,
-            _ => {
-                if out.len() == CLUSTER_BUDGET {
-                    return Step::Stop(Unlocalized);
-                }
-                out.push((a, b));
-            }
-        }
-        broken = false;
-        Step::Settled
-    });
-    match walk {
-        Ok(None) => Some(out),
-        Ok(Some(Unlocalized)) | Err(_) => None,
+        Err(e) => Err(e),
     }
 }
 
@@ -637,97 +514,57 @@ fn run_clear_of_boundary<T: Decide + Bounds>(
 
 /// **What a face's reader makes of an end's meeting by its run**
 /// ([`joined_on_face`]).
-pub(super) enum JoinedRead<T> {
+pub(super) enum JoinedRead {
     /// The end vertex's: the face holds the end and the root alike, or
-    /// neither.
+    /// neither, or the run past the end's stretch is off the face.
     Vertex,
-    /// The run's one root, read at its own place: strictly inside the
-    /// span at `t`, for the trim to place at its point.
-    Inside {
-        /// Its parameter.
-        t: T,
-    },
-    /// The run's one root, past the span by its own place: no meeting.
-    Past,
-    /// The run's one root, unplaced, its window read off the face: no
-    /// meeting of the face's, as a window of `cross`'s refusal read off.
-    OffFace,
     /// Not read: its why.
     Refused(CrossWhy),
 }
 
 /// **An end's meeting by its run, read through `face`'s trim**
-/// (`geom_brep::curve_face::OnSpan::Joined`, `run` and `root` its
-/// fields). The run is on the face's carrier, so the meeting is the end
-/// vertex's wherever no boundary member of the face reaches it
-/// ([`run_clear_of_boundary`]).
+/// (`geom_brep::curve_face::OnSpan::Joined`, `run` its field). The run is
+/// on the face's carrier, so the meeting is the end vertex's wherever no
+/// boundary member of the face reaches it ([`run_clear_of_boundary`]).
 ///
-/// Where the boundary may reach the run, the trim is not read along a
-/// stretch here, and the run's one root is read at its own place on the
-/// span instead, as it reads with no run
-/// ([`geom_brep::curve_face::own_place`]): inside the span it is a
-/// meeting for the trim to place at its point; past it, none; a window
-/// is read off the face ([`window_off_face`]) or refused by its why, as
-/// any window of `cross`'s refusal is. A run that joins several roots
-/// refuses as a limit: with no run each would read by its own chord, and
-/// the run carries no one of them.
+/// Where the boundary may reach the run, the stretch reading reads the
+/// face's side of it ([`super::stretch_reading::run_off_face`]): the
+/// piece in the stretch of the end's meeting with the boundary is the
+/// end's, and the rest of the run, placed once, off the face holds no
+/// meeting of the face's, so the end's meeting is its vertex's. A run the
+/// face may hold refuses, by `door`'s typed limit: the root the run joins
+/// to the end is not read point by point.
 ///
 /// # Errors
 ///
-/// [`run_clear_of_boundary`]'s and [`window_off_face`]'s.
+/// [`run_clear_of_boundary`]'s and the stretch reading's.
 pub(super) fn joined_on_face<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
     span: &Span<'_, T>,
-    (run, root): ((T, T), Option<T>),
-    kind: JoinedKind<T>,
+    run: (T, T),
     band: Band,
-) -> Result<JoinedRead<T>, BooleanError> {
-    use geom_brep::curve_face::OwnPlace;
+) -> Result<JoinedRead, BooleanError> {
     let carrier = span.carrier();
-    if run_clear_of_boundary(y, face, surface, carrier, run, band)? {
+    if run_clear_of_boundary(y, face, surface, carrier, run, band)?
+        || super::stretch_reading::run_off_face(y, face, surface, span, run, band)?
+    {
         return Ok(JoinedRead::Vertex);
     }
-    let refused = |fault| {
-        JoinedRead::Refused(CrossWhy::Method {
-            door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-            fault,
-        })
-    };
-    Ok(
-        match geom_brep::curve_face::own_place(span, root, kind, band) {
-            OwnPlace::Inside { t } => JoinedRead::Inside { t },
-            OwnPlace::Past => JoinedRead::Past,
-            OwnPlace::Window(windows, fault) => {
-                // Every window off the face, an identity, as
-                // `face_crossings` reads a refusal's windows: the first
-                // the face may hold refuses, whatever an earlier one read.
-                let held = climb(Answering::Any, windows, |window| {
-                    Rung::holds(
-                        window_off_face(y, face, surface, carrier, window, band).map(|off| !off),
-                        (),
-                        BooleanError::refusal,
-                    )
-                });
-                match held {
-                    Climb::Answered { answer, .. } => answer.map(|()| refused(fault))?,
-                    Climb::Undecided(e) => return Err(e),
-                    Climb::Passed => JoinedRead::OffFace,
-                }
-            }
-            OwnPlace::Several => refused(geom_brep::curve_pair::MeetFault::Unsupported {
-                pose: RUN_ACROSS_THE_TRIM,
-            }),
+    Ok(JoinedRead::Refused(CrossWhy::Method {
+        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+        fault: geom_brep::curve_pair::MeetFault::Unsupported {
+            pose: RUN_ACROSS_THE_TRIM,
         },
-    )
+    }))
 }
 
 /// What the face reading refuses a joined end's meeting as, where the
-/// face's boundary may reach a run that joins several roots
-/// ([`joined_on_face`]): the trim is not read along a stretch here.
+/// face's boundary reaches the run and the face may hold it
+/// ([`joined_on_face`]).
 const RUN_ACROSS_THE_TRIM: &str =
-    "several roots joined to the span's end by a run the face's boundary may reach";
+    "a span end's meeting by a run on the carrier that the face may hold past the end's stretch";
 
 #[cfg(test)]
 #[path = "face_reading_rows.rs"]
