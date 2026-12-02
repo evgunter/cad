@@ -2923,6 +2923,10 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>>;
 /// A scalar's value channel ([`Real::Value`]).
 type Value<T> = <T as geom_core::Real>::Value;
 
+/// A spline face's crossing on the ray ([`spline_crossings`]): its
+/// advance and its charge, on the value channel, and its side.
+type SplineRoot<T> = ((Value<T>, Value<T>), RootSide);
+
 /// **Whether advance `at`, on the value channel, lies ahead of `ray`'s
 /// start**: [`geom::Ray::ahead`] read on the value channel.
 fn ahead_of<T: Decide>(
@@ -3841,7 +3845,7 @@ fn spline_crossings<T: Decide>(
     reach: T,
     band: Band,
     face: FaceKey,
-) -> Result<Vec<((Value<T>, Value<T>), RootSide)>, RayFault<PointInSolidError>> {
+) -> Result<Vec<SplineRoot<T>>, RayFault<PointInSolidError>> {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
     use geom_brep::curve_pair::{MeetFault, Span};
     let carrier = geom::Curve3::Line(ray.line());
