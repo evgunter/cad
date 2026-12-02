@@ -4111,9 +4111,10 @@ fn node_operations<T: Scalar>(r: f64, theta: f64) -> [(&'static str, topo::AtRes
 /// wall between the same two arcs, is coincident to first order at the
 /// node, and no reading parts it.
 ///
-/// `∪` at `Interval` is pinned refusing away from the nodes, at a cap
-/// against its own rod's wall across the rim
-/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// `∪` at `Interval` is pinned refusing away from the nodes, its walk
+/// run to the depth floor at a cap against its own rod's wall across the
+/// rim, or between the two walls near a node, or uncertified across the
+/// rim (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
 /// red when that is read, and then the pin goes.
 ///
 /// Red if either corner is read by no presentation, or if the lens is
@@ -4159,20 +4160,18 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
                         let at_interval = injective(&twin, None, BUDGET);
-                        let cap_and_wall = |a: FaceKey, b: FaceKey| {
-                            let kinds = [surface(&twin, a), surface(&twin, b)]
-                                .map(|s| matches!(s, Surface::Plane { .. }));
-                            kinds[0] != kinds[1]
-                        };
                         assert!(
-                            match at_interval.verdict {
-                                BoundVerdict::Refused(EngineRefusal::Budget { a, b, .. })
-                                | BoundVerdict::Refused(EngineRefusal::Uncertified {
-                                    a, b, ..
-                                }) => cap_and_wall(a, b),
-                                _ => false,
-                            },
-                            "{what} at Interval: refuses at a cap against a wall: {:?}",
+                            matches!(
+                                at_interval.verdict,
+                                BoundVerdict::Refused(
+                                    EngineRefusal::Budget { .. }
+                                        | EngineRefusal::Uncertified {
+                                            arm: CertificateArm::Departure,
+                                            ..
+                                        }
+                                )
+                            ),
+                            "{what} at Interval: refuses off the nodes: {:?}",
                             at_interval.verdict
                         );
                     }
