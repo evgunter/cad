@@ -29,3 +29,12 @@ touches `sweep`.
 ## Owed
 
 Move it to the slow set beside its siblings, or make it faster.
+
+## A second row at the bar
+
+On PR 8043's next hosted run (head `1de3a1166`, job 143818800643), the cost bar
+named
+`sweep::all a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form`:
+1.069, 1.065 and 1.063 s alone. On the run before (`5ae8f1fba`) it read
+0.656 s, under its bar, so it sits at the bar on the hosted runner and
+crosses it run to run. It reads no spindle sheet: its file names none.
