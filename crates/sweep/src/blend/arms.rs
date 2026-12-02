@@ -348,32 +348,46 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     })
 }
 
-/// **A mixed corner's torus's ring**: `R = r + r` over the tube `r`, the
-/// ball's radius, decided a ring on the run's band
-/// ([`geom::RingTorus::of_sizes`], the tube under the convention's tube
-/// row). Its tube is the ball's radius and its ring half `(r + r) − r`
-/// is that radius again, exactly, so it is minted on the premise
-/// [`ball_radius`] mints on, and a refusal is that premise broken:
+/// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
+/// and the ring half, which is that radius again, decided a ring on the
+/// run's band as held ([`geom::RingTorus::of_halves`], the tube under
+/// the convention's tube row), then `R = r + r`. Nothing is subtracted,
+/// so at any scalar the two margins are the size predicate 1 decided
+/// past the band, and a refusal is that premise broken:
 /// [`RING_PAST_THE_BAND`].
+///
+/// # Errors
+///
+/// [`super::BlendError::SurgeryInvariant`] where a half is not decided
+/// positive; [`super::BlendError::ComputedSize`]
+/// ([`ArmSize::CornerRing`]) where `r + r` is no finite length.
 pub(crate) fn corner_ring<T: geom_core::Decide>(
-    major: geom_core::Size<T>,
     tube: geom_core::Size<T>,
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::RingTorus<T>, super::BlendError> {
-    geom::RingTorus::of_sizes(major, tube, geom::RadiusMint::TorusTube.site(), band).map_err(|_| {
-        super::BlendError::SurgeryInvariant {
-            at,
-            detail: RING_PAST_THE_BAND,
-        }
-    })
+    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
+        |not| match not {
+            geom::NotARingTorus::Unbounded(refusal) => super::BlendError::ComputedSize {
+                at,
+                size: ArmSize::CornerRing,
+                refusal,
+            },
+            geom::NotARingTorus::NotARing(_) => super::BlendError::SurgeryInvariant {
+                at,
+                detail: RING_PAST_THE_BAND,
+            },
+        },
+    )
 }
 
 /// **The premise a mixed corner's ring's mint stands on**: its tube and
 /// its ring half are both the request's size, which predicate 1 decided
 /// past the run's band before any arm was built ([`BALL_PAST_THE_BAND`]'s
 /// premise).
-pub(crate) const RING_PAST_THE_BAND: &str = "a corner torus's ring, whose tube and ring half are      the request's size the size gate decided past the band, was not decided a ring where its      surface is minted";
+pub(crate) const RING_PAST_THE_BAND: &str = "a corner torus's ring, whose tube and ring half are \
+     the request's size the size gate decided past the band, was not decided a ring where its \
+     surface is minted";
 
 /// **The premise every ball's mint stands on**: predicate 1 decides the
 /// request's size past the run's band before any arm is built, so the

@@ -452,12 +452,11 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             // ring on the run's band like any producer's torus.
             let at = EntityId::Vertex(vertex);
             let tube = sized(radius, ArmSize::Ball).map_err(refused_at(at))?;
-            let two_r = sized(radius + radius, ArmSize::CornerRing).map_err(refused_at(at))?;
-            let ring = crate::blend::arms::corner_ring(two_r, tube, at, band)?;
+            let ring = crate::blend::arms::corner_ring(tube, at, band)?;
             (
                 CornerArcs::Mixed {
                     sections: [rests[0], rests[1], section(odd, q, a_odd_unit)],
-                    host: (p_e, two_r.get()),
+                    host: (p_e, ring.major_radius()),
                 },
                 Surface::Torus {
                     frame: frame_about(q, a_odd_unit, rests[0].1.centre - q, band).map_err(
@@ -2131,8 +2130,9 @@ mod tests {
         (verdict, v)
     }
 
-    /// **A mixed corner's ring is minted, `r + r` through the one mint and
-    /// then decided a ring on the run's band.** The corner's links are
+    /// **A mixed corner's ring is minted at its two halves, each the
+    /// ball's `r`, decided a ring on the run's band, and then `R = r + r`.**
+    /// The corner's links are
     /// the battery's at a buildable size; its torus is asked at a ball
     /// past half the float range, where `r + r` is no size, and at one
     /// inside the band, where the ring is not decided. Both refuse typed
@@ -2147,7 +2147,7 @@ mod tests {
     /// and 2.
     ///
     /// Mutant: the corner torus stating its radii without
-    /// `RingTorus::of` builds the ring inside the band.
+    /// `RingTorus::of_halves` builds the ring inside the band.
     #[test]
     fn a_mixed_corners_ring_is_minted_on_the_runs_band() {
         let body = crate::test_support::prism_at(
@@ -2219,5 +2219,19 @@ mod tests {
             }
             other => panic!("a ring inside the band refuses at the corner, got {other:?}"),
         }
+        // The refusal as a caller reads it: one sentence, single-spaced.
+        let rendered = match plan(tiny) {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("a ring inside the band refuses at the corner"),
+        };
+        assert!(
+            rendered.starts_with(
+                "a corner torus's ring, whose tube and ring half are the request's size the \
+                 size gate decided past the band, was not decided a ring where its surface is \
+                 minted — at "
+            ),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("  "), "no run of spaces: {rendered}");
     }
 }
