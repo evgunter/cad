@@ -54,7 +54,7 @@ fn review_fuzz_roundtrip() {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
@@ -62,7 +62,7 @@ fn review_fuzz_roundtrip() {
             },
             Surface::Sphere {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(origin, axis, u_ref),

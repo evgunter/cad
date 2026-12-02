@@ -3866,10 +3866,10 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     let form = match *twin {
         Surface::Plane { .. } => CanonicalSurface::Plane,
         Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: cross(radius),
+            radius: cross(radius.get()),
         },
         Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: cross(radius),
+            radius: cross(radius.get()),
         },
         // The form's coefficients are the conversion's own sine and
         // cosine, crossed once.
@@ -4674,16 +4674,11 @@ mod limb2_memo {
 
     /// The carrier and the surface rendered whole, each scalar as its
     /// certified bracket's two ends beside the scalar's witness kind. An
-    /// analytic carrier is rendered datum by datum ([`Curve3::data`]),
-    /// never rebuilt at a bracket's end: an end is no stored size (a
-    /// straddling semi-axis's lower end is negative, an uncertified
-    /// one's NaN), and a conic built at one would not be a conic.
-    ///
-    /// The surface's ends are read within the scalar's own kind, so a
-    /// frame is carried entry by entry and never re-minted: an `Exact`
-    /// scalar's bracket as an `Interval` (its enclosure read,
-    /// `RigidMotion::map_scalar` between two scalars of one kind), an
-    /// `Inexact` one's as its two `f64` ends, which are one value.
+    /// analytic carrier or surface is rendered datum by datum
+    /// ([`Curve3::data`], [`Surface::data`]), never rebuilt at a
+    /// bracket's end: an end is no stored size (a straddling semi-axis's
+    /// lower end is negative, an uncertified one's NaN), and a conic or a
+    /// cylinder built at one would not be one.
     pub(super) fn rendered<T: CertifiedBounds>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
@@ -4702,13 +4697,23 @@ mod limb2_memo {
             }
             _ => format!("{:?}|{:?}", carrier.map_scalar(lo), carrier.map_scalar(hi)),
         };
-        // The surface's ends are read within the scalar's own kind, so
-        // its frame is carried entry by entry and never re-minted.
-        let surface = if T::WITNESS == geom_core::Witness::Exact {
-            let at = |x: T| geom_core::Interval::from_bounds(end(x, false), end(x, true));
-            format!("{:?}", surface.map_scalar(at))
-        } else {
-            format!("{:?}|{:?}", surface.map_scalar(lo), surface.map_scalar(hi))
+        let surface = match surface.data() {
+            geom::SurfaceData::Analytic(data) => {
+                let ends = |end: &dyn Fn(T) -> f64| {
+                    data.into_iter()
+                        .map(|(datum, value)| {
+                            (datum, value.scalars().map(end).collect::<Vec<f64>>())
+                        })
+                        .collect::<Vec<_>>()
+                };
+                format!("{:?}|{:?}|{:?}", surface.kind(), ends(&lo), ends(&hi))
+            }
+            geom::SurfaceData::Nurbs(net) => {
+                format!("{:?}|{:?}", net.map_scalar(lo), net.map_scalar(hi))
+            }
+            geom::SurfaceData::Approx(fit) => {
+                format!("{:?}|{:?}", fit.map_scalar(lo), fit.map_scalar(hi))
+            }
         };
         format!("{:?}|{carrier}|{surface}", T::WITNESS)
     }
@@ -5230,7 +5235,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                         )
                     })
             };
-            let chart = surface.map_scalar(geom_core::Interval::from_certified);
+            let chart = surface.map_scalar(geom_core::lift::Certified);
             held = patch::patch(
                 class,
                 &chart,
@@ -5337,7 +5342,6 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::TubeNotOneArc { .. }
         | E::TransversalityBand { .. }
         | E::PairTangent { .. }
-        | E::RadiusNotPositive { .. }
         | E::DegenerateTorus(_)
         | E::CoincidentTori
         | E::OperandNotFinite { .. }
@@ -6422,15 +6426,15 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
             let tang = u_ref * (T::zero() - sa) + cv * ca;
             match windings()?.u {
                 0 => Some(Harmonic3 {
-                    c: origin + rad * radius + axis * p0.y,
+                    c: origin + rad * radius.get() + axis * p0.y,
                     a: axis * pa.y,
                     b: axis * pb.y,
                     l: axis * pl.y,
                 }),
                 winding => Some(Harmonic3 {
                     c: origin + axis * p0.y,
-                    a: rad * radius + axis * pa.y,
-                    b: tang * (radius * angle_rate::<T>(winding)) + axis * pb.y,
+                    a: rad * radius.get() + axis * pa.y,
+                    b: tang * (radius.get() * angle_rate::<T>(winding)) + axis * pb.y,
                     l: axis * pl.y,
                 }),
             }
@@ -6473,12 +6477,12 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
                 }
             }
         }
-        Surface::Sphere { frame, radius }
-        | Surface::Torus {
-            frame,
-            minor_radius: radius,
-            ..
-        } => {
+        Surface::Sphere { frame, .. } | Surface::Torus { frame, .. } => {
+            let radius = match *surface {
+                Surface::Sphere { radius, .. } => radius.get(),
+                Surface::Torus { minor_radius, .. } => minor_radius,
+                _ => unreachable!("the arm matched a sphere or a torus"),
+            };
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             // One body for both charts: the torus IS the sphere's
             // algebra with the spine offset `rad·R` added (R = 0
@@ -6565,7 +6569,7 @@ struct ChartWindings {
 /// `v_sup` is read on the cone only.
 fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
     match *surface {
-        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius,
+        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
         Surface::Torus {
             major_radius,
             minor_radius,
@@ -6606,10 +6610,10 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 /// On a chart with no azimuth: a plane or a spline chart.
 pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> InfSpeed<T> {
     let arm = match *surface {
-        Surface::Cylinder { radius, .. } => radius,
+        Surface::Cylinder { radius, .. } => radius.get(),
         Surface::Sphere { radius, .. } => {
             let half_turn = T::pi() * T::from_f64(0.5);
-            radius * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
+            radius.get() * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
         }
         Surface::Torus {
             major_radius,
@@ -7121,9 +7125,22 @@ pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
         unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
     };
     let square = stated.square();
+    // The squared basis is unit and square by its own construction (an
+    // axis over its length, a seam `a × (u_ref × a)` over its length), so
+    // it is taken as it is: the axis held, the seam squared about it,
+    // nothing decided.
+    let axis = geom_core::UnitVec3::checked(square.axis);
+    debug_assert!(
+        geom_core::RigidMotion::square_to_rounding(axis, square.u_ref),
+        "a squared frame's seam is square to its axis"
+    );
     chart_in_frame(
         surface,
-        geom::Frame::new(stated.origin(), square.axis, square.u_ref),
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            stated.origin(),
+            axis,
+            square.u_ref,
+        )),
     )
 }
 
@@ -7177,8 +7194,8 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
     };
-    // Squared once, as `orthonormal_chart` squares the stated frame: a
-    // second squaring of its result would widen the axis again.
+    // Squared once, as `orthonormal_chart` squares the stated frame, and
+    // then held.
     let (origin, axis) = (stated.origin(), stated.square().axis);
     let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
@@ -7191,7 +7208,21 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
         Vec3::new(zero, zero, one)
     };
     let u_ref = basis - axis * axis.dot(basis);
-    chart_in_frame(surface, geom::Frame::new(origin, axis, u_ref))
+    // Class A, nothing decided: the squared axis is unit by its own
+    // construction and held as it is, as `orthonormal_chart` holds its
+    // own, and the basis axis least along it has a part square to it of at
+    // least `√(2/3)`, squared about the axis.
+    let axis = geom_core::UnitVec3::checked(axis);
+    debug_assert!(
+        geom_core::RigidMotion::square_to_rounding(axis, u_ref),
+        "limb 2's reference is square to its axis"
+    );
+    chart_in_frame(
+        surface,
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            origin, axis, u_ref,
+        )),
+    )
 }
 
 /// `sup |S(u, v) − Ŝ(u, v)|` over an image whose `|v|` stays within
@@ -7241,7 +7272,7 @@ fn frame_defect<T: Real>(surface: &Surface<T>, v_reach: T) -> T {
     match *surface {
         Surface::Cylinder { frame, radius, .. } => {
             let (d_axis, d_radial) = defect(&frame);
-            d_radial * radius + d_axis * v_reach
+            d_radial * radius.get() + d_axis * v_reach
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -7261,7 +7292,7 @@ fn frame_defect<T: Real>(surface: &Surface<T>, v_reach: T) -> T {
             let defect = harmonic_sup_scalar(d_radial, d_axis);
             #[cfg(test)]
             let defect = mutants::frame(d_radial, d_axis).unwrap_or(defect);
-            defect * radius
+            defect * radius.get()
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -7568,7 +7599,7 @@ fn incidence<T: Decide>(
                     class_circle(
                         terms,
                         sense.winding(),
-                        (radius, radius.powi(2)),
+                        (radius.get(), radius.get().powi(2)),
                         (a_r, b_r),
                         axis,
                         false,
@@ -7579,7 +7610,7 @@ fn incidence<T: Decide>(
                 // the moving arm is a conic's, whose `l` is zero.
                 _ => {
                     terms.add(Line, radial(l).norm() * reach);
-                    terms.add(Radius, wall_gap(radius, w_r));
+                    terms.add(Radius, wall_gap(radius.get(), w_r));
                     terms.add(Drift, harmonic_sup(a_r, b_r));
                 }
             }
@@ -7669,10 +7700,10 @@ fn incidence<T: Decide>(
             terms.add(Line, l.norm() * reach);
             match derivation {
                 Derivation::SphereParallel { beta } => {
-                    let (rho, rho_sq) = polar_read_radius(radius, h);
+                    let (rho, rho_sq) = polar_read_radius(radius.get(), h);
                     terms.add(Centre, w_r.norm());
                     class_circle(terms, beta, (rho, rho_sq), (a, b), axis, true, None);
-                    terms.add(Radius, geom_core::rounding_charge(radius + h.abs()));
+                    terms.add(Radius, geom_core::rounding_charge(radius.get() + h.abs()));
                 }
                 Derivation::SphereMeridian { pole, sigma, far } => {
                     // The image turns `(1 + k)·(a′·cos t + σ·b′·sin t)` with
@@ -7689,7 +7720,7 @@ fn incidence<T: Decide>(
                     let s_r = a_r.norm() * flip;
                     let d = sphere_meridian_direction(&form, axis, pole) * flip;
                     let jb = (axis * s_r - d * aa) * angle_rate::<T>(sigma);
-                    let k = stretch(radius, radius.powi(2), a);
+                    let k = stretch(radius.get(), radius.get().powi(2), a);
                     terms.add(Centre, w.norm());
                     let ja = d * s_r + axis * aa;
                     let cos_part = ja * k + (ja - a);
@@ -7719,7 +7750,7 @@ fn incidence<T: Decide>(
                     #[cfg(test)]
                     let pair = mutants::sphere_meridian(
                         pole,
-                        radius,
+                        radius.get(),
                         (a, b),
                         (a_r, radial(b)),
                         (aa, b.dot(axis)),
@@ -8984,7 +9015,7 @@ pub fn chart_stretch_sup<T: Real>(
         Surface::Cylinder { .. } => Ok((azimuth(), SupSpeed::new(T::one()))),
         // The sphere/torus second parameter IS an angle (M6-3): its
         // arm is the polar / meridional radius.
-        Surface::Sphere { radius, .. } => Ok((azimuth(), SupSpeed::new(radius))),
+        Surface::Sphere { radius, .. } => Ok((azimuth(), SupSpeed::new(radius.get()))),
         Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
             Ok((azimuth(), SupSpeed::new(minor_radius)))
         }
@@ -10712,7 +10743,7 @@ impl<T: Decide> Placement<T> {
             Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
                 (minor_radius, T::one())
             }
-            Surface::Sphere { radius, .. } => (T::one(), radius),
+            Surface::Sphere { radius, .. } => (T::one(), radius.get()),
             _ => (T::one(), T::one()),
         };
         Self {
@@ -11251,11 +11282,11 @@ fn farthest_at<T: Real>(
         }
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
-            (origin, radius)
+            (origin, radius.get())
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (center, radius)
+            (center, radius.get())
         }
         Surface::Torus {
             frame,
@@ -11936,7 +11967,7 @@ fn derive_class_zero<T: Decide>(
             // amplitude.
             let moving = match carrier {
                 Curve3::Line(line) => {
-                    let standoff = wall_gap(radius, w_r);
+                    let standoff = wall_gap(radius.get(), w_r);
                     #[cfg(test)]
                     let standoff = if mutants::meridian_standoff_unread() {
                         T::zero()
@@ -11962,7 +11993,7 @@ fn derive_class_zero<T: Decide>(
                     Pcurve::Harmonic {
                         u: Channel::fixed_angle(place.phase(
                             Along::Azimuth,
-                            ruling_direction(w_r, radius, cv, u_ref),
+                            ruling_direction(w_r, radius.get(), cv, u_ref),
                             |_| T::zero(),
                             band,
                         )?),
@@ -11995,7 +12026,7 @@ fn derive_class_zero<T: Decide>(
                     let orient = a_r.cross(b_r).dot(axis);
                     let sense = match decide(
                         "pcurve_chart_orientation",
-                        Margin::over_lever(orient, radius),
+                        Margin::over_lever(orient, radius.get()),
                         band,
                     ) {
                         Ok(Sign::Positive) => Turning::Forward,
@@ -12477,7 +12508,7 @@ fn derive_class_zero<T: Decide>(
                     let beta = winding_of(
                         decide(
                             "pcurve_chart_orientation",
-                            Margin::over_lever(orient, radius),
+                            Margin::over_lever(orient, radius.get()),
                             band,
                         )
                         .map_err(incidence::undecided(shown))?,
@@ -12488,7 +12519,7 @@ fn derive_class_zero<T: Decide>(
                         |m| angle_rate::<T>(beta) * m,
                         band,
                     )?;
-                    let polar = (wa / radius).asin();
+                    let polar = (wa / radius.get()).asin();
                     Ok((
                         Pcurve::Harmonic {
                             u: Channel::Angle {
@@ -12506,7 +12537,7 @@ fn derive_class_zero<T: Decide>(
                     // Failing either, the circle is a GENERAL one —
                     // on the sphere or off it, which the incidence
                     // test decides.
-                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius);
+                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius.get());
                     let meridian = class_gate("pcurve_sphere_chart_meridian", coax, band, zero)
                         .map_err(incidence::undecided(shown))?;
                     let centred = match meridian {
@@ -12542,7 +12573,7 @@ fn derive_class_zero<T: Decide>(
                     let sigma_margin = if use_a {
                         ba
                     } else {
-                        T::zero() - b_r.dot(d_hat) * aa / radius
+                        T::zero() - b_r.dot(d_hat) * aa / radius.get()
                     };
                     let sigma_sign = match geom_core::k_stats::decide_reported(
                         "pcurve_sphere_chart_polar_rate",
@@ -13622,7 +13653,7 @@ const INCIDENCE_SAMPLES: u32 = 64;
 /// reading [`incidence_over_span_as`] decides.
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
-        Surface::Sphere { frame, radius, .. } => wall_gap(radius, p - frame.origin()),
+        Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
         Surface::Cone {
             frame, half_angle, ..
         } => {
@@ -13662,7 +13693,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let (_, w) = crate::implicit::axial_radial(p, origin, axis);
-            wall_gap(radius, w)
+            wall_gap(radius.get(), w)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("chart_distance: the incidence test reads an analytic chart")
@@ -14701,7 +14732,7 @@ mod tests {
         let (r, lat) = (0.5, 0.4_f64);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, r * lat.sin()),
@@ -14722,7 +14753,10 @@ mod tests {
                 band(),
             )
             .map(|_| ());
-            let (ci, si) = (parallel.map_scalar(f), sphere.map_scalar(f));
+            let (ci, si) = (
+                parallel.map_scalar(f),
+                sphere.map_scalar(geom_core::lift::Stated(&f)),
+            );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
             let b = PcurveCache::certify(
                 row.translate(f(du), f(0.0)),
@@ -14984,7 +15018,7 @@ mod tests {
     fn cylinder(r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -15254,7 +15288,10 @@ mod tests {
                     v: lift_channel(v),
                 }
             };
-            let (cyl, carrier_iv) = (cylinder(0.5).map_scalar(f), carrier.map_scalar(f));
+            let (cyl, carrier_iv) = (
+                cylinder(0.5).map_scalar(geom_core::lift::Stated(&f)),
+                carrier.map_scalar(f),
+            );
             for stored in [derived - 1, derived, derived + 1] {
                 let at_f64 =
                     PcurveCache::certify(at(stored), 0.0, PI, &carrier, &cylinder(0.5), band());
@@ -15663,7 +15700,7 @@ mod tests {
         // chart is the closed-form azimuth-linear image u = t, v = 0.
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
         let Some((p0, pa, pb, pl)) = chart_pcurve(&carrier, &sphere, band())
@@ -15798,7 +15835,7 @@ mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 half_angle: 0.5,
             }
-            .map_scalar(&at);
+            .map_scalar(geom_core::lift::Stated(&at));
             let line =
                 Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()).map_scalar(&at);
             let half = 0.1 * band().zero();
@@ -15842,7 +15879,7 @@ mod tests {
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (major, minor) = (2.0_f64, 1.0_f64);
         let torus = Surface::Torus {
@@ -16912,7 +16949,7 @@ mod iso_family {
     fn a_cylinder_line_tilted_in_the_band_names_no_family() {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let band = Band::new(1e-9, 1e-6).expect("a band");
         let line = |tilt: f64| {
@@ -17072,7 +17109,7 @@ mod off_chart_class_rows {
             Curve3::circle(Point3::new(2.0, 0.0, 0.0), u.cross(v).normalize(), 1.0, u);
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (major, minor, offset) = (2.0, 0.75, 0.5);
         let spiric = Curve3::Spiric {
@@ -17109,7 +17146,7 @@ mod off_chart_class_rows {
             let at_f64 = ends(&carrier, &surface);
             let at_iv = ends(
                 &carrier.map_scalar(Interval::from_f64),
-                &surface.map_scalar(Interval::from_f64),
+                &surface.map_scalar(geom_core::lift::Embed),
             );
             for (lane, got) in [("f64", at_f64), ("Interval", at_iv)] {
                 if got != "off" && got != "incidence" {
@@ -17152,9 +17189,9 @@ mod check_4_class_rows {
                 Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
-            .map_scalar(&at);
+            .map_scalar(geom_core::lift::Stated(&at));
             derive_harmonic(&tilted, &sphere, Placement::own(&tilted, &sphere), band()).map(|_| ())
         }
         for (lane, got) in [
@@ -17268,7 +17305,8 @@ mod limb2_memo_rows {
         );
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(p(0.3, -0.2, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: lift(WALL),
+            radius: geom::Radius::fixture(WALL, geom_core::Tol::witness())
+                .lifted(&geom_core::lift::Stated(&lift)),
         };
         (rim, wall)
     }
@@ -17535,7 +17573,7 @@ mod limb2_memo_rows {
         let read = |radius: f64, wall: f64, window: (f64, f64), band: Band| {
             let (c, mut s) = rim(radius);
             if let Surface::Cylinder { ref mut radius, .. } = s {
-                *radius = wall;
+                *radius = geom::Radius::fixture(wall, geom_core::Tol::witness());
             }
             format!(
                 "{:?}",
@@ -17605,7 +17643,7 @@ mod limb2_memo_rows {
                 limb2_offset_sup(
                     &c,
                     (lift(0.2), lift(2.9)),
-                    &s.map_scalar(lift),
+                    &s.map_scalar(geom_core::lift::Stated(&lift)),
                     crate::pcurve_cache::Limb2Locus::Face,
                     band
                 )
@@ -17656,7 +17694,7 @@ mod limb2_memo_rows {
         let r = limb2_offset_sup(
             &rim(1.25).0.map_scalar(lift),
             (lift(0.2), lift(2.9)),
-            &rim(1.25).1.map_scalar(lift),
+            &rim(1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         )
@@ -17737,7 +17775,8 @@ mod limb2_quick_rows {
             ),
             Surface::Cylinder {
                 frame: geom::Frame::new(p(0.3, -0.2, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                radius: lift(wall),
+                radius: geom::Radius::fixture(wall, geom_core::Tol::witness())
+                    .lifted(&geom_core::lift::Stated(&lift)),
             },
         )
     }
@@ -17834,7 +17873,7 @@ mod limb2_quick_rows {
             bits(&limb2_offset_sup(
                 &c,
                 (lift(0.2), lift(2.9)),
-                &s.map_scalar(lift),
+                &s.map_scalar(geom_core::lift::Stated(&lift)),
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ))
@@ -17880,7 +17919,7 @@ mod limb2_quick_rows {
         let r = limb2_offset_sup(
             &rim(1.25, 1.25).0.map_scalar(lift),
             (lift(0.2), lift(2.9)),
-            &rim(1.25, 1.25).1.map_scalar(lift),
+            &rim(1.25, 1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         )
@@ -18143,7 +18182,10 @@ mod limb2_quick_rows {
         assert_eq!(read, alone, "f64: the rounds' reading");
         miss("f64", &read);
         let lift = Interval::from_f64;
-        let (c, p) = (circle.map_scalar(lift), plane.map_scalar(lift));
+        let (c, p) = (
+            circle.map_scalar(lift),
+            plane.map_scalar(geom_core::lift::Stated(&lift)),
+        );
         let w = (lift(window.0), lift(window.1));
         limb2_memo::clear();
         let read = bits(&limb2_offset_sup(
@@ -18411,7 +18453,7 @@ mod row_support_rows {
         ));
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let image =
             super::chart_pcurve_over(&quarter, 0.0, 1.0, &cylinder, band()).expect("the image");

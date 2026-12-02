@@ -157,7 +157,7 @@ pub(crate) fn sphere_of(body: &Body<f64>, key: FaceKey) -> (Point3<f64>, f64, Ve
     match body.face_surface(key) {
         Ok(&Surface::Sphere { frame, radius, .. }) => {
             let (center, axis) = (frame.origin(), frame.axis());
-            (center, radius, axis.normalize())
+            (center, radius.get(), axis.normalize())
         }
         _ => panic!("not a sphere face"),
     }
@@ -208,7 +208,7 @@ pub(crate) fn two_lunes(body: &mut Body<f64>, tol: Tol) {
 /// `body`'s volume through the typed door, or `None` where tier 3 refuses
 /// it (an over-cover) or the measurement does.
 pub(crate) fn volume(body: &Body<f64>, tol: Tol) -> Option<f64> {
-    let finished = topo::finish(Body::clone(body), tol).ok()?;
+    let finished = topo::finish(topo::Built::of(Body::clone(body)), tol).ok()?;
     topo::mass_properties(&finished, tol, topo::test_support::pinned_resolution(tol))
         .ok()
         .map(|m| m.enclosure.volume)

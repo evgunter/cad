@@ -400,14 +400,14 @@ fn datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -479,20 +479,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cylinder, NaN radius",
-            cylinder(f64::NAN),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Poisoned,
-        ),
-        (
-            "sphere, zero radius",
-            sphere(0.0),
-            K::Sphere,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
             "cone, NaN half-angle",
             cone(f64::NAN),
             K::Cone,
@@ -514,27 +500,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             K::Plane,
             D::URef,
             Verdict::Poisoned,
-        ),
-        (
-            "cylinder, negative radius",
-            cylinder(-1.0),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cylinder, infinite radius",
-            cylinder(f64::INFINITY),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Poisoned,
-        ),
-        (
-            "sphere, negative radius",
-            sphere(-2.0),
-            K::Sphere,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
         ),
         (
             "cone, zero half-angle",
@@ -610,7 +575,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, infinite axis",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, f64::INFINITY), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Cylinder,
             D::Axis,
@@ -624,7 +589,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Sphere,
             D::Center,
@@ -634,7 +599,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, zero axis",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Cylinder,
             D::Axis,
@@ -644,7 +609,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, zero u_ref",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::new(0.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Cylinder,
             D::URef,
@@ -673,7 +638,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "sphere, zero u_ref",
             Surface::Sphere {
                 frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::new(0.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Sphere,
             D::URef,
@@ -759,7 +724,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
                     Vec3::unit_z(),
                     Vec3::new(1.0 + 0.01 * tol.get().eps, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ),
         (
@@ -1064,7 +1029,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
     use crate::validate::poisoned_curve_datums;
     let base = geom::test_support::scalar_base();
     for kind in geom::test_support::analytic_curves() {
-        let at_rest = (kind.build)(&base);
+        let at_rest = (kind.build)(&base, geom_core::Tol::witness());
         assert!(
             poisoned_curve_datums(&at_rest).is_empty(),
             "{at_rest:?}: a finite carrier has no poisoned datum"
@@ -1111,7 +1076,8 @@ fn the_carrier_poison_read_reads_every_scalar() {
             };
             if size {
                 assert!(
-                    std::panic::catch_unwind(|| (kind.build)(&poisoned)).is_err(),
+                    std::panic::catch_unwind(|| (kind.build)(&poisoned, geom_core::Tol::witness()))
+                        .is_err(),
                     "{at_rest:?}: a NaN {} is refused at construction",
                     datum.name()
                 );
@@ -1124,7 +1090,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
                 _ => vec![datum],
             };
             assert_eq!(
-                poisoned_curve_datums(&(kind.build)(&poisoned)),
+                poisoned_curve_datums(&(kind.build)(&poisoned, geom_core::Tol::witness())),
                 want,
                 "{at_rest:?}: check 1 missed a NaN in {} (scalar {i})",
                 datum.name()
@@ -1274,7 +1240,7 @@ fn pillow_with_an_arc_past_a_turn_in(
         ArcChart::Wrap => {
             *body.surface_mut(face_chart).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             (face_chart, true)
         }
@@ -1539,11 +1505,11 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let theirs = body.get_face(other_face(&body, &split)).unwrap().surface;
     *body.surface_mut(own).unwrap() = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     *body.surface_mut(theirs).unwrap() = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamTangency, || {
@@ -1792,11 +1758,11 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
     }
     let inner = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let outer = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let flat = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_x(), Vec3::unit_y()),
@@ -2284,7 +2250,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let carrier = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_y());
     // The pillow's two faces are bounded by its two coincident seams, so
@@ -2464,7 +2430,7 @@ fn kissing_cylinder_pillow(
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let split = body
         .mef(
@@ -3512,7 +3478,7 @@ pub(crate) fn half_disc(
     }
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(cx, cy, k * z0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let chord = Surface::Plane {
         frame: geom::Frame::new(
@@ -4126,12 +4092,15 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
     let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
     let bracket = Bracket::open();
     assert!(
-        crate::AtRestBody::validate(body.clone(), tol).is_ok(),
+        crate::AtRestBody::validate(crate::Built::of(body.clone()), tol).is_ok(),
         "tier 3 passes the brick"
     );
     let tier3 = bracket.finish();
     let bracket = Bracket::open();
-    assert!(crate::Replay::of(body).is_ok(), "tier 2 passes the brick");
+    assert!(
+        crate::Replay::of(crate::Built::of(body)).is_ok(),
+        "tier 2 passes the brick"
+    );
     let tier2 = bracket.finish();
     // Tier 2 is combinatorial and decides nothing on a brick; its scope
     // is held for what it reads on a body that has curves to replay.
@@ -4145,4 +4114,25 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
             .collect();
         assert!(choices.is_empty(), "{what} recorded choices: {choices:?}");
     }
+}
+
+/// **A re-cite that refuses leaves a finished body as it was**: its
+/// records, and what each cites ([`crate::FinishedBody::try_recite`],
+/// the kernel's alone). Red on a re-cite that takes the records before
+/// its map can refuse: the body came back holding none.
+#[test]
+fn a_refused_recite_leaves_a_finished_body_its_records() {
+    use crate::FinishedBody;
+    let tol = geom_core::Tol::witness();
+    let mut kiss = crate::validate::unconfirmed::kiss_holding_a_false_record(tol);
+    let held = kiss.records().clone();
+    assert!(!held.is_empty(), "the fixture holds records");
+    let refused: Result<(), &str> = FinishedBody::try_recite(
+        &mut kiss,
+        crate::finish::KernelOnly(()),
+        |_| Err("no"),
+        |_| "uncited",
+    );
+    assert_eq!(refused, Err("no"));
+    assert_eq!(kiss.records(), &held, "the refusal changed nothing");
 }

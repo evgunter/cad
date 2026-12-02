@@ -131,6 +131,7 @@ use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LoopBoundary};
 
 use crate::blend::BlendKind;
+use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
@@ -222,7 +223,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// well inside `|x| < 50`; a body that reached the brick would be read
 /// as an overlap, not as a gate.
 pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
-    let body = topo::finish(body.clone(), tol)
+    let body = topo::finish(topo::Built::of(body.clone()), tol)
         .unwrap_or_else(|e| panic!("{what}: the result is no finished body: {e:?}"));
     let far = finished(
         "the far brick",
@@ -592,10 +593,10 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
             .expect("a pole vertex on the loop")
     };
     let (he1, he2) = (
-        at_point(centre + pole * radius),
-        at_point(centre - pole * radius),
+        at_point(centre + pole * radius.get()),
+        at_point(centre - pole * radius.get()),
     );
-    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius, pole);
+    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius.get(), pole);
     body.mef(
         MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
@@ -2126,9 +2127,9 @@ pub fn rod_with_flat_at(
         .collect(),
     );
     let cutter = extruded(sketch_at(-0.5 * len), vec![square], 2.0 * len, tol);
-    let rod =
-        topo::finish(rod, tol).map_err(|e| format!("the rod is not a finished body: {e:?}"))?;
-    let cutter = topo::finish(cutter, tol)
+    let rod = topo::finish(topo::Built::of(rod), tol)
+        .map_err(|e| format!("the rod is not a finished body: {e:?}"))?;
+    let cutter = topo::finish(topo::Built::of(cutter), tol)
         .map_err(|e| format!("the cutter is not a finished body: {e:?}"))?;
     Ok(topo::subtract(&rod, &cutter, tol)
         .map_err(|e| format!("the flat does not mill: {e:?}"))?
@@ -2286,6 +2287,38 @@ pub fn cylinder_of_arcs_at(
     tol: Tol,
 ) -> Body<f64> {
     prism_at(arc_polygon(n, r, c), z0, h, tol)
+}
+
+/// **A slot boss on a round post**: the three-arc unit cylinder about
+/// the origin, `z ∈ [0, 1]`, united with the block `x ∈ [-3, 0]`,
+/// `y ∈ [-1, 1]`, `z ∈ [0.5, 1]` whose top is the post's. The top rim
+/// runs from the block's lines into the post's arcs at `(0, ±1)` and on
+/// across the post's period cut at `(1, 0, 1)`, where two faces of the
+/// post's one cylinder record meet: two of its links on one support pair
+/// inside a mixed chain.
+///
+/// # Panics
+///
+/// If the union refuses, a fixture bug.
+#[must_use]
+pub fn slot_on_a_post(tol: Tol) -> Body<f64> {
+    let post = cylinder_of_arcs_at(3, 1.0, Point2::new(0.0, 0.0), 0.0, 1.0, tol);
+    let slot: Body<f64> = brick((-3.0, 0.0), (-1.0, 1.0), (0.5, 1.0), tol);
+    realized(BooleanOp::Union, &post, &slot, tol)
+}
+
+/// **A stadium boss on a round post**: [`slot_on_a_post`] with a second
+/// three-arc cylinder about `(-3, 0)`, `z ∈ [0.5, 1]`, rounding the
+/// block's far end, so the top rim is one closed mixed chain of lines
+/// and arcs that still crosses the post's period cut at `(1, 0, 1)`.
+///
+/// # Panics
+///
+/// If a union refuses, a fixture bug.
+#[must_use]
+pub fn stadium_on_a_post(tol: Tol) -> Body<f64> {
+    let end = cylinder_of_arcs_at(3, 1.0, Point2::new(-3.0, 0.0), 0.5, 0.5, tol);
+    realized(BooleanOp::Union, &slot_on_a_post(tol), &end, tol)
 }
 
 /// **A block with an `n`-arc bore through it**: the `l × l × h` block
@@ -2592,6 +2625,49 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
     );
 }
 
+/// **A bare arm's record, minted as the battery mints it**: predicate 3
+/// run on its own spine and ball at `tol`'s band, then the one
+/// post-battery mint ([`ArmRecord::mint`]) on its token. For rows that
+/// read a bare arm's band as an entity.
+///
+/// # Panics
+///
+/// If the arm refused, predicate 3 refuses the spine, or the mint
+/// refuses: a row minting such a band reads the refusal instead.
+#[must_use]
+pub fn minted_arm<E: core::fmt::Debug>(
+    record: Result<ArmRecord<f64>, E>,
+    tol: Tol,
+) -> crate::blend::EdgeBlend<f64> {
+    let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
+    let band = Band::linear(tol).expect("the run's band");
+    let token = match record.band.ball() {
+        Some(ball) => crate::blend::battery::spine_regularity(
+            record.band.spine(),
+            ball,
+            (EdgeKey::default(), band),
+        )
+        .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
+        None => None,
+    };
+    record
+        .mint(token, band)
+        .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
+}
+
+/// **[`minted_arm`] as a method**: a bare arm's record minted as the
+/// battery mints it, at the caller's `tol`.
+pub trait Minted {
+    /// The minted band.
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64>;
+}
+
+impl<E: core::fmt::Debug> Minted for Result<ArmRecord<f64>, E> {
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64> {
+        minted_arm(self, tol)
+    }
+}
+
 /// **The chains the battery's walk builds from `edges`** — each link
 /// resolved as a fillet of `size`, then walked into maximal chains —
 /// BEFORE any predicate judges them. A suite reads a junction's vertex
@@ -2608,7 +2684,7 @@ pub fn walked_chains(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Chain<f64>> {
+) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walked_links(resolved_links(body, edges, size, band))
 }
 
@@ -2625,7 +2701,7 @@ pub fn resolved_links(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Link<f64>> {
+) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
         .map(
@@ -2645,7 +2721,7 @@ pub fn resolved_links(
 /// `start` and `end` and nothing else, so a row can state an incidence
 /// no door builds yet.
 #[must_use]
-pub fn walked_links(links: Vec<Link<f64>>) -> Vec<Chain<f64>> {
+pub fn walked_links(links: Vec<Link<f64, ArmRecord<f64>>>) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walk_chains(links)
 }
 

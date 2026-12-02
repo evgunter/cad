@@ -105,7 +105,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
     let center = frame.origin();
     Ok(match y {
         &geom::Surface::Plane { frame: plane } => {
-            super::plane_cut_of_sphere((operand, face), center, radius, plane, band)?
+            super::plane_cut_of_sphere((operand, face), center, radius.get(), plane, band)?
         }
         geom::Surface::Sphere { .. } => Some(super::sphere_pair_cut((operand, face), x, y, band)?),
         // The sphere face is the one cut, and the partner's face is not, so
@@ -114,9 +114,14 @@ fn cut_in<T: Decide + AtRestPolicy>(
         // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
         geom::Surface::Torus { .. }
         | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
-            loop_cut_in((operand, face), (center, radius), x, y, sections, band)?
-        }
+        | geom::Surface::Cone { .. } => loop_cut_in(
+            (operand, face),
+            (center, radius.get()),
+            x,
+            y,
+            sections,
+            band,
+        )?,
         _ => None,
     })
 }
@@ -153,10 +158,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         band,
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
-        Err(
-            geom_brep::SectionError::Escalated(diag)
-            | geom_brep::SectionError::RadiusEscalated { diag, .. },
-        ) => return Err(esc(diag)),
+        Err(geom_brep::SectionError::Escalated(diag)) => return Err(esc(diag)),
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
@@ -335,7 +337,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                     // The radical plane, square to the centre line.
                     let line = partner_frame.origin() - center;
                     let d2 = line.dot(line);
-                    let t = (d2 + radius.powi(2) - partner_radius.powi(2)) / (d2 + d2);
+                    let t = (d2 + radius.get().powi(2) - partner_radius.get().powi(2)) / (d2 + d2);
                     (center + line * t, line)
                 }
                 _ => return Ok(None),

@@ -67,8 +67,8 @@ use sweep::blend::{
     FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
     FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE, FILLET3_CORNER_RECOURSE,
     FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_RADIUS_RECOURSE,
-    FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE,
-    FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
+    FILLET3_RING_RECOURSE, FILLET3_SEAM_CROSSING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
+    FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -885,9 +885,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.1,
         "single plane–plane links at fully-requested corners",
     );
-    // The joined clause: a cube whose bottom side was authored as a
-    // declared straight continuation, its walls merged — two of its
-    // rims are two links each on one support pair.
+    // A cube whose bottom side was authored as a declared straight
+    // continuation, its walls merged: the continuation's vertex is
+    // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
     let joined: profile::ProfileLoop<f64> = profile::Open
         .at(Point2::new(0.0, 0.0))
@@ -922,7 +922,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         &merged,
         &query::all_edges(&merged),
         0.1,
-        "plane–plane links joined where consecutive links share both supports",
+        "plane–plane links of a merged continuation, each rim one link",
     );
     builds(&d, &[equator], 0.1, "a closed circular plane–sphere rim");
     let waisted = keyed::waisted(tol());
@@ -1083,6 +1083,64 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 // Advice that is NOT a named constant. `Recourse::None` routes these
 // two away from every constant above and they advise anyway.
 // ------------------------------------------------------------------
+
+/// **`FILLET3_SEAM_CROSSING_RECOURSE` — "request the whole closed rim
+/// the cut lies on" — re-refuses on the rim it names.**
+///
+/// The slot on a round post reaches `SeamCrossing` through both doors
+/// on its open top run (lines into the post's arcs, across its period
+/// cut at `(1, 0, 1)`), carrying the constant. The request the sentence
+/// names, the whole closed top rim, refuses `SeamCrossing` again at the
+/// same cut, under both verbs, as does the stadium's whole closed rim:
+/// the closed mixed rim's carve crosses no period cut either. This row
+/// measures the sentence as it ships; its wording is Ev's ruling 4 on
+/// PR 7891, and the re-refusal is the question open on PR 7924.
+#[test]
+fn the_seam_crossing_recourse_re_refuses_on_the_whole_rim_it_names() {
+    let t = tol();
+    let at = |b: &Body<f64>, v| topo::readback::vertex_point(b, v).expect("a live vertex");
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let top = |b: &Body<f64>, keep: &dyn Fn(Point3<f64>, Point3<f64>) -> bool| -> Vec<EdgeKey> {
+        b.edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = b.edge_vertices(e).expect("live");
+                let (p, q) = (at(b, u), at(b, v));
+                near(p.z, 1.0) && near(q.z, 1.0) && keep(p, q)
+            })
+            .collect()
+    };
+    let at_cut = |b: &Body<f64>, err: &BlendError| match err {
+        BlendError::SeamCrossing { vertex, .. } => {
+            let p = at(b, *vertex);
+            near(p.x, 1.0) && near(p.y, 0.0)
+        }
+        _ => false,
+    };
+    let slot = sweep::test_support::slot_on_a_post(t);
+    let run = top(&slot, &|p, q| !(near(p.x, -3.0) && near(q.x, -3.0)));
+    let whole = top(&slot, &|_, _| true);
+    let stadium = sweep::test_support::stadium_on_a_post(t);
+    let closed = top(&stadium, &|_, _| true);
+    for chamfer in [false, true] {
+        let err = refusal(&slot, &run, 0.1, "the slot's open run", chamfer);
+        assert!(
+            at_cut(&slot, &err),
+            "the open run crosses the cut, got {err:?}"
+        );
+        carries(&err, FILLET3_SEAM_CROSSING_RECOURSE, "the slot's open run");
+        for (body, rim, what) in [
+            (&slot, &whole, "the slot's whole top rim"),
+            (&stadium, &closed, "the stadium's whole closed rim"),
+        ] {
+            let again = refusal(body, rim, 0.1, what, chamfer);
+            assert!(
+                at_cut(body, &again),
+                "{what}: the named request refuses at the same cut, got {again:?}"
+            );
+        }
+    }
+}
 
 /// The refusal appends no named recourse constant — what the table
 /// routes as `Recourse::None` — and still says something.

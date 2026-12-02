@@ -391,7 +391,8 @@ struct Span<T: Real> {
 }
 
 impl<T: Real> Span<T> {
-    /// The span's extent, read off its line over `at`.
+    /// The span's length, read off its line over `at`: exact, a line's
+    /// extent being its chord.
     fn extent(&self) -> geom_core::Lever<T>
     where
         T: geom_core::spline::SpanLocate,
@@ -4619,7 +4620,7 @@ mod variety_reading_rows {
     fn cylinder() -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -4657,7 +4658,7 @@ mod variety_reading_rows {
     fn a_conics_samples_in_band_then_off_are_not_on_the_sphere() {
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let r = 1.0 + in_band();
         // Five samples of a circle's arc, as `carrier_on_surface` reads
@@ -4825,6 +4826,7 @@ fn curved_overlap_cells<T: Decide>(
                     crate::contact::ContactRefusal::NotCertifiable {
                         what: "a line edge on a curved face's ruling whose trim the \
                                containment door does not read",
+                        reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
                     },
                 ),
             }),
@@ -5590,7 +5592,20 @@ fn settle_in_band<T: Decide>(
 /// Whether two straight spans are parallel: `Some(true)` parallel,
 /// `Some(false)` not, `None` escalated (pushed). The margin is
 /// sin(angle of the unit dirs) × the shorter span's own length: the
-/// displacement the angular deviation induces over it.
+/// displacement the angular deviation induces over it. The sine has no
+/// point of its own: its Zero claims the two within the band over their
+/// overlap, which the shorter span's length bounds from above. Its
+/// definite sign is acted on too: it hands the pair to the crossing
+/// reading, never to the overlap's, and that reading's question is over
+/// both whole spans, so it is levered at the shorter span's length, from
+/// below ([`settle_in_band`]'s argument), not at the overlap: two spans
+/// that cross square have projections that overlap over a point, and the
+/// overlap would read them parallel. A span's length is exact (a line's
+/// extent is its chord, both bounds one value). On a short partial
+/// overlap of two near-collinear spans, the definite sign sends to the
+/// crossing reading a pair that stands within the band over that
+/// overlap; that reading then meets them at a point
+/// (`parallel_reading_rows`).
 fn parallel_reading<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
@@ -7434,6 +7449,7 @@ fn line_unread(
             crate::contact::ContactRefusal::NotCertifiable {
                 what: "a face of a two-carrier face pair whose trim the containment door does \
                        not read",
+                reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
             },
         )),
         crate::boolean::FaceUnread::Placement(e) => {
@@ -7544,7 +7560,10 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
             b,
-            crate::contact::ContactRefusal::NotCertifiable { what: why.what() },
+            crate::contact::ContactRefusal::NotCertifiable {
+                what: why.what(),
+                reach: why.reach(),
+            },
         )),
     }
 }
@@ -8063,8 +8082,14 @@ enum Recorded {
 // section too, from this banner to the backstop's header, and holds
 // that it decides nothing of its own.
 
+mod confirm_only;
 mod curved;
+mod finding_solids;
+#[cfg(test)]
+pub(crate) use confirm_only::decided_apart;
+pub(crate) use confirm_only::{Confirmation, confirm_only};
 pub(crate) use curved::{EdgeSpan, edge_span};
+pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
 pub(crate) use face_pair::faces_apart;
@@ -9753,8 +9778,8 @@ fn tangent_sectors<T: Decide>(
         }
     }
     let reach = || {
-        crate::cover::face_reach_from(body, f, p, band)
-            .map(geom_core::Lever::length)
+        crate::cover::face_ball_about(body, f, p, band)
+            .map(geom_brep::ExtentBall::radius)
             .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))
     };
     let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
@@ -11233,6 +11258,18 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
 /// The confirmation direction of the certification diff: every
 /// declaration must have a geometric witness — dead keys, equal keys,
 /// and coincidence-free records are stale, typed.
+/// **What stands behind "a trim the containment door does not read"**:
+/// the door places a point in a face whose trim it has a reading for,
+/// and answers nothing (`Some(None)`, its remainder, no error behind it)
+/// for a face of any other kind of trim. That is a kind outside its
+/// lanes, not a reading that ran: nothing was read of whether the touch
+/// lies in the face, so a record there is no lane's to refuse
+/// ([`crate::contact::ContactReach::NoLane`]). One constant for the
+/// four sites that raise it (three here, one in [`point`]), so they
+/// cannot be classed apart.
+pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach =
+    crate::contact::ContactReach::NoLane;
+
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11443,6 +11480,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 cause: CensusUnsupportedCause::ContactLane(
                     crate::contact::ContactRefusal::NotCertifiable {
                         what: "a face of the face-face record has no extent to read",
+                        reach: crate::contact::ContactReach::Unread,
                     },
                 ),
             });
@@ -11479,7 +11517,9 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a face-face record on two carriers with no closed-form tangent locus \
-                           (plane x cylinder along a ruling, parallel cylinders)",
+                           (the locus holds a plane along a cylinder's ruling and two parallel \
+                           cylinders, and this pair is neither)",
+                    reach: crate::contact::ContactReach::NoLane,
                 },
             ));
             return;
@@ -11519,7 +11559,10 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
             b,
-            crate::contact::ContactRefusal::NotCertifiable { what: why.what() },
+            crate::contact::ContactRefusal::NotCertifiable {
+                what: why.what(),
+                reach: why.reach(),
+            },
         )),
     }
 }
@@ -11626,6 +11669,7 @@ fn confirm_vertex_on_face<T: Decide>(
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a vertex-on-face record on a curved face whose trim \
                            the containment door does not read",
+                    reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
                 },
             ),
         }),
@@ -15898,7 +15942,7 @@ mod tests {
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         });
-        let cyl = body.add_surface(CylFrame::canonical(1.0).surface());
+        let cyl = body.add_surface(CylFrame::canonical(1.0).surface(geom_core::Tol::witness()));
         let arc = body
             .mev(
                 MevSite::Lone {
@@ -19063,7 +19107,7 @@ mod tests {
             let plane = body.add_surface(Surface::Plane {
                 frame: carrier_frame,
             });
-            let cyl = body.add_surface(cyl.surface());
+            let cyl = body.add_surface(cyl.surface(geom_core::Tol::witness()));
             let arc = body
                 .mev(
                     MevSite::Lone {
@@ -21668,7 +21712,7 @@ mod curved_edge_edge {
         });
         let cyl = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         let arc = body
             .mev(
@@ -22420,11 +22464,24 @@ mod split_wedge_tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let at_rest = |b| crate::finish(b, tol).unwrap();
-        let a = at_rest(brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol));
-        let b = at_rest(brick::<f64>((1.0, 2.0), (1.0, 2.0), (0.0, 1.0), tol));
+        let a = at_rest(crate::Built::of(brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        )));
+        let b = at_rest(crate::Built::of(brick::<f64>(
+            (1.0, 2.0),
+            (1.0, 2.0),
+            (0.0, 1.0),
+            tol,
+        )));
         let BooleanResult::Body(pinch) = union(&a, &b, tol).unwrap() else {
             panic!("the pinch is empty");
         };
+        // Read with its record given up: the plane along a face parts it
+        // (`split_along_a_pinch_face`), and this row reads wedges.
+        let pinch = at_rest(crate::Built::of(crate::FinishedBody::into_body(pinch.body)));
         let mut read = 0;
         for (what, origin, normal) in [
             ("across the line", [1.0, 1.0, 0.5], [0.0, 0.0, 1.0]),
@@ -22440,7 +22497,7 @@ mod split_wedge_tests {
                 Vec3::new(normal[0], normal[1], normal[2]),
                 tol,
             );
-            let r = split(&pinch.body, &plane, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let r = split(&pinch, &plane, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             for side in [r.above, r.below] {
                 let SplitPart::Body(body) = side else {
                     continue;
@@ -22681,7 +22738,7 @@ mod arc_interiors {
         });
         let cyl = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(center, n, u),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         });
         let arc = body
             .mev(
@@ -23608,6 +23665,59 @@ mod lone_vertex_rows {
             "the face's polygon reading refuses as a lone loop"
         );
     }
+
+    /// **A tangent fan inside an edge reaches the face's far side, and
+    /// not past its rim**: inside the top edge of the unit box's top face
+    /// at its middle `(½, 0, 1)`, the face's far corners stand `√1.25`
+    /// off, and the half-fan's rim stands at that reach over
+    /// `cos(π/8)`, with its hundredth to spare. Red against the reach
+    /// read twice too long, and against its near side.
+    #[test]
+    fn an_edge_fan_reaches_the_faces_far_side() {
+        use super::Held;
+        let (body, top, _) = box_with_a_lone_ring(Tol::witness());
+        let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+        let geo = super::snapshot(&body);
+        let at = |v| geo.vmap.get(&v).copied().expect("a vertex of the snapshot");
+        let (edge, (a, b)) = body
+            .edges
+            .keys()
+            .find_map(|e| {
+                let (a, b) = body.edge_vertices(e)?;
+                let (pa, pb) = (at(a), at(b));
+                ((pa.z - 1.0).abs() < 1e-12
+                    && (pb.z - 1.0).abs() < 1e-12
+                    && pa.y.abs() < 1e-12
+                    && pb.y.abs() < 1e-12)
+                    .then_some((e, (pa, pb)))
+            })
+            .expect("the top face's edge along y = 0");
+        let p = a + (b - a) * 0.5;
+        let pieces = super::tangent_sectors(&body, &geo, top, p, &[Held::Edge(edge)], band)
+            .expect("the edge's half-plane");
+        let reach = 1.25f64.sqrt();
+        let rim = reach * 1.01 / core::f64::consts::FRAC_PI_8.cos();
+        let mut read = 0;
+        for piece in pieces {
+            let crate::link::TangentPiece::Sector(sector) = piece else {
+                panic!("a planar face's edge pass is a sector")
+            };
+            let _ = sector.map_sector(|s| {
+                for &(x, y) in &s.wedges {
+                    for q in [x, y] {
+                        let d = (q - p).norm();
+                        assert!(
+                            (d - rim).abs() <= 1e-9 * rim,
+                            "a fan point {d} off the edge's middle, not the rim's {rim}"
+                        );
+                        read += 1;
+                    }
+                }
+                s
+            });
+        }
+        assert!(read > 0, "the fan has points");
+    }
 }
 
 #[cfg(test)]
@@ -23749,5 +23859,88 @@ mod edge_view_review_probes {
             let msg = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(f));
             assert!(msg.contains("curve names"), "{what}: {msg}");
         }
+    }
+}
+
+/// **The parallel screen's Zero is read over the shorter span's length**
+/// ([`parallel_reading`]): its claim is the pair within the band over
+/// their overlap, which that length bounds from above.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod parallel_reading_rows {
+    use super::{Span, parallel_reading};
+    use geom_core::{Band, Point3, UnitVec3, Vec3};
+
+    fn span(p0: Point3<f64>, dir: Vec3<f64>, len: f64) -> Span<f64> {
+        let dir = UnitVec3::squared(dir);
+        Span {
+            p0,
+            dir,
+            at: (0.0, len),
+            ends: [p0, p0 + dir.get() * len],
+            points: [None; 2],
+            produced: 0.0,
+            stored: true,
+        }
+    }
+
+    /// A span 10 long on `x̂`, and one a metre long from `(9.5, 0, 0)`
+    /// tilted off it at the sine `s`: the two overlap over half a metre,
+    /// the shorter is 1, the longer 10. Under `(10⁻⁹, 10⁻⁸)`, at
+    /// `s = 0.8·10⁻⁹` the screen reads them parallel (the shorter's
+    /// `0.8·10⁻⁹`), where the longer would read in band; at
+    /// `s = 1.6·10⁻⁹` it reads in band (the shorter's `1.6·10⁻⁹`), where
+    /// the overlap's half metre would read Zero: the lever is the
+    /// shorter span, which bounds the overlap from above, not the
+    /// overlap itself.
+    #[test]
+    fn the_parallel_screen_reads_the_shorter_spans_length() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let long = span(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 10.0);
+        let read = |s: f64| {
+            let short = span(
+                Point3::new(9.5, 0.0, 0.0),
+                Vec3::new((1.0 - s * s).sqrt(), s, 0.0),
+                1.0,
+            );
+            parallel_reading(&long, &short, band, &mut Vec::new())
+        };
+        assert_eq!(
+            read(0.8e-9),
+            Some(true),
+            "Zero at the shorter span's length"
+        );
+        assert_eq!(read(1.6e-9), None, "in band at the shorter span's length");
+    }
+
+    /// **The definite sign is levered at the shorter span too**, the
+    /// crossing reading's question being over both spans. A metre-long span
+    /// overlapping the 10-long one over its last `0.05` at the sine
+    /// `2·10⁻⁸` reads definite (`2·10⁻⁸` over the metre), and goes to the
+    /// crossing reading, though the two stand within `10⁻⁹` over the
+    /// overlap. And a span crossing the long one square, whose projection
+    /// on it is a point, reads definite: an arm the length of the overlap
+    /// would read every square crossing parallel.
+    #[test]
+    fn the_parallel_screens_definite_sign_reads_the_shorter_span() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let long = span(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 10.0);
+        let s = 2e-8_f64;
+        let tail = span(
+            Point3::new(9.95, 0.0, 0.0),
+            Vec3::new((1.0 - s * s).sqrt(), s, 0.0),
+            1.0,
+        );
+        assert_eq!(
+            parallel_reading(&long, &tail, band, &mut Vec::new()),
+            Some(false),
+            "a short partial overlap reads definite over the shorter span"
+        );
+        let square = span(Point3::new(5.0, -0.5, 0.0), Vec3::new(0.0, 1.0, 0.0), 1.0);
+        assert_eq!(
+            parallel_reading(&long, &square, band, &mut Vec::new()),
+            Some(false),
+            "a square crossing reads definite"
+        );
     }
 }

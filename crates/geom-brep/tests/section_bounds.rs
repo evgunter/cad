@@ -63,14 +63,14 @@ fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     };
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, (u - axis * u.dot(axis)).normalize()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -94,12 +94,12 @@ fn measure(s: &Surface<f64>, y: Point3<f64>) -> (f64, Vec3<f64>) {
             let (origin, axis) = (frame.origin(), frame.axis());
             let v = y - origin;
             let r = v - axis * v.dot(axis);
-            ((r.norm() - radius).abs(), r.normalize())
+            ((r.norm() - radius.get()).abs(), r.normalize())
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let v = y - center;
-            ((v.norm() - radius).abs(), v.normalize())
+            ((v.norm() - radius.get()).abs(), v.normalize())
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -883,7 +883,7 @@ fn over_a_box_the_bounds_hold_for_every_member_or_are_not_stated() {
     let lifted = arc.map_scalar(geom_core::Real::from_f64);
     let (d0, d1) = arc.domain();
     let params = (Interval::from_bounds(d0, d0), Interval::from_bounds(d1, d1));
-    let wall = cone(alpha).map_scalar(geom_core::Real::from_f64);
+    let wall = cone(alpha).map_scalar(geom_core::lift::Embed);
     for (width, states) in [(1e-13, true), (1e-3, false)] {
         let cut = Surface::Plane {
             frame: geom::Frame::new(

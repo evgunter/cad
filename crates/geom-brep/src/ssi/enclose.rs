@@ -355,12 +355,12 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             // operand, and squaring it as two independent ones widens
             // it (the interval-square rule). One crossing, bound once,
             // for the same reason.
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             (norm_sq(&subp(b, center)) - r.sqr()) / (two * r)
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (_, w) = axial_split(&subp(b, frame.origin()), &constv(frame.axis()));
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             (norm_sq(&w) - r.sqr()) / (two * r)
         }
         Surface::Torus {
@@ -468,7 +468,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let q = subp(b, center);
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             [q[0] / r, q[1] / r, q[2] / r]
         }
         Surface::Cylinder { frame, radius, .. } => {
@@ -482,7 +482,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let q = subp(b, origin);
             let a = constv(axis);
             let h = dot(&q, &a) * (Interval::from_bounds(2.0, 2.0) - norm_sq(&a));
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             [
                 (q[0] - a[0] * h) / r,
                 (q[1] - a[1] * h) / r,
@@ -1974,7 +1974,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1985,7 +1985,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.6,
+            radius: geom::Radius::fixture(0.6, geom_core::Tol::witness()),
         }
     }
 
@@ -2934,7 +2934,7 @@ pub(super) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let form = super::super::residual::ImplicitForm::of(&sphere).expect("a sphere");
             chart_transverse_margin(
@@ -2987,7 +2987,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.2,
+            radius: geom::Radius::fixture(1.2, geom_core::Tol::witness()),
         };
         let form = super::super::residual::ImplicitForm::of(&sphere).expect("a sphere");
         let m = chart_transverse_margin(
@@ -3883,7 +3883,7 @@ pub(super) mod tests {
                     Vec3::new(h(0.0), h(0.0), h(1.0)),
                     Vec3::new(h(1.0), h(0.0), h(0.0)),
                 ),
-                radius: h(1.0),
+                radius: geom::Radius::fixture(h(1.0), geom_core::Tol::witness()),
             }
         }
 

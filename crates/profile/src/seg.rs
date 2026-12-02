@@ -628,6 +628,9 @@ pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
 /// `‖w‖ + radius` is not zero at a point of the carrier. The shape
 /// readings ahead of it (the arc's length and straightness) take the
 /// radius as a factor and no gap.
+///
+/// A sweep that mints a wall's radius from a validated arc's on the same
+/// band stands on this decision.
 fn radius_positive<T: Decide>(arc: Arc2<T>, band: Band) -> Result<(), SegIssue<T>> {
     let radius = decide_reported(Gate::ArcRadius, Margin::of(arc.radius), band)
         .map_err(SegIssue::escalated)?;

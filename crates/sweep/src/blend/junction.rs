@@ -10,8 +10,10 @@
 //! ([`super::battery::SupportPairs`]); the open band's admitted instance
 //! of this shape is [`super::admit::HostJunction`].
 //!
-//! - the admission both carves share, which reads the verdict and, on
-//!   two support pairs, the shape ([`admit`], over [`shape`]);
+//! - the admission both carves share ([`admit`]): it reads the verdict,
+//!   refuses a junction on one support pair (the band crossing a cut
+//!   between two faces of one record, or a pinch), and on two reads the
+//!   shape ([`shape`]);
 //! - where its feet are, and the section between them ([`read`]);
 //! - the split of the edge between its two mates at the mate foot
 //!   ([`split_mate`], over [`split_at`]);
@@ -50,7 +52,7 @@ use topo::construction::{Construct, MevSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
-use super::arms::{BallSection, EdgeBlend, radial_about};
+use super::arms::{BallSection, EdgeBlend, frame_about};
 use super::battery::{SupportPairs, junction_pairs};
 use super::build::outward_of;
 use super::chain::Link;
@@ -62,7 +64,7 @@ use super::surgery::{
     unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
-use super::{BlendError, UnbuiltEnd};
+use super::{BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused};
 
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
@@ -95,30 +97,20 @@ pub(super) const JUNCTION_EDGE_ASTRAY: &str =
 /// # Errors
 ///
 /// Those above, and [`shape`]'s.
-pub(super) fn admit<T: Decide>(
+pub(super) fn admit<T: Decide, B>(
     body: &Body<T>,
     vertex: VertexKey,
-    arriving: &Link<T>,
-    leaving: &Link<T>,
+    arriving: &Link<T, B>,
+    leaving: &Link<T, B>,
     named: EdgeKey,
 ) -> Result<Trihedron, BlendError> {
     match junction_pairs(body, arriving, leaving)? {
         SupportPairs::Two => shape(body, vertex, arriving, leaving, named),
-        SupportPairs::One => {
-            let faces = |l: &Link<T>| {
-                let mut f = [l.face_a, l.face_b];
-                f.sort_unstable();
-                f
-            };
-            Err(if faces(arriving) == faces(leaving) {
-                unbuilt_chain(named, JUNCTION_PINCH)
-            } else {
-                BlendError::SeamCrossing {
-                    edge: named,
-                    vertex,
-                }
-            })
-        }
+        SupportPairs::AcrossCut => Err(BlendError::SeamCrossing {
+            edge: named,
+            vertex,
+        }),
+        SupportPairs::SameFaces => Err(unbuilt_chain(named, JUNCTION_PINCH)),
     }
 }
 
@@ -136,26 +128,37 @@ pub(super) fn admit<T: Decide>(
 /// [`BlendError::UnsupportedChain`] with one of the `JUNCTION_*` details;
 /// [`BlendError::BodyNotIntact`] when the orbit or the edge does not
 /// resolve.
-fn shape<T: Decide>(
+fn shape<T: Decide, B>(
     body: &Body<T>,
     vertex: VertexKey,
-    arriving: &Link<T>,
-    leaving: &Link<T>,
+    arriving: &Link<T, B>,
+    leaving: &Link<T, B>,
     named: EdgeKey,
 ) -> Result<Trihedron, BlendError> {
-    let sectioned = |l: &Link<T>| l.arm.is_plane_plane() || l.arm.is_coaxial();
+    let sectioned = |l: &Link<T, B>| l.arm.is_plane_plane() || l.arm.is_coaxial();
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
     }
-    let host = shared_face(arriving.supports(), leaving.supports())
-        .map_err(|_| unbuilt_chain(named, JUNCTION_NO_HOST))?;
+    // On two support pairs the links' faces differ, since one face pair
+    // is one record pair: they share one face or none, never both.
+    let host = match shared_face(arriving.supports(), leaving.supports()) {
+        Ok(host) => host,
+        Err(Misread::NoShared) => return Err(unbuilt_chain(named, JUNCTION_NO_HOST)),
+        Err(m) => unreachable!(
+            "junction shape: links on two support pairs share at most one face, so the shared \
+             face reads one or none, not {m:?}"
+        ),
+    };
     if outward_of(body, host).is_none() {
         return Err(unbuilt_chain(named, JUNCTION_HOST_CURVED));
     }
     Trihedron::read(body, vertex, [arriving, leaving])?.map_err(|m| match m {
-        Misread::NoShared | Misread::BothShared => unbuilt_chain(named, JUNCTION_NO_HOST),
         Misread::Valence => unbuilt_chain(named, JUNCTION_VALENCE),
         Misread::Astray => unbuilt_chain(named, JUNCTION_EDGE_ASTRAY),
+        Misread::NoShared | Misread::BothShared => unreachable!(
+            "junction shape: the links' one shared face was read above, and the trihedron \
+             reads the same two face pairs, not {m:?}"
+        ),
     })
 }
 
@@ -274,7 +277,7 @@ pub(super) fn read<T: Decide>(
     other: &Link<T>,
 ) -> Result<JunctionReading<T>, BlendError> {
     let of = |l: &Link<T>| {
-        BallSection::of(&l.blend, p).ok_or_else(|| {
+        BallSection::of(&l.blend.record.band, p).ok_or_else(|| {
             unbuilt_geometry(
                 EntityId::Edge(l.edge),
                 "a junction's band has no rolling-ball section",
@@ -305,12 +308,20 @@ pub(super) fn read<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`stored_piece`]'s, for a torus or frustum link's arc.
+/// [`stored_piece`]'s, for a torus or frustum link's arc; a seam that
+/// does not mint ([`carrier_frame_refused`]).
 pub(super) fn band_chart<T: Decide>(
     body: &Body<T>,
     l: &Link<T>,
     at: Option<&JunctionReading<T>>,
+    band: Band,
 ) -> Result<Surface<T>, BlendError> {
+    let seamed = |origin: Point3<T>, axis, reference| {
+        frame_about(origin, axis, reference, band).map_err(carrier_frame_refused(
+            BlendSite::Link { edge: l.edge },
+            EntityId::Edge(l.edge),
+        ))
+    };
     Ok(match (&l.blend.surface, at) {
         (
             &Surface::Torus {
@@ -321,11 +332,14 @@ pub(super) fn band_chart<T: Decide>(
             },
             _,
         ) => {
-            let (center, axis) = (torus_frame.origin(), torus_frame.axis());
+            let center = torus_frame.origin();
             let (c, (t0, t1)) = stored_piece(body, l.edge)?;
-            let radial = radial_about(center, axis, c.eval(geom::mid_param(t0, t1)));
             Surface::Torus {
-                frame: geom::Frame::new(center, axis, -radial),
+                frame: seamed(
+                    center,
+                    torus_frame.axis_unit(),
+                    center - c.eval(geom::mid_param(t0, t1)),
+                )?,
                 major_radius,
                 minor_radius,
             }
@@ -338,11 +352,14 @@ pub(super) fn band_chart<T: Decide>(
             },
             _,
         ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
+            let apex = cone_frame.origin();
             let (c, (t0, t1)) = stored_piece(body, l.edge)?;
-            let radial = radial_about(apex, axis, c.eval(geom::mid_param(t0, t1)));
             Surface::Cone {
-                frame: geom::Frame::new(apex, axis, -radial),
+                frame: seamed(
+                    apex,
+                    cone_frame.axis_unit(),
+                    apex - c.eval(geom::mid_param(t0, t1)),
+                )?,
                 half_angle,
             }
         }
@@ -358,10 +375,9 @@ pub(super) fn band_chart<T: Decide>(
                 section: Section::Circle(section),
             }),
         ) => {
-            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
             let mid = (*host_foot - section.centre) + (*mate_foot - section.centre);
             Surface::Cylinder {
-                frame: geom::Frame::new(origin, axis, -(mid - axis * mid.dot(axis)).normalize()),
+                frame: seamed(cylinder_frame.origin(), cylinder_frame.axis_unit(), -mid)?,
                 radius,
             }
         }
@@ -861,7 +877,14 @@ mod tests {
                     .iter()
                     .find(|o| o.link().start == *v || o.link().end == *v)
                     .unwrap();
-                let c = cut_off_plan(&body, o, *v, section.clone()).unwrap();
+                let c = cut_off_plan(
+                    &body,
+                    o,
+                    *v,
+                    section.clone(),
+                    geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+                )
+                .unwrap();
                 let l = o.link();
                 PlannedStation {
                     vertex: *v,
@@ -975,7 +998,7 @@ mod tests {
             if point(u) == q { u } else { v }
         };
         let band = Band::linear(tol).unwrap();
-        let link = |e| -> Link<f64> {
+        let link = |e| -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
             match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
                 Ok(Resolved::Link(l)) => l,
                 _ => panic!("an L-plate edge resolves as a link"),
@@ -1006,7 +1029,7 @@ mod tests {
             "the host is both links'"
         );
 
-        let refusal = |a: &Link<f64>, b: &Link<f64>, v| match shape(&body, v, a, b, named) {
+        let refusal = |a: &Link<f64, _>, b: &Link<f64, _>, v| match shape(&body, v, a, b, named) {
             Err(BlendError::UnsupportedChain { detail, .. }) => detail,
             other => panic!("an unsupported chain, got {other:?}"),
         };

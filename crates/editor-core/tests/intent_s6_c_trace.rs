@@ -796,7 +796,7 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     assert!(
         matches!(
             ev.node_error(union).map(|e| &e.kind),
-            Some(NodeErrorKind::Boolean(e))
+            Some(NodeErrorKind::Boolean { error: e, .. })
                 if matches!(
                     e.kind(),
                     topo::BooleanErrorKind::CurvedPierceUnsupported

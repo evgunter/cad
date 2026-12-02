@@ -206,6 +206,13 @@ impl<T: Decide> FirstHarmonic<T> {
     pub fn most(&self) -> T {
         self.lo.magnitude().max(self.hi.magnitude())
     }
+
+    /// The noise the pose's meter reads (`curve_face_pose_noise`): the
+    /// larger of the extremes' error bounds, a bound on the residual's
+    /// error at every `θ`.
+    pub fn noise(&self) -> T {
+        self.lo.error.max(self.hi.error)
+    }
 }
 
 /// **The two roots of a first harmonic the pose read crossing**

@@ -116,7 +116,7 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -130,7 +130,7 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -146,13 +146,6 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "plane_degenerate",
             Surface::Plane {
                 frame: geom::Frame::new(origin(), axis(), Vec3::zero()),
-            },
-        ),
-        (
-            "sphere_r0",
-            Surface::Sphere {
-                frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: 0.0,
             },
         ),
     ]

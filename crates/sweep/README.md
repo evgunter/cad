@@ -573,7 +573,7 @@ recourse must be true at every site its tag can fire**.
 rim whole, every arc the seam split it into), and the closed-rim
 surgery serves it on either material side: it takes that multi-link
 closed chain as one annulus (`AnnulusRim::crossings`, one
-`SeamCrossing` per arc, each side's support several faces of one
+`AnnulusSeam` per arc, each side's support several faces of one
 surface), removing material on a convex rim and adding it on a concave
 one, so the sentence conditions on nothing. A pole-touching body with
 merged caps (`merge_coplanar_faces` — the repair every boolean consumer
@@ -850,10 +850,10 @@ A support is its stored surface record, and one junction verdict
 support pair or two; predicate 4's band reading, the closed and open
 doors (`junction::admit`) and the reach's sections all read it, and the
 shape (`junction::shape`) is read only on two. Two consecutive links on
-one support pair inside such a chain put the band across the cut
-between two faces of one surface, a curved record's period cut, and
-refuse `SeamCrossing`, whose recourse is to request the whole closed
-rim; a chain sharing no one face refuses `UnsupportedChain`. The section is named `BandSection { vertex }`,
+one support pair inside such a chain on two faces of one record put
+the band across the cut between them, at rest a curved record's period
+cut, and refuse `SeamCrossing`; on the same two faces (a pinch) they
+refuse `UnsupportedChain`, as does a chain sharing no one face. The section is named `BandSection { vertex }`,
 after the junction vertex it replaces.
 
 **An open chain of mixed links** — a run of an outline's lines and arcs

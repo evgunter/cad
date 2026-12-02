@@ -353,7 +353,7 @@ fn a_cusp_corner_is_read_one_order_down() {
     });
     let wall = body.add_surface(geom::Surface::Cylinder {
         frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let arc = body
         .mev(
@@ -667,7 +667,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
             (true, false, true, true) => (
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(centre, x, Vec3::unit_y()),
-                    radius,
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 },
                 false,
             ),

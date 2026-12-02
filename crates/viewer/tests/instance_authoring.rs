@@ -1126,11 +1126,16 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.shelf.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
     session.pump();
-    let space =
-        viewer::display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-            .expect("the seated post is in the resolved shelf's space");
+    let space = viewer::display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the seated post is in the resolved shelf's space")
+    .space();
     assert_eq!(
-        Some(space),
+        space,
         session.doc().node_space(bench.shelf_i),
         "the post is placed into the shelf's space"
     );

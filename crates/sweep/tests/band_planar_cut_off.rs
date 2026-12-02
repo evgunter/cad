@@ -102,11 +102,11 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
                     Surface::Cylinder { frame, radius, .. } => {
                         let (origin, axis) = (frame.origin(), frame.axis());
                         let d = p - origin;
-                        ((d - axis * d.dot(axis)).norm() - radius).abs()
+                        ((d - axis * d.dot(axis)).norm() - radius.get()).abs()
                     }
                     Surface::Sphere { frame, radius, .. } => {
                         let center = frame.origin();
-                        ((p - center).norm() - radius).abs()
+                        ((p - center).norm() - radius.get()).abs()
                     }
                     ref other => panic!("an end arc joins a {other:?}"),
                 };
@@ -122,6 +122,14 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
 /// quadrature lane's pad (zero on a closed-form `f64` inventory, the
 /// lane's on a curved face trimmed by an ellipse: a fillet's band at an
 /// oblique end face).
+///
+/// **Measured at the resolution the rows' claims need.** A resolution is
+/// read over the whole surface (`[tolerance.measure]`), so its half-width
+/// is at most `len·A/2` for the body's area `A`; the rows claim a pad
+/// under [`pad_ceiling`] and a midpoint within [`midpoint_tol`], so the
+/// body is asked at the `len` that holds its half-width to a quarter of
+/// the tighter of the two, never finer than ε. The area is the pinned
+/// reading's.
 pub(crate) fn volume_enclosure<
     T: topo::CertifiedPolicy
         + Bounds
@@ -130,12 +138,18 @@ pub(crate) fn volume_enclosure<
 >(
     body: &Body<T>,
 ) -> (f64, f64) {
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+    let finished =
+        topo::test_support::finished("the measured body", topo::Body::clone(body), tol());
+    let pinned = topo::mass_properties(
+        &finished,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
+    let area = pinned.enclosure.surface_area.hi();
+    let len = (0.5 * midpoint_tol().min(pad_ceiling()) / area).max(tol().eps());
+    let p = topo::mass_properties(&finished, tol(), topo::test_support::resolution(len))
+        .expect("certified props");
     let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
     (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
 }

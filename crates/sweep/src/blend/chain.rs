@@ -15,13 +15,18 @@ use geom_core::{Lever, Real};
 use topo::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::ClassifiedMargin;
-use super::arms::{BlendArm, EdgeBlend};
+use super::arms::{BandRecord, Banded, BlendArm, EdgeBlend, TrimRecord};
 
 /// One resolved link of a chain: its edge, its two supports (with
 /// their outward normals already folded through the stored sense
 /// bits), the analytic arm it takes, and the blend that arm derives.
+///
+/// **The band is a type parameter, so no entity exists before the
+/// battery passes.** The battery holds `Link<T, ArmRecord<T>>`, the arm's
+/// numbers ([`super::arms::ArmRecord`]); the verdict holds the default, `Link<T>`,
+/// whose band the one post-battery mint stated ([`super::arms::ArmRecord::mint`]).
 #[derive(Clone, Debug)]
-pub struct Link<T: Real> {
+pub struct Link<T: Real, B = EdgeBlend<T>> {
     /// The edge being blended.
     pub edge: EdgeKey,
     /// The face on the `he_plus` side.
@@ -37,9 +42,10 @@ pub struct Link<T: Real> {
     pub end: VertexKey,
     /// Which analytic arm the support pair takes.
     pub arm: BlendArm,
-    /// The blend the arm derives — surface, spine curvature, and the
-    /// two trimlines with their EXACT setbacks.
-    pub blend: EdgeBlend<T>,
+    /// The blend the arm derives — its band, and the two trimlines with
+    /// their EXACT setbacks: as numbers in the battery, as entities in
+    /// the verdict.
+    pub blend: B,
     /// The link's convexity verdict.
     pub convexity: Convexity,
     /// The margin that verdict was decided from, kept whole: the sign
@@ -66,8 +72,29 @@ impl<T: Real> Link<T> {
     /// **This link's trim on its support `face`** — the trimline there
     /// and the setback to it; `None` when `face` is neither support.
     pub(crate) fn trim_on(&self, face: FaceKey) -> Option<&super::arms::Trim<T>> {
-        (self.face_a == face || self.face_b == face)
+        self.stands_on(face)
             .then(|| self.blend.trims(self.face_a == face).0)
+    }
+}
+
+impl<T: Real, B: Banded<T>> Link<T, B> {
+    /// **This link's trim on its support `face`, as numbers** — the
+    /// one reading of [`Link::trim_on`] the battery has.
+    pub(crate) fn trim_record(&self, face: FaceKey) -> Option<&TrimRecord<T>> {
+        self.stands_on(face)
+            .then(|| self.blend.record().trims(self.face_a == face).0)
+    }
+
+    /// The link's band as numbers.
+    pub(crate) fn band(&self) -> &BandRecord<T> {
+        &self.blend.record().band
+    }
+}
+
+impl<T: Real, B> Link<T, B> {
+    /// Whether `face` is one of this link's two supports.
+    pub(crate) fn stands_on(&self, face: FaceKey) -> bool {
+        self.face_a == face || self.face_b == face
     }
 
     /// **This link's two supports**, `face_a` then `face_b`.
@@ -156,11 +183,11 @@ impl Junction {
 /// refusal. The two link fields are private for exactly that reason: a
 /// public `Vec` would re-admit the state the walk cannot produce.
 #[derive(Clone, Debug)]
-pub struct Chain<T: Real> {
+pub struct Chain<T: Real, B = EdgeBlend<T>> {
     /// The chain's first link, in walk order.
-    first: Link<T>,
+    first: Link<T, B>,
     /// The links after [`Chain::first`], in walk order.
-    rest: Vec<Link<T>>,
+    rest: Vec<Link<T, B>>,
     /// The vertices at which consecutive links meet — the junctions
     /// predicate 4 judges — each with the two links that meet there.
     /// One per adjacent pair, plus the wrap-around on a closed chain,
@@ -176,15 +203,15 @@ pub struct Chain<T: Real> {
     pub closure: ChainClosure,
 }
 
-impl<T: Real> Chain<T> {
+impl<T: Real, B> Chain<T, B> {
     /// Assemble a chain from its first link and the rest.
     ///
     /// The signature is the invariant: there is no way to spell a chain
     /// with no links, here or anywhere else.
     #[must_use]
     pub(crate) fn new(
-        first: Link<T>,
-        rest: Vec<Link<T>>,
+        first: Link<T, B>,
+        rest: Vec<Link<T, B>>,
         junctions: Vec<Junction>,
         closure: ChainClosure,
     ) -> Self {
@@ -197,17 +224,33 @@ impl<T: Real> Chain<T> {
     }
 
     /// The chain's first link in walk order — always present.
-    pub fn first(&self) -> &Link<T> {
+    pub fn first(&self) -> &Link<T, B> {
         &self.first
     }
 
     /// The links after [`Chain::first`], in walk order.
-    pub fn rest(&self) -> &[Link<T>] {
+    pub fn rest(&self) -> &[Link<T, B>] {
         &self.rest
     }
 
+    /// **The same chain, each link's band mapped by `f`** in walk order:
+    /// the post-battery mint's walk over a chain.
+    pub(crate) fn try_map<C, E>(
+        self,
+        mut f: impl FnMut(Link<T, B>) -> Result<Link<T, C>, E>,
+    ) -> Result<Chain<T, C>, E> {
+        let first = f(self.first)?;
+        let rest = self.rest.into_iter().map(f).collect::<Result<_, _>>()?;
+        Ok(Chain {
+            first,
+            rest,
+            junctions: self.junctions,
+            closure: self.closure,
+        })
+    }
+
     /// Every link, in walk order. Never empty.
-    pub fn links(&self) -> impl Iterator<Item = &Link<T>> + Clone {
+    pub fn links(&self) -> impl Iterator<Item = &Link<T, B>> + Clone {
         core::iter::once(&self.first).chain(self.rest.iter())
     }
 
@@ -240,7 +283,7 @@ impl<T: Real> Chain<T> {
 /// (three links meet at every box vertex), while filleting a pip rim
 /// yields one CLOSED chain (two links meet at every rim vertex) —
 /// with no geometric decision taken anywhere in the walk.
-pub(crate) fn walk_chains<T: Real>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
+pub(crate) fn walk_chains<T: Real, B: Clone>(links: Vec<Link<T, B>>) -> Vec<Chain<T, B>> {
     let mut inc: Vec<(VertexKey, Vec<usize>)> = Vec::new();
     let bump = |v: VertexKey, i: usize, inc: &mut Vec<(VertexKey, Vec<usize>)>| match inc
         .iter_mut()
@@ -263,7 +306,7 @@ pub(crate) fn walk_chains<T: Real>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
     };
     let ends = |i: usize| (links[i].start, links[i].end);
     let mut used = vec![false; links.len()];
-    let mut chains: Vec<Chain<T>> = Vec::new();
+    let mut chains: Vec<Chain<T, B>> = Vec::new();
     for seed in 0..links.len() {
         if used[seed] {
             continue;
@@ -408,12 +451,15 @@ pub(crate) fn walk_chains<T: Real>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
 /// run's own walk order. A closed chain with a turn opens there: its
 /// runs are read starting after its first turn, so the wrap-around
 /// junction, if it is not a turn, falls inside a run like any other.
-pub(super) fn break_at_turns<T: Real>(chain: Chain<T>, turns: &[usize]) -> Vec<Chain<T>> {
+pub(super) fn break_at_turns<T: Real, B: Clone>(
+    chain: Chain<T, B>,
+    turns: &[usize],
+) -> Vec<Chain<T, B>> {
     if turns.is_empty() {
         return vec![chain];
     }
     let n = chain.link_count();
-    let links: Vec<Link<T>> = chain.links().cloned().collect();
+    let links: Vec<Link<T, B>> = chain.links().cloned().collect();
     // Each turn ends the run its arriving link belongs to.
     let turn_at = |arriving: usize| -> Option<VertexKey> {
         turns
