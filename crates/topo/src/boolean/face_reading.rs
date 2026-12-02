@@ -11,8 +11,9 @@
 //!   end's: the vertex rows own it.
 //! - **A window** holds no point of the face when none of its meetings
 //!   with the carrier can be: they are localized into clusters by
-//!   bisection (`localize`, a first- and a second-order bound on the
-//!   distance over each piece, halving to the tangency floor), and each
+//!   bisection (`localize`: a first- and a second-order bound on the
+//!   distance over each piece, a piece its own ball reads off the face
+//!   settled as it is read, halving to the tangency floor), and each
 //!   cluster is read by its ball. Let `m` be the cluster's middle, `ℓ`
 //!   its reach along the carrier at the carrier's speed bound
 //!   (`geom_core::bisect::reach`), and `(dist, foot)` the surface's signed
@@ -325,10 +326,34 @@ pub(super) fn window_off_face<T: Decide + Bounds>(
     };
     let speed = geom::carrier_speed::speed_range(carrier).1;
     let bend = geom::carrier_speed::curvature_hi(carrier);
-    let Some(clusters) = localize(surface, carrier, (speed, bend), rho, (lo, hi), band) else {
+    let escalate = T::from_f64(band.escalate());
+    // A piece certified off the face by its own ball as it is read, so a
+    // stretch beside the carrier that runs off the face is read at its
+    // own scale rather than cut to the floor. A refusal in band is no
+    // verdict, and leaves the piece to be read finer; a fault stops.
+    let piece_off = |(a, b): (T, T)| -> Result<bool, BooleanError> {
+        let Some((dist, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
+            return Ok(false);
+        };
+        let radius = geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate;
+        match ball_off_face(y, face, foot, radius, rho, band) {
+            Ok(off) => Ok(off),
+            Err(e) if e.refusal().is_ok() => Ok(false),
+            Err(e) => Err(e),
+        }
+    };
+    let Some(clusters) = localize(
+        surface,
+        carrier,
+        (speed, bend),
+        rho,
+        (lo, hi),
+        band,
+        piece_off,
+    )?
+    else {
         return Ok(false);
     };
-    let escalate = T::from_f64(band.escalate());
     // Every cluster off the face, an identity: any cluster not certified
     // off answers `false`, whatever an earlier cluster read ([`climb`],
     // [`Answering::Any`]). A cluster in band is kept by its standing
@@ -351,9 +376,14 @@ pub(super) fn window_off_face<T: Decide + Bounds>(
     }
 }
 
-/// A localization that stopped with no clusters to answer: a piece
-/// with no distance, or more clusters than [`CLUSTER_BUDGET`].
-struct Unlocalized;
+/// Why a localization stopped before every piece settled.
+enum Stopped {
+    /// No clusters to answer: a piece with no distance, or more clusters
+    /// than [`CLUSTER_BUDGET`].
+    Unlocalized,
+    /// A fault a piece's ball read.
+    Fault(BooleanError),
+}
 
 /// **The parameter runs of `(lo, hi)` that may meet the carrier**, in
 /// order, the curve's speed and curvature bounds and the carrier's reach
@@ -380,11 +410,17 @@ struct Unlocalized;
 ///
 /// Near a tangency the first clears nothing finer than the band; the
 /// second clears pieces in proportion to their distance from the touch.
-/// A piece neither clears is halved down to the tangency floor of the
+/// A piece neither clears is settled too where `off` certifies it off
+/// the face (its own ball's reading, [`window_off_face`]); otherwise it
+/// is halved down to the tangency floor of the
 /// radius the carrier's level sets part from the curve over (its reach,
 /// or on a plane the curve's own radius of curvature; no finite bend sets
 /// no floor, and the walk runs to its budget), and the pieces left at the
 /// floor run together into clusters.
+///
+/// # Errors
+///
+/// `off`'s.
 fn localize<T: Decide + Bounds>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -392,7 +428,8 @@ fn localize<T: Decide + Bounds>(
     rho: MedialDistance<T>,
     (lo, hi): (T, T),
     band: Band,
-) -> Option<Vec<(T, T)>> {
+    mut off: impl FnMut((T, T)) -> Result<bool, BooleanError>,
+) -> Result<Option<Vec<(T, T)>>, BooleanError> {
     use geom_core::bisect::Step;
     let parting = match rho {
         MedialDistance::Bounded(rho) => rho,
@@ -410,7 +447,7 @@ fn localize<T: Decide + Bounds>(
         let mid = geom::mid_param(a, b);
         let ell = geom_core::bisect::reach(speed, (a, b));
         let Some((dist, _, normal)) = distance(surface, carrier.eval(mid)) else {
-            return Step::Stop(Unlocalized);
+            return Step::Stop(Stopped::Unlocalized);
         };
         let tangent = carrier.deriv(mid);
         let slope = (normal.dot(tangent) / tangent.norm()).abs();
@@ -445,6 +482,14 @@ fn localize<T: Decide + Bounds>(
             broken = true;
             return Step::Settled;
         }
+        match off((a, b)) {
+            Ok(true) => {
+                broken = true;
+                return Step::Settled;
+            }
+            Ok(false) => {}
+            Err(e) => return Step::Stop(Stopped::Fault(e)),
+        }
         if ell.hi() > floor {
             return Step::Halve([(a, mid), (mid, b)]);
         }
@@ -452,7 +497,7 @@ fn localize<T: Decide + Bounds>(
             Some(last) if !broken => last.1 = b,
             _ => {
                 if out.len() == CLUSTER_BUDGET {
-                    return Step::Stop(Unlocalized);
+                    return Step::Stop(Stopped::Unlocalized);
                 }
                 out.push((a, b));
             }
@@ -461,8 +506,9 @@ fn localize<T: Decide + Bounds>(
         Step::Settled
     });
     match walk {
-        Ok(None) => Some(out),
-        Ok(Some(Unlocalized)) | Err(_) => None,
+        Ok(None) => Ok(Some(out)),
+        Ok(Some(Stopped::Fault(e))) => Err(e),
+        Ok(Some(Stopped::Unlocalized)) | Err(_) => Ok(None),
     }
 }
 
@@ -635,3 +681,7 @@ pub(super) fn ball_off_face<T: Decide + Bounds>(
 #[cfg(test)]
 #[path = "face_reading_rows.rs"]
 mod face_reading_rows;
+
+#[cfg(test)]
+#[path = "carrier_touch_rows.rs"]
+mod carrier_touch_rows;

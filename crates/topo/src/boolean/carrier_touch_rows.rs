@@ -19,9 +19,9 @@ use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Walk, ball_off_face, edge_clear_of_ball, off_face, parting, reach};
+use super::{MedialDistance, ball_off_face, localize, reach, window_off_face};
 use crate::body::Body;
-use crate::boolean::face_reading::MedialDistance;
+use crate::boolean::carrier_touch::edge_clear_of_ball;
 use crate::boxes;
 use crate::entity::EdgeKey;
 use crate::euler::MevSite;
@@ -32,23 +32,13 @@ use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 fn clusters(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
-    (speed, bend): (geom_core::SupSpeed<f64>, f64),
+    rates: (geom_core::SupSpeed<f64>, f64),
     rho: MedialDistance<f64>,
     span: (f64, f64),
     band: Band,
 ) -> Option<Vec<(f64, f64)>> {
-    let walk = Walk {
-        carrier,
-        surface,
-        speed,
-        bend,
-        rho,
-        floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()),
-        ends: [carrier.eval(span.0), carrier.eval(span.1)],
-        band,
-    };
-    walk.clusters(span, |_| Ok(false))
-        .expect("no piece is read against a face")
+    localize(surface, carrier, rates, rho, span, band, |_| Ok(false))
+        .unwrap_or_else(|e| panic!("no piece is read against a face: {e:?}"))
 }
 
 fn band() -> Band {
@@ -387,7 +377,7 @@ fn a_spiric_or_spline_touch_past_the_face_is_off_it() {
             ("spiric", spiric_touching(u), (-0.4, 0.4)),
             ("spline", spline_touching(u), (0.0, 1.0)),
         ] {
-            let got = off_face(&body, face, &surface, &curve, span, band());
+            let got = window_off_face(&body, face, &surface, &curve, span, band());
             assert!(
                 matches!(got, Ok(b) if b == off),
                 "a {what} touching the wall at azimuth {u}: {got:?}"
@@ -549,7 +539,7 @@ fn a_spline_with_a_corner_crossing_the_face_is_not_off_it() {
         geom::carrier_speed::curvature_hi(&c).is_infinite(),
         "the corner is a crease, which bounds no curvature"
     );
-    let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+    let got = window_off_face(&body, face, &surface, &c, (0.0, 1.0), band());
     assert!(
         matches!(got, Ok(false)),
         "the spline crosses the sheet at azimuth ~0.71, on the face: {got:?}"
@@ -596,7 +586,7 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
         Interval::from_bounds(0.0, 0.0),
         Interval::from_bounds(2.0, 2.0),
     );
-    let got = off_face(&body, face, &surface, &c, span, band());
+    let got = window_off_face(&body, face, &surface, &c, span, band());
     assert!(
         matches!(got, Ok(true)),
         "the crossing lies past the sheet: {got:?}"
@@ -649,56 +639,10 @@ fn a_long_stretch_in_band_beside_the_face_is_read_by_its_balls() {
         1.0,
         Vec3::unit_x(),
     );
-    let got = off_face(&body, face, &surface, &c, (0.0, 6.0), band());
+    let got = window_off_face(&body, face, &surface, &c, (0.0, 6.0), band());
     assert!(
         matches!(got, Ok(true)),
         "the arc lies above the face: {got:?}"
-    );
-}
-
-/// **A span within the band of its ends is their meeting.** A segment
-/// tangent to the quarter sheet's wall in its interior, `ε/4` long: every
-/// point lies within the band of an end, so nothing of it is the face's,
-/// whatever its ends read.
-#[test]
-fn a_span_within_the_band_of_its_ends_is_their_meeting() {
-    let (body, face, surface) = quarter_sheet();
-    let (p, _, t) = on_unit_cylinder(0.7);
-    let c = Curve3::line(p, geom::stated_direction(t));
-    let got = off_face(
-        &body,
-        face,
-        &surface,
-        &c,
-        (0.0, 0.25 * band().zero()),
-        band(),
-    );
-    assert!(
-        matches!(got, Ok(true)),
-        "a span inside the band of its ends: {got:?}"
-    );
-}
-
-/// **The band's gap is not an end's.** The segment of
-/// [`a_span_within_the_band_of_its_ends_is_their_meeting`], `3·ε` long:
-/// its middle lies `1.5·ε` from either end, in the band's gap of both, so
-/// it is no end's meeting, and it lies on the face.
-#[test]
-fn a_span_past_the_band_of_its_ends_keeps_its_middle() {
-    let (body, face, surface) = quarter_sheet();
-    let (p, _, t) = on_unit_cylinder(0.7);
-    let c = Curve3::line(p, geom::stated_direction(t));
-    let got = off_face(
-        &body,
-        face,
-        &surface,
-        &c,
-        (0.0, 3.0 * band().zero()),
-        band(),
-    );
-    assert!(
-        matches!(got, Ok(false)),
-        "its middle is in the gap of both ends: {got:?}"
     );
 }
 
@@ -728,7 +672,7 @@ fn a_crossing_within_the_band_of_the_rim_is_the_faces() {
             points.extend((0..=3).map(|k| from + (to - from) * (f64::from(k) / 3.0)));
             points.extend([z, z - radial(z) * lift]);
             let last = (points.len() - 1) as f64;
-            let got = off_face(
+            let got = window_off_face(
                 &body,
                 face,
                 &surface,

@@ -9,7 +9,12 @@
 //! bisection on that sample: none of the walk's Bernstein rows, cuts or
 //! brackets.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::cast_precision_loss)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
@@ -536,7 +541,7 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             }
         }
         for pair in windows.windows(2) {
-            if !(pair[0].window.1 < pair[1].window.0) {
+            if pair[0].window.1 >= pair[1].window.0 {
                 bad.push(format!("{label}: windows not apart {windows:?}"));
             }
         }

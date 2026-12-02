@@ -563,3 +563,86 @@ fn cover_all(a: &Body<f64>, b: &Body<f64>, side: CoverSide) -> GluedPairs<f64> {
     }
     declared
 }
+
+/// The parabola `y = 1 − 0.8x²` in the plane `z = 0` over `x ∈ [−0.4,
+/// 1.5]`, as a quadratic Bézier. Against the unit cylinder about `z` it
+/// is inside the wall at its start, touches it from inside at `(0, 1)`
+/// (azimuth `π/2`), and leaves it at `x = √0.6/0.8` (azimuth `0.2527`):
+/// `x² + y² − 1 = x²(0.64x² − 0.6)`.
+const KISS_THEN_LEAVE: [Point3<f64>; 3] = [
+    Point3::new(-0.4, 0.872, 0.0),
+    Point3::new(0.55, 1.48, 0.0),
+    Point3::new(1.5, -0.8, 0.0),
+];
+
+/// Where [`KISS_THEN_LEAVE`] leaves the unit cylinder, from its closed
+/// form.
+fn kiss_leaves() -> Point3<f64> {
+    let x = 0.6f64.sqrt() / 0.8;
+    Point3::new(x, 1.0 - 0.8 * x * x, 0.0)
+}
+
+fn kiss_sheet() -> (Body<f64>, FaceKey, EdgeKey) {
+    for (x, p) in [(-0.4, KISS_THEN_LEAVE[0]), (1.5, KISS_THEN_LEAVE[2])] {
+        assert!(
+            (p.y - (1.0 - 0.8 * x * x)).abs() < 1e-15 && (p.x - x).abs() < 1e-15,
+            "the net's ends are the parabola's"
+        );
+    }
+    // A quadratic's middle control point is where its end tangents meet:
+    // `(x0 + x1)/2`, `1 − 0.8·x0·x1`.
+    assert!(
+        (KISS_THEN_LEAVE[1] - Point3::new(0.55, 1.0 + 0.8 * 0.4 * 1.5, 0.0)).norm() < 1e-15,
+        "the net is the parabola"
+    );
+    spline_sheet(KISS_THEN_LEAVE, [1.0; 3], Vec3::unit_z())
+}
+
+/// **A spline that touches the wall off the face and leaves it through
+/// the face is split where it leaves.** The wall's window is azimuths
+/// `[0, 0.6]`: it holds the crossing at `0.2527` and not the touch at
+/// `π/2`. The arm's refusal at the touch is a window over the touch
+/// alone, read off the face, and the crossing outside it is the pierce.
+/// The chord back crosses the wall at azimuth `−0.32`, off the face.
+#[test]
+fn a_spline_touching_the_wall_off_the_face_and_leaving_through_it_is_split() {
+    let at = kiss_leaves();
+    let azimuth = at.y.atan2(at.x);
+    assert!(
+        (0.0..=0.6).contains(&azimuth) && (at.x * at.x + at.y * at.y - 1.0).abs() < 1e-15,
+        "the oracle leaves through the face: {at:?}"
+    );
+    let (a, _, _) = kiss_sheet();
+    let (b, face) = wall(1.0, 0.0, 0.6, (-1.0, 1.0));
+    let got = on_face(sweep_a(&a, &b), face);
+    assert!(lands_at(&got, &[at]), "on the wall at {at:?}: {got:?}");
+}
+
+/// **The same spline against the face that holds the touch refuses.**
+/// The window is azimuths `[1.2, 1.9]`: the crossing is a sibling
+/// face's, and the touch, which the arm does not read, may be this
+/// face's.
+#[test]
+fn a_spline_touching_the_wall_in_the_face_refuses_beside_a_crossing_elsewhere() {
+    let (a, _, edge) = kiss_sheet();
+    let (b, _) = wall(1.0, 1.2, 0.7, (-1.0, 1.0));
+    // The wall is a lamina: the refusal names whichever of its two faces
+    // the sweep reads first.
+    match sweep_a(&a, &b) {
+        Err(
+            BooleanError::CurvedPierceEscalated { edge: e, .. }
+            | BooleanError::SplineCrossingUnsettled { edge: e, .. },
+        ) => assert_eq!(e, edge, "located at the spline"),
+        other => panic!("the spline touches the face: {other:?}"),
+    }
+}
+
+/// **Against a face that holds neither, the spline is no event.** The
+/// window is azimuths `[2.2, 2.9]`, which the spline's box reaches.
+#[test]
+fn a_spline_touching_and_leaving_the_wall_off_the_face_is_no_event() {
+    let (a, _, _) = kiss_sheet();
+    let (b, face) = wall(1.0, 2.2, 0.7, (-1.0, 1.0));
+    let got = on_face(sweep_a(&a, &b), face);
+    assert!(got.is_empty(), "nothing on the wall: {got:?}");
+}

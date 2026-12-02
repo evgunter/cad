@@ -485,16 +485,13 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's three and face_reading.rs's four are the crossing
-  # layer's touch reading (GERM U4b moved the ball rule into the face
-  # reading, and its window reading localizes as the cluster reading
-  # does; carrier_touch's clusters stay for the spline composite alone,
-  # and the edge prune stays in carrier_touch, which names the splitting
-  # engine's distance floor at its base pin, `engine-leaves.counts`):
-  # `clusters` and the face reading's `localize`, each the subdivision
-  # driver (a piece's half-length bracket stops the bisection at the
-  # tangency floor), and `off_face`, which carries the bound to call it
-  # and `ball_off_face`; `edge_clear_of_ball`, which prunes a boundary
+  # carrier_touch.rs's one and face_reading.rs's four are the crossing
+  # layer's touch reading (the ball rule and the window's localization
+  # are the face reading's; the edge prune stays in carrier_touch, which
+  # names the splitting engine's distance floor at its base pin,
+  # `engine-leaves.counts`): the face reading's `localize`, the
+  # subdivision driver (a piece's half-length bracket stops the bisection
+  # at the tangency floor); `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
   # distance bound (a box miss is a terminal clear, the disjointness
   # direction #571 allows); and `ball_off_face`, `window_off_face` and
@@ -505,7 +502,7 @@ BOUNDS_ALLOWLIST=(
   # boolean builds at a dual (`crates/topo/tests/inside_out_operand.rs`),
   # where these reads prune and stop a bisection on the base scalar's
   # brackets (`real.rs`'s entry).
-  'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/boolean/carrier_touch.rs 1 2026-07-29 (M5 PR 8), the driver amendment'
   'crates/topo/src/boolean/face_reading.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
@@ -571,15 +568,13 @@ BOUNDS_ALLOWLIST=(
   # `sweep_and_settle`, is the one driver every boolean sweeps through,
   # and rides the same seam: it forwards to `sweep_direction` twice and
   # reads no bracket of its own (`Decide` alone does not compile there).
-  # Seven more ride to the touch reading the same way: `curved_face_arm`,
-  # `wall_crossing`, `span_verdict` (the one event reading both lanes take,
-  # `wall_crossing`'s body until GERM U4c) and `settle_deferred` to
-  # `face_reading::face_crossings`, and the spline span's
-  # `composite_count` and its two lanes, `spline_plane_crossings` and
-  # `spline_wall_event`, to `carrier_touch::off_face`; none reads a
-  # bracket of its own (without `Bounds` those calls do not compile).
-  # 5 + 7 = 12.
-  'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
+  # Six more ride to the touch reading the same way: `curved_face_arm`,
+  # `wall_crossing`, `span_verdict` (the one event reading both lanes
+  # take), `settle_deferred`, and the spline span's `spline_verdict` and
+  # its curved lane `spline_wall_event`, to
+  # `face_reading::face_crossings`; none reads a bracket of its own
+  # (without `Bounds` those calls do not compile). 5 + 6 = 11.
+  'crates/topo/src/boolean/reduce.rs 11 2026-07-29 (M5 PR 8), the driver amendment'
   # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
   # and `run_members`, its body: it reads each member's box through
   # `Separation::of` and runs every judgement and fold step through the
