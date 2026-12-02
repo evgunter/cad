@@ -4830,7 +4830,8 @@ fn curved_walls<'a>(
 /// **Why a cell is not presented beside a curved edge that is not its
 /// one boundary edge**: a corner where a curved edge meets another at
 /// a vertex of the shared cell, which no corner reading reads
-/// ([`reading`]), is read by no presentation, at any depth; a curved
+/// ([`reading`], [`vertex_corner`], [`curves_corner`]) by a cell near
+/// that vertex alone, is read by no presentation, at any depth; a curved
 /// edge no presentation reads, when shared, is not either; otherwise a
 /// smaller cell may hold the curve alone, or the corner alone.
 fn beside_curve(

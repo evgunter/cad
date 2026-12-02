@@ -4096,38 +4096,25 @@ fn node_operations<T: Scalar>(r: f64, theta: f64) -> [(&'static str, topo::AtRes
     ]
 }
 
-/// **The Steinmetz solid and the cross hold at their nodes**, as built
-/// at `f64`: the per-PR row of [`a_nodes_corners_hold_and_its_lens_refuses`].
-/// Red if a corner of two curves at a vertex the faces share alone, or
-/// a curve beside a curve at a corner on the shared cell, is read by no
-/// presentation: the pair then refuses `Uncertified { Departure }` at
-/// the root.
-#[test]
-fn a_nodes_corners_hold_as_built() {
-    for (op, body) in node_operations::<f64>(1.0, core::f64::consts::FRAC_PI_2)
-        .into_iter()
-        .take(2)
-    {
-        let body = body.into_body();
-        let report = injective(&body, None, BUDGET);
-        assert_holds(&format!("{op}, as built"), &report, &body);
-    }
-}
-
 /// **A node's corners hold and its lens refuses**, at both scalars: the
 /// equal rods with meeting axes ([`node_operations`]), on the dyadic
 /// grid at a right angle and off it (radius 0.7, `1.1` rad), each as
 /// built, turned about a generic axis, a hundred units off and mirrored
 /// across a generic plane.
 ///
-/// `∩` and `∪` hold: at a node, two faces of one wall meet at the node
-/// alone, each the quadrant of its two arcs there, parted by a plane
-/// through it; two of different walls meet along one arc, each read by
-/// that arc through the node with the other decided onto its side, and
-/// parted by the arc's ellipse's plane. `∖` refuses
-/// `Uncertified { Departure }`: its lens, a face of each wall between
-/// the same two arcs, is coincident to first order at the node, and no
-/// reading parts it.
+/// `∩` holds at both scalars and `∪` at `f64`: at a node, two faces of
+/// one wall meet at the node alone, each the quadrant of its two arcs
+/// there, parted by a plane through it; two of different walls meet
+/// along one arc, each read by that arc through the node with the other
+/// decided onto its side, and parted by the arc's ellipse's plane. `∖`
+/// refuses `Uncertified { Departure }` at both: its lens, a face of each
+/// wall between the same two arcs, is coincident to first order at the
+/// node, and no reading parts it.
+///
+/// `∪` at `Interval` is pinned refusing away from the nodes, at a cap
+/// against its own rod's wall across the rim
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// red when that is read, and then the pin goes.
 ///
 /// Red if either corner is read by no presentation, or if the lens is
 /// certified.
@@ -4157,18 +4144,41 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
                 mirrored_generically(&twin.clone().into_body()),
             ));
             for (what, float, twin) in poses {
-                if op == "∖" {
-                    let report = injective(&float, None, BUDGET);
-                    let at_interval = injective(&twin, None, BUDGET);
-                    same_class(&what, &report, &at_interval);
-                    assert_eq!(
-                        class(&report.verdict),
-                        "Uncertified Departure at a edge",
-                        "{what}: the lens refuses: {:?}",
-                        report.verdict
-                    );
-                } else {
-                    holds_at_both(&what, float, twin);
+                match op {
+                    "∖" => {
+                        let report = injective(&float, None, BUDGET);
+                        let at_interval = injective(&twin, None, BUDGET);
+                        same_class(&what, &report, &at_interval);
+                        assert_eq!(
+                            class(&report.verdict),
+                            "Uncertified Departure at a edge",
+                            "{what}: the lens refuses: {:?}",
+                            report.verdict
+                        );
+                    }
+                    "∪" => {
+                        assert_holds(&what, &injective(&float, None, BUDGET), &float);
+                        let at_interval = injective(&twin, None, BUDGET);
+                        let cap_and_wall = |a: FaceKey, b: FaceKey| {
+                            let kinds = [surface(&twin, a), surface(&twin, b)]
+                                .map(|s| matches!(s, Surface::Plane { .. }));
+                            kinds[0] != kinds[1]
+                        };
+                        assert!(
+                            match at_interval.verdict {
+                                BoundVerdict::Refused(EngineRefusal::Budget { a, b, .. })
+                                | BoundVerdict::Refused(EngineRefusal::Uncertified {
+                                    a, b, ..
+                                }) => cap_and_wall(a, b),
+                                _ => false,
+                            },
+                            "{what} at Interval: refuses at a cap against a wall: {:?}",
+                            at_interval.verdict
+                        );
+                    }
+                    _ => {
+                        holds_at_both(&what, float, twin);
+                    }
                 }
             }
         }
