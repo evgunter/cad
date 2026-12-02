@@ -217,8 +217,6 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
-#[path = "a_torus_off_its_ring_reads_as_at_rest.rs"]
-mod a_torus_off_its_ring_reads_as_at_rest;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]

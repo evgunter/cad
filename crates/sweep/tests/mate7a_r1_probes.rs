@@ -320,7 +320,7 @@ fn p1_wall1_glues_the_stem_into_one_body() {
     let assert_minor = |body: &Body<f64>, want: f64| {
         for (fk, _) in body.faces() {
             if let Ok(&geom::Surface::Torus { ring, .. }) = body.face_surface(fk) {
-                assert!((minor_radius - want).abs() < 1e-12, "minor radius {want}");
+                assert!((ring.minor_radius() - want).abs() < 1e-12, "minor radius {want}");
             }
         }
     };

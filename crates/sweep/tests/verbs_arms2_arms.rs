@@ -539,13 +539,11 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
         let (
             Surface::Torus {
                 frame: torus_frame_2,
-                ring: geom::RingTorus::fixture(m0, n0, geom_core::Tol::witness()),
-                ..
+                ring: ring_0,
             },
             Surface::Torus {
                 frame: torus_frame,
                 ring,
-                ..
             },
         ) = (old.surface.clone(), new.surface.clone())
         else {
@@ -554,6 +552,8 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
         let c0 = torus_frame_2.origin();
         let c1 = torus_frame.origin();
         assert!((c0 - c1).norm() < 1e-12, "sphere_sense = {sphere_sense}");
+        let (m0, n0) = (ring_0.major_radius(), ring_0.minor_radius());
+        let (m1, n1) = (ring.major_radius(), ring.minor_radius());
         assert!((m0 - m1).abs() < 1e-12, "sphere_sense = {sphere_sense}");
         assert!((n0 - n1).abs() < 1e-12, "sphere_sense = {sphere_sense}");
         for (o, w) in [(&old.trim_a, &new.trim_a), (&old.trim_b, &new.trim_b)] {

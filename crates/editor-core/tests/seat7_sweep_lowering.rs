@@ -396,6 +396,7 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     for face in topo::query::all_faces(&body) {
         let carrier = body.face_surface(face).expect("a live face on a carrier");
         if let geom::Surface::Torus { ring, .. } = carrier {
+            let minor_radius = ring.minor_radius();
             assert!(
                 (minor_radius - R).abs() < 1e-9,
                 "{face:?}: the arc's wall has minor radius {minor_radius}, not the arc's {R}"

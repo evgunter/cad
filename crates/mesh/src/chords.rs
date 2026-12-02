@@ -1061,16 +1061,11 @@ pub(crate) mod tests {
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
-                        geom::Surface::Torus {
-                            ring,
-                            ..
-                        }
-                        | geom::Surface::Spindle {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        },
-                    ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); torus_grid_steps(target, *major_radius, *minor_radius) },
+                        geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
+                    ) => {
+                        let (major_radius, minor_radius) = surface.revolved_radii();
+                        torus_grid_steps(target, major_radius, minor_radius)
+                    }
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
                         (sagitta_step(target, radius.get()), f64::INFINITY)
                     }

@@ -234,8 +234,8 @@ fn tori(body: &Body<f64>) -> Vec<TorusWall> {
         {
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             out.push(TorusWall {
-                minor: *minor_radius,
-                major: *major_radius,
+                minor: ring.minor_radius(),
+                major: ring.major_radius(),
                 center,
                 axis,
                 u_ref,

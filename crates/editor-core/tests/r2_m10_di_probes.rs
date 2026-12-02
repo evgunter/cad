@@ -127,8 +127,8 @@ impl Fnv {
                 self.p3(&center);
                 self.v3(&axis);
                 self.v3(&u_ref);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.s(*offset);
             }
             Curve3::Nurbs(n) => {
@@ -198,8 +198,8 @@ impl Fnv {
                 self.u64(64);
                 self.p3(&center);
                 self.v3(&axis);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.v3(&u_ref);
             }
             Surface::Spindle {

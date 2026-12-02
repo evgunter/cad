@@ -165,8 +165,8 @@ fn torus_faces(body: &Body<f64>, minor: f64) -> Vec<FaceKey> {
         .filter(|&f| {
             matches!(
                 body.face_surface(f),
-                Ok(geom::Surface::Torus { minor_radius, .. })
-                    if (*minor_radius - minor).abs() < 1e-12
+                Ok(geom::Surface::Torus { ring, .. })
+                    if (ring.minor_radius() - minor).abs() < 1e-12
             )
         })
         .collect();

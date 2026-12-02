@@ -60,7 +60,7 @@ fn minor_radii(body: &Body<f64>) -> Vec<f64> {
     let mut out: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Torus { ring, .. }) => { let minor_radius = ring.minor_radius(); Some(*minor_radius) },
+            Ok(Surface::Torus { ring, .. }) => Some(ring.minor_radius()),
             _ => None,
         })
         .collect();

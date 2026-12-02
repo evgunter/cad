@@ -1134,16 +1134,8 @@ pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
             // Out from the point's meridian circle's centre, `R` along
             // the point's own radial direction: across the axis on a
             // lemon sheet, where `R < 0`.
-            geom::Surface::Torus {
-                frame,
-                ring,
-                ..
-            }
-            | geom::Surface::Spindle {
-                frame,
-                major_radius,
-                ..
-            } => { let major_radius = ring.major_radius();
+            ref s @ (geom::Surface::Torus { frame, .. } | geom::Surface::Spindle { frame, .. }) => {
+                let (major_radius, _) = s.revolved_radii();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let w = p - center;
                 let radial = w - axis * w.dot(axis);
