@@ -1171,11 +1171,13 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Curve3::Ellipse(e) => {
                 let (t0, t1) = self.span;
                 let at = geom::Conic::point_at(&e, geom::mid_param(t0, t1));
-                Some(Frame::of_motion(&geom_core::RigidMotion::squared_about(
-                    at,
-                    geom::Conic::axis_unit(&e),
-                    geom::Conic::u_ref(&e),
-                )))
+                Some(Frame::of_motion(
+                    &geom_core::RigidMotion::squared_about_stated(
+                        at,
+                        geom::Conic::axis_unit(&e),
+                        geom::Conic::u_ref(&e),
+                    ),
+                ))
             }
             Curve3::Spiric { frame, offset, .. } => {
                 let (center, u_ref) = (frame.origin(), frame.u_ref());

@@ -443,6 +443,113 @@ fn an_arms_size_refusal_names_its_edge_and_tells_the_ball_as_given() {
 }
 
 // ---------------------------------------------------------------------
+// The order of resolution: each link whole, in request order, before
+// predicate 1.
+// ---------------------------------------------------------------------
+
+/// A barrel with a torus wall under a rod of radius `0.5`:
+/// `(0,0) (1,0)[wall] (1,1) (0.5,1) (0.5,1.5) (0,1.5)` revolved fully,
+/// with its base rim (torus × plane, a pair no arm of either verb
+/// covers) and the rod's top rim (cylinder × plane, radius `0.5`).
+fn rodded_barrel() -> (
+    <f64 as topo::AtRestPolicy>::Finished,
+    Vec<EdgeKey>,
+    Vec<EdgeKey>,
+) {
+    const BASE: usize = 1;
+    const ROD_TOP: usize = 4;
+    let t = Tol::witness();
+    // The wall's arc, centred off the axis at `(0.8, 0.5)`, the short
+    // way round from `(1, 0)` to `(1, 1)`.
+    let wall = (2.0 * (0.5f64 / 0.2).atan() / 4.0).tan();
+    let made = keyed::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), wall),
+            (Point2::new(1.0, 1.0), 0.0),
+            (Point2::new(0.5, 1.0), 0.0),
+            (Point2::new(0.5, 1.5), 0.0),
+            (Point2::new(0.0, 1.5), 0.0),
+        ],
+        sweep::Revolution::Full,
+        t,
+    );
+    let body = sweep::test_support::finished("the rodded barrel", made.body.clone(), t);
+    assert!(
+        body.faces()
+            .any(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. }))),
+        "the barrel's wall is a torus"
+    );
+    let (base, rod) = (made.rim_in(&body, 0, BASE), made.rim_in(&body, 0, ROD_TOP));
+    (body, base, rod)
+}
+
+/// **Every requested edge is classified before predicate 1 reads any of
+/// them.** On the rodded barrel at `r = 0.5` the rod's rim is
+/// headroom-short (its cylinder curves at `1/r`) and the base rim has no
+/// arm. Asked together, the rod's rim first, the base rim's
+/// `SpineUnsupported` answers; each alone answers for itself.
+///
+/// Mutant: predicate 1 run on each link as it resolves refuses
+/// `RadiusHeadroom` on the rod's rim before the base rim is classified.
+#[test]
+fn an_uncovered_pair_refuses_before_an_earlier_links_headroom() {
+    let (body, base, rod) = rodded_barrel();
+    let refusal = |edges: &[EdgeKey]| {
+        sweep::blend::build::fillet_edges(&body, edges, 0.5, Tol::witness())
+            .map(|_| ())
+            .expect_err("no request here builds")
+            .error
+    };
+    let alone = refusal(&rod);
+    assert!(
+        matches!(alone, BlendError::RadiusHeadroom { .. }),
+        "the rod's rim alone is headroom-short: {alone:?}"
+    );
+    let alone = refusal(&base);
+    assert!(
+        matches!(alone, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
+        "the base rim alone has no arm: {alone:?}"
+    );
+    let both = refusal(&[rod.as_slice(), base.as_slice()].concat());
+    assert!(
+        matches!(both, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
+        "the base rim's classification answers before the rod's headroom: {both:?}"
+    );
+}
+
+/// **A link resolves whole before the next is read, in request order.**
+/// Chamfered at `0.5`, the rod's rim refuses in its own resolution: its
+/// frustum's plane trim reaches the axis, and the screen cannot certify
+/// it (`FaceClearanceUncertified`). The base rim has no chamfer arm
+/// (`ChamferArmUnsupported`). Asked together, whichever is named first
+/// answers.
+///
+/// Mutants: the edges resolved in reverse, or every link classified
+/// before any link's own refusal is returned, answer
+/// `ChamferArmUnsupported` to the rod-first request.
+#[test]
+fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
+    let (body, base, rod) = rodded_barrel();
+    let refusal = |edges: &[EdgeKey]| {
+        sweep::chamfer::chamfer_edges(&body, edges, 0.5, Tol::witness())
+            .map(|_| ())
+            .expect_err("no request here builds")
+            .error
+    };
+    let rod_first = refusal(&[rod.as_slice(), base.as_slice()].concat());
+    assert!(
+        matches!(rod_first, BlendError::FaceClearanceUncertified { .. }),
+        "rod first: the rod's own resolution answers: {rod_first:?}"
+    );
+    let base_first = refusal(&[base.as_slice(), rod.as_slice()].concat());
+    assert!(
+        matches!(base_first, BlendError::ChamferArmUnsupported { edge, .. } if base.contains(&edge)),
+        "base first: the base rim's table answers: {base_first:?}"
+    );
+}
+
+// ---------------------------------------------------------------------
 // Predicate 4 — fillet3_chain_g1.
 // ---------------------------------------------------------------------
 

@@ -331,6 +331,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // The coincidences these names decide.
         "bool_vertex_face_side" => Coincide::VertexOnFace.subject(),
         reduce::factored_crossing::FACTORED_PLANE_SIDE => Coincide::VertexOnCurvedFace.subject(),
+        reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
+        reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         "bool_held_carrier_datum" => {
@@ -339,10 +341,14 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "curve_face_pose_plane_offset" | "curve_face_pose_plane_parallel" => {
             Coincide::EdgeOnPlane.subject()
         }
-        "bool_line_face_carrier_offset" | slit::RIDER_ON_CURVED => {
-            Coincide::EdgeOnCurvedFace.subject()
+        // A straight edge's pose rung against a plane or a cylinder wall:
+        // whether it runs along the plane, or along the wall's axis, and at
+        // what offset.
+        "curve_face_pose_axis_parallel" | "curve_face_pose_axis_offset" => {
+            "whether a straight edge of one solid runs along a face of the other, flat or a \
+             cylinder wall's axis"
         }
-        slit::RIDER_ON_PLANE => Coincide::EdgeOnPlane.subject(),
+        slit::RIDER_ON_CURVED => Coincide::EdgeOnCurvedFace.subject(),
         "bool_sector_within"
         | "bool_fan_side"
         | "bool_fan_nappe"
@@ -4697,9 +4703,8 @@ pub enum BooleanError {
     /// material, or a parting or division that left what it never
     /// makes, which are the kernel's own defects.
     ///
-    /// An abort where the gap is the kernel's defect ([`EdgeInFaceGap::is_defect`], row 4) or a
-    /// torus outside the ring convention ([`EdgeInFaceGap::torus`], row 1(a), the convention's
-    /// own standing); a limit otherwise, a parting not built (row 2).
+    /// An abort where the gap is the kernel's defect ([`EdgeInFaceGap::is_defect`], row 4);
+    /// a limit otherwise, a parting not built (row 2).
     EdgeInFace {
         /// The edge, in the result's keys.
         edge: crate::entity::EdgeKey,

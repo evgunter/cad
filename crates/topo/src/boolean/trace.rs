@@ -136,8 +136,7 @@ impl core::fmt::Display for TraceFault {
 impl core::error::Error for TraceFault {}
 
 /// **A crossing reading's refusal, as the trace's**: its first window's.
-/// A pose in band escalates, a torus outside the ring convention is the
-/// convention's, an unbuilt or a spline arm has no closed-form trace, a
+/// A pose in band escalates, an unbuilt or a spline arm has no closed-form trace, a
 /// meeting reading in band grazes, and a limit is the door's own
 /// (a tangency grazes, a root at a cone's apex is the apex's).
 ///
@@ -380,12 +379,10 @@ pub fn ray_crossings_to<T: Decide>(
 
 /// **The frame a circle's stated axis and seam name, decided**: each is
 /// decided a direction at `trace_circle_frame`, the axis over its length
-/// and the seam's part square to it over its own
-/// ([`geom_core::RigidMotion::from_axis_and_reference`]), and the frame
-/// is then the one they state ([`geom_core::RigidMotion::squared`]):
+/// and the seam's part square to it over its own, and the frame is the
+/// one they state ([`geom_core::RigidMotion::from_axis_and_reference`]):
 /// where both are certified points it is minted at `f64` and read by
-/// its enclosure (DESIGN `[scalars]`), which the decided mint's
-/// arithmetic at the scalar would widen.
+/// its enclosure (DESIGN `[scalars]`).
 ///
 /// # Errors
 ///
@@ -396,22 +393,14 @@ fn circle_frame<T: Decide>(
     (center, axis, u_ref): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<geom::Frame<T>, TraceFault> {
-    geom_core::RigidMotion::from_axis_and_reference(
-        center,
-        axis,
-        u_ref,
-        "trace_circle_frame",
-        band,
-    )
-    .map_err(|refusal| match refusal.error {
-        // An in-band length is the band's, as every other sign the trace
-        // cannot call is: one spelling of undecided.
-        geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
-        _ => TraceFault::Frame(refusal),
-    })?;
-    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-        center, axis, u_ref,
-    )))
+    geom_core::RigidMotion::from_axis_and_reference(center, axis, u_ref, "trace_circle_frame", band)
+        .map(|motion| geom::Frame::of_motion(&motion))
+        .map_err(|refusal| match refusal.error {
+            // An in-band length is the band's, as every other sign the trace
+            // cannot call is: one spelling of undecided.
+            geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
+            _ => TraceFault::Frame(refusal),
+        })
 }
 
 /// **The crossings of the circle about `center` in the plane normal to

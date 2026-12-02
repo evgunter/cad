@@ -760,8 +760,8 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 /// There are three doors, not two, and the count in `validate.rs` was
 /// wrong until this unit corrected it. Besides revolve:
 ///
-/// * **`step-import`** reads `TOROIDAL_SURFACE`'s two radii verbatim, so
-///   it can carry a spindle in from a file;
+/// * **`step-import`** reads `TOROIDAL_SURFACE`'s two radii and mints
+///   their ring on the file's band, refusing a spindle at its record;
 /// * **the BLEND lane**, reachable through the public `fillet_edges`,
 ///   mints `Surface::Torus` from a spine radius `s` and a blend radius
 ///   `r`. Its own arms document predicate 3 (`SpineIrregular`) as the
@@ -772,12 +772,10 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 /// Neither is measured here, and neither should be read as covered by
 /// the row below. What IS closed regardless of the door is the concrete
 /// hazard: a torus RECORD whose radii are a spindle's would send the
-/// region's legs across the axis, so the region decides the ring
-/// convention of a torus record when it is read
-/// (`geom::require_ring_torus`, in `TorusFaceRegion::contains`) and takes
-/// a typed refusal instead. A spindle sheet record is read by the
-/// sheet's own legs, which stop at its apexes. On a ring torus neither
-/// fires.
+/// region's legs across the axis, and no torus record can hold them: it
+/// holds a ring decided where it was minted (`geom::RingTorus`, `[sizes]`
+/// S3b). A spindle sheet record is read by the sheet's own legs, which
+/// stop at its apexes.
 #[test]
 fn a_spindle_profile_revolves_to_a_sheet_and_no_torus() {
     // A shallow bulge on the same chord: sagitta 0.15, arc radius

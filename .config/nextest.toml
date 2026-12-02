@@ -202,6 +202,13 @@ failure-output = "immediate-final"
 # The same rule, for an edit that is one `map_scalar` argument (the
 # sealed lift where a closure stood); no slower than main, three runs each:
 #    0.61 s  sweep::all contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate
+# The same rule by a module name: GERM U4c (PR 7818) opens
+# `curve_face::plane_crossing`'s `mod tests` to the crate (`pub(crate)`),
+# so its added line spells `mod tests`, and every geom-brep test under a
+# `tests` module reads as added. Untouched and no slower than main (local,
+# debug, three runs alone: 1.65–1.79 s on main `7b73aa1182`, 1.66–1.73 s
+# on the branch); the hosted gate read it at 0.256 s alone (8419039a33):
+#    0.26 s  geom-brep props::quad::trimmed::tests::the_quotients_box_reads_enclose_the_chart
 # The rowless cylinder rows: fourteen cut walls at three δ, nine split,
 # ten two-hole cells (a local run, 4 vCPUs, debug):
 #    7.85 s  mesh::all rowless_cylinders::a_cut_wall_is_its_boundary_points_alone
@@ -689,6 +696,7 @@ not (
   (binary_id(sweep::all) & test(=common::crossed_cylinders::the_oracle_holds_its_closed_forms)) |
   (binary_id(mesh::all) & test(=split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved)) |
   (binary_id(sweep::all) & test(=contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate)) |
+  (binary_id(geom-brep) & test(=props::quad::trimmed::tests::the_quotients_box_reads_enclose_the_chart)) |
   (binary_id(editor-core::all) & test(=edit_concave_bar::a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_rows::a_spiric_wall_images_bound_dominates_it) | test(=pcurve_cache::speed_rows::a_spiric_cap_images_bound_dominates_it))) |
   (binary_id(mesh) & test(=chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice)) |
