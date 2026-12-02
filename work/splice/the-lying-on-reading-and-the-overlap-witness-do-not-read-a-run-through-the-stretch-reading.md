@@ -44,6 +44,21 @@ them changes what they answer.
   Whether the end records and the run's placement agree wherever both
   read, and which answers a `Pierce`, is the open part.
 
+## Siblings the unit's sweep found, unmeasured
+
+Two more readers cut a run at the pass's meetings, or take a piece the
+op already cut, and place it at one point with no meeting's stretch:
+
+- `boolean::line_through_both_faces` (`crates/topo/src/boolean/mod.rs`),
+  a tangent line in two faces: each face's `located` cuts, a station
+  placed per run.
+- `boolean::ops::piece_reading` (`crates/topo/src/boolean/ops.rs`), a
+  piece of an edge the slit's parting decided lies on the face's carrier,
+  placed at `q`.
+
+Whether a piece there can lie inside an end meeting's stretch is not
+measured.
+
 ## Owed
 
 Each reader wired through `stretch_reading::read_run`, with a row where
