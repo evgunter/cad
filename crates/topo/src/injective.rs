@@ -4948,6 +4948,10 @@ fn present_curved<'a>(
     let Some(form) =
         chart_curve(piece.surface, e, u, band).and_then(|c| Form::of(piece.surface, c))
     else {
+        if std::env::var_os("TMP_GATE").is_some() {
+            eprintln!("TMPNOFORM face={:?} edge={:?} curve={:?}", piece.face, e.key,
+                chart_curve(piece.surface, e, u, band).map(|c| format!("{:?}", geom_brep::PcurveKind::of(c.row()))));
+        }
         return Err(unread(ei, near_edges));
     };
     let chart = form.chart().clone();
@@ -4977,6 +4981,12 @@ fn present_curved<'a>(
     // Through a vertex the curve is read past its end: a row whose form
     // is not defined there reads no corner at any depth.
     if through.is_some() && !chart.extends_past_span() {
+        if std::env::var_os("TMP_GATE").is_some() {
+            eprintln!(
+                "TMPPAST face={:?} edge={:?} corner={:?} cell={:?}",
+                piece.face, e.key, corner, (piece.u, piece.v)
+            );
+        }
         return Err(Unpresented::Structural);
     }
     let mut unread = Unpresented::Local;

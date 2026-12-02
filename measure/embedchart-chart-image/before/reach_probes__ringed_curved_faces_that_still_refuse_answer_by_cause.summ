@@ -1,0 +1,120 @@
+test reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause ... TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=1
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=213
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=228
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=49
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=49
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=89
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded ms=113
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=240
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=234
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=181
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=224
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=239
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=232
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=86
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=100
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=86
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=295
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=293
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=52
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=61
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=112
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded ms=196
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=287
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=273
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=345
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=230
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=292
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=304
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=132
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=112
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=114
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(6v1), b: FaceKey(9v1) }) ms=482
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(7v1) }) ms=449
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=38
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=38
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=271
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(7v1) }) ms=166
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(6v1), b: FaceKey(9v1) }) ms=564
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(6v1), b: FaceKey(9v1) }) ms=602
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(6v1), b: FaceKey(9v1) }) ms=527
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(7v1) }) ms=567
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(7v1) }) ms=592
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(7v1) }) ms=572
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=324
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=320
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=422
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(6v1)
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(6v1), shared: Edge(EdgeKey(7v1)), arm: Departure }) ms=1170
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(7v1)
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(7v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) ms=1201
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=46
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=48
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=1879
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(7v1)
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(7v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) ms=164
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=192
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=245
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded ms=1094
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded ms=1042
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=454
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=500
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1074
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=526
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1098
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=1086
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=1094
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=48
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=49
+TMPREFUSE site=refuse depth=19 r=Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) ms=1049
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=52
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=1107
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=1134
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(10v7), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=1126
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=1096
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=1114
+TMPREFUSE site=refuse depth=20 r=Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=1135
+TMPREFUSE site=refuse depth=19 r=Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) ms=1070
+TMPREFUSE site=refuse depth=19 r=Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) ms=1164
+TMPREFUSE site=refuse depth=19 r=Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) ms=1233
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=50
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=50
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=23
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=21
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=7
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=6
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=29
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=6
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=35
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=32
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=39
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=40
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=17
+TMPGATE test=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=9

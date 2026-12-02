@@ -1,0 +1,8 @@
+test lift_probes::the_spline_section_bodies_read_lifts_that_close ... TMPGATE test=lift_probes::the_spline_section_bodies_read_lifts_that_close door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=21
+TMPGATE test=lift_probes::the_spline_section_bodies_read_lifts_that_close door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=26
+TMPGATE test=lift_probes::the_spline_section_bodies_read_lifts_that_close door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=lift_probes::the_spline_section_bodies_read_lifts_that_close door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(13v1)), arm: Departure }
+TMPGATE test=lift_probes::the_spline_section_bodies_read_lifts_that_close door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=420
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(11v1)), arm: Departure }
+TMPGATE test=lift_probes::the_spline_section_bodies_read_lifts_that_close door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=404

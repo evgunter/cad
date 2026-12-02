@@ -1,0 +1,505 @@
+test germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body ... TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=140
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=121
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }) ms=15
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=13
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v3), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=555
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(12v3), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=506
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v13) b=FaceKey(8v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v13), b: FaceKey(8v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=560
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(10v1) b=FaceKey(14v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(10v1), b: FaceKey(14v3), shared: Edge(EdgeKey(22v1)), arm: Departure }) ms=543
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=555
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=510
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=530
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=545
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(8v5)), arm: Departure }) ms=2839
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=21
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }) ms=17
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=11
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v3), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=575
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(12v3), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=406
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v13) b=FaceKey(8v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v13), b: FaceKey(8v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=436
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(10v1) b=FaceKey(14v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(10v1), b: FaceKey(14v3), shared: Edge(EdgeKey(22v1)), arm: Departure }) ms=516
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=548
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=526
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=554
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=564
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(8v5)), arm: Departure }) ms=2869
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=17
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }) ms=15
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=20
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v3), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=698
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(12v3), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=653
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v13) b=FaceKey(8v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v13), b: FaceKey(8v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=677
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(10v1) b=FaceKey(14v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(10v1), b: FaceKey(14v3), shared: Edge(EdgeKey(22v1)), arm: Departure }) ms=694
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=819
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=673
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=695
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=627
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(8v5)), arm: Departure }) ms=3279
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=25
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v3), shared: Vertex(VertexKey(12v1)), arm: Departure }) ms=13
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=20
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v3), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=761
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(12v3), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=812
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v13) b=FaceKey(8v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v13), b: FaceKey(8v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=712
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(10v1) b=FaceKey(14v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(10v1), b: FaceKey(14v3), shared: Edge(EdgeKey(22v1)), arm: Departure }) ms=660
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=664
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=629
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=647
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=648
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(8v5)), arm: Departure }) ms=3373
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=26
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=11
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=15
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=529
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=533
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=559
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=434
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=540
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=566
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=534
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=545
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=2647
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=22
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=6
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=8
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=534
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=525
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=542
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=575
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=754
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=550
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=542
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=714
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=2800
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=22
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=10
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=5
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=660
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=615
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=768
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=662
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=697
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=644
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=623
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=646
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=3376
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=34
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=18
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=12
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=671
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=655
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=675
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=659
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=681
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=514
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=541
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=848
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=3224
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=34
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=11
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=5
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=537
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=509
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=572
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=553
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=673
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=601
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=565
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=625
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=2904
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=25
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=10
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=5
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=562
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=534
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=575
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=690
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=601
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=551
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=480
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=614
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=2524
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=25
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=10
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=9
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=656
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=565
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=528
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=513
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=644
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=684
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=673
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=682
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=3181
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=13
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(6v3), shared: Vertex(VertexKey(11v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=4
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v3) b=FaceKey(2v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(2v3), shared: Edge(EdgeKey(11v1)), arm: Departure }) ms=513
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v1) b=FaceKey(11v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(11v3), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=507
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v13) b=FaceKey(7v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v13), b: FaceKey(7v1), shared: Edge(EdgeKey(18v1)), arm: Departure }) ms=726
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v1) b=FaceKey(13v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(13v3), shared: Edge(EdgeKey(20v1)), arm: Departure }) ms=661
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(12v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(12v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=685
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(22v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(22v3), shared: Edge(EdgeKey(23v1)), arm: Departure }) ms=669
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(20v3), shared: Edge(EdgeKey(25v1)), arm: Departure }) ms=719
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(6v1) b=FaceKey(18v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(18v3), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=688
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v3), shared: Edge(EdgeKey(6v5)), arm: Departure }) ms=3398
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(9v1), b: FaceKey(12v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) ms=27
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=6
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=12
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(15v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(15v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=505
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v9)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v9), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=569
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v7) b=FaceKey(14v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v7), b: FaceKey(14v5), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=628
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(17v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=554
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=744
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(21v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(21v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=581
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v3) b=FaceKey(4v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(4v1), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=579
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(11v13)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(11v13), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=615
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=8
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=12
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(15v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(15v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=610
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v9)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v9), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=581
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v7) b=FaceKey(14v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v7), b: FaceKey(14v5), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=593
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(17v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=513
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=649
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(21v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(21v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=541
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v3) b=FaceKey(4v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(4v1), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=597
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(11v13)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(11v13), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=529
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=5
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=10
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(15v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(15v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=700
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v9)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v9), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=738
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v7) b=FaceKey(14v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v7), b: FaceKey(14v5), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=642
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(17v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=653
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=776
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(21v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(21v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=730
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v3) b=FaceKey(4v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(4v1), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=632
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(11v13)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(11v13), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=685
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=6
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v9), b: FaceKey(4v7), shared: Edge(EdgeKey(27v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=13
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(15v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(15v3), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=682
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v5) b=FaceKey(4v9)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v9), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=666
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v7) b=FaceKey(14v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v7), b: FaceKey(14v5), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=659
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(5v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(17v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=651
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=676
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(21v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(21v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=651
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v3) b=FaceKey(4v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(4v1), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=648
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(11v13)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(11v13), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=657
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(4v7), b: FaceKey(5v5), shared: Edge(EdgeKey(24v5)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=9
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=13
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v7) b=FaceKey(3v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(3v1), shared: Edge(EdgeKey(34v1)), arm: Departure }) ms=656
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(16v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(16v3), shared: Edge(EdgeKey(41v1)), arm: Departure }) ms=520
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v13) b=FaceKey(6v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(6v5), shared: Edge(EdgeKey(32v1)), arm: Departure }) ms=488
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(11v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(11v3), b: FaceKey(17v3), shared: Edge(EdgeKey(46v1)), arm: Departure }) ms=480
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(25v5)), arm: Departure }) ms=681
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(20v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=531
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=626
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(7v7) b=FaceKey(8v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(7v7), b: FaceKey(8v3), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=563
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=19
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=11
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v7) b=FaceKey(3v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(3v1), shared: Edge(EdgeKey(34v1)), arm: Departure }) ms=617
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(16v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(16v3), shared: Edge(EdgeKey(41v1)), arm: Departure }) ms=533
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v13) b=FaceKey(6v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(6v5), shared: Edge(EdgeKey(32v1)), arm: Departure }) ms=465
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(11v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(11v3), b: FaceKey(17v3), shared: Edge(EdgeKey(46v1)), arm: Departure }) ms=407
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(25v5)), arm: Departure }) ms=447
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(20v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=408
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=529
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(7v7) b=FaceKey(8v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(7v7), b: FaceKey(8v3), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=532
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=19
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=11
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v7) b=FaceKey(3v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(3v1), shared: Edge(EdgeKey(34v1)), arm: Departure }) ms=713
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(16v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(16v3), shared: Edge(EdgeKey(41v1)), arm: Departure }) ms=633
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v13) b=FaceKey(6v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(6v5), shared: Edge(EdgeKey(32v1)), arm: Departure }) ms=594
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(11v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(11v3), b: FaceKey(17v3), shared: Edge(EdgeKey(46v1)), arm: Departure }) ms=525
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(25v5)), arm: Departure }) ms=730
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(20v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=709
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=688
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(7v7) b=FaceKey(8v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(7v7), b: FaceKey(8v3), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=663
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=16
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(38v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=12
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v7) b=FaceKey(3v1)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(3v1), shared: Edge(EdgeKey(34v1)), arm: Departure }) ms=574
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(16v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(16v3), shared: Edge(EdgeKey(41v1)), arm: Departure }) ms=518
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v13) b=FaceKey(6v5)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(6v5), shared: Edge(EdgeKey(32v1)), arm: Departure }) ms=643
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(11v3) b=FaceKey(17v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(11v3), b: FaceKey(17v3), shared: Edge(EdgeKey(46v1)), arm: Departure }) ms=637
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(6v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(6v3), shared: Edge(EdgeKey(25v5)), arm: Departure }) ms=678
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(20v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(20v3), shared: Edge(EdgeKey(43v1)), arm: Departure }) ms=683
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(4v1) b=FaceKey(5v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(3v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v3), shared: Edge(EdgeKey(39v1)), arm: Departure }) ms=659
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(7v7) b=FaceKey(8v3)
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(4v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(7v7), b: FaceKey(8v3), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=661
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v15), b: FaceKey(2v5), shared: Edge(EdgeKey(35v1)), arm: Departure }) ms=3
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(7v5), shared: Vertex(VertexKey(9v1)), arm: Departure }) ms=15

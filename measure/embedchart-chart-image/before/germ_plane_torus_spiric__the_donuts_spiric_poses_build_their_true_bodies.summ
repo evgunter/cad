@@ -1,0 +1,151 @@
+test germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies ... TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=254
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=959
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=1104
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=556
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=730
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=890
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded ms=819
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=988
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=1007
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=741
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=788
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=944
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded ms=815
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(9v5), shared: Edge(EdgeKey(15v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(9v5), shared: Edge(EdgeKey(15v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(7v1), shared: Edge(EdgeKey(13v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(7v1), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=9
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v3), b: FaceKey(9v5), shared: Edge(EdgeKey(15v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(9v5), shared: Edge(EdgeKey(15v1)), arm: Departure }) ms=3
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(7v1), shared: Edge(EdgeKey(13v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(7v1), shared: Edge(EdgeKey(13v1)), arm: Departure }) ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=9
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v5), shared: Edge(EdgeKey(2v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v3), b: FaceKey(5v5), shared: Edge(EdgeKey(19v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(5v5), shared: Edge(EdgeKey(19v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(8v5), shared: Edge(EdgeKey(33v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(8v5), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v13), b: FaceKey(2v5), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(2v5), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v1), b: FaceKey(8v3), shared: Edge(EdgeKey(15v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v3), shared: Edge(EdgeKey(15v1)), arm: Departure }) ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v7), b: FaceKey(5v5), shared: Edge(EdgeKey(21v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(5v5), shared: Edge(EdgeKey(21v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(4v1)), arm: Departure }) ms=2
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v3), b: FaceKey(5v5), shared: Edge(EdgeKey(19v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(5v5), shared: Edge(EdgeKey(19v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(8v5), shared: Edge(EdgeKey(33v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(8v5), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=4
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(1v13), b: FaceKey(2v5), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(2v5), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v1), b: FaceKey(8v3), shared: Edge(EdgeKey(15v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v3), shared: Edge(EdgeKey(15v1)), arm: Departure }) ms=0
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(2v7), b: FaceKey(5v5), shared: Edge(EdgeKey(21v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(5v5), shared: Edge(EdgeKey(21v1)), arm: Departure }) ms=1
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(4v1)), arm: Departure }) ms=1
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Embedded ms=1851
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Embedded ms=1747
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=260
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Embedded ms=245
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=256
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Embedded ms=261
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=512
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Embedded ms=946
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded ms=610
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Embedded ms=1762
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Embedded ms=1720
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=337
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Embedded ms=279
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=308
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Embedded ms=275
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=519
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Embedded ms=831
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded ms=608
+TMPREFUSE site=refuse depth=12 r=Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=334
+TMPREFUSE site=refuse depth=12 r=Uncertified { a: FaceKey(10v3), b: FaceKey(11v3), shared: Edge(EdgeKey(33v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(10v3), b: FaceKey(11v3), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=342
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=29
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=28
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=30
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=32
+TMPREFUSE site=refuse depth=10 r=Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=145
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=199
+TMPREFUSE site=refuse depth=12 r=Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=311
+TMPREFUSE site=refuse depth=12 r=Uncertified { a: FaceKey(10v3), b: FaceKey(11v3), shared: Edge(EdgeKey(33v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(10v3), b: FaceKey(11v3), shared: Edge(EdgeKey(33v1)), arm: Departure }) ms=294
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=24
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=23
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=36
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=34
+TMPREFUSE site=refuse depth=10 r=Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=150
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=239
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=405
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=456
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=129
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=130
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=429
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=41
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=30
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=436
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=436
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=152
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=149
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=498
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=44
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=32
+TMPREFUSE site=refuse depth=9 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(14v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(14v1)), arm: Departure }) ms=163
+TMPREFUSE site=refuse depth=9 r=Uncertified { a: FaceKey(7v3), b: FaceKey(9v1), shared: Edge(EdgeKey(32v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(7v3), b: FaceKey(9v1), shared: Edge(EdgeKey(32v1)), arm: Departure }) ms=202
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=22
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=26
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=26
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=23
+TMPREFUSE site=refuse depth=7 r=Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(15v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(15v1)), arm: Departure }) ms=93
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=124
+TMPREFUSE site=refuse depth=9 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(14v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(14v1)), arm: Departure }) ms=174
+TMPREFUSE site=refuse depth=9 r=Uncertified { a: FaceKey(7v3), b: FaceKey(9v1), shared: Edge(EdgeKey(32v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(7v3), b: FaceKey(9v1), shared: Edge(EdgeKey(32v1)), arm: Departure }) ms=186
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=31
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=35
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=36
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=36
+TMPREFUSE site=refuse depth=7 r=Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(15v1)), arm: Departure }
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(15v1)), arm: Departure }) ms=103
+TMPGATE test=germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=103

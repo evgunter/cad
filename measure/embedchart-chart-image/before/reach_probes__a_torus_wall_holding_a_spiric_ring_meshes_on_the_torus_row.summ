@@ -1,0 +1,43 @@
+test reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row ... TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=273
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=241
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=410
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=415
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=123
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=119
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=499
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=38
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=32
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=421
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=321
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=394
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=504
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=445
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=449
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=128
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=135
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=112
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=128
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=182
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=121
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=521
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=576
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=522
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=38
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=32
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=41
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=40
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=37
+TMPGATE test=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=31

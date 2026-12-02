@@ -1,0 +1,118 @@
+test reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it ... TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=20
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=20
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=232
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=249
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2560
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2761
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=417
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=392
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2612
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=172
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=156
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2678
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2617
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=366
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=369
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2794
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=119
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=195
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2362
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2547
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=379
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=358
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2711
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=148
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=138
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2497
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2425
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=366
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=364
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2572
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=156
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=147
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2648
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2609
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v5) b=FaceKey(3v1)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2753
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2805
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2592
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(8v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(29v1)), arm: Departure }) ms=2540
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=330
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=335
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=331
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=323
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=427
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=406
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2704
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2629
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2457
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=161
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=147
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=181
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=146
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=149
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=146
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=142
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=117
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=111
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=10
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=116
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=118
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=6
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=6
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=81
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=116
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=166
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=11
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=10
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=103
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=8
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=98
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=113
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=6
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=6
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=92
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=9
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=118
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=138
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=117
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=120
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=120
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=120
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=120
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=108
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=105
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=10
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=10
+TMPGATE test=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=10

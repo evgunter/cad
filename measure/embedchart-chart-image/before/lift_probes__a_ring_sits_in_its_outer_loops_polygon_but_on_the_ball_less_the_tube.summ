@@ -1,0 +1,65 @@
+test lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube ... TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=247
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=263
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=408
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v3)), arm: Departure }) ms=429
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=130
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=128
+TMPREFUSE site=refuse depth=13 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=609
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=44
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=40
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=8
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=13
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded ms=0
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=11
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=11
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=50
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=38
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=8
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=15
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=15
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=15
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded ms=167
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded ms=164
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=6
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=6
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=186
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=2
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=93
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=100
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=2
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=2
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded ms=75
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=2
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded ms=113
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded ms=150
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=7
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=120
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=2
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded ms=550
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded ms=461
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=63
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=68
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=480
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=45
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=44
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=0
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=173
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded ms=148
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=44
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded ms=41
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded ms=80
+TMPGATE test=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded ms=82

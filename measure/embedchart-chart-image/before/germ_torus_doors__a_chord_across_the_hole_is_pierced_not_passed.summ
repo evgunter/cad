@@ -1,0 +1,4 @@
+test germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed ... TMPGATE test=germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=307
+TMPGATE test=germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=1
+TMPREFUSE site=refuse depth=12 r=Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(16v1)), arm: Departure }
+TMPGATE test=germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(2v9), b: FaceKey(3v1), shared: Edge(EdgeKey(16v1)), arm: Departure }) ms=404

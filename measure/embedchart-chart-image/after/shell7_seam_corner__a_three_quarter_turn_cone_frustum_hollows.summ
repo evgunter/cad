@@ -1,0 +1,8 @@
+test shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows ... TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded ms=52
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded ms=30
+TMPREFUSE site=refuse depth=6 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) ms=200
+TMPREFUSE site=refuse depth=6 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) ms=204
+TMPREFUSE site=refuse depth=6 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) ms=204

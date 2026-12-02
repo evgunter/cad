@@ -1,0 +1,20 @@
+test split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes ... TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=21
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=20
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=2
+TMPREFUSE site=refuse depth=8 r=Uncertified { a: FaceKey(5v3), b: FaceKey(12v3), shared: Edge(EdgeKey(19v3)), arm: Departure }
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(12v3), shared: Edge(EdgeKey(19v3)), arm: Departure }) ms=89
+TMPREFUSE site=refuse depth=8 r=Uncertified { a: FaceKey(5v1), b: FaceKey(13v1), shared: Edge(EdgeKey(13v5)), arm: Departure }
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(13v1), shared: Edge(EdgeKey(13v5)), arm: Departure }) ms=57
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=80
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=118
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=104
+TMPREFUSE site=refuse depth=8 r=Uncertified { a: FaceKey(5v1), b: FaceKey(7v5), shared: Edge(EdgeKey(13v5)), arm: Departure }
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(7v5), shared: Edge(EdgeKey(13v5)), arm: Departure }) ms=46
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=110
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=109
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=114
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=111
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=113
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=120
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=118
+TMPGATE test=split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=118

@@ -1,0 +1,13 @@
+test germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ... TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded ms=237
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=0
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v9) b=FaceKey(3v1)
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(3v1), shared: Edge(EdgeKey(6v7)), arm: Departure }) ms=2716
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(7v3) b=FaceKey(8v3)
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(7v3), b: FaceKey(8v3), shared: Edge(EdgeKey(22v3)), arm: Departure }) ms=2905
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=79
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=85
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=93
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded ms=83
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(5v5)
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(21v1)), arm: Departure }) ms=2121
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded ms=286
