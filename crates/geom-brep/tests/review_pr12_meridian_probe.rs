@@ -26,8 +26,7 @@ fn probe_meridian_sphere_torus() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(

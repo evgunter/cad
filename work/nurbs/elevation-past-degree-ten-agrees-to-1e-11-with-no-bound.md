@@ -135,3 +135,15 @@ estimate or carry it, and how does `skin` get a `Tol`?
 
 It goes to a designer pair when a caller needs it or the program
 reaches it.
+
+## 2026-12-02: a fuzz seed reds its row at 1e-12 (GERM S4, PR 8014's fix pass)
+
+`geom::all curves_elevation_conditioning::high_degree_clusters_elevate_within_their_measured_envelope`
+(`crates/geom/tests/curves/elevation_conditioning.rs:307`) fails at
+`CAD_TOLERANCE_EPS=1e-12` on seed `0xabb659840d27e62c` (effort 1):
+"p=25, 2 knots: 2.6234069411749974e-11". It reproduces on clean
+`origin/main` `8322ecca16` with
+`CAD_TOLERANCE_EPS=1e-12 CAD_FUZZ_SEED=0xabb659840d27e62c CAD_FUZZ_EFFORT=1 cargo test -p geom --test all -- curves_elevation_conditioning::high_degree_clusters`:
+the seed drew it, not the diff (which touches no spline code). It is
+this row's degree-25 case past its envelope; whoever bounds elevation
+past degree 10 pins the seed beside the fix.

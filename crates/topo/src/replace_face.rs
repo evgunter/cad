@@ -804,21 +804,6 @@ pub enum ReplaceFaceError<T: Real> {
         /// The conic.
         conic: geom_brep::OpenConic,
     },
-    /// A torus the edge's section reads is not shown inside its ring
-    /// convention `R > r > 0` (D3), in band or decided: the section arm
-    /// refuses the shape before it reads any pose, in the half's own
-    /// words. The door does not validate the body it is handed, so the
-    /// neighbour's torus is whatever the body carries.
-    ///
-    /// Standing: as the convention states it
-    /// ([`geom_brep::TorusRefusal::standing`]): ranked by its margin in
-    /// band, an abort where decided outside the convention.
-    DegenerateTorus {
-        /// The edge whose section read the torus.
-        edge: EdgeKey,
-        /// The half that refused, and how.
-        refusal: geom_brep::TorusRefusal,
-    },
     /// A margined predicate escalated: the margin landed in the
     /// ambiguity band or was poisoned (escalate-never-guess, D4 ¶3). No
     /// offset door takes a declaration, so its ending offers the
@@ -887,7 +872,6 @@ impl<T: Real> ReplaceFaceError<T> {
         match self {
             Self::Escalated { source } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
             Self::EdgeUncovered { source, .. } => source.refusal(),
-            Self::DegenerateTorus { refusal, .. } => refusal.refusal(),
             Self::ReanchorInconclusive { .. } => Ok(geom_brep::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
             | Self::NeighborPairUnroutable { .. }
@@ -1155,7 +1139,6 @@ impl<T: Real> ReplaceFaceError<T> {
                  uniqueness tube certify that arc there. {NOT_YET_ENDING}",
                 conic.named()
             ),
-            Self::DegenerateTorus { refusal, .. } => write!(f, "{}", read_at(refusal, at)),
             Self::Escalated { source } => write!(
                 f,
                 "{}",
@@ -1354,7 +1337,7 @@ fn transport_curve<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 d,
             );
             let (sin_a, cos_a) = half_angle.sin_cos();
@@ -1403,10 +1386,11 @@ fn transport_curve<T: Decide>(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             match curve {
                 Curve3::Circle(conic_k) => {
@@ -1437,8 +1421,8 @@ fn transport_curve<T: Decide>(
                         // own rounding (`moved_radius_rows`'s near-axis
                         // parallel reads the difference).
                         let h = (c - center).dot(axis);
-                        let cos_v = (radius - *major_radius) / *minor_radius;
-                        let sin_v = h / *minor_radius;
+                        let cos_v = (radius - major_radius) / minor_radius;
+                        let sin_v = h / minor_radius;
                         let moved = moved_radius(radius + d * cos_v, band)?;
                         Some((
                             Curve3::Circle(geom::Circle::new(
@@ -1450,7 +1434,7 @@ fn transport_curve<T: Decide>(
                     } else {
                         // A meridian (tube) circle: the tube centre is
                         // fixed and the radius moves with the minor.
-                        let moved = moved_radius(*minor_radius + d, band)?;
+                        let moved = moved_radius(minor_radius + d, band)?;
                         Some((
                             Curve3::Circle(geom::Circle::new(*carrier_frame_39, moved)),
                             None,
@@ -1501,13 +1485,11 @@ pub(crate) fn translate_curve<T: Real>(curve: &Curve3<T>, delta: Vec3<T>) -> Cur
         Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(delta)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => Curve3::Spiric {
             frame: carrier_frame.with_origin(carrier_frame.origin() + delta),
-            major_radius: *major_radius,
-            minor_radius: *minor_radius,
+            ring: *ring,
             offset: *offset,
         },
         // A translation is affine: the net's image, knots and weights
@@ -2523,7 +2505,7 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 d,
             )
             .shift()
@@ -3065,12 +3047,8 @@ fn plan_edge<'s, T: Decide>(
                 geom_brep::SectionError::Escalated(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                geom_brep::SectionError::DegenerateTorus(refusal) => {
-                    ReplaceFaceError::DegenerateTorus { edge, refusal }
-                }
-                // `route_pose` returns only an escalation, a torus off
-                // its ring convention, or a dispatch naming the wrong
-                // arm or seat — this
+                // `route_pose` returns only an escalation or a
+                // dispatch naming the wrong arm or seat — this
                 // kernel's own bug, not the body's (its `# Errors`);
                 // every other variant is answered inside it and
                 // never returned.
@@ -3568,9 +3546,6 @@ fn derive_edge<'w, 's, T: Decide>(
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(source) => {
             ReplaceFaceError::Escalated { source }
-        }
-        geom_brep::SectionError::DegenerateTorus(refusal) => {
-            ReplaceFaceError::DegenerateTorus { edge, refusal }
         }
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.
@@ -5289,7 +5264,7 @@ mod pose_reach_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let edge = Curve3::line(
             Point3::new(2.0, -2.0, 0.0),
@@ -5343,8 +5318,7 @@ mod pose_reach_rows {
     fn a_general_cylinder_torus_pose_is_served() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         let rod = |axis: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(
@@ -5407,12 +5381,11 @@ mod pose_reach_rows {
     fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(x, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         // On the coaxial pose's outer crossing circle, `λ = 2√2 + 1` from
         // the apex: radius and height `λ/√2`.
@@ -5460,7 +5433,7 @@ mod pose_reach_rows {
         let theta: f64 = 0.5 * band().zero() / 1.5;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let cylinder = |origin, axis| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
@@ -5512,7 +5485,7 @@ mod pose_reach_rows {
         let lever = (Point3::new(1.0, 0.0, 1.1_f64) - Point3::origin()).norm();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         for (k, serves) in [(0.8, true), (1.3, false)] {
             let theta: f64 = k * band().zero() / lever;
@@ -5887,7 +5860,7 @@ mod pair_over_its_span_rows {
         let alpha = (1.0_f64 / 64.0).asin();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -5967,7 +5940,7 @@ mod pair_over_its_span_rows {
         let alpha = core::f64::consts::PI / 12.0;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let lean = (-1.0_f64 / 512.0).acos() - alpha;
         let n = Vec3::new(lean.sin(), 0.0, lean.cos());
@@ -6541,8 +6514,7 @@ mod moved_radius_rows {
     fn a_torus_parallel_moves_from_its_own_radius() {
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         assert_eq!(
             moved(&torus, 0.125, 1.25, 0.0),
@@ -6575,8 +6547,7 @@ mod moved_radius_rows {
     fn a_parallel_near_the_axis_keeps_its_own_radius() {
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.99,
+            ring: geom::RingTorus::fixture(1.0, 0.99, geom_core::Tol::witness()),
         };
         let (radius, d) = (0.063, 0.038);
         let cos_v: f64 = (radius - 1.0) / 0.99;
@@ -6611,8 +6582,7 @@ mod moved_radius_rows {
         assert!(escalates_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         assert!(
             escalates_at_interval(&torus, max, 1.25, 0.0),
@@ -6621,7 +6591,7 @@ mod moved_radius_rows {
         // A parallel of the 45° cone at height 1: radius 1.
         let cone = Surface::Cone {
             frame: frame_at(0.0),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         assert!(escalates_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;

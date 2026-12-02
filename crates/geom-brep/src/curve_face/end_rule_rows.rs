@@ -428,7 +428,7 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     assert!(!run_on(&cone, &chord(0.0), (-z, z), band()));
 }

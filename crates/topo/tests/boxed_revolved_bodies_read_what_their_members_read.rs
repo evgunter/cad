@@ -68,7 +68,7 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
         },
         Kind::Frustum => Surface::Cone {
             frame: geom::Frame::new(Point3::new(zero, zero, a), z, x),
-            half_angle: T::from_f64(K.atan()),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(K.atan())),
         },
         Kind::SphereCap => Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), z, x),
