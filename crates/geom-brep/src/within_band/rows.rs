@@ -387,3 +387,83 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
         band,
     )
 }
+
+/// REVIEW PROBE: stage (a) at f64 against stage (b)'s certified miss.
+#[test]
+#[ignore = "review probe"]
+fn review_probe_stage_a_against_certified_miss() {
+    let mut hits = 0;
+    let mut tried = 0;
+    let (mut na, mut nb) = (0, 0);
+    for eps in [1e-12_f64, 1e-9] {
+        let band = Band::linear_at(Tol::witness(), eps).unwrap();
+        for x in [1e2_f64, 1e3, 1e4, 1e5, 1e6, 1e7, 3e7, 1e8] {
+            for (big, small) in [(5.0_f64, 1.0_f64), (200.0, 60.0), (0.5, 0.1)] {
+                for k in 0..400 {
+                    let d = eps * (0.5 + 0.37 * f64::from(k)) * (x / 1e3).max(1.0) * 1e-1;
+                    let h = small * 0.3;
+                    let o = Point3::new(x, -0.7 * x, 0.3 * x);
+                    let s = torus_at(o, big, small);
+                    let rad = big + (small * small - h * h).sqrt() + d;
+                    let c = Curve3::circle(o + Vec3::new(0.0, 0.0, h), Vec3::unit_z(), rad, Vec3::unit_x());
+                    tried += 1;
+                    let a = super::closed_form_lies(&Span::new(&c, (0.0, TAU)), &s, band);
+                    let b = super::measured_miss(&c, (0.0, TAU), &s, band);
+                    na += usize::from(a); nb += usize::from(b.is_some());
+                    if a && b.is_some() {
+                        hits += 1;
+                        if hits <= 8 {
+                            println!("CONTRADICTION eps {eps:e} x {x:e} R {big} r {small} d {d:e}: stage (a) within, stage (b) off {b:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("tried {tried}, stage a within {na}, stage b off {nb}, contradictions {hits}");
+}
+
+/// REVIEW: a coaxial circle a gap off its torus is never read within by
+/// stage (a): its constant residual straddles the band, so the stage
+/// hands on and a later stage answers (here, the gap). Kills a stage (a)
+/// that reads an in-band torus shape as within.
+#[test]
+fn review_a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (big, small, h) = (2.0_f64, 0.7_f64, 0.3_f64);
+    let s = torus_at(Point3::origin(), big, small);
+    for d in [
+        0.5 * (band.zero() + band.escalate()),
+        -0.5 * (band.zero() + band.escalate()),
+    ] {
+        let rad = big + (small * small - h * h).sqrt() + d;
+        let c = Curve3::circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), rad, Vec3::unit_x());
+        assert!(
+            !super::closed_form_lies(&Span::new(&c, (0.0, TAU)), &s, band),
+            "stage (a) at {d:e}"
+        );
+        let got = read(&c, (0.0, TAU), &s, Limb2Locus::Carrier, band);
+        assert_ne!(got, Ok(BandReading::Within), "the reader at {d:e}");
+        println!("offset {d:e}: {got:?}");
+    }
+}
+
+/// REVIEW PROBE: a line lying in a plane, far out, at eps 1e-12.
+#[test]
+#[ignore = "review probe"]
+fn review_probe_a_line_in_a_plane() {
+    let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let tilt = Vec3::new(0.3, -0.4, 0.866).normalize();
+    let side = Vec3::unit_x().cross(tilt).normalize();
+    for x in [0.0_f64, 300.0, 1000.0] {
+        for len in [1.0_f64, 100.0, 1000.0] {
+            let o = Point3::new(x, -x, x);
+            let plane = Surface::Plane { frame: fr(o, tilt, side) };
+            let line = Curve3::line(o + side * 0.3, geom_core::UnitVec3::squared(side));
+            let got = class(&line, (0.0, len), &plane, band);
+            let iv = <Interval as Real>::from_f64;
+            let gi = class(&line.map_scalar(iv), (iv(0.0), iv(len)), &plane.map_scalar(geom_core::lift::Embed), band);
+            println!("line in plane at {x} len {len}: f64 {got}, Interval {gi}");
+        }
+    }
+}
