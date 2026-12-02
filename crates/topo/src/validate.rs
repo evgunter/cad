@@ -12254,9 +12254,13 @@ mod tests {
     /// empty interval, poison), a NaN datum (NaI at the interval
     /// scalar), and a finite normal whose norm overflows at `f64` — a
     /// direction, refused at neither scalar. A cone one ulp inside
-    /// either end of its range draws no finding at either scalar: its
-    /// half-angle is held by its type ([`geom::HalfAngle`]), and check 1
-    /// reads no margin and no poison on it.
+    /// either end of its range, or over an enclosure that straddles an
+    /// end, draws no finding: its half-angle is held by its type
+    /// ([`geom::HalfAngle`]), and check 1 reads no margin and no poison
+    /// on it.
+    ///
+    /// Mutant: `representability_margins` returning the cone's lower
+    /// margin again reads the straddle of zero undecided.
     #[test]
     fn check_1_analytic_verdicts_agree_at_f64_and_interval() {
         use geom::SurfaceDatum as D;
@@ -12320,6 +12324,27 @@ mod tests {
             let at_interval = surface_datum_errors(face, &lifted, band);
             assert_eq!(at_f64, expected, "{name}, at f64");
             assert_eq!(at_interval, expected, "{name}, at Interval");
+        }
+        // An enclosure that straddles an end is a half-angle
+        // ([`geom::HalfAngle`]), and check 1 reads no margin on it.
+        for (lo, hi) in [(-0.25, 0.5), (1.0, 2.0)] {
+            let wide = Surface::Cone {
+                frame: geom::Frame::new(
+                    Point3::new(
+                        Interval::from_f64(0.0),
+                        Interval::from_f64(0.0),
+                        Interval::from_f64(0.0),
+                    ),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
+            };
+            assert_eq!(
+                surface_datum_errors(face, &wide, band),
+                vec![],
+                "a cone over [{lo}, {hi}]"
+            );
         }
     }
 
