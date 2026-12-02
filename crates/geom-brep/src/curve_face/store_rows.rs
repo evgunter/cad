@@ -21,7 +21,7 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Dual64, Point3, Vec3};
 
-use super::{OnSpan, Place, StoreRefusal, StoresCrossing, cross};
+use super::{OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross};
 use crate::curve_pair::Span;
 
 fn band() -> Band {
@@ -500,4 +500,49 @@ fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
     // ON the chart: within the band's zero of one of its two planes here.
     let off = p.z.abs().min((p.y - d).abs());
     assert!(off <= b.zero(), "the stored point is {off:e} off the chart");
+}
+
+/// **A candidate the door moves is still checked, and refuses when it
+/// does not read ON.** The door's step toward the chart is a search step
+/// ahead of the check, never a substitute for it. The chart is the saddle
+/// over `[0, 1]²`; the line is the vertical `x = 1.2`, a fifth from the
+/// chart everywhere, so no candidate on it reads ON. The door's step
+/// toward the chart's edge moves the candidate within its bracket, and the
+/// moved candidate is the one refused.
+#[test]
+fn a_moved_candidate_that_fails_the_check_refuses() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.6),
+    ];
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let line = Curve3::line(
+        Point3::new(1.2, 0.5, -1.0),
+        geom::stated_direction(Vec3::unit_z()),
+    );
+    let span = Span::new(&line, (0.0, 2.5));
+    let mut moved = 0;
+    for stated in [0.3, 0.6, 0.9, 1.5] {
+        let found = Proposal::stated_in(&line, stated, (0.0, 2.5), super::Door::SplineFace);
+        match Place::Proposed(found).stored(&span, &surface, band()) {
+            Err(StoreRefusal::Unadmitted(geom_core::solved::Unadmitted::Off {
+                candidate, ..
+            })) => {
+                assert!(
+                    (0.0..=2.5).contains(&candidate),
+                    "{stated}: the moved candidate {candidate} stays in its bracket"
+                );
+                if candidate != stated {
+                    moved += 1;
+                }
+            }
+            other => panic!("{stated}: a candidate a fifth off the chart refuses: {other:?}"),
+        }
+    }
+    assert!(moved > 0, "the door moved some candidate before its check");
 }

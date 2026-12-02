@@ -73,12 +73,51 @@ pub enum Place<T: Real> {
 /// }
 /// ```
 ///
-/// nor does carrying the place out of a decision:
+/// nor does carrying the place out of a decision, by its answer
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::curve_face::Place;
 /// fn stored<T: geom_core::Decide>(place: &Place<T>) -> T {
 ///     place.decide(|t, _| t)
+/// }
+/// ```
+///
+/// or by its refusal
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Place;
+/// fn stored<T: geom_core::Decide>(place: &Place<T>) -> Result<(), T> {
+///     place.decide(|t, _| Err(t))
+/// }
+/// ```
+///
+/// or into a capture it writes
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Place;
+/// fn stored<T: geom_core::Decide>(place: &Place<T>, kept: &mut Vec<T>) {
+///     place.decide(|t, _| kept.push(t));
+/// }
+/// ```
+///
+/// or one it moves in and hands back
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Place;
+/// fn stored<T: geom_core::Decide>(place: &Place<T>) -> Vec<T> {
+///     let mut kept = Vec::new();
+///     place.decide(move |t, _| kept.push(t));
+///     kept
+/// }
+/// ```
+///
+/// while a decision compiles:
+///
+/// ```
+/// use geom_brep::curve_face::Place;
+/// use geom_core::{Band, Decide};
+/// fn past<T: Decide>(place: &Place<T>, at: T, band: Band) -> bool {
+///     place.decide(|t, _| (t - at).sign_within(band).is_ok_and(|d| d.sign.is_positive()))
 /// }
 /// ```
 #[derive(Clone, Copy, Debug)]
@@ -178,6 +217,15 @@ impl<T: Decide> Proposal<T> {
             rect: None,
         }
     }
+
+    /// As [`Self::stated`], with the bracket the search closed on.
+    #[cfg(test)]
+    pub(crate) fn stated_in(carrier: &geom::Curve3<T>, t: T, bracket: (T, T), door: Door) -> Self {
+        Self {
+            bracket,
+            ..Self::stated(carrier, t, door)
+        }
+    }
 }
 
 /// **A reading that selects and holds no scalar of the build**
@@ -197,7 +245,7 @@ impl Selection for OnSpan {}
 impl Selection for Indeterminate {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
-impl<S: Selection, E> Selection for Result<S, E> {}
+impl<S: Selection, E: Selection> Selection for Result<S, E> {}
 impl<A: Selection, B: Selection> Selection for (A, B) {}
 impl<A: Selection, B: Selection, C: Selection> Selection for (A, B, C) {}
 
@@ -234,7 +282,15 @@ impl<T: Real> Place<T> {
     /// A decision reads the value channel alone, so a proposal's are
     /// handed as the search computed them, and nothing of them leaves:
     /// the return type holds no `T`.
-    pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R) -> R {
+    ///
+    /// **Why no `T` leaves.** The answer is a [`Selection`], and every
+    /// implementation of it is built from types that hold no `T`. The
+    /// closure is `Copy`, so it holds no `&mut` borrow and owns nothing it
+    /// could hand back: a capture it writes, or one it moves in, does not
+    /// compile ([`Proposal`]'s rows). What it can read is shared borrows
+    /// of the reader's own inputs. The one path left is a shared borrow of
+    /// a cell that takes a `T`, which no reader holds.
+    pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R + Copy) -> R {
         match *self {
             Self::Solved { t, point } => read(t, point),
             Self::Proposed(found) => read(found.t, found.point),

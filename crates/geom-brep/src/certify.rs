@@ -2999,10 +2999,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 let row = "curve_face_stored_chart_root_on";
                 // The cell the line's search closed on is as long as the
                 // band's escalation along the line, so its middle need not
-                // read ON. The candidate is moved toward the chart first:
-                // with `w` the point's offset from its foot, the chart's
-                // tangent plane at the foot is met a step `|w|²/(w·d)`
-                // back along the line. A step that leaves the bracket the
+                // read ON. The candidate is moved toward the chart first, a
+                // search step ahead of the check and never a substitute
+                // for it: the moved candidate is the one checked. With
+                // `w` the point's offset from its foot, the chart's tangent
+                // plane at the foot is met a step `|w|²/(w·d)` back along
+                // the line. A step that leaves the bracket the
                 // search proved is not taken, so the stored parameter
                 // stays where every reader placed the proposal.
                 let (lo, hi) = found.iterate_bracket();
