@@ -2989,14 +2989,15 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             .map_err(StoreRefusal::Unadmitted)
         };
         match found.door() {
-            // The composite's own row for its root's point; a conic's
-            // bisected root has the table's.
+            // Each door's own row for its root's point: the composite's is
+            // its search's; a bisected conic's and a line's on a spline
+            // face are the stored check's, named for the door.
             Door::SplineComposite => on_residual("spline_composite_root_on"),
-            Door::ConicQuadric | Door::ConicTorus => on_residual("curve_face_stored_root_on"),
+            Door::ConicQuadric | Door::ConicTorus => on_residual("conic_stored_root_on"),
             Door::SplineFace => {
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
-                let row = "curve_face_stored_chart_root_on";
+                let row = "spline_face_stored_root_on";
                 // The cell the line's search closed on is as long as the
                 // band's escalation along the line, so its middle need not
                 // read ON. The candidate is moved toward the chart first, a
