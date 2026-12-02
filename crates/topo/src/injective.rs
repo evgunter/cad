@@ -3540,7 +3540,7 @@ fn posed_extent(
     let mut prev: Option<(f64, f64)> = None;
     for &(i, plus) in order {
         let (carrier, (t0, t1)) = b.edges.get(i)?.arc.as_ref()?;
-        let mut pieces = pieces_of((t0.lo(), t1.hi()));
+        let mut pieces = pieces_of((t0.lo(), t1.hi()), PIECES);
         if !plus {
             pieces.reverse();
         }
@@ -4101,6 +4101,7 @@ fn beside_line<'a>(
 /// ([`beside_line`]'s, over a narrower local boundary) as one of
 /// `surface`: nothing in it borrows the cell.
 fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Presentation<'a> {
+    // Every field of `Presented` is moved by name: a new field is added here.
     let one = |p: Box<Presented<'_>>| {
         let p = *p;
         Box::new(Presented {
@@ -4126,10 +4127,8 @@ const WITHIN: usize = 1 << 12;
 /// **Every point of the chart curve `h` over `span` in the chart
 /// rectangle `cell` lies in the rectangle `r`**, on every copy of the
 /// curve by whole turns that can meet `cell`; strictly inside each side
-/// of `r` that lies inside `cell`, so off the line that side is on. Each
-/// piece of the curve is enclosed twice, by its own image and by the
-/// mean value form about its middle, and read on the narrower; a piece
-/// that is not told is halved, [`WITHIN`] pieces at most.
+/// of `r` that lies inside `cell`, so off the line that side is on
+/// ([`wall_told`]).
 fn wall_within(
     h: &ChartCurve,
     span: (f64, f64),
@@ -4137,34 +4136,54 @@ fn wall_within(
     cell: ((f64, f64), (f64, f64)),
     r: ((f64, f64), (f64, f64)),
 ) -> bool {
-    let enclose = |t: (f64, f64), k: [f64; 2]| -> [(f64, f64); 2] {
-        [Axis::U, Axis::V].map(|axis| h.narrow(axis, t, turns(k[axis.index()])))
-    };
-    let pieces: Vec<(f64, f64)> = pieces_of(span).iter().map(|t| (t.lo(), t.hi())).collect();
-    let reach = reach_of(
-        pieces
-            .iter()
-            .map(|&t| h.at(Interval::from_bounds(t.0, t.1))),
-    );
-    let Some(copies) = copies(periodic, reach, cell) else {
-        return false;
-    };
-    let misses = |(lo, hi): (f64, f64), (c0, c1): (f64, f64)| hi < c0 || c1 < lo;
     // Where the part of a range within `c` lies within `r`: strictly where
     // `r`'s end lies inside `c`.
     let inside = |(lo, hi): (f64, f64), (c0, c1): (f64, f64), (r0, r1): (f64, f64)| {
         let (lo, hi) = (lo.max(c0), hi.min(c1));
         (r0 <= c0 || lo > r0) && (r1 >= c1 || hi < r1)
     };
+    wall_told(h, span, periodic, cell, |_, _, [u, v]| {
+        inside(u, cell.0, r.0) && inside(v, cell.1, r.1)
+    })
+}
+
+/// **Every piece of the chart curve `h` over `span` that meets the chart
+/// rectangle `r`, on every copy of it by whole turns that can, is
+/// `told`**: `told` reads a piece's parameters, its copy's turns
+/// `[u, v]` and its chart box on that copy. Each box is
+/// [`ChartCurve::narrow`]'s on each axis; a piece not told is halved,
+/// [`WITHIN`] pieces at most over every copy, and one that halving no
+/// longer splits, or one past the budget, answers `false`.
+/// [`wall_within`] and [`graph_beside`] read through it. ([`copy_misses`]
+/// keeps its own loop: one copy, the curve's own image as its box, and
+/// [`LEAVES`] halvings per piece, the bound [`leaves_line`] reads by.)
+fn wall_told(
+    h: &ChartCurve,
+    span: (f64, f64),
+    periodic: [bool; 2],
+    r: ((f64, f64), (f64, f64)),
+    told: impl Fn((f64, f64), [f64; 2], [(f64, f64); 2]) -> bool,
+) -> bool {
+    let pieces: Vec<(f64, f64)> = pieces_of(span, PIECES)
+        .iter()
+        .map(|t| (t.lo(), t.hi()))
+        .collect();
+    let reach = reach_of(
+        pieces
+            .iter()
+            .map(|&t| h.at(Interval::from_bounds(t.0, t.1))),
+    );
+    let Some(copies) = copies(periodic, reach, r) else {
+        return false;
+    };
+    let misses = |(lo, hi): (f64, f64), (c0, c1): (f64, f64)| hi < c0 || c1 < lo;
     let mut budget = WITHIN;
     for k in copies {
         let mut todo = pieces.clone();
         while let Some((p, q)) = todo.pop() {
-            let [u, v] = enclose((p, q), k);
-            if misses(u, cell.0) || misses(v, cell.1) {
-                continue;
-            }
-            if inside(u, cell.0, r.0) && inside(v, cell.1, r.1) {
+            let boxed =
+                [Axis::U, Axis::V].map(|axis| h.narrow(axis, (p, q), turns(k[axis.index()])));
+            if misses(boxed[0], r.0) || misses(boxed[1], r.1) || told((p, q), k, boxed) {
                 continue;
             }
             let m = geom::mid_param(p, q);
@@ -7326,7 +7345,7 @@ fn present_vertex_corner<'a>(
     }
     let chart = ChartCurve::Harmonic(h);
     let kc = turns_to(periodic, chart.at(tv), vc);
-    let curve_reach = reach_of(pieces_of((t0, t1)).iter().map(|&t| chart.at(t)));
+    let curve_reach = reach_of(pieces_of((t0, t1), PIECES).iter().map(|&t| chart.at(t)));
     for c in copies(periodic, curve_reach, footprint).ok_or(Unpresented::Local)? {
         if c != kc && !copy_misses(&chart, (t0, t1), c, footprint) {
             return Err(Unpresented::Local);
@@ -7378,7 +7397,7 @@ fn copy_misses(
     c: [f64; 2],
     r: ((f64, f64), (f64, f64)),
 ) -> bool {
-    let mut todo: Vec<((f64, f64), u32)> = pieces_of((t0, t1))
+    let mut todo: Vec<((f64, f64), u32)> = pieces_of((t0, t1), PIECES)
         .iter()
         .map(|t| ((t.lo(), t.hi()), 0))
         .collect();
@@ -7429,11 +7448,10 @@ fn reach_holds_only(
     )
 }
 
-/// **[`reach_holds_only`] at a corner, less the walls beside it**:
-/// `None` where a vertex in reach of the rectangle `reach` or of the
-/// cell is not the corner's `vertex`, else every edge in reach of either
-/// that is none of `edges` nor an analytic seam, for the corner's reading
-/// to decide off its line ([`present_line_corner`]).
+/// **[`reach_holds_only`] at a corner, less the walls beside it**
+/// ([`walls_beside`] over the reach of the rectangle `reach` and of the
+/// cell, the corner's `vertex` the one vertex admitted), for the
+/// corner's reading to decide off its line ([`present_line_corner`]).
 fn corner_beside(
     piece: &Piece<'_>,
     reach: &Presented<'_>,
@@ -7441,23 +7459,9 @@ fn corner_beside(
     vertex: VertexKey,
     band: Band,
 ) -> Option<Vec<usize>> {
-    let b = piece.boundary;
-    let near = Local::of(b, reach.ball(), band);
-    let vertices = near.vertices.iter().chain(&piece.local.vertices);
-    if !vertices.into_iter().all(|v| *v == vertex) {
-        return None;
-    }
-    let admitted = |j: usize| {
-        edges.contains(&j)
-            || (!piece.whole && b.edges.get(j).is_some_and(|r| r.arc.is_some() && seam(r)))
-    };
-    let mut beside: Vec<usize> = near
-        .edges
-        .iter()
-        .chain(&piece.local.edges)
-        .copied()
-        .filter(|&j| !admitted(j))
-        .collect();
+    let near = Local::of(piece.boundary, reach.ball(), band);
+    let mut beside = walls_beside(piece, &near, edges, &[vertex])?;
+    beside.extend(walls_beside(piece, piece.local, edges, &[vertex])?);
     beside.sort_unstable();
     beside.dedup();
     Some(beside)
@@ -7511,7 +7515,7 @@ fn leaves_line(
     if !(width.is_finite() && width > 0.0) {
         return Err(Unpresented::Local);
     }
-    let pieces = pieces_of((t0, t1));
+    let pieces = pieces_of((t0, t1), PIECES);
     let curve_reach = reach_of(pieces.iter().map(|&t| h.at(t)));
     // Two guards, each load-bearing. The rate keeps the run from the
     // vertex on the face's side while it is in `R`; `gone` keeps a piece
@@ -7610,7 +7614,7 @@ impl<'c> Pieces<'c> {
         Self {
             chart,
             column,
-            t: pieces_of((t0, t1)),
+            t: pieces_of((t0, t1), PIECES),
             width: t1 - t0,
             continued,
             wind,
@@ -7642,18 +7646,19 @@ impl<'c> Pieces<'c> {
     }
 }
 
-/// A span `(t0, t1)` cut into [`PIECES`] pieces, in order.
-fn pieces_of((t0, t1): (f64, f64)) -> Vec<Interval> {
+/// A span `(t0, t1)` cut into `n` pieces, in order: [`PIECES`] for a
+/// curve's lifts, [`STRIPS`] for [`graph_beside`]'s strips.
+fn pieces_of((t0, t1): (f64, f64), n: usize) -> Vec<Interval> {
     let width = t1 - t0;
     #[allow(clippy::cast_precision_loss)]
     let bound = |i: usize| {
-        if i == PIECES {
+        if i == n {
             t1
         } else {
-            t0 + width * (i as f64) / (PIECES as f64)
+            t0 + width * (i as f64) / (n as f64)
         }
     };
-    (0..PIECES)
+    (0..n)
         .map(|i| Interval::from_bounds(bound(i), bound(i + 1)))
         .collect()
 }
@@ -7806,10 +7811,15 @@ fn graph_read(
         .orientation()
         .interior_is_on(left_is_above(rising == plus, column));
     // Step 2's walls beside the curve, each off the curve's other side.
-    if !beside
-        .iter()
-        .all(|&w| graph_beside(piece, p, &run, rising, (ta, tb), (x, y), above, w))
-    {
+    let read = GraphRun {
+        p,
+        run: &run,
+        rising,
+        t: (ta, tb),
+        rect: (x, y),
+        above,
+    };
+    if !beside.iter().all(|&w| graph_beside(piece, &read, w)) {
         return None;
     }
     if let Some(th) = through {
@@ -8147,39 +8157,36 @@ fn apart(rb: (f64, f64), others: &[Interval], periodic: bool) -> bool {
     })
 }
 
-/// **[`alone`], less the walls beside the curve**: `None` where a
-/// vertex in reach is not an end of the curve, else every local edge
-/// that is neither the curve, its corner's `other` edge, nor an analytic
-/// seam, for [`graph_beside`] to read. Empty is [`alone`].
+/// **[`alone`], less the walls beside the curve** ([`walls_beside`]
+/// over the curve, its corner's `other` edge and the curve's ends), for
+/// [`graph_beside`] to read. Empty is [`alone`].
 fn beside_of(
     piece: &Piece<'_>,
     ei: usize,
     other: Option<usize>,
     local: &Local,
 ) -> Option<Vec<usize>> {
-    let b = piece.boundary;
-    let e = b.edges.get(ei)?;
-    if !local.vertices.iter().all(|v| e.ends.contains(v)) {
-        return None;
-    }
-    let admitted = |j: usize| {
-        j == ei
-            || Some(j) == other
-            || (!piece.whole && b.edges.get(j).is_some_and(|r| r.arc.is_some() && seam(r)))
-    };
-    Some(
-        local
-            .edges
-            .iter()
-            .copied()
-            .filter(|&j| !admitted(j))
-            .collect(),
-    )
+    let e = piece.boundary.edges.get(ei)?;
+    let edges: Vec<usize> = core::iter::once(ei).chain(other).collect();
+    walls_beside(piece, local, &edges, &e.ends)
 }
 
 /// How many column strips of the curve read [`graph_beside`] reads it
 /// over.
 const STRIPS: usize = 16;
+
+/// **The run [`graph_read`] reads, for [`graph_beside`]**: the curve's
+/// lifts over the column axis, the run, which way it rises, its
+/// parameters over the columns ([`narrowed`]), `R`, and whether the face
+/// lies above the run on the other axis.
+struct GraphRun<'r, 'c> {
+    p: &'r Pieces<'c>,
+    run: &'r Run,
+    rising: bool,
+    t: (f64, f64),
+    rect: ((f64, f64), (f64, f64)),
+    above: bool,
+}
 
 /// **A wall beside the curve read** ([`present_curved`]'s step 2,
 /// widened): every point of the wall `w` in `R` lies strictly on the
@@ -8189,29 +8196,20 @@ const STRIPS: usize = 16;
 /// parameters `t` over them ([`narrowed`]). Both are read on the
 /// sheared axis `ℓ = b − m·a`, `a` the column and `b` the other
 /// coordinate, `m` the run's slope at its middle, which, at each column,
-/// orders points as `b` does. The run is cut into [`STRIPS`] strips by
-/// its parameter; each covers a range of columns, and together they
-/// cover `A`, the run being monotone. A piece of the wall, on any copy by
-/// whole turns that meets `R`, is decided where, over every strip whose
-/// columns meet its own within `A`, its `ℓ` lies strictly on the face's
-/// side of the strip's: then at each of its columns it is on that side of
-/// `g`. A piece not told is halved, [`WITHIN`] pieces at most. The shear
-/// keeps two walls that run on side by side, close and in one direction,
-/// as far apart on `ℓ` as they are.
-#[allow(clippy::too_many_arguments)]
-fn graph_beside(
-    piece: &Piece<'_>,
-    p: &Pieces<'_>,
-    run: &Run,
-    rising: bool,
-    (ta, tb): (f64, f64),
-    rect: ((f64, f64), (f64, f64)),
-    above: bool,
-    w: usize,
-) -> bool {
+/// orders points as `b` does, for any finite `m`; a slope not finite
+/// is no reading. The run is cut into [`STRIPS`] strips by its
+/// parameter; each covers a range of columns, and together they cover
+/// `A`, the run being monotone. A piece of the wall, on any copy by
+/// whole turns that meets `R`, is told ([`wall_told`]) where, over every
+/// strip whose columns meet its own within `A`, its `ℓ` lies strictly on
+/// the face's side of the strip's: then at each of its columns it is on
+/// that side of `g`. The shear keeps two walls that run on side by
+/// side, close and in one direction, as far apart on `ℓ` as they are.
+fn graph_beside(piece: &Piece<'_>, g: &GraphRun<'_, '_>, w: usize) -> bool {
     let surface = piece.surface;
+    let p = g.p;
     let (column, other) = (p.column, p.column.other());
-    let (a, bo) = (column.of(rect), other.of(rect));
+    let (a, bo) = (column.of(g.rect), other.of(g.rect));
     let Some(paths) = piece
         .boundary
         .edges
@@ -8220,10 +8218,12 @@ fn graph_beside(
     else {
         return false;
     };
-    let lift = Ends::of(p, run, rising, a).lift;
-    let tm = at(geom::mid_param(ta, tb));
+    let lift = Ends::of(p, g.run, g.rising, a).lift;
+    let tm = at(geom::mid_param(g.t.0, g.t.1));
     let m = mid(p.chart.rate(other, tm)) / mid(p.chart.rate(column, tm));
-    let m = if m.is_finite() { m } else { 0.0 };
+    if !m.is_finite() {
+        return false;
+    }
     // The chart `[a, b]` carried to `[a, ℓ]`, by axis.
     let shear = |h: &Harmonic| -> Harmonic {
         let lin = |x: [Interval; 2]| {
@@ -8240,10 +8240,10 @@ fn graph_beside(
     let periodic_o = periodic(surface, other);
     // Each strip's columns and `ℓ`, on the run's lift on the column axis
     // and the copy nearest `R` on the other.
-    let strips: Vec<((f64, f64), (f64, f64))> = pieces_n((ta, tb), STRIPS)
+    let strips: Vec<((f64, f64), (f64, f64))> = pieces_of(g.t, STRIPS)
         .into_iter()
-        .map(|t| {
-            let ti = Interval::from_bounds(t.0, t.1);
+        .map(|ti| {
+            let t = (ti.lo(), ti.hi());
             let k = if periodic_o {
                 turns_toward(p.chart.on(other, ti), near)
             } else {
@@ -8256,69 +8256,25 @@ fn graph_beside(
         })
         .collect();
     let periodic = periodic_axes(surface);
-    let mut budget = WITHIN;
-    for (h, span) in &paths {
+    paths.iter().all(|(h, span)| {
         let ChartCurve::Harmonic(hw) = h else {
             return false;
         };
         let hs = ChartCurve::Harmonic(shear(hw));
-        let pieces: Vec<(f64, f64)> = pieces_of(*span).iter().map(|t| (t.lo(), t.hi())).collect();
-        let reach = reach_of(
-            pieces
+        wall_told(h, *span, periodic, g.rect, |t, k, [u, v]| {
+            let col = column.of((u, v));
+            let (c0, c1) = (col.0.max(a.0), col.1.min(a.1));
+            let turned = |axis: Axis| turns(k[axis.index()]);
+            let ell = hs.narrow(other, t, turned(other) - turned(column) * at(m));
+            let mut meeting = strips
                 .iter()
-                .map(|&t| h.at(Interval::from_bounds(t.0, t.1))),
-        );
-        let Some(copies) = copies(periodic, reach, rect) else {
-            return false;
-        };
-        for k in copies {
-            let shift = |axis: Axis| turns(k[axis.index()]);
-            let mut todo = pieces.clone();
-            while let Some((p0, q0)) = todo.pop() {
-                let box_on = |axis: Axis| h.narrow(axis, (p0, q0), shift(axis));
-                let (u, v) = (box_on(Axis::U), box_on(Axis::V));
-                let misses = |(lo, hi): (f64, f64), (c0, c1): (f64, f64)| hi < c0 || c1 < lo;
-                if misses(u, rect.0) || misses(v, rect.1) {
-                    continue;
-                }
-                let col = column.of((u, v));
-                let (c0, c1) = (col.0.max(a.0), col.1.min(a.1));
-                let ell = hs.narrow(other, (p0, q0), shift(other) - shift(column) * at(m));
-                let meeting: Vec<&(f64, f64)> = strips
-                    .iter()
-                    .filter(|(sc, _)| !(sc.1 < c0 || c1 < sc.0))
-                    .map(|(_, l)| l)
-                    .collect();
-                let told = !meeting.is_empty()
-                    && meeting
-                        .iter()
-                        .all(|l| if above { ell.0 > l.1 } else { ell.1 < l.0 });
-                if told {
-                    continue;
-                }
-                let mid_t = geom::mid_param(p0, q0);
-                if budget == 0 || !(p0 < mid_t && mid_t < q0) {
-                    return false;
-                }
-                budget -= 1;
-                todo.extend([(p0, mid_t), (mid_t, q0)]);
-            }
-        }
-    }
-    true
-}
-
-/// The span `(t0, t1)` cut into `n` pieces, in order, as bounds.
-fn pieces_n((t0, t1): (f64, f64), n: usize) -> Vec<(f64, f64)> {
-    #[allow(clippy::cast_precision_loss)]
-    let bound = |i: usize| {
-        if i == n {
-            t1
-        } else {
-            t0 + (t1 - t0) * (i as f64) / (n as f64)
-        }
-    };
-    (0..n).map(|i| (bound(i), bound(i + 1))).collect()
+                .filter(|(sc, _)| !(sc.1 < c0 || c1 < sc.0))
+                .map(|(_, l)| l)
+                .peekable();
+            meeting.peek().is_some()
+                && meeting.all(|l| if g.above { ell.0 > l.1 } else { ell.1 < l.0 })
+        })
+    })
 }
 
 /// **The curve `ei` the only boundary in reach** ([`present_curved`]'s
@@ -8336,13 +8292,35 @@ fn alone(piece: &Piece<'_>, ei: usize, other: Option<usize>, local: &Local) -> b
 
 /// **Nothing in reach bounds the face but `edges`**: every local edge
 /// one of them or an analytic seam, which is no boundary, and every
-/// local vertex one of `vertices`.
+/// local vertex one of `vertices` ([`walls_beside`] with none beside).
 fn only(piece: &Piece<'_>, local: &Local, edges: &[usize], vertices: &[VertexKey]) -> bool {
+    walls_beside(piece, local, edges, vertices).is_some_and(|w| w.is_empty())
+}
+
+/// **The walls in reach beside `edges`**: every local edge that is none
+/// of `edges` nor an analytic seam, which is no boundary; `None` where a
+/// local vertex is none of `vertices`.
+fn walls_beside(
+    piece: &Piece<'_>,
+    local: &Local,
+    edges: &[usize],
+    vertices: &[VertexKey],
+) -> Option<Vec<usize>> {
     let b = piece.boundary;
-    local.edges.iter().all(|&j| {
-        edges.contains(&j)
-            || (!piece.whole && b.edges.get(j).is_some_and(|r| r.arc.is_some() && seam(r)))
-    }) && local.vertices.iter().all(|v| vertices.contains(v))
+    let no_boundary =
+        |j: usize| !piece.whole && b.edges.get(j).is_some_and(|r| r.arc.is_some() && seam(r));
+    local
+        .vertices
+        .iter()
+        .all(|v| vertices.contains(v))
+        .then(|| {
+            local
+                .edges
+                .iter()
+                .copied()
+                .filter(|&j| !edges.contains(&j) && !no_boundary(j))
+                .collect()
+        })
 }
 
 /// **Whether a graph's traversal has its left above it** in the chart,
@@ -25287,7 +25265,7 @@ mod posed_rows {
         let mut points: Vec<Point3<Interval>> = b.vertices.values().copied().collect();
         for e in &b.edges {
             let (c, (t0, t1)) = e.arc.as_ref().expect("a carrier");
-            for t in pieces_of((t0.lo(), t1.hi())) {
+            for t in pieces_of((t0.lo(), t1.hi()), PIECES) {
                 points.push(c.eval(at(mid(t))));
             }
         }
