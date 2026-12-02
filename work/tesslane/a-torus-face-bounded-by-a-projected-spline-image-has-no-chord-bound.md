@@ -54,3 +54,5 @@ the tour's `tess-budget` sweep at δ 2e-4 (`teapot/teapotvessel`). Teapot
 wall 2 (`demos/tour/src/teapot.rs`, `wall_probes`) pins it, so this row
 is a stop of the P0 umbrella `splice/curved-demo-joins-build` and
 carries its band. The joined pot needs both this row and its sphere half, `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`.
+
+- 2026-12-02 — (TESSLANE) **Dispatched**: the unit `a-sphere-or-torus-face-a-spline-section-bounds-meshes` (P0, H, dual review; branch `tesslane/projected-spline-trims`) takes this row's torus half with its sibling's, measured first.
