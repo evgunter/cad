@@ -2512,3 +2512,17 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Line spans keep `spline_chart_meetings`: through `cross` three main-green rows go red (end ownership, the chart point of a stored pierce, near-end refusals). Filed under inside/.
   - The admit side refines the candidate within its bracket before the check, with a row pinning that a failed check still refuses.
   - The dual lift is built for the composite and bisected conic doors, with Dual64 FD rows. Line × chart stays a typed `NotBuilt`, and the not-built row narrows.
+- 2026-12-02 10:30 — **S3b R1 (Opus): APPROVE-WITH-FIXES**, no MAJOR; rubric 4/3/3. Adjudicated with R2.
+  - **Bilateral:**
+    - `shared_row_ring_torus` and `chart_region` still re-decide the ring;
+    - the claim-4 row is blind to restored readers (R1: by row name; R2: 5 of 7 survive);
+    - the `RING_PAST_THE_BAND` string;
+    - the Interval corner ring;
+    - deviation 5 is unpinned.
+  - **Unilateral:**
+    - the vacuous compile_fail doctest (R1, demonstrated);
+    - the padded-band reader means the claim is false in the letter, with an undisclosed behaviour change (R2);
+    - the Debug doc contradiction and the census miss (R2);
+    - the stale "ring convention" prose class (R1);
+    - the slit rows to re-point (R1).
+  - Fix list F1–F10 sent; both reviewers confirm the fix head.
