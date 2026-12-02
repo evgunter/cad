@@ -1,0 +1,16 @@
+# EMBEDCHART — chart-image (implementer brief)
+
+Unit rows (`work/embedchart/`): `curved-presentation-reads-plane-and-cylinder-images-only` (P0, the carrier; its last section, "Decided", is the design you build — read it as the spec) and `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, claimed from PCERT, rides with it). Read both whole from `origin/embedchart/orchestrator` until that merges. Branch `embedchart/chart-image`. Review tier: **dual** (two reviewers, concurrent on a frozen head): it moves what every curved presentation and every extent read, across two crates.
+
+Read `briefs/trace-then-fix-common.md` (same branch) first; it binds, except that the tracing is done: `measure/embedchart-trace-curved-presentation.md` on `origin/embedchart/trace-curved-presentation` is the trace, and its probe (`TMP_CVP`) is the instrument to compare against. The two designers' reports are summarised in the carrier's "Decided" section; build that design, and where you find it wrong in the tree, stop and report rather than improvise a different design.
+
+## What to build, in order (push after each; a PR may be split into two stacked PRs if it grows large — say so)
+
+1. **`geom_brep`**: a signed per-axis derivative enclosure of a chart image over a parameter piece, for every image kind (harmonic, the line kinds, wall, focal, spiric, projected, general/fitted where a bound exists, typed refusal where not), with `Pcurve::speed_bound` re-read as its magnitude, and whether the form is defined past its span; the plane's image derived on demand where a plane has no row. Its unit rows pin each kind's box against a sampled derivative and go red under a mutant that drops a branch or a sign.
+2. **The extent**: `clearance::row_of` / `extent_of` read `Pcurve::chart_box`, not `curve_of`.
+3. **The certificate**: `ChartCurve` becomes the lifted row and its period shift; the per-kind `on`/`rate`/`wind` copies and `plane_conic` go; the join and the step onto the next arc of one curve read across the lift's joints; `Form::of` no longer refuses a presentation for lacking a value along the image.
+4. **Witnesses**: the row's spline group (the two cone cavities, the spline-section row including its closed ring) and the plane sides of the plane/torus tests, before and after through the census door; every presentation row and unit pin that exists today stays green or is re-pinned with the reason.
+
+Name in the PR body, and settle or file: the allowance `sign_on` makes for a spline row lying off its carrier by the carrier's incidence; whether a 64th of the span is tight enough for a projected row; the plane corner readings' frame map for a general row.
+
+**Siblings live on this ground**: `embedchart/torus-wall-corner` (its witnesses need your plane side; tell it in your PR body when step 3 lands so it can merge your branch), `embedchart/clip-end-cover`, `embedchart/unparted-vertex`, `embedchart/node-corner`, `embedchart/sphere-corner`, EMBEDCORNER's `embedcorner/curve-corner` (PR 8028, which reads chart curves in a plane corner), and EMBED's `embed/stuck-typing` (PR 7974, rewriting `present_curved`, landing now). `geom_brep`'s pcurve code is PCERT's and MESH's ground as well: run `python3 scripts/work.py territory --base origin/main` and name what it reports.
