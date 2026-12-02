@@ -5559,6 +5559,9 @@ pub fn embedded<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRest
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    if std::env::var_os("TMP_BESIDE").is_some() {
+        eprintln!("TMPEMBED {}", std::any::type_name::<T>());
+    }
     let lane = ClearanceLane::<T>::certified();
     let side = Side {
         body: of.body(),

@@ -3034,8 +3034,14 @@ fn present_chart_in<'a>(
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
             return match read {
                 Err(Unpresented::Local) => {
-                    beside_line(piece, &walls, near_edges, near_vertices, band, posed)
-                        .ok_or(Unpresented::Local)
+                    {
+                        let r = beside_line(piece, &walls, near_edges, near_vertices, band, posed);
+                        if r.is_some() && std::env::var_os("TMP_BESIDE").is_some() {
+                            eprintln!("TMPBESIDE line face={:?}", piece.face);
+                        }
+                        r
+                    }
+                    .ok_or(Unpresented::Local)
                 }
                 read => read,
             };
@@ -5278,7 +5284,11 @@ fn curved_walls<'a>(
             .unwrap_or_else(|| {
                 match beside_curve(piece, walls, first, near_edges, near_vertices) {
                     Unpresented::Local => {
-                        beside_wall(piece, walls, sheet, near_edges, near_vertices, band)
+                        let r = beside_wall(piece, walls, sheet, near_edges, near_vertices, band);
+                        if r.is_ok() && std::env::var_os("TMP_BESIDE").is_some() {
+                            eprintln!("TMPBESIDE wall{} face={:?}", walls.len(), piece.face);
+                        }
+                        r
                     }
                     unread => Err(unread),
                 }
