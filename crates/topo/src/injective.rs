@@ -26898,3 +26898,13 @@ mod margin_reach_rows {
         );
     }
 }
+
+/// MEASUREMENT ONLY: a local boundary by edge and vertex key.
+pub(crate) fn tmp_local_keys(b: &Boundary, l: &Local) -> String {
+    let e: Vec<String> = l
+        .edges
+        .iter()
+        .map(|&i| b.edges.get(i).map_or("?".into(), |e| format!("{:?}", e.key)))
+        .collect();
+    format!("e{e:?} v{:?}", l.vertices)
+}

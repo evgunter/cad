@@ -2546,6 +2546,14 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if std::env::var_os("TMP_DRUM").is_some() {
+                                eprintln!(
+                                    "TMPDRUM cert {:?}x{:?} d={} a=u{:?}v{:?} b=u{:?}v{:?} near={:?} :: {}",
+                                    x.face, y.face, pair.depth, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                                    near.as_ref().map(|n| &n.0),
+                                    crate::injective::tmp_last_split()
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -2726,6 +2734,19 @@ where
         };
         if let Err(stop) = walk.split(task, || split_by(pair, x, y, axes).map(|(lo, hi)| [lo, hi]))
         {
+            if std::env::var_os("TMP_DRUM").is_some() {
+                let la = self.locals.get(false, task.i, x, pair.a, band);
+                let lb = self.locals.get(true, task.j, y, pair.b, band);
+                eprintln!(
+                    "TMPDRUM dist {:?}x{:?} d={} a=u{:?}v{:?} b=u{:?}v{:?} meet={} shared={:?} la={} lb={} sep={:?}",
+                    x.face, y.face, pair.depth, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                    self.injective && x.face == y.face,
+                    sh,
+                    crate::injective::tmp_local_keys(&x.boundary, &la),
+                    crate::injective::tmp_local_keys(&y.boundary, &lb),
+                    separation(&pair.a.enc, &pair.b.enc)
+                );
+            }
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
