@@ -144,7 +144,3 @@ Q2 pattern: hits only on "by hand" fixtures. Constants grep: S6.
 - **S11 (unsure)** The sliver row's reading (1) lives in `clearance::extent_of`
   (EMBEDWALK owns `clearance.rs` per the split) and reading (2) in `present_chart_in`
   (EMBEDCHART). Its "ground" depends on the reading not yet chosen.
-- **S12 (unsure)** Q5: `heading`'s doc says the zero-side direction is "the direction
-  `sign_on` reads the face leaving the separator in". `sign_on` reads `fx`/`fy` at the
-  image box per axis; `heading` reads `vmid` of the whole-rectangle jet. They are alike
-  in sign, not in value. That is fine for a choice, but the sentence overstates it.
