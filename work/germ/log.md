@@ -2560,3 +2560,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **New MINOR:** `RingTorus::of_halves` can hold R − r = 0 after rounding (probe `(1e9, 5e-8)`).
   - **Also found:** a NIT (a misplaced doc in injective.rs); two pre-existing raw ring re-reads; fuzz skips that can pass vacuously.
   - **Last fix pass sent to the lane:** the of_halves fix and door row, deviation 20's sentence, the doc NIT, and disclosures for the rest.
+- 2026-12-02 15:17 — **S4 fix pass (Opus) pushed** at `633449c221`. The finding-to-commit ledger is in the PR body.
+  - **Mutant J:** still survives. No patch reaches the decline; this is filed.
+  - **The N2 slow row:** main is equally slow, so it is added as a sighting on main's P0.
+  - **At 1e-12:** three reds, all main's. A new elevation fuzz seed was recorded on the nurbs issue.
+  - **Next:** an Opus stand-in confirmation of the Fable review was dispatched (outage; no draw).
