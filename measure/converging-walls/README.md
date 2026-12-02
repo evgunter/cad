@@ -19,8 +19,9 @@ cell, `S` a shared vertex; `lv` the cell's local vertices).
 - `walk-before.txt` / `walk-after.txt`: `demos/tour` `embed_walk` on
   `bc0b84677f` and on the unit's `0fcc758d51`.
 
-The 52: every `WALLS` record with `lv=[]` and two walls in `before.log`
+The count: 54 `WALLS` records with `lv=[]` and two walls in `before.log`
 (brick 8, window cut 8, seam corner 2, bore rim 20, wall stored far 8,
-parallel cylinders 2, sweep overrun 6 — 54 records less the seam
-corner's 2, which are presented after and refuse unparted); `after1`
-holds none but the seam corner's.
+parallel cylinders 2, sweep overrun 6). In `after1.log` only the seam
+corner's 2 remain, and those are printed before `beside_wall` reads the
+cell: it is presented there, and the pair refuses unparted (both walls
+shared; row `two-shared-walls-converging-are-presented-on-one-and-never-parted`).
