@@ -972,3 +972,20 @@ Measured on `embed/iso-end-measure2` (`origin/embed/gate-measure` @ `ebb2e6f8e` 
 - `sweep::all review_fillet_e2_probes::a_ring_of_arcs_of_two_circles_is_metered_arc_by_arc`
 - `sweep::all ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order`
 - `sweep::all ring_carry_through_by_piece::a_three_arc_ring_is_metered_arc_by_arc_in_every_subtraction_order`
+
+## A plane face's corner of two curves on the shared cell (EMBEDCORNER, lane `embedcorner/curve-corner`, 2026-12-02)
+
+PR 8028 (`a-corner-of-two-curves-is-read-as-no-run`) reads this row's
+second bullet where it lies on a chart with no periodic axis (a plane
+face) and one of the two curves is on the shared cell: the curve and
+its next edge as one run through the vertex, the next edge read by its
+own runs over the columns (`curve_onward`), any other run of it held
+apart from `R`. The four-arc barrel's caps and the compound corner of
+two arcs now hold at `f64`. Still unread, typed `Structural` at the
+vertex as before: the same corner on a cylinder's, cone's, sphere's or
+torus's chart (pinned by
+`injective::presentation_rows::a_curved_next_edge_on_a_periodic_chart_is_not_read`);
+a corner of two curves at a vertex the pair shares alone (this row's
+first bullet; `reading` gives an alone corner only `Reading::Conic`);
+and a corner whose two edges are a graph over neither chart axis (no
+leaving reading for a curved next edge, as `leaving` is for a line).

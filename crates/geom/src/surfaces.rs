@@ -1289,8 +1289,7 @@ impl<T: SpanLocate> Surface<T> {
     pub fn eval(&self, u: T, v: T) -> Point3<T> {
         match self {
             &Surface::Plane { frame } => {
-                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let v_ref = normal.cross(u_ref);
+                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
                 origin + u_ref * u + v_ref * v
             }
             &Surface::Cylinder {
@@ -1434,8 +1433,7 @@ impl<T: SpanLocate> Surface<T> {
     pub fn jet(&self, u: T, v: T) -> SurfaceJet<T> {
         match self {
             &Surface::Plane { frame } => {
-                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let v_ref = normal.cross(u_ref);
+                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
                 SurfaceJet {
                     point: origin + u_ref * u + v_ref * v,
                     du: u_ref,

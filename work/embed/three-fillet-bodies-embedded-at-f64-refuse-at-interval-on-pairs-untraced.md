@@ -76,3 +76,26 @@ may be the barrel's cause; that is not checked.
 Each traced to its cell and exit, then re-homed on the row that owns
 its cause or given one.
 
+
+## The barrel's exit, traced (EMBEDCORNER, lane `embedcorner/curve-corner`, 2026-12-02)
+
+With a plane face's corner of two curves read as one run
+(`a-corner-of-two-curves-is-read-as-no-run`, PR 8028), the four-arc
+barrel is `Embedded` at `f64` in every pose and each cap holds against
+each patch it shares an arc with at `Interval`. The whole body still
+refuses at `Interval` as built: before the change the door named the
+cap against a patch at their corner (plane `1v1` × torus `15v1`, the
+plane `Structural` at the vertex), and now names the side walls. The
+census door (`TMP_GATE`, branch `embedcorner/curve-corner-measure`) on
+`band_closed_mixed_chain_shapes::a_four_arc_barrel_fillets_whole`:
+cylinder `3v1` against cylinder `4v1` across the line edge `14v1` (two
+side walls at their tangent seam), depth 40, `departure`'s
+`split:unparted` return: both presented, `3v1` by its side
+(`u ∈ (1.17196, 1.17503)`, `v ∈ (0.05, 0.05156)`), `4v1` with no zero
+on a rectangle `2.8e-14` wide in `u` at `u = 2π` (`u ∈ (6.28242,
+6.283185307179587)`), no separator parting them. In the suite row
+`self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose`,
+at `Interval`, the barrel refuses so as built, turned and a hundred
+units off, and the barrel drawn off the dyadic grid refuses
+`Budget(Depth)` on the same two walls in those poses; both are
+`Embedded` mirrored.
