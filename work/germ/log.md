@@ -2575,3 +2575,12 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - `own_place` takes and returns a `Place<T>`.
   - `run`'s far end is decided by a census of its readers: value channel if every reader only decides (DL5.3), `Place<T>` via the door if any stores or splits.
   - No Ev: this applies ruling C and DL5.3. The SPLICE overlap is to be named in the PR body, and no 7920 row may be weakened without coming back to me.
+- 2026-12-02 — **S4 stand-in (Opus) CONFIRMED-WITH-NOTES** `633449c221`. Every finding is fixed or disclosed acceptably. Mutants D, I and E are killed; J survives, and the argument that no patch can reach it holds (stronger reason: Δh is pure rounding from a slope of about 1e8·√(Δρ/ρ0)). Fast set 12617/12617; clippy is clean; all hosted reds are main's.
+  - **Notes:**
+    - the 1.6e16 threshold is wrong (glibc atan rounds to RIGHT from 5.805e15);
+    - `try_lifted`'s mint is reached by no row;
+    - the import message repeats itself;
+    - the "no profile" sentence ignores Δz overflowing to inf;
+    - two `le_zero` copies are still written out by hand.
+  - **An unfiled main red:** three `chord_join::torus_ring_rows` counts rose about 19%.
+  - **Last pass sent to the lane:** fix the notes and file the main red. Merge follows with no new round.
