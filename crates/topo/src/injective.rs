@@ -2729,8 +2729,8 @@ fn present_chart_in<'a>(
             // the gap is no wider than the cell: then the rectangle is
             // widened to it, a superset still, so a side lies on it.
             let reach = hi - lo;
-            let clips_it =
-                !((sigma > 0.0 && line.hi() < lo - reach) || (sigma < 0.0 && line.lo() > hi + reach));
+            let clips_it = !((sigma > 0.0 && line.hi() < lo - reach)
+                || (sigma < 0.0 && line.lo() > hi + reach));
             beside.push((side, line, ei, clips_it));
         }
     }
@@ -10815,10 +10815,7 @@ mod presentation_rows {
         for ((cu, cv), (su, sv), local) in corners {
             // On the `u` line's face side past its edge's end, and on
             // the `v` line's past its.
-            for cell in [
-                (span(cu, su), span(cv, -sv)),
-                (span(cu, -su), span(cv, sv)),
-            ] {
+            for cell in [(span(cu, su), span(cv, -sv)), (span(cu, -su), span(cv, sv))] {
                 for turn in [0.0, TURN] {
                     let (u, v) = turned(cell, turn);
                     assert_eq!(
