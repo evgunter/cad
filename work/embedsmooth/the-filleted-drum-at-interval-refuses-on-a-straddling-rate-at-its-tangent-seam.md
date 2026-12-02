@@ -2,11 +2,13 @@
 id: the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam
 kind: issue
 title: With the sliver refused, the filleted drum at Interval refuses across the circle its fillet band shares with its top plane: its pairs split on a rate enclosure that straddles zero
-status: dispatched
+status: closed
 opened: 2026-11-17
 priority: P0
 cost: M
 branch: embedsmooth/sliver-heading
+pr: 8027
+closed: 2026-12-02
 ---
 
 
