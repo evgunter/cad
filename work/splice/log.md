@@ -1772,3 +1772,12 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-02 — **Fable is back** (Ev, in chat). Nothing was dispatched in a Fable agent's place during the outage, so PRs 7920 and 7923 still record rows (rule 12; noted on `analysis/model-compare/splice-2026-11-30`).
   - **PR 7920:** its implementer is resumed in the same session on fix pass 1, merging main first.
   - **PR 7923:** the reviewer arm is drawn. The lane is merging main again, and its next head is the one frozen for review.
+- 2026-12-02 12:10Z — **PR 7920 fix pass 1 reported**, head `b130054a`, CI run 46874886181. Every red is main's and filed on GREEN.
+  - **The adjudicated list is done.** The run is a typed `OnSpan::Joined`, so the compiler forces every reader, and `pose::reaches` reads `place_root`.
+  - **The mutant rows:** all four certificate and guard mutants are now red on named rows.
+  - **Unasked fixes:** `factored_crossing`, `end_owned_tangencies` and `covered_posture`, needed after main's merge.
+  - **Lane decision, confirmed by me:** where the trim guard cannot clear a run, the root is read at its own place, which is main's reading, rather than refusing.
+    - Strict refusal broke `sweep`'s `short_arcs_at_a_crescents_tip`, a union main builds, because its run ends on a boundary vertex.
+    - The fallback drops nothing and refuses nothing main builds.
+    - It is the point-by-point reading the ruled text retires, so it is noted on the stretch unit as that unit's to replace.
+- 2026-12-02 12:10Z — **PR 7920 confirming review dispatched** to the same reviewer (`session_01VyvYnHYXhexX1roDMQB8tz`) on frozen head `b130054a`, reviewing the whole unit. The claims cover the fallback's soundness and the readers left reading a `Joined` end as an end.
