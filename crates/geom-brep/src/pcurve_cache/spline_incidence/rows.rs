@@ -1335,47 +1335,33 @@ fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
     let mut rng = test_utils::fuzz::start("spline-refine-lookup");
     let replay = test_utils::fuzz::replay();
 
-    // The table. Each entry: degree, interior runs, and the answer's kind.
+    // The table. Each entry: degree and interior runs; every one refines.
     let next = |x: f64| f64::from_bits(x.to_bits() + 1);
-    let table: [(&str, usize, Vec<(f64, usize)>, bool); 6] = [
+    let table = [
         (
             "simple interior knots",
             3,
             vec![(0.25, 1), (0.5, 1), (0.75, 1)],
-            true,
         ),
         (
             "repeated interior knots",
             3,
             vec![(0.2, 2), (0.6, 1), (0.8, 2)],
-            true,
         ),
-        (
-            "a knot of full multiplicity",
-            2,
-            vec![(0.3, 2), (0.7, 1)],
-            true,
-        ),
+        ("a knot of full multiplicity", 2, vec![(0.3, 2), (0.7, 1)]),
         (
             "breakpoints a rounding apart",
             3,
             vec![(0.5, 1), (next(0.5), 1), (next(next(0.5)), 2)],
-            true,
         ),
-        (
-            "a zero breakpoint",
-            2,
-            vec![(-0.5, 1), (0.0, 1), (0.5, 1)],
-            true,
-        ),
+        ("a zero breakpoint", 2, vec![(-0.5, 1), (0.0, 1), (0.5, 1)]),
         (
             "a negative-zero breakpoint",
             2,
             vec![(-0.5, 1), (-0.0, 1), (0.5, 1)],
-            true,
         ),
     ];
-    for (label, p, interior, answers) in &table {
+    for (label, p, interior) in &table {
         let runs = |lo: f64| -> Vec<(f64, NonZeroUsize)> {
             core::iter::once((lo, m(p + 1)))
                 .chain(interior.iter().map(|&(v, k)| (v, m(k))))
@@ -1387,18 +1373,16 @@ fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
         for rational in [false, true] {
             let at_f64 = Knots::new(runs.clone(), *p).unwrap();
             let row = refine_row(&mut rng, n, rational, &|x| x);
-            assert_eq!(
+            assert!(
                 refine_agrees(&at_f64, &row, &format!("{label}, f64, {replay}")),
-                *answers,
-                "{label}, f64: whether the row refines"
+                "{label}, f64: the row refines"
             );
             let lifted: Vec<_> = runs.iter().map(|&(v, k)| (point(v), k)).collect();
             let at_interval = Knots::new(lifted, *p).unwrap();
             let row = refine_row(&mut rng, n, rational, &point);
-            assert_eq!(
+            assert!(
                 refine_agrees(&at_interval, &row, &format!("{label}, Interval, {replay}")),
-                *answers,
-                "{label}, Interval: whether the row refines"
+                "{label}, Interval: the row refines"
             );
         }
     }
