@@ -58,3 +58,26 @@ Five implementer lanes are live on `injective.rs` at once (different functions, 
 Designers A and B on `curved-presentation-reads-plane-and-cylinder-images-only` **agreed** in their first reports (both `likely`): present from the face's own chart image (the stored row; a plane's derived on demand), `geom_brep` the one home of every fact read about it (a new signed derivative box per piece beside `chart_box`), the certificate's `ChartCurve` copies and `plane_conic` deleted, the extent read through `chart_box`, joins and continuations across the lift's joints. Both rejected the trace's probe (the carrier through the chart's inverse in `injective.rs`). The row's "Decided" section records it. **Not put to Ev, my call**: the designers agree and the answer elaborates geom-brep's C4 and DESIGN's lift clause without changing ratified text; alternative was an `[ev]` PR, which would have held a P0 for an agreed answer. So no design-fork row is recorded (rule 1: only forks put to Ev are rows); the analysis branch's draws stay, with this note. Ev reviews it retroactively from the row and this log.
 
 PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, PCERT `ready`, nobody on it) is subsumed: claimed by `git mv`, rides with the carrier. **Dispatched** `embedchart/chart-image` (both rows; **dual**, two Opus: it moves what every curved presentation and extent reads, across `geom_brep` and `topo`), cloud session `session_01BJC3B3ziyXuFw5Duxnqysh`, brief `briefs/chart-image.md` (`68b0e8b44c`). The designer sessions are archived.
+
+## 2026-12-02 22:25Z: clip-end-cover and unparted-vertex in review (EMBEDCHART orchestrator)
+
+**clip-end-cover** reported: PR 8046, head `5cf086b214`.
+- **Fix**: a near line counts as a clip, or as putting the cell inside the face, only where its edges reach the cell's span.
+- **What turned**: the collar wedge (275 → 293 of 293 `Embedded`) and both `emit_union_seam_rank` halves. No `Crosses`; the tour is unchanged.
+- **Filed**: `a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it` (P1).
+- **Implementer's question**: at a reflex corner whose vertex is on the cell's side, keep `Local`, or present the cell and give the vertex a zero? **My call: not a design fork.** `Local` is today's refusal, and presenting the cell is a new reading, i.e. follow-up work. So `design: true` is not set. The reflex half stays open on the carrier row; the vacuous row closes at merge.
+- **Review**: dual, Opus A `session_01BJC3B5mGuFiDBLy8PPfzCJ`, B `session_01BJC3B3hwBSrcS8z46ncKRw`; brief `briefs/review-clip-end-cover.md` (`a0d470d9ae`).
+
+**unparted-vertex** reported: PR 8044, head `69719f2497`.
+- **Fix**: `zero_of` names a circle's side through a lone shared vertex as the face's zero (`Through`). `planes_through` adds the circle's plane and a sphere through the circle.
+- **What turned**: the half rod's rim (4 → 1 refused, the one left being clip-end-cover's), the keel (2 → 0) and the prism edge (4 → 0). Every move was `Refused` → `Embedded`; the tour is unchanged.
+- **Filed**:
+  - `a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero` (P2).
+  - `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (P2). It carries a question about which refusal type to report; it changes no certificate, so it waits on its row.
+- **Review**: dual, Opus A `session_01BJC3B56R4NaZ9T2pvzRYif`, B `session_01BJC3B3Wc3ihsCBydb4yQcd`; brief `briefs/review-unparted-vertex.md` (`ea80cb5d2f`).
+
+**CI**: both PRs are red only on main's reds:
+- `geom-brep` rustdoc links (`circle_roots.rs`, `offset.rs`);
+- GREEN's runner-dependent `ruled_region_rows` 30-vs-29.
+
+Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-corner and chart-image are still running.
