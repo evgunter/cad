@@ -295,7 +295,7 @@ impl<T: Real> HalfAngle<T> {
 mod tests {
     use super::{HalfAngle, HalfAngleRefusal as R, RIGHT};
     use geom_core::k_stats::Bracket;
-    use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated, StatedTry};
     use geom_core::{Bounds, Dual64, Interval, Real, SizeRole};
 
     fn below(x: f64) -> f64 {
@@ -524,6 +524,20 @@ mod tests {
     #[should_panic(expected = "a lift takes a half-angle to a half-angle")]
     fn a_lift_onto_no_half_angle_fails_at_the_mint() {
         let _ = HalfAngle::fixture(0.5).lifted(&Stated(|_: f64| RIGHT));
+    }
+
+    /// **A fallible lift mints its image too**: `try_lifted` re-reads
+    /// what the lift answers by the mint, so a stated map that answers
+    /// `RIGHT` fails loud there. The sealed `CertifiedPoint` cannot land
+    /// off the range (it answers only on a point the half-angle held),
+    /// which is why the row states its own map.
+    ///
+    /// Mutant: `try_lifted` wrapping the image without the mint holds
+    /// `RIGHT` as a half-angle, and nothing panics.
+    #[test]
+    #[should_panic(expected = "a lift takes a half-angle to a half-angle")]
+    fn a_fallible_lift_onto_no_half_angle_fails_at_the_mint() {
+        let _ = HalfAngle::fixture(0.5).try_lifted(&StatedTry(|_: f64| Some(RIGHT)));
     }
 
     /// **A given angle is told as given, a computed one on the grid**,
