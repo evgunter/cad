@@ -670,3 +670,149 @@ fn a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run() {
         }
     }
 }
+
+/// **`built` is embedded in the program's poses**: as built, turned
+/// about a generic axis, mirrored across a generic plane and placed a
+/// hundred units out ([`door_in_every_pose`]).
+pub(crate) fn embedded_in_every_pose<T>(what: &str, built: topo::AtRestBody<T>)
+where
+    T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+    T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+{
+    for (pose, report) in door_in_every_pose(built) {
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "{what}, {pose}: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+}
+
+/// **The door's report on `built` in the program's poses**: as built,
+/// turned about a generic axis, mirrored across a generic plane and
+/// placed a hundred units out, each by the finished body's own move
+/// doors, every face asked at the run's band and the default budgets.
+pub(crate) fn door_in_every_pose<T>(
+    built: topo::AtRestBody<T>,
+) -> Vec<(&'static str, topo::clearance::EmbeddingReport)>
+where
+    T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+    T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+{
+    use geom_core::{Affine3, Vec3};
+    use topo::FinishedBody;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH};
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m.map(T::from_f64), tol());
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let poses = [
+        ("as built", built.clone()),
+        (
+            "turned about a generic axis",
+            built
+                .moved(
+                    &rigid(Affine3::rotation_about_axis(Point3::origin(), axis, 0.7)),
+                    tol(),
+                )
+                .expect("a turn keeps it finished"),
+        ),
+        (
+            "mirrored",
+            built
+                .mirrored(
+                    &topo::Reflection::across(
+                        Point3::new(0.1, -0.2, 0.3).map(T::from_f64),
+                        axis.map(T::from_f64),
+                        tol(),
+                    )
+                    .expect("a mirror"),
+                    tol(),
+                )
+                .expect("a mirror keeps it finished"),
+        ),
+        (
+            "a hundred units off",
+            built
+                .moved(
+                    &rigid(Affine3::translation(Vec3::new(60.0, -80.0, 0.0))),
+                    tol(),
+                )
+                .expect("a placement keeps it finished"),
+        ),
+    ];
+    poses
+        .into_iter()
+        .map(|(pose, body)| {
+            let report = topo::clearance::embedded(
+                &body.geometric(),
+                body.faces().map(|(f, _)| f).collect(),
+                geom_core::Band::linear(tol()).expect("a band"),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            (pose, report)
+        })
+        .collect()
+}
+
+/// **The L-plate's filleted run is embedded in every pose, at both
+/// scalars**: the top's rim run (a line, the arc tangent to it, a line)
+/// filleted at `r = 0.1` and `0.14`, built on the grid and off it (the
+/// outline scaled by `0.7` and moved by `(0.13, 1/3)`, so no stored
+/// coordinate is exact), each in [`embedded_in_every_pose`]'s poses.
+/// The top plane meets each line's fillet cylinder at a tangent
+/// line-and-arc vertex; at `Interval` a cell there holds the cylinder's
+/// part only as a strip a rounding wide along the shared line, whose
+/// heading is read off its side (`topo::injective`'s `heading`).
+///
+/// Red if a pair at that vertex is refused in any pose
+/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// at `Interval`, `r = 0.14`, as built, where the heading was the chord
+/// to the strip's middle.
+#[test]
+fn an_l_plates_filleted_run_is_embedded_in_every_pose() {
+    fn row<T>(scalar: &str, size: fn(f64) -> T)
+    where
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        let q = (FRAC_PI_2 / 4.0).tan();
+        for (grid, k, (sx, sy)) in [
+            ("on the grid", 1.0, (0.0, 0.0)),
+            ("off the grid", 0.7, (0.13, 1.0 / 3.0)),
+        ] {
+            let at = |x: f64, y: f64, b: f64| (k * x + sx, k * y + sy, b);
+            let body = outline::<T>(
+                &[
+                    at(0.0, 0.0, 0.0),
+                    at(2.0 - R, 0.0, q),
+                    at(2.0, R, 0.0),
+                    at(2.0, 1.0, 0.0),
+                    at(1.0, 1.0, 0.0),
+                    at(1.0, 2.0, 0.0),
+                    at(0.0, 2.0, 0.0),
+                ],
+                0.0,
+                0.5 * k,
+            );
+            let run = edges_at(&body, 0.5 * k, |x, y| {
+                let (x, y) = ((x - sx) / k, (y - sy) / k);
+                y.abs() < 1e-9 || (x > 1.5 && y < 0.9)
+            });
+            assert_eq!(run.len(), 3, "{grid}: the line, the arc and the line");
+            for r in [0.1, 0.14] {
+                let what = format!("the L-plate's run filleted {grid}, r = {r}, at {scalar}");
+                let out = fillet_edges(&at_rest(&body, tol()), &run, size(r * k), tol())
+                    .unwrap_or_else(|e| panic!("{what}: the run fillets, got {e:?}"));
+                embedded_in_every_pose(
+                    &what,
+                    sweep::test_support::finished(&what, out.body, tol()),
+                );
+            }
+        }
+    }
+    row::<f64>("f64", |r| r);
+    row::<Interval>("Interval", iv);
+}
