@@ -7399,11 +7399,17 @@ fn graph_read(
                 .map(nearest)
         })
         .collect::<Option<_>>()?;
-    let inside = |g: &Interval| g.lo() <= b1 && b0 <= g.hi();
-    // A second run held by the cell is refused by `apart` below, which is
-    // the load-bearing guard: `R`'s range holds the cell's, so a run that
-    // meets the cell meets `R`. The first held run is the one read.
-    let (chosen, _) = reaches.iter().enumerate().find(|(_, g)| inside(g))?;
+    // The run read is the one nearest the cell on the other axis, which
+    // need not meet it: `R` spans the gap between them, so a cell the
+    // curve passes beside without crossing is read as one it crosses.
+    // Any other run in `R` is refused by `apart` below, the load-bearing
+    // guard: `R`'s range holds the cell's and the run's, so a second run
+    // meeting the cell, or lying between it and the run read, meets `R`.
+    let gap = |g: &Interval| (g.lo() - b1).max(b0 - g.hi()).max(0.0);
+    let (chosen, _) = reaches
+        .iter()
+        .enumerate()
+        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))?;
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
