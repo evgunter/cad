@@ -94,7 +94,7 @@ side walls at their tangent seam), depth 40, `departure`'s
 (`u ∈ (1.17196, 1.17503)`, `v ∈ (0.05, 0.05156)`), `4v1` with no zero
 on a rectangle `2.8e-14` wide in `u` at `u = 2π` (`u ∈ (6.28242,
 6.283185307179587)`), no separator parting them. In the suite row
-`self_intersection_proves_injectivity::a_four_arc_barrel_is_embedded_at_its_tangent_joints_in_every_pose`,
+`self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose`,
 at `Interval`, the barrel refuses so as built, turned and a hundred
 units off, and the barrel drawn off the dyadic grid refuses
 `Budget(Depth)` on the same two walls in those poses; both are
