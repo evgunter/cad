@@ -2542,3 +2542,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The ε tables are clean apart from main's two reds at 1e-12.
   - **Confirmations dispatched** to R1 (Opus) and R2 (Fable).
 - 2026-12-02 13:10 — **S4 hosted CI concluded** except mesh budget, which is main's 6 h P0. Every red is main's.
+- 2026-12-02 14:10 — **S4 review (Fable): APPROVE-WITH-FIXES**, no MAJOR; rubric 4/4/3.
+  - The fuzz seed red is main's (identical on the merge base; belongs to the charttail row).
+  - MINORs: the recognizer's decline margin is wrong and unrowed (mutant J survives); stale sentences; incomplete census sentence.
+  - NOTEs: mutants D and I survive; the slow cone-wall row reached no verdict in 58 min (main not timed).
+  - Fix list 1–7 sent; the reviewer confirms.
