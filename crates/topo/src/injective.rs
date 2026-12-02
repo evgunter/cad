@@ -18723,6 +18723,123 @@ mod presentation_rows {
         );
     }
 
+    // REVIEW PROBES (reviewer B, never merged).
+    fn probe_ruling_beside(wall: Harmonic, t: (f64, f64)) -> Read {
+        let (u, v) = ((0.95, 1.05), (0.7, 0.8));
+        let mut b = ruling_corner(harmonic_rim(11, [3, 4], wall, t), Vec::new(), (0.5, 0.55));
+        b.vertices.insert(vertex(4), on_cyl(0.5, 0.95));
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_chart(&piece, &[0], &[], band()))
+    }
+
+    #[test]
+    fn probe_beside_line_copies_a_turn_away() {
+        let tau = core::f64::consts::TAU;
+        for k in [-1.0, 1.0] {
+            let shift = k * tau;
+            eprintln!(
+                "k={k} in: {:?}",
+                probe_ruling_beside(harmonic([0.97 + shift, 0.0], 0.0, (0.0, 0.0, 1.0)), (0.55, 0.95))
+            );
+            assert_eq!(
+                probe_ruling_beside(harmonic([1.02 + shift, 0.0], 0.0, (0.0, 0.0, 1.0)), (0.55, 0.95)),
+                Read::Local,
+                "a wall a turn away whose copy lies past the ruling in the cell, k={k}"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_beside_line_tangent_and_poke() {
+        // u = c + ¼ cos t, v = ¾ + t: its farthest point (c + ¼, ¾) at t = 0.
+        let wall = |c: f64| Harmonic {
+            p0: [iv0(c), iv0(0.75)],
+            pa: [iv0(0.25), iv0(0.0)],
+            pb: [iv0(0.0), iv0(0.0)],
+            pl: [iv0(0.0), iv0(1.0)],
+        };
+        let t = (-0.3, 0.3);
+        eprintln!("inside by 1e-3: {:?}", probe_ruling_beside(wall(0.749), t));
+        assert_eq!(probe_ruling_beside(wall(0.75), t), Read::Local, "tangent to the ruling at (1, 3/4)");
+        assert_eq!(
+            probe_ruling_beside(wall(0.75 + 1e-12), t),
+            Read::Local,
+            "pokes across the ruling by 1e-12 between any samples"
+        );
+        assert_eq!(
+            probe_ruling_beside(wall(0.75 + f64::EPSILON), t),
+            Read::Local,
+            "pokes across by an ulp"
+        );
+    }
+
+    fn probe_floor_circle(c: f64, r: f64, span: (f64, f64)) -> Read {
+        let (u, v) = ((0.93, 0.96), (0.2, 0.33));
+        let wall = Rim {
+            stated: None,
+            key: edge(21),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(c), iv0(0.0), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(r),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            ends: [vertex(5), vertex(6)],
+            uses: vec![Use {
+                plus: false,
+                image: None,
+                iso: None,
+                wall: None,
+                harmonic: None,
+            }],
+        };
+        let mut b = quarter(wall, Vec::new());
+        let p = |t: f64| Point3::new(iv0(c + r * t.cos()), iv0(r * t.sin()), iv0(0.0));
+        b.vertices.insert(vertex(5), p(span.0));
+        b.vertices.insert(vertex(6), p(span.1));
+        on_floor(&b, vec![0, 1], Vec::new(), u, v)
+    }
+
+    #[test]
+    fn probe_graph_beside_slow_crossing() {
+        // Circle about (0.01, 0) through (0.95, ·) on the unit circle: a
+        // shallow crossing at u = 0.95, within the columns.
+        let r = (1.0f64 + 0.0001 - 0.019).sqrt();
+        assert_eq!(probe_floor_circle(0.01, r, (0.1, 1.2)), Read::Local, "slow crossing in the columns");
+        // Crossing just past the column ends: u = 0.9601 (out of the
+        // columns but maybe within R's rows).
+        let x0: f64 = 0.9601;
+        let r2 = (1.0f64 + 0.0001 - 0.02 * x0).sqrt();
+        eprintln!("crossing at u=0.9601: {:?}", probe_floor_circle(0.01, r2, (0.1, 1.2)));
+        let x1: f64 = 0.9299;
+        let r3 = (1.0f64 + 0.0001 - 0.02 * x1).sqrt();
+        eprintln!("crossing at u=0.9299: {:?}", probe_floor_circle(0.01, r3, (0.1, 1.2)));
+        // Nearly concentric, always inside: converging slowly, never meeting.
+        eprintln!("inside, slow: {:?}", probe_floor_circle(0.01, 0.985, (0.1, 1.2)));
+        eprintln!("inside, very slow: {:?}", probe_floor_circle(1e-4, 1.0 - 2e-4, (0.1, 1.2)));
+        // A second circle crossing the arc and outside within the columns
+        // only by 1e-9.
+        let r4 = (1.0f64 + 0.0001 - 0.02 * 0.945).sqrt() ;
+        assert_eq!(probe_floor_circle(0.01, r4, (0.1, 1.2)), Read::Local, "crossing at 0.945");
+    }
+
     /// **An arc with a second arc beside it is read by the first where
     /// the second stays on its face side in the columns**
     /// ([`graph_beside`]): the quarter disc's unit arc, the face inside
