@@ -41,3 +41,20 @@ The rows whose verdicts can turn on stuck-typing (lune, drum, thin face, bisecti
 - `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` (P0, M; the tangent case may be H), branch `embedcorner/converging-walls`, cloud session `session_013QoYWYL1NdveEAJRQhf4ma`. Tier: **dual**, a new presentation bounded by two graphs.
 
 Both stack on `embedcorner/reach-preamble` and know of each other (both change what `present_corner` and `beside_curve` read). Briefs `briefs/curve-corner.md` and `briefs/converging-walls.md` (`b937e5f785`).
+
+## 2026-12-02 10:51Z: reach-preamble is in review (EMBEDCORNER orchestrator)
+
+PR 8024 reported on head `bc0b84677f` (its kernel and app tests green; `lint` red, inherited from its base's `bit-identity-consumer.sh` finding, noted on EMBED's log; the mesh-budget job still running). One single FULL review dispatched on that frozen head, cloud session `session_013QoYWXmme7aDtYMRYDHH2a`, brief `briefs/review-reach-preamble.md` (`ceb89dfecd`): eight claims, chief among them that no reading moves on any surface that reaches the unified expressions. The PR reports one question rather than deciding it: whether the graph separator should list a shared edge's ends that its piece holds, which would certify more. Not weighed yet; it comes back with the review.
+
+## 2026-12-02 11:30Z: the slate on stuck-typing's tree; rows re-scoped; two trace-then-fix units out (EMBEDCORNER orchestrator)
+
+STUCK's re-measure reported (`embedcorner/remeasure-stuck` `140111aeae`, `measure/remeasure-stuck-report.md`; dev profile, since release builds of `sweep`'s and `editor-core`'s `all` crates were OOM-killed in a cloud container even at `-j1`, a friction finding for anyone measuring there). Against MAIN's: the two trees agree on every row except the lune's cavity, which holds on stuck-typing's tree (its old exit was the both-stuck return), and the drum, where each names a different exit and neither traced it. Across rows 1, 2, 4 and 9 the commonest exit that is not a row's own cause is `beside_curve`'s unread-corner `Structural`, and it is under every both-stuck return seen: the corner of two curves (in flight) and EMBED's stuck-typing are that.
+
+Rows, mine on this evidence:
+
+- **Closed:** `the-line-edges-plane-bisects-by-headings-read-off-the-rectangles-middle` (not reproduced: no plane of 2,840 offered shows its signature).
+- **Parked** on EMBED's `an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide` (PR 7974): `a-lunes-cavity-refuses-its-shell-at-interval`; it closes when that unit lands with its re-pinned row green.
+- **Re-scoped:** `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` is now the ten pairs both presented and unparted at the tangent joint (re-titled, id kept); `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` is now its one remaining witness, a plane tangent to a hole at a vertex alone (re-titled, banded P0, priced M), riding with the first.
+- **Dispatched**, each trace first, then fix, single FULL review re-assessed when the trace names the fix: `embedcorner/tangent-pair` (the tangent joint, with the hole's rider), cloud session `session_013QoYWX48cj7if2K74afdQY`; `embedcorner/drum-rounding` (the drum), cloud session `session_013QoYWX9XKEmeGowEUhu8wE`, told that a fix in the walk (`clearance.rs`, EMBEDWALK's) comes back to me before it is built. Briefs `briefs/tangent-pair.md`, `briefs/drum-rounding.md`, `briefs/trace-then-fix-common.md` (`d8bfec6f37`).
+
+Every P0 and P1 row of the slate is now closed, parked or dispatched.
