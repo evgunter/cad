@@ -1,0 +1,10 @@
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -7147,6 +7147,7 @@
+         Map::Affine { .. } => [false; 2],
+     };
+     let (r, speed) = ((reach.x, reach.y), reach.speeds());
++    let speed = speed.map(|s| s * 2.0);
+     let t_v = if from_start { t0 } else { t1 };
+     let start = h.at(at(t_v));
+     let k = turns_to(periodic, start, vertex);

@@ -1,0 +1,11 @@
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -7143,7 +7143,7 @@
+     band: Band,
+ ) -> Result<(), Unpresented> {
+     let periodic = match reach.map {
+-        Map::Chart => periodic_axes(reach.surface),
++        Map::Chart => [false; 2],
+         Map::Affine { .. } => [false; 2],
+     };
+     let (r, speed) = ((reach.x, reach.y), reach.speeds());
