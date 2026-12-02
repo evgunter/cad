@@ -38,7 +38,7 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     );
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     assert!(
         cyl.representability_margins()
@@ -50,7 +50,10 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
         geom::stated_direction(axis),
     );
     let lift = |x: f64| Interval::from_f64(x);
-    let (si, ci) = (cyl.map_scalar(lift), ruling.map_scalar(lift));
+    let (si, ci) = (
+        cyl.map_scalar(geom_core::lift::Stated(&lift)),
+        ruling.map_scalar(geom_core::lift::Stated(lift)),
+    );
     let by_incidence = |lane: &str, e: &PcurveCertifyError| {
         assert!(
             geom_brep::IncidenceRead::of(e).is_some_and(|read| !read.is_definite()),
@@ -172,7 +175,10 @@ fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
         "256 turns carry a defect to charge: {defect:e}"
     );
     let radius = 0.1 * b.zero() / defect;
-    let cyl = Surface::Cylinder { frame, radius };
+    let cyl = Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+    };
     let square = frame.square();
     let twin = geom::Frame::new(frame.origin(), square.axis, square.u_ref);
     let rim = Curve3::Circle(geom::Circle::new(twin, radius));

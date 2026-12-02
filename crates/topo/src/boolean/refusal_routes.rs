@@ -17,9 +17,7 @@
 //!   apart, its subject and its lever alone; a residual or a kernel
 //!   self-check its subject and the defect ending
 //!   (`geom_brep::recourse::Unsized`). A decision with a decided
-//!   refusal of its own ends it from the same table: the torus
-//!   convention's (`BooleanError::DegenerateTorus`) reads
-//!   [`TorusConvention::sized`], the pierce curvature's
+//!   refusal of its own ends it from the same table: the pierce curvature's
 //!   (`BooleanError::CurvedSectorSideUnsupported`) [`PIERCE_CURVATURE`]
 //!   and the maximal-faces gate's (`BooleanError::CoplanarNeighbours`)
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
@@ -43,11 +41,10 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
+pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
-use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
-pub use geom_brep::{SectionRadius, TorusConvention};
 
 /// The proximity lever as a literal, for `concat!`: the move a
 /// coincidence every verdict of which passes names.
@@ -120,8 +117,6 @@ pub enum BooleanDecision {
     /// the piercing solid that the contact sweep already placed on that
     /// face, so this is a residual re-asking a decision taken upstream.
     PierceOnFace,
-    /// A half of a pierced torus's ring convention.
-    Torus(TorusConvention),
     /// Whether a point lies inside a face, on its boundary, or outside
     /// it (`ContainError::Escalated`): the walk's own decision where the
     /// refusal carries it, and how its reading stood. `None` is a rung
@@ -152,9 +147,6 @@ pub enum BooleanDecision {
     /// Whether a length to measure an angle over is positive, at a gate
     /// that meters a reading by it.
     LeverArm(LeverArm),
-    /// Whether a section operand's radius is positive, the arm's guard
-    /// before it classifies any pose.
-    Radius(SectionRadius),
     /// Where a straight edge crosses a cylinder wall: a rung of the line
     /// × wall quadratic.
     WallRoots(WallRung),
@@ -1252,7 +1244,6 @@ impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
-            NormalDecision::Torus(half) => Self::Torus(half),
             NormalDecision::OnSurface => Self::PierceOnFace,
         }
     }
@@ -1269,15 +1260,12 @@ impl BooleanDecision {
         }
     }
 
-    /// The decision a conic root lane's escalation came from: a
-    /// crossing decision as the fault routes it, and otherwise a
-    /// coincidence between the plane and the conic, with what the door
-    /// read of the declaration ahead of it.
-    pub(crate) fn of_conic_root(fault: ConicRootFault, read: DeclarationRead) -> Self {
-        fault.decision().map_or(
-            Self::Coincidence(Coincide::EdgeOnPlane, read),
-            Self::Crossing,
-        )
+    /// The decision the planar lane escalates a curved edge's coincidence
+    /// with a face's plane on (a pose rung read in band against the plane:
+    /// its plane parallel to the face's at an offset in band, its belly
+    /// grazing it), with what the door read of the declaration ahead of it.
+    pub(crate) const fn of_plane_coincidence(read: DeclarationRead) -> Self {
+        Self::Coincidence(Coincide::EdgeOnPlane, read)
     }
 
     /// The decision a lever-armed reading escalated on at `gate`: its arm
@@ -1308,7 +1296,6 @@ impl BooleanDecision {
             Self::PierceOnFace => {
                 "whether a point lies on a curved face, so the face's normal can be read there"
             }
-            Self::Torus(half) => half.subject(),
             Self::Containment { .. } => {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
@@ -1319,7 +1306,6 @@ impl BooleanDecision {
                 "which way a ring that the cut of a coincident face closes winds"
             }
             Self::LeverArm(gate) => gate.subject(),
-            Self::Radius(radius) => radius.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
                 "whether an edge runs parallel to a cylinder's axis"
             }
@@ -1446,7 +1432,6 @@ impl BooleanDecision {
             // point definitely off) is a broken classification
             // invariant.
             Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
-            Self::Torus(half) => Ending::Sized(half.sized()),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -1474,14 +1459,6 @@ impl BooleanDecision {
             // is a size a smaller tolerance decides positive
             // (`geom_brep::enters`'s arm gate carries its margin).
             Self::LeverArm(gate) => gate.ending(),
-            Self::Radius(SectionRadius::Cylinder) => Ending::Sized(SectionRadius::Cylinder.sized()),
-            // The cylinder's guard asks first, and a cylinder meeting a
-            // coaxial sphere is the narrower, so an in-band sphere radius
-            // here belongs to a pair that does not meet, which the frame
-            // refuses at every smaller tolerance.
-            Self::Radius(SectionRadius::Sphere) => {
-                Ending::Lever(SectionRadius::Sphere.sized().lever)
-            }
             // The margin is the edge's drift off its distance from the
             // axis over its own length. A positive one has roots to find;
             // a zero one is a constant residual, which every edge-sweep
@@ -1756,10 +1733,6 @@ pub(in crate::boolean) mod tests {
                                     (merge_coplanar_faces), or tilt one to meet at a clear angle \
                                     along an edge spanning clearly more than the tolerance";
 
-    const TUBE_LEVER: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING_LEVER: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-
     const CROSSING_LEVER_ENDING: &str =
         "Recourse: move the geometry so the crossing lands clearly away from the edge's ends";
 
@@ -1866,9 +1839,6 @@ pub(in crate::boolean) mod tests {
                     .map(BooleanDecision::Corner)
                     .collect(),
                 BooleanDecisionKind::PierceOnFace => vec![BooleanDecision::PierceOnFace],
-                BooleanDecisionKind::Torus => TorusConvention::iter()
-                    .map(BooleanDecision::Torus)
-                    .collect(),
                 BooleanDecisionKind::Containment => crate::boolean::CONTAINMENT_RAISED
                     .map(|(decision, escalation)| BooleanDecision::Containment {
                         decision,
@@ -1885,9 +1855,6 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
-                }
-                BooleanDecisionKind::Radius => {
-                    SectionRadius::iter().map(BooleanDecision::Radius).collect()
                 }
                 BooleanDecisionKind::WallRoots => {
                     WallRung::iter().map(BooleanDecision::WallRoots).collect()
@@ -1941,7 +1908,7 @@ pub(in crate::boolean) mod tests {
                     .unwrap_or_default(),
                 ..Glue::none()
             };
-            GluedPairs::<f64>::without_struts(&decls, Default::default())
+            GluedPairs::<f64>::of_one_carrier(&decls, Default::default())
         };
         let mut reads = vec![declared(None).read(&pair, which, &[])];
         for &class in GlueClass::ALL {
@@ -2178,19 +2145,6 @@ pub(in crate::boolean) mod tests {
                     SizedPass::Positive,
                 ),
             ),
-            BooleanDecision::Radius(SectionRadius::Cylinder) => (
-                "whether a cylinder's radius is positive",
-                Ending::Sized(
-                    "Recourse: make the cylinder's radius clearly larger than the tolerance",
-                    SizedPass::Positive,
-                ),
-            ),
-            BooleanDecision::Radius(SectionRadius::Sphere) => (
-                "whether a sphere's radius is positive",
-                Ending::Lever(
-                    "Recourse: make the sphere's radius clearly larger than the tolerance",
-                ),
-            ),
             BooleanDecision::WallRoots(WallRung::AxisParallel) => (
                 "whether an edge runs parallel to a cylinder's axis",
                 Ending::Sized(
@@ -2423,14 +2377,6 @@ pub(in crate::boolean) mod tests {
                 (NEIGHBOURS, Ending::Lever(NEIGHBOUR_ENDING))
             }
             BooleanDecision::Neighbours(PlaneRung::Norm) => (NEIGHBOURS, Ending::Defect),
-            BooleanDecision::Torus(TorusConvention::Tube) => (
-                "whether a torus's tube radius is positive",
-                Ending::Sized(TUBE_LEVER, SizedPass::Positive),
-            ),
-            BooleanDecision::Torus(TorusConvention::Ring) => (
-                "whether a torus's tube radius is smaller than its ring radius",
-                Ending::Sized(RING_LEVER, SizedPass::Positive),
-            ),
             BooleanDecision::Containment {
                 decision: Some(decision),
                 escalation,
@@ -2688,7 +2634,7 @@ pub(in crate::boolean) mod tests {
         use crate::boolean::{Glue, GluedPair, GluedPairs};
         let face = crate::entity::FaceKey::default();
         let pair = [(Operand::A, face, Operand::B, face)];
-        let none = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let none = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let settled = |which: Coincide| -> &'static [GlueClass] {
             match which {
                 Coincide::Sectors => &[
@@ -2739,7 +2685,7 @@ pub(in crate::boolean) mod tests {
                     pairs: vec![GluedPair::new(face, face, class)],
                     ..Glue::none()
                 };
-                let declared = GluedPairs::<f64>::without_struts(&decls, Default::default());
+                let declared = GluedPairs::<f64>::of_one_carrier(&decls, Default::default());
                 assert_eq!(
                     declared.read(&pair, which, GlueClass::ALL),
                     DeclarationRead::Spent(class),
@@ -2811,18 +2757,36 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn an_ellipse_carrier_escalation_is_routed_by_door() {
         let b = band();
-        let rows = [(
-            "ellipse_minor_positive",
-            "whether the curve's minor semi-axis is positive",
-        )];
-        for (predicate, subject) in rows {
+        // A size's escalation, and the frame mint's (its normal's or
+        // seam's length undecided in band), take the one route.
+        let size = |diag| geom::EllipseInvalid::Escalated(diag);
+        let frame = |diag| {
+            geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Escalated(diag),
+            })
+        };
+        type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
+        let rows: [(&str, &str, Carrier); 2] = [
+            (
+                "ellipse_minor_positive",
+                "whether the curve's minor semi-axis is positive",
+                size,
+            ),
+            (
+                "ellipse_frame",
+                "whether the ellipse's frame has a basis",
+                frame,
+            ),
+        ];
+        for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
                 predicate: Some(predicate),
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
                 face: crate::entity::FaceKey::default(),
-                source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)),
+                source: geom_brep::SectionError::Carrier(carrier(diag)),
             };
             let split = crate::SplitError::Join(join()).render(geom_brep::recourse::Reading::Build);
             let boolean = BooleanError::from(join()).render(geom_brep::recourse::Reading::Build);
@@ -2849,8 +2813,8 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// **The conic root lane ends alike at the split and the Boolean**,
-    /// rung by rung, through the one routing ([`ConicRootFault::decision`]):
+    /// **The planar lane ends alike at the split and the Boolean**, rung
+    /// by rung, through its one map ([`crate::boolean::reduce::plane_refused`]):
     /// a crossing rung renders the same sentence at both doors, its
     /// subject and its decision's ending; a rung that asks whether the
     /// plane coincides with the conic states its own subject at the split,
@@ -2870,36 +2834,42 @@ pub(in crate::boolean) mod tests {
         );
         let faults = [
             (
-                ConicRootFault::PlaneParallel(diag),
                 pose(PoseRung::PlaneParallel),
                 "whether a curved edge's plane is parallel to the plane that cuts it",
+                false,
             ),
             (
-                ConicRootFault::BellyGraze(diag),
                 pose(PoseRung::BellyGraze),
                 "whether a plane cuts a curved edge, grazes it or misses it",
+                false,
             ),
             (
-                ConicRootFault::CrossingInterior(diag),
                 method(MeetFault::Escalated(diag)),
                 "whether a crossing lands strictly inside its edge",
+                true,
             ),
             (
-                ConicRootFault::RootOrder(diag),
                 method(MeetFault::Touch(diag)),
                 "which of two crossings on an edge comes first",
+                true,
             ),
         ];
-        for (fault, why, subject) in faults {
+        for (why, subject, crossing) in faults {
+            let fault = why;
             let split = SplitReduceError::CrossingEscalated {
                 edge: EdgeKey::default(),
                 fault: why,
             }
             .render(geom_brep::recourse::Reading::Build);
-            let boolean = BooleanError::Escalated {
-                decision: BooleanDecision::of_conic_root(fault, DeclarationRead::Moot),
-                diag,
-            }
+            let boolean = crate::boolean::reduce::plane_refused::<f64>(
+                why,
+                |diag| BooleanError::Escalated {
+                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                    diag,
+                },
+                || panic!("{why:?}: a plane window with a margin reads as the frontier"),
+            )
+            .expect_err("the map refuses every window")
             .render(geom_brep::recourse::Reading::Build);
             for text in [&split, &boolean] {
                 let problems = short_of_the_guard(text, &[]);
@@ -2909,9 +2879,9 @@ pub(in crate::boolean) mod tests {
                 split.starts_with(&format!("{subject} is undecided: {}. ", diag.payload())),
                 "{fault:?}: {split}"
             );
-            match fault.decision() {
-                Some(_) => assert_eq!(split, boolean, "{fault:?}"),
-                None => {
+            match crossing {
+                true => assert_eq!(split, boolean, "{fault:?}"),
+                false => {
                     assert!(
                         split.ends_with(&format!("Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE))
                             && !split.contains("declare"),
@@ -2925,98 +2895,6 @@ pub(in crate::boolean) mod tests {
                         "{fault:?}: the sweep reads no declaration ahead of it: {boolean}"
                     );
                 }
-            }
-        }
-    }
-
-    /// A one-face skeletal body whose face carries `surface`.
-    fn face_on(surface: crate::Surface<f64>) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
-        let st = crate::fixtures::mvfs_state();
-        let mut body = st.body;
-        body.set_face_surface(
-            st.face,
-            crate::euler::FaceSurface::New {
-                surface,
-                sense: true,
-            },
-        )
-        .expect("a skeletal face takes any surface");
-        (body, st.face)
-    }
-
-    /// **A pierced torus tells one story per half of its ring
-    /// convention, on every arm** (D4 ¶1 (iv)), each a real raise: the
-    /// pierce point's normal door refuses a torus face and the Boolean
-    /// routes that refusal as `vtxfac` does. In band, decided at zero
-    /// (with a margin and exactly on), and definitely negative, each
-    /// half names its own lever and passes the refusal-shape guard;
-    /// an arm with a positive margin offers the tolerance the margin
-    /// gives; no arm offers a declaration or calls the torus a pairing
-    /// not supported yet. (No offer on a nonpositive margin is not
-    /// asserted: `Refused::Negative` is sign-certain and a zero margin
-    /// leaves no size, so no single edit makes one offer.)
-    #[test]
-    fn a_pierced_torus_tells_one_story_per_convention_half() {
-        use crate::face_normal::face_outward_normal_at;
-        let b = band();
-        let (z, e) = (b.zero(), b.escalate());
-        let mid = (z + e) / 2.0;
-        // (half, R, r, the half's margin, whether the arm is in band).
-        let rows = [
-            (TorusConvention::Tube, 0.75, mid, mid, true),
-            (TorusConvention::Tube, 0.75, 0.5 * z, 0.5 * z, false),
-            (TorusConvention::Tube, 0.75, -0.3, -0.3, false),
-            (TorusConvention::Ring, 0.5 + mid, 0.5, 0.5 + mid - 0.5, true),
-            (
-                TorusConvention::Ring,
-                0.5 + 0.5 * z,
-                0.5,
-                0.5 + 0.5 * z - 0.5,
-                false,
-            ),
-            (TorusConvention::Ring, 0.5, 0.5, 0.0, false),
-            (TorusConvention::Ring, 0.4, 0.5, 0.4 - 0.5, false),
-        ];
-        for (half, big_r, r, margin, in_band) in rows {
-            let label = format!("{half:?} at R = {big_r}, r = {r}");
-            let (body, face) = face_on(crate::Surface::Torus {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-                major_radius: big_r,
-                minor_radius: r,
-            });
-            let refusal = face_outward_normal_at(&body, face, Point3::new(big_r + r, 0.0, 0.0), b)
-                .expect_err("a torus outside the ring convention has no normal");
-            let err = BooleanError::of_pierced_normal(refusal, Operand::B, face);
-            match (&err, in_band) {
-                (BooleanError::Escalated { decision, .. }, true) => {
-                    assert_eq!(*decision, BooleanDecision::Torus(half), "{label}");
-                }
-                (BooleanError::DegenerateTorus { convention, .. }, false) => {
-                    assert_eq!(*convention, half, "{label}");
-                }
-                _ => panic!("{label}: the arm's own refusal: {err:?}"),
-            }
-            let text = err.render(geom_brep::recourse::Reading::Build);
-            let problems = short_of_the_guard(&text, &[]);
-            assert!(problems.is_empty(), "{label}: {problems:?}: {text}");
-            let lever = match half {
-                TorusConvention::Tube => TUBE_LEVER,
-                TorusConvention::Ring => RING_LEVER,
-            };
-            assert!(
-                text.contains(lever) && !text.contains("declare") && !text.contains("supported"),
-                "{label}: the half's one lever, no declaration, no gap: {text}"
-            );
-            if margin > 0.0 {
-                assert_eq!(
-                    offered_below(&text),
-                    offer_at(Some(margin)),
-                    "{label}: the tolerance a positive margin gives: {text}"
-                );
             }
         }
     }

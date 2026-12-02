@@ -841,7 +841,7 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
     let mut session = common::asm::open_bench(&bench, tol);
     session.pump();
     assert!(
-        viewer::world::is_drawn(session.doc(), post),
+        viewer::world::is_drawn(session.doc(), &session.run_standing(), post),
         "the probed instance is drawn"
     );
 
@@ -895,8 +895,13 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
             "{slot:?}: mid-drag, the landing still answers the shown document's spaces"
         );
         assert_eq!(
-            viewer::display::free_move_check(session.doc(), spaces, post),
-            viewer::display::free_move_check(session.committed_doc(), spaces, post),
+            viewer::display::free_move_check(session.doc(), &session.run_standing(), spaces, post),
+            viewer::display::free_move_check(
+                session.committed_doc(),
+                &session.run_standing(),
+                spaces,
+                post
+            ),
             "{slot:?}: the shown and committed documents admit the same probes"
         );
         // The member the read takes is the dragged value, so the two
@@ -904,8 +909,8 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         // they show, which the probe's admission and the prune read,
         // are the graph's.
         assert_eq!(
-            viewer::world::shown_spaces(session.doc()),
-            viewer::world::shown_spaces(session.committed_doc()),
+            viewer::world::shown_spaces(session.doc(), &session.run_standing()),
+            viewer::world::shown_spaces(session.committed_doc(), &session.run_standing()),
             "{slot:?}: the two documents show the same spaces"
         );
 
@@ -920,6 +925,7 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         assert!(
             viewer::display::free_move_check(
                 session.committed_doc(),
+                &session.run_standing(),
                 session.space_evaluation(),
                 post
             )
@@ -2062,10 +2068,13 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
         "and its preview names a probe that is not in flight"
     );
     assert_eq!(
-        session
-            .display_view()
-            .moved
-            .get(&session.committed_doc().node_space(open).expect("placed")),
+        session.display_view().moved.get(
+            &session
+                .committed_doc()
+                .node_space(open)
+                .expect("placed")
+                .into()
+        ),
         Some(&held),
         "so the open probe still shows its own frame"
     );
@@ -2162,10 +2171,13 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         "and it leaves the probe live with its field no longer drawn"
     );
     assert_eq!(
-        session
-            .display_view()
-            .moved
-            .get(&session.committed_doc().node_space(probed).expect("placed")),
+        session.display_view().moved.get(
+            &session
+                .committed_doc()
+                .node_space(probed)
+                .expect("placed")
+                .into()
+        ),
         Some(&held),
         "still showing the frame it was dragged to"
     );

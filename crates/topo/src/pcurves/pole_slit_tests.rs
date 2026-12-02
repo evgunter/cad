@@ -57,7 +57,7 @@ fn slit_cap_with(
                         Vec3::unit_z(),
                         Vec3::unit_x(),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -347,7 +347,7 @@ pub(crate) fn cylinder_patch_turned(
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -450,7 +450,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },
@@ -1109,7 +1109,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             FaceSurface::New {
                 surface: Surface::Sphere {
                     frame: geom::Frame::new(o, z, Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -1225,7 +1225,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "cylinder rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, 0.5), 1.0),
         ),
@@ -1233,7 +1233,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "sphere parallel",
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, lat.sin()), lat.cos()),
         ),
@@ -1241,8 +1241,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "torus parallel",
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, 0.5), 2.0),
         ),

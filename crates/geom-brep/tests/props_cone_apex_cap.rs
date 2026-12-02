@@ -47,7 +47,7 @@ const TAU: f64 = core::f64::consts::TAU;
 fn cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -576,7 +576,7 @@ impl GCone {
                     v3(0.0, 1.0, 0.0)
                 },
             ),
-            half_angle: self.alpha,
+            half_angle: geom::HalfAngle::fixture(self.alpha),
         }
     }
 

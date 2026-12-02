@@ -123,7 +123,11 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
     let vc = |v: Vec3<Interval>| frame.map_or(v, |f| f.vector(v));
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            let lifted = carrier.map_scalar(i);
+            let lifted = match carrier {
+                Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), i)),
+                Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(i), i)),
+                _ => return None,
+            };
             let (u, v) = lifted.conic()?.semi_axis_vectors();
             Some(Harmonic {
                 p0: pt(carrier.conic()?.frame().origin()),
@@ -134,23 +138,24 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
         }
         Curve3::Spiric {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             // The axes at the enclosure scalar as the frame's lift there
             // gives them (`Frame::map_scalar`): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
             let center = frame.origin();
             let lifted = frame.map_scalar(i);
             let (axis, u_ref) = (lifted.axis(), lifted.u_ref());
-            let (minor, offset) = (i(*minor_radius), i(*offset));
+            let (minor, offset) = (i(minor_radius), i(*offset));
             Some(Harmonic {
                 p0: pt(center) + vc(u_ref * offset),
                 u: vc(axis.cross(u_ref)),
                 v: vc(axis * minor),
                 alpha: Alpha::Spiric {
-                    major: i(*major_radius),
+                    major: i(major_radius),
                     minor,
                     offset,
                 },
@@ -1109,13 +1114,16 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: 1.2,
-                minor_radius: 0.225,
+                ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                 offset: 0.05,
             },
         ];
         for carrier in carriers {
-            let h = harmonic(&carrier.map_scalar(Interval::from_f64), None).unwrap();
+            let h = harmonic(
+                &carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed),
+                None,
+            )
+            .unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .0
@@ -1216,8 +1224,7 @@ mod tests {
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(center, axis, u_ref),
-                    major_radius: 2.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                     offset: 0.7,
                 },
             ),
@@ -1259,8 +1266,7 @@ mod tests {
             )),
             Curve3::Spiric {
                 frame: geom::Frame::new(center, axis, u_ref),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 offset: 0.7,
             },
         ];
@@ -1360,8 +1366,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 1.5,
         };
         assert_eq!(

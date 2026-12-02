@@ -72,7 +72,7 @@ fn window(rng: &mut Rng) -> (f64, f64) {
 
 /// A carrier of each curved kind, by `kind`, with the window its samples
 /// are drawn from.
-fn carrier(rng: &mut Rng, kind: usize) -> (geom::Curve3<f64>, (f64, f64)) {
+fn carrier(rng: &mut Rng, kind: usize, tol: geom_core::Tol) -> (geom::Curve3<f64>, (f64, f64)) {
     let center = point(rng, 60.0);
     let (axis, u_ref) = pair(rng);
     match kind {
@@ -98,8 +98,7 @@ fn carrier(rng: &mut Rng, kind: usize) -> (geom::Curve3<f64>, (f64, f64)) {
             (
                 geom::Curve3::Spiric {
                     frame: geom::Frame::new(center, axis, u_ref),
-                    major_radius: big,
-                    minor_radius: r,
+                    ring: geom::RingTorus::fixture(big, r, tol),
                     offset,
                 },
                 window(rng),
@@ -136,7 +135,7 @@ fn every_arc_lies_in_its_footprint_box() {
     let mut rng = test_utils::fuzz::start("shell footprint box");
     for i in 0..test_utils::fuzz::scaled(2000) {
         let kind = i % 4;
-        let (curve, (t0, t1)) = carrier(&mut rng, kind);
+        let (curve, (t0, t1)) = carrier(&mut rng, kind, super::run_tol());
         let (u, n) = pair(&mut rng);
         let frame = InPlane {
             origin: point(&mut rng, 60.0),

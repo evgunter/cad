@@ -142,7 +142,10 @@ pub use geom::SurfaceKind;
 ///
 /// [`ReachRefusal::FaceUnbounded`], [`ReachRefusal::MalformedBody`],
 /// [`ReachRefusal::NoExtent`].
-pub fn part_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<T, ReachRefusal> {
+pub fn part_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<T, ReachRefusal> {
     part_reach_from(body, Point3::origin(), band)
 }
 
@@ -153,7 +156,7 @@ pub fn part_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<T, ReachRefus
 /// # Errors
 ///
 /// As [`part_reach`].
-pub fn part_reach_from<T: Decide>(
+pub fn part_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     about: Point3<T>,
     band: Band,
@@ -176,12 +179,15 @@ pub fn part_reach_from<T: Decide>(
 /// deterministic; [`ReachRefusal::MalformedBody`] for a face whose
 /// surface key resolves to nothing, which is a fault of the body and
 /// not of this table.
-pub fn body_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<Option<T>, ReachRefusal> {
+pub fn body_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<Option<T>, ReachRefusal> {
     reach_from(body, Point3::origin(), band)
 }
 
 /// [`body_reach`] about `origin`.
-fn reach_from<T: Decide>(
+fn reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     origin: Point3<T>,
     band: Band,
@@ -195,7 +201,7 @@ fn reach_from<T: Decide>(
 /// # Errors
 ///
 /// As [`part_reach`], for the first of `faces` that refuses.
-pub(crate) fn faces_reach_from<T: Decide>(
+pub(crate) fn faces_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
     origin: Point3<T>,
@@ -245,17 +251,25 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 turn,
                 radials: [start, _],
             } => {
-                let up = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
+                // The arc's plane normal, `±ẑ` exactly, and its start
+                // radial, a sketch radial square to it: squared about the
+                // normal, nothing decided.
+                let up = geom_core::UnitVec3::exact_z();
                 let axis = if turn == geom_core::Sign::Negative {
                     -up
                 } else {
                     up
                 };
-                let frame = geom::Frame::new(
+                let start = geom_core::Vec3::new(start.x, start.y, T::zero());
+                debug_assert!(
+                    geom_core::RigidMotion::square_to_rounding(axis, start),
+                    "a sketch radial lies in the sketch plane"
+                );
+                let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     lift(arc.centre),
                     axis,
-                    geom_core::Vec3::new(start.x, start.y, T::zero()),
-                );
+                    start,
+                ));
                 Cover::arc(
                     &frame,
                     (arc.radius, arc.radius),

@@ -159,18 +159,37 @@ pub struct CubeOps<T: Real> {
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
 pub fn cone_cap(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    cone_cap_in::<f64>(alpha, z, tol)
+}
+
+/// [`cone_cap`] at any scalar.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    alpha: f64,
+    z: f64,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
+    let f = T::from_f64;
+    let p = |x: f64, y: f64, z: f64| Point3::new(f(x), f(y), f(z));
+    let (unit_z, unit_x) = (
+        Vec3::new(f(0.0), f(0.0), f(1.0)),
+        Vec3::new(f(1.0), f(0.0), f(0.0)),
+    );
     let cone = || Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
+        half_angle: geom::HalfAngle::fixture(f(alpha)),
     };
     let r = z * alpha.tan();
-    let on = |u: f64| Point3::new(r * u.cos(), r * u.sin(), z);
-    let mut body = Body::<f64>::new();
+    let on = |u: f64| p(r * u.cos(), r * u.sin(), z);
+    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), true).unwrap();
     let plane = body.add_surface(Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(p(0.0, 0.0, z), unit_z, unit_x),
     });
     body.set_face_surface(
         seed.face,
@@ -186,9 +205,9 @@ pub fn cone_cap(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
-        param_start: u0,
-        param_end: u0 + PI,
+        carrier: Curve3::circle(p(0.0, 0.0, z), unit_z, f(r), unit_x),
+        param_start: f(u0),
+        param_end: f(u0 + PI),
     };
     let e = body
         .mev(
@@ -251,7 +270,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -872,7 +891,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
                 .map(|t| (t.turn(), value(t.extent().get()).to_bits()));
             format!(
                 "{:?} | {:?} | {:?}",
-                edge.carrier().map_scalar(value),
+                edge.carrier().map_scalar(geom_core::lift::Stated(value)),
                 [value(mid.x), value(mid.y), value(mid.z)].map(f64::to_bits),
                 turn
             )
@@ -1492,14 +1511,14 @@ impl CylFrame {
     }
 
     /// This frame's cylinder.
-    pub fn surface<T: Real>(&self) -> Surface<T> {
+    pub fn surface<T: Real>(&self, tol: Tol) -> Surface<T> {
         Surface::Cylinder {
             frame: geom::Frame::new(
                 self.origin.map(T::from_f64),
                 self.axis.map(T::from_f64),
                 self.u_ref.map(T::from_f64),
             ),
-            radius: T::from_f64(self.radius),
+            radius: geom::Radius::fixture_at(self.radius, tol),
         }
     }
 }
@@ -1584,12 +1603,12 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
-                    surface: frame.surface(),
+                    surface: frame.surface(tol),
                     sense: true,
                 },
             )
             .unwrap(),
-        CylKey::Bare => body.add_surface(frame.surface()),
+        CylKey::Bare => body.add_surface(frame.surface(tol)),
         CylKey::Shared(cyl) => cyl,
     };
     let rim = |body: &mut Body<T>, v: f64, ccw: bool| {
@@ -1654,7 +1673,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
-            carrier: ellipse.map_scalar(T::from_computed),
+            carrier: ellipse.map_scalar(geom_core::lift::Stated(T::from_computed)),
             param_start: T::from_computed(pi - half),
             param_end: T::from_computed(pi + half),
         }
@@ -1823,7 +1842,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body.set_face_surface(seed.face, on(bottom, false)).unwrap();
     let wall = body.add_surface(Surface::Cylinder {
         frame: geom::Frame::new(at(0.0, 0.0), z, x),
-        radius: c(radius),
+        radius: geom::Radius::fixture(c(radius), tol),
     });
     let rim = body
         .mef(
@@ -1889,7 +1908,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
     for (_, slot) in &mut body.surfaces {
         if let crate::SurfaceSlot::Described(surface) = slot {
-            *surface = surface.map_scalar(|x| map(Stored::Surface, x));
+            *surface = surface.map_scalar(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }
 }
@@ -2196,7 +2215,7 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
                     Vec3::new(zero, zero, one),
                     Vec3::new(one, zero, zero),
                 ),
-                radius: one,
+                radius: geom::Radius::fixture(one, tol),
             },
             sense: true,
         },
@@ -2258,7 +2277,7 @@ pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
     });
     let wall = body.add_surface(Surface::Cylinder {
         frame: conic_k.frame(),
-        radius,
+        radius: geom::Radius::fixture(radius, tol),
     });
     let arc = body
         .mev(
@@ -2516,8 +2535,7 @@ pub fn spiric_cap(
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, tol),
         offset,
     };
     let (p0, p1) = (spiric.eval(v0), spiric.eval(v1));
@@ -2544,8 +2562,7 @@ pub fn spiric_cap(
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, tol),
     });
     let e = body
         .mev(

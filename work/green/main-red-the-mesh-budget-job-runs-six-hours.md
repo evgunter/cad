@@ -49,3 +49,42 @@ Find what made these tests (or the `budget` feature's instrumentation in them) a
 
   So the cost is main's, and nextest's process-per-test spelling is slow
   as well, not only `cargo test`'s.
+
+## Evidence from PR 7659 (ONEHOME `onehome/anchor-at-a-point`, 2026-12-01)
+
+- The job on head `59e900a2ab` was cancelled, so `gate ok` failed
+  with every other job green. The PR merged on this row.
+- Locally, `cargo nextest run -p mesh --features budget` at opt-level 1
+  on that head, with three rows filtered out
+  (`lift_probes::the_spline_section_bodies_read_lifts_that_close` and
+  the two ball rows
+  `quadric_pair_sections::{a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin, a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders}`,
+  each over 12 min on main `6f34471d47`): 572 of 573 passed in
+  minutes, and
+  `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`
+  alone ran until it was killed at 4820 s (80 min).
+- So four or five rows hold the whole job. The rest of `tests/all.rs`
+  is fast.
+
+## Suggested, for the row's owner (not done here)
+
+- Give the job a `timeout-minutes` (it has none, so it runs to the
+  6 h runner limit and its `gate ok` fails only then). About 45 minutes
+  would make a slow run fail with its cause instead of hours later.
+- Run it under nextest's `ci` profile filter, so the rows above go to
+  the slow set the `test` job already runs, and the budget job keeps
+  only what it meters.
+
+## Evidence from PR 7818 (GERM U4c `germ/u4c-planar-lane`, 2026-12-02)
+
+- The job was cancelled at the 6 h limit on heads `96c61bdca3` and `8c6c338b0b`. On `8c6c338b0b`, `a_loops_edges_read_simple_knots_at_every_scale` ran from about 23:22 to 04:14 UTC. Main's nightly `k-lint (dev-budget)` step was also cancelled at 6 h on 2026-11-30 and 2026-12-01.
+- Timed locally, with the job's profile env (opt-level 1, line tables) and `cargo test -p mesh --features budget --test all -- --exact quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`, the test alone under a 45-minute cap, RSS sampled each minute:
+  - main `4966c9b680`: still running at 2700 s; RSS about 680 MB until about 950 s, then about 6.0–6.2 GB;
+  - the branch `8c6c338b0b`: the same profile, still running at 2700 s, about 690 MB until about 950 s, then about 6.0–6.2 GB.
+  
+  The step at about 1000 s is the same on both, so the test's cost is main's.
+
+## 2026-12-02: the job gets a timeout and the `ci` profile (PR 8040)
+
+PR 8040 (TESSLANE's refine-lookup unit, taken over after its lane stopped) gives `mesh-budget` `timeout-minutes: 45`. It also runs the suite as `cargo nextest run -p mesh --features budget --profile ci`, so the slow set leaves this job as it leaves the `test` job. The whole suite under this feature stays at the nightly's `dev-budget` row. The same PR makes the hot loop cheap: on one 4-core box the old `cargo test` spelling's `tests/all` finished in 705 s rather than hours (INSIDE's row has the timings, and the cost that is left). This row stays open until a hosted run of the job is read on main.
+- PR 8040's hosted run on `b30c7b9d0d` (run 46945794376): the job passed in 5 min 38 s (its test step 4 min 56 s).

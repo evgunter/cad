@@ -12,7 +12,9 @@
 //! the orders:
 //!
 //! - **the outcome's kind**: every order builds, or every order refuses;
-//! - **a refusal**: the pass's own, the same in every order — or a
+//! - **a refusal**: the pass's own, the same in every order (the
+//!   members it names by place, the judged pair and its site's, are each
+//!   that place's read in its order) — or a
 //!   fold step's ([`NodeErrorKind::FoldStep`]), whose inner
 //!   refusal is of one kind in every order (the member it names is the
 //!   one each order folds in, and differs);
@@ -213,6 +215,33 @@ fn decide(
                 .unwrap_or_default()
                 .to_string();
             Decided::FoldStep(kind)
+        }
+        // The pass's refusal, without the places it names: the pair it
+        // judged and the members its site lies in follow the order, and
+        // name the same reads in every order.
+        Some(NodeErrorKind::Boolean { error, site }) => {
+            let place = |at: u32| usize::try_from(at).expect("a member index");
+            if let Some(editor_core::NaryAt::Judgement { a, b }) = site.at {
+                assert!(
+                    a != b && place(a) < order.len() && place(b) < order.len(),
+                    "a judgement names two members of {order:?}: {a}, {b}"
+                );
+            }
+            for e in &site.entries {
+                if let editor_core::SiteOn::Operand(editor_core::SiteOperand {
+                    read,
+                    member: Some(m),
+                }) = e.on
+                {
+                    assert_eq!(
+                        read,
+                        doc.output(members[order[place(m)]], 0)
+                            .expect("a member's read"),
+                        "a site entry's place is its read's in {order:?}"
+                    );
+                }
+            }
+            Decided::Refused(format!("{error:?}"))
         }
         Some(other) => Decided::Refused(format!("{other:?}")),
         None => {
@@ -910,7 +939,7 @@ fn a_re_cited_record_cites_the_rows_its_steps_decided_in_every_member_order() {
         else {
             panic!("{order:?}: a union of three blocks is a boolean body");
         };
-        let contacts = &value.carry.contacts;
+        let contacts = &value.contacts();
         let mut cited: Vec<(String, Vec<String>)> = contacts
             .rows()
             .iter()
@@ -1066,7 +1095,7 @@ fn log(fixture: Members, order: &[usize], padding: usize) -> Vec<String> {
     else {
         panic!("{order:?}: a union of bodies is a boolean body");
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     value
         .coincidences
         .iter()

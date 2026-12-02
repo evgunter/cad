@@ -1226,7 +1226,7 @@ fn a_face_on_a_splits_lower_half_is_mated_on_that_half() {
     let at = common::drawn::translated([0.1, 0.0, 0.0]);
     let (mut session, half) = common::drawn::half_placed(&session, split, below, &at, tol);
     assert!(
-        !viewer::world::is_drawn(session.committed_doc(), block),
+        !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), block),
         "the split took the block over"
     );
     let underside = asm::pick_face(&session, &common::up_at(0.1, 0.0));

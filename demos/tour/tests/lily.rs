@@ -40,14 +40,15 @@ mod review_probes {
     fn torus(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>) {
         let mut found = None;
         for (fk, _) in b.faces() {
-            if let Ok(Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            }) = b.face_surface(fk)
-            {
+            if let Ok(Surface::Torus { frame, ring }) = b.face_surface(fk) {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let t = (center, axis, *major_radius, *minor_radius, u_ref);
+                let t = (
+                    center,
+                    axis,
+                    ring.major_radius(),
+                    ring.minor_radius(),
+                    u_ref,
+                );
                 if let Some(prev) = &found {
                     // Both torus half-bands must share ONE carrier, and
                     // that means EVERY component of it: a comparison
@@ -330,7 +331,7 @@ mod review_probes {
                         assert!((center.x - cen.0).abs() < 1e-12, "{name} center.x");
                         assert!(center.y.abs() < 1e-15, "{name} center.y");
                         assert!((center.z - cen.1).abs() < 1e-12, "{name} center.z");
-                        assert!((radius - rad).abs() < 1e-15, "{name} radius");
+                        assert!((radius.get() - rad).abs() < 1e-15, "{name} radius");
                     }
                     Ok(Surface::Cone { frame, .. }) => {
                         let axis = frame.axis();
@@ -993,7 +994,7 @@ mod review_probes {
         for (fk, _) in lant.faces() {
             if let Ok(pncad::geom::Surface::Sphere { frame, radius, .. }) = lant.face_surface(fk) {
                 let center = frame.origin();
-                assert!((radius - FLOWER_GLOBE).abs() < 1e-12);
+                assert!((radius.get() - FLOWER_GLOBE).abs() < 1e-12);
                 centre = Some(center);
             }
         }
@@ -1282,7 +1283,7 @@ mod review_probes {
         for (fk, _) in b.faces() {
             if let Ok(pncad::geom::Surface::Sphere { frame, radius }) = b.face_surface(fk) {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let s = (center, *radius, axis, u_ref);
+                let s = (center, radius.get(), axis, u_ref);
                 match found {
                     Some(p) => assert!(
                         (p.0 - s.0).norm() < 1e-15
@@ -1566,7 +1567,7 @@ mod verbs_gate_r1_probes {
                 Ok(&Surface::Sphere { frame, radius, .. }) => {
                     let center = frame.origin();
                     let d = (center - bc).norm();
-                    if d <= radius + br && d + br >= radius {
+                    if d <= radius.get() + br && d + br >= radius.get() {
                         zone_hit = true;
                         zone = Some((center, radius));
                     }
@@ -1632,9 +1633,9 @@ mod verbs_gate_r1_probes {
         );
         let (zc, zr) = zone.expect("the zone's sphere");
         let d = (zc - bc).norm();
-        let x = (d * d + zr * zr - br * br) / (2.0 * d);
+        let x = (d * d + zr.get() * zr.get() - br * br) / (2.0 * d);
         let cap = |r: f64, h: f64| PI * h * h * (3.0 * r - h) / 3.0;
-        let lens = cap(zr, zr - x) + cap(br, br - (d - x));
+        let lens = cap(zr.get(), zr.get() - x) + cap(br, br - (d - x));
         let (va, vb) = (volume(lant, tol), 4.0 / 3.0 * PI * br.powi(3));
         let built = |label: &str, r: Result<pncad::topo::BooleanResult<f64>, BooleanError>| {
             let r = r.unwrap_or_else(|e| panic!("{label}: the carve builds, got {e:?}"));

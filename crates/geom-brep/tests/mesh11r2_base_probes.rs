@@ -35,7 +35,7 @@ fn r2_base_the_saturated_span_refuses_at_the_parse() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: RS,
+        radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
     };
     let bd = band();
     let mut answered = Vec::new();

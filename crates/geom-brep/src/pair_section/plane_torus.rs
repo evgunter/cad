@@ -3,13 +3,14 @@
 //!
 //! # The readings, in order
 //!
-//! 1. The torus's ring convention.
-//! 2. The C5 table's own axis rows ([`crate::plane_torus_section`]),
+//! The torus holds its ring ([`geom::RingTorus`]), so nothing decides it.
+//!
+//! 1. The C5 table's own axis rows ([`crate::plane_torus_section`]),
 //!    levered from the torus's centre over its ball: a plane holding the
 //!    axis, square to it, or parallel to it short of the inner equator
 //!    is the closed form's, and the section value reads it elsewhere.
 //!    Every other pose is the general rung's.
-//! 3. **The critical gap, in closed form.** With `n` the plane's unit
+//! 2. **The critical gap, in closed form.** With `n` the plane's unit
 //!    normal, `a` the torus's axis, `s = ‖n − (n·a)a‖` and `h` the
 //!    plane's height over the torus's centre along `n`, the core circle's
 //!    heights over the plane range over `σ·s·R − h`, `σ = ±1`, with their
@@ -113,9 +114,8 @@ impl<T: Decide> PlaneTorusPose<T> {
             _ => return None,
         };
         let site = crate::intersect::SectionPlane::site(plane)?;
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring?;
             let read = plane_torus_closed_form(plane, torus, band);
             let closed = match &read {
                 Err(SectionError::RoutesToGeneralRung { .. }) => false,
@@ -125,18 +125,13 @@ impl<T: Decide> PlaneTorusPose<T> {
                         diag: *diag,
                     });
                 }
-                Err(SectionError::DegenerateTorus(t)) => {
-                    return Err(TorusPoseRefusal::Torus(*t));
-                }
                 // The closed form classified the pose; a spiric it does
                 // not mint is its own reader's to refuse.
                 Ok(_) | Err(SectionError::Spiric(_)) => true,
                 Err(
                     e @ (SectionError::WrongLane { .. }
-                    | SectionError::RadiusEscalated { .. }
                     | SectionError::NoRegion { .. }
                     | SectionError::DegenerateOperand { .. }
-                    | SectionError::RadiusNotPositive { .. }
                     | SectionError::ConeAtTheBand { .. }
                     | SectionError::BeyondOperandExtent { .. }
                     | SectionError::CoincidentSurfaces
@@ -254,8 +249,8 @@ pub fn plane_torus_closed_form<T: Decide>(
     torus: &Surface<T>,
     band: Band,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
-    let ring = match Ring::of(torus, band) {
-        Some(ring) => ring?,
+    let ring = match Ring::of(torus) {
+        Some(ring) => ring,
         None => {
             return Err(SectionError::WrongLane {
                 expected: "plane×torus",
