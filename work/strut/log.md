@@ -241,3 +241,10 @@ ratified text, so the orchestrator adopted them rather than opening an
   - NITs: stale prose.
 
   The U2 lane is resumed for a third pass: correct the reason, add an import witness on two_lunes, write seam notes on both rows, and pin the Interval lune hollow. The review text existed only in the session's notes, not on GitHub, so the verifier rebuilt the findings from the PR body.
+
+- 2026-12-02: PR 7941's third fix pass is at af4f2466f7. The false premise is corrected, and `two_lunes.step` imports and hollows, pinned as a witness. The EMBEDCORNER and EMBED rows have seam notes pointing at a live row, `the_revolve_built_lune_hollows_at_interval`. Stale prose is fixed and literal counts are added. Blind coding (A/B byte 9: A = R2) confirms the pre-note:
+  - bilateral: check 12 planar-only, and the missing tag;
+  - tally: R2 over R1 = 1 (the mesh regression; the caveat is that A never wrote the word MAJOR), R1 over R2 = 0;
+  - the pair is fair.
+
+  The model-compare row is the PR's last commit (`c459a60217`). The implementer half is excluded as interrupted by the container restart. Merging waits for hosted CI, which is backlogged; per the 7918 lesson, no merge without it this time.
