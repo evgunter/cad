@@ -6002,6 +6002,16 @@ fn corner_of(
             alone: false,
             run: false,
         }),
+        (true, true) if tmp_probe_both() => {
+            let (read, other) = if re.key <= rf.key { (e, f) } else { (f, e) };
+            Some(Corner {
+                vertex,
+                read,
+                other,
+                alone: false,
+                run: false,
+            })
+        }
         (false, false) if vertex_alone(near_edges, near_vertices) == Some(vertex) => {
             // The arc read is the one of lower key, so the reading does not
             // depend on the order the walls come in.
@@ -6189,7 +6199,7 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         // with no periodic axis ([`curve_onward`]). An arc of the curve's
         // own conic lying back over it puts the face on both its sides.
         let onward = || {
-            periodic_axes(s) == [false; 2]
+            (tmp_probe_periodic() || periodic_axes(s) == [false; 2])
                 && curved(o)
                 && reads_curve(s, o)
                 && !lies_back(e, o, c.vertex)
@@ -6737,7 +6747,7 @@ fn curve_onward(
     let [u] = o.uses.as_slice() else {
         return Err(Unpresented::Local);
     };
-    if periodic_axes(surface) != [false; 2] {
+    if periodic_axes(surface) != [false; 2] && !tmp_probe_periodic() {
         return Err(Unpresented::Local);
     }
     let chart = chart_curve(surface, o, u).ok_or(Unpresented::Local)?;
@@ -6754,19 +6764,36 @@ fn curve_onward(
         return Err(Unpresented::Local);
     };
     let tv = if from_start { t0 } else { t1 };
-    if !on_vertex(chart.at(at(tv)), vertex, speed, band) {
-        return Err(Unpresented::Local);
-    }
+    // PROBE: the vertex's chart point moved by the whole turns of each
+    // periodic axis that place it nearest the vertex read.
+    let shift = |q: [Interval; 2], k: i64| -> [Interval; 2] {
+        let mut q = q;
+        #[allow(clippy::cast_precision_loss)]
+        if periodic(surface, column) {
+            q[column.index()] = q[column.index()] + turns(k as f64);
+        }
+        let oi = column.other().index();
+        if periodic(surface, column.other()) {
+            q[oi] = wrap(q[oi], mid(vertex[oi]));
+        }
+        q
+    };
     let p = Pieces::of(&chart, column, (t0, t1), false);
     let mut all = runs(&p, surface, (a0, a1)).ok_or(Unpresented::Local)?;
     // The run from the vertex: its first piece the edge's first, or its
     // last the edge's last.
     let at_vertex = |run: &Run| {
         let end = if from_start { run.first() } else { run.last() };
-        end.is_some_and(|&((_, i), _)| i == if from_start { 0 } else { PIECES - 1 })
+        end.is_some_and(|&((k, i), _)| {
+            i == if from_start { 0 } else { PIECES - 1 }
+                && on_vertex(shift(chart.at(at(tv)), k), vertex, speed, band)
+        })
     };
     let chosen = all.iter().position(at_vertex).ok_or(Unpresented::Local)?;
     let mut run = all.swap_remove(chosen);
+    #[allow(clippy::cast_precision_loss)]
+    let kturn = run.first().map_or(0.0, |&((k, _), _)| k as f64);
+    let kcol = if periodic(surface, column) { turns(kturn) } else { at(0.0) };
     if !from_start {
         run.reverse();
     }
@@ -6791,7 +6818,7 @@ fn curve_onward(
         }
     }
     let past = |t: f64| {
-        let x = p.chart.on(column, at(t));
+        let x = p.chart.on(column, at(t)) + kcol;
         if onward { x.lo() >= a1 } else { x.hi() <= a0 }
     };
     // The run stops where the next piece misses the columns, past their
@@ -6823,6 +6850,7 @@ fn curve_onward(
             p.chart.on(other, Interval::from_bounds(a.min(b), a.max(b)))
         })
         .reduce(hull)
+        .map(|r| if periodic(surface, other) { wrap(r, mid(vertex[other.index()])) } else { r })
         .filter(|r| Real::is_bounded(*r))
         .ok_or(Unpresented::Local)?;
     let others = all
@@ -27224,6 +27252,15 @@ mod tmp_meas {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *ON.get_or_init(|| std::env::var_os("TMP_GATE").is_some())
     }
+}
+/// PROBE switches, never merged.
+fn tmp_probe_periodic() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TMP_PROBE_PERIODIC").is_some())
+}
+fn tmp_probe_both() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TMP_PROBE_BOTH").is_some())
 }
 fn tmp_on() -> bool {
     tmp_meas::on()
