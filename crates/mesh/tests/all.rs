@@ -184,6 +184,8 @@ mod revolves;
 mod rowless_cylinders;
 #[path = "sizing_theorem_rows.rs"]
 mod sizing_theorem_rows;
+#[path = "spline_section_trims.rs"]
+mod spline_section_trims;
 #[path = "split_rulings.rs"]
 mod split_rulings;
 #[path = "the_one_face_ball.rs"]

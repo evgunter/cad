@@ -277,3 +277,27 @@ fn pst_cone() {
     measure("cone×ball", six(&cone, &b));
     let _ = z;
 }
+
+/// The thin rod `gap` short of the pole of a ball whose chart is turned
+/// `turn` about its pole axis: does a span's box straddle the axis?
+#[test]
+#[ignore = "stage-2 measurement"]
+fn pst_straddle() {
+    for (gap, turn) in [(1e-7, 0.785), (1e-6, 0.785), (1e-7, 0.3)] {
+        let b = posed(
+            "the ball",
+            ball(0.3),
+            Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), turn),
+        );
+        let r = posed(
+            "the rod",
+            rod(0.1, -1.0, 2.0),
+            Affine3::translation(Vec3::new(0.0, 0.3 - gap - 0.1, 0.0)),
+        );
+        let label = format!("straddle gap {gap:e} turn {turn}");
+        measure(
+            Box::leak(label.into_boxed_str()),
+            vec![("A∩B", topo::intersect(&b, &r, tol())), ("A∪B", topo::union(&b, &r, tol()))],
+        );
+    }
+}

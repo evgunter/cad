@@ -52,10 +52,6 @@ pub(super) enum Got {
     Kink(CurveKind),
     /// `UnsupportedCurve` from `trimmed::trim_polygon`'s crease check.
     Crease,
-    /// `UnsupportedCurve` from `chords::chart_image`: a trimmed analytic
-    /// face's edge of this carrier stores a projected image, which the
-    /// chord pass bounds for a conic's image only.
-    ConicImageOnly(CurveKind),
     /// `DomainUnread` on a face of this chart, from
     /// `trimmed::tessellate_trimmed`'s read of `topo::Body::face_lift`,
     /// with the door's cause by its name (`RingPlacementError::name`).
@@ -152,11 +148,6 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
         {
             Got::Crease
-        }
-        Err(E::UnsupportedCurve { edge, note })
-            if note.contains("bounds the UV speed of a conic's image only") =>
-        {
-            Got::ConicImageOnly(carrier_of(body, edge))
         }
         Err(E::DomainUnread { face, cause }) => Got::Unread(kind_of(body, face), cause.name()),
         Err(E::Triangulation { face }) => Got::Triangulation(kind_of(body, face)),
@@ -959,21 +950,17 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
     }
 }
 
-/// **A ball across a cylinder's wall refuses in the chord pass.** The
-/// first pose of `sweep`'s `cylinder_sphere_frame` rows: the section is
-/// one closed fitted loop, a periodic cubic, on a cylinder face and a
-/// sphere face that store its edges' `Pcurve::Projected` images (the
-/// union's one-band ball face holds it as a ring). The
-/// sphere face is the trimmed lane's sphere row's, and the first section
-/// edge the chord pass reaches refuses there: the chord pass bounds a
-/// projected image's speed for a conic's image only
-/// (`chords::chart_image`). No section edge reads an interior knot past
-/// multiplicity one, so `chords::nurbs_chord_count` takes every carrier
-/// (`quadric_pair_sections` holds the pairs that then mesh). The bound
-/// the conic-only rule keeps unread is eleven orders loose on this image
-/// (`work/tesslane/a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose.md`).
+/// **A ball across a cylinder's wall meshes.** The first pose of
+/// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
+/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// that store its edges' `Pcurve::Projected` images (the union's one-band
+/// ball face holds it as a ring). The sphere face is the trimmed lane's
+/// sphere row's, and the chord pass sizes the section edge from its
+/// image's speed bound (`chords::chart_image` admits a spline's projected
+/// image). No section edge reads an interior knot past multiplicity one,
+/// so `chords::nurbs_chord_count` takes every carrier.
 #[test]
-fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
+fn a_sphere_face_bounded_by_a_spline_section_meshes() {
     let cylinder = finished("the cylinder", rod(0.5, -1.0, 2.0), tol());
     let r = 0.3;
     let ball = posed(
@@ -1027,8 +1014,8 @@ fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
         assert_at_every(
             op,
             body,
-            &[2e-2, 5e-3, 1e-3],
-            &Got::ConicImageOnly(CurveKind::Nurbs),
+            &[2e-2, 5e-3, 1e-3, 2e-4],
+            &Got::Meshed,
         );
     }
 }
