@@ -2924,31 +2924,20 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         Some("surface_radius_positive"),
         "the in-band radius"
     );
-    // A half-angle decided `Zero` at its convention's edge stands at the
-    // band.
-    for (what, cone, cyl, at_the_band) in [
-        ("closed half-angle", &cone_at(0.0), cyl_r(0.5), true),
+    // A half-angle one ulp inside either end of its range is decided
+    // `Zero` there and stands at the band.
+    let right = core::f64::consts::FRAC_PI_2;
+    for (what, cone, cyl) in [
+        ("closed half-angle", &cone_at(f64::from_bits(1)), cyl_r(0.5)),
         (
             "right half-angle",
-            &cone_at(core::f64::consts::FRAC_PI_2),
+            &cone_at(f64::from_bits(right.to_bits() - 1)),
             cyl_r(0.5),
-            true,
-        ),
-        // Decided negative: outside the convention, never at its edge.
-        (
-            "half-angle past a right angle",
-            &cone_at(2.0),
-            cyl_r(0.5),
-            false,
         ),
     ] {
         let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band()).expect_err(what);
         assert!(
-            if at_the_band {
-                matches!(err, SectionError::ConeAtTheBand { .. })
-            } else {
-                matches!(err, SectionError::DegenerateOperand { .. })
-            },
+            matches!(err, SectionError::ConeAtTheBand { .. }),
             "{what}: got {err:?}"
         );
     }

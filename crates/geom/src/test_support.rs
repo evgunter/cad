@@ -33,11 +33,15 @@ pub struct AnalyticKind<K> {
     pub scalars: usize,
 }
 
-/// A list of distinct, finite, nonzero scalars long enough for any
-/// kind's builder: `1.0, 2.0, …`.
+/// A list of distinct, finite, positive scalars long enough for any
+/// kind's builder: the sixteenths `1/16, 2/16, …`, each exact, and the
+/// one a cone's builder reads as its half-angle under a quarter turn
+/// with half a radian to spare.
 #[must_use]
 pub fn scalar_base() -> Vec<f64> {
-    (1..=3 * ANALYTIC_DATA_MAX).map(|i| i as f64).collect()
+    (1..=3 * ANALYTIC_DATA_MAX)
+        .map(|i| i as f64 / 16.0)
+        .collect()
 }
 
 fn pt(x: &[f64]) -> Point3<f64> {
