@@ -2556,3 +2556,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
 - 2026-12-02 14:15 — **U4d selection door ruled.** A-hardening plus B:
   - one `Place::decide`, with `E: Selection` and a `Copy` closure, and compile-fail rows;
   - `solid_contain::spline_crossings` and `meet_co`/`region::landings` decide on `T::Value` (DL5.3 applied, so not an Ev question).
+- 2026-12-02 — **S3b R2 stand-in (Opus) CONFIRMED** `4c60a49f6a`. All of R2's MINORs are fixed. The O1/O3/O4/O5/O6/F2a/F2b mutants go red under a renamed reader, and O14 is equivalent. The local fast set passes, 11 261/11 261. Hosted reds map to main's.
+  - **New MINOR:** `RingTorus::of_halves` can hold R − r = 0 after rounding (probe `(1e9, 5e-8)`).
+  - **Also found:** a NIT (a misplaced doc in injective.rs); two pre-existing raw ring re-reads; fuzz skips that can pass vacuously.
+  - **Last fix pass sent to the lane:** the of_halves fix and door row, deviation 20's sentence, the doc NIT, and disclosures for the rest.
