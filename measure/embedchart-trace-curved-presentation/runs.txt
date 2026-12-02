@@ -1,0 +1,15 @@
+base sweep germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed rc=0 1s
+base sweep germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name rc=0 1s
+base sweep shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows rc=0 0s
+base sweep sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges rc=0 1s
+base sweep germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body rc=0 17s
+base sweep germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies rc=0 40s
+probe sweep germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed rc=0 2s
+probe sweep germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name rc=0 6s
+probe sweep shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows rc=0 27s
+probe sweep sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges rc=0 28s
+probe sweep germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body rc=0 74s
+probe sweep germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies rc=0 66s
+SWEEPDONE
+probev2 sweep shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows rc=0 25s
+probev2 sweep sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges rc=0 27s

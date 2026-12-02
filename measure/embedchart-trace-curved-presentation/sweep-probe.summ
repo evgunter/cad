@@ -1,0 +1,28 @@
+== probe.germ_plane_torus_frame__a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name.log {('f64', 'E'): 7, ('f64', 'R'): 3}
+     2  budget/d40-44 split:unpresented Torus:Structural@7264 x Plane:Of(Curve) |  | 
+     1  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@7264 |  | 
+== probe.germ_plane_torus_spiric__the_donuts_spiric_poses_build_their_true_bodies.log {('f64', 'E'): 67, ('f64', 'R'): 42}
+    12  refuse/d0 BOTH-STUCK Plane:Structural@5119 x Torus:Structural@5119 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     8  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@7264 |  | 
+     6  refuse/d0 BOTH-STUCK Torus:Structural@5119 x Plane:Structural@5119 | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o
+     6  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@5119 |  | Spiric/wall/S+Spiric/wall/o
+     4  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@6602 |  | REFLEX(Spiric/wall,Circle/iso-v(parallel)])
+     4  budget/d40-44 split:unpresented Torus:Structural@7264 x Plane:Of(Curve) |  | 
+     2  budget/d40-44 split:unpresented Torus:Structural@6602 x Plane:Of(Curve) | REFLEX(Spiric/wall,Circle/iso-v(parallel)]) | 
+== probe.germ_plane_torus_spiric__the_fat_corner_bars_lens_is_the_true_body.log {('f64', 'E'): 25, ('f64', 'R'): 240}
+    88  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@5119 |  | Spiric/wall/S+Spiric/wall/o
+    84  budget/d40-44 split:unpresented Torus:Structural@5119 x Plane:Of(Curve) | Spiric/wall/S+Spiric/wall/o | 
+    52  refuse/d0 BOTH-STUCK Plane:Structural@5119 x Plane:Structural@5119 | Line/unread/o+Spiric/unread/o | Line/unread/o+Spiric/unread/o
+     8  refuse/d0 BOTH-STUCK Plane:Structural@5119 x Torus:Structural@5119 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/o | Circle/iso/o+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     4  refuse/d0 BOTH-STUCK Plane:Structural@5119 x Torus:Structural@5119 | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/S | Spiric/wall/S+Spiric/wall/S Spiric/wall/S+Spiric/wall/o
+     4  refuse/d0 BOTH-STUCK Torus:Structural@5119 x Plane:Structural@5119 | Spiric/wall/S+Spiric/wall/S Spiric/wall/S+Spiric/wall/o | Line/unread/o+Spiric/unread/S Spiric/unread/S+Spiric/unread/S
+== probe.germ_torus_doors__a_chord_across_the_hole_is_pierced_not_passed.log {('f64', 'E'): 2, ('f64', 'R'): 1}
+     1  budget/d40-44 split:unpresented Plane:Of(Curve) x Torus:Structural@7264 |  | 
+== probe.sf2b_r2_probes__r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges.log {('f64', 'E'): 12, ('f64', 'R'): 4}
+     4  distance/d40 r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(1v1) b=FaceKey(9v1) cells
+== probe.shell7_seam_corner__a_three_quarter_turn_cone_frustum_hollows.log {('f64', 'E'): 2, ('f64', 'R'): 3}
+     3  distance/d40 a_three_quarter_turn_cone_frustum_hollows site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(1v1) b=FaceKey(9v1) cells a u(0.697265625
+== probev2.sf2b_r2_probes__r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges.log {('f64', 'E'): 12, ('f64', 'R'): 4}
+     4  distance/d40 r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(1v1) b=FaceKey(9v1) cells
+== probev2.shell7_seam_corner__a_three_quarter_turn_cone_frustum_hollows.log {('f64', 'E'): 2, ('f64', 'R'): 3}
+     3  distance/d40 a_three_quarter_turn_cone_frustum_hollows site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(1v1) b=FaceKey(9v1) cells a u(0.697265625
