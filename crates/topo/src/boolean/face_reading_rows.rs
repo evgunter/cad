@@ -22,8 +22,9 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// The window `window` of `carrier`, read as a span of its own
-/// ([`super::window_off_face`]).
+/// The window `window` of `carrier`, read as production reads a window of
+/// an edge ([`super::window_off_face`]): of a span whose ends stand a unit
+/// past the window's either way.
 fn window_off_face(
     y: &Body<f64>,
     face: FaceKey,
@@ -32,7 +33,8 @@ fn window_off_face(
     window: (f64, f64),
     band: Band,
 ) -> Result<bool, BooleanError> {
-    super::window_off_face(y, face, surface, &Span::new(carrier, window), window, band)
+    let edge = Span::new(carrier, (window.0 - 1.0, window.1 + 1.0));
+    super::window_off_face(y, face, surface, &edge, window, band)
 }
 
 fn band() -> Band {

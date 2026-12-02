@@ -57,11 +57,13 @@ pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distanc
 use super::BooleanDecision;
 use super::BooleanError;
 use super::carrier_touch::{edge_clear_of_ball, gap_clears};
+use super::stretch_reading::RunOutcome;
 use crate::body::Body;
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
+use geom_brep::curve_face::BoundaryRefusal;
 
 /// **What the face reading made of `cross`'s answer** ([`face_crossings`]).
 pub(super) enum FaceCrossings<T: Real> {
@@ -358,10 +360,16 @@ pub(super) fn cluster_off_face<T: Decide + Bounds>(
 ) -> Result<bool, BooleanError> {
     match ball_clear_of_boundary(y, face, foot, radius, rho, band) {
         Ok(true) => ball_off_face(y, face, foot, radius, rho, band),
-        Ok(false) => super::stretch_reading::run_off_face(y, face, surface, span, cluster, band),
-        Err(e) if e.refusal().is_ok() => {
-            super::stretch_reading::run_off_face(y, face, surface, span, cluster, band)
-        }
+        // An unread or held run may hold a point of the face, and the
+        // caller's own why stands.
+        Ok(false) => Ok(super::carrier_touch::Walk::read_run(
+            y, face, surface, span, cluster, band,
+        )?
+        .off_face()),
+        Err(e) if e.refusal().is_ok() => Ok(super::carrier_touch::Walk::read_run(
+            y, face, surface, span, cluster, band,
+        )?
+        .off_face()),
         Err(e) => Err(e),
     }
 }
@@ -510,8 +518,8 @@ pub(super) enum JoinedRead<T> {
     /// neither, or the root lies in the end's stretch or off the face.
     Vertex,
     /// The run's one root, strictly inside the span at `t`, in a run of
-    /// the span the face holds or a boundary meeting's stretch: a meeting
-    /// there, for the trim to place.
+    /// the span the face holds or inside the `within` of any meeting of
+    /// the span with the boundary: a meeting there, for the trim to place.
     Inside {
         /// Its parameter.
         t: T,
@@ -528,13 +536,15 @@ pub(super) enum JoinedRead<T> {
 ///
 /// Where the boundary may reach the run, the stretch reading reads the
 /// face's side of the run's part on the span
-/// ([`super::stretch_reading::read_run`]): a root in the end's stretch,
-/// or in a run off the face, is the end vertex's; a root strictly inside
-/// the span in a run the face holds, or in the stretch of the span's
-/// meeting with a boundary edge, is a meeting there, for the trim to place
-/// at its point (on the face, or on its edge). A root in a run no
-/// placement reads, or the run's several roots where the face may hold
-/// any, refuse by `door`'s typed limit, as does a run the reading holds.
+/// ([`super::carrier_touch::Walk::read_run`]): a root past that part, in
+/// the end's stretch, or in a run off the face, is the end vertex's (the
+/// end rule); a root strictly inside the span in a run the face holds, or
+/// inside the `within` of any of the span's meetings with the boundary,
+/// is a meeting there, for the trim to place at its point (on the face,
+/// or on its edge). A root in a run no placement reads, the run's several
+/// roots where the face may hold any, and a run the reading holds refuse
+/// by `door`'s typed limit; a member the pass cannot read refuses with
+/// the pass's own why.
 ///
 /// # Errors
 ///
@@ -558,8 +568,25 @@ pub(super) fn joined_on_face<T: Decide + Bounds>(
             fault: geom_brep::curve_pair::MeetFault::Unsupported { pose },
         })
     };
-    let Some(read) = super::stretch_reading::read_run(y, face, surface, span, run, band)? else {
-        return Ok(refused(RUN_ACROSS_THE_TRIM));
+    let read = match super::carrier_touch::Walk::read_run(y, face, surface, span, run, band)? {
+        RunOutcome::Read(read) => read,
+        RunOutcome::Held => return Ok(refused(RUN_ACROSS_THE_TRIM)),
+        // The pass's own why: the pair reading's refusal of a member.
+        RunOutcome::Unread(why) => {
+            use geom_brep::curve_pair::{MeetFault, MeetKind};
+            return Ok(JoinedRead::Refused(CrossWhy::Method {
+                door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                fault: match why {
+                    BoundaryRefusal::Escalated(diag)
+                    | BoundaryRefusal::Met(MeetKind::Escalated(diag)) => MeetFault::Escalated(diag),
+                    BoundaryRefusal::Met(MeetKind::Touch(diag)) => MeetFault::Touch(diag),
+                    BoundaryRefusal::Met(MeetKind::Unread(unread)) => unread.fault(),
+                    BoundaryRefusal::Met(MeetKind::Fault { what }) => {
+                        MeetFault::Contradiction { readings: what }
+                    }
+                },
+            }));
+        }
     };
     let Some(t) = root else {
         return Ok(if read.off_face() {
@@ -568,6 +595,8 @@ pub(super) fn joined_on_face<T: Decide + Bounds>(
             refused(RUN_ACROSS_THE_TRIM)
         });
     };
+    // A root past the run's part on the span is the end's (the end rule),
+    // as is one in the end's stretch or in a piece off the face.
     Ok(match read.side_at(t) {
         None | Some(Side::End | Side::Out | Side::Clear) => JoinedRead::Vertex,
         Some(Side::In | Side::Meeting) => match span.place_param(t, band) {

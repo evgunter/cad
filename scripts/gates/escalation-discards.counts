@@ -25,10 +25,10 @@ crates/profile/src/seg.rs 1
 # (and a poisoned datum is the table's to refuse on its own rows).
 crates/topo/src/boolean/contact_verify.rs 1
 # stretch_reading run_side: a run's placement that reads the foot on the
-# trim, in band or unread moves to the next piece of the same run, which
-# reads the same side (the run's foot path meets no trim); where no piece
-# places, the run is `Unplaced`, the reading holds, and its caller refuses
-# by its own why.
+# trim or in band (a refusal of the placement's, never an abort, which
+# fails loud) moves to the next piece of the same run, which reads the
+# same side (the run's foot path meets no trim); where no piece places,
+# the run is `Unplaced`, and its reader refuses by its own why.
 crates/topo/src/boolean/stretch_reading.rs 1
 # census: the detector's posture: a pair whose interiors do not decide is
 # neither overlap nor apart, and the census reports what decided.

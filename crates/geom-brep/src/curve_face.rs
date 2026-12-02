@@ -25,8 +25,8 @@
 //! - **A meeting's stretch** ([`stretch::stretch`]): the run of the span
 //!   about a meeting nowhere read off its cell, out to the first probe
 //!   read off. A reader of the span against the face's trim reads the pass
-//!   with each meeting at a span end carrying it
-//!   ([`located_stretched`]): that end's meeting takes its stretch.
+//!   with each meeting carrying it ([`located_stretched`]): an end's
+//!   meeting takes its stretch.
 //!
 //! The pass is given no topology and no surface: the boundary is its
 //! spans, in the face's walk order, and its lone vertices, so it serves
@@ -266,9 +266,9 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
     pub on_span: Hit<T>,
     /// Where it sits on the boundary.
     pub on_boundary: OnBoundary<T>,
-    /// At an end of the span, the meeting's stretch along it, where the
-    /// pass read it ([`located_stretched`]); otherwise `None`, and a
-    /// reader that needs it reads it ([`stretch::stretch`]).
+    /// The meeting's stretch along the span, where the pass read it
+    /// ([`located_stretched`]); `None` from a pass that reads no stretch
+    /// ([`read`], [`located`]).
     pub stretch: Option<stretch::Stretch<T>>,
 }
 
@@ -354,12 +354,11 @@ pub fn located<T: Decide>(
     pass(span, edges, lone, band, true)
 }
 
-/// **The boundary pass, located, each meeting at a span end carrying
-/// its stretch** ([`located`], and [`stretch::stretch`] for each meeting
-/// at an end): the pass a reader of the span against the face's trim
-/// reads, where an end's meeting takes its stretch (C5's curve × face
-/// clause). A pass read only for its meetings ([`read`], [`located`])
-/// reads no stretch.
+/// **The boundary pass, located, each meeting carrying its stretch**
+/// ([`located`], and [`stretch::stretch`] for each meeting): the pass a
+/// reader of the span against the face's trim reads, where an end's
+/// meeting takes its stretch (C5's curve × face clause). A pass read only
+/// for its meetings ([`read`], [`located`]) reads no stretch.
 pub fn located_stretched<T: Decide>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
@@ -367,10 +366,9 @@ pub fn located_stretched<T: Decide>(
     band: Band,
 ) -> Located<T> {
     let mut pass = pass(span, edges, lone, band, true);
-    for m in &mut pass.reading.meetings {
-        if let Hit::End(_) = m.on_span {
-            m.stretch = Some(stretch::stretch(span, edges, lone, m, band));
-        }
+    for i in 0..pass.reading.meetings.len() {
+        let m = pass.reading.meetings[i];
+        pass.reading.meetings[i].stretch = Some(stretch::stretch(span, edges, lone, &m, band));
     }
     pass
 }
@@ -469,7 +467,7 @@ fn window_gap_past<T: Decide>(gap: T, speed: T, band: Band) -> bool {
 }
 
 /// A span's parameters, ascending.
-pub(crate) fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
+pub fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
     (t0.min(t1), t0.max(t1))
 }
 

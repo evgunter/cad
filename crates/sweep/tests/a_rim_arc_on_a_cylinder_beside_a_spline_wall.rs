@@ -115,12 +115,31 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
             ),
             "{order}: the cap's rim arc is taken, and the seams on the rim read past: {got:?}"
         );
-        let Err(BooleanError::EdgeUndescribed { edge, cause, .. }) = &got else {
-            panic!("{order}: the union stops describing a minted edge: {got:?}")
+        // The structure, not its text: the minted edge, the intersection
+        // describer, and the plane × spline certificate's straddling tube.
+        let straddles = |cause: &Option<Box<topo::EulerOpError>>| {
+            matches!(
+                cause.as_deref(),
+                Some(topo::EulerOpError::DescriptionUncertified {
+                    error: geom_brep::CertifyError::PlaneNurbs(
+                        geom_brep::edge_nurbs::PlaneNurbsRefusal::TubeStraddles { .. }
+                    ),
+                    ..
+                })
+            )
         };
         assert!(
-            format!("{edge:?}") == minted && format!("{cause:?}").contains("TubeStraddles"),
-            "{order}: the minted edge on the top disc and a tube wall: {got:?}"
+            matches!(
+                &got,
+                Err(BooleanError::EdgeUndescribed {
+                    edge,
+                    failure: topo::EdgeDescribeFailure::Intersection,
+                    cause,
+                    fitted: false,
+                }) if format!("{edge:?}") == minted && straddles(cause)
+            ),
+            "{order}: the union stops describing the edge {minted} it minted on the top \
+             disc and a tube wall: {got:?}"
         );
     }
 }

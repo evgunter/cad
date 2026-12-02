@@ -510,15 +510,6 @@ BOUNDS_ALLOWLIST=(
   # brackets (`real.rs`'s entry).
   'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
   'crates/topo/src/boolean/face_reading.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
-  # stretch_reading.rs's two are the same touch reading's subdivision
-  # driver over a run the face's boundary reaches (C5's curve × face
-  # clause, PR 7887): `read_run` bisects the run, a piece's half-length
-  # bracket stopping it at the tangency floor and a piece's carrier
-  # distance bracket admitting it to a run within half the escalation,
-  # and it reads a piece's ball through `face_reading::ball_clear_of_boundary`,
-  # `edge_clear_of_ball`'s box prune behind it; `run_off_face` carries the
-  # bound to call it. Its cut and its placement read `Decide` alone.
-  'crates/topo/src/boolean/stretch_reading.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
   # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).

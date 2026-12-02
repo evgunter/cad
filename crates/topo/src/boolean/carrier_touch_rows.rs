@@ -1052,16 +1052,19 @@ fn an_end_where_the_rim_is_split_reads_the_same() {
 /// span in its plane starts on it at `x = 1/2` and leaves above it at
 /// slope `α`, curving away (`y = αx + x²/2` over `x = 0.4t`). Its stretch
 /// against the edge is about `escalate/α` long, and past it the run is
-/// placed once, `Out`, at slopes `1` and `10⁻²` at every ε row (at
-/// `10⁻⁴` it is off at ε `10⁻⁹` alone, and not asserted). At `10⁻⁶`, `0`
-/// and `−10⁻⁴` the span runs within the band of the edge past where it
-/// turns away, so the curve-pair reading cannot part the start's stretch
-/// from the rest (`curve_pair_meet_stretch`, and at `−10⁻⁴`
-/// `curve_pair_meet_window`): the pass leaves the run unread, and the
-/// reading holds it.
+/// placed once, `Out`, at slopes `1` and `10⁻²` at every ε row. At `10⁻⁶`
+/// and `0` the span runs within the band of the edge past where it turns
+/// away, so the curve-pair reading cannot part the start's stretch from
+/// the rest (`curve_pair_meet_stretch`): the pass leaves the run unread,
+/// with its own why, and the reading holds it. The run is also read whole
+/// by the stretch reading to name what held it. `10⁻⁴` and `−10⁻⁴` read
+/// differently at each ε row, as the row's table says.
 #[test]
 fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
+    use crate::boolean::stretch_reading::RunOutcome;
     use geom::NurbsCurve3;
+    use geom_brep::curve_face::BoundaryRefusal;
+    use geom_brep::curve_pair::MeetKind;
     use geom_core::spline::{KnotVector, Knots};
     let theta = 0.5_f64;
     let corners = [
@@ -1076,30 +1079,198 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let p = Point3::new(0.5, 0.0, 0.0);
-    let read: Vec<_> = [1.0, 1e-2, 1e-6, 0.0, -1e-4]
-        .into_iter()
-        .map(|alpha| {
-            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-            let c = Curve3::Nurbs(std::sync::Arc::new(
-                NurbsCurve3::new(
-                    Knots::from(knots),
-                    vec![
-                        p,
-                        p + Vec3::new(0.2, 0.2 * alpha, 0.0),
-                        p + Vec3::new(0.4, 0.4 * alpha + 0.08, 0.0),
-                    ],
-                    vec![1.0; 3],
-                )
-                .unwrap(),
-            ));
-            (
-                alpha,
-                off_face(&body, face, &surface, &c, (0.0, 1.0), band()),
+    let read = |alpha: f64| {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                Knots::from(knots),
+                vec![
+                    p,
+                    p + Vec3::new(0.2, 0.2 * alpha, 0.0),
+                    p + Vec3::new(0.4, 0.4 * alpha + 0.08, 0.0),
+                ],
+                vec![1.0; 3],
             )
-        })
-        .collect();
-    for (alpha, got) in &read {
-        let ok = matches!(got, Ok(off) if *off == (*alpha >= 1e-2));
-        assert!(ok, "slope {alpha:e}: {read:?}");
+            .unwrap(),
+        ));
+        let span = geom_brep::curve_pair::Span::new(&c, (0.0, 1.0));
+        let run = super::Walk::read_run(&body, face, &surface, &span, (0.0, 1.0), band());
+        // What held the run: the pass's own refusal by its predicate, the
+        // walk's floor, or nothing.
+        let why = match run {
+            Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
+                diag.predicate.unwrap_or("unnamed")
+            }
+            Ok(RunOutcome::Unread(_)) => "an unread member",
+            Ok(RunOutcome::Held) => "the floor",
+            Ok(RunOutcome::Read(_)) => "read",
+            Err(_) => "an error",
+        };
+        (off_face(&body, face, &surface, &c, (0.0, 1.0), band()), why)
+    };
+    let zero = band().zero();
+    // The slopes whose answer moves with ε: `10⁻⁴` is off at ε `10⁻⁹`, the
+    // pass refuses it at `10⁻⁶` and the walk holds it at its floor at
+    // `10⁻¹²`; `−10⁻⁴` the pass refuses at `10⁻⁹` and `10⁻⁶`, by two
+    // predicates, and the walk holds at `10⁻¹²`
+    // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
+    let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
+        ("curve_pair_meet_stretch", "curve_pair_meet_stretch")
+    } else if zero > 1e-10 {
+        ("off", "curve_pair_meet_window")
+    } else {
+        ("the floor", "the floor")
+    };
+    for (alpha, want) in [
+        (1.0, "off"),
+        (1e-2, "off"),
+        (1e-4, at_1e_4),
+        (1e-6, "curve_pair_meet_stretch"),
+        (0.0, "curve_pair_meet_stretch"),
+        (-1e-4, at_minus_1e_4),
+    ] {
+        let (got, why) = read(alpha);
+        let ok = if want == "off" {
+            matches!(got, Ok(true))
+        } else {
+            matches!(got, Ok(false)) && why == want
+        };
+        assert!(
+            ok,
+            "slope {alpha:e} at ε {zero:e}: off the face {got:?}, held by {why}; want {want}"
+        );
     }
+}
+
+/// **A span into the face past its start's stretch is not off the face**
+/// (the review of PR 8039, both reviewers' rows). On the lamina, a line
+/// from the top edge into the face, lying on its plane, at a slope whose
+/// stretch `escalate/sin θ` runs past the last doubling probe but stops
+/// short of the span's end, `1.5·escalate` inside the edge; and a span
+/// hovering in the band's gap beside the edge before it runs deep into
+/// the face. Red where the stretch's `within` runs to the span's end
+/// unprobed: the whole span reads the start's, and off the face.
+#[test]
+fn a_span_into_the_face_past_its_starts_stretch_is_not_off_it() {
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let esc = band().escalate();
+    let mut read = Vec::new();
+    for k in [4, 10, 16, 20] {
+        let len = 1.9 * 0.25 * esc * f64::powi(2.0, k);
+        let sin = 1.5 * esc / len;
+        let d = Vec3::new(f64::sqrt(1.0 - sin * sin), -sin, 0.0);
+        let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
+        read.push((
+            len,
+            off_face(&body, face, &surface, &line, (0.0, len), band()),
+        ));
+    }
+    let h = 0.5 * esc;
+    let hover = polyline(vec![
+        Point3::new(0.5, 0.0, 0.0),
+        Point3::new(0.5 + 1e-3, -h, 0.0),
+        Point3::new(0.5 + 2e-3, -0.1, 0.0),
+    ]);
+    for i in 1..20 {
+        let t1 = 1.0 + f64::from(i) * 0.05;
+        read.push((
+            t1,
+            off_face(&body, face, &surface, &hover, (0.0, t1), band()),
+        ));
+    }
+    let bad: Vec<_> = read
+        .iter()
+        .filter(|(_, got)| matches!(got, Ok(true)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "spans lying on the face read off it: {bad:?}"
+    );
+}
+
+/// **The reading holds at a band whose zero exceeds a quarter of its
+/// escalation**: the soundness step needs `ε ≤ Kε/4`. The span leaving
+/// the quarter sheet's rim, off the face at the witness band, is held at
+/// a band of escalation twice its zero. Red where the band is not
+/// checked: the run reads off.
+#[test]
+fn the_reading_holds_at_a_band_too_narrow_for_its_step() {
+    let (body, face, surface) = quarter_sheet();
+    let c = spline_from_the_rim(0.7, true);
+    let zero = band().zero();
+    let narrow = Band::new(zero, 2.0 * zero).unwrap();
+    assert!(
+        matches!(
+            off_face(&body, face, &surface, &c, (0.0, 1.0), band()),
+            Ok(true)
+        ),
+        "leaving the rim at the witness band is off the face"
+    );
+    let got = off_face(&body, face, &surface, &c, (0.0, 1.0), narrow);
+    assert!(matches!(got, Ok(false)), "at a band of K = 2: {got:?}");
+}
+
+/// **The end's piece runs to its stretch's `within`, not its `reach`**:
+/// on the lamina, a line from the top edge straight into the face, lying
+/// on its plane. Between the start's `within` and its `reach` (at most
+/// `escalate/4` apart) the line stands past the band of the edge by the
+/// probe at `reach`, in the face: a run of its own, placed, never the
+/// start's. Red where the end's piece runs to `reach`: the side there
+/// reads the end's.
+#[test]
+fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let line = Curve3::line(
+        Point3::new(0.5, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(0.0, -1.0, 0.0)),
+    );
+    let span = geom_brep::curve_pair::Span::new(&line, (0.0, 0.1));
+    let boundary = crate::face_boundary::face_boundary(&body, face)
+        .unwrap()
+        .unwrap();
+    let located = geom_brep::curve_face::located_stretched(
+        &span,
+        &boundary.spans(),
+        &boundary.lone_points(),
+        band(),
+    );
+    let s = located.meetings()[0].stretch.unwrap();
+    assert!(
+        s.within.1 < s.reach.1,
+        "the start's stretch has a patch past its within: {s:?}"
+    );
+    let patch = 0.5 * (s.within.1 + s.reach.1);
+    let Ok(RunOutcome::Read(run)) =
+        super::Walk::read_run(&body, face, &surface, &span, (0.0, 0.1), band())
+    else {
+        panic!("the run is read")
+    };
+    let side = run.side_at(patch);
+    assert!(
+        side.is_some_and(|s| s != Side::End),
+        "past the start's within, at {patch:e}: {side:?}"
+    );
 }
