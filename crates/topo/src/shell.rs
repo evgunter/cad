@@ -5588,6 +5588,11 @@ mod tests {
     use super::*;
     use crate::test_support::finished;
 
+    /// The run's tolerance, for the test files mounted below.
+    fn run_tol() -> geom_core::Tol {
+        geom_core::Tol::witness()
+    }
+
     #[allow(clippy::panic)]
     mod footprint_fuzz;
     #[allow(clippy::panic)]

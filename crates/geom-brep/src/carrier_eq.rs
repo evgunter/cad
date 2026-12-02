@@ -1082,11 +1082,12 @@ pub mod fixtures {
         major: f64,
         minor: f64,
         outward: bool,
+        tol: geom_core::Tol,
     ) -> CarrierDesc<f64> {
         CarrierDesc::Torus {
             center: Point3::from_array(c),
             axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
-            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture(major, minor, tol),
             outward,
         }
     }
@@ -1570,8 +1571,22 @@ mod tests {
     /// version of the sphere and cylinder rows above.
     #[test]
     fn torus_value_equal_is_one_carrier() {
-        let a = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
-        let b = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, false);
+        let a = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
+        let b = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            false,
+            geom_core::Tol::witness(),
+        );
         assert_eq!(
             carrier_eq(&a, &b, &ConsumedExtent::arm(1.0), band()).unwrap(),
             CarrierRelation::SameOpposite
@@ -1583,8 +1598,22 @@ mod tests {
     /// alone.
     #[test]
     fn torus_axis_direction_sign_is_not_material() {
-        let a = torus([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
-        let b = torus([1.0, 2.0, 3.0], [0.0, 0.0, -1.0], 5.0, 0.06, false);
+        let a = torus(
+            [1.0, 2.0, 3.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
+        let b = torus(
+            [1.0, 2.0, 3.0],
+            [0.0, 0.0, -1.0],
+            5.0,
+            0.06,
+            false,
+            geom_core::Tol::witness(),
+        );
         assert_eq!(
             carrier_eq(&a, &b, &ConsumedExtent::arm(1.0), band()).unwrap(),
             CarrierRelation::SameOpposite
@@ -1597,8 +1626,22 @@ mod tests {
     /// is why the torus arm compares the whole centre separation.
     #[test]
     fn torus_slid_along_its_own_axis_is_a_different_carrier() {
-        let a = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
-        let b = torus([0.0, 0.0, 0.5], [0.0, 0.0, 1.0], 5.0, 0.06, false);
+        let a = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
+        let b = torus(
+            [0.0, 0.0, 0.5],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            false,
+            geom_core::Tol::witness(),
+        );
         assert_eq!(
             carrier_eq(&a, &b, &ConsumedExtent::arm(1.0), band()).unwrap(),
             CarrierRelation::Distinct
@@ -1610,14 +1653,35 @@ mod tests {
     /// the same carrier, and neither is the reverse.
     #[test]
     fn each_torus_radius_parts_the_carriers_on_its_own() {
-        let a = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
+        let a = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
         for (b, which) in [
             (
-                torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.5, 0.06, false),
+                torus(
+                    [0.0, 0.0, 0.0],
+                    [0.0, 0.0, 1.0],
+                    5.5,
+                    0.06,
+                    false,
+                    geom_core::Tol::witness(),
+                ),
                 "the major radius",
             ),
             (
-                torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.09, false),
+                torus(
+                    [0.0, 0.0, 0.0],
+                    [0.0, 0.0, 1.0],
+                    5.0,
+                    0.09,
+                    false,
+                    geom_core::Tol::witness(),
+                ),
                 "the minor radius",
             ),
         ] {
@@ -1635,13 +1699,21 @@ mod tests {
     #[test]
     fn torus_minor_radius_epsilon_row() {
         let b = band();
-        let a = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
+        let a = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
         let in_band = torus(
             [0.0, 0.0, 0.0],
             [0.0, 0.0, 1.0],
             5.0,
             0.06 + (b.zero() + b.escalate()) * 0.5,
             false,
+            geom_core::Tol::witness(),
         );
         assert!(
             matches!(
@@ -1656,6 +1728,7 @@ mod tests {
             5.0,
             0.06 + b.escalate() * 1000.0,
             false,
+            geom_core::Tol::witness(),
         );
         assert_eq!(
             carrier_eq(&a, &definite, &ConsumedExtent::arm(1.0), band()).unwrap(),
@@ -1672,9 +1745,23 @@ mod tests {
     #[test]
     fn torus_axis_tilt_is_levered_at_the_ring() {
         let b = band();
-        let a = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
+        let a = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
         let tilt = b.escalate() * 0.3;
-        let tilted = torus([0.0, 0.0, 0.0], [tilt, 0.0, 1.0], 5.0, 0.06, false);
+        let tilted = torus(
+            [0.0, 0.0, 0.0],
+            [tilt, 0.0, 1.0],
+            5.0,
+            0.06,
+            false,
+            geom_core::Tol::witness(),
+        );
         assert_eq!(
             carrier_eq(&a, &tilted, &ConsumedExtent::arm(1.0), band()).unwrap(),
             CarrierRelation::Distinct,
@@ -1690,13 +1777,21 @@ mod tests {
     fn torus_data_in_zero_band_summing_past_it_is_undecided_at_every_reader() {
         let b = band();
         let e = b.zero();
-        let ring = torus([0.0; 3], [0.0, 0.0, 1.0], 2.0, 1.0, true);
+        let ring = torus(
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            2.0,
+            1.0,
+            true,
+            geom_core::Tol::witness(),
+        );
         let other = torus(
             [0.0, 0.0, 0.9 * e],
             [0.0, 0.0, 1.0],
             2.0 + 0.9 * e,
             1.0,
             true,
+            geom_core::Tol::witness(),
         );
         let ext = ConsumedExtent::new(crate::ExtentBall::fixture(Point3::new(1.0, 0.0, 0.0), 1e-3));
         assert!(matches!(
@@ -1710,8 +1805,22 @@ mod tests {
     /// same-carrier walls facing the SAME way glue as a continuation.
     #[test]
     fn torus_aligned_is_same_oriented() {
-        let a = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
-        let b = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
+        let a = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
+        let b = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
         assert_eq!(
             carrier_eq(&a, &b, &ConsumedExtent::arm(1.0), band()).unwrap(),
             CarrierRelation::SameOriented
@@ -1722,7 +1831,14 @@ mod tests {
     /// answers structurally, on no datum, in both directions.
     #[test]
     fn torus_against_cylinder_is_a_kind_mismatch() {
-        let t = torus([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, 0.06, true);
+        let t = torus(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            0.06,
+            true,
+            geom_core::Tol::witness(),
+        );
         let c = cyl([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.0, false);
         assert_eq!(
             carrier_eq_reading(&t, &c, &ConsumedExtent::arm(1.0), band()),

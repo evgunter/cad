@@ -1773,14 +1773,14 @@ pub mod fixtures {
         clippy::disallowed_methods,
         reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
     )]
-    pub fn torus_about_y(rr: f64, rm: f64) -> geom::Surface<f64> {
+    pub fn torus_about_y(rr: f64, rm: f64, tol: geom_core::Tol) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            ring: geom::RingTorus::fixture(rr, rm, geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture(rr, rm, tol),
         }
     }
 
@@ -1814,7 +1814,7 @@ mod door_rows {
         let got = line_quadric_roots(
             oblique_through_the_tube(rr, rm),
             (-1.0, 1.0),
-            &torus_about_y(rr, rm),
+            &torus_about_y(rr, rm, geom_core::Tol::witness()),
             band,
         );
         let Err(LineQuadricRefusal::Torus(DoorRefusal::Escalated(diag))) = got else {

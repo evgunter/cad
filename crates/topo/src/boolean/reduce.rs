@@ -10573,7 +10573,7 @@ mod line_root_lane_tests {
             escalated_as(
                 oblique_through_the_tube(rr, rm),
                 (-1.0, 1.0),
-                &torus_about_y(rr, rm),
+                &torus_about_y(rr, rm, geom_core::Tol::witness()),
                 band
             ),
             BooleanDecision::TorusRoots

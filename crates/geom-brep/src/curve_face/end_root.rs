@@ -551,6 +551,7 @@ mod rows {
             Vec3::new(0.0, 1.0, 0.0),
             3.0,
             1.0,
+            geom_core::Tol::witness(),
         )
     }
 

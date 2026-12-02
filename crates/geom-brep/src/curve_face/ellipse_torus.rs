@@ -199,6 +199,7 @@ mod tests {
             Vec3::from_array(axis),
             big,
             small,
+            geom_core::Tol::witness(),
         )
     }
 
@@ -474,7 +475,13 @@ mod torus_rows {
             w.normalize()
         };
         let to_hub = axis.cross(along).normalize();
-        let s = crate::curve_face::conic_oracle::torus(core + to_hub * ring, axis, ring, tube);
+        let s = crate::curve_face::conic_oracle::torus(
+            core + to_hub * ring,
+            axis,
+            ring,
+            tube,
+            geom_core::Tol::witness(),
+        );
         let t0 = rng.range(0.0, TAU);
         let t1 = t0 + rng.range(0.1, TAU);
         (e, s, t0, t1)
@@ -626,6 +633,7 @@ mod torus_rows {
                 Vec3::from_array(self.t_axis),
                 self.radii[0],
                 self.radii[1],
+                geom_core::Tol::witness(),
             );
             (e, s)
         }
@@ -1217,7 +1225,13 @@ mod torus_rows {
         let ellipse =
             geom::Curve3::ellipse(Point3::new(2.0, 0.0, 0.0), n, 0.6, 0.4, u, band).unwrap();
         let read = |big: f64, small: f64| {
-            let s = crate::curve_face::conic_oracle::torus(c, axis, big, small);
+            let s = crate::curve_face::conic_oracle::torus(
+                c,
+                axis,
+                big,
+                small,
+                geom_core::Tol::witness(),
+            );
             let mut got: Vec<(&str, _)> = circles
                 .iter()
                 .map(|(pose, circle)| {

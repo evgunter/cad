@@ -25,13 +25,19 @@ pub fn unit(mut range: impl FnMut(f64, f64) -> f64) -> Vec3<f64> {
 /// The ring torus `(center, axis, big, small)`, its axis normalized and
 /// its `u_ref` any unit vector square to it — the one torus fixture the
 /// conic rows build.
-pub fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> geom::Surface<f64> {
+pub fn torus(
+    center: Point3<f64>,
+    axis: Vec3<f64>,
+    big: f64,
+    small: f64,
+    tol: geom_core::Tol,
+) -> geom::Surface<f64> {
     let axis = axis.normalize();
     let frame = geom::Frame::admitted(center, axis, axis.orthonormal_basis().0)
         .unwrap_or_else(|| geom::Frame::new(center, axis, axis.orthonormal_basis().0));
     geom::Surface::Torus {
         frame,
-        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+        ring: geom::RingTorus::fixture(big, small, tol),
     }
 }
 

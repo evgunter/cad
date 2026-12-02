@@ -2535,7 +2535,7 @@ pub fn spiric_cap(
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
+        ring: geom::RingTorus::fixture(big_r, r, tol),
         offset,
     };
     let (p0, p1) = (spiric.eval(v0), spiric.eval(v1));
@@ -2562,7 +2562,7 @@ pub fn spiric_cap(
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
+        ring: geom::RingTorus::fixture(big_r, r, tol),
     });
     let e = body
         .mev(
