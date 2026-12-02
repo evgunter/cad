@@ -1718,6 +1718,8 @@ impl Sweep {
             !same_body || wa.of.iter().chain(&wb.of).all(|w| w.placed.is_none()),
             "two sides of one body are read through no motion"
         );
+        // MEASUREMENT ONLY: each sweep gets its own share of trace rows.
+        crate::injective::tmp_reset();
         k_stats::unlogged("F41", move || {
             let (wa, wb) = (&wa.of[..], &wb.of[..]);
             let injective = same_body && matches!(self.bound, ClearanceBound::StrictlyPositive);

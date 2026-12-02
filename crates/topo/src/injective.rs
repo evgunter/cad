@@ -8654,7 +8654,7 @@ pub(crate) fn tmp_count() -> bool {
     TMP_N.with(|c| {
         let n = c.get();
         c.set(n + 1);
-        n < 6
+        n < 6 || std::env::var_os("TMP_TRACE_ALL").is_some()
     })
 }
 
