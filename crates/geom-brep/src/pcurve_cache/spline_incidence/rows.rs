@@ -1243,3 +1243,227 @@ fn at_a_dual_a_point_reads_what_it_reads_at_f64_across_the_band() {
         "the fixtures read on {on}, off {off}, refused {refused}"
     );
 }
+
+/// One homogeneous row of `n` controls, lifted to `T`: polynomial (unit
+/// weights) or rational, with weights over a decade.
+fn refine_row<T: geom_core::Decide>(
+    rng: &mut test_utils::fuzz::Rng,
+    n: usize,
+    rational: bool,
+    lift: &impl Fn(f64) -> T,
+) -> Vec<[T; 4]> {
+    (0..n)
+        .map(|_| {
+            let w = if rational { rng.range(0.3, 3.0) } else { 1.0 };
+            [
+                lift(w * rng.range(-2.0, 2.0)),
+                lift(w * rng.range(-2.0, 2.0)),
+                lift(w * rng.range(-2.0, 2.0)),
+                lift(w),
+            ]
+        })
+        .collect()
+}
+
+/// Whether [`super::refined`] and [`super::refined_by_scan`] answer one
+/// row alike at both carries, every channel's bracket and every tracked
+/// bound bit for bit; `true` where the answer is a row.
+fn refine_agrees<T: geom_core::Decide>(
+    knots: &geom_core::spline::Knots<T>,
+    row: &[[T; 4]],
+    label: &str,
+) -> bool {
+    use super::{Carry, refined, refined_by_scan};
+    let bits = |x: T| {
+        x.structure_bracket()
+            .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
+    };
+    let plain = (
+        refined::<T, T>(knots, row.to_vec()),
+        refined_by_scan::<T, T>(knots, row.to_vec()),
+    );
+    assert_eq!(
+        plain
+            .0
+            .as_ref()
+            .map(|r| r.iter().map(|c| c.map(bits)).collect::<Vec<_>>()),
+        plain
+            .1
+            .as_ref()
+            .map(|r| r.iter().map(|c| c.map(bits)).collect::<Vec<_>>()),
+        "{label}: the value-only row"
+    );
+    let tracked = |row: &[[T; 4]]| -> Vec<[Tracked<T>; 4]> {
+        row.iter().map(|c| c.map(Tracked::exact)).collect()
+    };
+    let read = |r: Option<Vec<[Tracked<T>; 4]>>| {
+        r.map(|r| {
+            r.iter()
+                .map(|c| c.map(|x| (bits(Carry::value(x)), x.rounding().to_bits())))
+                .collect::<Vec<_>>()
+        })
+    };
+    let pair = (
+        read(refined(knots, tracked(row))),
+        read(refined_by_scan(knots, tracked(row))),
+    );
+    assert_eq!(pair.0, pair.1, "{label}: the tracked row");
+    assert_eq!(plain.0.is_some(), pair.0.is_some(), "{label}: one refusal");
+    plain.0.is_some()
+}
+
+/// **A refined row is the scanned row's, bit for bit**
+/// ([`super::refined`] against [`super::refined_by_scan`]), value-only
+/// and tracked, at `f64` and at `Interval`. The table is the knots a
+/// lookup can misread: simple and repeated interior knots, one of full
+/// multiplicity, breakpoints a rounding apart, a zero breakpoint entered
+/// with either sign, a clamp and an interior knot wider than a point, a
+/// poisoned weight, a rational row. The search draws nets of degree one
+/// to four with up to twenty-four interior breakpoints.
+///
+/// *Breaks if* a knot's held value is read from another run than the
+/// first whose value channel equals it, or a value carried from one plan
+/// to the next is not the lookup's. Built with
+/// `PCERT_RADIAL_PAIR_MUTANT=spline-refine-neighbour-run` (the run after
+/// a knot's own) it is red.
+#[test]
+fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
+    use core::num::NonZeroUsize;
+    use geom_core::spline::Knots;
+    let m = |n: usize| NonZeroUsize::new(n).unwrap();
+    let point = <Interval as geom_core::Real>::from_f64;
+    let mut rng = test_utils::fuzz::start("spline-refine-lookup");
+    let replay = test_utils::fuzz::replay();
+
+    // The table. Each entry: degree, interior runs, and the answer's kind.
+    let next = |x: f64| f64::from_bits(x.to_bits() + 1);
+    let table: [(&str, usize, Vec<(f64, usize)>, bool); 6] = [
+        (
+            "simple interior knots",
+            3,
+            vec![(0.25, 1), (0.5, 1), (0.75, 1)],
+            true,
+        ),
+        (
+            "repeated interior knots",
+            3,
+            vec![(0.2, 2), (0.6, 1), (0.8, 2)],
+            true,
+        ),
+        (
+            "a knot of full multiplicity",
+            2,
+            vec![(0.3, 2), (0.7, 1)],
+            true,
+        ),
+        (
+            "breakpoints a rounding apart",
+            3,
+            vec![(0.5, 1), (next(0.5), 1), (next(next(0.5)), 2)],
+            true,
+        ),
+        (
+            "a zero breakpoint",
+            2,
+            vec![(-0.5, 1), (0.0, 1), (0.5, 1)],
+            true,
+        ),
+        (
+            "a negative-zero breakpoint",
+            2,
+            vec![(-0.5, 1), (-0.0, 1), (0.5, 1)],
+            true,
+        ),
+    ];
+    for (label, p, interior, answers) in &table {
+        let runs = |lo: f64| -> Vec<(f64, NonZeroUsize)> {
+            core::iter::once((lo, m(p + 1)))
+                .chain(interior.iter().map(|&(v, k)| (v, m(k))))
+                .chain(core::iter::once((1.0, m(p + 1))))
+                .collect()
+        };
+        let runs = runs(-1.0);
+        let n = runs.iter().map(|r| r.1.get()).sum::<usize>() - p - 1;
+        for rational in [false, true] {
+            let at_f64 = Knots::new(runs.clone(), *p).unwrap();
+            let row = refine_row(&mut rng, n, rational, &|x| x);
+            assert_eq!(
+                refine_agrees(&at_f64, &row, &format!("{label}, f64, {replay}")),
+                *answers,
+                "{label}, f64: whether the row refines"
+            );
+            let lifted: Vec<_> = runs.iter().map(|&(v, k)| (point(v), k)).collect();
+            let at_interval = Knots::new(lifted, *p).unwrap();
+            let row = refine_row(&mut rng, n, rational, &point);
+            assert_eq!(
+                refine_agrees(&at_interval, &row, &format!("{label}, Interval, {replay}")),
+                *answers,
+                "{label}, Interval: whether the row refines"
+            );
+        }
+    }
+
+    // Knots wider than a point, and a poisoned weight: the refusals.
+    let wide = Interval::from_bounds;
+    let clamp_wide = Knots::new(
+        vec![
+            (wide(0.0, 1e-9), m(4)),
+            (point(0.4), m(1)),
+            (point(0.6), m(2)),
+            (point(1.0), m(4)),
+        ],
+        3,
+    )
+    .unwrap();
+    let interior_wide = Knots::new(
+        vec![
+            (point(0.0), m(4)),
+            (point(0.4), m(1)),
+            (wide(0.6, 0.6 + 1e-9), m(1)),
+            (point(1.0), m(4)),
+        ],
+        3,
+    )
+    .unwrap();
+    let row = refine_row(&mut rng, 7, true, &point);
+    refine_agrees(&clamp_wide, &row, &format!("a wide clamp, {replay}"));
+    let row = refine_row(&mut rng, 6, true, &point);
+    assert!(
+        !refine_agrees(
+            &interior_wide,
+            &row,
+            &format!("a wide interior knot, {replay}")
+        ),
+        "a wide interior knot refuses"
+    );
+    let simple = Knots::new(vec![(0.0, m(4)), (0.3, m(1)), (0.7, m(1)), (1.0, m(4))], 3).unwrap();
+    let mut row = refine_row(&mut rng, 6, true, &|x| x);
+    row[2][3] = f64::NAN;
+    assert!(
+        !refine_agrees(&simple, &row, &format!("a poisoned weight, {replay}")),
+        "a poisoned weight refuses"
+    );
+
+    // The search.
+    for case in 0..test_utils::fuzz::scaled(24) {
+        let p = 1 + rng.below(4);
+        let mut breaks: Vec<f64> = (0..rng.below(25)).map(|_| rng.range(0.01, 0.99)).collect();
+        breaks.sort_by(f64::total_cmp);
+        breaks.dedup();
+        let runs: Vec<(f64, NonZeroUsize)> = core::iter::once((0.0, m(p + 1)))
+            .chain(breaks.iter().map(|&v| (v, m(1 + rng.below(p)))))
+            .chain(core::iter::once((1.0, m(p + 1))))
+            .collect();
+        let n = runs.iter().map(|r| r.1.get()).sum::<usize>() - p - 1;
+        let rational = case % 2 == 1;
+        let label = format!(
+            "case {case}, degree {p}, {} breakpoints, {replay}",
+            breaks.len()
+        );
+        let row = refine_row(&mut rng, n, rational, &|x| x);
+        refine_agrees(&Knots::new(runs.clone(), p).unwrap(), &row, &label);
+        let lifted: Vec<_> = runs.iter().map(|&(v, k)| (point(v), k)).collect();
+        let row = refine_row(&mut rng, n, rational, &point);
+        refine_agrees(&Knots::new(lifted, p).unwrap(), &row, &label);
+    }
+}
