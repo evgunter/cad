@@ -1,0 +1,10 @@
+
+running 1 test
+TMPBESIDE wall3 face=FaceKey(4v1) f64=true cell u(3.1415926535897936, 6.283185307179587) v(2.273457471994638, 4.136728735997319) walls=[(EdgeKey(7v1), "Line[3.726543,6.000000]"), (EdgeKey(8v1), "Line[2.273457,6.000000]"), (EdgeKey(11v1), "Ellipse[0.000000,3.141593]")]
+[rimscalar] the rod less the tilted slab: f64 Holds CellReceipt { candidates: 9, discharged: 81, violated: 0, within: 0, refused: 0, splits: 72, outside: 3, certified: 30, by_kind: 4, abandoned: 0 } cornered = 13 | Interval Holds CellReceipt { candidates: 9, discharged: 85, violated: 0, within: 0, refused: 0, splits: 76, outside: 3, certified: 33, by_kind: 4, abandoned: 0 } cornered = 16
+[selfx] the rod less the tilted slab: Holds CellReceipt { candidates: 9, discharged: 81, violated: 0, within: 0, refused: 0, splits: 72, outside: 3, certified: 30, by_kind: 4, abandoned: 0 } DischargeWidths { widest: Some(4.678367152440325), narrowest: Some(1.2057078370987904), deepest: 10 } touching pairs = 5
+[selfx] the rod less the tilted slab at Interval: Holds CellReceipt { candidates: 9, discharged: 85, violated: 0, within: 0, refused: 0, splits: 76, outside: 3, certified: 33, by_kind: 4, abandoned: 0 } DischargeWidths { widest: Some(4.67836715244033), narrowest: Some(1.2057078370987921), deepest: 10 } touching pairs = 5
+test self_intersection_proves_injectivity::a_rod_less_a_tilted_slab_holds_across_its_curved_corners ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4120 filtered out; finished in 0.21s
+
