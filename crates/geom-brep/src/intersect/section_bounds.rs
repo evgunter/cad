@@ -359,7 +359,7 @@ impl Quadric {
             } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) =
-                    crate::implicit::cone_sin_cos(half_angle, Interval::from_certified);
+                    crate::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
                 Self::Cone {
                     apex: point(apex),
                     axis: unit(axis),

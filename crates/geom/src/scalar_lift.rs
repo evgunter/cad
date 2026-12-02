@@ -240,7 +240,7 @@ impl<T: Real> Surface<T> {
             },
             Surface::Cone { frame, half_angle } => Surface::Cone {
                 frame: frame_of(frame),
-                half_angle: f(*half_angle),
+                half_angle: half_angle.lifted(lift),
             },
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),

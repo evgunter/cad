@@ -669,7 +669,7 @@ fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let got = certify(&carrier, plane(), cone).map(|_| ());
     assert_eq!(got, Ok(()), "the plane×cone section retires the tube");

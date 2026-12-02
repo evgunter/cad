@@ -441,7 +441,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },

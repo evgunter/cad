@@ -382,7 +382,7 @@ fn cone_family(no_split: bool) {
             let axis = m.transform_vec(Vec3::new(0.0, -1.0, 0.0));
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, axis, m.transform_vec(Vec3::unit_x())),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let (o_frame, y_frame) = (
                 m.transform_point(Point3::new(0.0, 0.0, 0.0)),

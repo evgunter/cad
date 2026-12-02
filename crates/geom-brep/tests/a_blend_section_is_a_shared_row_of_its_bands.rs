@@ -130,7 +130,7 @@ fn cone_generator(before: f64, span: (f64, f64)) -> Row<f64> {
         walls: [
             Surface::Cone {
                 frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                half_angle: 30f64.to_radians(),
+                half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
             },
             Surface::Plane {
                 frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), along),
@@ -164,7 +164,7 @@ fn chamfer_junction(centre: Point3<f64>, big: f64, s: f64, heading: f64) -> Row<
             },
             Surface::Cone {
                 frame: geom::Frame::new(centre + up * (big - s), -up, n),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
         ],
         carrier: Curve3::line(on_plane, geom::stated_direction(g / len)),

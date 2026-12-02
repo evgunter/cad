@@ -1698,7 +1698,7 @@ mod tests {
             },
             ChartKind::Cone { half_angle } => Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             },
             ChartKind::Sphere { r } => Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),

@@ -1037,7 +1037,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cone {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.3,
+                half_angle: crate::HalfAngle::fixture(0.3),
             },
             SurfaceKind::Cone,
         ),

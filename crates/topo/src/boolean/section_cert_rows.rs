@@ -516,7 +516,7 @@ fn a_marched_witness_is_placed_padded() {
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     for (what, partner) in [
         (
@@ -2058,7 +2058,7 @@ fn a_glued_pair_exempts_itself_only() {
 pub(super) fn unit_cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: PI / 4.0,
+        half_angle: geom::HalfAngle::fixture(PI / 4.0),
     }
 }
 

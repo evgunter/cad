@@ -114,7 +114,7 @@ pub(super) fn critical_fractions<T: SpanLocate>(
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            Axial::of(o, u, mid_point(apex), mid3(axis)).cone(middle(half_angle), span)
+            Axial::of(o, u, mid_point(apex), mid3(axis)).cone(middle(half_angle.get()), span)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, _) = surface.revolved_radii();

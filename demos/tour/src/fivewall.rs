@@ -327,7 +327,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     assert_eq!(
         radii(&sealed, |s| match s {
-            Surface::Cone { half_angle, .. } => Some(*half_angle),
+            Surface::Cone { half_angle, .. } => Some(half_angle.get()),
             _ => None,
         })
         .len(),

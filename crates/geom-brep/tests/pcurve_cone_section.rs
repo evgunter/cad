@@ -31,7 +31,7 @@ fn cone_at(axis_sign: f64, half_angle: f64) -> Surface<f64> {
             axis,
             (seed - axis * seed.dot(axis)).normalize(),
         ),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -221,7 +221,7 @@ fn a_wrong_number_in_the_image_refuses() {
     };
     let other = Surface::Cone {
         frame: carrier_frame,
-        half_angle: half_angle + h,
+        half_angle: geom::HalfAngle::fixture(half_angle.get() + h),
     };
     assert!(
         PcurveCache::certify(image, 0.3, 4.0, &carrier, &other, band()).is_err(),
@@ -318,7 +318,7 @@ fn skew_section(alpha: f64, s: f64, f: f64) -> Result<(Curve3<f64>, Surface<f64>
             m.transform_vec(Vec3::new(0.0, -1.0, 0.0)),
             m.transform_vec(Vec3::unit_x()),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let phi = f * (core::f64::consts::FRAC_PI_2 - alpha);
     let plane = Surface::Plane {
@@ -546,7 +546,7 @@ fn skew_near_circle(alpha: f64, h: f64, phi: f64, off: f64) -> (Curve3<f64>, Sur
             m.transform_vec(Vec3::unit_z()),
             m.transform_vec(Vec3::unit_x()),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     (carrier, surface)
 }

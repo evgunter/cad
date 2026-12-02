@@ -34,15 +34,25 @@ pub struct AnalyticKind<K> {
 }
 
 /// A list of distinct, finite, positive scalars long enough for any
-/// kind's builder, descending (`…, 2.0, 1.0`), so that a torus's or a
-/// spiric's major radius, read before its tube, is the larger by a
-/// whole unit: a ring past any run's band ([`crate::RingTorus`]).
+/// kind's builder, descending (`…, 2.0, 1.0`) but at the two scalars
+/// a cone and a torus read at index 6 and 7, which are `0.875` and
+/// `0.25`:
+///
+/// - a torus's or a spiric's major radius, read before its tube, is the
+///   larger by more than half a unit (`0.625` at index 6, a whole unit
+///   at index 9), so the ring stays past any run's band when a row
+///   moves either by `0.5` ([`crate::RingTorus`]);
+/// - a cone's half-angle, index 6, stays under a quarter turn when a row
+///   moves it by `0.5` ([`crate::HalfAngle`]).
 #[must_use]
 pub fn scalar_base() -> Vec<f64> {
-    (1..=3 * ANALYTIC_DATA_MAX)
+    let mut base: Vec<f64> = (1..=3 * ANALYTIC_DATA_MAX)
         .rev()
         .map(|i| i as f64)
-        .collect()
+        .collect();
+    base[6] = 0.875;
+    base[7] = 0.25;
+    base
 }
 
 fn pt(x: &[f64]) -> Point3<f64> {
@@ -76,7 +86,7 @@ pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
                 SurfaceKind::Cone => AnalyticKind {
                     build: |x, _tol| Surface::Cone {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        half_angle: x[6],
+                        half_angle: crate::HalfAngle::fixture(x[6]),
                     },
                     scalars: 10,
                 },

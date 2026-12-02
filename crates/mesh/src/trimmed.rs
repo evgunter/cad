@@ -5012,7 +5012,7 @@ pub(super) mod tests {
                 {
                     continue;
                 }
-                let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle).unwrap();
+                let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
                 for (_, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
@@ -5312,7 +5312,7 @@ pub(super) mod tests {
                 (
                     Surface::Cone {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        half_angle: 0.5,
+                        half_angle: geom::HalfAngle::fixture(0.5),
                     },
                     Analytic::Cone {
                         half_angle: 0.5,
@@ -6646,7 +6646,7 @@ pub(super) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             }
         }
 

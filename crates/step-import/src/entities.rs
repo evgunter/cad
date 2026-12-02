@@ -778,11 +778,6 @@ impl<'a> Resolver<'a> {
                 };
                 let radius = self.as_length(id, radius, expected)?;
                 let half_angle = self.as_angle(id, semi_angle, expected)?;
-                // The kernel's stated convention: the half-angle lies
-                // strictly inside (0, pi/2) - 0 degenerates to a line,
-                // pi/2 to a plane, and neither is a cone. Checked here
-                // rather than trusted, since the derivation below
-                // divides by its tangent.
                 if !(radius.is_finite() && radius >= 0.0) {
                     return Err(self.budget.refused(
                         id,
@@ -793,16 +788,12 @@ impl<'a> Resolver<'a> {
                         },
                     ));
                 }
-                if !(half_angle > 0.0 && half_angle < std::f64::consts::FRAC_PI_2) {
-                    return Err(self.budget.refused(
-                        id,
-                        interpret::Refusal::InvalidRoot {
-                            what: "a cone's half-angle, which must lie strictly inside (0, π/2)",
-                            value: half_angle,
-                            unit: "rad",
-                        },
-                    ));
-                }
+                // Minted before the derivation below divides by its
+                // tangent.
+                let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
+                    self.budget
+                        .refused(id, interpret::Refusal::HalfAngle { refusal })
+                })?;
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 let apex = if radius == 0.0 {

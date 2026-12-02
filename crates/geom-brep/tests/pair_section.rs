@@ -1330,7 +1330,7 @@ fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
         },
         Surface::Cone {
             frame: at(o),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         },
         Surface::Torus {
             frame: at(o),
