@@ -1,0 +1,48 @@
+# gate asks per test (scalar, verdict)
+     23 blend_bore_two_rims::both_rims_of_a_bore_fillet_in_one_call_and_remove_two_corner_tori f64 Embedded
+     15 blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source f64 Embedded
+     55 blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders f64 Embedded
+      3 blend_value_decided_rows::a_disc_rim_records_its_joints_and_its_supports f64 Embedded
+     39 closed_chain_junctions::n_arc_bores_and_boss_feet_carve_the_ladder_at_their_closed_forms f64 Embedded
+     20 closed_chain_junctions::n_arc_discs_carve_the_annulus_at_the_convex_closed_form f64 Embedded
+     24 closed_chain_junctions::n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form f64 Embedded
+     16 coincidence_door::the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows Interval Embedded
+     46 coincidence_door::the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows f64 Embedded
+      2 contact11_torus_chart_l::a_notched_half_donut_answers_its_volume f64 Embedded
+      1 contact11_torus_chart_l::a_notched_half_donut_answers_its_volume f64 Refused
+     11 germ_plane_torus_chord::a_bar_on_the_donuts_meridian_plane_builds_its_true_body f64 Embedded
+      9 germ_plane_torus_chord::a_bar_on_the_donuts_meridian_plane_builds_its_true_body f64 Refused
+     33 germ_plane_torus_chord::a_box_edge_piercing_a_one_face_torus_builds_its_true_body f64 Embedded
+     27 germ_plane_torus_chord::a_box_edge_piercing_a_one_face_torus_builds_its_true_body f64 Refused
+     11 germ_plane_torus_chord::a_one_face_torus_whose_vertex_lies_on_the_box_face_builds_its_true_body f64 Embedded
+      9 germ_plane_torus_chord::a_one_face_torus_whose_vertex_lies_on_the_box_face_builds_its_true_body f64 Refused
+     20 germ_plane_torus_chord::tangs_tube_on_a_latitude_builds_its_true_body f64 Embedded
+      5 review_closed_chain_junctions_r1_probes::r1_both_rims_of_a_three_arc_cylinder_walk_into_two_closed_chains_and_carve f64 Embedded
+     52 review_closed_chain_junctions_r1_probes::r1_five_and_six_arc_rims_carve_on_both_doors_and_both_sides f64 Embedded
+     26 review_closed_chain_junctions_r2_probes::r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle f64 Embedded
+    152 rim_of_structural_review_probes::every_circle_edge_of_the_public_door_corpus_answers_against_the_oracle f64 Embedded
+     44 tier_gate::every_corpus_import_passes_the_shared_gate f64 Embedded
+      5 tier_gate::every_corpus_import_passes_the_shared_gate f64 Refused
+
+# refusal exits (count, test, site, depth, departure's return, faces' presentations, near edges/vertices)
+   3 a_bar_on_the_donuts_meridian_plane_builds_its_true_body :: budget d40 split:unpresented | Plane 2v1 Of(Curve) | Torus 10v3 Local@2876[present_chart_in] | e1 v1
+   3 a_bar_on_the_donuts_meridian_plane_builds_its_true_body :: budget d40 split:unpresented | Plane 2v9 Of(Curve) | Torus 4v1 Local@2876[present_chart_in] | e1 v1
+   3 a_bar_on_the_donuts_meridian_plane_builds_its_true_body :: budget d40 split:unpresented | Plane 2v9 Of(Curve) | Torus 5v3 Local@2876[present_chart_in] | e1 v1
+  18 a_box_edge_piercing_a_one_face_torus_builds_its_true_body :: budget d40 split:unpresented | Plane 4v3 Of(Curve) | Torus 7v3 Local@2876[present_chart_in] | e1 v1
+   9 a_box_edge_piercing_a_one_face_torus_builds_its_true_body :: budget d40 split:unpresented | Plane 7v3 Of(Curve) | Torus 10v7 Local@2876[present_chart_in] | e1 v1
+   1 a_notched_half_donut_answers_its_volume :: budget d40 split:unparted | Torus 4v1 Of(None) | Plane 7v5 Of(Curve) | e1 v1
+   6 a_one_face_torus_whose_vertex_lies_on_the_box_face_builds_it :: budget d40 split:unpresented | Plane 2v3 Of(Curve) | Torus 5v3 Local@2876[present_chart_in] | e1 v1
+   3 a_one_face_torus_whose_vertex_lies_on_the_box_face_builds_it :: budget d40 split:unpresented | Plane 8v1 Of(Curve) | Torus 12v5 Local@2876[present_chart_in] | e1 v1
+   1 every_corpus_import_passes_the_shared_gate :: budget d40 split:unparted | Plane 5v1 Pair(Side,Side) | Plane 10v1 Of(Side) | e2 v1
+   1 every_corpus_import_passes_the_shared_gate :: refuse d0 BOTH-STUCK | Nurbs 1v1 Structural@4855[beside_curve] | Plane 4v1 Structural@4855[beside_curve] | e1 v2
+   1 every_corpus_import_passes_the_shared_gate :: refuse d0 BOTH-STUCK | Nurbs 5v1 Structural@4855[beside_curve] | Plane 6v1 Structural@4855[beside_curve] | e2 v3
+   1 every_corpus_import_passes_the_shared_gate :: refuse d0 BOTH-STUCK | Plane 1v1 Structural@4855[beside_curve] | Plane 2v1 Structural@4855[beside_curve] | e1 v2
+   1 every_corpus_import_passes_the_shared_gate :: refuse d0 BOTH-STUCK | Plane 3v1 Structural@4855[beside_curve] | Plane 4v1 Structural@4855[beside_curve] | e1 v2
+
+# test results
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3466 filtered out; finished in 8.61s
+EXIT 0 secs 9
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 330 filtered out; finished in 27.41s
+EXIT 101 secs 28
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 4174 filtered out; finished in 31.43s
+EXIT 0 secs 31

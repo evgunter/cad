@@ -1,0 +1,13 @@
+## a_short_shallow_strut_between_wide_walls_is_a_corner::a_short_shallow_strut_between_wide_walls_rests_as_their_intersection [ok] asked=1 f64:Embedded=1
+## a_short_shallow_strut_between_wide_walls_is_a_corner::the_fillet_battery_reads_the_short_shallow_strut_as_a_corner [ok] asked=3 f64:Embedded=3
+## review_must_carry_rule_r1_probes::a_stadium_strut_reads_its_walls_at_every_height [ok] asked=4 f64:Embedded=4
+## review_must_carry_rule_r2_probes::an_extrude_strut_reads_its_walls_at_every_rungs_height [ok] asked=7 f64:Embedded=7
+## wedge_end_doors::a_cut_across_a_tangent_seam_describes_each_piece_by_the_rule [ok] asked=75 f64:Embedded=75
+## wedge_end_doors::a_cut_turned_about_the_ruling_refuses_before_the_chord [?] asked=6 f64:Embedded=6
+## wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op [ok] asked=6 f64:Embedded=5 f64:REFUSED=1
+   x1 f64 faces=13 Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(7v1), shared: Vertex(VertexKey(5v1)), arm: Departure })
+      site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v3) b=FaceKey(7v1) :: exit=split:unparted x=Plane:FaceKey(2v3) Of(Point) x(0.0, 0.0013020833333333335) y(0.0, 0.00032552083333333337) u(0.0, 0.00390625) v(-0.5009765625, -0.498046875) | y=Cylinder:FaceKey(7v1) Of(Point) x(0.0, 0.0030679615757712828) y(-0.00390625, 0.0) u(-5e-324, 0.0030679615757712828) v(-0.00390625, 0.0) near_e=0 near_v=1
+## wedge_end_doors::a_split_tangent_to_a_thin_shoulder_describes_its_ruling_by_the_rule [ok] asked=32 f64:Embedded=32
+## wedge_end_doors::a_thin_shoulders_seam_is_clean_at_its_build_eps [ok] asked=9 f64:Embedded=9
+## wedge_end_doors::an_offset_cap_re_asks_the_shoulder_pair_over_its_new_length [ok] asked=7 f64:Embedded=7
+## wedge_end_doors::the_shoulder_seam_stores_one_description_through_the_chord_and_split_edge [ok] asked=8 f64:Embedded=8
