@@ -6053,15 +6053,11 @@ fn present_corner<'a>(
         Reading::Walls(we, wo) => {
             present_walls(piece, c, (we, wo), near_edges, near_vertices, band)
         }
-        Reading::Line(o) => present_line_corner(piece, c, sheet, o, band).or_else(|unread| {
-            // A torus's parallel and its wall: the wall's run. A
-            // cylinder's or a cone's line corner is read by the line
-            // alone.
-            match (piece.surface, o) {
-                (Surface::Torus { .. }, ChartCurve::Wall(_)) => {
-                    run_from_line(piece, c, unread, near_edges, near_vertices, band)
-                }
-                _ => Err(unread),
+        Reading::Line(o, runs) => present_line_corner(piece, c, sheet, o, band).or_else(|unread| {
+            if runs {
+                run_from_line(piece, c, unread, near_edges, near_vertices, band)
+            } else {
+                Err(unread)
             }
         }),
         Reading::PlaneLine(o) => present_plane_corner(piece, c, o, band)
@@ -6125,8 +6121,12 @@ enum Reading {
     /// The shared edge is a coordinate line of a cylinder's chart, the
     /// other edge a harmonic chart curve; or a parallel of a torus's,
     /// the other edge a wall image; or a ruling or a rim's arc of a
-    /// cone's, the other edge a section ellipse's focal image.
-    Line(ChartCurve),
+    /// cone's, the other edge a section ellipse's focal image. Where the
+    /// curve is not decided onto the line's face side, the two are read
+    /// as one run by the curve ([`run_from_line`]) where this says so:
+    /// on a torus. A cylinder's or a cone's line corner is read by the
+    /// line alone.
+    Line(ChartCurve, bool),
     /// The shared edge is a plane's line edge, the other edge a conic,
     /// its chart curve this.
     PlaneLine(Harmonic),
@@ -6187,9 +6187,11 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         };
         match (s, curve) {
             (Surface::Cylinder { .. }, Some(c @ ChartCurve::Harmonic(_)))
-            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => Some(Reading::Line(c)),
+            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => {
+                Some(Reading::Line(c, false))
+            }
             (Surface::Torus { .. }, Some(c @ ChartCurve::Wall(_))) if parallel(e) => {
-                Some(Reading::Line(c))
+                Some(Reading::Line(c, true))
             }
             _ => None,
         }
