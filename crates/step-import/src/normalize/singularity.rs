@@ -64,7 +64,7 @@ enum Chart {
         /// The stored frame, carried back by [`Chart::surface`].
         frame: geom::Frame<f64>,
         center: Point3<f64>,
-        radius: f64,
+        radius: geom::Radius<f64>,
         axis: UnitVec3<f64>,
         u_ref: Vec3<f64>,
     },
@@ -74,7 +74,7 @@ enum Chart {
         frame: geom::Frame<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
-        half_angle: f64,
+        half_angle: geom::HalfAngle<f64>,
         u_ref: Vec3<f64>,
     },
 }
@@ -769,11 +769,13 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             axis,
             ..
         } => Ray {
+            // `d` is unit and off the axis: the chart's seam, or a radial
+            // decided apart from the axis and normalized, kept as its bits.
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
                 center,
-                radius,
-                axis.get(),
-                d,
+                radius.get(),
+                axis,
+                geom_core::UnitVec3::checked(d),
             )),
             from: if k == 0 { 0.0 } else { core::f64::consts::PI },
             sign: if k == 0 { 1.0 } else { -1.0 },
@@ -788,8 +790,8 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // The azimuth is squared about the axis, so the generator
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
-                geom_core::RigidMotion::squared_about(apex, axis, d),
-                half_angle,
+                geom_core::RigidMotion::squared_about_stated(apex, axis, d),
+                half_angle.get(),
             )),
             from: 0.0,
             sign: nappe,
@@ -1126,7 +1128,7 @@ mod side_through_a_pole {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let use_ = |edge, forward| EdgeUse { edge, forward };
         let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
@@ -1263,7 +1265,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: Default::default(),
@@ -1390,7 +1392,7 @@ mod meetings_are_the_kernels {
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let Some(chart) = Chart::of(&sphere) else {
             unreachable!("a sphere has a chart")
@@ -1465,7 +1467,7 @@ mod meetings_are_the_kernels {
         let half_angle = core::f64::consts::FRAC_PI_4;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1521,7 +1523,7 @@ mod meetings_are_the_kernels {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1599,7 +1601,7 @@ mod meetings_are_the_kernels {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1648,7 +1650,12 @@ mod meetings_are_the_kernels {
             unreachable!("a sphere has a chart")
         };
         let ray = meridian_ray(chart, 0, x, 1.0);
-        let meridian = geom::pole_form::sphere_meridian(Point3::new(0.0, 0.0, 0.0), 1.0, z, x);
+        let meridian = geom::pole_form::sphere_meridian(
+            Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            geom::stated_direction(z),
+            geom::stated_direction(x),
+        );
         for stop in [1.5, core::f64::consts::PI + 3e-9] {
             let solid = face(
                 sphere.clone(),
@@ -1745,7 +1752,7 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: Default::default(),

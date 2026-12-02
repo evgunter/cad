@@ -72,7 +72,11 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
                 carrier_frame.u_ref(),
             );
             let (radial, _) = frame(axis, u_ref, u);
-            (origin + radial * radius + axis * v, radial, radius)
+            (
+                origin + radial * radius.get() + axis * v,
+                radial,
+                radius.get(),
+            )
         }
         Surface::Cone {
             frame: carrier_frame,
@@ -103,13 +107,18 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
             let (sv, cv) = v.sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let n = radial * cv + axis * sv;
-            (center + n * radius, n, radius * radius * cv)
+            (
+                center + n * radius.get(),
+                n,
+                radius.get() * radius.get() * cv,
+            )
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -197,7 +206,7 @@ fn rim_edge(
     let (center, axis, radius, u_ref) = match *s {
         Surface::Cylinder { frame, radius } => {
             let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            (origin + axis * v, axis, radius, u_ref)
+            (origin + axis * v, axis, radius.get(), u_ref)
         }
         Surface::Cone {
             frame: carrier_frame,
@@ -221,17 +230,15 @@ fn rim_edge(
         Surface::Sphere { frame, radius } => {
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (
-                center + axis * (radius * v.sin()),
+                center + axis * (radius.get() * v.sin()),
                 axis,
-                radius * v.cos(),
+                radius.get() * v.cos(),
                 u_ref,
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (
                 center + axis * (minor_radius * v.sin()),
@@ -295,7 +302,7 @@ fn meridian_edge(
             );
             let (radial, _) = frame(axis, u_ref);
             (
-                Curve3::line(origin + radial * radius, geom::stated_direction(axis)),
+                Curve3::line(origin + radial * radius.get(), geom::stated_direction(axis)),
                 v0,
                 v1,
             )
@@ -343,13 +350,14 @@ fn meridian_edge(
             // radial×axis = −tangential). (−tangential)×radial = −axis?
             // tangential×radial = −axis ⇒ n×radial = +axis. Good.
             let _ = tangential;
-            (Curve3::circle(center, n, radius, radial), v0, v1)
+            (Curve3::circle(center, n, radius.get(), radial), v0, v1)
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -401,7 +409,7 @@ fn cyl() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.3, -0.7, 1.1), axis, u_ref),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     }
 }
 
@@ -409,7 +417,7 @@ fn cone_s() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
-        half_angle: FRAC_PI_3 * 0.7,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_3 * 0.7),
     }
 }
 
@@ -417,7 +425,7 @@ fn sph() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.2, 0.4, -0.6), axis, u_ref),
-        radius: 1.3,
+        radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
     }
 }
 
@@ -425,8 +433,7 @@ fn tor() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.5, -1.1, 0.7), axis, u_ref),
-        major_radius: 2.0,
-        minor_radius: 0.6,
+        ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
     }
 }
 
@@ -729,7 +736,7 @@ fn off_surface_boundaries_must_refuse_typed() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let s = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // Full-period rims at v = 0 and v = 1, the top rim's center
     // off-axis by 0.4 — that circle is nowhere on the cylinder.

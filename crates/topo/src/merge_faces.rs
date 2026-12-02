@@ -476,17 +476,6 @@ pub enum MergeCoplanarError {
         /// The face whose extent does not read.
         face: FaceKey,
     },
-    /// A face either side of a shared edge is on a torus outside the
-    /// ring convention (a horn or spindle torus, or one with no tube),
-    /// which no carrier is compared on. Tier 3 refuses it at rest
-    /// (`ValidationError::DegenerateTorus`); the merge's entry gate is
-    /// tier 2, so it refuses the face here, in the convention's lever.
-    DegenerateTorus {
-        /// The face.
-        face: FaceKey,
-        /// The convention's refusal.
-        refusal: geom_brep::TorusRefusal,
-    },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
@@ -942,7 +931,6 @@ impl MergeCoplanarError {
 /// as they are, and refuses a reading the band does not decide.
 fn unglued_pair_verdict(
     verdict: Result<CarrierRelation, CarrierEqError>,
-    faces: [FaceKey; 2],
 ) -> Result<bool, MergeCoplanarError> {
     match verdict {
         Ok(CarrierRelation::SameOriented) => Ok(true),
@@ -955,12 +943,6 @@ fn unglued_pair_verdict(
             decision: MergeDecision::Neighbours(rung),
             diag,
         }),
-        Err(CarrierEqError::OffRing { torus, refusal }) => {
-            Err(MergeCoplanarError::DegenerateTorus {
-                face: torus.of(faces),
-                refusal,
-            })
-        }
     }
 }
 
@@ -1139,13 +1121,6 @@ impl MergeCoplanarError {
                 ))
                 .unwrap_or_default()
             ),
-            Self::DegenerateTorus { face, refusal } => {
-                write!(
-                    f,
-                    "merge_coplanar_faces: face {face:?}: {}",
-                    read_at(refusal, at)
-                )
-            }
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
                     f,
@@ -2562,7 +2537,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // holds at every point of both. A face whose extent does not
         // read has no reach to settle, which the reach decision names.
         let extent = self.pair_reach(f1, f2, band)?;
-        unglued_pair_verdict(oriented_plane_eq(&p1, &p2, &extent, band), [f1, f2])
+        unglued_pair_verdict(oriented_plane_eq(&p1, &p2, &extent, band))
     }
 
     /// The consumed extent of the face pair `(f1, f2)`, or the face
@@ -2590,7 +2565,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         band: Band,
     ) -> Result<bool, MergeCoplanarError> {
         match crate::boolean::carrier_pair_relation(self, f1, self, f2, band) {
-            Ok(verdict) => unglued_pair_verdict(verdict, [f1, f2]),
+            Ok(verdict) => unglued_pair_verdict(verdict),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(false),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(MergeCoplanarError::PairExtentUnread {
@@ -3388,7 +3363,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
         .into();
     }
@@ -4357,7 +4332,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         body.faces
             .get_mut(rep)
@@ -4435,7 +4410,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -4732,8 +4707,7 @@ mod tests {
 
     /// **A pair the merge cannot compare refuses as the fact it is**: a
     /// face with no extent ends in the defect ending, on no margin (it
-    /// read none), and a torus off its ring convention ends in its
-    /// half's lever, never in an escalation's.
+    /// read none).
     #[test]
     fn an_unread_pair_refuses_on_its_structural_arm() {
         use geom_brep::recourse::{Reading, defect_ending};
@@ -4744,27 +4718,14 @@ mod tests {
             "the face with no extent, a kernel defect: {unread}"
         );
         assert!(!unread.contains("margin"), "no margin was read: {unread}");
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-        let spindle = geom_brep::TorusRefusal::require(1.0, 2.0, band)
-            .expect_err("a spindle is off the ring convention");
-        let torus = MergeCoplanarError::DegenerateTorus {
-            face,
-            refusal: spindle,
-        }
-        .render(Reading::Build);
-        assert!(
-            torus.contains("make the tube radius clearly smaller than the ring radius"),
-            "the ring half's lever: {torus}"
-        );
     }
 
     /// **The merge names the face a pair's refusal is about, in either
     /// order.** Two faces of a brick whose surfaces are swapped for
     /// spheres, one with a centre that is not finite, so its extent does
-    /// not read (`PairExtentUnread`), then for two tori, one a spindle,
-    /// so the ladder refuses its convention (`DegenerateTorus`). Tier 2
-    /// reads neither, so the brick passes the merge's gate either way;
-    /// the rows read the two comparisons directly.
+    /// not read (`PairExtentUnread`). Tier 2 does not read it, so the
+    /// brick passes the merge's gate; the rows read the two comparisons
+    /// directly.
     #[test]
     fn the_merge_names_the_face_a_pair_refusal_is_about() {
         let tol = geom_core::Tol::witness();
@@ -4783,7 +4744,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         set(bad, sphere(f64::NAN));
         set(good, sphere(0.0));
@@ -4797,31 +4758,6 @@ mod tests {
                 body.carriers_continue(f1, f2, band),
                 Err(MergeCoplanarError::PairExtentUnread { face: bad }),
                 "the carriers of ({f1:?}, {f2:?})"
-            );
-        }
-        let torus = |major: f64, minor: f64| Surface::Torus {
-            frame: geom::Frame::new(
-                geom_core::Point3::origin(),
-                geom_core::Vec3::unit_z(),
-                geom_core::Vec3::unit_x(),
-            ),
-            major_radius: major,
-            minor_radius: minor,
-        };
-        let mut set = |f: FaceKey, surface: Surface<f64>| {
-            let key = body.faces[f].surface;
-            *body.surface_mut(key).unwrap() = surface;
-        };
-        set(bad, torus(1.0, 2.0));
-        set(good, torus(2.0, 0.5));
-        for (f1, f2) in [(bad, good), (good, bad)] {
-            assert!(
-                matches!(
-                    body.carriers_continue(f1, f2, band),
-                    Err(MergeCoplanarError::DegenerateTorus { face, .. }) if face == bad
-                ),
-                "the tori ({f1:?}, {f2:?}): {:?}",
-                body.carriers_continue(f1, f2, band)
             );
         }
     }

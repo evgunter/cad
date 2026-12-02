@@ -24,7 +24,7 @@ fn sphere() -> Charted<f64> {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     )
 }
@@ -129,7 +129,7 @@ fn landings_of(
     let p = n.cross(helper).normalize();
     let t = n.cross(p).normalize();
     let foot = QueryFoot::read(region.charted.surface(), Point3::origin() + p, band());
-    let leg = region.ray(foot, t);
+    let leg = region.ray(foot, t).expect("the leg builds");
     let mut out = Vec::new();
     for e in &region.edges {
         let met = region::landings(region, e, &leg, band()).map_err(|f| format!("{f:?}"))?;
@@ -212,33 +212,37 @@ fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
     assert!(tried >= 40, "{tried} points read");
 }
 
-/// **An end's meeting farther along a shallow approach is not placed at
-/// the end.** A great circle through the rim at azimuth `3·10⁻⁸`, three
-/// bands from [`halves`]'s vertex along it, meets the circle face's rim
-/// there, sided. The spline arc's end reads near and its stretch reaches
-/// past the band's zero of the vertex, so the leg is set aside rather
-/// than read with a landing at the vertex.
+/// **A crossing joined to the rim's vertex by a shallow run is the
+/// vertex's.** A great circle through the rim at azimuth `3·10⁻⁸`, `26ε`
+/// from [`circle`]'s vertex along it, leaves the rim at a slope of a
+/// thirtieth, so the vertex stands `0.86ε` off the leg's plane and the
+/// rim between them is on it throughout: the span's end rule
+/// (`geom_brep::curve_pair::Span::place_root`) reads the crossing as the
+/// vertex's, a sideless landing at the vertex and no sided one beside it.
+/// The spline arc's end reads near and its stretch reaches past the
+/// band's zero of the vertex, so the leg is set aside there, or reads as
+/// the circle does: no sideless landing but at the vertex.
 #[test]
-fn an_ends_meeting_along_a_shallow_approach_is_not_placed_at_the_end() {
+fn a_crossing_joined_to_the_vertex_by_a_shallow_run_is_the_vertexs() {
     let r = 0.75f64.sqrt();
+    let vertex = Point3::new(r, 0.0, 0.5);
     let at = Vec3::new(r * 3e-8f64.cos(), r * 3e-8f64.sin(), 0.5);
     let n = at.cross(Vec3::new(0.3, -0.7, 0.2));
+    let at_vertex = |y: &Point3<f64>| (*y - vertex).norm() < band().zero();
     let on_circle = landings_of(&circle(), n).expect("the circle reads the leg");
     assert!(
-        on_circle.iter().all(|(_, sideless)| !sideless),
-        "the circle's landings read a side: {on_circle:?}"
+        matches!(
+            on_circle[..],
+            [(y, true), (far, false)] | [(far, false), (y, true)]
+                if at_vertex(&y) && (far - vertex).norm() > 0.1
+        ),
+        "the circle's landings: the vertex's, sideless, and the far crossing: {on_circle:?}"
     );
     match landings_of(&halves(), n) {
         Err(_) => {}
         Ok(met) => assert!(
-            met.iter().all(|(y, sideless)| {
-                !sideless
-                    || on_circle
-                        .iter()
-                        .all(|(x, _)| (*x - *y).norm() < band().zero())
-            }),
-            "a landing at the vertex stands for a crossing past the band from it: {met:?} \
-             against the circle's {on_circle:?}"
+            met.iter().all(|(y, sideless)| !sideless || at_vertex(y)),
+            "a sideless landing off the vertex: {met:?} against the circle's {on_circle:?}"
         ),
     }
 }

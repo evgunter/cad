@@ -25,7 +25,7 @@ fn sphere(c: [f64; 3], r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -38,7 +38,7 @@ fn wall(o: [f64; 3], axis: [f64; 3], r: f64) -> geom::Surface<f64> {
             axis,
             (x - axis * x.dot(axis)).normalize(),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -357,7 +357,7 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
                 -0.004739774897982686,
             ),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let got = conic_quadric_roots(&e, 3.511343352233997, 7.298353179068743, &s, band);
     let Ok(Ok(CircleRoots::Certified(found))) = got else {
@@ -513,7 +513,7 @@ mod fuzz_rows {
                             w,
                             (x - w * x.dot(w)).normalize(),
                         ),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Sphere {
@@ -522,7 +522,7 @@ mod fuzz_rows {
                             w,
                             (x - w * x.dot(w)).normalize(),
                         ),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 };
                 let t0 = rng.range(0.0, TAU);
@@ -681,12 +681,12 @@ mod graze_rows {
                 let s = if rng.below(2) == 0 {
                     geom::Surface::Sphere {
                         frame: geom::Frame::new(hub, n, (x - n * x.dot(n)).normalize()),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Cylinder {
                         frame: geom::Frame::new(hub, wall_axis, outward),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 };
                 let (t0, t1) = (vertex - 0.5, vertex + 0.5);

@@ -326,7 +326,7 @@ fn probe_plane_sphere_section_dense_residual() {
             Vec3::new(0.2, 0.9, -0.1).normalize(),
             Vec3::new(0.9, -0.2, 0.1).normalize(),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let geom_brep::PlaneSphereSection::Circle(circ) =
         geom_brep::plane_sphere_section(&plane, &sphere, band).unwrap()

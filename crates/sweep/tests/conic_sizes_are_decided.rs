@@ -65,6 +65,255 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
     );
 }
 
+/// **A finite size past half the float range refuses typed, at the
+/// predicate that refuses it at `1e200`.** The door passes it (it is
+/// positive and finite); the lip's arm records its overflowed centre as
+/// numbers, and predicate 1 reads the supports' curvature against the
+/// radius first, as it does at any size: `RadiusHeadroom`. The chamfer's
+/// table has no cone × cap row. On the base this fillet panicked in
+/// `Circle::new: radius NaN`.
+///
+/// Mutant: an arm minting its spine or trims as it computes them refuses
+/// `ComputedSize` at the arm, before predicate 1, and reds the variant.
+#[test]
+fn a_blend_past_half_the_float_range_refuses_typed() {
+    let t = Tol::witness();
+    let made = keyed::lantern(t);
+    let body = finished("the lantern", made.body.clone(), t);
+    let lip = made.rim_in(&body, 0, lantern_rims::LIP);
+    let f = fillet_edges(&body, &lip, 1e200, t).expect_err("no ball this large is built");
+    assert!(
+        matches!(f.error, BlendError::RadiusHeadroom { radius, .. } if radius == 1e200),
+        "1e200: predicate 1 answers: {f:?}"
+    );
+    for size in [1.5e308, f64::MAX] {
+        let f = fillet_edges(&body, &lip, size, t).expect_err("no ball this large is built");
+        assert!(
+            matches!(f.error, BlendError::RadiusHeadroom { radius, .. } if radius == size),
+            "{size:e}: predicate 1 answers, as at 1e200: {f:?}"
+        );
+        let c = chamfer_edges(&body, &lip, size, t).expect_err("no setback this large is built");
+        assert!(
+            matches!(c.error, BlendError::ChamferArmUnsupported { .. }),
+            "{size:e}: the chamfer has no cone × cap arm: {c:?}"
+        );
+    }
+}
+
+/// **A ball whose centre lands on the axis meets predicate 1 first, as
+/// before records.** A cylinder × plane rim of radius `R` filleted at
+/// `r = R` rests the ball's centre on the axis, a spine of radius zero.
+/// The arm records that spine as a number, so the battery's first
+/// predicate on the link, `fillet3_radius_headroom`, answers: the rim's
+/// cylinder curves at `1/R = 1/r`. The narrowed boss at `R = 0.7`, the
+/// domed boss and the domed cavity at `R = r = 1`, on their base and top
+/// rims.
+///
+/// Mutant: an arm minting its spine into the record refuses
+/// `ComputedSize { Spine, Zero }` at the arm, before predicate 1.
+#[test]
+fn a_ball_centred_on_the_axis_refuses_at_predicate_1() {
+    use sweep::test_support::{boss_rims, domed_cavity_rims};
+    let t = Tol::witness();
+    for (name, made, r, rims) in [
+        (
+            "the narrowed boss",
+            keyed::narrowed_boss(0.7, t),
+            0.7,
+            [boss_rims::BASE, boss_rims::TOP_OUTER],
+        ),
+        (
+            "the domed boss",
+            keyed::domed_boss(0.5, t),
+            1.0,
+            [boss_rims::BASE, boss_rims::TOP_OUTER],
+        ),
+        (
+            "the domed cavity",
+            keyed::domed_cavity(t),
+            1.0,
+            [domed_cavity_rims::BASE, domed_cavity_rims::TOP],
+        ),
+    ] {
+        let body = finished(name, made.body.clone(), t);
+        for v in rims {
+            let rim = made.rim_in(&body, 0, v);
+            let got = fillet_edges(&body, &rim, r, t).map(|_| ());
+            assert!(
+                matches!(
+                    got.as_ref().map_err(|e| &e.error),
+                    Err(BlendError::RadiusHeadroom { .. })
+                ),
+                "{name}, rim {v}, r = {r}: predicate 1 answers first, got {got:?}"
+            );
+        }
+    }
+}
+
+/// **A coaxial arm whose ball centre lies on the axis hands its spine to
+/// predicate 3 unminted.** In the meridian of the axis `z` through the
+/// rim `(1, 0, 0)`, a horizontal and a vertical trace meeting square put
+/// a ball of radius 1 at `(0, 0, −1)` exactly: the spine `|s|` is zero.
+/// The arm records it as a number and predicate 3 refuses it
+/// `SpineIrregular`, as it did before records; no size refusal answers
+/// first.
+///
+/// Mutant: `Meridian::blend` minting `|s|` into its record refuses at the
+/// arm and reds the row.
+#[test]
+fn a_spine_on_the_axis_reaches_predicate_3() {
+    use geom_brep::SurfaceSide;
+    use sweep::blend::arms::{Branch, Meridian, SupportTrace};
+    let sheet = Meridian::new(
+        geom::Line {
+            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        geom_core::Point3::new(1.0, 0.0, 0.0),
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .expect("the sheet's frame mints");
+    let trace = |n: Vec3<f64>| SupportTrace::Straight {
+        normal: n,
+        side: SurfaceSide::Inner,
+    };
+    let centre = sweep::blend::arms::sheet_center(
+        sheet.rim(),
+        sheet.sheet_normal(),
+        trace(Vec3::new(1.0, 0.0, 0.0)),
+        trace(Vec3::new(0.0, 0.0, 1.0)),
+        1.0,
+        Branch::Rim,
+    );
+    assert_eq!(
+        centre.x, 0.0,
+        "the premise: the ball centre is on the axis, {centre:?}"
+    );
+    let record = sheet
+        .blend(
+            trace(Vec3::new(1.0, 0.0, 0.0)),
+            trace(Vec3::new(0.0, 0.0, 1.0)),
+            1.0,
+            Branch::Rim,
+        )
+        .expect("the arm records the spine as a number");
+    let sweep::blend::arms::BandRecord::Torus { spine, tube, .. } = record.band else {
+        panic!("a coaxial band is a torus");
+    };
+    assert_eq!(spine, 0.0, "the spine on the axis");
+    let band = Band::linear(Tol::witness()).unwrap();
+    let got = sweep::blend::battery::spine_regularity(
+        record.band.spine(),
+        tube,
+        (topo::EdgeKey::default(), band),
+    );
+    assert!(
+        matches!(got, Err(BlendError::SpineIrregular { .. })),
+        "predicate 3 refuses a spine of radius zero: {got:?}"
+    );
+}
+
+/// **A chamfer frustum whose plane foot reaches the axis refuses its trim
+/// circle at the mint.** A rim of radius 1 on a plane square to the axis,
+/// chamfered by 1: the plane foot is the axis point, a trim circle of
+/// radius zero. The battery refuses it first (the frustum's plane trim is
+/// `fillet3_face_clearance`'s, decided before the band); the bare record
+/// refuses at the post-battery mint.
+///
+/// The CYLINDER foot cannot reach the axis: it is the rim moved along the
+/// axis, so its radius is the rim's own, and a rim of radius zero is no
+/// circle. The plane foot is the frustum's one trim that can.
+///
+/// The refusal tells the radius as computed: mutant `arms::sized` minting
+/// at the given role reds it, as no other row does (the trims and the
+/// mixed corner's `r + r` are its only callers).
+#[test]
+fn a_frustum_trim_on_the_axis_is_no_size() {
+    use sweep::blend::arms::{ArmSize, Meridian, Unminted, chamfer_frustum};
+    let sheet = Meridian::new(
+        geom::Line {
+            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        geom_core::Point3::new(1.0, 0.0, 0.0),
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .expect("the sheet's frame mints");
+    // The plane `z = 0` (outward `+z`) and the cylinder of radius 1
+    // (outward `+x` at the rim), traversed along `+y`.
+    let record = chamfer_frustum(
+        &sheet,
+        Vec3::new(0.0, 1.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        1.0,
+    );
+    match record.mint(None, Band::linear(Tol::witness()).unwrap()) {
+        Err(Unminted::Size(refused)) => {
+            assert_eq!(refused.size, ArmSize::Trim);
+            // A trim radius is the kernel's number, not the request's:
+            // told as computed, never handed back as the caller's own.
+            match &refused.refusal {
+                geom_core::SizeRefusal::Zero { size } => {
+                    assert_eq!(
+                        size.as_given(),
+                        None,
+                        "a trim is told as computed: {refused:?}"
+                    );
+                }
+                other => panic!("a trim of radius zero refuses as not positive: {other:?}"),
+            }
+        }
+        other => panic!("a trim circle of radius zero is no size: {other:?}"),
+    }
+}
+
+/// **A chamfer frustum whose generator runs along the axis, or square
+/// to it, refuses its half-angle at the mint.** On a rim of radius 1,
+/// two supports of one outward normal put the feet a setback either
+/// side of the rim: along the axis where the normal is radial (a
+/// cylinder's, twice), a generator at zero to the axis, a line and no
+/// cone; across it where the normal is axial (a plane's, twice), a
+/// generator at a quarter turn, a plane and no cone. The battery admits
+/// neither (its frustum arm takes a plane and a cylinder it decided
+/// coaxial, feet an eighth turn off the axis); the bare record refuses
+/// at the post-battery mint, typed, as computed.
+///
+/// Mutant (M12): the frustum arm of `ArmRecord::mint` clamping its
+/// angle into the range before the mint holds a cone at both poses, and
+/// both reads fail. (A mint through `HalfAngle::fixture` panics here
+/// instead; one that skips the mint does not compile, the surface
+/// holding the type.)
+#[test]
+fn a_frustum_along_or_across_its_axis_is_no_cone() {
+    use sweep::blend::arms::{Meridian, Unminted, chamfer_frustum};
+    let band = Band::linear(Tol::witness()).unwrap();
+    let sheet = Meridian::new(
+        geom::Line {
+            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        geom_core::Point3::new(1.0, 0.0, 0.0),
+        band,
+    )
+    .expect("the sheet's frame mints");
+    let frustum = |normal: Vec3<f64>| {
+        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25).mint(None, band)
+    };
+    match frustum(Vec3::new(1.0, 0.0, 0.0)) {
+        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {
+            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        }
+        other => panic!("feet along the axis are a line: {other:?}"),
+    }
+    match frustum(Vec3::new(0.0, 0.0, 1.0)) {
+        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Right { angle })) => {
+            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        }
+        other => panic!("feet across the axis are a plane: {other:?}"),
+    }
+}
+
 fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
         .map(|(k, _)| k)
@@ -72,11 +321,13 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// A sphere moved by an infinite distance, or by one whose section
-/// radius is past the float range, has no circle to meet its cap in.
+/// A sphere moved by an infinite distance has no radius its witness
+/// holds (the offset mint's `RadiusBeyondRange`), and one moved by a
+/// distance whose section radius is past the float range has no circle
+/// to meet its cap in.
 ///
 /// Mutant: `plane_sphere_section_read` without the read of the radius'
-/// width panics in `Circle::new: radius inf` at the first move.
+/// width panics in `Circle::new: radius inf` at the first finite move.
 #[test]
 fn a_sphere_face_moved_past_every_finite_radius_refuses() {
     let t = Tol::witness();
@@ -90,20 +341,30 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
             for d in [f64::INFINITY, f64::MAX, 1e306] {
                 let mut moved = body.clone();
                 let got = topo::replace_face_offset(&mut moved, face, d, t);
-                assert!(
-                    matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-                    "{name}, {d:e}: the move escalates: {got:?}"
-                );
+                if d.is_infinite() {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(ReplaceFaceError::Offset {
+                                error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                                ..
+                            })
+                        ),
+                        "{name}, {d:e}: the moved radius is no size: {got:?}"
+                    );
+                } else {
+                    assert!(
+                        matches!(got, Err(ReplaceFaceError::Escalated { .. })),
+                        "{name}, {d:e}: the move escalates: {got:?}"
+                    );
+                }
             }
         }
     }
 }
 
-/// A ball's seam is a great circle of its sphere, moved concentrically:
-/// its radius is the stored circle's plus the distance.
-///
-/// Mutant: `offset_axial::moved_seam` storing its radius undecided
-/// panics in `Circle::new: radius inf`.
+/// A ball moved by an infinite distance has no radius its sphere's
+/// witness holds: the offset mint refuses it before any seam is moved.
 #[test]
 fn a_ball_moved_by_an_infinite_distance_refuses() {
     let t = Tol::witness();
@@ -122,8 +383,14 @@ fn a_ball_moved_by_an_infinite_distance_refuses() {
         t,
     );
     assert!(
-        matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-        "the move escalates: {got:?}"
+        matches!(
+            got,
+            Err(ReplaceFaceError::Offset {
+                error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                ..
+            })
+        ),
+        "the moved radius is no size: {got:?}"
     );
 }
 
@@ -153,9 +420,18 @@ fn the_dome_moved_past_the_float_range_escalates_at_interval() {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
             let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
+            // At `MAX` the moved radius's own enclosure reaches `∞`,
+            // which the offset mint refuses before any section is read.
             assert!(
-                matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-                "{d:e}: the move escalates: {got:?}"
+                matches!(
+                    got,
+                    Err(ReplaceFaceError::Escalated { .. }
+                        | ReplaceFaceError::Offset {
+                            error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                            ..
+                        })
+                ),
+                "{d:e}: the move refuses typed: {got:?}"
             );
         }
     }

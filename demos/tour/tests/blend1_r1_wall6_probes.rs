@@ -208,6 +208,6 @@ fn t3_the_mouth_rim_carves_and_adds_material() {
 
 /// `body` finished for a blend door, which takes finished bodies only.
 fn finished(what: &str, body: Body<f64>, tol: Tol) -> AtRestBody<f64> {
-    pncad::topo::finish(body, tol)
+    pncad::topo::finish(pncad::topo::Built::of(body), tol)
         .unwrap_or_else(|e| panic!("{what} is not a finished body: {e:?}"))
 }

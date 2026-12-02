@@ -89,7 +89,7 @@ pub enum CellRegion {
 /// the chart [`Surface::eval`] reads. A face that does not resolve, a
 /// loop that does not walk, and a carrier with no point door are all
 /// [`CellRegion::Undecided`].
-pub fn cell_region<T: Decide + CertifiedBounds>(
+pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     u: (f64, f64),
@@ -104,7 +104,7 @@ pub fn cell_region<T: Decide + CertifiedBounds>(
         face,
         (
             stored,
-            &stored.map_scalar(Interval::from_certified),
+            &stored.map_scalar(geom_core::lift::Certified),
             &lift_boundary(body, face),
         ),
         u,
@@ -128,7 +128,7 @@ pub(crate) fn centre(u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
 /// of the boundary: the clear tests read its lift, which at `T` is the
 /// lift of the station evaluated at `T`, bound for bound, so a cell that
 /// stops there never builds a value of `T`.
-pub(crate) fn cell_region_lifted<T: Decide + CertifiedBounds>(
+pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
@@ -170,7 +170,7 @@ pub(crate) fn cell_region_lifted<T: Decide + CertifiedBounds>(
 /// `None` instead (the cell kept): its station has no premise check (not
 /// [`geom_brep::is_analytic`]), and the spline region's search is the only
 /// reading of it, which the door could not settle.
-pub fn station_region<T: Decide + CertifiedBounds>(
+pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
@@ -181,7 +181,7 @@ pub fn station_region<T: Decide + CertifiedBounds>(
     place(body, face, surface, station, band)
 }
 
-fn place<T: Decide>(
+fn place<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     surface: &Surface<T>,
@@ -367,7 +367,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(Box::new((
-            curve.carrier().map_scalar(Interval::from_certified),
+            curve.carrier().map_scalar(geom_core::lift::Certified),
             (Interval::from_certified(t0), Interval::from_certified(t1)),
         ))));
     }

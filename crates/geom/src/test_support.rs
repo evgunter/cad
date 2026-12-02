@@ -26,17 +26,33 @@ use std::sync::Arc;
 /// of the list's leading scalars it reads.
 #[derive(Clone, Copy, Debug)]
 pub struct AnalyticKind<K> {
-    /// Builds the kind from `x`, reading `x[..scalars]` in field order.
-    pub build: fn(&[f64]) -> K,
+    /// Builds the kind from `x`, reading `x[..scalars]` in field order,
+    /// a radius read as a fixture's on the run's tolerance.
+    pub build: fn(&[f64], geom_core::Tol) -> K,
     /// How many scalars `build` reads.
     pub scalars: usize,
 }
 
-/// A list of distinct, finite, nonzero scalars long enough for any
-/// kind's builder: `1.0, 2.0, …`.
+/// A list of distinct, finite, positive scalars long enough for any
+/// kind's builder, descending (`…, 2.0, 1.0`) but at the two scalars
+/// a cone and a torus read at index 6 and 7, which are `0.875` and
+/// `0.25`:
+///
+/// - a torus's or a spiric's major radius, read before its tube, is the
+///   larger by more than half a unit (`0.625` at index 6, a whole unit
+///   at index 9), so the ring stays past any run's band when a row
+///   moves either by `0.5` ([`crate::RingTorus`]);
+/// - a cone's half-angle, index 6, stays under a quarter turn when a row
+///   moves it by `0.5` ([`crate::HalfAngle`]).
 #[must_use]
 pub fn scalar_base() -> Vec<f64> {
-    (1..=3 * ANALYTIC_DATA_MAX).map(|i| i as f64).collect()
+    let mut base: Vec<f64> = (1..=3 * ANALYTIC_DATA_MAX)
+        .rev()
+        .map(|i| i as f64)
+        .collect();
+    base[6] = 0.875;
+    base[7] = 0.25;
+    base
 }
 
 fn pt(x: &[f64]) -> Point3<f64> {
@@ -55,42 +71,41 @@ pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
         .filter_map(|kind| -> Option<AnalyticKind<Surface<f64>>> {
             Some(match kind {
                 SurfaceKind::Plane => AnalyticKind {
-                    build: |x| Surface::Plane {
+                    build: |x, _tol| Surface::Plane {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[6..9])),
                     },
                     scalars: 9,
                 },
                 SurfaceKind::Cylinder => AnalyticKind {
-                    build: |x| Surface::Cylinder {
+                    build: |x, tol| Surface::Cylinder {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        radius: x[6],
+                        radius: crate::Radius::fixture(x[6], tol),
                     },
                     scalars: 10,
                 },
                 SurfaceKind::Cone => AnalyticKind {
-                    build: |x| Surface::Cone {
+                    build: |x, _tol| Surface::Cone {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        half_angle: x[6],
+                        half_angle: crate::HalfAngle::fixture(x[6]),
                     },
                     scalars: 10,
                 },
                 SurfaceKind::Sphere => AnalyticKind {
-                    build: |x| Surface::Sphere {
+                    build: |x, tol| Surface::Sphere {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[4..7]), dir(&x[7..10])),
-                        radius: x[3],
+                        radius: crate::Radius::fixture(x[3], tol),
                     },
                     scalars: 10,
                 },
                 SurfaceKind::Torus => AnalyticKind {
-                    build: |x| Surface::Torus {
+                    build: |x, tol| Surface::Torus {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
-                        major_radius: x[6],
-                        minor_radius: x[7],
+                        ring: crate::RingTorus::fixture(x[6], x[7], tol),
                     },
                     scalars: 11,
                 },
                 SurfaceKind::Spindle => AnalyticKind {
-                    build: |x| Surface::Spindle {
+                    build: |x, _tol| Surface::Spindle {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
                         major_radius: x[6],
                         minor_radius: x[7],
@@ -111,15 +126,17 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
         .filter_map(|kind| -> Option<AnalyticKind<Curve3<f64>>> {
             Some(match kind {
                 CurveKind::Line => AnalyticKind {
-                    build: |x| Curve3::line(pt(&x[0..3]), UnitVec3::squared(dir(&x[3..6]))),
+                    build: |x, _tol| Curve3::line(pt(&x[0..3]), UnitVec3::squared(dir(&x[3..6]))),
                     scalars: 6,
                 },
                 CurveKind::Circle => AnalyticKind {
-                    build: |x| Curve3::circle(pt(&x[0..3]), dir(&x[3..6]), x[6], dir(&x[7..10])),
+                    build: |x, _tol| {
+                        Curve3::circle(pt(&x[0..3]), dir(&x[3..6]), x[6], dir(&x[7..10]))
+                    },
                     scalars: 10,
                 },
                 CurveKind::Ellipse => AnalyticKind {
-                    build: |x| {
+                    build: |x, _tol| {
                         Curve3::Ellipse(crate::Ellipse::new(
                             crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
                             x[6],
@@ -129,10 +146,9 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
                     scalars: 11,
                 },
                 CurveKind::Spiric => AnalyticKind {
-                    build: |x| Curve3::Spiric {
+                    build: |x, tol| Curve3::Spiric {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[6..9])),
-                        major_radius: x[9],
-                        minor_radius: x[10],
+                        ring: crate::RingTorus::fixture(x[9], x[10], tol),
                         offset: x[11],
                     },
                     scalars: 12,
@@ -254,8 +270,7 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => {
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -265,8 +280,7 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
             let (axis, u_ref) = turn(axis, u_ref);
             Surface::Torus {
                 frame: crate::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
+                ring,
             }
         }
         _ => unreachable!("only a framed analytic surface is reframed"),

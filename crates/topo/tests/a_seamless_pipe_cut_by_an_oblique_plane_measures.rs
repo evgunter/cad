@@ -13,11 +13,11 @@
 //! PR 4839) —
 //! and every tolerance is derived, not chosen:
 //!
-//! - **The pads** are bounded by the reporting target the wall
-//!   converged to: `width(flux) ≤ 3·1024ε·area`, so the volume's
-//!   half-width is at most `512ε·A_wall` and the area's at most
-//!   `1536ε·A_wall/r` (the flux is `r` times the area plus a position
-//!   term read at a point).
+//! - **The pads** are bounded by the reporting target the measurement
+//!   met over the whole surface: `width(flux) ≤ 3·1024ε·A`, so the
+//!   volume's half-width is at most `512ε·A` and the wall's area's at
+//!   most `1536ε·A/r` (the wall's flux is `r` times its area plus a
+//!   position term read at a point).
 //! - **At `Interval`** the analytic value, itself an enclosure, lies in
 //!   the reported enclosure widened by its pad, with no slack at all.
 //! - **At `f64`** only the closed-form terms round: the caps' fluxes and
@@ -168,7 +168,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                         f.v((0.0, 0.0, 1.0)),
                         f.v((1.0, 0.0, 0.0)),
                     ),
-                    radius: T::from_f64(r),
+                    radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -253,19 +253,19 @@ fn try_pipe<T: Decide + AtRestPolicy>(
 
 /// **The poses pinned to refuse at `Interval` at ε ≤ 1e-12**, each a
 /// frame's axis and a floor height, with the window its refusal's upper
-/// end must fall in: the floor 100 m up the axis in the two tilted
-/// frames (measured 2.193e-12 along `(1, 2, 3)` and 1.415e-12 in the far
-/// one). Rung 3 stalls against the wall's cylinder on `ssi_hull_sup`.
-/// Cause: bracket ([`geom_core::test_support::at_the_frame_cost_band`]);
-/// mutant F1X alone builds both, and mutant A also narrows them (to
-/// 1.619e-12 and 1.079e-12), out of their windows, so each reds the pin.
-/// F1F moves neither. The cost is counted on ONEHOME's
-/// `pr-7131s-frame-cost-at-1e-12-is-larger-than-it-counted`. At ε 1e-9
-/// and 1e-6 every pose builds, and at `f64` every pose builds at every ε.
-const FRAME_COST: [([f64; 3], f64, (f64, f64)); 2] = [
-    ([1.0, 2.0, 3.0], 100.0, (2.1e-12, 2.3e-12)),
-    ([0.3, -0.2, 0.9], 100.0, (1.35e-12, 1.5e-12)),
-];
+/// end must fall in. None today: every pose builds at every ε. The two
+/// tilted frames' floor 100 m up the axis stalled rung 3 against the
+/// wall's cylinder on `ssi_hull_sup` from PR 7131 (2.193e-12 along
+/// `(1, 2, 3)` and 1.415e-12 in the far one, cause bracket,
+/// [`geom_core::test_support::at_the_frame_cost_band`]); both build since
+/// PR 7880 (merge `dc6604a106`), whose limb 2 frames the chart's twin by
+/// the operand's origin and axis alone (`geom_brep`'s `limb2_twin`).
+/// Limb 2 reading the orthonormal twin again (`orthonormal_chart`), or
+/// its own twin with the orthonormal twin's seam `a × (u × a)` as its
+/// reference, stalls the `(1, 2, 3)` pose at 2.193e-12 again and reds this
+/// table
+/// (`work/onehome/main-red-the-seamless-pipes-build-at-1e-12-since-7880-against-their-frame-cost-pin.md`).
+const FRAME_COST: [([f64; 3], f64, (f64, f64)); 0] = [];
 
 /// **The pipe at `Interval`, or `None` where [`FRAME_COST`] pins it to
 /// refuse its roof's certificate.** A build there is red, and so is any
@@ -371,13 +371,18 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
         )
     });
     let eps = tol.eps();
+    // The resolution is read over the whole surface, caps included: a
+    // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
+    // unit of the measured area.
+    let area = Bounds::hi(mp.enclosure.surface_area);
     let (vpad, apad) = (
-        512.0 * eps * pose.wall() * (1.0 + 1e-6),
-        1536.0 * eps * pose.wall() / pose.r * (1.0 + 1e-6),
+        512.0 * eps * area * (1.0 + 1e-6),
+        1536.0 * eps * area / pose.r * (1.0 + 1e-6),
     );
     assert!(
         mp.enclosure.volume_pad > 0.0 && mp.enclosure.volume_pad <= vpad,
-        "{at}: the wall's volume pad {:e} is positive and within the target's {vpad:e}",
+        "{at}: the volume pad {:e} is positive and within the target's {vpad:e} over the \
+         surface",
         mp.enclosure.volume_pad
     );
     assert!(
@@ -414,20 +419,20 @@ fn a_seamless_pipe_cut_by_an_oblique_plane_measures_in_its_closed_form() {
     }
 }
 
-/// Every pose converges at `Interval`, at every ε, but the
-/// [`FRAME_COST`] poses at ε 1e-12. The pipe a kilometre out with its
-/// floor 100 m up its tilted axis once ran its wall out of budget at
-/// ε = 1e-12 (width 3.3e-9 against 1.024e-9, rounds 13), read about the
-/// world origin; each face is read about a vertex of its shell
-/// (`topo::props`' `shell_reference`), and it converges at 1e-9 and 1e-6.
+/// Every pose converges at `Interval`, at every ε, the kilometre-out one
+/// at ε 1e-12 included since no pose is pinned there ([`FRAME_COST`]).
+/// The pipe a kilometre out with its floor 100 m up its tilted axis once
+/// ran its wall out of budget at ε = 1e-12 (width 3.3e-9 against
+/// 1.024e-9, rounds 13), read about the world origin; each face is read
+/// about a vertex of its shell (`topo::props`' `shell_reference`), and it
+/// converges at 1e-9 and 1e-6.
 #[test]
 fn a_seamless_pipe_cut_by_an_oblique_plane_encloses_its_closed_form_at_interval() {
     for (o, axis) in FRAMES {
         for pose in POSES {
             let Some(body) = pipe_at_interval((o, axis), pose, Tol::witness()) else {
-                // At ε 1e-12 this skips the kilometre-out pose this row
-                // was written for: it does not build at `Interval`
-                // (FRAME_COST), so its convergence goes unread there.
+                // A pose pinned not to build at `Interval` ([`FRAME_COST`],
+                // none today) is skipped, its convergence unread.
                 println!(
                     "SKIPPED at ε 1e-12: frame {o:?} axis {axis:?}, {pose:?} does not build at \
                      Interval (FRAME_COST); its convergence is unread"
@@ -475,7 +480,7 @@ struct Witness {
 /// closest pair of its cells' on-face stations, evaluated afresh, is
 /// decided at distance zero; otherwise none is offered, so a
 /// coincidence refuses rather than reads `Violated`.
-fn injectivity<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn injectivity<T: geom_brep::ScalarLanes + Bounds + CertifiedBounds + topo::AtRestPolicy>(
     body: &Body<T>,
     faces: Option<Vec<topo::FaceKey>>,
     witnessed: bool,
@@ -726,7 +731,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                         f.v((0.0, 0.0, 1.0)),
                         f.v((1.0, 0.0, 0.0)),
                     ),
-                    radius: T::from_f64(r),
+                    radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -783,7 +788,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(f.p(o2), f.v(a2), f.v(u2)),
-                radius: T::from_f64(r),
+                radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             },
             sense: band_sense,
         },

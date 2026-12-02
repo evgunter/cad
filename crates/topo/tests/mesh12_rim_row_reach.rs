@@ -87,7 +87,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: RS,
+                radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
             },
             sense: true,
         },

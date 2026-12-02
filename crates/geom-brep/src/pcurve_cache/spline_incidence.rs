@@ -61,24 +61,20 @@
 //! enclosure's own arithmetic, so each control point's box holds the
 //! exact one, and the floors are decided as they are.
 //!
-//! At `f64` each homogeneous control point carries a first-order bound
-//! on each channel's rounding, set where the point is made and carried
-//! through every blend `x + (y − x)·t` of the insertions and the
-//! halvings ([`blend`]): the inputs' bounds blend as the values do,
-//! and each blend adds `u·|y − x|·t` for the difference, `u·|result|`
-//! for the sum, and, at an insertion's ratio of knots, `u·|y − x|·t`
-//! more for the product by the ratio and `|y − x|·δt` for the ratio's
-//! own rounding (`δt` three units of roundoff of `t`). A halving's
-//! product by the exact half is exact.
-//! Out of homogeneous form a point is off by at most
-//! `(e_xyz + |P|·e_w)/(w − e_w) + u·|P|` per coordinate, and the floor is
-//! charged the root sum of the worst per channel ([`cut_rounding`]). Every
-//! bound is read at the point it belongs to, so a weight far from the
-//! cell's own charges nothing there. The floor is also charged
-//! [`geom_core::rounding_charge`] of twice the reach of the points, the
-//! sample and `c`, which covers the moves and the read of a box or a
-//! slab, as [`super::incidence_at`] charges its read. It is a
-//! first-order rounding estimate, the `f64` lane's contract, as
+//! At `f64` each channel of a homogeneous control point carries its
+//! rounding ([`geom_core::running::Tracked`]), set where the point is
+//! made and carried through every blend `x + (y − x)·t` of the
+//! insertions and the halvings ([`Tracked::step`]): an insertion's ratio
+//! of knots is formed with its own rounding ([`Tracked::ratio`]), and a
+//! halving's exact half rounds nothing. Out of homogeneous form a point
+//! is off by its quotient's bound ([`Tracked::dehomogenized`]), and the
+//! floor is charged the root sum of the worst per channel
+//! ([`cut_rounding`]). Every bound is read at the point it belongs to,
+//! so a weight far from the cell's own charges nothing there. The floor
+//! is also charged [`geom_core::rounding_charge`] of twice the reach of
+//! the points, the sample and `c`, which covers the moves and the read
+//! of a box or a slab, as [`super::incidence_at`] charges its read. It
+//! is a first-order rounding estimate, the `f64` lane's contract, as
 //! [`geom_core::running`]'s is.
 //!
 //! The upper bound is the chart's own evaluation at `f64`, so its
@@ -98,10 +94,10 @@
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::k_stats::{decide, decide_reported, straddle};
+use geom_core::running::{Rounded, Tracked};
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, UNIT_ROUNDOFF, Vec3,
-    rounding_charge,
+    Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3, rounding_charge,
 };
 
 use super::{INCIDENCE_SAMPLES, Incidence, PcurveCertifyError, incidence_escalated};
@@ -117,6 +113,9 @@ pub(super) const FOOT: &str = "pcurve_spline_chart_foot";
 /// A sample left with a kept cell whose floor decided zero and whose
 /// points decided past the band.
 pub(super) const STRADDLE: &str = "pcurve_spline_chart_straddle";
+/// A control point's weight against its own rounding: whether the point
+/// out of homogeneous form has a bound.
+const WEIGHT: &str = "pcurve_spline_chart_weight";
 
 /// How many times a kept cell is halved at most. `topo`'s spline face
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
@@ -323,19 +322,84 @@ struct Net<'a, T: Real> {
     shadow: NurbsSurface<f64>,
 }
 
+/// **What a cut's control channel carries**: the value alone (`T`), for
+/// a reader that decides on values and reads no rounding, or the value
+/// beside its rounding ([`Tracked`]), for the incidence walk, which
+/// charges it (module docs, *Rounding*). One cut, chosen by type: a
+/// reader that carries no rounding states none.
+pub(crate) trait Carry<T>:
+    Copy + core::ops::Sub<Output = Self> + core::ops::Mul<Output = Self>
+{
+    /// An input taken as exact.
+    fn exact(value: T) -> Self;
+    /// A ratio of two differences of exact values ([`Tracked::ratio`]).
+    fn ratio(value: T) -> Self;
+    /// A value the caller placed from an `f64`, beside what that `f64`
+    /// owes ([`Tracked::placed`]).
+    fn placed(value: T, rounding: Rounded<f64>) -> Self;
+    /// One blend `self + (y − self)·t` ([`Tracked::step`]).
+    #[must_use]
+    fn step(self, y: Self, t: Self) -> Self;
+    /// The value.
+    fn value(self) -> T;
+}
+
+impl<T: SpanLocate> Carry<T> for T {
+    fn exact(value: T) -> Self {
+        value
+    }
+
+    fn ratio(value: T) -> Self {
+        value
+    }
+
+    fn placed(value: T, _: Rounded<f64>) -> Self {
+        value
+    }
+
+    fn step(self, y: Self, t: Self) -> Self {
+        T::homogeneous_step(self, y, t)
+    }
+
+    fn value(self) -> T {
+        self
+    }
+}
+
+impl<T: SpanLocate> Carry<T> for Tracked<T> {
+    fn exact(value: T) -> Self {
+        Tracked::exact(value)
+    }
+
+    fn ratio(value: T) -> Self {
+        Tracked::ratio(value)
+    }
+
+    fn placed(value: T, rounding: Rounded<f64>) -> Self {
+        Tracked::placed(value, rounding)
+    }
+
+    fn step(self, y: Self, t: Self) -> Self {
+        Tracked::step(self, y, t)
+    }
+
+    fn value(self) -> T {
+        Tracked::value(self)
+    }
+}
+
 /// A homogeneous control point, `[w·x, w·y, w·z, w]` about the centre,
-/// with a first-order bound on each channel's accumulated rounding at
-/// `f64` (module docs, *Rounding*); zero at an enclosure scalar, whose
-/// arithmetic holds the exact value already.
-pub(crate) type Control<T> = ([T; 4], [f64; 4]);
+/// each channel carrying `C` ([`Carry`]): `Tracked<T>` for its rounding.
+pub(crate) type Control<C> = [C; 4];
 
 /// One Bézier cell: its parameter rectangle `[u0, u1] × [v0, v1]`, its
 /// control net row-major in `u`, and how many times it was halved.
 #[derive(Clone)]
-pub(crate) struct Cell<T> {
+pub(crate) struct Cell<T, C = Tracked<T>> {
     pub(crate) rect: [f64; 4],
-    pub(crate) net: Vec<Control<T>>,
+    pub(crate) net: Vec<Control<C>>,
     pub(crate) depth: usize,
+    pub(crate) scalar: core::marker::PhantomData<fn() -> T>,
 }
 
 /// A cell in the walk's queue, the nearest box (read on the brackets'
@@ -376,54 +440,21 @@ impl<T> Ord for Queued<T> {
     }
 }
 
-/// **One blend `x + (y − x)·t`** of two homogeneous control points, each
-/// channel by [`SpanLocate::homogeneous_step`], with its rounding bound
-/// at `f64`. The step rounds three times, with no fused multiply-add:
-/// the difference, its product by `t`, and the sum. To first order the
-/// bound is the inputs' bounds blended as the values are, plus
-/// `u·|y − x|·t` for the difference, `u·|y − x|·t` for the product,
-/// `u·|result|` for the sum, and `|y − x|·dt` for `t`'s own rounding.
-/// A halving's `t` is the exact half, so its product is exact and
-/// `dt` is zero, and the product term is dropped. An insertion's ratio
-/// of knots is rounded by three units of `t` (`dt`: two differences and
-/// a quotient), and its product rounds as well.
-fn blend<T: Decide>(x: Control<T>, y: Control<T>, t: T, ratio: bool, track: bool) -> Control<T> {
-    let h: [T; 4] = core::array::from_fn(|c| T::homogeneous_step(x.0[c], y.0[c], t));
-    if !track {
-        return (h, [0.0; 4]);
-    }
-    let tf = middle(t);
-    let (dt, roundings) = if ratio {
-        (3.0 * UNIT_ROUNDOFF * tf.abs(), 2.0)
-    } else {
-        (0.0, 1.0)
-    };
-    #[cfg(test)]
-    let roundings = if super::mutants::spline_product_uncharged() {
-        1.0
-    } else {
-        roundings
-    };
-    let e = core::array::from_fn(|c| {
-        let span = (middle(y.0[c]) - middle(x.0[c])).abs();
-        (1.0 - tf) * x.1[c]
-            + tf * y.1[c]
-            + UNIT_ROUNDOFF * (roundings * span * tf.abs() + middle(h[c]).abs())
-            + span * dt
-    });
-    (h, e)
+/// **One blend `x + (y − x)·t`** of two homogeneous control points,
+/// each channel by [`Carry::step`].
+fn blend<T, C: Carry<T>>(x: Control<C>, y: Control<C>, t: C) -> Control<C> {
+    core::array::from_fn(|c| x[c].step(y[c], t))
 }
 
 impl<'a, T: Decide<Value = T>> Net<'a, T> {
     fn of(chart: &'a NurbsSurface<T>, band: Band) -> Option<Self> {
-        let track = T::WITNESS == geom_core::Witness::Inexact;
         let (lo, hi) = shadow_box(chart.control());
         let centre = Vec3::new(
             T::from_computed(geom_core::bracket_mid((lo[0], hi[0]))),
             T::from_computed(geom_core::bracket_mid((lo[1], hi[1]))),
             T::from_computed(geom_core::bracket_mid((lo[2], hi[2]))),
         );
-        let Cut { cells, pu, pv } = Cut::of(chart, centre, track)?;
+        let Cut { cells, pu, pv } = Cut::of(chart, centre)?;
         let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
         let (cu, cv) = (bu.len() - 1, bv.len() - 1);
@@ -640,10 +671,14 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     /// box and slab, less, at `f64`, the cut's rounding and the read's.
     /// The poison where a weight is not shown positive.
     fn floor(&self, cell: &Cell<T>, q: Point3<T>) -> T {
-        if !cell.net.iter().all(|(h, _)| h[3].structure_positive()) {
+        if !cell.net.iter().all(|h| h[3].value().structure_positive()) {
             return T::from_f64(f64::NAN);
         }
-        let points: Vec<Point3<T>> = cell.net.iter().map(|&(h, _)| point(h)).collect();
+        let points: Vec<Point3<T>> = cell
+            .net
+            .iter()
+            .map(|h| point(h.map(|c| c.value())))
+            .collect();
         #[cfg(test)]
         if super::mutants::spline_floor_net() {
             return points
@@ -693,11 +728,11 @@ fn past_zero<T: Decide>(gap: T, band: Band) -> bool {
 /// **The cut's rounding of a cell's points** at `f64` (module docs,
 /// *Rounding*): how far the box or the slab of the computed points can
 /// lie from the exact ones', `√(Σ_c ε_c²)` over the channels, `ε_c` the
-/// largest over the points of `(e_c + |P_c|·e_w)/(w − e_w) + u·|P_c|`
-/// (out of homogeneous form, the quotient's own rounding included). Any
-/// direction holds the hull in its slab, so a slab read on the computed
-/// points' direction moves with the points alone. Infinite where a
-/// weight's bound reaches the weight, which leaves the cell no floor.
+/// largest over the points of the bound out of homogeneous form
+/// ([`Tracked::dehomogenized`]). Any direction holds the hull in its
+/// slab, so a slab read on the computed points' direction moves with the
+/// points alone. Infinite where a weight's bound reaches the weight,
+/// which leaves the cell no floor.
 fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     #[cfg(test)]
     if super::mutants::spline_cut_uncharged() {
@@ -705,64 +740,44 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     }
     let mut worst = [0.0f64; 3];
     for control in &cell.net {
-        let bound = point_rounding(control);
+        let Some(point) = Tracked::dehomogenized(*control, WEIGHT) else {
+            return f64::INFINITY;
+        };
         for c in 0..3 {
-            worst[c] = worst[c].max(bound[c]);
+            worst[c] = worst[c].max(point[c].rounding());
         }
     }
     worst.iter().map(|x| x.powi(2)).sum::<f64>().sqrt()
 }
 
-/// One control point's rounding out of homogeneous form, per coordinate
-/// ([`cut_rounding`]): `(e_c + |P_c|·e_w)/(w − e_w) + u·|P_c|`, infinite
-/// where the weight's bound reaches the weight.
-fn point_rounding<T: SpanLocate>((h, e): &Control<T>) -> [f64; 3] {
-    let w = middle(h[3]);
-    let lead = w - e[3];
-    if lead.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
-        return [f64::INFINITY; 3];
-    }
-    #[cfg(test)]
-    let scale = if super::mutants::spline_bound_undercut() {
-        0.25
-    } else {
-        1.0
-    };
-    #[cfg(not(test))]
-    let scale = 1.0;
-    core::array::from_fn(|c| {
-        let p = (middle(h[c]) / w).abs();
-        scale * ((e[c] + p * e[3]) / lead + UNIT_ROUNDOFF * p)
-    })
-}
-
 /// Where [`Cell::split_at`] cuts a cell's range: a literal fraction.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Fraction {
     /// At its middle.
     Half,
     /// Three eighths along it: off every dyadic cut a halving makes.
     ThreeEighths,
-    /// At this fraction of it, strictly between 0 and 1.
-    At(f64),
+    /// At this fraction of it, strictly between 0 and 1, with what it
+    /// owes: a ratio of the range's differences carries its rounding
+    /// ([`Rounded::ratio`]).
+    At(Rounded<f64>),
 }
 
 /// **A chart's Bézier cut** ([`Cut::of`]): its cells, ascending in `u`
 /// then `v`, and its degrees.
-pub(crate) struct Cut<T> {
-    pub(crate) cells: Vec<Cell<T>>,
+pub(crate) struct Cut<T, C = Tracked<T>> {
+    pub(crate) cells: Vec<Cell<T, C>>,
     pub(crate) pu: usize,
     pub(crate) pv: usize,
 }
 
-impl<T: Decide> Cut<T> {
+impl<T: Decide, C: Carry<T>> Cut<T, C> {
     /// **The chart's net cut to its Bézier cells**, each held about
     /// `centre` in homogeneous form and refined to full multiplicity at
     /// every break ([`refined`]: along `v`, one row per `u` index, then
-    /// along `u`, one row per refined `v` index), with the `f64` rounding
-    /// bound carried where `track`. `None` where the decomposition does
-    /// not run.
-    pub(crate) fn of(chart: &NurbsSurface<T>, centre: Vec3<T>, track: bool) -> Option<Self> {
+    /// along `u`, one row per refined `v` index), each channel carrying
+    /// `C` ([`Carry`]). `None` where the decomposition does not run.
+    pub(crate) fn of(chart: &NurbsSurface<T>, centre: Vec3<T>) -> Option<Self> {
         let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (pu, pv) = (ku.degree(), kv.degree());
         let (nu, nv) = chart.control_counts();
@@ -770,33 +785,21 @@ impl<T: Decide> Cut<T> {
             return None;
         }
         let (control, weights) = (chart.control(), chart.weights());
-        // Moved about the centre and out to homogeneous form: the
-        // difference and the product round each coordinate by `u` of it.
-        let homogeneous = |k: usize| -> Control<T> {
-            let (p, w) = (control[k] - centre, weights[k]);
-            let h = [p.x * w, p.y * w, p.z * w, w];
-            let e = if track {
-                core::array::from_fn(|c| {
-                    if c == 3 {
-                        0.0
-                    } else {
-                        2.0 * UNIT_ROUNDOFF * middle(h[c]).abs()
-                    }
-                })
-            } else {
-                [0.0; 4]
-            };
-            (h, e)
+        // Moved about the centre and out to homogeneous form.
+        let homogeneous = |k: usize| -> Control<C> {
+            let (p, w) = (control[k], C::exact(weights[k]));
+            let at = |x: T, c: T| (C::exact(x) - C::exact(c)) * w;
+            [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
         };
-        let rows: Vec<Vec<Control<T>>> = (0..nu)
+        let rows: Vec<Vec<Control<C>>> = (0..nu)
             .map(|i| {
                 let row = (0..nv).map(|j| homogeneous(i * nv + j)).collect();
-                refined(kv, row, track)
+                refined(kv, row)
             })
             .collect::<Option<_>>()?;
         let nv = rows.first()?.len();
-        let columns: Vec<Vec<Control<T>>> = (0..nv)
-            .map(|j| refined(ku, rows.iter().map(|r| r[j]).collect(), track))
+        let columns: Vec<Vec<Control<C>>> = (0..nv)
+            .map(|j| refined(ku, rows.iter().map(|r| r[j]).collect()))
             .collect::<Option<_>>()?;
         let nu = columns.first()?.len();
         let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
@@ -817,6 +820,7 @@ impl<T: Decide> Cut<T> {
                     rect: [bu[i], bu[i + 1], bv[j], bv[j + 1]],
                     net,
                     depth: 0,
+                    scalar: core::marker::PhantomData,
                 });
             }
         }
@@ -824,7 +828,7 @@ impl<T: Decide> Cut<T> {
     }
 }
 
-impl<T: Decide> Cell<T> {
+impl<T: Decide, C: Carry<T>> Cell<T, C> {
     /// Whether the cell is longer along `u` than along `v`: each way, the
     /// longest polyline of control points or chord between corners (points
     /// of the chart, which a rational row of equal points but other
@@ -833,7 +837,7 @@ impl<T: Decide> Cell<T> {
     /// span between equal rows of equal weights) is never cut.
     pub(crate) fn longer_along_u(&self, pu: usize, pv: usize) -> bool {
         let at = |i: usize, j: usize| {
-            let h = self.net[i * (pv + 1) + j].0;
+            let h = self.net[i * (pv + 1) + j].map(|c| c.value());
             let w = middle(h[3]);
             [0, 1, 2].map(|k| middle(h[k]) / w)
         };
@@ -873,23 +877,22 @@ impl<T: Decide> Cell<T> {
                 k * (pv + 1) + i
             }
         };
-        let track = T::WITNESS == geom_core::Witness::Inexact;
-        let (s, t, ratio) = match fraction {
-            Fraction::Half => (0.5, T::from_f64(0.5), false),
-            Fraction::ThreeEighths => (0.375, T::from_f64(0.375), true),
+        let (s, t) = match fraction {
+            Fraction::Half => (0.5, C::exact(T::from_f64(0.5))),
+            Fraction::ThreeEighths => (0.375, C::exact(T::from_f64(0.375))),
             // The cut point is a place: the step to the scalar is this
             // evaluator's own.
-            Fraction::At(s) => (s, T::from_computed(s), true),
+            Fraction::At(r) => (r.value, C::placed(T::from_computed(r.value), r)),
         };
         let mut left = self.net.clone();
         let mut right = self.net.clone();
         for k in 0..=m {
-            let mut row: Vec<Control<T>> = (0..=n).map(|i| self.net[at_index(i, k)]).collect();
+            let mut row: Vec<Control<C>> = (0..=n).map(|i| self.net[at_index(i, k)]).collect();
             for level in 0..=n {
                 left[at_index(level, k)] = row[0];
                 right[at_index(n - level, k)] = row[n - level];
                 for i in 0..n - level {
-                    row[i] = blend(row[i], row[i + 1], t, ratio, track);
+                    row[i] = blend(row[i], row[i + 1], t);
                 }
             }
         }
@@ -911,17 +914,19 @@ impl<T: Decide> Cell<T> {
                 rect: rect_left,
                 net: left,
                 depth,
+                scalar: core::marker::PhantomData,
             },
             Self {
                 rect: rect_right,
                 net: right,
                 depth,
+                scalar: core::marker::PhantomData,
             },
         )
     }
 }
 
-impl<T: Decide> Cell<T> {
+impl<T: Decide, C: Carry<T>> Cell<T, C> {
     /// **The cell restricted to `rect`**, a rectangle inside its own:
     /// each side cut where it falls short of the cell's.
     ///
@@ -937,13 +942,23 @@ impl<T: Decide> Cell<T> {
             let (w0, w1) = (rect[at], rect[at + 1]);
             if w0 > r0 {
                 cell = cell
-                    .split_at(pu, pv, along_u, Fraction::At((w0 - r0) / (r1 - r0)))
+                    .split_at(
+                        pu,
+                        pv,
+                        along_u,
+                        Fraction::At(Rounded::ratio((w0 - r0) / (r1 - r0))),
+                    )
                     .1;
             }
             let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
             if w1 < r1 {
                 cell = cell
-                    .split_at(pu, pv, along_u, Fraction::At((w1 - r0) / (r1 - r0)))
+                    .split_at(
+                        pu,
+                        pv,
+                        along_u,
+                        Fraction::At(Rounded::ratio((w1 - r0) / (r1 - r0))),
+                    )
                     .0;
             }
         }
@@ -990,9 +1005,9 @@ fn middle<T: SpanLocate>(x: T) -> f64 {
 /// distance from the nearest of the cell's four corners, points of the
 /// chart, on the brackets' middles: the walk's order. NaN orders last.
 fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> (f64, f64) {
-    let at = |(h, _): &Control<T>| {
-        let w = middle(h[3]);
-        [0, 1, 2].map(|k| middle(h[k]) / w)
+    let at = |h: &Control<Tracked<T>>| {
+        let w = middle(h[3].value());
+        [0, 1, 2].map(|k| middle(h[k].value()) / w)
     };
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for control in &cell.net {
@@ -1026,11 +1041,115 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 /// `Interval` channel ([`geom_core::spline::CurvePlan::apply_certified`]),
 /// and this cut runs at every scalar, carrying the `f64` bound beside each
 /// point. `None` where a knot has no value or a plan refuses.
-pub(crate) fn refined<T: Decide>(
+pub(crate) fn refined<T: Decide, C: Carry<T>>(
     knots: &Knots<T>,
-    row: Vec<Control<T>>,
-    track: bool,
-) -> Option<Vec<Control<T>>> {
+    row: Vec<Control<C>>,
+) -> Option<Vec<Control<C>>> {
+    let p = knots.degree();
+    let runs: Vec<(T, usize)> = knots.runs().collect();
+    let mut add = Vec::new();
+    for &(value, m) in runs.iter().skip(1).take(runs.len().saturating_sub(2)) {
+        let x = value.value_channel();
+        if m > p || x.is_nan() {
+            return None;
+        }
+        add.extend(core::iter::repeat_n(x, p - m));
+    }
+    if add.is_empty() {
+        return Some(row);
+    }
+    // Every knot an insertion meets is one of the held breakpoints.
+    let held = Held::of(&runs);
+    let fresh = |v: f64| held.at(v);
+    let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
+    let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, &add).ok()?;
+    let mut values: Vec<T> = knots.values().to_vec();
+    // The `f64` knots `values` was read from through `held`, once it has been.
+    let mut read: &[f64] = &[];
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
+    let mut row = row;
+    for plan in &plans {
+        let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
+        row = plan
+            .apply_homogeneous(
+                &values,
+                &pairs,
+                ((poison, poison[3].value()), &fresh),
+                |x, y, t| blend(x, y, C::ratio(t)),
+            )
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect();
+        let next = plan.knots().knots();
+        values = held.carried(read, &values, next);
+        read = next;
+    }
+    (row.iter().all(|h| !h[3].value().is_poison())).then_some(row)
+}
+
+/// **The held breakpoint for a knot's `f64` value**: the first run, in
+/// the order given, whose value channel equals it (`==`, so the two
+/// zeros are one value and NaN is none), or NaN where there is none.
+struct Held<T> {
+    /// The runs that have a value channel, ordered by it; equal channels
+    /// keep the order they were given in.
+    by_channel: Vec<(f64, T)>,
+}
+
+impl<T: SpanLocate> Held<T> {
+    fn of(runs: &[(T, usize)]) -> Self {
+        // `+ 0.0` reads both zeros as the positive one, so the total
+        // order agrees with `==` on what is kept.
+        let mut by_channel: Vec<(f64, T)> = runs
+            .iter()
+            .map(|&(value, _)| (value.value_channel() + 0.0, value))
+            .filter(|(channel, _)| !channel.is_nan())
+            .collect();
+        by_channel.sort_by(|x, y| x.0.total_cmp(&y.0));
+        Self { by_channel }
+    }
+
+    fn at(&self, v: f64) -> T {
+        let v = v + 0.0;
+        let first = self
+            .by_channel
+            .partition_point(|(channel, _)| channel.total_cmp(&v).is_lt());
+        #[cfg(test)]
+        if super::mutants::spline_refine_neighbour_run() {
+            return self.by_channel.get(first + 1).map_or(T::zero(), |x| x.1);
+        }
+        match self.by_channel.get(first) {
+            Some(&(channel, value)) if channel == v => value,
+            _ => T::from_f64(f64::NAN),
+        }
+    }
+
+    /// [`Self::at`] of every knot of `next`, where `values` is
+    /// [`Self::at`] of every knot of `read`: a knot the two vectors share
+    /// in order, bit for bit, keeps the value it has, and any other is
+    /// looked up.
+    fn carried(&self, read: &[f64], values: &[T], next: &[f64]) -> Vec<T> {
+        let mut kept = read.iter().zip(values).peekable();
+        next.iter()
+            .map(|&v| match kept.peek() {
+                Some(&(&was, &value)) if was.to_bits() == v.to_bits() => {
+                    kept.next();
+                    value
+                }
+                _ => self.at(v),
+            })
+            .collect()
+    }
+}
+
+/// [`refined`] with each knot's held value found by a scan of the runs
+/// and every knot re-read after every plan: the spelling [`refined`]'s
+/// answers are held to.
+#[cfg(test)]
+pub(crate) fn refined_by_scan<T: Decide, C: Carry<T>>(
+    knots: &Knots<T>,
+    row: Vec<Control<C>>,
+) -> Option<Vec<Control<C>>> {
     let p = knots.degree();
     let runs: Vec<(T, usize)> = knots.runs().collect();
     let mut add = Vec::new();
@@ -1053,23 +1172,23 @@ pub(crate) fn refined<T: Decide>(
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, &add).ok()?;
     let mut values: Vec<T> = knots.values().to_vec();
-    let poison: Control<T> = ([T::from_f64(f64::NAN); 4], [f64::NAN; 4]);
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
     let mut row = row;
     for plan in &plans {
-        let pairs: Vec<(Control<T>, T)> = row.iter().map(|c| (*c, c.0[3])).collect();
+        let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
         row = plan
             .apply_homogeneous(
                 &values,
                 &pairs,
-                ((poison, poison.0[3]), &held),
-                |x, y, t| blend(x, y, t, true, track),
+                ((poison, poison[3].value()), &held),
+                |x, y, t| blend(x, y, C::ratio(t)),
             )
             .into_iter()
             .map(|(c, _)| c)
             .collect();
         values = plan.knots().knots().iter().map(|&v| held(v)).collect();
     }
-    (row.iter().all(|(h, _)| !h[3].is_poison())).then_some(row)
+    (row.iter().all(|h| !h[3].value().is_poison())).then_some(row)
 }
 
 /// A homogeneous control point out of homogeneous form.

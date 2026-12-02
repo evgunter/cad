@@ -62,7 +62,7 @@ fn charts() -> Vec<Chart> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(c, axis, u_ref),
-                radius: 0.7,
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             vec![c],
         ),
@@ -70,7 +70,7 @@ fn charts() -> Vec<Chart> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(c, axis, u_ref),
-                radius: 0.7,
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             vec![c],
         ),
@@ -78,7 +78,7 @@ fn charts() -> Vec<Chart> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, u_ref),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
             vec![c],
         ),
@@ -86,7 +86,7 @@ fn charts() -> Vec<Chart> {
             "narrow cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, u_ref),
-                half_angle: 0.05,
+                half_angle: geom::HalfAngle::fixture(0.05),
             },
             vec![c],
         ),
@@ -94,8 +94,7 @@ fn charts() -> Vec<Chart> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, axis, u_ref),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             vec![c],
         ),
@@ -134,7 +133,7 @@ fn hunt(
     (t0, t1): (f64, f64),
 ) -> f64 {
     let f = Interval::from_f64;
-    let surface_i = surface.map_scalar(f);
+    let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
     let line_i = Curve3::line(
         Point3::new(f(line.origin.x), f(line.origin.y), f(line.origin.z)),
         // The direction lifted as a direction, its polar enclosure: a
@@ -293,7 +292,7 @@ fn no_parameter_of_the_span_is_farther_than_the_read() {
     let f = Interval::from_f64;
     let (mut off, mut on) = (0, 0);
     for (name, surface, singular) in charts() {
-        let surface_i = surface.map_scalar(f);
+        let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
         for _ in 0..fuzz::scaled(30) {
             let line = draw(&mut rng, &surface, &singular);
             let span = (-rng.range(0.05, 1.5), rng.range(0.05, 1.5));
@@ -308,7 +307,7 @@ fn no_parameter_of_the_span_is_farther_than_the_read() {
                 "{what}: the read {read:e} is under a hunted distance {hunted:e}"
             );
             let carrier = Curve3::Line(line);
-            let carrier_i = carrier.map_scalar(f);
+            let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
             let verdicts = [
                 read_incidence(&carrier, span.0, span.1, &surface, band()),
                 read_incidence(&carrier_i, f(span.0), f(span.1), &surface_i, band()),
@@ -398,12 +397,12 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
                 _ => {}
             }
         }
-        let surface_i = surface.map_scalar(f);
+        let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
         for (line, k) in lines {
             for span in [(-1.5, 0.5), (-0.4, 1.0), (0.1, 0.6)] {
                 let span = (span.0 * k, span.1 * k);
                 let carrier = Curve3::Line(line);
-                let carrier_i = carrier.map_scalar(f);
+                let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
                 let verdicts = (
                     read_incidence(&carrier, span.0, span.1, &surface, band()),
                     read_incidence(&carrier_i, f(span.0), f(span.1), &surface_i, band()),
@@ -463,7 +462,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
         "sphere diameter".into(),
         Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         },
         on_unit(Point3::new(0.0, 0.0, -0.5), Vec3::unit_z()),
     ));
@@ -473,8 +472,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
         "torus chord through the core".into(),
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-            major_radius: 1.2,
-            minor_radius: 0.4,
+            ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
         },
         on_unit(Point3::new(0.8, 0.0, 0.0), Vec3::new(0.8, 0.0, 0.0)),
     ));
@@ -483,7 +481,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
     // `30·zero` from the apex.
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let r = 0.3 * 0.5f64.tan();
     let side = Vec3::new(0.0, 30.0 * zero(), 0.0);
@@ -497,7 +495,10 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
     ));
     for (what, surface, (line, k)) in cases {
         let carrier = Curve3::Line(line);
-        let (carrier_i, surface_i) = (carrier.map_scalar(f), surface.map_scalar(f));
+        let (carrier_i, surface_i) = (
+            carrier.map_scalar(geom_core::lift::Stated(f)),
+            surface.map_scalar(geom_core::lift::Stated(&f)),
+        );
         // The second span puts the middle off the sampled schedule.
         for span in [(0.0, 1.0), (0.013, 0.9)] {
             let span = (span.0 * k, span.1 * k);

@@ -41,7 +41,7 @@ impl LineQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Wall(WallRootFault { diag, .. }) | Self::Sphere(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -68,7 +68,7 @@ impl LineQuadricRefusal {
 /// [`LineQuadricRefusal`], the arm with the pose's or the method's
 /// escalation.
 #[cfg(test)]
-pub fn line_quadric_roots<T: Decide>(
+pub fn line_quadric_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
@@ -116,11 +116,14 @@ pub fn line_quadric_roots<T: Decide>(
         ) => return Ok(Some(Err(Unsettled::AtApex))),
         Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Some(Err(Unsettled::KernelLimit))),
         // A kernel fault fails loud, never "not this door's".
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
         }
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             return Ok(None);
         }
     };
@@ -131,16 +134,13 @@ pub fn line_quadric_roots<T: Decide>(
         Pose::Through(apex) => Ok(Roots::<T, 2>::all([apex.at, apex.at]).widen()),
         Pose::Isolated(form) => {
             let read = line_method(line, (t0, t1), surface, form.0, band)
-                .and_then(|walked| {
-                    match super::circle_roots::door_shape::<_, core::convert::Infallible>(
-                        &span, &walked, band,
-                    ) {
+                .and_then(
+                    |walked| match super::circle_roots::door_shape(&span, &walked, band) {
                         Ok(found) => Ok(Ok(found)),
                         Err(DoorRefusal::Escalated(diag)) => Ok(Err(diag)),
                         Err(DoorRefusal::Invariant(what)) => Err(what),
-                        Err(DoorRefusal::Torus(never)) => match never {},
-                    }
-                })
+                    },
+                )
                 .map_err(|what| LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)))?;
             match read {
                 Ok(found) => found,
@@ -189,7 +189,8 @@ pub(super) fn line_method<T: Decide>(
                 dir: axis,
             };
             let mut walked = Walked::found(Vec::new());
-            for (t, slack, held) in cone_roots_read(line, (cone, half_angle), (t0, t1), band) {
+            for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
+            {
                 if held {
                     walked.roots.push(t);
                 } else {
@@ -207,11 +208,12 @@ pub(super) fn line_method<T: Decide>(
             Formed::LineTorus,
             geom::Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             },
         ) => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis_unit());
             let found = line_torus_roots(
                 line,
@@ -812,7 +814,8 @@ impl<T: geom_core::Real> ConeRoots<T> {
 ///   gap: the lane refuses [`Unsettled::AtApex`] rather than place the
 ///   roots there.
 /// - **`curve_face_pose_cone_lead`** — `A/|dir|²` levered by the run's
-///   length: how far the line turns off a generator over the run. Zero:
+///   reach from the apex's foot, about which the quadratic is centred:
+///   how far the line turns off a generator over the run. Zero:
 ///   the quadratic degenerates (a ruling, or a line parallel to one) and
 ///   the lane does not answer ([`Unsettled::Degenerate`]).
 /// - **`curve_face_pose_cone_depth`** — the depth the line's vertex `t*`
@@ -836,14 +839,32 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// # Errors
 ///
 /// A rung other than the spread in band, with its diagnostics.
-pub fn line_cone_roots<T: Decide>(
+pub fn line_cone_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (cone, half_angle): (geom::Line<T>, T),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
     use super::pose::{ConeRead, PoseRefusal, PoseRung};
-    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), band) {
+    // The cone as a surface for the within-band reader, which reads it by
+    // its apex and axis alone: the frame stands about the cone's decided
+    // axis, its reference any direction squared to it, no decision.
+    let surface = geom::Surface::Cone {
+        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            cone.origin,
+            cone.dir,
+            cone.dir.get().orthonormal_basis().0,
+        )),
+        // The caller's half-angle is a cone face's own witness read back
+        // (`HalfAngle::get`), so it mints again: no decision is taken.
+        half_angle: geom::HalfAngle::new(half_angle).unwrap_or_else(|refusal| {
+            unreachable!("a cone face's half-angle mints again: {refusal}")
+        }),
+    };
+    let carrier = geom::Curve3::Line(line);
+    let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
+    let lies = || super::pose::within(&span, &surface, band);
+    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
         // A ruling, or a line parallel to one: the quadratic degenerates.
         Ok(ConeRead::Lies | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
@@ -881,6 +902,9 @@ pub fn line_cone_roots<T: Decide>(
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
         Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        // The reader's kernel limit: nothing decides whether the run lies
+        // on the cone.
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
         Err(other) => unreachable!("the cone's rungs refuse in band only: {other:?}"),
     }
 }
@@ -1721,6 +1745,39 @@ mod line_cone_rows {
             "the row reaches the rung: {certified} certified pairs, {judged} roots judged"
         );
     }
+
+    /// **The lead is levered at the run's reach from the apex's foot**,
+    /// where the quadratic is centred, not at the run's length. A line a
+    /// metre off the apex, tilted `δ = 0.8·10⁻⁹` off a generator of the
+    /// right cone in its own plane, so its lead `A/|d|²` is about `δ`.
+    /// Read over two metres about its foot, the run reaches a metre from
+    /// it and the lead reads `δ·1` in the zero band of `(10⁻⁹, 10⁻⁸)`: a
+    /// line parallel to a generator, which the method does not answer.
+    /// The run's length, its diameter and its chord alike, would read
+    /// `δ·2` in band, and the reach from an end of it would too. Over the
+    /// same two metres from the foot on, the reach is the whole run and
+    /// the lead is in band: half the run is not the arm either.
+    #[test]
+    fn the_cone_lead_is_levered_at_the_runs_reach_from_the_apexs_foot() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let theta = core::f64::consts::FRAC_PI_4 - 0.8e-9;
+        let line = geom::Line {
+            origin: Point3::new(0.0, 1.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(theta.sin(), 0.0, theta.cos())),
+        };
+        let cone = upright(core::f64::consts::FRAC_PI_4);
+        let foot = line.param(cone.0.origin);
+        let about = line_cone_roots(line, cone, (foot - 1.0, foot + 1.0), band);
+        assert!(
+            matches!(about, Ok(Err(Unsettled::Degenerate))),
+            "about the foot the lead reads Zero at the reach 1: got {about:?}"
+        );
+        let from = line_cone_roots(line, cone, (foot, foot + 2.0), band);
+        assert!(
+            from.is_err(),
+            "from the foot on the lead reads in band at the reach 2: got {from:?}"
+        );
+    }
 }
 
 /// **Poses the line × quadric rows share**, here and in `topo`'s.
@@ -1737,15 +1794,18 @@ pub mod fixtures {
     /// The torus of major radius `rr` and minor radius `rm` about `+y`,
     /// centred on the origin.
     #[must_use]
-    pub fn torus_about_y(rr: f64, rm: f64) -> geom::Surface<f64> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+    )]
+    pub fn torus_about_y(rr: f64, rm: f64, tol: geom_core::Tol) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: rr,
-            minor_radius: rm,
+            ring: geom::RingTorus::fixture(rr, rm, tol),
         }
     }
 
@@ -1779,7 +1839,7 @@ mod door_rows {
         let got = line_quadric_roots(
             oblique_through_the_tube(rr, rm),
             (-1.0, 1.0),
-            &torus_about_y(rr, rm),
+            &torus_about_y(rr, rm, geom_core::Tol::witness()),
             band,
         );
         let Err(LineQuadricRefusal::Torus(DoorRefusal::Escalated(diag))) = got else {
