@@ -196,6 +196,8 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Vec2,
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
 use crate::offset::Nappe;
 
+use super::speed::NoSpeedBound;
+
 use super::{
     ChartWindow, EnvelopeTerm, EnvelopeTerms, PcurveCertifyError, PcurveCheck, PcurveKind, decide,
     harmonic_span_box,
@@ -803,6 +805,28 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
     range: ParamRange,
     homogeneous: impl Fn(usize) -> [T; N],
 ) -> Option<Vec<[T; N]>> {
+    Some(
+        net_stretches_over(knots, range, homogeneous)?
+            .into_iter()
+            .flat_map(|(controls, _)| controls)
+            .collect(),
+    )
+}
+
+/// One Bézier stretch's homogeneous controls and its two ends
+/// ([`net_stretches_over`]).
+pub(super) type Stretch<T, const N: usize> = (Vec<[T; N]>, (T, T));
+
+/// [`net_controls_over`] stretch by stretch: each Bézier stretch's
+/// homogeneous controls with its two ends in the scalar (a breakpoint's
+/// held value, any other end the caller's `f64` parameter), which a
+/// reader of the stretch's derivative divides by
+/// ([`super::rate`]'s net arm).
+pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    range: ParamRange,
+    homogeneous: impl Fn(usize) -> [T; N],
+) -> Option<Vec<Stretch<T, N>>> {
     let kv = knots.structure_f64_interim();
     let held = knots.values();
     let mut out = Vec::new();
@@ -815,7 +839,10 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
             let line: Vec<T> = window.iter().map(|c| c[k]).collect();
             T::restrict_window(&line, span, held, ends, held_ends)
         });
-        out.extend((0..channels[0].len()).map(|j| core::array::from_fn(|k| channels[k][j])));
+        let controls = (0..channels[0].len())
+            .map(|j| core::array::from_fn(|k| channels[k][j]))
+            .collect();
+        out.push((controls, held_ends));
     }
     Some(out)
 }
@@ -1270,6 +1297,165 @@ impl<T: SpanLocate> ProjectedImage<T> {
             self.window(k, &self.frame_box_on(k, part, t0, t1))
         };
         self.placed_hull(part(first), (first + 1..=last).map(part))
+    }
+}
+
+impl<T: SpanLocate> ProjectedImage<T> {
+    /// [`Pcurve::rate_box`]'s arm (`rate`'s module docs): per overlapped
+    /// piece, the chart's channel gradients applied to the carrier's
+    /// rate, both read over what `[t0, t1]` reads of the piece in the
+    /// piece's frame (the frame box [`Self::chart_box`] reads, and its
+    /// twin for the rate), hulled and placed by the deck map's linear
+    /// part. With `ρ = √(x² + y²)`, `ρ′ = (x·x′ + y·y′)/ρ`:
+    ///
+    /// | chart | `u′` | `v′` |
+    /// |---|---|---|
+    /// | plane | `x′` | `y′` |
+    /// | cylinder | `(x·y′ − y·x′)/ρ²` | `z′` |
+    /// | cone | the same | `z′·cos α + σ·ρ′·sin α` |
+    /// | sphere | the same | `(ρ·z′ − z·ρ′)/(ρ² + z²)` |
+    /// | torus | the same | `(m·z′ − z·ρ′)/(m² + z²)`, `m = ρ − R` |
+    ///
+    /// Each angle's rate is its gradient's, whatever branch the piece
+    /// names it on. A divisor (`ρ`, `|p|`, the tube's `√(m² + z²)`) that
+    /// does not decide positive over the piece refuses
+    /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
+    /// pole end, whose azimuth is the reduced radial's.
+    pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
+        use super::rate::{add, div_pos, mul, positive, sqr, sub, window};
+        if self.pole.is_some() {
+            return Err(NoSpeedBound::ThroughSingularSet);
+        }
+        let (lo, hi) = self.overlapped(t0, t1).ok_or(NoSpeedBound::NotASpan)?;
+        let mut acc: Option<ChartWindow<T>> = None;
+        for k in lo..=hi {
+            let b = self.frame_box_clipped(k, t0, t1);
+            let d = self.frame_rate_clipped(k, t0, t1)?;
+            let (u, v) = match self.chart {
+                ProjectedChart::Plane => (d.x, d.y),
+                ref chart => {
+                    let rho = Self::rho_range(&b);
+                    if !positive(rho.0) {
+                        return Err(NoSpeedBound::ThroughSingularSet);
+                    }
+                    let rho_sq = sqr(rho);
+                    let u = div_pos(sub(mul(b.x, d.y), mul(b.y, d.x)), rho_sq);
+                    let rho_rate = div_pos(add(mul(b.x, d.x), mul(b.y, d.y)), rho);
+                    let v = match *chart {
+                        ProjectedChart::Plane => unreachable!("answered above"),
+                        ProjectedChart::Cylinder => d.z,
+                        ProjectedChart::Cone { sin, cos, .. } => {
+                            add(scale(d.z, cos), scale(rho_rate, self.chart.sigma() * sin))
+                        }
+                        ProjectedChart::Sphere => {
+                            let n = add(rho_sq, sqr(b.z));
+                            if !positive(n.0) {
+                                return Err(NoSpeedBound::ThroughSingularSet);
+                            }
+                            div_pos(sub(mul(rho, d.z), mul(b.z, rho_rate)), n)
+                        }
+                        ProjectedChart::Torus { major } => {
+                            let m = (rho.0 - major, rho.1 - major);
+                            let n = add(sqr(m), sqr(b.z));
+                            if !positive(n.0) {
+                                return Err(NoSpeedBound::ThroughSingularSet);
+                            }
+                            div_pos(sub(mul(m, d.z), mul(b.z, rho_rate)), n)
+                        }
+                    };
+                    (u, v)
+                }
+            };
+            let w = window(u, scale(v, self.v_sign));
+            acc = Some(acc.map_or(w, |o| o.hull(w)));
+        }
+        acc.ok_or(NoSpeedBound::NotASpan)
+    }
+
+    /// Piece `k`'s chart-frame RATE box over what `[t0, t1]` reads of
+    /// it, in the frame [`Self::frame_box_clipped`] reads the point in:
+    /// a conic's `−a·sin t + b·cos t` and a line's direction rotated as
+    /// [`Self::conic_box`] rotates the point, a net's stretches' quotient
+    /// rate (`rate::net_rate`) rotated as the net's box is.
+    fn frame_rate_clipped(&self, k: usize, t0: T, t1: T) -> Result<FrameBox<T>, NoSpeedBound> {
+        let knots = self.breaks.knots();
+        let (k_lo, k_hi) = (knots[k + 1], knots[k + 2]);
+        let first = k_lo <= knots[0];
+        let last = k_hi >= knots[knots.len() - 1];
+        let theta = self.theta(k);
+        let sigma = self.chart.sigma();
+        match &self.carrier {
+            FramedCarrier::Net(net) => {
+                let whole = ParamRange::new(k_lo, k_hi).ok_or(NoSpeedBound::NotASpan)?;
+                let part = match (t0.structure_bracket(), t1.structure_bracket()) {
+                    (Some((a, _)), Some((_, b))) => {
+                        ParamRange::new(k_lo.max(a), k_hi.min(b)).unwrap_or(whole)
+                    }
+                    _ => whole,
+                };
+                let (d0, d1) = net.domain();
+                if !(part.start() >= d0 && part.end() <= d1) {
+                    return Err(NoSpeedBound::OutsideDomain);
+                }
+                let homogeneous = |i: usize| {
+                    let (c, w) = (net.control()[i], net.weights()[i]);
+                    [c.x * w, c.y * w, c.z * w, w]
+                };
+                let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
+                    .ok_or(NoSpeedBound::NotASpan)?;
+                let mut acc: Option<[(T, T); 3]> = None;
+                for (controls, ends) in stretches {
+                    let r = super::rate::net_rate(&controls, ends)?;
+                    let r = [r[0], r[1], r[2]];
+                    acc = Some(acc.map_or(r, |o| {
+                        core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
+                    }));
+                }
+                let [x, y, z] = acc.ok_or(NoSpeedBound::NotASpan)?;
+                let (x, y) = if matches!(self.chart, ProjectedChart::Plane) {
+                    (x, y)
+                } else {
+                    rotate_box(theta, scale(x, sigma), scale(y, sigma))
+                };
+                Ok(FrameBox { x, y, z, rho: None })
+            }
+            FramedCarrier::Conic {
+                a, b, origin, span, ..
+            } => {
+                let (ta, tb) = self.clip(*origin, *span, (k_lo, k_hi), (first, last), (t0, t1));
+                let rot = |v: Vec3<T>| {
+                    let (x, y) = theta.rotate(v.x * sigma, v.y * sigma);
+                    Vec2::new(x, y)
+                };
+                let zero = T::zero();
+                let neg_a = Vec3::new(zero - a.x, zero - a.y, zero - a.z);
+                let radial =
+                    harmonic_span_box(Point2::origin(), rot(*b), rot(neg_a), Vec2::zero(), ta, tb);
+                let axial = harmonic_span_box(
+                    Point2::origin(),
+                    Vec2::new(b.z, zero),
+                    Vec2::new(neg_a.z, zero),
+                    Vec2::zero(),
+                    ta,
+                    tb,
+                );
+                Ok(FrameBox {
+                    x: (radial.u_min, radial.u_max),
+                    y: (radial.v_min, radial.v_max),
+                    z: (axial.u_min, axial.u_max),
+                    rho: None,
+                })
+            }
+            FramedCarrier::Line { dir, .. } => {
+                let (x, y) = theta.rotate(dir.x * sigma, dir.y * sigma);
+                Ok(FrameBox {
+                    x: (x, x),
+                    y: (y, y),
+                    z: (dir.z, dir.z),
+                    rho: None,
+                })
+            }
+        }
     }
 }
 

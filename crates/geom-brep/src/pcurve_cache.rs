@@ -14439,6 +14439,7 @@ fn spiric_off_own_chart(why: &'static str) -> OffChart {
 mod closed_bound;
 pub(crate) mod patch;
 pub mod projected;
+mod rate;
 mod speed;
 pub(crate) mod spline_incidence;
 mod stated;
@@ -14520,6 +14521,9 @@ mod radial_pair_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod radial_reader_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rate_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod ruling_reading_rows;
