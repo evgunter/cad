@@ -2508,3 +2508,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - the `RING_PAST_THE_BAND` string is mangled;
     - the `Debug` doc contradicts deviation 7.
   - All five asked mutants are red. Holding for R1.
+- 2026-12-02 10:00 — **U4d deviation accepted.**
+  - Line spans keep `spline_chart_meetings`: through `cross` three main-green rows go red (end ownership, the chart point of a stored pierce, near-end refusals). Filed under inside/.
+  - The admit side refines the candidate within its bracket before the check, with a row pinning that a failed check still refuses.
+  - The dual lift is built for the composite and bisected conic doors, with Dual64 FD rows. Line × chart stays a typed `NotBuilt`, and the not-built row narrows.
