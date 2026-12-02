@@ -1670,8 +1670,11 @@ pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose t
 /// radial coordinate `rc` nonzero and `axis_arc_reach` decided `rc − r`
 /// not positive, each on the run's band, so a sheet at `R = rc` or at the
 /// horn's `R = r` reads its tube, its sphere end and its horn end as the
-/// range asks on the same band. Its far end `R + r > 0` is the arc's
-/// apex end read through `axis_arc_apex_end` (`sheet_major`).
+/// range asks on the same band. Its far end `R + r`, the arc's farthest
+/// reach from the axis, is at least the radial coordinate of an end off
+/// the axis, which the vertex's class decided past the band; with both
+/// ends on the axis it is the arc's sagitta over its chord along the
+/// axis, which the profile's straightness gate decided past the band.
 pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet, whose tube the \
      profile's arc_radius gate and whose centre and reach the revolve's axis_arc_center and \
      axis_arc_reach decided past the band, was not decided a sheet where its wall is minted";

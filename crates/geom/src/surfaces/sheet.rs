@@ -370,10 +370,9 @@ mod tests {
     /// - `r = ∞` with `R` finite reads every end as the range asks, and
     ///   is no size.
     ///
-    /// Mutants: the tube asked after the ends (`r = −R`, `R > 0`, mints
-    /// at the horn's zero... refuses at the far end instead); the sphere
-    /// end's verdict read off the raw sign rather than held (a lemon's
-    /// `R` lost); the horn passing `Positive` (the ring mints).
+    /// Mutants: the tube asked after the far end (`r = −R` with `R > 0`
+    /// refuses at the far end instead); the far end passing `Zero`
+    /// (`R = −r` mints); the horn passing `Positive` (the ring mints).
     #[test]
     fn the_mint_refuses_what_no_sheet_is_end_by_end() {
         let b = band();
