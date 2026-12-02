@@ -1056,10 +1056,10 @@ mod tests {
     /// class): its sphere patch lays only points it shares with the plane,
     /// so the census splits its sides unforced, and every piece the split
     /// makes on the sphere is held. Red when the split does not read its
-    /// pieces. No natural body of either suite reaches a refusal from the
-    /// fold read on a piece (searched: the `mesh` suite, `sweep`'s meshing
-    /// modules, the thin-cap class and the three-face family, every δ they
-    /// run; measured, not guarded), so the fold read's own red is
+    /// pieces. No natural body reaches a refusal from the fold read on a
+    /// piece (searched with that read off for pieces: the `mesh` suite,
+    /// the thin-cap class and the three-face family, every δ they run, all
+    /// alike; measured, not guarded), so the fold read's own red is
     /// `held_reads_a_piece_on_its_certificate_and_its_fold`'s and
     /// `a_split_piece_that_folds_refuses_its_face`'s.
     #[test]
