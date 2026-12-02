@@ -2593,3 +2593,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Fixed: the atan threshold, the `try_lifted` row (via the test-support `StatedTry`; its mutant goes red), the import message, the overflow qualification, and `le_zero` routing.
   - The unfiled torus_ring red is now filed as P0 in work/green.
   - The PR is `dirty` after S3b's merge, so the lane is merging main.
+- 2026-12-02 16:55 — **S4 merged:** PR 8014 at `7e8131eb911`, head `904ee8548a`.
+  - The merge of S3b was hand-resolved by the lane: `scalar_base` index 6 = 0.875 and index 7 = 0.25 keep both the ring and the half-angle constraints, and a "spindle, zero tube" case keeps check 1's `Unrepresentable` live.
+  - Lane checks: workspace clippy clean; fast set 12616/12616.
+  - Merged over queued hosted CI on the same grounds as S3b. The lane is archived.
+  - S3c was told the spindle case retires with its check-1 arm, along with the variant if nothing else reaches it.
