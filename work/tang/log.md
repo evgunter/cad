@@ -1163,3 +1163,9 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - One glue-door rule for every pair kind: a coaxial circle is left unglued where an edge of either operand stands within the pad of it, unless that edge is a rim riding the circle or every one of its faces is uncut by the circle (one carrier with the glued face, or ending on the circle). The torus clause stays.
   - Measured: seams, riding rims and capsule seams build; edges of faces cutting the trim escalate. With the crossing clause off, the notch, hole and tilted-top rows go red.
   - Rows now cover crossing offsets. Local ci profile is green. Third review dispatched on Opus.
+- 2026-12-02 — PR 7987 review 3 (Opus, head 1c79fd2f0): NOT-MERGEABLE-AS-IS, one DEMONSTRATED MAJOR.
+  - The glue-door guard's reach is the first-order pad (~1.2e-8). Tangent carriers part to second order, so a notch floor √(2k·zero) above a ball's equator escapes the guard, and both unions fault (`EdgeInFace{Crossed}`, Aborts) where main refused typed.
+  - Exemptions (a) and (b) held against every pose built.
+  - Ruled: the reach is the second-order strip (step 1's lesson), one reach for every pair kind; notch rows at k ∈ {0.1 … 1000} on all three pair families.
+  - Minors: the half-rod lost build filed P3; the guard at fold steps; the exact outcome pinned where cells build; the unread kernel ε reds must be listed.
+  - The guard has now found a wider case three times. If the next check finds another, the PR narrows to poses it can defend.
