@@ -495,3 +495,126 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
         ev.result(datum)
     );
 }
+
+/// A resolver answering every reference with one part document.
+#[derive(Debug)]
+struct OnePart(ProfileDoc);
+
+impl editor_core::PartResolver for OnePart {
+    fn resolve(
+        &self,
+        _doc_ref: &editor_core::DocRef,
+        _tol: Tol,
+    ) -> Result<ProfileDoc, editor_core::ResolveFailure> {
+        Ok(self.0.clone())
+    }
+}
+
+/// **An instance mated to two members of one family of splits
+/// evaluates**: a unit cube part, instanced in the box's space, puts a
+/// corner on a corner of `above[0]` and a wall's normal along a wall's of
+/// `above[1]` (a ball and a direction, the one pair of mates the door
+/// admits together). Each mate reads one member directly, two members of
+/// one family. An instance's mates are evaluated off the results as they
+/// stand, so its reads are projected into no map (`wire::run_op`'s
+/// `per_operand`), and it builds. Red if the two members' reads share
+/// one map, where the kernel's `unreachable!` (two bodies of one
+/// operation) is reached.
+#[test]
+fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
+    use editor_core::pose::{PoseRole, RoleRead};
+    use editor_core::{EntityKind, Formula, RoleSeg, StableName};
+    let tol = Tol::witness();
+    // The part: a unit cube, placed in its world.
+    let part = ProfileDoc::empty(editor_core::DocumentId::derive("split-halves-part"), tol);
+    let (part, cube) = block(part, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let part = fixture::place(part, cube).0;
+    let doc_ref = editor_core::DocRef {
+        id: part.id(),
+        pin: editor_core::content_pin(&part, tol).expect("the pin computes"),
+    };
+    let opts = editor_core::EvalOptions {
+        resolver: Some(std::sync::Arc::new(OnePart(part))),
+        ..editor_core::EvalOptions::default()
+    };
+
+    let (doc, [above, _], _, the_box) = split_each_of(TargetAxis::X);
+    let space = doc
+        .output(the_box, 1)
+        .expect("an extrude defines its space");
+    let (doc, instance) = insert(
+        doc,
+        Node::instantiate_part(doc_ref, Operand::Var(space), editor_core::stand().bundle()),
+    );
+    let ev = fixture::run(&doc, &opts);
+    let of_kind = |table: &editor_core::NameTable, kind: EntityKind| -> Vec<StableName> {
+        table
+            .iter()
+            .map(|(name, _)| name.clone())
+            .filter(|name| name.kind == kind)
+            .collect()
+    };
+    let instance_table = fixture::table(&ev, instance);
+    let (_, _, member_0) =
+        editor_core::member_table(&ev, above, &[0]).expect("member 0's upper half");
+    let (_, _, member_1) =
+        editor_core::member_table(&ev, above, &[1]).expect("member 1's upper half");
+    let first = |names: Vec<StableName>, what: &str| {
+        names.into_iter().next().unwrap_or_else(|| panic!("{what}"))
+    };
+    let instance_vertex = first(of_kind(instance_table, EntityKind::Vertex), "a cube corner");
+    let instance_wall = first(
+        of_kind(instance_table, EntityKind::Face)
+            .into_iter()
+            .filter(|name| matches!(name.path.last(), Some(RoleSeg::Lateral(_))))
+            .collect(),
+        "a wall of the cube",
+    );
+    let member_vertex = first(
+        of_kind(member_0, EntityKind::Vertex),
+        "a corner of member 0",
+    );
+    let member_wall = first(
+        of_kind(member_1, EntityKind::Face)
+            .into_iter()
+            .filter(|name| matches!(name.path.as_slice(), [RoleSeg::SplitFragment { .. }]))
+            .collect(),
+        "a wall of the box, cut by the split",
+    );
+
+    let member = |at: i64, name: StableName| {
+        Operand::select(
+            BodyRead::indexed(above, vec![Formula::count(at)]),
+            vec![name],
+        )
+    };
+    let own = |name: StableName| Operand::select(Operand::output(instance, 0), vec![name]);
+    let normal = |face: Operand| RoleRead::through(fixture::plane(face), PoseRole::Normal);
+    // A ball and a direction, the one pair of mates that meet
+    // transversely: a corner of the cube on a corner of member 0, and a
+    // wall's normal along a wall's of member 1.
+    let mates = vec![
+        editor_core::Mate {
+            on: fixture::point_of(own(instance_vertex)).into(),
+            to: fixture::point_of(member(0, member_vertex)).into(),
+            orient: editor_core::Orientation::IDENTITY,
+        },
+        editor_core::Mate {
+            on: normal(own(instance_wall)),
+            to: normal(member(1, member_wall)),
+            orient: editor_core::Orientation::IDENTITY,
+        },
+    ];
+    let placed = editor_core::Placed::of(
+        &doc,
+        mates,
+        Vec::<(editor_core::Coord<Operand>, Formula)>::new(),
+    );
+    let (doc, _) = fixture::write_bundle(doc, instance, placed.bundle());
+    let ev = fixture::run(&doc, &opts);
+    assert!(
+        matches!(ev.result(instance), Some(NodeResult::Ok(_))),
+        "the instance builds: {:?}",
+        ev.result(instance)
+    );
+}

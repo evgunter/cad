@@ -400,8 +400,9 @@ where
     // mates reading members directly (its `on` is its `xy`, `z` or origin,
     // and any two such mates fix one equation twice), and a constructed
     // pose's own reads are projected into no map. An instance's two mates
-    // can each read a member of one family directly, so its entry is
-    // reachable; no row pins it yet.
+    // can each read a member of one family directly (a ball and a
+    // direction), and its entry is pinned by
+    // `binder_split_halves::an_instance_mated_to_two_members_of_one_family_of_splits_evaluates`.
     let per_operand = matches!(
         node,
         Node::Subtract { .. }
