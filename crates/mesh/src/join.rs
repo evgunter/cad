@@ -256,7 +256,8 @@ pub(crate) fn census(
     }
     // Held by one face: on a curved face, an inside side whose two ends
     // are chord points it shares with one face across.
-    let toward = |id: u32, f: FaceKey, g: FaceKey| across.get(&id).is_some_and(|p| p.contains(&(f, g)));
+    let toward =
+        |id: u32, f: FaceKey, g: FaceKey| across.get(&id).is_some_and(|p| p.contains(&(f, g)));
     for (fk, curved, _) in faces {
         if !curved {
             continue;
@@ -266,9 +267,9 @@ pub(crate) fn census(
             if !inside(*fk, s) {
                 continue;
             }
-            let one = across.get(&s.0).is_some_and(|pairs| {
-                pairs.iter().any(|&(f, g)| f == *fk && toward(s.1, f, g))
-            });
+            let one = across
+                .get(&s.0)
+                .is_some_and(|pairs| pairs.iter().any(|&(f, g)| f == *fk && toward(s.1, f, g)));
             if one {
                 split.entry(*fk).or_default().push(*s);
             }
@@ -497,11 +498,7 @@ fn held(
     let mut verdict = cert::FaceVerdict::new();
     let mut folded = false;
     for piece in pieces {
-        let (tri, uv, singular) = (
-            piece.map(|c| c.0),
-            piece.map(|c| c.1),
-            piece.map(|c| c.2),
-        );
+        let (tri, uv, singular) = (piece.map(|c| c.0), piece.map(|c| c.1), piece.map(|c| c.2));
         #[cfg(test)]
         tests::HELD.with(|n| n.set(n.get() + 1));
         let (bound, scale) = row.cert(tri, uv, singular);
@@ -986,14 +983,26 @@ mod tests {
             (g, true, vec![t(1, 0, 3), t(1, 3, 2)]),
         ];
         let split = census(&faces, &chords).unwrap();
-        assert_eq!(split.get(&f), Some(&vec![side(0, 2)]), "f splits its diagonal");
-        assert_eq!(split.get(&g), Some(&vec![side(1, 3)]), "g splits its diagonal");
+        assert_eq!(
+            split.get(&f),
+            Some(&vec![side(0, 2)]),
+            "f splits its diagonal"
+        );
+        assert_eq!(
+            split.get(&g),
+            Some(&vec![side(1, 3)]),
+            "g splits its diagonal"
+        );
         let faces = vec![
             (f, true, vec![t(0, 1, 2), t(0, 2, 3)]),
             (g, false, vec![t(1, 0, 3), t(1, 3, 2)]),
         ];
         let split = census(&faces, &chords).unwrap();
-        assert_eq!(split.get(&f), Some(&vec![side(0, 2)]), "f splits beside a plane");
+        assert_eq!(
+            split.get(&f),
+            Some(&vec![side(0, 2)]),
+            "f splits beside a plane"
+        );
         assert_eq!(split.get(&g), None, "a plane keeps its diagonal");
         let own = |a, b| [Some(a), Some(b), None];
         let faces = vec![
@@ -1074,7 +1083,10 @@ mod tests {
                 .unwrap_or_else(|e| panic!("δ {delta}: the cap meshes, got {e:?}"));
             crate::validate::check_mesh(&mesh)
                 .unwrap_or_else(|e| panic!("δ {delta}: closed manifold, got {e:?}"));
-            let (made, read) = (MADE.with(core::cell::Cell::get), HELD.with(core::cell::Cell::get));
+            let (made, read) = (
+                MADE.with(core::cell::Cell::get),
+                HELD.with(core::cell::Cell::get),
+            );
             assert!(
                 made > 0 && read == made,
                 "δ {delta}: the split made {made} pieces on the sphere and held {read}"
@@ -1142,7 +1154,11 @@ mod tests {
             // Since a closed ball keeps its own chart (PR 7602), the
             // trimmed sphere arm has no inside side with two shared ends at
             // δ 0.3, so nothing splits there (measured on the merge).
-            let deltas: &[f64] = if what.contains("sphere") { &[1e9, 1.0] } else { &[1e9, 0.3] };
+            let deltas: &[f64] = if what.contains("sphere") {
+                &[1e9, 1.0]
+            } else {
+                &[1e9, 0.3]
+            };
             for &delta in deltas {
                 let (held, _) = forced(&body, delta);
                 assert!(held > 0, "{what}, δ {delta}: the split's pieces are read");

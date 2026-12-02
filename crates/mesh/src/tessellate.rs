@@ -972,9 +972,9 @@ fn tessellate_impl(
             // the lane's or the memo's, against the positions it has in
             // the mesh. A face with a triangle f64 cannot wind refuses.
             Ok(_)
-                if unjoinable
-                    .as_ref()
-                    .is_some_and(|e| matches!(e, TessellateError::Triangulation { face: f } if *f == face.face)) =>
+                if unjoinable.as_ref().is_some_and(
+                    |e| matches!(e, TessellateError::Triangulation { face: f } if *f == face.face),
+                ) =>
             {
                 refusal = unjoinable.take();
                 break;

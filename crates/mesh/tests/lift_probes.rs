@@ -1942,14 +1942,24 @@ fn lone_ring_into(kind: SurfaceKind, top: bool, at: Point3<f64>) -> (Body<f64>, 
         .faces()
         .find(|(fk, _)| {
             kind_of(&body, *fk) == kind && {
-                let start = body.get_half_edge(first_of(&body, *fk)).expect("a half-edge").start;
+                let start = body
+                    .get_half_edge(first_of(&body, *fk))
+                    .expect("a half-edge")
+                    .start;
                 kind != SurfaceKind::Plane || (points[&start].z > 0.0) == top
             }
         })
         .expect("the face");
     let first = first_of(&body, fk);
     let strut = body
-        .mev_line(MevSite::Fan { he1: first, he2: first }, at, tol())
+        .mev_line(
+            MevSite::Fan {
+                he1: first,
+                he2: first,
+            },
+            at,
+            tol(),
+        )
         .expect("the strut");
     body.kemr(strut.he_plus, strut.he_minus).expect("the ring");
     topo::mint_pcurves(&mut body, tol()).expect("the rows mint");
@@ -1998,7 +2008,12 @@ fn door_answer(r: Result<mesh::Mesh, mesh::TessellateError>) -> String {
 #[test]
 fn a_lone_ring_answers_alike_through_both_doors() {
     let cases = [
-        ("the top cap", SurfaceKind::Plane, Point3::new(0.3, 0.2, 2.0), false),
+        (
+            "the top cap",
+            SurfaceKind::Plane,
+            Point3::new(0.3, 0.2, 2.0),
+            false,
+        ),
         (
             "the wall",
             SurfaceKind::Cylinder,
@@ -2018,23 +2033,23 @@ fn a_lone_ring_answers_alike_through_both_doors() {
             let mut memo = mesh::PatchMemo::new();
             mesh::tessellate_with(&twin, delta, tol(), &mut memo)
                 .unwrap_or_else(|e| panic!("δ {delta}: the twin meshes, got {e:?}"));
-            let after = door_answer(
-                mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh),
-            );
+            let after =
+                door_answer(mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh));
             // And the other way round: the ringed face first, then its
             // twin through the same memo, which meshes as it does plain.
             let mut memo = mesh::PatchMemo::new();
-            let first = door_answer(
-                mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh),
-            );
-            let twin_after = door_answer(
-                mesh::tessellate_with(&twin, delta, tol(), &mut memo).map(|t| t.mesh),
-            );
+            let first =
+                door_answer(mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh));
+            let twin_after =
+                door_answer(mesh::tessellate_with(&twin, delta, tol(), &mut memo).map(|t| t.mesh));
             let twin_plain = door_answer(mesh::tessellate(&twin, delta, tol()));
             let short = |s: &str| s.chars().take(120).collect::<String>();
             assert!(
-                plain.starts_with(if meshes { "meshed" } else { "refused EmptyLoop" })
-                    && fresh == plain
+                plain.starts_with(if meshes {
+                    "meshed"
+                } else {
+                    "refused EmptyLoop"
+                }) && fresh == plain
                     && after == plain
                     && first == plain
                     && twin_after == twin_plain,
