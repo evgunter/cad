@@ -72,8 +72,7 @@ fn f2_oracle(
 fn torus(center: Point3<f64>, axis: Vec3<f64>, big_r: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(center, axis, Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(big_r, minor, geom_core::Tol::witness()),
     }
 }
 

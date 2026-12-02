@@ -3569,6 +3569,7 @@ impl<T: Real> EdgeCurve<T> {
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
     pub fn restate_carrier(&mut self, map: impl Fn(T) -> T) {
+        let map = geom_core::lift::Stated(map);
         self.stored = self.stored.map_scalar(&map);
         self.reading = self.reading.as_ref().map(|view| view.map_scalar(&map));
     }

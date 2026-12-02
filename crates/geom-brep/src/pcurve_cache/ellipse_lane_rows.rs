@@ -113,14 +113,11 @@ fn tangent_needle(surface: &Surface<f64>, (a, b, tilt): (f64, f64, f64), off: f6
 /// with semi-axes `R` and `R − d`: it leaves the crest circle by `d` at
 /// its minor vertices, so the torus by `d²/2r`.
 fn crest_ellipse(surface: &Surface<f64>, d: f64) -> Curve3<f64> {
-    let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { ring, .. } = *surface else {
         unreachable!("a crest ellipse is a torus's")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     framed_ellipse(
         surface,
         Vec3::new(0.0, 0.0, minor_radius),
@@ -586,8 +583,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             };
             let surface = Surface::Torus {
                 frame: geom::Frame::new(place, axis, u_ref),
-                major_radius: scale,
-                minor_radius: scale * ratio,
+                ring: geom::RingTorus::fixture(scale, scale * ratio, geom_core::Tol::witness()),
             };
             let d = (2.0 * scale * ratio * off(s)).sqrt();
             let crest = crest_ellipse(&surface, d);
@@ -740,7 +736,7 @@ fn an_ellipses_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
                 &surface.map_scalar(geom_core::lift::Stated(&f)),
                 b,
@@ -798,7 +794,7 @@ fn the_search_as_rows() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, band()),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
                 &surface.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
@@ -868,12 +864,9 @@ fn oracle_row(
                 projected::nappe_sign(nappe)
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             format!(
                 "torus {} {} {major_radius:e} {minor_radius:e}",
@@ -913,8 +906,7 @@ fn extremes() -> Vec<Extreme> {
     let flat = cone_at(1e5, FRAC_PI_2 - 1e-3);
     let thin = Surface::Torus {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
-        major_radius: 2.0,
-        minor_radius: 2e-3,
+        ring: geom::RingTorus::fixture(2.0, 2e-3, geom_core::Tol::witness()),
     };
     let ball = Surface::Sphere {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
@@ -989,7 +981,7 @@ fn the_extremes_are_covered_at_their_50_digit_distance() {
         )
         .unwrap_or_else(|e| panic!("{what}: the envelope reads: {e:?}"));
         let (ci, si) = (
-            carrier.map_scalar(f),
+            carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         let pi = projected::project(&ci, Some((f(t0), f(t1))), &si, b)

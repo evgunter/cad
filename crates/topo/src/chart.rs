@@ -360,8 +360,7 @@ mod tests {
         });
         let torus = z_chart(|center, axis, u_ref| Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         });
         for (chart, center, radius, on) in [
             (

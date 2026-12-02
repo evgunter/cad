@@ -160,7 +160,15 @@ fn parse<T: Decide>(surface: &Surface<f64>, spec: &Spec) -> Result<(), PropsErro
     let edges: Vec<LoopEdge<T>> = spec
         .iter()
         .zip(0..)
-        .map(|((e, a, b), i)| topo::edge(e.map_scalar(T::from_f64), *a, *b, i, (i + 1) % n))
+        .map(|((e, a, b), i)| {
+            topo::edge(
+                e.map_scalar(geom_core::lift::Stated(T::from_f64)),
+                *a,
+                *b,
+                i,
+                (i + 1) % n,
+            )
+        })
         .collect();
     require_iso_rectangle(&surface.map_scalar(geom_core::lift::Embed), &edges, band())
 }

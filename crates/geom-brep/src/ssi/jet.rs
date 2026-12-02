@@ -287,12 +287,9 @@ pub(crate) fn implicit_path_jet(
             let rho = w.dot(w).sqrt();
             rho.scale(c_a).sub(h.abs_stable().scale(s_a))
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(r, center, axis);
             let rho = w.dot(w).sqrt();
@@ -359,8 +356,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.3,
+            ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
         }
     }
 

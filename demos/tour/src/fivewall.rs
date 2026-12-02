@@ -295,7 +295,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     let minor = radii(&sealed, |s| match s {
-        Surface::Torus { minor_radius, .. } => Some(*minor_radius),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
         _ => None,
     });
     assert_eq!(minor.len(), 2, "one torus wall, one torus cavity");
@@ -311,7 +311,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         minor[1]
     );
     let major = radii(&sealed, |s| match s {
-        Surface::Torus { major_radius, .. } => Some(*major_radius),
+        Surface::Torus { ring, .. } => Some(ring.major_radius()),
         _ => None,
     });
     assert_eq!(

@@ -4578,8 +4578,7 @@ mod bend_rows {
     fn bend() -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(Point3::new(3.0, 0.0, 2.0), Vec3::unit_y(), Vec3::unit_z()),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -4846,8 +4845,7 @@ mod bend_rows {
     fn a_dome_on_the_elbows_end_is_not_demanded_intrinsic() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(3.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),

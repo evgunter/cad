@@ -1392,14 +1392,12 @@ pub(crate) fn carrier_loop<T: Decide>(
                 geom::Curve3::Line(_) => LoopEdge::Chord,
                 geom::Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 } => LoopEdge::Spiric(SpiricArc::new(
                     Oval {
                         frame,
-                        major: major_radius,
-                        minor: minor_radius,
+                        ring,
                         offset,
                     },
                     curve.params(),

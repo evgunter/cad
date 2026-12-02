@@ -80,8 +80,7 @@ impl Ring {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(self.c, self.a, self.b1),
-            major_radius: self.big_r,
-            minor_radius: self.r,
+            ring: geom::RingTorus::fixture(self.big_r, self.r, geom_core::Tol::witness()),
         }
     }
 

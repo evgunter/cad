@@ -354,8 +354,7 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
 fn a_rim_only_torus_face_refuses_at_the_shape_door_on_the_same_fact() {
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (name, circle) in [("outer equator", rim(0.0, 2.5)), ("top", rim(0.5, 2.0))] {
         let body = one_circle_cut(&circle, torus.clone(), None);

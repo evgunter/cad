@@ -78,7 +78,7 @@ fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(f),
+            &carrier.map_scalar(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
             &surface.map_scalar(geom_core::lift::Stated(&f)),
@@ -130,7 +130,7 @@ fn certifies_projected(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
         &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )

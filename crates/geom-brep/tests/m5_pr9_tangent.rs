@@ -445,8 +445,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Plane {
             frame: geom::Frame::new(
@@ -878,7 +877,7 @@ fn certify_line_at_interval(
         Point3::new(x, 0.0, 0.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     )
-    .map_scalar(lift);
+    .map_scalar(geom_core::lift::Stated(lift));
     let (t0, t1) = (lift(0.0), lift(1.0));
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
     let spec = EdgeCurveSpec {

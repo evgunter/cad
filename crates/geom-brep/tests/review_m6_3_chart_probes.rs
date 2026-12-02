@@ -155,8 +155,7 @@ fn probe_torus_inner_equator_certifies_at_v_pi() {
     let center = Point3::new(-1.0, 0.5, 2.0);
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let carrier = Curve3::circle(center, Vec3::unit_z(), major - minor, Vec3::unit_x());
     let p = chart_pcurve(&carrier, &torus, band()).unwrap();

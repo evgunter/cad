@@ -70,8 +70,7 @@ pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.3, 1.0).normalize(),
             Vec3::unit_x(),
         ),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -157,14 +156,11 @@ fn cone_tilt_for(surface: &Surface<f64>, alpha: f64, h: f64, target: f64) -> f64
 /// crest's own parallel at `delta = 0`, otherwise none of the torus's
 /// circles, `δ²/2r` off it at most.
 fn crest_circle(surface: &Surface<f64>, delta: f64, phi: f64) -> Curve3<f64> {
-    let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { ring, .. } = *surface else {
         unreachable!("a crest circle is a torus's")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (s, c) = phi.sin_cos();
     let centre = Vec3::new(c, s, 0.0) * delta + Vec3::new(0.0, 0.0, minor_radius);
     framed_circle(
@@ -190,7 +186,7 @@ pub(super) fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(f),
+            &carrier.map_scalar(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
             &surface.map_scalar(geom_core::lift::Stated(&f)),
@@ -241,7 +237,7 @@ pub(super) fn certifies_projected_at(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
         &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     );
@@ -442,7 +438,7 @@ fn band_scale_circle_mints(carrier: &Curve3<f64>, span: (f64, f64), surface: &Su
         panic!("{span:?}: the band-scale circle mints at both scalars")
     };
     let f = Interval::from_f64;
-    let lift = |c: &Curve3<f64>| c.map_scalar(f);
+    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Stated(f));
     for (scalar, certified) in [
         (
             "f64",
@@ -514,7 +510,7 @@ pub(super) fn lemma_envelopes(
         f(span.0),
         f(span.1),
         &p_i.chart_box(f(span.0), f(span.1)),
-        &carrier.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
         &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
         None::<geom_core::NoLane>,
@@ -595,12 +591,9 @@ fn form_at<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let q = (p - center).norm();
             (q - radius.get()) * (q + radius.get())
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (_, rho, h) = split(center, axis);
             let tube = |x: T| x.powi(2) + h.powi(2) - minor_radius.powi(2);
@@ -648,8 +641,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         ] {
             let surface = Surface::Torus {
                 frame: geom::Frame::new(at, axis, u_ref),
-                major_radius: major,
-                minor_radius: major * ratio,
+                ring: geom::RingTorus::fixture(major, major * ratio, geom_core::Tol::witness()),
             };
             for target in [1e-12, 2e-10, 1e-9] {
                 let delta = (2.0 * major * ratio * target).sqrt();
@@ -714,7 +706,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         let bound =
             super::mutants::form_uncharged(bound.harmonics).unwrap_or_else(|| bound.bound());
         let (carrier_i, surface_i) = (
-            carrier.map_scalar(f),
+            carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         let exact = (0..2048)
@@ -938,7 +930,7 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     );
     let f = Interval::from_f64;
     let (ci, si) = (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     );
     let pi = projected::project(&ci, Some((f(0.0), f(TAU))), &si, b)
@@ -1044,7 +1036,7 @@ fn a_lane_choices_azimuth_refusal_ends_not_yet() {
         }
     }
     let (ci, si) = (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     );
     let mut image_i = projected::project(&ci, Some((f(0.0), f(SPAN))), &si, b)
@@ -1151,8 +1143,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 let (major, minor) = (scale, scale * ratio);
                 let surface = Surface::Torus {
                     frame: geom::Frame::new(place, axis, u_ref),
-                    major_radius: major,
-                    minor_radius: minor,
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 };
                 let carrier = if s.below(2) == 0 {
                     let delta = (2.0 * minor * off(&mut s)).sqrt();
@@ -1265,7 +1256,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
                 &surface.map_scalar(geom_core::lift::Stated(&f)),
                 b,
@@ -1310,7 +1301,7 @@ fn minted_and_certified(
 ) -> [Result<f64, PcurveCertifyError>; 2] {
     let f = Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     );
     [
@@ -1352,7 +1343,8 @@ fn ends_not_yet(e: &PcurveCertifyError) -> bool {
 ///   radius, the box's spread rather than the pose's, filed as
 ///   `work/pcert/the-cones-fidelity-lever-reads-the-boxs-spread-not-the-poses.md`),
 ///   reaches the band, where it ends "not yet";
-/// - a crest circle on a near-horn torus (`r = R − 1e-5`), whose fidelity
+/// - a crest circle on a near-horn torus (`r = R − 1e-5`, at an ε whose
+///   band reads it a ring), whose fidelity
 ///   reads the tube's core `1e-5` away: at `Interval` its envelope lands
 ///   in band, the lane's escalation (`GeneralLane`);
 /// - a chord of a cylinder dipping `0.6·zero` inside the wall (a line
@@ -1409,21 +1401,25 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
         }
     }
 
-    let horn = torus(1.0, 1.0 - 1e-5);
-    let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
-    let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
-    assert!(
-        at_interval.as_ref().err().is_some_and(|e| {
-            matches!(
-                e,
-                PcurveCertifyError::Escalated {
-                    check: PcurveCheck::GeneralLane,
-                    ..
-                }
-            ) && ends_not_yet(e)
-        }),
-        "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
-    );
+    // The near-horn torus exists only where the run's band reads its
+    // ring `1e-5` past the band (a torus holds a ring, `geom::RingTorus`).
+    if geom::RingTorus::new(1.0, 1.0 - 1e-5, band()).is_ok() {
+        let horn = torus(1.0, 1.0 - 1e-5);
+        let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
+        let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
+        assert!(
+            at_interval.as_ref().err().is_some_and(|e| {
+                matches!(
+                    e,
+                    PcurveCertifyError::Escalated {
+                        check: PcurveCheck::GeneralLane,
+                        ..
+                    }
+                ) && ends_not_yet(e)
+            }),
+            "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
+        );
+    }
 
     let wall = cylinder(1.0);
     let a = (1.0 - 0.6 * zero()).acos();
@@ -1495,7 +1491,7 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
             "Interval",
             PcurveCache::certify(
                 chart_pcurve_over(
-                    &chord.map_scalar(f),
+                    &chord.map_scalar(geom_core::lift::Stated(f)),
                     f(span.0),
                     f(span.1),
                     &wall.map_scalar(geom_core::lift::Stated(&f)),
@@ -1505,7 +1501,7 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
                 .translate(f(TAU), f(0.0)),
                 f(span.0),
                 f(span.1),
-                &chord.map_scalar(f),
+                &chord.map_scalar(geom_core::lift::Stated(f)),
                 &wall.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
@@ -1592,7 +1588,7 @@ fn a_foreign_stored_row_never_ends_not_yet() {
     ];
     for (what, surface, a, span) in rows {
         let (a_i, s_i) = (
-            a.map_scalar(f),
+            a.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         let row = chart_pcurve_over(&a, span.0, span.1, surface, band())
@@ -1613,7 +1609,7 @@ fn a_foreign_stored_row_never_ends_not_yet() {
                     "Interval",
                     row_i
                         .recertify(
-                            &b.map_scalar(f),
+                            &b.map_scalar(geom_core::lift::Stated(f)),
                             (f(span.0), f(span.1)),
                             &s_i,
                             band(),

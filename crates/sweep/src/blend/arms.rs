@@ -352,6 +352,47 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
 pub(crate) const FRUSTUM_OFF_ITS_EIGHTH_TURN: &str = "a chamfer frustum's half-angle, which equal \
      setbacks on coaxial supports put an eighth turn off the axis, is no half-angle";
 
+/// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
+/// and the ring half, which is that radius again: `R = r + r`, then the
+/// ring decided on the run's band on the numbers it holds
+/// ([`geom::RingTorus::of_halves`], the tube under the convention's tube
+/// row). At `f64` the doubling is exact and the held half reads `r`
+/// again, the size predicate 1 decided past the band, so a refusal is
+/// that premise broken: [`RING_PAST_THE_BAND`].
+///
+/// # Errors
+///
+/// [`super::BlendError::SurgeryInvariant`] where a half is not decided
+/// positive; [`super::BlendError::ComputedSize`]
+/// ([`ArmSize::CornerRing`]) where `r + r` is no finite length.
+pub(crate) fn corner_ring<T: geom_core::Decide>(
+    tube: geom_core::Size<T>,
+    at: topo::EntityId,
+    band: geom_core::Band,
+) -> Result<geom::RingTorus<T>, super::BlendError> {
+    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
+        |not| match not {
+            geom::NotARingTorus::Unbounded(refusal) => super::BlendError::ComputedSize {
+                at,
+                size: ArmSize::CornerRing,
+                refusal,
+            },
+            geom::NotARingTorus::NotARing(_) => super::BlendError::SurgeryInvariant {
+                at,
+                detail: RING_PAST_THE_BAND,
+            },
+        },
+    )
+}
+
+/// **The premise a mixed corner's ring's mint stands on**: its tube and
+/// its ring half are both the request's size, which predicate 1 decided
+/// past the run's band before any arm was built ([`BALL_PAST_THE_BAND`]'s
+/// premise).
+pub(crate) const RING_PAST_THE_BAND: &str = "a corner torus's ring, whose tube and ring half are \
+     the request's size the size gate decided past the band, was not decided a ring where its \
+     surface is minted";
+
 /// **The premise every ball's mint stands on**: predicate 1 decides the
 /// request's size past the run's band before any arm is built, so the
 /// same size read on the same band where its surface comes to exist is
@@ -446,11 +487,9 @@ impl<T: Real> ArmRecord<T> {
             (BandRecord::Torus { frame, spine, tube }, Some(token))
                 if token.certifies(spine, tube.get(), band) =>
             {
-                let ring = geom::RingTorus::of_regular_spine(token);
                 Surface::Torus {
                     frame,
-                    major_radius: ring.major_radius(),
-                    minor_radius: ring.minor_radius(),
+                    ring: geom::RingTorus::of_regular_spine(token),
                 }
             }
             (BandRecord::Torus { .. }, _) | (_, Some(_)) => return Err(Unminted::Unregulated),

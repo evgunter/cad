@@ -1258,8 +1258,7 @@ mod tests {
         };
         let band = Surface::Torus {
             frame,
-            major_radius: 0.3,
-            minor_radius: 1e-3,
+            ring: geom::RingTorus::fixture(0.3, 1e-3, geom_core::Tol::witness()),
         };
         let bound = 2.0 * core::f64::consts::SQRT_2;
         let mut raw_outside = 0usize;

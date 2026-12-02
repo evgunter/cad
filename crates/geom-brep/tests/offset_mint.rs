@@ -89,8 +89,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                major_radius: 4.0,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(4.0, 1.0, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -164,12 +163,9 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             let center = frame.origin();
             sphere_dist(center, radius.get(), q)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             torus_dist(center, axis, major_radius, minor_radius, q)
         }
@@ -233,11 +229,9 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             v(&mut out, axis);
             v(&mut out, u_ref);
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             p(&mut out, center);
             v(&mut out, axis);
@@ -454,8 +448,7 @@ fn cyl(radius: f64) -> Surface<f64> {
 fn torus(major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -541,15 +534,45 @@ fn torus_ring_refuses_spindle_crossing() {
     // Well inside both margins, the mint carries R and updates r.
     let minted = offset_surface(&torus(2.0, 1.0), 0.5, band()).unwrap();
     let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
+        ring: torus_ring, ..
     } = minted
     else {
         panic!("torus offset must stay a torus");
     };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     assert_eq!(major_radius.to_bits(), 2.0f64.to_bits());
     assert_eq!(minor_radius.to_bits(), 1.5f64.to_bits());
+}
+
+/// **The offset torus mints its own ring on the run's band, the tube
+/// under the offset's floor row, then the ring under the convention's**
+/// (`[sizes]`): an offset whose realized tube, or whose realized
+/// ring half, the band does not decide escalates under that half's row,
+/// and a minted offset is one decision a half, in that order. Every
+/// torus the offset hands on holds its ring, so no reader re-decides it.
+///
+/// Mutants: the tube decided under `torus_tube_positive` (the first
+/// row moves); the ring decided first (the order moves).
+#[test]
+fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    for (what, d, row) in [
+        ("the tube", -(1.0 - mid), "offset_radius_floor"),
+        ("the ring half", 1.0 - mid, "ring_torus_convention"),
+    ] {
+        match offset_surface(&torus(2.0, 1.0), d, b) {
+            Err(OffsetError::Escalated { source }) => {
+                assert_eq!(source.predicate, Some(row), "{what}");
+            }
+            other => panic!("{what} in the band escalates, got {other:?}"),
+        }
+    }
+    let log = geom_core::k_stats::Bracket::open();
+    offset_surface(&torus(2.0, 1.0), 0.25, b).expect("a ring past the band");
+    let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+    assert_eq!(rows, ["offset_radius_floor", "ring_torus_convention"]);
 }
 
 /// NURBS is not closed under offset: a typed refusal that names the
@@ -769,8 +792,7 @@ fn offset_distance_reads_back_the_minted_distance() {
         },
         Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         },
         Surface::Cone {
             frame: geom::Frame::new(o, z, x),

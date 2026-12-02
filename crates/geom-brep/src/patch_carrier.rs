@@ -244,12 +244,9 @@ mod tests {
                 };
                 ray((s, c)).min(ray((s, -c)))
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let (rho, h) = rho_h(p, center, axis);
                 ((rho - major_radius).hypot(h) - minor_radius).abs()
@@ -277,8 +274,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     }
 

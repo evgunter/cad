@@ -407,8 +407,7 @@ fn coaxial_torus_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         what: format!("coaxial torus z {z} R {big} r {r}"),
         partner: Surface::Torus {
             frame: geom::Frame::new(k.apex + k.a * z, k.a, k.e1),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         },
         window: z.abs() + big + r + 0.2 * sc,
         count: Count::Parallels(&[0, 2, 4]),

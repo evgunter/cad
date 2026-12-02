@@ -96,8 +96,7 @@ fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                major_radius: 3.0,
-                minor_radius: 1.25,
+                ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -166,8 +165,7 @@ fn all_partials_match_finite_differences() {
 fn torus_duv_hand_computed() {
     let t = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let duv = t.deriv_uv(PI / 3.0, FRAC_PI_4);
     let expect = Vec3::new(
@@ -276,8 +274,7 @@ fn latitude_conventions() {
     assert!((np.z - 2.0).abs() <= 1e-15);
     let t = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let outer = t.eval(0.0, 0.0);
     assert_eq!(outer.x, 4.0); // R + r: outer equator, farthest from axis

@@ -37,15 +37,11 @@ fn v(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
 
 fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (f64, f64, f64) {
     let s = body.face_surface(face).unwrap();
-    let Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = *s
-    else {
+    let Surface::Torus { frame, ring, .. } = *s else {
         panic!("the band's surface is a torus, got {s:?}");
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let center = frame.origin();
     (major_radius, minor_radius, center.y)
 }

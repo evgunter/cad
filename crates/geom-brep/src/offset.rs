@@ -75,11 +75,9 @@
 //!   negative refuses ([`OffsetError::RadiusFloor`] — a collapsed or
 //!   near-collapsed offset is never minted); the ambiguity band
 //!   escalates.
-//! - `ring_torus_convention` ([`geom::ring_torus`], the convention's
-//!   one home, on the realized minor) — torus: margin `major − (minor + d)`, the
-//!   ring convention `R > r` (the same quantity tier-3 validation
-//!   nets as `DegenerateTorus`; refusing here keeps that net a second
-//!   net, not the first).
+//! - `ring_torus_convention` ([`geom::RingTorus::of`], the ring's one
+//!   mint, on the realized minor, after its tube's `offset_radius_floor`)
+//!   — torus: margin `major − (minor + d)`, the ring convention `R > r`.
 //!
 //! **Why the cone needs no refusal**: the mint carries `axis`,
 //! `u_ref`, and `half_angle` verbatim and translates the apex along
@@ -101,11 +99,8 @@
 //! downstream unchanged.
 
 use geom::Surface;
-use geom_core::{
-    Band, COINCIDENCE_RECOURSE, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Sign,
-};
+use geom_core::{Band, COINCIDENCE_RECOURSE, Indeterminate, KERNEL_DEFECT_ENDING, NOT_YET_ENDING};
 
-use crate::dihedral::decide;
 use geom::SurfaceKind;
 
 /// Which nappe of the double cone a face's material lies on.
@@ -351,16 +346,6 @@ pub fn offset_surface<T: geom_core::Decide>(
 ) -> Result<Surface<T>, OffsetError<T>> {
     let esc = |source| OffsetError::Escalated { source };
     let site = geom::RadiusMint::Offset.site();
-    // The realized-radius floor: the margin IS the float the mint
-    // would store (module docs — no separate exact-real spelling that
-    // could disagree with the stored sum at scale). A refusal echoes
-    // the metered value and the refusing kind as data.
-    let floor = |kind: SurfaceKind, realized: T| -> Result<(), OffsetError<T>> {
-        match decide(site.row(), Margin::of(realized), band).map_err(esc)? {
-            Sign::Positive => Ok(()),
-            Sign::Zero | Sign::Negative => Err(OffsetError::RadiusFloor { kind, realized }),
-        }
-    };
     // A cylinder's or a sphere's floor is its radius witness's mint: the
     // same row on the same margin, and the stored radius is what it
     // decided.
@@ -400,28 +385,48 @@ pub fn offset_surface<T: geom_core::Decide>(
             frame: *frame,
             radius: minted(SurfaceKind::Sphere, radius.get() + d)?,
         }),
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
-            let realized = *minor_radius + d;
-            floor(SurfaceKind::Torus, realized)?;
-            match geom::ring_torus(*major_radius, realized, band)
-                .map_err(esc)?
-                .sign
-            {
-                Sign::Positive => {}
-                Sign::Zero | Sign::Negative => {
-                    return Err(OffsetError::TorusRing {
-                        realized_minor: realized,
-                    });
+        Surface::Torus { frame, ring } => {
+            // The tube is the realized radius `r + d`, decided under the
+            // offset's row as a cylinder's is, and then the ring on the
+            // convention's: the ring's one mint.
+            let realized = ring.minor_radius() + d;
+            let ring = geom::RingTorus::of(
+                ring.major_radius(),
+                realized,
+                geom_core::SizeRole::Computed,
+                site,
+                band,
+            )
+            .map_err(|not| match not {
+                geom::NotARingTorus::NotARing(
+                    geom::NotARing::Tube {
+                        verdict: Err(source),
+                        ..
+                    }
+                    | geom::NotARing::Ring {
+                        verdict: Err(source),
+                        ..
+                    },
+                ) => esc(source),
+                geom::NotARingTorus::NotARing(geom::NotARing::Tube { .. }) => {
+                    OffsetError::RadiusFloor {
+                        kind: SurfaceKind::Torus,
+                        realized,
+                    }
                 }
-            }
+                geom::NotARingTorus::NotARing(geom::NotARing::Ring { .. }) => {
+                    OffsetError::TorusRing {
+                        realized_minor: realized,
+                    }
+                }
+                geom::NotARingTorus::Unbounded(refusal) => OffsetError::RadiusBeyondRange {
+                    kind: SurfaceKind::Torus,
+                    refusal,
+                },
+            })?;
             Ok(Surface::Torus {
                 frame: *frame,
-                major_radius: *major_radius,
-                minor_radius: realized,
+                ring,
             })
         }
         Surface::Spindle { .. } => Err(OffsetError::SpindleSheet),
@@ -493,13 +498,9 @@ pub fn offset_distance<T: geom_core::Real>(
                 ..
             },
         ) => Ok(onto_radius.get() - radius.get()),
-        (
-            Surface::Torus { minor_radius, .. },
-            Surface::Torus {
-                minor_radius: onto_minor,
-                ..
-            },
-        ) => Ok(*onto_minor - *minor_radius),
+        (Surface::Torus { ring, .. }, Surface::Torus { ring: onto, .. }) => {
+            Ok(onto.minor_radius() - ring.minor_radius())
+        }
         (
             Surface::Cone {
                 frame: cone_frame_2,

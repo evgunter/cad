@@ -175,8 +175,7 @@ fn one_sum_differential() {
             let extent = (big + r) * rng.r(1.0, 2.0);
             let torus = Surface::Torus {
                 frame: geom::Frame::new(c, a, x),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -217,8 +216,7 @@ fn one_sum_differential() {
             let q = c + x * d + perp(x, &mut rng) * (s * rng.r(-1.0, 1.0));
             let torus = Surface::Torus {
                 frame: geom::Frame::new(c, a, x),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),

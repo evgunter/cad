@@ -44,8 +44,7 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
     };
     let torus = |major_radius, minor_radius| Surface::Torus {
         frame: geom::Frame::new(o, axis, u_ref),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     };
     vec![
         (

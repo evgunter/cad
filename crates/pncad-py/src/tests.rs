@@ -4464,7 +4464,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chamfer_arm_unsupported",
             "computed_size",
             "convexity_sign_flip",
-            "corner_ring",
             "escalated",
             "face_clearance",
             "face_clearance_uncertified",
@@ -4509,7 +4508,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "curved_pierce_unsupported",
             "curved_sector_side_unsupported",
             "cut_outline_undecided",
-            "degenerate_torus",
             "edge_carrier_unsupported",
             "edge_in_face",
             "edge_undescribed",
@@ -6263,7 +6261,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "not_a_run",
             "off_trace",
             "on_carrier",
-            "torus",
             "unbounded_carrier",
             "uncovered",
             "undrawn",
@@ -6560,13 +6557,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // segment degenerate under the band, and the skin's segment that
     // does not convert, degenerate exactly; both name the same recourse.
     ("degenerate_segment", 2),
-    // Overlapping, not one fact: at rest the word is the ring half's
-    // decided refusal alone (a nonpositive tube is
-    // `unrepresentable_surface_datum` there); in the Boolean, wherever
-    // an operand's face normal is asked (the pierce, a section chord's
-    // region or holding face), it is either half's
-    // (`topo::TorusConvention`).
-    ("degenerate_torus", 2),
     // Three, and ALL THREE are one fact: `parse_error_tag`,
     // `persist_error_tag` and `edit_error_tag` each mean "the document
     // layer's dimension checker refused", at the text door, the load
@@ -6750,9 +6740,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact at the edit door and in the skin: a loft through fewer
     // than two sections.
     ("too_few_sections", 2),
-    // A coincidence: the kind a NURBS patch was promoted to, and a trace
-    // step's fault on a torus carrier.
-    ("torus", 2),
     // One fact at two doors: a step reading a face's trace refused
     // (`TraceRefusal`), carried by the evaluation's node error and by
     // the program's own check alike.

@@ -69,8 +69,7 @@ fn a_cone_and_a_coaxial_torus_derive_their_circle() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
-        major_radius: 0.140625,
-        minor_radius: 0.078125,
+        ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
     };
     let seed = Curve3::circle(Point3::new(0.0, 0.1875, 0.0), axis, 0.140625, u_ref);
     let c = derived(&cone, &torus, &seed);

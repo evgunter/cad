@@ -243,8 +243,9 @@
 //!   lane's endpoint treatment: its endpoints are recorded or
 //!   certified `Out`, and its interior is evidenced through the
 //!   neighbour faces as a coplanar line's is.
-//! - **The ring torus**, `R > r > 0` (`geom::require_ring_torus`): the
-//!   component counts of the torus arms need genus 1.
+//! - **The ring torus**, `R > r > 0`, which a torus holds
+//!   ([`geom::RingTorus`]): the component counts of the torus arms need
+//!   genus 1.
 //! - **Event vertices lie on `Σ` within the band**, the posture every
 //!   contact record takes.
 //! - **Witness points are within rounding of `Σ`** on `f64` — of their
@@ -890,17 +891,14 @@ pub(super) fn of_listed<
 fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band) -> Section<T> {
     let &geom::Surface::Torus {
         frame: carrier_frame,
-        major_radius: big_r,
-        minor_radius: r,
+        ring,
         ..
     } = t
     else {
         return Section::Intractable;
     };
+    let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (c, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    if geom::require_ring_torus(big_r, r, band).is_err() {
-        return Section::Intractable;
-    }
     let a = UnitVec3::squared(axis);
     match *p {
         geom::Surface::Plane { frame, .. } => {
@@ -1519,8 +1517,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
 /// otherwise; a pose question undecided, a closed-form count that
 /// pinches, and two tori decided one, R-tan, named by the decision; a
 /// crossing the closed form cannot order R-order; a radius not definitely
-/// positive, decided or not, and a torus off its ring convention,
-/// R-reach: an operand's size is no tangency, and the pair has no arm
+/// positive, decided or not, R-reach: an operand's size is no tangency, and the pair has no arm
 /// for it. A section a closed form counts is its components, each with
 /// whether it winds about each carrier and its witness, certified single
 /// when there is one, and the face whose chart boundary it reaches in a
@@ -1571,11 +1568,10 @@ pub(super) fn of_pair_section<T: Decide>(
             return Section::Tangent("pair_section_coincident");
         }
         // A kind pair the value serves refuses these on no arm of its
-        // own: an operand's size (decided or not), a torus off its ring,
-        // and the refusals of the arms it does not build.
+        // own: an operand's size (decided or not), and the refusals of
+        // the arms it does not build.
         Err(
             SectionError::DegenerateOperand { .. }
-            | SectionError::DegenerateTorus(_)
             | SectionError::WrongLane { .. }
             | SectionError::RoutesToGeneralRung { .. }
             | SectionError::NoRegion { .. }

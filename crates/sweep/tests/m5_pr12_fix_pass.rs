@@ -354,7 +354,7 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
                 let surface = f.body.face_surface(corner).unwrap();
                 let lift = Interval::from_f64;
                 let (ci, si) = (
-                    carrier.map_scalar(lift),
+                    carrier.map_scalar(geom_core::lift::Embed),
                     surface.map_scalar(geom_core::lift::Stated(&lift)),
                 );
                 let (i0, i1) = (lift(t0), lift(t1));

@@ -163,8 +163,7 @@ fn sphere_slit_on_two_coincident_edges() -> Body<f64> {
 fn torus_on_one_meridian_circle() -> Body<f64> {
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let minor = Curve3::circle(
         Point3::new(2.0, 0.0, 0.0),

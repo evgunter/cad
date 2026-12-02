@@ -711,8 +711,7 @@ fn a_coarse_carriers_extremum_mid_span_is_read_tightly() {
 fn a_torus_section_states_nothing() {
     let torus = Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.25,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.25, 0.25, geom_core::Tol::witness()),
     };
     let carrier = mapped_arc((0.0, 1.0), |x, y| Vec3::new(x, y, 0.0), p(0.0, 0.0, 0.0));
     let got = tube_bounds(

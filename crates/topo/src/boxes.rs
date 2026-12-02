@@ -1589,8 +1589,7 @@ pub(crate) mod tests {
             },
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ];
         for s in kinds {
@@ -1764,8 +1763,7 @@ pub(crate) mod tests {
         } else {
             Surface::Torus {
                 frame,
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             }
         });
         // A PARALLEL at `v`: the torus cut by the plane ⊥ the axis
@@ -2036,8 +2034,7 @@ pub(crate) mod tests {
                     face,
                     Surface::Torus {
                         frame: geom::Frame::new(center, axis, u_ref),
-                        major_radius: major,
-                        minor_radius: minor,
+                        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                     },
                 );
                 let b = face_box(&body, face, pad(), witness_band());
@@ -2095,8 +2092,7 @@ pub(crate) mod tests {
         let seed = body.mvfs(on(u0, 0.0), true).unwrap();
         let torus = body.add_surface(Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         });
         // The seed wears the torus before any circle is minted on it:
         // each circle's description names the torus and its cap's plane,
@@ -2661,105 +2657,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The ring convention holds the closed form back.** A spindle (`R < r`) breaks the closed form's premise:
-    /// `R + r·cos v` goes negative, and the best azimuth then depends on
-    /// the latitude. Along `u_ref` over `u ∈ [−0.1, 0.1]` and every `v`,
-    /// a spindle of `R = 0.3`, `r = 1` reaches `−0.700`, and the closed
-    /// form claims only `−0.6965`, so it must never be read there.
-    ///
-    /// On a real face the arm refuses it twice over: the chart window's
-    /// own slack guard reads `R − r` as a length and gives no window for
-    /// a spindle (held here on a ring face's caches read under a
-    /// spindle's radii), and the convention (`geom::is_ring_torus`) is
-    /// not decided. The window guard shadows the convention on a
-    /// spindle, so the near-horn face, `R − r` inside the band where the
-    /// window still reads, is what holds the convention alone: the cover
-    /// must be the whole tube there, and an arm whose guard read the
-    /// bracket or skipped the decision meets the rectangle.
-    #[test]
-    fn a_torus_outside_the_decided_ring_convention_keeps_the_whole_tube() {
-        use core::f64::consts::PI;
-        let (u, v) = ((-0.1, 0.1), (-PI, PI));
-        // The premise is load-bearing: the closed form under-claims a
-        // spindle, so the guard is what keeps it out.
-        let (big, small) = (0.3, 1.0);
-        let at = |uu: f64, vv: f64| (big + small * vv.cos()) * uu.cos();
-        let mut least = f64::INFINITY;
-        for i in 0..=200 {
-            for j in 0..=2000 {
-                let uu = u.0 + (u.1 - u.0) * f64::from(i) / 200.0;
-                let vv = v.0 + (v.1 - v.0) * f64::from(j) / 2000.0;
-                least = least.min(at(uu, vv));
-            }
-        }
-        let closed = -Cover::patch(
-            &geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            (big, small),
-            Some(ParamWindow::new(u.0, u.1)),
-            ParamWindow::new(v.0, v.1),
-        )
-        .unwrap()
-        .support(-Vec3::unit_x());
-        assert!(
-            closed > least + 1e-3,
-            "the closed form's least {closed} must under-claim the spindle's {least}, or this \
-             row no longer witnesses why the convention is decided"
-        );
-
-        let band = witness_band();
-        let pose = (
-            Point3::new(0.4, -0.3, 0.2),
-            Vec3::new(1.0, 2.0, 3.0).normalize(),
-        );
-        let u_ref = pose.1.orthonormal_basis().0;
-        let window = ((0.3, 1.9), (-0.7, 0.8));
-        let whole =
-            |major: f64, minor: f64| whole_tube((pose.0, pose.1, u_ref), (major, minor)).aabb(0.0);
-        // A ring face's certified caches, read under a spindle's radii:
-        // the window's slack guard refuses, so no lane reaches the
-        // closed form there whatever its convention reads.
-        let (body, face) = torus_wall(pose.0, pose.1, u_ref, 2.0, 0.5, window.0, window.1);
-        assert!(
-            read_window(&body, face, 2.0, 0.5).is_some(),
-            "the ring face's own window reads"
-        );
-        assert!(
-            read_window(&body, face, big, small).is_none(),
-            "a spindle's radii must give no window"
-        );
-
-        // The near-horn face: `R − r` inside the band, its window read.
-        let minor = 0.5;
-        let major = minor + 0.25 * band.zero();
-        let (body, face) = torus_wall(pose.0, pose.1, u_ref, major, minor, window.0, window.1);
-        assert!(
-            read_window(&body, face, major, minor).is_some(),
-            "the near-horn face's window must read, or this row does not hold the convention"
-        );
-        assert!(
-            !geom::is_ring_torus(major, minor, band),
-            "R − r = {:e} must lie inside the band",
-            major - minor
-        );
-        let want = whole(major, minor);
-        let boxed = face_box(&body, face, 0.0, band);
-        let (lo, hi) = crate::census::face_reach(&body, face, band).unwrap();
-        agrees_with_the_rule(&boxed, &want, major, "face_box on the near-horn face");
-        agrees_with_the_rule(
-            &Aabb {
-                min_x: lo.x,
-                min_y: lo.y,
-                min_z: lo.z,
-                max_x: hi.x,
-                max_y: hi.y,
-                max_z: hi.z,
-            },
-            &want,
-            major,
-            "face_reach on the near-horn face",
-        );
-    }
-
     /// **The window is the EDGE'S OWN SPAN, and it is the stored rows'
     /// `chart_box` hull** — the window reads the one harmonic span box,
     /// so a 22° patch's `u` window is 22° wide and sits where the face
@@ -2853,8 +2750,11 @@ pub(crate) mod tests {
                             face,
                             Surface::Torus {
                                 frame: geom::Frame::new(c, axis, u_ref),
-                                major_radius: major,
-                                minor_radius: minor,
+                                ring: geom::RingTorus::fixture(
+                                    major,
+                                    minor,
+                                    geom_core::Tol::witness(),
+                                ),
                             },
                         );
                         let b = face_box(&body, face, pad, witness_band());
@@ -3045,15 +2945,22 @@ pub(crate) mod tests {
         (big_r, r, d): (f64, f64, f64),
     ) -> (Body<f64>, FaceKey, EdgeKey) {
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
-        let carrier = Curve3::spiric(center, axis, u_ref, big_r, r, d, band).unwrap();
+        let carrier = Curve3::spiric(
+            center,
+            axis,
+            u_ref,
+            geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
+            d,
+            band,
+        )
+        .unwrap();
         let foot = center + u_ref * d;
         let plane_surface = Surface::Plane {
             frame: geom::Frame::new(foot, u_ref, axis.cross(u_ref)),
         };
         let torus_surface = Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         let (t0, t1) = (0.4, 2.9);
         let (body, face) = conic_sector(
@@ -3220,8 +3127,7 @@ pub(crate) mod tests {
                     Point3::origin(),
                     Vec3::unit_z(),
                     Vec3::unit_x(),
-                    big_r,
-                    r,
+                    geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                     d,
                     band,
                 )
@@ -3261,8 +3167,7 @@ pub(crate) mod tests {
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::unit_x(),
-                big_r,
-                r,
+                geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 d,
                 band,
             )
@@ -3357,9 +3262,14 @@ pub(crate) mod tests {
                 let iframe: BoxAxes<Interval> =
                     BoxAxes::Rows([ivv(rows[0]), ivv(rows[1]), ivv(rows[2])]);
                 for &(big_r, r, d) in &tori {
-                    let Ok(carrier) =
-                        Curve3::spiric(c, Vec3::unit_z(), Vec3::unit_x(), big_r, r, d, band)
-                    else {
+                    let Ok(carrier) = Curve3::spiric(
+                        c,
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                        geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
+                        d,
+                        band,
+                    ) else {
                         continue;
                     };
                     boxed += 1;
@@ -3376,7 +3286,7 @@ pub(crate) mod tests {
                         max_y: hi.y,
                         max_z: hi.z,
                     };
-                    let icarrier = carrier.map_scalar(iv);
+                    let icarrier = carrier.map_scalar(geom_core::lift::Stated(iv));
                     let (lo, hi) =
                         edge_cover_over(&icarrier, (iv(t0), iv(t1)), (ivp(ends.0), ivp(ends.1)))
                             .unwrap()
@@ -3473,8 +3383,7 @@ pub(crate) mod tests {
             Point3::origin(),
             Vec3::unit_z(),
             Vec3::unit_x(),
-            big_r,
-            r,
+            geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             d,
             band,
         ) {

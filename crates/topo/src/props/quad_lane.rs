@@ -121,7 +121,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             edges
                 .iter()
                 .map(|e| LoopEdge {
-                    carrier: e.carrier.map_scalar(Interval::from_certified),
+                    carrier: e.carrier.map_scalar(geom_core::lift::Certified),
                     carrier_id: e.carrier_id,
                     t0: Interval::from_certified(e.t0),
                     t1: Interval::from_certified(e.t1),
@@ -267,12 +267,10 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => Surface::Torus {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
         },
         Surface::Spindle {
             frame: carrier_frame,
@@ -299,13 +297,11 @@ pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> O
         Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => Curve3::Spiric {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         },
         Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
@@ -611,18 +607,15 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 },
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             (
                 center,
                 quad::RotationalChartQ::Torus {
-                    major: iv(*major_radius),
-                    minor: iv(*minor_radius),
+                    major: iv(major_radius),
+                    minor: iv(minor_radius),
                     outward: sense,
                 },
             )
@@ -638,7 +631,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     };
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     let lifted_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(iv),
+        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
         carrier_id: e.carrier_id,
         t0: iv(e.t0),
         t1: iv(e.t1),
@@ -836,13 +829,14 @@ fn spiric_edge_q(
 ) -> Option<spiric::SpiricEdgeQ> {
     let Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = e.carrier
     else {
         return None;
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     Some(spiric::SpiricEdgeQ {
         centre: rv(center - reference),
@@ -937,7 +931,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<LaneRun, PropsError> {
     let centre = centre.unwrap_or_else(Point3::origin);
     let lift = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(Interval::from_certified),
+        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
         carrier_id: e.carrier_id,
         t0: Interval::from_certified(e.t0),
         t1: Interval::from_certified(e.t1),
@@ -1997,6 +1991,13 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 
+/// **A carrier as the interval carrier holding it**: every scalar crossed
+/// through its certified enclosure ([`geom_core::lift::Certified`]), the
+/// sealed lift a spiric's ring crosses with.
+pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
+    c.map_scalar(geom_core::lift::Certified)
+}
+
 #[cfg(test)]
 mod tests {
     /// **The spiric arm's builder refuses what its terms cannot read**
@@ -2028,8 +2029,7 @@ mod tests {
                         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                     ),
-                    major_radius: iv(major),
-                    minor_radius: iv(minor),
+                    ring: geom::RingTorus::fixture(iv(major), iv(minor), geom_core::Tol::witness()),
                     offset: iv(0.05),
                 },
                 iv(0.3),
@@ -2229,8 +2229,7 @@ mod tests {
                     Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                     Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                 ),
-                major_radius: iv(2.0),
-                minor_radius: iv(1.0),
+                ring: geom::RingTorus::fixture(iv(2.0), iv(1.0), geom_core::Tol::witness()),
                 offset: iv(0.5),
             };
             let (p0, p1) = (spiric.eval(iv(-FRAC_PI_2)), spiric.eval(iv(FRAC_PI_2)));
@@ -2314,7 +2313,8 @@ mod tests {
                 .expect("the cap lies on one nappe");
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
-                    e.carrier.map_scalar(Interval::from_certified),
+                    e.carrier
+                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,

@@ -316,14 +316,14 @@ impl<'a> AnalyticRow<'a> {
                 radius: radius.get(),
                 widest: self.window,
             },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Torus {
-                major: major_radius,
-                minor: minor_radius,
-            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Analytic::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Spindle {
                 major_radius,
                 minor_radius,
@@ -573,11 +573,9 @@ impl<'a> AnalyticRow<'a> {
                 cert::cert_cone(half_angle.get(), uv, singular),
                 cert::cone_scale(half_angle.get(), uv),
             ),
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let bound = cert::cert_torus(major_radius, minor_radius, uv);
                 (bound, cert::uv_scale(bound, uv))
             }
@@ -756,8 +754,7 @@ mod tests {
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
-            major_radius: 2.0,
-            minor_radius: 0.6,
+            ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
         };
         let distance = |surface: &Surface<f64>, p: Point3<f64>| -> f64 {
             let split = |w: Vec3<f64>| {
@@ -776,11 +773,9 @@ mod tests {
                         .into_iter()
                         .fold(f64::INFINITY, f64::min)
                 }
-                Surface::Torus {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => {
+                Surface::Torus { ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (h, rho) = split(p - origin);
                     ((rho - major_radius).hypot(h) - minor_radius).abs()
                 }
@@ -1078,8 +1073,7 @@ mod tests {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, z, x),
-                    major_radius: 1.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
                 },
                 Analytic::Torus {
                     major: 1.0,

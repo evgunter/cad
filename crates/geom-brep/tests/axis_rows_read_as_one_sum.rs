@@ -375,8 +375,7 @@ fn cone_cylinder_decides_the_offset_and_the_tilt_as_one_sum() {
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 4.0 * R,
+        ring: geom::RingTorus::fixture(1.0, 4.0 * R, geom_core::Tol::witness()),
     }
 }
 

@@ -1538,9 +1538,12 @@ pub(crate) fn chart_at<T: Decide>(
         Surface::Plane { .. } => ProjectedChart::Plane,
         Surface::Cylinder { .. } => ProjectedChart::Cylinder,
         Surface::Sphere { .. } => ProjectedChart::Sphere,
-        Surface::Torus { major_radius, .. } => ProjectedChart::Torus {
-            major: major_radius,
-        },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            ProjectedChart::Torus {
+                major: major_radius,
+            }
+        }
         Surface::Cone { half_angle, .. } => {
             let (sin, cos) = half_angle.sin_cos();
             let nappe = nappe_of(mid(), band)?;
@@ -2329,14 +2332,14 @@ impl<S: Real> Meters<S> {
                 let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), cross);
                 Self::Cone { sin, cos, locus }
             }
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => Self::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Self::Torus {
+                    major: cross(major_radius),
+                    minor: cross(minor_radius),
+                }
+            }
             Surface::Spindle {
                 major_radius,
                 minor_radius,
@@ -3545,11 +3548,9 @@ pub(super) fn projected_envelope<T: Decide>(
         Surface::Cone { half_angle, .. } => {
             T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             (major_radius + minor_radius) / reach(major_radius - minor_radius - incidence - d)?
                 + minor_radius / reach(minor_radius - incidence - d)?
         }
@@ -3625,18 +3626,13 @@ pub(super) fn projected_envelope<T: Decide>(
             let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
             terms.add(EnvelopeTerm::FidelityV, drift * (v_reach + incidence + d));
         }
-        (
-            ProjectedChart::Torus { major },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            },
-        ) => {
-            let core = reach(*minor_radius - incidence - d)?;
+        (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let core = reach(minor_radius - incidence - d)?;
             terms.add(
                 EnvelopeTerm::FidelityV,
-                *minor_radius * (major - *major_radius).abs() / core,
+                minor_radius * (major - major_radius).abs() / core,
             );
         }
         _ => {}
@@ -3853,10 +3849,10 @@ pub(super) fn run_projected_checks<T: Decide>(
             PcurveCheck::AzimuthPeriod,
             PcurveCertifyError::AzimuthPeriodExceeded,
         )?;
-        if let Surface::Torus { minor_radius, .. } = *surface {
+        if let Surface::Torus { ring, .. } = *surface {
             let tube = Extent::between(swept.v_min, swept.v_max);
             period_gate(
-                one_turn.not_over(PERIOD_EXACT, tube, Exact::new(minor_radius), band),
+                one_turn.not_over(PERIOD_EXACT, tube, Exact::new(ring.minor_radius()), band),
                 PcurveCheck::TubePeriod,
                 PcurveCertifyError::TubePeriodExceeded,
             )?;

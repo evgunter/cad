@@ -407,8 +407,7 @@ fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
 fn a_torus_minor_circle_arc_stays_on_one_meridian_at_any_span() {
     let tor = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let minor = |u: f64, t0: f64, t1: f64, a, b| {
         edge(

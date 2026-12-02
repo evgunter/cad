@@ -1743,8 +1743,7 @@ mod tests {
                 "torus",
                 geom::Surface::Torus {
                     frame: geom::Frame::new(o, a, u),
-                    major_radius: 2.0,
-                    minor_radius: 0.6,
+                    ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
                 },
             ),
         ]
@@ -2052,8 +2051,7 @@ mod tests {
         assert_eq!(side(&cone, p, n, arc(p, y, -x, 2.0, q)), a, "cone wide arc");
         let tor = |minor| geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
         };
         let p = pt(3.0, 0.0, 0.0);
         assert_eq!(side(&tor(1.0), p, x, line(p, y, 0.3)), a, "outer parallel");

@@ -484,10 +484,9 @@ pub(super) enum WallKind<T: Real> {
     Torus {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Major radius `R` = the center's radial coordinate.
-        major: T,
-        /// Minor radius `r` = the carrier radius (`R > r` classified).
-        minor: T,
+        /// `R` = the center's radial coordinate over `r` = the carrier
+        /// radius, decided a ring where the wall was classified.
+        ring: geom::RingTorus<T>,
     },
     /// Arc centered off the axis on a circle that reaches it: one sheet
     /// of a spindle or horn torus.
@@ -772,11 +771,17 @@ pub(super) fn classify_segment<T: Decide>(
             // the side of the axis the arc lies on, with `R = rc`.
             let reach = classify(ClearanceDecision::ArcReach, Margin::of(rc - radius))?;
             if matches!(reach, Sign::Positive) {
+                let ring = geom::RingTorus::new(rc, radius, band).map_err(|_| {
+                    RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RING_PAST_THE_BAND,
+                    }
+                })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Torus {
                         center_sk: centre,
-                        major: rc,
-                        minor: radius,
+                        ring,
                     },
                     sense,
                 });
