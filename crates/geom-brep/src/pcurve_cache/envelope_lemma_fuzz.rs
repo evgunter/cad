@@ -1333,11 +1333,14 @@ fn every_arm_and_term_is_load_bearing_in_a_pinned_sweep() {
 /// `Interval`, which the row that pins the witness reads.
 fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     let (rho, reach) = (axis_rho(), TAU);
-    // On the chart: the cone's rim at its own height, the near-horn
-    // lemon sheet's equator.
+    // On the chart: the cone's rim at its own height, the lemon sheet's
+    // parallel of radius `ρ` near its upper apex, `R + r·cos v = ρ`.
     let h = match *chart {
         Surface::Cone { half_angle, .. } => rho / half_angle.tan(),
-        Surface::Spindle { .. } => 0.0,
+        Surface::Spindle { sheet, .. } => {
+            let (big, r) = (sheet.major_radius(), sheet.minor_radius());
+            r * (1.0 - ((rho - big) / r).powi(2)).sqrt()
+        }
         _ => unreachable!("zero_winding_axis_circle: a cone or a spindle sheet"),
     };
     let on_axis = circle(
@@ -1782,11 +1785,13 @@ fn axis_rho() -> f64 {
 /// The charts [`zero_winding_axis_circle`] is drawn on, with the arm each
 /// selects: a cone narrow enough that a rim of [`axis_rho`] sits clear
 /// of the apex's sliver (its height `ρ/tan α` a hundred radii up, two
-/// and a half times the band's escalation), and a near-horn lemon
-/// spindle sheet (`R < 0`) whose equator is that rim, read by the torus
+/// and a half times the band's escalation), and a lemon spindle sheet
+/// (`R < 0`) whose parallel near its apex is that rim, read by the torus
 /// chart's parallel arm. A ring torus holds `R − r` past the band
-/// (`geom::RingTorus`), so no parallel of one is within the band of its
-/// axis: the sheet is where the arm still meets such a circle.
+/// (`geom::RingTorus`), and a sheet its far end `R + r` past it
+/// (`geom::SpindleSheet`), so no ring's parallel and no sheet's equator
+/// is within the band of its axis: a sheet's parallel beside its apex is
+/// where the arm still meets such a circle.
 fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
     [
         (
@@ -1799,11 +1804,7 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
         (
             Surface::Spindle {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                sheet: geom::SpindleSheet::fixture(
-                    -1.5,
-                    1.5 + axis_rho(),
-                    geom_core::Tol::witness(),
-                ),
+                sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
             },
             "torus parallel, zero winding",
         ),

@@ -949,16 +949,20 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 /// ends each under its own row once, and the at-rest check and the
 /// injectivity walk over the body decide none of them again. Two readings
 /// of "decide": by name, the mint's four rows; by value, under any row,
-/// the range's three margins `R + r`, `R` and `R − r` at `f64`, spelled as
-/// a reader spells them (`geom_core::k_stats::margin_watch`, bit for bit).
+/// the sphere end's and the horn end's margins `R` and `R − r` at `f64`,
+/// spelled as a reader spells them (`geom_core::k_stats::margin_watch`,
+/// bit for bit).
 ///
 /// Its limits. A re-decision spelled otherwise, or read at `Interval`,
 /// escapes the watch; the injective arm has its own row at its door
 /// (`topo`'s `a_spindle_sheet_is_injective_by_its_kind_and_decides_no_sheet`),
-/// as has the chart arm's tube (`a_sheets_tube_arm_is_its_held_tube`). The
-/// tube `r` is not watched: it is the radius of the sheet's own meridian
-/// circles, which readings of those circles classify; a re-decision of
-/// it alone is caught here only under its own row.
+/// as has the chart arm's tube (`a_sheets_tube_arm_is_its_held_tube`).
+/// Neither the tube `r` nor the far end's `R + r` is watched: they are the
+/// radius of the sheet's meridian circles and of its equator, which a
+/// reading of a point on them classifies (`pcurve_chart_placement` reads
+/// the apple's equator at `1.4`). A re-decision of either alone is caught
+/// here only under its own row; every retired reader decided the four
+/// ends in order, so it classifies `R` and `R − r` after them.
 ///
 /// Mutant: tier 3's retired range check, or the injective arm's, restored
 /// under any row classifies a watched margin.
@@ -984,7 +988,7 @@ fn a_revolved_sheet_is_decided_once_at_its_wall() {
         let body = football::<f64>(big, 0.0);
         assert_eq!(rows(log), ends, "{what}: its wall decides its sheet once");
         let log = Bracket::open();
-        let watch = margin_watch::watch(&[big + 1.0, big, big - 1.0]);
+        let watch = margin_watch::watch(&[big, big - 1.0]);
         assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "{what}");
         holds_alone(what, &injective(&body, None, BUDGET), &body);
         let hits = watch.finish();
