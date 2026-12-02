@@ -224,3 +224,10 @@ ratified text, so the orchestrator adopted them rather than opening an
   - the prose is fixed.
   The recourse wording waits on Ev's answer on the PR.
 - 2026-12-02 — **A main red STRUT caused.** PR 7918's `vrev_acceptance_set.rs` mounts `reversal_contract` from `geom/tests` by `#[path]`, which sweep's aggregation guard refuses (`every_suite_file_is_aggregated`, slow set). The U1 lane found it and filed it. A fast lane is fixing it as its own PR, with one home for the contract. Process note: the PR 7918 review read the sweep file but did not run the slow-set guard, and the merge went ahead without hosted CI, which was in the runner backlog. A slow-set row that only fires on PRs editing `all.rs` is invisible to both.
+- 2026-12-02 — U2 (PR 7941) fix pass, at `9021605088`.
+  - **Done:** check 12 is now exact. The merge, check 12 and the gate share one test and one enumeration, a curved pair is reported only where a trial merge glues it, and the doors end with the full merge. The mesher regression is fixed in the mesher (`flip_boundary_slivers`). Every MINOR is addressed.
+  - **Still red, 21 rows:**
+    - 15 hand-split curved fixtures;
+    - 5 step-import rows (the split-sphere file now merges; the seam-region rows are untraced);
+    - a door-built torus lens that refuses at the revolve's finish, because the continuation ladder reads two distinct tori undecided via a sampled witness.
+  - **Second fix pass:** a structural torus–torus rung (axis, centre, radii, decided with margins, as the plane rung is); the fixtures by subject; the import rows traced, not papered over; then the unmeasured slow set.
