@@ -144,13 +144,14 @@ pub use edit::{
 pub use eval::measure::ObservedRefusal;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
-    ComputingTwist, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal, Epoch,
-    EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, Framed, Held, NamingKey,
-    NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue,
-    PartFault, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, SplitSide, Stop, Stopped,
-    ValuePayload, evaluate, traced_faces,
+    Citing, ComputingTwist, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
+    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyResult, Framed,
+    Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
+    NodeStanding, NodeValue, NotNamed, PartFault, Piece, Pieces, PoseValue, ProfileLane,
+    ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stop, Stopped,
+    ValuePayload, Whole, evaluate, traced_faces,
 };
-pub use eval::{BoundToRecord, OwnRecord, RecordMispairing, evaluate_recorded};
+pub use eval::{BoundToRecord, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded};
 pub use refusal::Refusal;
 pub use sentence::{
     Labelled, LabelledBy, Labels, PASS_A_RESOLVER, RAISE_THE_MEMBER_BUDGET, Recourse, Staged,
@@ -161,6 +162,8 @@ pub use spoken::{
     held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
 };
 
+#[cfg(debug_assertions)]
+pub use eval::halves_gathered_on_this_thread;
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
     ParamValue, Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count,
@@ -188,19 +191,18 @@ pub use measure::{
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};
 pub use names::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactRefusal, CrossingSensesShape, CurveKind,
-    CurveKindSet, Denotation, DisagreeShape, DuplicateName, EntityKey, EntityKind, EntityNamed,
-    EntityRef, Entry, FaceName, FragmentGroups, GeomPred, InterrogateError, JoinShape,
+    CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal, CrossingSensesShape,
+    CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName, EntityKey, EntityKind,
+    EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred, InterrogateError, JoinShape,
     KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable,
     NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef,
     ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
     SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
     SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet,
     TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    band, band_pi, band_rim, band_rim_pi, carried, denotation, edge_carrier_kind, edge_frame,
-    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
-    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
-    vertex_position,
+    band, band_rim, carried, denotation, edge_carrier_kind, edge_frame, face_carrier_kind,
+    face_frame, family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body,
+    role_leaf, select, select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,

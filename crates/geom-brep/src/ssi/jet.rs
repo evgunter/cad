@@ -261,15 +261,15 @@ pub(crate) fn implicit_path_jet(
             let center = frame.origin();
             let q = r.sub_const(center);
             let d2q = q.dot(q);
-            d2q.sub(Poly3::constant(radius * radius))
-                .scale(1.0 / (2.0 * radius))
+            d2q.sub(Poly3::constant(radius.get() * radius.get()))
+                .scale(1.0 / (2.0 * radius.get()))
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let (_, w) = axial_radial(r, origin, axis);
             let w2 = w.dot(w);
-            w2.sub(Poly3::constant(radius * radius))
-                .scale(1.0 / (2.0 * radius))
+            w2.sub(Poly3::constant(radius.get() * radius.get()))
+                .scale(1.0 / (2.0 * radius.get()))
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -337,7 +337,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.25,
+            radius: geom::Radius::fixture(1.25, geom_core::Tol::witness()),
         }
     }
 
@@ -348,7 +348,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.8,
+            radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
         }
     }
 
@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn a_nurbs_operand_yields_poison_never_a_number() {
-        let s = Surface::nurbs_placeholder();
+        let s = geom::test_support::unit_patch();
         let j = implicit_path_jet(&s, Point3::new(0.0, 0.0, 0.0), Vec3::zero(), Vec3::zero());
         assert!(j.value().is_nan() && j.d3().is_nan());
     }

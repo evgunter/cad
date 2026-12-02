@@ -31,7 +31,7 @@
 # which err the safe way.
 
 
-boolean-names-splitting     2  boolean/carrier_touch.rs
+boolean-names-splitting     1  boolean/carrier_touch.rs
 boolean-names-splitting     1  boolean/carrier_touch_rows.rs
 boolean-names-splitting    17  boolean/fate.rs
 boolean-names-splitting    19  boolean/insert.rs
@@ -53,9 +53,9 @@ crate-visible               5  boolean/holdings.rs
 crate-visible               2  boolean/insert.rs
 crate-visible             144  boolean/mod.rs
 crate-visible               3  boolean/nary.rs
-crate-visible              22  boolean/ops.rs
+crate-visible              21  boolean/ops.rs
 crate-visible               1  boolean/overlap.rs
-crate-visible              20  boolean/records.rs
+crate-visible              19  boolean/records.rs
 crate-visible               7  boolean/reduce.rs
 crate-visible              19  boolean/refusal_routes.rs
 crate-visible              12  boolean/section_cert.rs
@@ -80,6 +80,8 @@ names-boolean               1  attach.rs
 names-boolean               3  bound_side.rs
 names-boolean             285  census.rs  # work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
 names-boolean               1  census/curved.rs
+names-boolean               6  census/confirm_only.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+names-boolean               1  census/finding_solids.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean               1  census/in_plane.rs
 names-boolean               1  census/pierce_fuzz.rs
 names-boolean               1  census/point.rs
@@ -88,11 +90,12 @@ names-boolean               3  cert_m3r1_probes.rs
 names-boolean              14  coincidence.rs
 names-boolean              10  construction.rs
 names-boolean               1  euler.rs
+names-boolean              30  finish.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean               1  fuse.rs
 names-boolean               2  injective.rs
 names-boolean              14  instance.rs
 names-boolean              70  lib.rs
-names-boolean              95  lineage.rs
+names-boolean              94  lineage.rs
 names-boolean              85  link/cone_fuzz.rs
 names-boolean              23  merge_faces.rs
 names-boolean               1  offset_axial.rs
@@ -100,19 +103,19 @@ names-boolean               1  offset_derive.rs
 names-boolean               1  offset_general.rs
 names-boolean               1  offset_together.rs
 names-boolean               1  one_region.rs
-names-boolean              12  props.rs
+names-boolean              24  props.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              10  replace_face.rs
 names-boolean              11  review_d18.rs
 names-boolean               1  sector_shape.rs
 names-boolean               6  separation.rs
-names-boolean              38  shell.rs
+names-boolean              36  shell.rs
 names-boolean               1  solid_contain/curved_edges.rs  # work/onecopy/the-containment-move-leaves-two-names-in-boolean
 names-boolean               2  surgery.rs
 names-boolean              28  test_support_holdings.rs
 names-boolean               6  test_support_samples.rs
 names-boolean              26  test_support_volume.rs
 names-boolean              33  tier3_tests.rs
-names-boolean              19  validate.rs
+names-boolean              31  validate.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 
 names-splitting            10  cell_region.rs
 names-splitting            52  census.rs
@@ -121,24 +124,24 @@ names-splitting            22  chord_join.rs  # work/onedoor/chord-joins-ring-si
 names-splitting            16  chord_join/ring_side_rows.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting             7  chord_join/sibling_escalation_rows.rs
 names-splitting            61  contain.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
-names-splitting             9  contain_loop.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
+names-splitting            18  contain_loop.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting            11  lib.rs
 names-splitting             1  lineage.rs
 names-splitting             3  offset_together.rs
 names-splitting             6  props.rs
-names-splitting            16  region.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
+names-splitting            32  region.rs  # work/onedoor/splitting-arc-readers-take-no-body (the pieced arcs, a spline arc's own); work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting            10  review_d18.rs
 names-splitting             1  ruled_region.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting             2  separation.rs
 names-splitting             2  shell.rs
 names-splitting            33  solid_contain.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
-names-splitting             4  sphere_region.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
+names-splitting             5  sphere_region.rs  # work/onedoor/splitting-arc-readers-take-no-body (the pieced arcs); work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting             3  spline_region.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting             2  surgery.rs
 names-splitting             2  test_support_fixtures.rs
 names-splitting            27  test_support_samples.rs
 names-splitting             4  tier3_tests.rs
-names-splitting            18  torus_region.rs  # work/onedoor/splitting-arc-readers-take-no-body
+names-splitting             8  torus_region.rs  # work/onedoor/splitting-arc-readers-take-no-body
 names-splitting            37  validate.rs
 names-splitting            19  vertex_section.rs
 
@@ -154,7 +157,7 @@ refused-binding             4  validate.rs
 
 splitting-names-boolean     5  splitting/classify.rs
 splitting-names-boolean     1  splitting/containment.rs
-splitting-names-boolean    40  splitting/finish.rs
+splitting-names-boolean    36  splitting/finish.rs
 splitting-names-boolean     2  splitting/mod.rs
 splitting-names-boolean     1  splitting/section.rs
 
@@ -177,7 +180,6 @@ ambiguous classify                       # offset_axial.rs
 ambiguous face_rows                      # null.rs
 ambiguous fans                           # link/oracle_rows.rs
 ambiguous holds                          # census/depth_gap.rs
-ambiguous landings                       # region.rs  work/onecopy/the-containment-move-leaves-two-names-in-boolean
 ambiguous maximal_faces_gate             # lib.rs
 ambiguous no_crossings_certificates      # lib.rs
 ambiguous no_crossings_section_report    # lib.rs

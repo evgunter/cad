@@ -116,7 +116,7 @@ use crate::names::defer::{TieRows, mint_candidates};
 use crate::names::discriminate::{ON_MEMBER_EDGE, band};
 use crate::names::emit::{
     DisagreeShape, Incidence, NamingError, SeamSidesShape, SeamVertexShape, UnionNameShape,
-    check_total, edge_ends, ent, face_half_edges, read_held, vertex_point,
+    edge_ends, ent, face_half_edges, read_held, vertex_point,
 };
 use crate::names::emit_topo::{
     CornerCopies, Cover, EdgeCarrier, EdgePieces, EdgeReading, HeldFace, Lone, ParentEntities,
@@ -256,7 +256,7 @@ fn keyed(
 /// `body` the body it names. The rewrite is one-to-one on rows —
 /// distinct entities keep distinct names, and a collision would be an
 /// emission bug, refused typed by [`NameTable::insert`] rather than
-/// aliased. [`check_total`] re-runs afterwards, so the rewritten table
+/// aliased. The totality check ([`super::emit::finish`]) re-runs afterwards, so the rewritten table
 /// is held to the same totality the fold's was.
 pub(crate) fn name_union<T: geom_core::Decide>(
     node: RecipeNodeId,
@@ -310,7 +310,7 @@ pub(crate) fn name_union<T: geom_core::Decide>(
     }
     pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
-    check_total(&t, body, 0)?;
+    let t = super::emit::finish(t, body, 0)?;
     Ok((Arc::new(t), groups))
 }
 
@@ -1603,7 +1603,8 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
 
     /// **The name of the member vertices finished vertex `v` sits at**,
     /// if any: each vertex `w` of a member `n` at `v`'s point that lies on
-    /// a face of `n` a face around `v` holds, the one such vertex
+    /// a face of `n` a face around `v` holds, and is no conventional
+    /// vertex of `n` (`names/README.md`), the one such vertex
     /// or `Merged` of the several; whether a member's table ties one of
     /// them, a tie its citing name descends from (N2); and the vertices,
     /// each by its member's index.
@@ -1638,7 +1639,10 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                         )
                     })
                     .start;
-                if !seen.insert((i, w)) {
+                // A member's conventional vertex has no identity of its
+                // own: its point is its closed edge's interior.
+                let own = m.table.name_of(&ent(0, EntityKey::Vertex(w)));
+                if !seen.insert((i, w)) || super::emit::is_named_conventional(m.body, w, own) {
                     continue;
                 }
                 let gap = Margin::of((vertex_point(m.body, w) - p).norm());
@@ -2085,22 +2089,14 @@ impl<T: geom_core::Real> PairSenses<T> {
     /// # Errors
     ///
     /// [`NamingError::Settle`] where a key's rows lead to a cell the
-    /// result does not hold: a corrupt record, not an absent key; and
-    /// [`NamingError::UnsupportedTurnedCell`] where the judgement keeps
-    /// a cell a sphere re-chart turned
-    /// ([`super::emit_topo::refuse_turned_cells`]).
+    /// result does not hold: a corrupt record, not an absent key.
     pub(crate) fn judged(
         &mut self,
         a: usize,
         b: usize,
         naming: &topo::BooleanNaming,
         body: &topo::Body<T>,
-        reads: [crate::VarId; 2],
-        b_body: &topo::Body<T>,
     ) -> Result<(), NamingError> {
-        // A judgement's body is named by no pair emitter.
-        let inv = super::emit_topo::GraftInverse::of(naming);
-        super::emit_topo::refuse_turned_cells(body, naming, &inv, reads, b_body)?;
         let grafted: BTreeMap<topo::VertexKey, topo::VertexKey> =
             naming.graft_vertices.iter().copied().collect();
         let settler = naming.settler(body);
@@ -2757,55 +2753,68 @@ pub(crate) fn collapse_name(
 /// aside), a head no fold step mints, or a fold side's read under a
 /// `From`: the collapse mints none of those.
 pub(crate) fn member_cells(name: &StableName) -> Vec<(VarId, StableName)> {
-    fn walk(name: &StableName, out: &mut Vec<(VarId, StableName)>) {
-        let foreign = |why: &str| -> ! {
-            unreachable!(
-                "a union fold row's cell {name:?} {why}: a fold row's cell is a collapsed name of \
-                 the fold's own table, whose every row the collapse rewrote into the union's \
-                 member-keyed shapes (`collapse`)"
-            )
-        };
+    try_member_cells(name).unwrap_or_else(|why| {
+        unreachable!(
+            "a union fold row's cell {name:?} {why}: a fold row's cell is a collapsed name of \
+             the fold's own table, whose every row the collapse rewrote into the union's \
+             member-keyed shapes (`collapse`)"
+        )
+    })
+}
+
+/// [`member_cells`] for a name read out of any fold table, not only a
+/// row's cell: `Err` says what about `name` (or a name it holds) no
+/// walk reads, where [`member_cells`] holds that a row's cell is never
+/// such a name. A closed edge's [`RoleSeg::ConventionalVertex`] is that
+/// edge's member cells (`names/README.md`, "A conventional vertex").
+pub(crate) fn try_member_cells(
+    name: &StableName,
+) -> Result<Vec<(VarId, StableName)>, &'static str> {
+    fn walk(name: &StableName, out: &mut Vec<(VarId, StableName)>) -> Result<(), &'static str> {
         if let Some((read, of, _)) = member_piece(name) {
             if is_fold_side(read) {
-                foreign("is keyed by a fold side");
+                return Err("is keyed by a fold side");
             }
             out.push((read, of.name().clone()));
-            return;
+            return Ok(());
         }
         if is_junction(name) {
             for seg in &name.path {
                 if let RoleSeg::Seam { a, b } = seg {
-                    walk(a.name(), out);
-                    walk(b.name(), out);
+                    walk(a.name(), out)?;
+                    walk(b.name(), out)?;
                 }
             }
-            return;
+            return Ok(());
         }
         let Some((head, tail)) = name.path.split_first() else {
-            foreign("has no role");
+            return Err("has no role");
         };
         if !tail.iter().all(|s| matches!(s, RoleSeg::Fragment(_))) {
-            foreign("carries a segment past its head that is not a fragment");
+            return Err("carries a segment past its head that is not a fragment");
         }
         match head {
             RoleSeg::Crossing { edge, face, .. } => {
-                walk(edge.name(), out);
-                walk(face.name(), out);
+                walk(edge.name(), out)?;
+                walk(face.name(), out)
             }
             RoleSeg::Seam { a, b } => {
-                walk(a.name(), out);
-                walk(b.name(), out);
+                walk(a.name(), out)?;
+                walk(b.name(), out)
             }
-            RoleSeg::EdgeCrossing(run) => run.iter().for_each(|line| walk(line.line.name(), out)),
-            RoleSeg::Merged(set) => set.iter().for_each(|n| walk(n, out)),
-            _ => foreign("has a head no fold step mints"),
+            RoleSeg::EdgeCrossing(run) => {
+                run.iter().try_for_each(|line| walk(line.line.name(), out))
+            }
+            RoleSeg::Merged(set) => set.iter().try_for_each(|n| walk(n, out)),
+            RoleSeg::ConventionalVertex(edge) => walk(edge.name(), out),
+            _ => Err("has a head no fold step mints"),
         }
     }
     let mut out = Vec::new();
-    walk(name, &mut out);
+    walk(name, &mut out)?;
     out.sort();
     out.dedup();
-    out
+    Ok(out)
 }
 
 use super::canonical::{self, is_junction};
@@ -3023,6 +3032,10 @@ fn orient<'s>(
                 face: done.need(face)?.clone(),
                 sense: collapsed_sense(sense, done)?,
             }],
+            // A closed edge's conventional vertex: its edge collapsed.
+            RoleSeg::ConventionalVertex(edge) => {
+                vec![RoleSeg::ConventionalVertex(done.need(edge)?.clone())]
+            }
             RoleSeg::EdgeCrossing(run) => vec![RoleSeg::EdgeCrossing(
                 run.iter()
                     .map(|l| {
@@ -3123,6 +3136,7 @@ fn orient<'s>(
             | RoleSeg::Crossing { .. }
             | RoleSeg::EdgeCrossing { .. }
             | RoleSeg::Merged(_)
+            | RoleSeg::ConventionalVertex(_)
             | never_in_a_boolean_table!() => foreign(seg, "a head segment in its tail"),
         });
     }
@@ -3203,6 +3217,70 @@ mod tests {
                 of: inner.into(),
             }],
         )
+    }
+
+    /// The seam step 1 mints between member 1's and member 2's start
+    /// caps, as the fold's table spells it, and that seam's
+    /// conventional vertex (`emit::finish`'s rename of a closed edge's
+    /// vertex).
+    fn seam_and_its_vertex(union: RecipeNodeId) -> (StableName, StableName) {
+        let seam = StableName {
+            kind: EntityKind::Edge,
+            node: union,
+            path: vec![RoleSeg::Seam {
+                a: from_a(union, member_cap(union, 1)).into(),
+                b: from_b(union, member_cap(union, 2)).into(),
+            }],
+        };
+        let vertex = StableName {
+            kind: EntityKind::Vertex,
+            node: union,
+            path: vec![RoleSeg::ConventionalVertex(seam.clone().into())],
+        };
+        (seam, vertex)
+    }
+
+    /// **A closed seam's conventional vertex is its seam's member
+    /// cells**: the two member faces the seam runs between, as the seam
+    /// itself reads, where it panicked as a head no fold step mints.
+    #[test]
+    fn a_conventional_vertex_reads_as_its_seams_member_faces() {
+        let union = RecipeNodeId::new(0, 9);
+        let (seam, vertex) = seam_and_its_vertex(union);
+        let cells = |name: &StableName| {
+            try_member_cells(&collapse(union, name).expect("the fold name collapses"))
+                .expect("the walk reads it")
+        };
+        let faces = cells(&vertex);
+        assert_eq!(faces, cells(&seam), "the vertex is its seam's cells");
+        assert_eq!(
+            faces
+                .iter()
+                .map(|(read, name)| (*read, name.kind))
+                .collect::<Vec<_>>(),
+            [
+                (crate::VarId::new(1, 1), EntityKind::Face),
+                (crate::VarId::new(1, 2), EntityKind::Face)
+            ],
+            "member 1's and member 2's caps: {faces:?}"
+        );
+    }
+
+    /// **A name the walk does not read is an `Err`, not a panic**, for
+    /// a reader of any fold name.
+    #[test]
+    fn a_name_no_walk_reads_is_said_by_the_fallible_walk() {
+        let union = RecipeNodeId::new(0, 9);
+        let body = StableName {
+            kind: EntityKind::Vertex,
+            node: union,
+            path: vec![RoleSeg::OutputBody],
+        };
+        let collapsed = collapse(union, &body).expect("an output-body name collapses");
+        assert_eq!(
+            try_member_cells(&collapsed),
+            Err("has a head no fold step mints")
+        );
     }
 
     #[test]

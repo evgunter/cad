@@ -689,6 +689,10 @@ pub enum TouchUnread {
     /// Its standing is the crate's one lone-loop standing
     /// (`live::LONE_LOOP_REFUSAL`).
     LoneLoop,
+    /// A face around the touch has no surface yet
+    /// ([`SurfaceMiss::Pending`](crate::SurfaceMiss::Pending)): a body
+    /// mid-construction, which tier 3 refuses at rest. An abort.
+    PendingFace,
 }
 
 /// **Which cause left a curved face or edge unread**
@@ -742,9 +746,11 @@ impl TouchUnread {
             Self::Unanalysed | Self::Degenerate | Self::ChordScale => Ok(Refusal::Limit),
             Self::LoneLoop => Ok(crate::live::LONE_LOOP_REFUSAL),
             Self::EdgeTangent(why) => Ok(why.refusal()),
-            Self::Curved(_) | Self::OffInterior | Self::NormalFault(_) | Self::Corrupt => {
-                Err(Aborts)
-            }
+            Self::Curved(_)
+            | Self::OffInterior
+            | Self::NormalFault(_)
+            | Self::Corrupt
+            | Self::PendingFace => Err(Aborts),
         }
     }
 
@@ -2575,10 +2581,15 @@ impl<T: Decide> Link<T> {
                 geom_brep::ExtentBall::point(p).lever(),
                 geom_core::Lever::max,
             );
-        let ball = wedges()
+        // No wedge fills no ball; a cleared sector's poison stays poison.
+        let near = wedges()
             .map(|&(a, b)| to_segment(p, (a, b)))
-            .chain(sectors.iter().filter_map(|s| s.face.clear))
-            .fold(reach.length(), |r, l| r.min(l));
+            .reduce(T::min)
+            .unwrap_or_else(T::zero);
+        let ball = sectors
+            .iter()
+            .filter_map(|s| s.face.clear)
+            .fold(near, T::min);
         let (sectors, faces) = sectors.into_iter().map(|s| (s.sector, s.face)).unzip();
         Ok(Self {
             cone: Cone::of(p, sectors)?,
@@ -2612,7 +2623,7 @@ impl<T: Decide> Link<T> {
         let tied = horns
             .iter()
             .map(|h| h.apex)
-            .chain(lobes.iter().flat_map(|a| [a.vertex, a.cone.apex]))
+            .chain(lobes.iter().flat_map(|a| [a.vertex, a.cone.apex()]))
             .map(|q| (q - p).norm())
             .fold(T::zero(), |r, l| r.max(l));
         if sectors.is_empty() && !(horns.is_empty() && lobes.is_empty()) {
@@ -2761,7 +2772,10 @@ impl<T: Decide> FaceSector<T> {
         band: Band,
     ) -> Result<Vec<Self>, TouchUnread> {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
-        let surface = face.surface().clone();
+        let surface = face
+            .surface()
+            .map_err(|crate::Pending| TouchUnread::PendingFace)?
+            .clone();
         if !matches!(surface, geom::Surface::Plane { .. }) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -2835,7 +2849,10 @@ impl<T: Decide> FaceSector<T> {
         band: Band,
     ) -> Result<Vec<Self>, TouchUnread> {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
-        let surface = face.surface().clone();
+        let surface = face
+            .surface()
+            .map_err(|crate::Pending| TouchUnread::PendingFace)?
+            .clone();
         let geom::Surface::Plane { frame, .. } = surface else {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         };
@@ -2887,9 +2904,9 @@ impl<T: Decide> FaceSector<T> {
             }
         }
         let radius = radius.ok_or(TouchUnread::Corrupt)?;
-        let far = crate::cover::face_reach_from(body, f, p, band)
+        let far = crate::cover::face_ball_about(body, f, p, band)
             .map_err(|_| TouchUnread::Corrupt)?
-            .length();
+            .radius();
         for length in [radius, far] {
             if !geom_core::is_finite_length(length) || geom_core::is_zero_length(length, length) {
                 return Err(TouchUnread::ChordScale);
@@ -4059,13 +4076,13 @@ impl<T: Decide> Round<T> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                Some(Self::sphere(center, radius, sense))
+                Some(Self::sphere(center, radius.get(), sense))
             }
             geom::Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis_unit());
                 Some(Self::cylinder(
                     geom::Line { origin, dir: axis },
-                    radius,
+                    radius.get(),
                     sense,
                 ))
             }
@@ -6007,6 +6024,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **The link's ball reaches its nearest wedge's far side, and no
+    /// farther**: one face up `z` whose wedges run `(3, 0, 0)–(0, 4, 0)`,
+    /// 2.4 from the origin, and `(0, 4, 0)–(−5, 0, 0)`, `20/√41` from it,
+    /// fills the ball of radius 2.4 and no larger. Red against a ball
+    /// read from the wedges' farthest end (5), or any radius past the
+    /// nearer segment.
+    #[test]
+    fn the_links_ball_reaches_its_nearest_wedge() {
+        let link = of_fans(
+            O,
+            &[(
+                v(0.0, 0.0, 1.0),
+                vec![p(3.0, 0.0, 0.0), p(0.0, 4.0, 0.0), p(-5.0, 0.0, 0.0)],
+            )],
+        );
+        close(link.ball, 2.4, "the ball's radius");
     }
 
     /// `link` with its faces in reverse order.

@@ -43,7 +43,7 @@
 //! may run across joints (`admit::Joint`) — consecutive links on the
 //! same two support faces, which a coplanar-face merge leaves wherever
 //! a wall was subdivided — and is then carved as ONE face over all its
-//! links; or across junctions (`admit::Junction`) onto links on other
+//! links; or across junctions (`admit::HostJunction`) onto links on other
 //! supports, a torus or frustum link between two of them, and is then carved one
 //! face per link with the section between each two
 //! ([`super::junction`]).
@@ -80,12 +80,12 @@
 //!
 //! The **ANNULUS** rim (a full solid of revolution's latitude rim):
 //! ONE closed edge — or SEVERAL arcs of one rim meeting at chart-seam
-//! vertices, on a pole-touching revolve whose walls are half-bands —
-//! with no ladder to walk either way. The MATE side is a revolution
-//! WALL — a curved full-revolve wall is one face whose single cycle
-//! carries two closed latitude rims and a doubly-traversed seam
-//! meridian; a pole-touching revolve mints two half-band faces per
-//! segment, each traversing each seam once. The HOST side is such a
+//! vertices, on a body whose walls are half-bands of one surface — with
+//! no ladder to walk
+//! either way. The MATE side is a revolution WALL — a curved
+//! full-revolve wall is one face whose single cycle carries its closed
+//! latitude rims and a doubly-traversed seam meridian; a half-band wall
+//! traverses each seam once. The HOST side is such a
 //! wall too, or a PLANE: a full revolve mints each plane wall as one
 //! face with no seam, a disc or an annulus whose circles are its outer
 //! cycle and its ring. The band is minted as one more wall of the
@@ -206,7 +206,7 @@
 //! [`SourceFaces::kef_minted`], the one face-destroying door of this
 //! file and of the two open bands under `open/`.
 
-use geom_core::UnitVec3;
+use geom_core::{OrthonormalizeError, RigidMotion, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use topo::construction::Construct;
@@ -226,12 +226,13 @@ use topo::{
 };
 
 use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
-use super::arms::{BallSection, BlendArm};
+use super::arms::{BallSection, Banded, BlendArm, TrimShape, frame_about, frame_along};
+use super::band_end::Turn;
 use super::battery::{
-    BatteryVerdict, Chain, ChainClosure, Convexity, Link, Turn, blend_sense, face_clearance_margin,
-    same_supports,
+    BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
+use super::chain::{Chain, ChainClosure, Link};
 use super::consume::Feature;
 use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot};
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
@@ -243,7 +244,11 @@ use super::open::planar::{
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{RingOn, TakenRing, Unclear, sure};
-use super::{BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, classify};
+use super::trihedron::Trihedron;
+use super::{
+    BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
+    classify,
+};
 use geom_core::Tol;
 
 // ------------------------------------------------------------------
@@ -280,10 +285,27 @@ pub(super) fn disagrees(at: EntityId, detail: &'static str) -> BlendError {
     BlendError::BodyNotIntact { at, breach, detail }
 }
 
+/// **Row 1**, a face's surface that did not resolve at `face`: a stale
+/// key is [`unresolved`], and a pending surface slot is construction
+/// [`scaffolding`], each naming `detail`.
+pub(super) fn surface_missed(
+    face: FaceKey,
+    detail: &'static str,
+    miss: topo::SurfaceMiss,
+) -> BlendError {
+    let at = EntityId::Face(face);
+    let breach = match miss {
+        topo::SurfaceMiss::Stale => Breach::Unresolved,
+        topo::SurfaceMiss::Pending => Breach::Scaffolding,
+    };
+    BlendError::BodyNotIntact { at, breach, detail }
+}
+
 /// **Row 1**, construction scaffolding at `at`: an edge with no
-/// certified carrier, or a lone-vertex cycle. Tier 2 refuses both at
-/// rest, so the build doors never reach it; a direct battery caller
-/// ([`super::battery::run_battery_for`]) reads a raw body and does.
+/// certified carrier, a lone-vertex cycle, or a face with no surface
+/// yet. Tiers 2 and 3 refuse all three at rest, so the build doors never
+/// reach it; a direct battery caller ([`super::battery::run_battery_for`])
+/// reads a raw body and does.
 pub(super) fn scaffolding(at: EntityId, detail: &'static str) -> BlendError {
     let breach = Breach::Scaffolding;
     BlendError::BodyNotIntact { at, breach, detail }
@@ -391,8 +413,8 @@ enum RimShape {
     /// wall or a plane. The band is minted as one more wall of the
     /// same shape.
     ///
-    /// A pole-touching profile's revolve splits every wall into
-    /// half-bands, so the rim arrives as SEVERAL arcs meeting at
+    /// A body whose walls are half-bands of one surface (an import's
+    /// half-turn pair) brings the rim as SEVERAL arcs meeting at
     /// chart-seam vertices. The band is still one annulus: the surface
     /// is smooth through such a vertex (the seam is a chart artifact,
     /// and the two extra edges there are co-surface meridians whose
@@ -544,11 +566,12 @@ impl<T: Real> RimPlan<'_, T> {
 /// request. The verdict's chains are the input; nothing re-derives
 /// what the battery already resolved.
 pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
-    source: &Body<T>,
+    operand: &T::Finished,
     verdict: &BatteryVerdict<T>,
     band: Band,
     tol: Tol,
 ) -> Result<Blended<T>, BlendError> {
+    let source: &Body<T> = operand;
     // Every chain is carved inside the one shell its links lie in; the
     // body's other shells and solids are carried through untouched.
     let mut link_shells: BTreeMap<EdgeKey, ShellKey> = BTreeMap::new();
@@ -611,8 +634,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         junctions.push(junction_plan(source, junction, &planar)?);
     }
     let mut mixed: Vec<MixedLinkPlan<T>> = Vec::new();
-    for band in planar_bands.iter().filter(|b| !b.junctions().is_empty()) {
-        mixed.extend(mixed_link_plans(source, band, &junctions)?);
+    for open in planar_bands.iter().filter(|b| !b.junctions().is_empty()) {
+        mixed.extend(mixed_link_plans(source, open, &junctions, band)?);
     }
     let is_junction = |v: VertexKey| junctions.iter().any(|j| j.junction.vertex() == v);
 
@@ -631,7 +654,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 continue;
             }
             if let Some((_, section)) = verdict.end_faces.iter().find(|(e, _)| *e == v) {
-                cut_offs.push(cut_off_plan(source, *o, v, section.clone())?);
+                cut_offs.push(cut_off_plan(source, *o, v, section.clone(), band)?);
                 continue;
             }
             if let Some(turn) = verdict.turns.iter().find(|t| t.vertex == v) {
@@ -659,7 +682,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 "a turn the verdict admitted does not end exactly two admitted planar links",
             ));
         };
-        let at = foot_param(source, turn.edge, turn.vertex, turn.foot)?;
+        let at = foot_param(source, turn.meet.trihedron.third, turn.vertex, turn.foot)?;
         turns.push(turn_plan(source, turn, [a, b], at, kind, band)?);
     }
     turns.sort_by_key(|t| t.turn.vertex);
@@ -700,7 +723,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             ));
         }
         let mixed = verdict.mixed.iter().find(|m| m.vertex == v).copied();
-        corners.push(corner_plan(source, links, mixed, radius, kind)?);
+        corners.push(corner_plan(source, links, mixed, radius, kind, band)?);
     }
 
     // ---- The support faces, admitted before anything is carved: each
@@ -734,7 +757,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // the supports, and the feet the trimlines put on them. ----
     let mut ruled_plans: Vec<RuledPlan<'_, T>> = Vec::with_capacity(ruled.len());
     for o in &ruled {
-        ruled_plans.push(RuledPlan::plan(source, *o, &opens, &verdict.end_faces)?);
+        ruled_plans.push(RuledPlan::plan(
+            source,
+            *o,
+            &opens,
+            &verdict.end_faces,
+            band,
+        )?);
     }
 
     // ---- Two splits on one rim — two cut-offs', or a cut-off's and a
@@ -755,7 +784,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             .chain(
                 turns
                     .iter()
-                    .map(|t| (t.turn.edge, t.turn.vertex, t.turn.foot)),
+                    .map(|t| (t.turn.meet.trihedron.third, t.turn.vertex, t.turn.foot)),
             ),
         band,
     )?;
@@ -774,7 +803,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         })
         .chain(cut_offs.iter().map(|c| cut_off(&c.end.sliver, &c.link)))
         .chain(turns.iter().filter_map(|t| {
-            let o = t.overrun.as_ref()?;
+            let o = t.overrun()?;
             Some(CapMeter {
                 sliver: &o.sliver,
                 convexity: t.links[o.of.far].convexity(),
@@ -805,7 +834,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     };
 
     // ---- Mutation, on a clone. From here on every step is an Euler
-    // operator or a certified setter; refusals map to Op/PcurveMint. ----
+    // operator or a certified setter; refusals map to Op. ----
     // **The one snapshot.** Every face the surgery may NOT kill is a
     // face of the body it was handed, so the set is read once, here,
     // before the clone — not re-assembled per phase from whatever that
@@ -890,7 +919,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         let link = rim.chain.first();
         if let RimShape::Mixed(mixed) = &rim.shape {
             let (faces, mut arcs) =
-                rim_phase_mixed(&mut body, rim, mixed, &sources, &mut rec, tol)?;
+                rim_phase_mixed(&mut body, rim, mixed, &sources, &mut rec, (tol, band))?;
             for (face, surface, edge) in faces {
                 let l =
                     rim.chain.links().find(|l| l.edge == edge).ok_or_else(|| {
@@ -903,7 +932,9 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             continue;
         }
         let (band_face, band_surface, mut arcs) = match &rim.shape {
-            RimShape::Ladder { ring } => rim_phase(&mut body, rim, *ring, &sources, &mut rec, tol)?,
+            RimShape::Ladder { ring } => {
+                rim_phase(&mut body, rim, *ring, &sources, &mut rec, (tol, band))?
+            }
             RimShape::Annulus(ann) => {
                 // The #935 refresh: an earlier band's carve on a shared
                 // wall split this rim's seam meridians, so their LIVE
@@ -921,7 +952,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                         })
                         .collect()
                 };
-                rim_phase_annulus(&mut body, rim, ann, &live, &sources, &mut rec, tol)?
+                rim_phase_annulus(&mut body, rim, ann, &live, &sources, &mut rec, (tol, band))?
             }
             RimShape::Mixed(_) => unreachable!("a mixed rim is carved above"),
         };
@@ -973,7 +1004,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     for (edge, carrier, link) in described {
         attach_contact(&mut body, edge, carrier, link, band, tol)?;
     }
-    topo::mint_pcurves(&mut body, tol).map_err(|source| BlendError::PcurveMint { source })?;
 
     body.close_already_checked();
     let mut body = blended;
@@ -1005,8 +1035,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rec.dead.vertices.dedup();
     rec.dead.faces.sort_unstable();
     rec.source = topo::SourceGeometry::of(source);
-    // The door's finish: the blended body leaves finished at its scalar.
-    let body = T::finish(body, tol).map_err(|findings| BlendError::NotFinished { findings })?;
+    // The operand's records ride the blended body through the blend's
+    // lineage, and the door's finish confirms each where it lands.
+    let carried = rec
+        .carry_contacts(
+            topo::FinishedBody::records(operand),
+            &body,
+            band,
+            T::region_lane(),
+        )
+        .map_err(|refusal| BlendError::Carry { refusal })?;
+    let body = T::finish(topo::Built::of(body).recording(carried), tol)
+        .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,
@@ -1135,8 +1175,11 @@ fn resolve_rim<'a, T: Decide + Bounds>(
     chain: &'a Chain<T>,
 ) -> Result<RimPlan<'a, T>, BlendError> {
     let link0 = chain.first();
+    // The battery read every link's two supports through
+    // `surface_missed` before this verdict existed, so a pending support
+    // never reaches here: the miss `.ok()?` folds is unreachable for it.
     let is_plane = |f: FaceKey| -> Option<bool> {
-        Some(matches!(body.face_surface(f)?, Surface::Plane { .. }))
+        Some(matches!(body.face_surface(f).ok()?, Surface::Plane { .. }))
     };
     // Links on different supports are the MIXED rim, one band face per
     // link; links all on one support pair are one torus band.
@@ -1444,7 +1487,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     let is_plane_surface = |k: SurfaceKey| -> Result<bool, BlendError> {
         let s = body
             .get_surface(k)
-            .ok_or_else(|| unresolved(EntityId::Face(link0.face_a), "a rim support's surface"))?;
+            .map_err(|miss| surface_missed(link0.face_a, "a rim support's surface", miss))?;
         Ok(matches!(s, Surface::Plane { .. }))
     };
     let host_surface = if second_support_is_host(is_plane_surface(ka)?, is_plane_surface(kb)?) {
@@ -1557,8 +1600,10 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         // feet IN this cycle, so an edge of it the request did not name
         // would end up inside a strip the carve excises. The recourse is
         // true at the site because its clause asks for the rim to be the
-        // host's WHOLE outer cycle. A finished host reaches it through a
-        // pinch: `fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_hostless_gate`.
+        // host's WHOLE outer cycle. A finished host pinched at a one-edge
+        // rim refuses before it, at the one-edge rim door
+        // (`fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_one_edge_rim_door`),
+        // so no finished fixture reaches this arm.
         if cycle != want {
             return Err(unbuilt_chain(
                 link0.edge,
@@ -1719,7 +1764,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let links: Vec<&Link<T>> = chain.links().collect();
     // Each junction read once, as the open door reads it
     // ([`junction::shape`]); every link of a closed chain meets two.
-    let mut shapes: Vec<(VertexKey, junction::Shape)> = Vec::with_capacity(links.len());
+    let mut shapes: Vec<(VertexKey, Trihedron)> = Vec::with_capacity(links.len());
     for j in &chain.junctions {
         let shape = junction::shape(
             body,
@@ -1733,8 +1778,8 @@ fn resolve_mixed_rim<'a, T: Decide>(
     // Faces, not surfaces: the carve cuts the host's one cycle, so every
     // junction must share ONE face. Links sharing only the host's surface
     // over several faces refuse here.
-    let host = shapes[0].1.host;
-    if shapes.iter().any(|(_, s)| s.host != host) {
+    let host = shapes[0].1.shared;
+    if shapes.iter().any(|(_, s)| s.shared != host) {
         return Err(unbuilt_chain(
             link0.edge,
             "a closed chain of links on different supports shares no one support face",
@@ -1802,7 +1847,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
         };
         let mut pair = [mates[i], mates[next]];
         pair.sort_unstable();
-        let mut read = shape.mates;
+        let mut read = shape.others;
         read.sort_unstable();
         if read != pair {
             return Err(disagrees(
@@ -1812,7 +1857,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
         }
         crossings.push(MixedCrossing {
             vertex,
-            mate_edge: shape.mate_edge,
+            mate_edge: shape.third,
         });
     }
     Ok(RimPlan {
@@ -1865,9 +1910,10 @@ fn rims_share_support<T: Real>(a: &RimPlan<'_, T>, b: &RimPlan<'_, T>) -> bool {
 ///   so the earlier carve leaves the later rim's plan nothing stale.
 ///   Identity is all that
 ///   moves: every decision stays the plan's (#935; the one-call result
-///   is pinned against the sequential composition, bit-equal on a
-///   shared WALL and to within a summation ulp on a shared PLANE —
-///   `blend_tworims::a_seam_split_rim_pair_on_shared_half_band_walls_composes_in_one_call`,
+///   is pinned against the sequential composition to within the
+///   integrator's summation order, on a shared WALL and on a shared
+///   PLANE —
+///   `blend_tworims::a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call`,
 ///   `blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call`).
 /// - **A MIXED rim** carves beside a ladder or another mixed rim. Its
 ///   plan names the junction vertices and the rim arcs, which no other
@@ -1890,15 +1936,13 @@ fn rims_share_support<T: Real>(a: &RimPlan<'_, T>, b: &RimPlan<'_, T>) -> bool {
 ///   any mutation, with the sequential recourse (each call plans
 ///   against its own source, so sequence is always honest).
 ///
-///   **The mixed pair is REACHABLE and this arm is what refuses it.**
-///   A revolve whose flat top runs in to a dome, followed by
-///   `merge_coplanar_faces`, mints one plane face carrying both a RING
-///   (the dome rim, a ladder) and a revolution-wall outer cycle (the
-///   top rim, a hostless annulus); requesting the two together is a
-///   mixed pair, and each rim carves ALONE. Rowed by
-///   `ring_clearance_forms::the_bosss_two_rims_refuse_together_and_compose_sequentially`,
-///   which also follows the recourse: the two calls in sequence build
-///   the same solid at the sum of the two closed forms.
+///   No fixture reaches this arm today. The boss — a revolve whose flat
+///   top runs in to a dome, followed by `merge_coplanar_faces` — mints
+///   one plane face carrying both a RING (the dome rim) and a
+///   revolution-wall outer cycle (the top rim), but each rim there plans
+///   as an ANNULUS, so the pair is two annuli on one support and the
+///   call builds at the sum of the two closed forms
+///   (`ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially`).
 fn shared_support_gate<T: Real>(rims: &[RimPlan<'_, T>]) -> Result<(), BlendError> {
     for (i, a) in rims.iter().enumerate() {
         for b in rims.iter().skip(i + 1) {
@@ -1961,12 +2005,13 @@ struct LiveSeams {
 /// strut this phase mints, which no earlier carve can have staled. A
 /// second rim of the same call CAN rest on that host face — the host may
 /// carry rings, and a ring of it is itself a candidate rim (the boss's
-/// dome rim beside its top rim) — but such a pair is a LADDER or MIXED
-/// rim and an ANNULUS sharing a support, which [`shared_support_gate`] refuses
-/// before any plan mutates, with the sequential recourse. So nothing on
-/// the host side can have moved by the time this runs, and what such a
-/// rim can share is its MATE wall, which is exactly the side still
-/// re-read.
+/// dome rim beside its top rim). A LADDER or MIXED rim there and an
+/// ANNULUS share a support, which [`shared_support_gate`] refuses before
+/// any plan mutates, with the sequential recourse; an ANNULUS ring rim
+/// carves the plane host's ring alone, which holds no seam this rim's
+/// crossing reads. So nothing on the host side this rim reads can have
+/// moved by the time this runs, and what such a rim can share is its
+/// MATE wall, which is exactly the side still re-read.
 fn refresh_annulus_seams<T: Decide + Bounds>(
     body: &Body<T>,
     rim: &RimPlan<'_, T>,
@@ -2412,9 +2457,9 @@ pub(crate) fn ring_clearance<T: Decide + Bounds>(
 /// width `across`, so the strip is `−across ≤ (p − o)·m ≤ 0` across the
 /// edge. `m` is square to the edge exactly, by shared construction
 /// (arm (a) of [`ring_clearance_pass`] says why).
-pub(super) fn strip_frame<T: Decide>(
+pub(super) fn strip_frame<T: Decide, B: Banded<T>>(
     body: &Body<T>,
-    l: &Link<T>,
+    l: &Link<T, B>,
     face: FaceKey,
 ) -> Result<(Point3<T>, Vec3<T>, T), BlendError> {
     let mid = certified_curve(body, l.edge)?.mid_point();
@@ -3542,8 +3587,8 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Some(Surface::Plane { .. }) => (ci, None, si, rim_circle.radius()),
-                Some(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
+                Ok(Surface::Plane { .. }) => (ci, None, si, rim_circle.radius()),
+                Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
                         ci,
@@ -3552,14 +3597,14 @@ impl<T: Decide + Bounds> StripLevel<T> {
                         (rim_circle.frame().origin() - ci).dot(u),
                     )
                 }
-                Some(_) => {
+                Ok(_) => {
                     return Err(unbuilt_geometry(
                         EntityId::Face(face),
                         "a rim's support is not a plane, cylinder, cone or sphere, whose \
                          latitudes the support-boundary meter reads",
                     ));
                 }
-                None => return Err(unresolved(EntityId::Face(face), "a rim support's surface")),
+                Err(miss) => return Err(surface_missed(face, "a rim support's surface", miss)),
             }
         } else {
             let (o, m, across) = strip_frame(body, l, face)?;
@@ -4104,12 +4149,12 @@ fn co_requested_trim<T: Decide>(
 /// Every open band's trims are lines
 /// (`arms::plane_plane_blend` and the ruled arms mint them so), and
 /// one that is not refuses here rather than being read as one.
-pub(super) fn open_trimline<T: Real>(
-    l: &Link<T>,
+pub(super) fn open_trimline<T: Real, B: Banded<T>>(
+    l: &Link<T, B>,
     face: FaceKey,
 ) -> Result<geom::Line<T>, BlendError> {
-    match l.trim_on(face) {
-        Some((Curve3::Line(line), _)) => Ok(*line),
+    match l.trim_record(face).map(|trim| trim.curve) {
+        Some(TrimShape::Line(line)) => Ok(line),
         Some(_) => Err(unbuilt_geometry(
             EntityId::Edge(l.edge),
             "an open link's trimline is not a line",
@@ -4471,12 +4516,19 @@ pub(super) fn retire_fragment(rec: &mut BlendNaming, dying: EdgeKey, source: Edg
 /// demands a seam lie in its surface's own `u_ref` half-plane, and the
 /// reference is conventional data (D2), so it is fixed here, where the
 /// closure is reached.
-fn seamed_band<T: Real>(
+fn seamed_band<T: Decide>(
     link: &Link<T>,
     (centre, radius): (Point3<T>, T),
     foot: Point3<T>,
+    band: Band,
 ) -> Result<(Surface<T>, ContactCarrier<T>), BlendError> {
     let radial = (foot - centre) / radius;
+    let seamed = |origin: Point3<T>, axis| {
+        frame_about(origin, axis, radial, band).map_err(carrier_frame_refused(
+            BlendSite::Link { edge: link.edge },
+            EntityId::Edge(link.edge),
+        ))
+    };
     match link.blend.surface {
         Surface::Torus {
             frame: carrier_frame,
@@ -4484,10 +4536,10 @@ fn seamed_band<T: Real>(
             minor_radius,
             ..
         } => {
-            let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+            let center = carrier_frame.origin();
             Ok((
                 Surface::Torus {
-                    frame: geom::Frame::new(center, axis, radial),
+                    frame: seamed(center, carrier_frame.axis_unit())?,
                     major_radius,
                     minor_radius,
                 },
@@ -4501,16 +4553,13 @@ fn seamed_band<T: Real>(
             frame: carrier_frame,
             half_angle,
             ..
-        } => {
-            let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-            Ok((
-                Surface::Cone {
-                    frame: geom::Frame::new(apex, axis, radial),
-                    half_angle,
-                },
-                ContactCarrier::SeamLine,
-            ))
-        }
+        } => Ok((
+            Surface::Cone {
+                frame: seamed(carrier_frame.origin(), carrier_frame.axis_unit())?,
+                half_angle,
+            },
+            ContactCarrier::SeamLine,
+        )),
         _ => Err(unbuilt_geometry(
             EntityId::Edge(link.edge),
             "a closed rim's band is neither a torus nor a cone",
@@ -4536,7 +4585,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     ring: LoopKey,
     sources: &SourceFaces,
     rec: &mut BlendNaming,
-    tol: Tol,
+    (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     let mut described: Described<T> = Vec::new();
     let link_of = |e: EdgeKey| -> Option<&Link<T>> { rim.chain.links().find(|l| l.edge == e) };
@@ -4782,7 +4831,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             // The slit's true carrier: the band's meridian at this
             // vertex's azimuth (radial read off the foot, which lies
             // on the trim circle).
-            let (seamed, slit) = seamed_band(rim.chain.first(), (ca, sa), strut_hes[idx].1)?;
+            let (seamed, slit) = seamed_band(rim.chain.first(), (ca, sa), strut_hes[idx].1, band)?;
             junction::retire(body, *sp, *v, mr, "rim closure kev", tol)?;
             // The slit SURVIVES as the band's own double-traversed
             // meridian: a birth row, not a death.
@@ -4829,7 +4878,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
                       here and there kills it"
         )
     };
-    let band_face = match (face_of_half(body, hp), face_of_half(body, hm)) {
+    let band_face = match (body.face_of_half_edge(hp), body.face_of_half_edge(hm)) {
         (Some(f1), Some(f2)) => {
             if rim.mates.contains(&f1) {
                 f2
@@ -4988,7 +5037,8 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
             tol,
         )
         .map_err(|e| op("annulus host trim mef", e))?;
-    let strip = face_of_half(body, trim.he_minus)
+    let strip = body
+        .face_of_half_edge(trim.he_minus)
         .ok_or_else(|| unresolved(EntityId::Edge(trim.edge), "a lone host trim's new face"))?;
     body.ring_move(rim_ring, strip)
         .map_err(|e| op("annulus lone host ring move", e))?;
@@ -5243,7 +5293,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     live: &[LiveSeams],
     sources: &SourceFaces,
     rec: &mut BlendNaming,
-    tol: Tol,
+    (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     // `live` pairs with `ann.crossings` BY INDEX. Both producers mint
     // exactly one entry per crossing (the identity map and the
@@ -5639,6 +5689,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         l0,
         arcs[closure_arc].host_circle,
         feet_targets[ann.closure].host,
+        band,
     )?;
     let Some(first_mate) = mate_trims.first() else {
         unreachable!(
@@ -5646,7 +5697,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
              carries its first link"
         )
     };
-    let Some(band_face) = face_of_half(body, first_mate.he_minus) else {
+    let Some(band_face) = body.face_of_half_edge(first_mate.he_minus) else {
         unreachable!(
             "annulus band: a mate trim's minus half bounds the strip `mef` minted for \
              it, and the `kef`s above kill the HOST strips"
@@ -5774,7 +5825,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     mixed: &MixedRim,
     sources: &SourceFaces,
     rec: &mut BlendNaming,
-    tol: Tol,
+    (tol, band): (Tol, Band),
 ) -> Result<(BandFaces<T>, Described<T>), BlendError> {
     let links: Vec<&Link<T>> = rim.chain.links().collect();
     let n = links.len();
@@ -5813,7 +5864,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut surfaces = Vec::with_capacity(n);
     for (i, l) in links.iter().enumerate() {
         let at = starters.iter().position(|&s| s == i).map(|k| &readings[k]);
-        surfaces.push(junction::band_chart(body, l, at)?);
+        surfaces.push(junction::band_chart(body, l, at, band)?);
     }
 
     // ---- (1) The mate splits, on the live edge off the rim. ----
@@ -5941,7 +5992,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
 
     let mut faces = Vec::with_capacity(n);
     for (i, l) in links.iter().enumerate() {
-        let Some(face) = face_of_half(body, mate_trims[i].he_minus) else {
+        let Some(face) = body.face_of_half_edge(mate_trims[i].he_minus) else {
             unreachable!(
                 "mixed rim: a mate trim's minus half bounds the strip its `mef` minted, and \
                  the `kef`s above kill the host strips"
@@ -6009,10 +6060,6 @@ pub(super) fn halves_of<T: Decide>(
 
 pub(super) fn loop_of_half<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<LoopKey> {
     Some(body.get_half_edge(he)?.parent_loop)
-}
-
-pub(super) fn face_of_half<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<FaceKey> {
-    Some(body.get_loop(loop_of_half(body, he)?)?.face)
 }
 
 // ------------------------------------------------------------------
@@ -6092,7 +6139,7 @@ impl SourceFaces {
         site: &'static str,
         tol: Tol,
     ) -> Result<(), BlendError> {
-        let f = face_of_half(body, dying).ok_or_else(|| {
+        let f = body.face_of_half_edge(dying).ok_or_else(|| {
             invariant_broken(
                 EntityId::HalfEdge(dying),
                 "a carve step's dying half does not resolve to a face",
@@ -6126,6 +6173,52 @@ pub(super) fn arc_window<T: Decide + Bounds>(
         .iter()
         .all(|v| v.is_finite())
         .then_some((t0, t1))
+}
+
+/// **A contact arc's circle, and its end parameter from its start**: the
+/// short arc (sweep under π) about `center` from foot `p0` to `p1`, the
+/// end read as `p1`'s azimuth on the circle nearest a quarter turn.
+///
+/// A section lies in the plane normal to the spine at its centre (a
+/// cylinder band's axis where the junction has one, else a torus band's
+/// azimuth there), and its frame is stated in that plane rather than read
+/// off the feet, so its normal is the stored axis `plane` where there is
+/// one, turned to the arc's side, and the feet's turn otherwise; its seam
+/// is the first foot's offset laid into that plane, so the carrier misses
+/// the feet by rounding, which the attachment gate reads within the band.
+/// The frame is minted, its seam (and, with no stored axis, its normal)
+/// decided, each as a length: the seam the first foot's offset, `r`; the
+/// normal the feet's turn over the radius, `r·sin` of the sweep, never
+/// the turn itself, an area.
+///
+/// # Errors
+///
+/// The mint's [`OrthonormalizeError`]: under
+/// [`geom_core::OrthoAxis::V`] a first foot at the centre, under
+/// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
+fn contact_arc_frame<T: Decide>(
+    center: Point3<T>,
+    radius: T,
+    (p0, p1): (Point3<T>, Point3<T>),
+    plane: Option<UnitVec3<T>>,
+    band: Band,
+) -> Result<(geom::Circle<T>, T), OrthonormalizeError> {
+    let (d0, d1) = (p0 - center, p1 - center);
+    let turn = d0.cross(d1);
+    let frame = match plane {
+        Some(n) => {
+            let at = frame_about(center, n, d0, band)?.motion();
+            geom::Frame::of_motion(&RigidMotion::select_le_zero(
+                turn.dot(n.get()),
+                at.reversed(),
+                at,
+            ))
+        }
+        None => frame_along(center, turn / radius, d0, band)?,
+    };
+    let circle = geom::Circle::new(frame, radius);
+    let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
+    Ok((circle, end))
 }
 
 /// The prefer-intrinsic upgrade for one new edge: rebuild the exact
@@ -6177,7 +6270,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         ContactCarrier::Section { .. } | ContactCarrier::Generator
     );
     let plane = match &carrier {
-        ContactCarrier::Section(section) => Some(section.normal.get()),
+        ContactCarrier::Section(section) => Some(section.normal),
         _ => None,
     };
     let transverse = matches!(
@@ -6216,33 +6309,10 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             radius,
             ..
         }) => {
-            // A section lies in the plane normal to the spine at its
-            // centre (a cylinder band's axis where the junction has one,
-            // else a torus band's azimuth there), and its frame is stated
-            // in that plane rather than read off the feet, so its normal is
-            // the stored axis where there is one and a computed direction
-            // otherwise; the feet are projected into that plane, so the
-            // carrier misses them by rounding, which the attachment gate
-            // reads within the band.
-            let flat = |p: Point3<T>| {
-                let d = p - center;
-                match plane {
-                    Some(n) => (d - n * d.dot(n)).normalize(),
-                    None => d.normalize(),
-                }
-            };
-            let (u, w) = (flat(p0), flat(p1));
-            let turn = u.cross(w);
-            let n = match plane {
-                Some(n) if turn.dot(n).lo() < 0.0 => -n,
-                Some(n) => n,
-                None => turn.normalize(),
-            };
-            (
-                Curve3::circle(center, n, radius, u),
-                T::zero(),
-                turn.norm().atan2(u.dot(w)),
-            )
+            let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
+                carrier_frame_refused(BlendSite::Link { edge: link }, EntityId::Edge(edge)),
+            )?;
+            (Curve3::Circle(circle), T::zero(), end)
         }
         // The plan ran the section forward from one foot to the other;
         // the edge runs whichever way its `he_plus` does.
@@ -6262,7 +6332,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         EdgeDescriptionSpec::wrap(s1)
     } else if is_section {
-        let (Some(surf1), Some(surf2)) = (body.get_surface(s1), body.get_surface(s2)) else {
+        let (Ok(surf1), Ok(surf2)) = (body.get_surface(s1), body.get_surface(s2)) else {
             return Err(unresolved(EntityId::Edge(edge), "a section's two surfaces"));
         };
         let pair = SurfacePair::new(s1, s2);
@@ -6315,7 +6385,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         // a transverse station refutes this branch's smooth premise,
         // refused as the invariant it breaks.
         let witness = curve.mid_point(t0, t1);
-        let (Some(surf1), Some(surf2)) = (body.get_surface(s1), body.get_surface(s2)) else {
+        let (Ok(surf1), Ok(surf2)) = (body.get_surface(s1), body.get_surface(s2)) else {
             return Err(unresolved(
                 EntityId::Edge(edge),
                 "a described edge's two surfaces",
@@ -6591,6 +6661,64 @@ mod tests {
     use crate::blend::arms::plane_sphere_blend;
     use crate::test_support::{L, cube};
 
+    /// **A contact arc's frame refuses typed where its arc degenerates**:
+    /// a first foot at the centre has no seam (`V`), and with no stored
+    /// axis no normal either, which is read first (`U`), as feet in line
+    /// with the centre have none (`U`); a quarter
+    /// arc clear of both mints, its end a quarter turn, with or without
+    /// the stored axis, turned to the arc's side either way.
+    #[test]
+    fn a_contact_arcs_frame_refuses_a_degenerate_arc_and_mints_a_quarter() {
+        use geom_core::{OrthoAxis, UnitVec3, UnitVec3Error};
+        let band = geom_core::Band::linear(Tol::witness()).expect("the band");
+        let c = Point3::new(0.0_f64, 0.0, 0.0);
+        let (x, y) = (Point3::new(0.1, 0.0, 0.0), Point3::new(0.0, 0.1, 0.0));
+        let refused_under = |r: Result<_, geom_core::OrthonormalizeError>, axis, what: &str| {
+            let e = r.err().unwrap_or_else(|| panic!("{what}: minted"));
+            assert_eq!(e.axis, axis, "{what}: the axis");
+            assert!(
+                matches!(e.error, UnitVec3Error::Degenerate),
+                "{what}: {:?}",
+                e.error
+            );
+        };
+        let z = UnitVec3::exact_z();
+        refused_under(
+            super::contact_arc_frame(c, 0.1, (c, y), Some(z), band),
+            OrthoAxis::V,
+            "foot at the centre",
+        );
+        refused_under(
+            super::contact_arc_frame(c, 0.1, (c, y), None, band),
+            OrthoAxis::U,
+            "foot at the centre, no axis",
+        );
+        let opposite = Point3::new(-0.1, 0.0, 0.0);
+        refused_under(
+            super::contact_arc_frame(c, 0.1, (x, opposite), None, band),
+            OrthoAxis::U,
+            "feet in line",
+        );
+        for (plane, what) in [(Some(z), "on +z"), (Some(-z), "on -z"), (None, "no axis")] {
+            let (circle, end) = super::contact_arc_frame(c, 0.1, (x, y), plane, band)
+                .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
+            assert!(
+                (end - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
+                "{what}: end {end}"
+            );
+            let w = circle.frame().axis_unit().get();
+            assert!(
+                w.z > 0.0,
+                "{what}: the normal turned to the arc's side, {w:?}"
+            );
+            let at = geom::Curve3::Circle(circle).eval(end);
+            assert!(
+                (at - y).norm() < 1e-15,
+                "{what}: the arc ends on the second foot, {at:?}"
+            );
+        }
+    }
+
     /// **A chain or corner whose faces lie in two shells refuses as
     /// not intact, at its edge or vertex.** No valid body has such a
     /// link (tier 1 puts an edge's two faces in one shell), so the row
@@ -6759,18 +6887,23 @@ mod tests {
     fn trim_selection_is_by_support_kind() {
         // The die's own pip numbers: plane z = 0, pip ball centred
         // 0.05 below it, R = 0.09, blend r = 0.02.
-        let blend = plane_sphere_blend(
-            Point3::new(0.0_f64, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-            Point3::new(0.3, -0.2, -0.05),
-            0.09,
-            0.02,
-            false,
-            Convexity::Convex,
+        let blend = crate::test_support::minted_arm(
+            plane_sphere_blend(
+                Point3::new(0.0_f64, 0.0, 0.0),
+                geom_core::UnitVec3::exact_z(),
+                Vec3::new(1.0, 0.0, 0.0),
+                Point3::new(0.3, -0.2, -0.05),
+                0.09,
+                0.02,
+                false,
+                Convexity::Convex,
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+            ),
+            geom_core::Tol::witness(),
         );
         let mut swapped = blend.clone();
         core::mem::swap(&mut swapped.trim_a, &mut swapped.trim_b);
+        core::mem::swap(&mut swapped.record.trim_a, &mut swapped.record.trim_b);
         // The edge only names the site of a refusal; this pin takes
         // the Ok arm, so a null key is the honest placeholder.
         let e = EdgeKey::default();

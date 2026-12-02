@@ -101,17 +101,15 @@ be held on its arc.
   `crates/geom-brep/src/curve_pair/on_surface.rs`, and `crates/sweep/src/swept.rs`
   (`circle_at`, to evaluate).
 - Moved, or another curve: `crates/geom/src/pole_form.rs`
-  (`half_turn_curve`, which also re-squares the frame),
+  (`half_turn_curve`, retired with import's two-half pole form),
   `crates/sweep/src/blend/junction.rs`,
   `crates/sweep/src/blend/open/end_face.rs`.
 - From an ellipse's derived centre frame, a different conic:
   `crates/topo/src/ring_path.rs` (`ConicArc::distance_floor`),
   `crates/sweep/src/blend/surgery.rs` (`piece_along`).
 
-- Brought by `main` since, both on the import's path only:
-  `crates/step-import/src/build.rs` (`column_circle`, which rebuilds a
-  circle through `Curve3::circle` with its axis reversed, re-squaring
-  the frame), and `crates/step-import/src/on_built.rs` (`Conic::of`,
+- Brought by `main` since, on the import's path only:
+  `crates/step-import/src/on_built.rs` (`Conic::of`,
   which restates a circle and an ellipse as centre + `a·cos` + `b·sin`
   from `frame()`).
 

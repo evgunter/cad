@@ -476,7 +476,7 @@ impl CheckEvidence {
     /// `coaxial_sphere`, `sphere_on_torus_axis`, `coaxial_cylinder_torus`,
     /// `coaxial_tori`, `crossing_cylinders`, `split_on`, `battery_turn`,
     /// `battery_joint`, `battery_support_axis`, `profile_junction`,
-    /// `vertex_fusion`, `iso_join`, `census_at_rest` or `smooth_join`.
+    /// `vertex_fusion`, `carrier_join`, `census_at_rest` or `smooth_join`.
     #[getter]
     fn site(&self) -> Option<&'static str> {
         self.payload().site
@@ -1193,9 +1193,9 @@ pub(crate) fn subject_body(
     output_ix: u32,
 ) -> PyResult<Option<Body>> {
     d::subject_body(&evaluation.inner, placement.0, output_ix)
-        .map(|(body, contacts)| {
+        .map(|(body, _)| {
             pncad::export::body_in_space(&body, Tol::witness())
-                .map(|body| Body::recorded(Body::host(body), contacts))
+                .map(|body| Body::plain(Body::host(body)))
                 .map_err(|err| crate::py::value::compose_err(py, *placement, &err))
         })
         .transpose()

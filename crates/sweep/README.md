@@ -29,7 +29,10 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
-| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex` | `crates/sweep/src/blend/battery.rs` |
+| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
+| The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
+| The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
 | Analytic arms: sheet derivation, `BlendArm`, chamfer strip and frustum, corner ball | `crates/sweep/src/blend/arms.rs` |
 | Admission tokens (holding the value is the fact) | `crates/sweep/src/blend/admit.rs` |
 | Assembly front doors, `Blended` result type, octant charts | `crates/sweep/src/blend/build.rs` |
@@ -262,16 +265,34 @@ and revolve build ONE wall per run on every carrier kind, so no sweep mints
 a same-key adjacency for a merge to undo. The one exception is a run that
 is the whole closed loop of k ≥ 2 pieces (a circle split at authored
 stations): it keeps its authored cuts (C12.5). A one-piece closed loop is
-one wall whose strut is its wrap edge (D1), in every verb: extrude's
-cylinder wraps `u` across it, a partial revolve's torus wraps `v`, a
-loft's spline wall wraps `u`, and a full revolve's torus is one face
-closed both ways, its meridian and its latitude circle each a wrap edge.
+one wall whose strut is its wrap edge (D1) in extrude and revolve:
+extrude's cylinder wraps `u` across it, a partial revolve's torus wraps
+`v`, and a full revolve's torus is one face closed both ways, its
+meridian and its latitude circle each a wrap edge. A loft cuts it at its
+sub-arc joints, below.
 A station inside a run has no entity in the body: a cap carries the run as
 one rim edge, as the wall is one face (`docs/DESIGN.md`, maximal edges),
 and a partial revolve's run of on-axis segments is one axis edge. It
 stays in the profile, where `ProfileVertexRef` names it.
 Loft builds one wall per corresponding segment pair: across sections
 nothing declares two walls one surface, and the station pins the ruling.
+The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
+rational-quadratic sub-arcs joined at a double knot, and the compatible
+net carries every section's joints in every row, so a segment's skinned
+surface is C⁰ in `u` at the union of its sections' joints. The loft cuts
+the wall at each, one wall per sub-arc, with a seam at each joint
+(DESIGN [topology], quoted below). The seam's wedge is whatever the
+walls make there, read by `topo::edge_wedge` like any edge's, not
+assumed. It is 180° where every section's joint there is a joint of
+arcs of one sweep, so of one weight (as a sweep's rigidly moved section
+is), or at v-degree 1, and not in general: where the sections' arcs
+differ, a joint each holds at the same `u` still parts the two walls'
+normals at v-degree 2 or more. A lofted circle
+is four walls, and a one-segment loop's full turn is four walls with no
+wrap edge. Each section's segment is cut where its own curve reaches
+the joint, so a section whose arc has fewer sub-arcs, or a line, is cut
+there too, and its rim pieces lie on its own carrier. The cut follows
+the sub-arc ceiling: the face count of a lofted arc wall moves with it.
 At v-degree 1 through three sections or more it builds one wall per
 segment per slab (the stretch between two consecutive sections): the
 skinned net's control rows are its sections, so slab `s`'s wall is rows
@@ -283,11 +304,9 @@ cuts its author wrote: the kernel adds none, except where a face or edge
 carrier is not C¹ by its knot structure").
 Each interior section is a ring of edges on the placed sketch segments,
 the same carriers as the cap rims, described in the row of the slab wall
-below; each strut is one straight boundary column per slab. An arc
-whose row the other sections' sub-arc joints refine has no arc-rim image
-there, and the loft refuses it (`LoftError::SectionRim`, recourse
-v-degree 2;
-`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+below; each strut is one straight boundary column per slab. A rim on a
+row the other sections' joints refine is one rational-quadratic span at
+end weights that are not one value, which the arc rim's image states.
 Slab walls lie on distinct spline surfaces, which no merge glues (a spline pair is
 outside the carrier ladder's inventory), so a translated polygon's slab
 walls stay distinct though coplanar. At v-degree 2 or more one wall
@@ -540,8 +559,9 @@ the crescent its tangent faces open, and a rim's rolls in a wedge.
 
 **A3-2 — a valence-4 seam vertex is not a corner.** Where a chart seam
 (the `u = 0` meridian of a revolved wall) crosses an otherwise smooth
-latitude rim, the vertex has valence four: two rim arcs carrying one
-support pair and two co-surface seam meridians with dihedral zero. The
+latitude rim, the vertex has valence four: the rim's two ends there
+(one closed edge's, or two arcs') carrying one support pair, and two
+co-surface seam meridians with dihedral zero. The
 surface is smooth through it, with no wedge and no ball-rest
 configuration, so no end rule applies. A chain ending there refuses
 `BlendError::UnbuiltEnd(UnbuiltEnd::Seam { vertex })`, whose recourse is
@@ -616,8 +636,8 @@ the three edges to round one way; at a vertex where they mix, the ODD
 edge being the one that rounds unlike the other two, one requested edge
 and the other two alone end as below.
 
-- *All three* — the corner patch (`BandEnd::Patch`, the battery's
-  private per-end verdict): the ball at rest (a sphere octant), or the
+- *All three* — the corner patch (`BandEnd::Patch`, the band-end
+  model's per-end verdict, private to the blend module): the ball at rest (a sphere octant), or the
   chamfer's plane through the three feet. Uniform convexity only; the
   mixed corner below rides on the same verdict.
 - *One* — the CUT-OFF: the band ends in the end face's plane section of
@@ -630,7 +650,7 @@ and the other two alone end as below.
   and covered by the fill on the concave side; the two unrequested
   edges end at the feet; the old vertex goes. The ruled
   band's cut-off below ends the same way at its caps.
-- *Two* — the MITRE (`BandEnd::Mitre`, and past it `BandEnd::Overrun`): each
+- *Two* — the MITRE (`BandEnd::Turn`, its run-out `TurnRunOut::Mitre`, and past it `TurnRunOut::Overrun`): each
   band is cut off by the other band's support, the two regions overlap,
   and the bands meet along their intersection — a line for a chamfer, a
   planar ellipse for a fillet (two cylinders of one radius tangent to
@@ -1054,20 +1074,26 @@ CONCAVE ruled band — the material-adding side, the fill covering the region
 under the arc — is pinned through the extrude door too: a rod's section
 standing on a block's top edge (the sunk rod,
 `crates/sweep/tests/review_fillet_h7_r1_probes.rs`, `ΔV = +2·A·L`). The
-`CylinderCylinderCylinder` consumer — two parallel cylinders unioned at
-a common ruling — has no body yet: the union refuses at the boolean's
-curved-pierce door, and so does a block ∪ cylinder at its join lane;
-that is the boolean's ground, not the band's.
+`CylinderCylinderCylinder` consumer is a pair of parallel rods meeting
+along a common ruling, on either side, each through either door. The
+waist (the extrude of the two circles' major arcs, or `rod ∪ rod`) has
+concave creases, and its bands add the region under the waist between
+the two rods' arcs and the ball, at `ΔV = +2·A·L`. The lens (the
+extrude of the two minor arcs, or `rod ∩ rod`) has convex creases, and
+its bands remove the lens's tips, at `ΔV = −2·A·L`
+(`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`).
 
 ## Conventions every sweep keeps
 
-Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
+Moved from DESIGN `[topology]` on 2026-10-17. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
 
-- **The minimal sphere at rest is V2/E2/F2**: tier 2's valence-1 ban
-  makes a one-band wire sweep unrepresentable, so axis-touching full
-  revolves sweep two π-bands and poles have valence 2. The split is
-  owed only by CURVED walls, whose pole or apex must keep valence 2. A
-  full revolve emits each PLANAR wall as one face: a disc's centre is
+- **The minimal sphere at rest is V2/E1/F1**: one face, one meridian,
+  two pole vertices. A full revolve sweeps every wall in one band, so a
+  CURVED wall's meridian is its seam, a wrap edge, and where that wall
+  reaches the axis its pole or apex is the edge's tip, of valence 1,
+  the loop walking the edge out and back (`docs/DESIGN.md`
+  [topology], the seam clause and tiers 2 and 3). A full revolve emits
+  each PLANAR wall as one face with no meridian: a disc's centre is
   interior to the face, not a vertex, and no revolve returns two
   adjacent faces on one plane.
 - **A sweep's carriers come from its frames** (`docs/DESIGN.md`

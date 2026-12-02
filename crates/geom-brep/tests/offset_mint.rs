@@ -68,7 +68,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -82,7 +82,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -152,7 +152,7 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            cylinder_dist(origin, axis, radius, q)
+            cylinder_dist(origin, axis, radius.get(), q)
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -162,7 +162,7 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            sphere_dist(center, radius, q)
+            sphere_dist(center, radius.get(), q)
         }
         Surface::Torus {
             frame,
@@ -216,7 +216,7 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             p(&mut out, origin);
             v(&mut out, axis);
-            out.push(radius.to_bits());
+            out.push(radius.get().to_bits());
             v(&mut out, u_ref);
         }
         Surface::Cone { frame, half_angle } => {
@@ -229,7 +229,7 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
         Surface::Sphere { frame, radius } => {
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             p(&mut out, center);
-            out.push(radius.to_bits());
+            out.push(radius.get().to_bits());
             v(&mut out, axis);
             v(&mut out, u_ref);
         }
@@ -447,7 +447,7 @@ fn cone_slide_closed_form_both_signs() {
 fn cyl(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -466,7 +466,7 @@ fn torus(major: f64, minor: f64) -> Surface<f64> {
 fn radius_floor_refuses_at_and_below_zero() {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let rows: Vec<(&str, Surface<f64>, f64)> = vec![
         ("cylinder at zero", cyl(1.0), -1.0),
@@ -519,7 +519,7 @@ fn radius_floor_meters_the_realized_radius_at_scale() {
     let Surface::Cylinder { radius, .. } = minted else {
         panic!("cylinder offset must stay a cylinder");
     };
-    assert_eq!(radius.to_bits(), (1.0e16 + d2).to_bits());
+    assert_eq!(radius.get().to_bits(), (1.0e16 + d2).to_bits());
 }
 
 /// The torus ring convention: an outward offset whose realized minor
@@ -556,7 +556,7 @@ fn torus_ring_refuses_spindle_crossing() {
 /// fitted offset it has none of, and says there is no way through yet.
 #[test]
 fn nurbs_refuses_typed_naming_the_approximating_route() {
-    let err = offset_surface(&Surface::<f64>::nurbs_placeholder(), 0.1, band()).unwrap_err();
+    let err = offset_surface(&geom::test_support::unit_patch(), 0.1, band()).unwrap_err();
     assert!(matches!(err, OffsetError::NotClosedUnderOffset));
     let msg = err.to_string();
     assert!(
@@ -607,7 +607,7 @@ mod interval {
         let d = 0.3;
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-            radius: Interval::from_f64(2.5),
+            radius: geom::Radius::fixture_at(2.5, geom_core::Tol::witness()),
         };
         let minted = offset_surface(&cyl, Interval::from_f64(d), band()).unwrap();
         let Surface::Cylinder { radius, .. } = minted else {
@@ -615,12 +615,15 @@ mod interval {
         };
         let exact = 2.5 + d;
         assert!(
-            radius.lo() <= exact && exact <= radius.hi(),
+            radius.get().lo() <= exact && exact <= radius.get().hi(),
             "radius enclosure [{}, {}] must contain {exact}",
-            radius.lo(),
-            radius.hi()
+            radius.get().lo(),
+            radius.get().hi()
         );
-        assert!(radius.hi() - radius.lo() < 1e-12, "thin inputs stay thin");
+        assert!(
+            radius.get().hi() - radius.get().lo() < 1e-12,
+            "thin inputs stay thin"
+        );
 
         let cone = Surface::Cone {
             frame: geom::Frame::new(
@@ -657,7 +660,7 @@ mod interval {
     fn interval_refusals_escalate_honestly() {
         let mk = |radius: Interval| Surface::Cylinder {
             frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let d = Interval::from_f64(-1.0);
         match offset_surface(&mk(Interval::from_bounds(0.9, 1.1)), d, band()) {
@@ -686,7 +689,7 @@ mod interval {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-                    radius: Interval::from_f64(2.5),
+                    radius: geom::Radius::fixture_at(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -723,7 +726,7 @@ mod interval {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 let rel = q - origin;
                 let h = rel.dot(axis);
-                (rel - axis * h).norm() - radius
+                (rel - axis * h).norm() - radius.get()
             }
             Surface::Cone {
                 frame, half_angle, ..
@@ -758,11 +761,11 @@ fn offset_distance_reads_back_the_minted_distance() {
         },
         Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.5,
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         },
         Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.5,
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(o, z, x),
@@ -787,7 +790,7 @@ fn offset_distance_reads_back_the_minted_distance() {
     }
     // A NURBS has no offset mint at any distance, so none to invert.
     assert!(matches!(
-        offset_distance(&Surface::<f64>::nurbs_placeholder(), &kinds[1]),
+        offset_distance(&geom::test_support::unit_patch(), &kinds[1]),
         Err(OffsetDistanceError::Offset(
             OffsetError::NotClosedUnderOffset
         ))

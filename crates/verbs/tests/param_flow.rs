@@ -169,14 +169,14 @@ fn the_fillets_flow_names_families_the_record_mints() {
         &cube,
     );
 
-    let dome = sweep::test_support::dome(1.0, tol());
-    let rim = sweep::test_support::one_edge_rim_at(&dome, 1.0, 0.0);
+    let dome = sweep::test_support::keyed::dome(1.0, tol());
+    let rim = dome.one_edge_rim(0, sweep::test_support::dome_rims::EQUATOR);
     let closed = record(
         &Blend::Fillet {
             edges: vec![rim],
             radius: 0.05,
         },
-        &dome,
+        &dome.body,
     );
 
     let mut mints = minted(&open);
@@ -245,8 +245,8 @@ fn the_booleans_flow_is_empty_beside_a_real_record() {
     let map = Affine3::translation(Vec3::new(0.5, 0.5, 0.5));
     let b = topo::transform_rigid(&a, &geom_core::test_support::rigid(&map, tol()))
         .expect("a translation is rigid");
-    let a = topo::finish(a, tol()).expect("the unit cube is a finished body");
-    let b = topo::finish(b, tol()).expect("the shifted cube is a finished body");
+    let a = topo::finish(topo::Built::of(a), tol()).expect("the unit cube is a finished body");
+    let b = topo::finish(topo::Built::of(b), tol()).expect("the shifted cube is a finished body");
     let out = Boolean {
         op: BooleanOp::Union,
         inputs: Box::new(BooleanInputs::default()),

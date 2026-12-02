@@ -176,8 +176,8 @@
 //! profiles (non-rational, full tier 3). Arc-bearing profiles export
 //! and read, and their rational walls now have a volume quadrature
 //! that converges through interior knots — but it is a composite under
-//! a per-face work wall, so a large or strongly curved rational wall can
-//! still stop short of a fine resolution. The at-rest gate below
+//! a budget its caller states, so a large or strongly curved rational
+//! wall can still stop short of a fine resolution. The at-rest gate below
 //! decides each solid's volume SIGN and admits such a body, and the
 //! import hands back the certificate the gate decided on: a caller
 //! measures through it under its own predicate, and an unmet resolution
@@ -376,32 +376,39 @@ pub enum NormalizationKind {
     /// `ADVANCED_FACE` bounded by a `VERTEX_LOOP` (Open CASCADE drops
     /// the seam and both degenerate pole edges on export). The kernel's
     /// half-edge structure cannot represent an edge-free closed face,
-    /// so the locus is adopted whole and the kernel mints its own
-    /// canonical splitting of it — the same 2 faces / 2 edges / 2
-    /// vertices a natively revolved ball carries.
+    /// so the locus is adopted whole and the kernel mints the boundary
+    /// graph a natively revolved ball carries, 1 face / 1 edge / 2
+    /// vertices: a vertex at each pole and one wrap edge between them,
+    /// the surface's `u_ref` meridian, walked down and back up.
     EdgeFreeSphere,
     /// **A chart singularity in a face is a vertex of it.** A sphere's
     /// pole or a cone's apex that lies in a face's closure is a vertex
-    /// of the face, in the pole form (`geom::pole_form`): the end of two
-    /// meridians half a turn apart, the face reaching it between them.
-    /// A file that states the point some other way is re-minted into
-    /// that form, by where the point lies ([`SingularityFound`]), read
-    /// by the kernel's one reading of it
+    /// of the face (DESIGN `[topology]`'s seam clause). Where no edge the
+    /// file states reaches it, it is the tip of one wrap edge, which the
+    /// face's loop walks out and back. A file that states the point some
+    /// other way is re-minted into that form, by where the point lies
+    /// ([`SingularityFound`]), read by the kernel's one reading of it
     /// (`geom_brep::chart_singularity::locate`, whose boundary placement,
     /// `place_on_boundary`, tier 3 shares; tier 3 reads the side through
     /// the face's point-in-face door, and the import's own side reading
     /// is filed to follow it,
     /// `work/importgate/import-reads-a-chart-singularitys-side-by-the-chart-walk-tier-3-is-to-leave.md`):
     /// the face's boundary and the region its sense bit names say which.
-    /// The minted meridians are the surface's own (at its `u_ref`
-    /// azimuth and the half turn, or the half-turn twin of a seam the
-    /// file states), each ending at the first boundary edge it meets,
-    /// which is split there for every face sharing it. What the file
-    /// leaves undecidable refuses typed rather than guessing: a point
-    /// within the band of the boundary but neither on nor off it, a
-    /// boundary carrier the crossing reads nothing of (not a line or a
-    /// circle), a winding the chart inverse cannot read, and a seam
-    /// ending at the point on an orientation-inverted face.
+    /// The minted wrap edge is the surface's own meridian
+    /// (`geom::pole_form`) at the azimuth of the face's boundary point
+    /// nearest the singular point (ties going to the least turn from the
+    /// surface's `u_ref`), so it meets the boundary there first; that
+    /// edge is split there for every face sharing it. A wrap tip the
+    /// file states (Open CASCADE's full cone and sphere cap) is adopted
+    /// as stated, with no record. What the file leaves undecidable, or
+    /// states in a way no wrap tip can be minted from, refuses typed
+    /// rather than guessing: a point within the band of the boundary but
+    /// neither on nor off it, a boundary carrier the crossing reads
+    /// nothing of (not a line or a circle), a winding the chart inverse
+    /// cannot read, a seam ending at the point on an
+    /// orientation-inverted face, and a nearest boundary point that is a
+    /// vertex the face's loop passes more than once, where the wrap edge
+    /// would be walked out and back has no one reading.
     ChartSingularityVertex {
         /// Where the file put the point.
         found: SingularityFound,
@@ -636,23 +643,18 @@ pub const STEP_PLACEMENT_IDENTITY: &str = "step_placement_identity";
 /// read for unit length within its rounding.
 pub const STEP_LINE_DIRECTION_UNIT: &str = "step_line_direction_unit";
 
-/// Where a file put a chart singularity that is not yet a vertex in
-/// the pole form ([`NormalizationKind::ChartSingularityVertex`]).
+/// Where a file put a chart singularity that is not a vertex of the
+/// face holding it ([`NormalizationKind::ChartSingularityVertex`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SingularityFound {
     /// Inside the face, off its boundary: the point is minted as a
-    /// vertex with the pole form's two meridians, and the face is cut
-    /// in two along them (the rim-only sphere cap, a tilted cap, a
-    /// cone cap bounded by its rim alone).
+    /// vertex with one wrap edge to it, which the face's loop walks out
+    /// and back (the rim-only sphere cap, a tilted cap, a cone cap
+    /// bounded by its rim alone).
     Interior,
     /// Inside a boundary edge: the edge is split at the point, for
     /// every face sharing it (a meridian arc stated across the pole).
     InsideEdge,
-    /// At a vertex with one edge, a seam the face uses both ways (Open
-    /// CASCADE's full cone and sphere cap): the pole form is completed
-    /// with the seam's half-turn twin, and the face is cut in two along
-    /// the pair.
-    ValenceOneVertex,
 }
 
 /// A **reported normalization**, one row of the move ledger
@@ -846,16 +848,11 @@ pub enum StepImport {
         /// here and expensive to retrofit, so it is kept whether or
         /// not the file states an assembly at all.
         instances: Vec<PlacedInstance>,
-        /// **The contacts between the body's solids**: one record per
-        /// touch the at-rest census found between two of `body`'s
-        /// solids, each citing its row in `coincidences` and confirmed
-        /// by the census like any other record ([`topo::record_at_rest`]).
-        /// An imported assembly whose parts touch certifies (D7 step 4),
-        /// and these are what a later gate over `body` confirms rather
-        /// than finds again.
-        contacts: topo::ContactRecords,
-        /// **The census's decisions `contacts` cite**, in the order it
-        /// made them ([`topo::DecisionSite::CensusAtRest`]), each a Zero
+        /// **The census's decisions `body`'s contact records cite**
+        /// ([`topo::AtRestBody::records`]: one record per touch the at-rest
+        /// census found between two of `body`'s solids, minted inside
+        /// its finish and confirmed there like any other), in the order
+        /// it made them ([`topo::DecisionSite::CensusAtRest`]), each a Zero
         /// of the file's values: no imported cell is a construction of a
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
@@ -1049,6 +1046,7 @@ pub fn import_step(
                                     |findings| StepImportError::TierInvalid {
                                         solid: Some(spec.id),
                                         errors: findings.into_findings(),
+                                        file,
                                     },
                                 )?,
                             }
@@ -1069,7 +1067,7 @@ pub fn import_step(
                                     None => built,
                                 };
                             if topo::per_part_gate_owed(model.instances.len()) {
-                                let one = gate(one, Some(spec.id), tol)?;
+                                let one = gate(one, Some(spec.id), tol, file)?;
                                 finished.insert(
                                     instance.solid,
                                     (one.clone(), motion.as_ref().map(|(m, _)| *m)),
@@ -1146,14 +1144,13 @@ pub fn import_step(
             // two solids that overlap refuse. The per-solid gates above stay
             // tier 3: contact is an aggregate-body fact, and the
             // aggregate census sweeps every entity of every instance.
-            let (body, contacts, coincidences) = gate3(body, tol)?;
+            let (body, coincidences) = gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
             normalizations.retain(|n| promotion_carried(n, &holders));
             Ok(StepImport::Solid {
                 body,
                 eps_in,
                 normalizations,
                 instances: record,
-                contacts,
                 coincidences,
             })
         }
@@ -1217,72 +1214,70 @@ fn gate(
     body: topo::Body<f64>,
     solid: Option<u64>,
     tol: Tol,
+    file: geom_core::FileCoincidence,
 ) -> Result<topo::AtRestBody<f64>, StepImportError> {
-    topo::finish(body, tol).map_err(|findings| StepImportError::TierInvalid {
+    topo::finish(topo::Built::of(body), tol).map_err(|findings| StepImportError::TierInvalid {
         solid,
         errors: findings.into_findings(),
+        file,
     })
 }
 
-/// The aggregate subject's gate: the tier-3′ form, recording the
-/// contacts it finds between the body's solids
-/// ([`topo::record_at_rest`], each solid its own group) — the same
-/// function a caller runs over a native body's contact records, with the
+/// The aggregate subject's gate: the `⊔`'s finish
+/// ([`topo::finish_assembled`], each solid its own arrival), whose
+/// census records the contacts it finds between the body's solids on
+/// the finished body — the same gate a native `⊔` goes through, with the
 /// same no-opinion contract as [`gate`] — followed by the measurement
 /// the reader ships.
 ///
-/// The body is finished first ([`gate`], the scalar's one finish), so
-/// what ships is the finished body, holding the certificate its check 7
-/// decided on: each solid's SIGN, certified per solid and assembled over
-/// the whole face arena, one read of each face, for its reader to
-/// measure through ([`topo::AtRestBody::measure`]). The census then runs
-/// over the finished body alone ([`topo::AtRestPolicy::census_at_rest`]),
-/// as the product's does over its aggregate. The verdicts are the
-/// gate's, verbatim.
+/// What ships is the finished body, holding its records and the
+/// certificate its check 7 decided on: each solid's SIGN, certified per
+/// solid and assembled over the whole face arena, one read of each
+/// face, for its reader to measure through
+/// ([`topo::AtRestBody::measure`]). The verdicts are the gate's,
+/// verbatim.
 ///
 /// **What the import as a whole pays is more than this gate.** Where
 /// [`topo::per_part_gate_owed`] asks for it, each placed solid is gated
-/// on its own first ([`gate`], tier 3), so every face of an assembly is
+/// on its own first ([`gate`]), so every face of an assembly is
 /// read once there and once again here: a two-instance assembly of
 /// certifying solids records twice one measurement's quadrature
 /// verdicts through `import_step`. Where it does not, the import pays
 /// this gate only, once; the census runs twice where its solids touch:
 /// the second pass confirms the records the first one's touches minted.
-#[allow(clippy::type_complexity)] // the gate's three products, read once at its one caller
 fn gate3(
     body: topo::Body<f64>,
     tol: Tol,
-) -> Result<
-    (
-        topo::AtRestBody<f64>,
-        topo::ContactRecords,
-        Vec<topo::Coincidence>,
-    ),
-    StepImportError,
-> {
-    let finished = gate(body, None, tol)?;
+    file: geom_core::FileCoincidence,
+) -> Result<(topo::AtRestBody<f64>, Vec<topo::Coincidence>), StepImportError> {
     let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
-        finished.solids().map(|(solid, _)| solid).zip(0..).collect();
-    let recorded = topo::record_at_rest(
-        &finished,
-        &topo::ContactRecords::default(),
-        |records| <f64 as topo::AtRestPolicy>::census_at_rest(&finished, records, tol),
-        &|solid| instance.get(&solid).copied(),
-        0,
-    );
-    let (records, rows) = gate3_findings(&finished, tol, &instance, recorded)?;
-    Ok((finished, records, rows))
+        body.solids().map(|(solid, _)| solid).zip(0..).collect();
+    let topo::Censused {
+        body: finished,
+        rows,
+        findings,
+    } = topo::finish_assembled(topo::Assembled::of_solids(body), tol).map_err(|findings| {
+        StepImportError::TierInvalid {
+            solid: None,
+            errors: findings.into_findings(),
+            file,
+        }
+    })?;
+    let rows = gate3_findings(&finished, tol, &instance, rows, findings, file)?;
+    Ok((finished, rows))
 }
 
-/// The aggregate gate's findings over `recorded`, the flush pairs between
-/// instances included: its records and rows where there are none, else
-/// the gate's refusal.
+/// The aggregate gate's findings over what its census decided, the
+/// flush pairs between instances included: its rows where there are no
+/// findings, else the gate's refusal.
 fn gate3_findings(
     body: &topo::Body<f64>,
     tol: Tol,
     instance: &std::collections::BTreeMap<topo::SolidKey, u32>,
-    recorded: topo::RecordedAtRest,
-) -> Result<(topo::ContactRecords, Vec<topo::Coincidence>), StepImportError> {
+    mut rows: Vec<topo::Coincidence>,
+    mut findings: Vec<topo::ValidationError>,
+    file: geom_core::FileCoincidence,
+) -> Result<Vec<topo::Coincidence>, StepImportError> {
     // The flush pairs between instances are rows of their own, which no
     // record cites.
     let flush = match geom_core::Band::linear(tol) {
@@ -1296,16 +1291,15 @@ fn gate3_findings(
             ..topo::FlushAtRest::default()
         },
     };
-    let mut findings = recorded.findings;
     findings.extend(flush.findings);
     if findings.is_empty() {
-        let mut rows = recorded.rows;
         rows.extend(flush.rows);
-        Ok((recorded.records, rows))
+        Ok(rows)
     } else {
         Err(StepImportError::TierInvalid {
             solid: None,
             errors: findings,
+            file,
         })
     }
 }

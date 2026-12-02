@@ -524,7 +524,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -535,7 +535,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         }
     }
 
@@ -575,7 +575,7 @@ mod tests {
     #[test]
     fn r3_curvature_with_a_nurbs_operand_is_poison() {
         use super::super::march::TransversalityData;
-        let (s, n) = (sphere(), Surface::nurbs_placeholder());
+        let (s, n) = (sphere(), geom::test_support::unit_patch());
         let x = [0.8, 0.3, 0.2];
         for (a, b) in [(&s, &n), (&n, &s)] {
             let kappa = ImplicitPairR3 { a, b }.max_curvature(&x);
@@ -956,7 +956,7 @@ mod tests {
                     tilt,
                     tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
                 ),
-                radius: 0.7,
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(

@@ -1013,6 +1013,12 @@ impl From<SpanRefusal> for MeetFault {
 }
 
 #[cfg(test)]
+mod arc_held_rows;
+#[cfg(test)]
+pub(crate) mod far_graze_rows;
+#[cfg(test)]
+mod ladder_rows;
+#[cfg(test)]
 mod lever_rows;
 #[cfg(test)]
 mod meet_oracle;

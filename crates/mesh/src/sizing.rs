@@ -691,7 +691,7 @@ pub(crate) fn sphere_face_widest_cos(
                      face's latitude range is unread",
                 )?;
                 let lat = |v: f64| {
-                    radius
+                    radius.get()
                         * v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2)
                             .sin()
                 };
@@ -709,7 +709,7 @@ pub(crate) fn sphere_face_widest_cos(
     Ok(if lo <= 0.0 && hi >= 0.0 {
         1.0
     } else {
-        let s = (lo.abs().min(hi.abs()) / radius).min(1.0);
+        let s = (lo.abs().min(hi.abs()) / radius.get()).min(1.0);
         (1.0 - s.powi(2)).sqrt()
     })
 }

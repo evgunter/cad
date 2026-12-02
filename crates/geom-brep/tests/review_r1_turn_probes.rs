@@ -48,7 +48,7 @@ fn steep(ratio: f64) -> Steep {
             Vec3::new(alpha.sin(), 0.0, alpha.cos()),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let a = 1.0 / alpha.cos();
     Steep {
@@ -83,7 +83,12 @@ impl Steep {
             spec,
             e.eval(t0),
             e.eval(t1),
-            |k| self.surfaces.get(k).cloned(),
+            |k| {
+                self.surfaces
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),
@@ -294,7 +299,12 @@ fn r1_spiric_whole_ovals_certify_whole() {
                 spec,
                 carrier.eval(t0),
                 carrier.eval(t1),
-                |k| surfaces.get(k).cloned(),
+                |k| {
+                    surfaces
+                        .get(k)
+                        .cloned()
+                        .ok_or(geom_brep::SurfaceMiss::Stale)
+                },
                 geom_core::test_support::fixture_lever(1.0),
                 band,
                 geom_brep::NurbsLane::certified(),

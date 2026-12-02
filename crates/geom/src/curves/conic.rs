@@ -71,8 +71,15 @@
 //! nears the axis; across a half turn, which is exact, it does not move.
 //!
 //! The placement is private to this module, and nothing outside it asks
-//! which point a conic holds: where the conic is is read through its
-//! readings (below), its centre is a datum of the whole conic
+//! which point a conic holds. Where a conic is, against a foreign point
+//! or along a direction, is read through it from the point it stores:
+//! a point's height over its plane ([`Conic::height_of`]), its level and
+//! direction ([`Conic::level_at`], [`Conic::azimuth`],
+//! [`Conic::unit_in_plane`]), and the conic's height along a direction
+//! as a first harmonic about that point, posed per placement inside one
+//! opaque value that answers at a parameter, over a window, at its
+//! extremes and at its roots ([`Conic::height_along`], [`Height`]). Its
+//! centre is a datum of the whole conic
 //! ([`Conic::center`], the origin of [`Conic::frame`]), and the stored
 //! data are walked by name ([`Curve3::data`], whose datum for the stored
 //! point is [`CurveDatum::Center`] or [`CurveDatum::Anchor`]). A motion
@@ -104,10 +111,19 @@
 //!   point: `|dP/dθ|² = semi_u²sin²θ + semi_v²cos²θ` varies between the
 //!   two semi-axes.
 //! - **A unit frame, by its type.** The frame is a `RigidMotion`, its
-//!   axes unit and square by the mint that made it, so nothing that reads
-//!   a conic normalizes it: the sizes are the lengths every speed and
-//!   curvature bound is stated at, and the frame's axes carry no length
-//!   of their own to rescale them by.
+//!   axes unit and square to the rounding of the mint that made it, so
+//!   nothing that reads a conic normalizes it: the sizes are the lengths
+//!   every speed and curvature bound is stated at, and the frame's axes
+//!   carry no length of their own to rescale them by. Square only to that
+//!   rounding: a stored seam stands up to a few units of roundoff off
+//!   square to its axis (6.8e-17 on a flat cone's section), and the curve
+//!   the stored numbers state then leaves the plane through its stored
+//!   point normal to its axis by `a·|u_ref·axis|·(1 − cos θ)` from the seam
+//!   (8.3e-9 m at `θ = 0.5` on a semi-axis of 1e9).
+//!   [`Conic::height_of`], [`Conic::along`] and every [`Height`] reading
+//!   take the frame as square, so they read that plane and not the stated
+//!   curve's departure from it
+//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`).
 //! - **Non-negative sizes.** A radius and both semi-axes are lengths,
 //!   in metres, and a negative one is unrepresentable: the fields are
 //!   private and the constructors ([`Circle::new`], [`Ellipse::new`])
@@ -139,7 +155,7 @@
     reason = "the conic's own module: the centre is derived here and nowhere else"
 )]
 
-use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
+use geom_core::{Decide, Point3, Real, Rounded, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
 use crate::cover::{Cover, ParamWindow};
@@ -308,20 +324,23 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// **`p` in the conic's unit coordinates**: its in-plane components
     /// over the semi-axes, `((p − c)·u_ref/a, (p − c)·v_ref/b)`, in which
     /// the conic is the unit circle and its parameter the polar angle.
+    /// Held on its arc, read from the anchor, `(cos θ₀ + x/a, sin θ₀ + y/b)`
+    /// with `(x, y)` `p`'s components from it; the centre is not formed.
     fn unit_in_plane(&self, p: Point3<T>) -> (T, T) {
         self.unit_of(p - self.frame().origin())
     }
 
-    /// **The `(lo, hi)` of `(P(θ) − origin)·n` over `window`**, stated
-    /// from the point the conic stores: the harmonic's constant is that
-    /// point's height, so an arc beside the anchor of a conic held on its
-    /// arc reads at the arc's own scale however far the centre lies. `n`
-    /// need not be unit. This body is a conic held at its centre's; a
-    /// kind that can be held elsewhere states its own.
+    /// **The `(lo, hi)` of `(P(θ) − origin)·n` over `window`**:
+    /// [`Self::height_along`]'s [`Height::extent`]. `n` need not be unit.
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
-        let (p, q) = self.along(n);
-        window.extent((self.frame().origin() - origin).dot(n), p, q)
+        self.height_along(origin, n).extent(window)
     }
+
+    /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, a first
+    /// harmonic in `θ` stated from the point the conic stores ([`Height`]).
+    /// `n` need not be unit. Its parts are [`Self::along`]'s, read with the
+    /// frame taken as square ("A unit frame, by its type").
+    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T>;
 
     /// **The cover of the arc over `window`**, stated from the point
     /// the conic stores. This body is a conic held at its centre's
@@ -329,6 +348,34 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// states its own. `None` for a datum that is not a finite number.
     fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
         Cover::arc(&self.frame(), self.semi_axes(), window)
+    }
+
+    /// **`p`'s height over the conic's plane**, `(p − x)·axis`, `x` the
+    /// point the conic stores: its centre, or the anchor of an ellipse held
+    /// on its arc, which lies in the plane as stored. Read at `p`'s own
+    /// distance from that point, so a point beside the anchor reads at
+    /// the arc's scale however far the centre lies; the offset is posed
+    /// so its digits are its own ([`crate::plane_offset`]), and a point
+    /// formed far from it carries only its own coordinates' rounding. The
+    /// plane is the one normal to the stored axis: the frame is taken as
+    /// square ("A unit frame, by its type").
+    fn height_of(&self, p: Point3<T>) -> T {
+        crate::frame::plane_offset(self.frame().origin(), self.axis(), p)
+    }
+
+    /// **The conic's level at the foreign point `p`** (the frame taken as
+    /// square, "A unit frame, by its type"), with its
+    /// gradient: `F = X²/a² + Y²/b² − 1`, `(X, Y)` the in-plane
+    /// components of `p` from the centre along `(u_ref, v_ref)` and
+    /// `(a, b)` the stored semi-axes, and `(∂F/∂X, ∂F/∂Y) = (2X/a², 2Y/b²)`.
+    /// Negative inside, positive outside, zero on the conic; the height
+    /// of `p` over the plane plays no part. Held at its centre, `X` and
+    /// `Y` are read from it; held on its arc, from the anchor, and `F` is
+    /// formed as `2(cos θ₀·x/a + sin θ₀·y/b) + (x/a)² + (y/b)²`, `(x, y)`
+    /// `p`'s components from the anchor, with no cancellation: a point
+    /// beside the arc there reads its defect at the arc's scale.
+    fn level_at(&self, p: Point3<T>) -> (T, (T, T)) {
+        centred_level(self.unit_in_plane(p), self.semi_axes())
     }
 
     /// **The vector `w` in the conic's unit coordinates**:
@@ -369,6 +416,20 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         // `â`; the frame's axis is unit by the conic's convention.
         (a * self.u_ref().dot(d), b * self.v_ref().dot(d))
     }
+
+    /// **The conic's belly across the plane through `o` with unit
+    /// normal `n`**: of its height there, `D + A cos θ + B sin θ`, the
+    /// reach `√(A² + B²) − |D|` of its extreme nearer the plane past it
+    /// (positive where the conic crosses the plane, negative where it
+    /// stands clear by that much). Read from the placement the conic
+    /// stores, which no reader sees: its stored point (its centre, or the
+    /// anchor of an ellipse held on its arc), axis, seam and semi-axes,
+    /// the across-seam direction crossed exactly rather than read rounded,
+    /// and posed so its digits are the belly's own
+    /// ([`Real::harmonic_belly`]); never as the difference of the swing
+    /// and the offset, which are each of the conic's size where the belly
+    /// is the band's (a far-centred conic grazing the plane).
+    fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T;
 
     /// **The parameter of `p` within half a turn of `span`'s middle**:
     /// its [direction](Self::azimuth) read [near](Azimuth::near) the
@@ -472,8 +533,20 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn along(&self, n: Vec3<T>) -> (T, T) {
         (**self).along(n)
     }
+    fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
+        (**self).belly_along(o, n)
+    }
     fn unit_in_plane(&self, p: Point3<T>) -> (T, T) {
         (**self).unit_in_plane(p)
+    }
+    fn height_of(&self, p: Point3<T>) -> T {
+        (**self).height_of(p)
+    }
+    fn level_at(&self, p: Point3<T>) -> (T, (T, T)) {
+        (**self).level_at(p)
+    }
+    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
+        (**self).height_along(o, n)
     }
     fn unit_of(&self, w: Vec3<T>) -> (T, T) {
         (**self).unit_of(w)
@@ -510,6 +583,25 @@ fn exact_point<T: Real>(p: Point3<T>) -> [Rounded<T>; 3] {
 
 /// A frame in running arithmetic: origin, `u_ref`, `v_ref`.
 type RunningFrame<T> = ([Rounded<T>; 3], [Rounded<T>; 3], [Rounded<T>; 3]);
+
+/// **A computed conic size as the row that decides it reads it**: `x`
+/// where [`Circle::new`] and [`Ellipse::new`] would store it bounded, and
+/// poison where they would panic on it as unbounded. The predicate is
+/// theirs, [`Real::is_bounded`], asked once here for every site that
+/// decides a computed size before it constructs: a site that read
+/// [`geom_core::is_finite_length`] instead would pass an enclosure
+/// with an infinite upper end at `Interval` (`[MAX, ∞]`), whose own
+/// width is not poison, into a constructor that refuses it. Its sign
+/// is the deciding row's question, not this one's: a bounded `x` reads
+/// as itself, so a row deciding the size decides it, and a poisoned
+/// read escalates that row.
+pub fn conic_size_read<T: Real>(x: T) -> T {
+    if x.is_bounded() {
+        x
+    } else {
+        T::from_f64(f64::NAN)
+    }
+}
 
 /// **A conic's size as it may be stored**: `x` itself, where it is a
 /// finite length that is not definitely negative.
@@ -604,17 +696,128 @@ fn offset_extent<T: Real>(window: &ArcWindow<T>, p: T, q: T, phase: (T, T)) -> (
         p * ku + q * kv
     };
     let (r0, r1) = (end(t0), end(t1));
-    let (c0, s0) = phase;
-    let amp = (p.powi(2) + q.powi(2)).sqrt();
-    let k = p * c0 + q * s0;
-    let cross = p * s0 - q * c0;
-    let crest = over_anchor(amp, k, cross);
-    let trough = -over_anchor(amp, -k, cross);
+    let (trough, crest) = offset_crests(p, q, phase);
     let hi = window.crest_outside(p, q).select_le_zero(crest, r0.max(r1));
     let lo = window
         .crest_outside(-p, -q)
         .select_le_zero(trough, r0.min(r1));
     (r0.min(r1).min(lo), r0.max(r1).max(hi))
+}
+
+/// **The trough and the crest of `p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)`
+/// over the whole turn**, `−(A + k)` and `A − k`, each through
+/// [`over_anchor`]: [`offset_extent`]'s and [`Height::extremes`]'.
+fn offset_crests<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (T, T) {
+    let amp = (p.powi(2) + q.powi(2)).sqrt();
+    let k = p * c0 + q * s0;
+    let cross = p * s0 - q * c0;
+    (-over_anchor(amp, -k, cross), over_anchor(amp, k, cross))
+}
+
+/// The row a harmonic's crest angle records its cut side under.
+const CREST_ROW: &str = "conic_harmonic_crest";
+
+/// **[`Height::roots`] about the centre**: `c₀ + p·cos θ + q·sin θ`,
+/// `c₀` already less the level, about the crest's angle ([`crest_roots`]).
+fn centred_roots<T: Decide>(c0: T, p: T, q: T) -> [T; 2] {
+    let swing = (p.powi(2) + q.powi(2)).sqrt();
+    let (lo, hi) = (c0 - swing, c0 + swing);
+    let two = swing + swing;
+    let at_hi = Azimuth::of(q, p).principal_as(CREST_ROW, geom_core::Band::least());
+    crest_roots(at_hi, ((T::zero() - lo) / two, hi / two))
+}
+
+/// **The angle from an extreme of a first harmonic `c₀ + A·cos ψ` to its
+/// roots**, where that extreme has crossed zero by `ratio` of the swing
+/// `2A` (`ratio ∈ [0, 1]`): `2·asin(√ratio)`, which reads the extreme to
+/// its own relative precision.
+pub fn arc_past<T: Real>(ratio: T) -> T {
+    T::from_f64(2.0) * ratio.sqrt().asin()
+}
+
+/// **A first harmonic's two roots about its crest at `at_hi`**,
+/// `[at_hi + ψ, at_hi − ψ]` (past the crest, then before it), `ψ` read
+/// from the extreme that has crossed zero the less ([`arc_past`] of its
+/// crossing, clamped to `[0, 1]`): `cross_lo` and `cross_hi` how far the
+/// trough and the crest have crossed zero over the swing, positive where
+/// they have. Where neither crosses, the extreme nearer zero, twice. The
+/// one home of the rule for every harmonic solved about its crest.
+pub fn crest_roots<T: Real>(at_hi: T, (cross_lo, cross_hi): (T, T)) -> [T; 2] {
+    let past = |cross: T| arc_past(cross.max(T::zero()).min(T::one()));
+    let from_hi = past(cross_hi);
+    let from_lo = T::pi() - past(cross_lo);
+    let psi = (cross_hi - cross_lo).select_le_zero(from_hi, from_lo);
+    [at_hi + psi, at_hi - psi]
+}
+
+/// **[`Height::roots`] about an anchor at the anomaly `phase`**:
+/// `h + p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)`, `h` the anchor's
+/// height less the level. In `φ = θ − θ₀` it is
+/// `h + P·(cos φ − 1) + Q·sin φ`, and with `t = tan(φ/2)`
+/// `(h − 2P)·t² + 2Q·t + h = 0`; its roots are read as `w/(h − 2P)` and
+/// `h/w`, `w = −(Q + sign(Q)·√(Q² − (h − 2P)·h))`, which cancel nothing,
+/// each turned to `φ = 2·atan2(num, den)` without a division. Where the
+/// discriminant is not positive the harmonic does not cross zero (or
+/// touches it), and both are the extreme nearer it, read from the
+/// extremes' own values.
+fn anchored_roots<T: Decide>(h: T, p: T, q: T, (c0, s0): (T, T)) -> [T; 2] {
+    let two = T::from_f64(2.0);
+    let big_p = p * c0 + q * s0;
+    let big_q = q * c0 - p * s0;
+    let a2 = h - two * big_p;
+    let disc = big_q.powi(2) - a2 * h;
+    let root = disc.max(T::zero()).sqrt();
+    let w = T::zero() - (big_q + big_q.select_le_zero(T::zero() - root, root));
+    // The anchor's anomaly within half a turn of the seam, `0` itself
+    // at the seam's own vertex.
+    let theta0 = Azimuth::of(s0, c0).near(T::zero());
+    // `2·atan(num/den)`, read as one direction so no quotient is formed,
+    // within half a turn of the anchor.
+    let angle = |num: T, den: T| {
+        theta0 + Azimuth::of(two * num * den, den.powi(2) - num.powi(2)).near(T::zero())
+    };
+    let (r1, r2) = (angle(w, a2), angle(h, w));
+    // The falling one first: where `dH/dθ = q·cos θ − p·sin θ` is negative.
+    let slope = |t: T| {
+        let (s, c) = t.sin_cos();
+        q * c - p * s
+    };
+    let falls = slope(r1);
+    let (falling, rising) = (falls.select_le_zero(r1, r2), falls.select_le_zero(r2, r1));
+    // Where it does not cross (a touch included), the extreme nearer
+    // zero, each read as an angle from the anchor: the crest at
+    // `φ = atan2(Q, P)`, the trough half a turn on. A tie in the
+    // extremes' magnitudes reads the crest.
+    let (trough, crest) = offset_crests(p, q, (c0, s0));
+    let (lo, hi) = (h + trough, h + crest);
+    let crest_at = theta0 + Azimuth::of(big_q, big_p).near(T::zero());
+    let trough_at = theta0 + Azimuth::of(T::zero() - big_q, T::zero() - big_p).near(T::zero());
+    let nearer = (hi.abs() - lo.abs()).select_le_zero(crest_at, trough_at);
+    [
+        disc.select_le_zero(nearer, falling),
+        disc.select_le_zero(nearer, rising),
+    ]
+}
+
+/// **[`Conic::level_at`] from unit coordinates** `(X/a, Y/b)`.
+fn centred_level<T: Real>((u, v): (T, T), (a, b): (T, T)) -> (T, (T, T)) {
+    let two = T::from_f64(2.0);
+    (u.powi(2) + v.powi(2) - T::one(), (two * u / a, two * v / b))
+}
+
+/// **[`Conic::level_at`] from an anchor at the anomaly `(c₀, s₀)`**,
+/// `(du, dv)` the foreign point's unit offsets from it: `F` formed as
+/// `2(c₀·du + s₀·dv) + (du² + dv²) + (c₀² + s₀² − 1)`, the last zero for
+/// a stored phase, with no cancellation beside the anchor.
+fn anchored_level<T: Real>((du, dv): (T, T), (c0, s0): (T, T), (a, b): (T, T)) -> (T, (T, T)) {
+    let two = T::from_f64(2.0);
+    let (u, v) = (c0 + du, s0 + dv);
+    (
+        two * (c0 * du + s0 * dv)
+            + (du.powi(2) + dv.powi(2))
+            + (c0.powi(2) + s0.powi(2) - T::one()),
+        (two * u / a, two * v / b),
+    )
 }
 
 /// **`A − k`, how far a harmonic's crest stands over its anchor**, for
@@ -742,9 +945,44 @@ impl<T: Real> Circle<T> {
     }
 }
 
+/// The placement `at` stores, with these semi-axes and phase, as
+/// [`Real::harmonic_belly`] reads it.
+fn stored_harmonic<T: Real>(at: &Frame<T>, semi: (T, T), phase: (T, T)) -> StoredHarmonic<T> {
+    StoredHarmonic {
+        at: point(at.origin()),
+        axis: vector(at.axis()),
+        u_ref: vector(at.u_ref()),
+        semi,
+        phase,
+    }
+}
+
+fn point<T: Real>(p: Point3<T>) -> [T; 3] {
+    [p.x, p.y, p.z]
+}
+
+fn vector<T: Real>(v: Vec3<T>) -> [T; 3] {
+    [v.x, v.y, v.z]
+}
+
 impl<T: Real> Conic<T> for Circle<T> {
     fn frame(&self) -> Frame<T> {
         self.at
+    }
+
+    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
+        let (p, q) = self.along(n);
+        Height {
+            at: crate::frame::plane_offset(o, n, self.at.origin()),
+            p,
+            q,
+            held: Held::Centre,
+        }
+    }
+
+    fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
+        let curve = stored_harmonic(&self.at, (self.radius, self.radius), (T::zero(), T::zero()));
+        T::harmonic_belly(curve, point(o), vector(n))
     }
 
     fn axis(&self) -> Vec3<T> {
@@ -823,6 +1061,165 @@ impl<T: Real> Conic<T> for Circle<T> {
     }
 }
 
+/// **A conic's height along a direction from a point**, `(P(θ) − o)·n`
+/// ([`Conic::height_along`]): a first harmonic in the conic's parameter,
+/// stated from the point the conic stores and posed per placement, which
+/// no reader sees. Held at its centre it is `c₀ + p·cos θ + q·sin θ`, `c₀`
+/// the centre's height; held on its arc
+/// `h + p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)`, `h` the anchor's height,
+/// read through the evaluator's offsets, so beside the anchor every
+/// reading below holds at the arc's scale however far the centre lies.
+/// Opaque: its `Debug` names the type and no field.
+#[derive(Clone, Copy)]
+pub struct Height<T: Real> {
+    /// The stored point's height.
+    at: T,
+    /// `(a·(u_ref·n), b·(v_ref·n))`, [`Conic::along`].
+    p: T,
+    q: T,
+    held: Held<T>,
+}
+
+impl<T: Real> core::fmt::Debug for Height<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Height").finish_non_exhaustive()
+    }
+}
+
+impl<T: Real> Height<T> {
+    /// The height at `theta`.
+    #[must_use]
+    pub fn at(&self, theta: T) -> T {
+        match self.held {
+            Held::Centre => {
+                let (s, c) = theta.sin_cos();
+                self.at + self.p * c + self.q * s
+            }
+            Held::Arc { phase } => {
+                let (ku, kv) = offsets(theta, phase);
+                self.at + (self.p * ku + self.q * kv)
+            }
+        }
+    }
+
+    /// **The height at `theta` with a first-order running bound on its
+    /// rounding** ([`Rounded`]): [`Self::at`] operation for operation,
+    /// its value that one bit for bit, the stored point's height and the
+    /// harmonic's parts taken as exact, each sine or cosine charged an ulp
+    /// and every product and sum its rounding.
+    #[must_use]
+    pub fn running_at(&self, theta: T) -> Rounded<T> {
+        let (at, p, q) = (
+            Rounded::exact(self.at),
+            Rounded::exact(self.p),
+            Rounded::exact(self.q),
+        );
+        match self.held {
+            Held::Centre => {
+                let (s, c) = running_sin_cos(theta);
+                at + p * c + q * s
+            }
+            Held::Arc { phase } => {
+                let (ku, kv) = running_offsets(theta, phase);
+                at + (p * ku + q * kv)
+            }
+        }
+    }
+
+    /// `dH/dθ` at `theta`, `q·cos θ − p·sin θ`: no position enters it.
+    #[must_use]
+    pub fn slope(&self, theta: T) -> T {
+        let (s, c) = theta.sin_cos();
+        self.q * c - self.p * s
+    }
+
+    /// The swing `√(p² + q²)`: half the height's range over a turn.
+    #[must_use]
+    pub fn swing(&self) -> T {
+        (self.p.powi(2) + self.q.powi(2)).sqrt()
+    }
+
+    /// **The least and the greatest height over the whole conic**: about
+    /// the centre its height less and plus the swing, about the anchor its
+    /// height plus the trough's and the crest's offsets, each formed with
+    /// no cancellation.
+    #[must_use]
+    pub fn extremes(&self) -> (T, T) {
+        match self.held {
+            Held::Centre => {
+                let swing = self.swing();
+                (self.at - swing, self.at + swing)
+            }
+            Held::Arc { phase } => {
+                let (trough, crest) = offset_crests(self.p, self.q, phase);
+                (self.at + trough, self.at + crest)
+            }
+        }
+    }
+
+    /// **The `(lo, hi)` of the height over `window`**: an end reads as
+    /// [`Self::at`] does, and a crest or trough inside the window as
+    /// [`Self::extremes`] does.
+    #[must_use]
+    pub fn extent(&self, window: &ArcWindow<T>) -> (T, T) {
+        match self.held {
+            Held::Centre => window.extent(self.at, self.p, self.q),
+            Held::Arc { phase } => {
+                let (lo, hi) = offset_extent(window, self.p, self.q, phase);
+                (self.at + lo, self.at + hi)
+            }
+        }
+    }
+}
+
+impl<T: Decide> Height<T> {
+    /// The angle of the height's crest, in the angle window
+    /// ([`Azimuth::principal_as`]).
+    #[must_use]
+    pub fn crest(&self) -> T {
+        Azimuth::of(self.q, self.p).principal_as(CREST_ROW, geom_core::Band::least())
+    }
+
+    /// **Where the height equals `level`**: `[falling, rising]`, the root
+    /// past the crest and the one before it, posed per placement. About
+    /// the centre each is read from the extreme that has crossed `level`
+    /// the less, to that extreme's own relative precision, the crest's
+    /// angle plus and less the half-chord. About the anchor the roots
+    /// solve the evaluator's own form in `t = tan(φ/2)`, `φ = θ − θ₀` the
+    /// angle from the anchor, by the pair that cancels nothing, so a root
+    /// beside the anchor reads to its own relative precision however far
+    /// the centre lies. Where the height does not reach `level`, both are
+    /// its extreme nearer it.
+    #[must_use]
+    pub fn roots(&self, level: T) -> [T; 2] {
+        let h = self.at - level;
+        match self.held {
+            Held::Centre => centred_roots(h, self.p, self.q),
+            Held::Arc { phase } => anchored_roots(h, self.p, self.q, phase),
+        }
+    }
+
+    /// **[`Self::roots`] with the extremes as the caller read them**:
+    /// `(lo, hi)`, the height's least and greatest less `level`, the one
+    /// nearer zero read to its own digits (`geom-brep`'s
+    /// `nearer_by_belly`, through [`Conic::belly_along`]). About the centre
+    /// the half-chord is read from the extreme that has crossed the less,
+    /// as a fraction of the swing ([`crest_roots`]), so a shallow crossing
+    /// of a far-centred conic reads its roots to the belly's precision,
+    /// where `c₀ ∓ A` formed here would cancel; about the anchor the
+    /// roots are [`Self::roots`]', which cancel nothing.
+    #[must_use]
+    pub fn roots_from(&self, level: T, (lo, hi): (T, T)) -> [T; 2] {
+        match self.held {
+            Held::Centre => {
+                let two = self.swing() + self.swing();
+                crest_roots(self.crest(), ((T::zero() - lo) / two, hi / two))
+            }
+            Held::Arc { phase } => anchored_roots(self.at - level, self.p, self.q, phase),
+        }
+    }
+}
+
 /// **An ellipse's stored placement as its walk reads it**
 /// ([`Ellipse::stored`]).
 pub(super) struct Stored<T: Real> {
@@ -889,6 +1286,10 @@ impl<T: Real> Ellipse<T> {
     /// centre, `semi_u` back from it, is derived. Unchecked;
     /// [`Curve3::ellipse_anchored`] is the deciding door.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door squares its own frame; it is itself disallowed in production (clippy.toml)"
+    )]
     pub fn anchored(
         anchor: Point3<T>,
         axis: Vec3<T>,
@@ -896,8 +1297,18 @@ impl<T: Real> Ellipse<T> {
         semi_u: T,
         semi_v: T,
     ) -> Self {
+        Self::anchored_on(Frame::new(anchor, axis, toward), semi_u, semi_v)
+    }
+
+    /// **[`Ellipse::anchored`] on a frame already minted**: the frame's
+    /// origin the anchor, its axis the plane's normal and its `u_ref` the
+    /// principal direction toward the anchor. Unchecked;
+    /// [`Curve3::ellipse_anchored`] decides the sizes and mints the frame
+    /// it hands here.
+    #[must_use]
+    pub fn anchored_on(at: Frame<T>, semi_u: T, semi_v: T) -> Self {
         Self {
-            at: Frame::new(anchor, axis, toward),
+            at,
             held: Held::Arc {
                 phase: (T::one(), T::zero()),
             },
@@ -941,6 +1352,45 @@ impl<T: Real> Ellipse<T> {
         Self {
             at: self.at.reversed(),
             held: self.held.with_phase(|(c0, s0)| (c0, -s0)),
+            ..*self
+        }
+    }
+
+    /// **The four statements of this ellipse's point set that its stored
+    /// numbers reach exactly**: itself; its seam a half turn on (`u_ref`
+    /// and an anchor's phase negated, `θ ↦ θ + π`); run back
+    /// ([`Self::reversed`], `θ ↦ −θ`); and both (`θ ↦ π − θ`). Each
+    /// negates stored numbers and rounds nothing, and the position
+    /// ([`Conic::point_at`]) of each is the others' at the parameter
+    /// named, as an identity in the stored numbers: `v_ref` is
+    /// `axis × u_ref`, which negates with either factor, and an anchor's
+    /// offsets `(cos θ − cos θ₀, sin θ − sin θ₀)` negate with the phase
+    /// component and the parameter's map together.
+    ///
+    /// A quarter turn is not among them. It would state `u_ref` as the
+    /// old `v_ref` and need `axis × (axis × u_ref)` to be `−u_ref`,
+    /// which holds of stored axes only where they are rigid to the bit;
+    /// [`Self::quarter_turned_where`] rounds, and its ellipse is another
+    /// statement a rounding from this one.
+    #[must_use]
+    pub fn restatements(&self) -> [Self; 4] {
+        let half = self.half_turned_where(T::one());
+        [*self, half, self.reversed(), half.reversed()]
+    }
+
+    /// **This ellipse with its seam a half turn on where `back > 0`**, as
+    /// it is where `back ≤ 0`, read without a branch: `u_ref` and the
+    /// derived `v_ref` reversed, and an anchor's anomaly less `π`, both
+    /// phase components negated. The stored point stays where it is.
+    fn half_turned_where(&self, back: T) -> Self {
+        Self {
+            // The axes alone are selected: the stored point is put back as
+            // stored, its bits and its enclosure untouched by the selection.
+            at: Frame::select_le_zero(back, self.at, self.at.half_turned())
+                .with_origin(self.at.origin()),
+            held: self.held.with_phase(|(c0, s0)| {
+                (back.select_le_zero(c0, -c0), back.select_le_zero(s0, -s0))
+            }),
             ..*self
         }
     }
@@ -1179,16 +1629,7 @@ impl<T: Real> Ellipse<T> {
         let turn = sin.abs() - cos.abs();
         // The direction's cosine in the turned frame, `θ − π/2`, is `sin`.
         let back = T::zero() - turn.select_le_zero(cos, sin);
-        let e = self.quarter_turned_where(turn);
-        let f = Conic::frame(&e);
-        Self {
-            at: e.stood(Frame::select_le_zero(back, f, f.half_turned())),
-            // A half turn of the seam: the anchor's anomaly less `π`.
-            held: e.held.with_phase(|(c0, s0)| {
-                (back.select_le_zero(c0, -c0), back.select_le_zero(s0, -s0))
-            }),
-            ..e
-        }
+        self.quarter_turned_where(turn).half_turned_where(back)
     }
 
     fn basis(&self, theta: T) -> ((T, T), Vec3<T>) {
@@ -1197,6 +1638,15 @@ impl<T: Real> Ellipse<T> {
 }
 
 impl<T: Real> Conic<T> for Ellipse<T> {
+    fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
+        let phase = match self.held {
+            Held::Centre => (T::zero(), T::zero()),
+            Held::Arc { phase } => phase,
+        };
+        let curve = stored_harmonic(&self.at, (self.semi_u, self.semi_v), phase);
+        T::harmonic_belly(curve, point(o), vector(n))
+    }
+
     fn frame(&self) -> Frame<T> {
         match self.held {
             Held::Centre => self.at,
@@ -1230,15 +1680,33 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         Ellipse::semi_axes(self)
     }
 
-    fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
+    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
         let (p, q) = self.along(n);
-        let at = (self.at.origin() - origin).dot(n);
+        Height {
+            at: crate::frame::plane_offset(o, n, self.at.origin()),
+            p,
+            q,
+            held: self.held,
+        }
+    }
+
+    fn height_of(&self, p: Point3<T>) -> T {
+        crate::frame::plane_offset(self.at.origin(), self.at.axis(), p)
+    }
+
+    fn unit_in_plane(&self, p: Point3<T>) -> (T, T) {
+        let (du, dv) = self.unit_of(p - self.at.origin());
         match self.held {
-            Held::Centre => window.extent(at, p, q),
-            Held::Arc { phase } => {
-                let (lo, hi) = offset_extent(window, p, q, phase);
-                (at + lo, at + hi)
-            }
+            Held::Centre => (du, dv),
+            Held::Arc { phase: (c0, s0) } => (c0 + du, s0 + dv),
+        }
+    }
+
+    fn level_at(&self, p: Point3<T>) -> (T, (T, T)) {
+        let (du, dv) = self.unit_of(p - self.at.origin());
+        match self.held {
+            Held::Centre => centred_level((du, dv), self.semi_axes()),
+            Held::Arc { phase } => anchored_level((du, dv), phase, self.semi_axes()),
         }
     }
 
@@ -1348,6 +1816,10 @@ impl<T: Real> Curve3<T> {
     /// The circle of `radius` at `center` with normal `axis` and seam
     /// `u_ref`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door squares its own frame; it is itself disallowed in production (clippy.toml)"
+    )]
     pub fn circle(center: Point3<T>, axis: Vec3<T>, radius: T, u_ref: Vec3<T>) -> Self {
         Self::Circle(Circle::new(Frame::new(center, axis, u_ref), radius))
     }
@@ -1462,6 +1934,327 @@ mod tests {
             inexact += usize::from(rounding > 0.0);
         }
         assert!(inexact > 500, "the square rounds at {inexact} of 600");
+    }
+
+    /// **An ellipse's restatements are the four exact ones, of the
+    /// sixteen sign patterns on its statement** ([`Ellipse::restatements`]).
+    /// An ellipse held on its arc at a phase with neither component zero,
+    /// restated with each of the axis, `u_ref` and the two phase
+    /// components kept or negated (sixteen patterns; the stored `v` is
+    /// `axis × u_ref`'s, so the frame has no other): exactly the four of
+    /// the group are a restatement by content, and those four alone keep
+    /// the centre, so every other pattern states another ellipse. All
+    /// negated at once (the axis, `u_ref` and both phase components) is
+    /// not one of them: it is the mirror image across the tangent at the
+    /// anchor. Held at the centre, where no phase exists, all four
+    /// patterns on the axis and `u_ref` are restatements: the centre and
+    /// both axis lines are kept by each. Each restatement's sum of stored
+    /// point, vectors, sizes and offsets, at the offsets its identity
+    /// gives (both negated a half turn on, the sine's run back, the
+    /// cosine's for both), is the ellipse's point bit for bit, with no
+    /// parameter rounded. Over frames not rigid to the bit, held either
+    /// way, each restatement's stored axes are bit negations, run back is
+    /// the ellipse's point at `−θ` and both the half turn's there, the
+    /// half turn's derivatives at one `θ` are the ellipse's negated, and
+    /// about a centre at the origin its point is. Nothing here is held to
+    /// a tolerance: a half turn read through the evaluator at `θ + π`
+    /// would be, the parameter being rounded, and is not asserted. Red if a pattern outside the group is a
+    /// restatement, or one inside is not.
+    #[test]
+    fn an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns() {
+        use super::Conic;
+        let (anchor, n, u) = (
+            Point3::new(0.3, -0.0, 2.9),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            Vec3::new(0.6, -0.8, 0.1),
+        );
+        // No constructor states a phase off the principal vertices, so
+        // the statement is written out.
+        let stated = |[sn, su, pc, ps]: [f64; 4]| super::Ellipse {
+            at: crate::Frame::new(anchor, n * sn, u * su),
+            held: super::Held::Arc {
+                phase: (0.6 * pc, 0.8 * ps),
+            },
+            semi_u: 0.75,
+            semi_v: 0.4,
+        };
+        let e = stated([1.0; 4]);
+        let group = [
+            [1.0, 1.0, 1.0, 1.0],
+            [1.0, -1.0, -1.0, -1.0],
+            [-1.0, 1.0, 1.0, -1.0],
+            [-1.0, -1.0, -1.0, 1.0],
+        ];
+        let signs = [1.0, -1.0];
+        let mut restated = Vec::new();
+        for sn in signs {
+            for su in signs {
+                for pc in signs {
+                    for ps in signs {
+                        let pattern = [sn, su, pc, ps];
+                        let other = stated(pattern);
+                        let is = e
+                            .restatements()
+                            .iter()
+                            .any(|r| Curve3::Ellipse(*r).same_content(&Curve3::Ellipse(other)));
+                        let moved = (Conic::center(&other) - Conic::center(&e)).norm();
+                        assert_eq!(is, group.contains(&pattern), "{pattern:?}");
+                        assert!(
+                            if is { moved == 0.0 } else { moved > 0.1 },
+                            "{pattern:?}: the centre moves by {moved:e}"
+                        );
+                        if is {
+                            restated.push(pattern);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(restated.len(), 4, "{restated:?}");
+        // Held at the centre there is no phase to pair: every one of the
+        // four sign patterns on the axis and `u_ref` is a restatement.
+        let centred = |sn: f64, su: f64| {
+            super::Ellipse::new(crate::Frame::new(anchor, n * sn, u * su), 0.75, 0.4)
+        };
+        for sn in signs {
+            for su in signs {
+                assert!(
+                    centred(1.0, 1.0).restatements().iter().any(|r| {
+                        Curve3::Ellipse(*r).same_content(&Curve3::Ellipse(centred(sn, su)))
+                    }),
+                    "held at the centre: {sn} {su}"
+                );
+            }
+        }
+        let [_, half, back, both] = e.restatements();
+        // The position as the evaluator sums it from a statement, at the
+        // offsets `(ku, kv)`: the stored point plus two stored vectors
+        // times two stored sizes times the offsets.
+        let summed = |x: &super::Ellipse<f64>, (ku, kv): (f64, f64)| {
+            x.at.origin() + (x.at.u_ref() * (x.semi_u * ku) + x.at.v_ref() * (x.semi_v * kv))
+        };
+        for theta in [-2.9, -0.7, 0.0, 0.3, 1.1, 2.4, 5.0] {
+            let p = Conic::point_at(&e, theta);
+            // Term by term at one cosine and sine, with no parameter
+            // rounded: each restatement's sum at its own offsets, the
+            // ellipse's with the signs its identity gives them, is the
+            // ellipse's point to the bit. At `θ + π` both offsets negate;
+            // at `π − θ` the first; at `−θ` the second.
+            let (ku, kv) = super::offsets(theta, (0.6, 0.8));
+            assert!(p.equals_exactly(summed(&e, (ku, kv))), "the sum at {theta}");
+            for (what, r, k) in [
+                ("a half turn on", &half, (-ku, -kv)),
+                ("run back", &back, (ku, -kv)),
+                ("both", &both, (-ku, kv)),
+            ] {
+                assert!(
+                    p.equals_exactly(summed(r, k)),
+                    "{what} at {theta}, term by term"
+                );
+            }
+        }
+        // The same over ellipses whose frames are not rigid to the bit,
+        // held either way: each restatement's stored axes are the bit
+        // negations its row of the group names, on the stored point; run
+        // back is the ellipse's own point at `−θ`, and both is the half
+        // turn's there; at one `θ` the half turn's two derivatives are
+        // the ellipse's negated. Every comparison is of bits.
+        let directions = [
+            (n, u),
+            (Vec3::new(0.3, -0.2, 0.9), Vec3::new(1.0, 0.7, -0.1)),
+            (Vec3::new(-0.61, 0.13, 0.4), Vec3::new(0.2, 0.9, 0.33)),
+            (Vec3::new(0.05, 0.99, -0.07), Vec3::new(-0.8, 0.1, 0.59)),
+            (Vec3::new(0.577, 0.577, 0.578), Vec3::new(0.1, -0.3, 0.2)),
+        ];
+        let negated = |v: Vec3<f64>, s: f64| if s < 0.0 { -v } else { v };
+        let mut bent = false;
+        for (axis, seam) in directions {
+            let at = crate::Frame::new(anchor, axis, seam);
+            let m = at.motion();
+            bent |= m.u().get().dot(m.u().get()) != 1.0 || m.w().get().dot(m.u().get()) != 0.0;
+            for x in [
+                super::Ellipse::new(at, 0.75, 0.4),
+                super::Ellipse {
+                    held: super::Held::Arc { phase: (0.6, 0.8) },
+                    ..super::Ellipse::new(at, 0.75, 0.4)
+                },
+            ] {
+                let [_, half, back, both] = x.restatements();
+                for (what, r, [su, sv, sw]) in [
+                    ("a half turn on", &half, [-1.0, -1.0, 1.0]),
+                    ("run back", &back, [1.0, -1.0, -1.0]),
+                    ("both", &both, [-1.0, 1.0, -1.0]),
+                ] {
+                    let k = r.at.motion();
+                    assert!(
+                        k.origin().same_bits(m.origin())
+                            && k.u().get().same_bits(negated(m.u().get(), su))
+                            && k.v().get().same_bits(negated(m.v().get(), sv))
+                            && k.w().get().same_bits(negated(m.w().get(), sw)),
+                        "{what}: the stored axes of {x:?}: {r:?}"
+                    );
+                }
+                for theta in [-2.9, -0.7, 0.0, 0.3, 1.1, 2.4, 5.0] {
+                    assert!(
+                        Conic::point_at(&x, theta).same_bits(Conic::point_at(&back, -theta)),
+                        "run back at {theta}: {x:?}"
+                    );
+                    assert!(
+                        Conic::point_at(&both, theta).same_bits(Conic::point_at(&half, -theta)),
+                        "both against the half turn at {theta}: {x:?}"
+                    );
+                    assert!(
+                        Conic::derivative_at(&half, theta)
+                            .same_bits(-Conic::derivative_at(&x, theta))
+                            && Conic::second_derivative_at(&half, theta)
+                                .same_bits(-Conic::second_derivative_at(&x, theta)),
+                        "the half turn's derivatives at {theta}: {x:?}"
+                    );
+                }
+            }
+            // Held at a centre at the origin, the half turn's point is the
+            // ellipse's negated.
+            let x = super::Ellipse::new(at.with_origin(Point3::origin()), 0.75, 0.4);
+            let [_, half, ..] = x.restatements();
+            for theta in [-2.9, -0.7, 0.3, 1.1, 2.4, 5.0] {
+                let (p, q) = (Conic::point_at(&x, theta), Conic::point_at(&half, theta));
+                assert!(
+                    (q - Point3::origin()).same_bits(-(p - Point3::origin())),
+                    "about the origin at {theta}: {p:?} {q:?}"
+                );
+            }
+        }
+        assert!(bent, "some frame here is not rigid to the bit");
+    }
+
+    /// **A re-seam and a half-turned restatement store what a half turn
+    /// written out stores, every stored number and its enclosure**
+    /// ([`Ellipse::seamed_toward`], [`Ellipse::restatements`]). The
+    /// reference is test-only and written out apart from the helper the
+    /// two share: the quarter turn, then the centre frame selected against
+    /// its half turn and stood back at the stored point, the phase
+    /// selected against its negation; and for the restatement the stored
+    /// frame half-turned and the phase negated. Over frames rigid to the
+    /// bit and not, anchors that carry `−0.0` in each coordinate, either
+    /// holding at each phase a door states, and seams on the axes, on
+    /// the ties, at signed zeros and between; at `f64`, and at `Interval`
+    /// with the seam a point and a box across zero, where the selection
+    /// hulls. Red if the stored point passes through the selection, which
+    /// rewrites a `−0.0` as `+0.0` and weakens an enclosure hulled with
+    /// itself, or if a turn selects another frame or phase.
+    #[test]
+    fn a_re_seam_stores_what_a_half_turn_written_out_stores() {
+        use super::{Conic, Ellipse};
+        use crate::Frame;
+        use geom_core::interval::Interval;
+        fn seamed<T: Real>(x: &Ellipse<T>, cos: T, sin: T) -> Ellipse<T> {
+            let turn = sin.abs() - cos.abs();
+            let back = T::zero() - turn.select_le_zero(cos, sin);
+            let e = x.quarter_turned_where(turn);
+            let f = Conic::frame(&e);
+            Ellipse {
+                at: e.stood(Frame::select_le_zero(back, f, f.half_turned())),
+                held: e.held.with_phase(|(c0, s0)| {
+                    (back.select_le_zero(c0, -c0), back.select_le_zero(s0, -s0))
+                }),
+                ..e
+            }
+        }
+        fn half<T: Real>(x: &Ellipse<T>) -> Ellipse<T> {
+            Ellipse {
+                at: x.at.half_turned(),
+                held: x.held.with_phase(|(c0, s0)| (-c0, -s0)),
+                ..*x
+            }
+        }
+        // Every stored number as printed, which tells `−0.0` from `0.0`
+        // and one enclosure from another.
+        fn stored<T: Real>(x: &Ellipse<T>) -> String {
+            format!(
+                "{:?} {:?} {:?} {:?}",
+                x.at.motion(),
+                x.held,
+                x.semi_u,
+                x.semi_v
+            )
+        }
+        let frames = [
+            (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            (Vec3::new(-0.0, 1.0, 0.0), Vec3::new(0.0, -0.0, -1.0)),
+            (
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                Vec3::new(0.6, -0.8, 0.1),
+            ),
+            (Vec3::new(-0.61, 0.13, 0.4), Vec3::new(0.2, 0.9, 0.33)),
+        ];
+        let anchors = [
+            Point3::new(-0.0, 1.25, -2.5),
+            Point3::new(0.3, -0.0, 2.9),
+            Point3::new(1.5, 0.75, -0.0),
+            Point3::new(-0.0, -0.0, -0.0),
+            Point3::new(0.3, -1.1, 2.9),
+        ];
+        let seams = [
+            (1.0, 0.0),
+            (0.0, 1.0),
+            (-1.0, 0.0),
+            (0.0, -1.0),
+            (0.0, 0.0),
+            (-0.0, -0.0),
+            (-1.0, -0.0),
+            (-0.0, 1.0),
+            (0.5, 0.5),
+            (-0.5, 0.5),
+            (-0.5, -0.5),
+            (0.9, -0.3),
+            (-0.2, 0.7),
+            (-0.8, -0.6),
+            (6.123233995736766e-17, 1.0),
+            (-1.0, 1.2246467991473532e-16),
+        ];
+        let lift = Interval::from_f64;
+        let mut asked = 0usize;
+        for (axis, seam) in frames {
+            for anchor in anchors {
+                let frame = Frame::new(anchor, axis, seam);
+                let minted = Ellipse::anchored(anchor, axis, seam, 0.75, 0.4);
+                let mut held = vec![Ellipse::new(frame, 0.75, 0.4), minted];
+                // Each phase a door states, by the reference.
+                held.extend(
+                    [(0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)].map(|(c, s)| seamed(&minted, c, s)),
+                );
+                for x in held {
+                    assert_eq!(
+                        stored(&x.restatements()[1]),
+                        stored(&half(&x)),
+                        "the half-turned restatement of {x:?}"
+                    );
+                    let twin: Ellipse<Interval> = x.map_scalar(|f| f.map_scalar(lift), lift);
+                    assert_eq!(
+                        stored(&twin.restatements()[1]),
+                        stored(&half(&twin)),
+                        "the half-turned restatement of {x:?} at Interval"
+                    );
+                    for (c, s) in seams {
+                        assert_eq!(
+                            stored(&x.seamed_toward(c, s)),
+                            stored(&seamed(&x, c, s)),
+                            "{x:?} toward ({c}, {s})"
+                        );
+                        let wide = |t: f64| Interval::from_bounds(t - 0.3, t + 0.3);
+                        for (ci, si) in [(lift(c), lift(s)), (wide(c), wide(s))] {
+                            assert_eq!(
+                                stored(&twin.seamed_toward(ci, si)),
+                                stored(&seamed(&twin, ci, si)),
+                                "{x:?} at Interval toward ({ci:?}, {si:?})"
+                            );
+                        }
+                        asked += 3;
+                    }
+                }
+            }
+        }
+        assert_eq!(asked, 4 * 5 * 5 * 16 * 3, "every case is asked");
     }
 
     /// **An ellipse held on its arc reads from its anchor.** As minted
@@ -1821,9 +2614,9 @@ mod tests {
     ///   at the anchor);
     /// - run back, its point at `−t` is its own at `t`, bit for bit (red
     ///   where the reversal keeps the phase's sine);
-    /// - at `Interval`, its centre is no wider than the original's: the
-    ///   centre is read from the stored anchor, and a re-seam re-sums
-    ///   nothing (red where the anchor is re-summed, which carries the
+    /// - at `Interval`, its centre is as wide as the original's to within
+    ///   a hundredth and a few roundings of the scale: the centre is read
+    ///   from the stored anchor, and a re-seam re-sums nothing (red where the anchor is re-summed, which carries the
     ///   semi-axis into the centre three times).
     #[test]
     fn a_re_seam_moves_parameter_zero_and_never_the_anchor() {
@@ -1844,7 +2637,14 @@ mod tests {
                 assert_eq!(bits(anchor - o), bits(at - o));
                 let want = [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)][k];
                 assert_eq!(phase, want, "({a}, {b}) seamed near {seam}");
-                assert!((r.center() - e.center()).norm() <= slack, "the centre");
+                // Across a half turn, which negates stored numbers and
+                // rounds nothing, the derived centre does not move; across
+                // a quarter it moves by the turned seam's rounding.
+                if k % 2 == 0 {
+                    assert_eq!(bits(r.center() - o), bits(e.center() - o), "the centre");
+                } else {
+                    assert!((r.center() - e.center()).norm() <= slack, "the centre");
+                }
                 let turn = FRAC_PI_2 * f64::from(u32::try_from(k).unwrap());
                 for t in [-3.0, -1.2, -2e-3, 0.0, 1e-7, 0.4, 1.55, 2.9] {
                     let gap = (r.point_at(t - turn) - e.point_at(t)).norm();
@@ -2066,3 +2866,7 @@ mod tests {
         let _ = super::Ellipse::new(f, 0.9, 0.4).seamed_near(f64::NAN);
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod door_rows;

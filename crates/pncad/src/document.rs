@@ -308,7 +308,9 @@ pub use editor_core::DocParamField;
 // undeclared-coincidence
 // REFUSAL is the detect/declare protocol's trigger, and
 // `NodeError`/`NodeErrorKind` were unreachable without the result
-// enum that carries them.
+// enum that carries them. `FamilyResult` is `NodeResult::Members`' payload,
+// a family of members that is no one value, and `Whole` a member's view
+// of its family (`NodeValue::family`).
 // `PoseValue`'s direction fields are `geom_core::UnitVec3`, reached
 // through the re-exported `geom_core` crate rather than curated here:
 // a consumer cannot read a pose's normal, or build a pose at all,
@@ -324,9 +326,10 @@ pub use editor_core::DocParamField;
 // `CarriedChain`, `CarriedLevel` and `CarriedIn` ride with it: they are
 // `NodeErrorKind::carried_chain`'s answer, the one reading of which
 // refusal a failure carries and which document its node is in.
-// `Mispaired` rides with `Evaluation` by the same rule: it is
-// `Evaluation::prior_refused`'s payload, so a consumer cannot read why
-// a memo was refused without naming it. The name is not the memo's —
+// `PriorRefusal` and `Mispaired` ride with `Evaluation` by the same
+// rule: the first is `Evaluation::prior_refused`'s payload and the
+// second its `Document` arm's, so a consumer cannot read why a memo
+// was refused without naming them. `Mispaired` is not the memo's name —
 // it is the one payload every pairing door carries (DI3; which doors
 // those are is `editor-core`'s `ASSEMBLY.md` A2a), which is why it is
 // spelled for the QUESTION rather than for any one door.
@@ -339,6 +342,10 @@ pub use editor_core::DocParamField;
 // the refusal itself cannot be.
 // `StepTurns` rides with `NodeErrorKind`: it is `FullRangeStep`'s
 // `turns`, how the copies of a step a turn or more would land.
+// `Site`, `SiteEntry`, `SiteOn`, `SiteOperand`, `SiteName`, `NotNamed` and `NaryAt`
+// ride with `NodeErrorKind`: they are the `Blend` and `Boolean` arms'
+// `site` and `NodeErrorKind::site`'s answer, where a refusal stands in its
+// operands' names.
 // `Framed` is a body value: its body in its own coordinates and the
 // frame it computed in, which a payload holds wherever it holds a body;
 // `EvalCounters` counts what an evaluation built (a copy builds
@@ -349,9 +356,11 @@ pub use editor_core::DocParamField;
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    Framed, Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
-    NodeStanding, NodeValue, PoseValue, SplitSide, Stop, Stopped, ValuePayload, evaluate,
+    FamilyResult, Framed, Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeResult, NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped,
+    ValuePayload, Whole, evaluate,
 };
+pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
 // `evaluate_recorded` takes the base-scalar evaluation and refuses every
 // node it refused; `evaluate` is the door of a scalar that is its own
@@ -359,8 +368,9 @@ pub use editor_core::{
 pub use editor_core::{BoundToRecord, OwnRecord, RecordMispairing, evaluate_recorded};
 // What a body value carries from its source (`NodeValue::carry`), and
 // the pieces it holds: what a `⊔` grafted, each by its read, which a
-// pick reads one of.
-pub use editor_core::{Carry, Piece, Pieces};
+// pick reads one of. `Citing` is how the value's body's contact records
+// cite at that value (`Carry::citing`).
+pub use editor_core::{Carry, Citing, Piece, Pieces};
 
 // Persistence: the doors, verbatim.
 // `save`/`load` speak `ProfileDoc` — this module's vocabulary — and
@@ -417,6 +427,11 @@ pub use editor_core::{
 // that operation; a release build carries no counter at all.
 #[cfg(debug_assertions)]
 pub use editor_core::gathers_on_this_thread;
+// The evaluator's witness beside it, debug-only too: how many families
+// of halves this thread has gathered, read as a difference across the
+// evaluation that owes one gather per node.
+#[cfg(debug_assertions)]
+pub use editor_core::halves_gathered_on_this_thread;
 
 // Instantiated parts. `Frame` is the rigid motion a placement solves
 // to;

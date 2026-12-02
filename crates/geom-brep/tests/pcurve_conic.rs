@@ -21,7 +21,7 @@ use geom_core::{Point3, Vec3};
 fn cyl() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 
@@ -221,7 +221,7 @@ fn cylinder_chart_pcurve_fits_and_replays_deterministically() {
         let s = f64::from(i) / 64.0;
         let q2 = fit.curve.eval(s);
         let (su, cu) = q2.x.sin_cos();
-        let q3 = origin + (u_ref * cu + v_ref * su) * radius + axis * q2.y;
+        let q3 = origin + (u_ref * cu + v_ref * su) * radius.get() + axis * q2.y;
         assert!(implicit_residual(&c, q3).abs() < 1e-12, "on-chart");
         // Budget: the fit bound certifies deviation from the CHORD
         // INTERPOLANT (1e-6 here); the interpolant itself deviates from

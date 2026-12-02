@@ -34,7 +34,7 @@ contact corners nearest them: **28 budget points**, 20 live rows.
 |---|---|---|---|---|
 | P1 | `a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent` | M | parked | The sphere-capped tube declared a Seam builds its union, and its subtract and intersect stop at the fallback extent |
 | P1 | `a-torus-seam-graze-needs-the-rim-root-deflated` | M | parked | A G1 torus chain declared a Seam stops at the graze of an edge leaving the rim: a torus×torus seam certifies no side |
-| P1 | `a-turned-lens-keeps-the-door` | M | parked | The turned lens builds only with its discs declared Rest, which D10 retires |
+| P1 | `a-turned-lens-keeps-the-door` | M | closed | The turned lens builds only with its discs declared Rest, which D10 retires |
 | P1 | `declared-cusps-second-order-wedge-arm` | H | parked | Implementation - declared cusps, the second-order wedge arm (#131 ruling) |
 | P1 | `dev1-cylinder-sphere-circle-locus-arm` | H | parked | The circle loci in general form: TangentLocus as a curve carrier with tangent_at, the certified side as data, wedge routing run on the locus, banked with the kissing arm |
 | P1 | `pinch-carrying-machinery-valence-4` | H | open | design - pinch-carrying machinery to support the intersecting equal-radius boolean family (valence-4 section vertices) |
@@ -101,7 +101,6 @@ Nothing dispatched.
 | pri | item | cost | status | title |
 |---|---|---|---|---|
 | P3 | `a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading` | M | open | A ring already chorded with every vertex on the run, or a chart ring every vertex of which has a degenerate ray, refuses RingHomingAmbiguous though a point of it decides |
-| P3 | `a-difference-leaving-a-cusp-along-a-wall-ruling-refuses-sector-straight` | M | open | A difference whose result has a zero-angle cusp along a cylinder wall's ruling refuses Escalated at sector_straight; does a cusp-edged result build or refuse typed? |
 | P3 | `a-glued-rod-answers-differently-by-order-off-the-pinned-angles` | M | open | A rod glued in its bore still answers differently by operand order one step off the pinned angles, and coaxial nested equal rods do too |
 | P3 | `an-approx-walls-edge-residual-is-recorded-against-its-fit` | M | open | An edge on an Approx wall records its residual against the fit, and nothing adds the fit's own distance from the description |
 | P3 | `an-edge-crossing-two-wedges-about-a-contact-line-is-unbuilt` | H | open | An edge crossing two wedges about a contact line is unbuilt: two sections along one edge at one vertex pair do not zip |

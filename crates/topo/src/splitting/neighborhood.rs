@@ -48,6 +48,7 @@ impl SectorFaceError {
     /// "not built" (`[failure.taxonomy]`).
     pub(crate) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
         match self {
+            Self::Pending { face } => SplitReduceError::PendingFace { face },
             Self::Unsupported { face, kind }
             | Self::Crease { face, kind, .. }
             | Self::Unplaced { face, kind } => {
@@ -400,7 +401,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 12f64.sqrt(),
+                    radius: geom::Radius::fixture(12f64.sqrt(), geom_core::Tol::witness()),
                 },
                 sense: true,
             },
