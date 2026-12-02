@@ -57,7 +57,7 @@ fn slit_cap_with(
                         Vec3::unit_z(),
                         Vec3::unit_x(),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -347,7 +347,7 @@ pub(crate) fn cylinder_patch_turned(
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -583,9 +583,9 @@ pub(crate) fn prism_patch_across_the_seam() -> Result<(Body<f64>, FaceKey), supe
         description: EdgeDescriptionSpec::chart_image(
             wall,
             geom_brep::Pcurve::IsoLine {
-                p0: geom_core::Point2::new(0.0, v),
-                pl: geom_core::Vec2::new(1.0, 0.0),
-                ends: None,
+                line: geom_brep::ChartLine::row(v),
+                at0: 0.0,
+                rate: 1.0,
             },
         ),
         carrier: Curve3::Nurbs(std::sync::Arc::new(
@@ -608,9 +608,9 @@ pub(crate) fn prism_patch_across_the_seam() -> Result<(Body<f64>, FaceKey), supe
             description: EdgeDescriptionSpec::chart_image(
                 wall,
                 geom_brep::Pcurve::IsoLine {
-                    p0: geom_core::Point2::new(u, v0),
-                    pl: geom_core::Vec2::new(0.0, v1 - v0),
-                    ends: None,
+                    line: geom_brep::ChartLine::column(u),
+                    at0: v0,
+                    rate: v1 - v0,
                 },
             ),
             carrier: Curve3::line(p, geom::stated_direction(q - p)),
@@ -745,9 +745,9 @@ pub(crate) fn prism_patch_across_the_v_seam() -> Result<(Body<f64>, FaceKey), su
         description: EdgeDescriptionSpec::chart_image(
             wall,
             geom_brep::Pcurve::IsoLine {
-                p0: geom_core::Point2::new(u, 0.0),
-                pl: geom_core::Vec2::new(0.0, 1.0),
-                ends: None,
+                line: geom_brep::ChartLine::column(u),
+                at0: 0.0,
+                rate: 1.0,
             },
         ),
         carrier: Curve3::Nurbs(std::sync::Arc::new(
@@ -768,9 +768,9 @@ pub(crate) fn prism_patch_across_the_v_seam() -> Result<(Body<f64>, FaceKey), su
             description: EdgeDescriptionSpec::chart_image(
                 wall,
                 geom_brep::Pcurve::IsoLine {
-                    p0: geom_core::Point2::new(u0, v),
-                    pl: geom_core::Vec2::new(u1 - u0, 0.0),
-                    ends: None,
+                    line: geom_brep::ChartLine::row(v),
+                    at0: u0,
+                    rate: u1 - u0,
                 },
             ),
             carrier: Curve3::line(p, geom::stated_direction(q - p)),
@@ -901,13 +901,13 @@ fn only_a_net_closed_in_v_decides_a_v_element() {
     // The row at `u = 0.5` entering at `v = 0`, its predecessor's exit
     // at `v = 1`: one point on the closed net.
     let image = geom_brep::Pcurve::IsoLine {
-        p0: geom_core::Point2::new(0.5, 0.0),
-        pl: geom_core::Vec2::new(0.0, 0.3),
-        ends: None,
+        line: geom_brep::ChartLine::column(0.5),
+        at0: 0.0,
+        rate: 0.3,
     };
     let joint = |s: &Surface<f64>| {
         super::decide_plain_joint(
-            super::DescribedChart::of(s).unwrap(),
+            super::DescribedChart::of(s),
             &image,
             0.0,
             geom_core::Point2::new(0.5, 1.0),
@@ -1109,7 +1109,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             FaceSurface::New {
                 surface: Surface::Sphere {
                     frame: geom::Frame::new(o, z, Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -1225,7 +1225,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "cylinder rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, 0.5), 1.0),
         ),
@@ -1233,7 +1233,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "sphere parallel",
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, lat.sin()), lat.cos()),
         ),
@@ -1419,7 +1419,7 @@ fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
     let faces: Vec<FaceKey> = twin.faces().map(|(f, _)| f).collect();
     assert_eq!(faces.len(), 2);
     let bound = |body: &Body<f64>, f: FaceKey| {
-        let s = body.proven_face(f).surface().clone();
+        let s = body.proven_face(f).surface().unwrap().clone();
         super::loop_windings(body, f, &s, band)
     };
     for periods in [5.0, 6.0, 10.0] {

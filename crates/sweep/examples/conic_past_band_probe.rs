@@ -323,7 +323,7 @@ fn outcome(body: &AtRestBody<f64>, origin: Point3<f64>, n: Vec3<f64>) -> String 
 }
 
 fn finished(body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).expect("a valid operand")
+    topo::finish(topo::Built::of(body), tol()).expect("a valid operand")
 }
 
 fn fracs() -> Vec<f64> {
@@ -462,7 +462,7 @@ fn cyl_family(no_split: bool) {
         let o = m.transform_point(Point3::new(0.0, 0.0, 0.0));
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(o, axis, m.transform_vec(Vec3::unit_x())),
-            radius: scale,
+            radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
         };
         let across = (4.0 * scale * scale + scale * scale).sqrt();
         let reach = Reach::fixture(

@@ -3676,6 +3676,11 @@ impl<T: Decide> Core<T> {
     /// Records `dir` as the director of the straight segment leaving
     /// vertex `segment`, just set by a verb that drew it along `dir`.
     fn direct_leaving(&mut self, segment: usize, dir: Dir<T>) {
+        debug_assert!(
+            segment < self.verts.len(),
+            "the directed segment {segment} is one of the chain's {}",
+            self.verts.len()
+        );
         if let Some(v) = self.verts.get_mut(segment) {
             v.director = Some(dir.unit);
         }
@@ -4019,11 +4024,19 @@ fn center_arc<T: Real>(
 /// **The `Via` mode's one conversion**: the arc from `a` through `q` to
 /// `b`, lowered from its chord ([`crate::bulge_leg`]) with X =
 /// [`crate::bulge_from_via`], tan(θ/4) of the turn at `q` from `q − a`
-/// to `b − q` (by the inscribed angle, half the included angle). The
-/// turn reaches ±π only with `q` on the chord's line outside it, which
-/// the door's collinear gate refuses first.
-fn via_arc<T: Decide>(a: Point2<T>, q: Point2<T>, b: Point2<T>) -> Option<BuiltArc<T>> {
-    crate::bulge_leg(a, b, crate::bulge_from_via(a, q, b)).map(|built| built.through(Some(q)))
+/// to `b − q` (by the inscribed angle, half the included angle), and
+/// turning as `sense`, the side of the chord the door decided `q` lies
+/// on, which is X's sign. The turn reaches ±π only with `q` on the
+/// chord's line outside it, which the door's collinear gate refuses
+/// first.
+fn via_arc<T: Real>(
+    a: Point2<T>,
+    q: Point2<T>,
+    b: Point2<T>,
+    sense: ArcSweep,
+) -> Option<BuiltArc<T>> {
+    crate::bulge_leg(a, b, crate::bulge_from_via(a, q, b), sense)
+        .map(|built| built.through(Some(q)).sensed(sense))
 }
 
 /// **The tangent arc's one conversion**: the arc leaving `a` along the
@@ -4031,21 +4044,21 @@ fn via_arc<T: Decide>(a: Point2<T>, q: Point2<T>, b: Point2<T>) -> Option<BuiltA
 /// [`tangent_arc_geom`]'s decision, not this function's). Its carrier is
 /// the circle tangent to `u` at `a` through `b`: the centre `a + n̂·ρ`
 /// (n̂ the left normal of `u`) at the signed offset
-/// `ρ = |d|² / (2·across)`, the radius `|ρ|`, with `d = b − a` resolved
+/// `ρ = |d|² / (2·across)`, the radius `σ·ρ`, σ the literal ±1 of `side`,
+/// the side of the departure the caller decided `b` lies on, with `d = b − a` resolved
 /// along and across `u` — no root. Δθ = 4·atan(X) with X the tangent of
 /// half the angle δ from `u` to the chord (the arc turns 2δ, so X is
 /// tan(θ/4)), [`crate::sugar::split_half_tan`]`(across, along, |d|)`.
 ///
 /// **Its endpoint facts are theorems** ([`crate::Facts::Registered`]):
-/// `‖a − c‖ = |ρ|` because n̂ is a unit normal, and
+/// `‖a − c‖² = ρ²` because n̂ is a unit normal, and
 /// `‖b − c‖² = |d|² − 2ρ·across + ρ² = ρ²` by the choice of ρ; the
 /// centre lies on the chord's perpendicular bisector, so the included
 /// angle about it is 2δ, whose quarter-tangent X is. Its radials, which
 /// [`tangent_arc_geom`] records, are `σ·(t.y, −t.x)` for the tangent `t`
-/// at each end and σ the decided side of `b`: `c + |ρ|·σ·(u.y, −u.x) =
-/// a + n̂·(ρ − σ|ρ|) = a` wherever `ρ` has the sign σ, and the end's by
-/// the chord's reflection.
-fn tangent_arc<T: Real>(a: Point2<T>, u: Vec2<T>, b: Point2<T>) -> BuiltArc<T> {
+/// at each end: `c + σρ·σ·(u.y, −u.x) = a + n̂·(ρ − σ²ρ) = a` at every
+/// value of `ρ`, by `σ² = 1`, and the end's by the chord's reflection.
+fn tangent_arc<T: Real>(a: Point2<T>, u: Vec2<T>, b: Point2<T>, side: ArcSweep) -> BuiltArc<T> {
     let d = b - a;
     // The unit read is the consistent one for this construction. With
     // `c = a + perp(u)·ρ` and `ρ = |d|²/(2·u×d)` read on the same stored
@@ -4061,7 +4074,7 @@ fn tangent_arc<T: Real>(a: Point2<T>, u: Vec2<T>, b: Point2<T>) -> BuiltArc<T> {
     BuiltArc::new(
         Arc2 {
             centre: a + Vec2::new(-u.y, u.x) * rho,
-            radius: rho.abs(),
+            radius: side.sign::<T>() * rho,
             sweep: T::from_f64(4.0) * x.atan(),
         },
         crate::Facts::Registered,
@@ -4126,7 +4139,7 @@ fn tangent_arc_geom<T: Decide>(
     // away from the centre, which lies on the side the sense decided.
     let away = |t: Vec2<T>| Vec2::new(t.y, -t.x) * sense.sign::<T>();
     let arc = (!on_line).then(|| {
-        tangent_arc(at, u, p)
+        tangent_arc(at, u, p, sense)
             .sensed(sense)
             .radial([away(u), away(end_ang.unit)])
     });
@@ -4399,8 +4412,8 @@ fn seam_arrival_check<T: Decide>(
             let side = decide(
                 Gate::PathSeamArrivalSide,
                 // Unsourced lever: the shorter leg's arm (a line's length, an arc's lesser of
-                // radius and chord), a length of the consumed legs with no extent home in
-                // `profile`.
+                // radius and chord), a length of the consumed legs with no 2D door
+                // (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
                 Margin::levered(
                     arriving.unit.dot(start_ang.unit),
                     geom_core::Lever::unsourced(arm),
@@ -4567,7 +4580,7 @@ fn one_corner<T: Real>(at: Point2<T>, radius: T, reason: CornerReason) -> PathEr
 
 /// **The fillet's one conversion**: the arc a fillet resolution built,
 /// stored as built — its own carrier (the centre the resolution
-/// derived, the authored radius as its magnitude `|r|`, as
+/// derived, the authored radius the door gated positive, as
 /// [`circle_loop`] stores it) and Δθ = 4·atan(b), `b` the resolution's
 /// quarter-tangent, algebraic in the corner's data — from
 /// [`crate::sugar::split_half_tan`] of the legs' split
@@ -4579,7 +4592,7 @@ fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts) -> Bu
     BuiltArc::new(
         Arc2 {
             centre: carrier.center,
-            radius: carrier.radius.abs(),
+            radius: carrier.radius,
             sweep: T::from_f64(4.0) * bulge.atan(),
         },
         facts,
@@ -5072,7 +5085,7 @@ impl<T: Decide> Core<T> {
                 decide(
                     Gate::PathCornerTurn,
                     // Unsourced lever: the two anchors' separation, a length of the consumed path
-                    // with no extent home in `profile`.
+                    // with no 2D point door (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
                     Margin::levered(cross, geom_core::Lever::unsourced(wn)),
                     band,
                 )
@@ -5515,6 +5528,22 @@ fn chord_director<T: Real>(d: Vec2<T>) -> Dir<T> {
     Dir::from_unit(d.normalize())
 }
 
+/// **A hop's director**: the direction of the line a point-to-point
+/// verb draws along `d`, minted once ([`seg::mint_director`]) from the
+/// chord and its ray ([`chord_director`]). The verb's junction checks
+/// read it and the segment records it, so validation mints nothing for
+/// the hop.
+///
+/// # Errors
+///
+/// [`PathError::Escalated`] where the hop lies along an axis and which
+/// way is undecided over the box.
+fn hop_director<T: Decide>(d: Vec2<T>) -> Result<Dir<T>, PathError<T>> {
+    seg::mint_director(d, chord_director(d).unit)
+        .map(Dir::from_unit)
+        .map_err(|unsigned| PathError::escalated(unsigned.source))
+}
+
 /// The vector `v` rotated by `by` radians — the one spelling of a
 /// rotation in the plane.
 fn rotated<T: Real>(v: Vec2<T>, by: T) -> Vec2<T> {
@@ -5682,10 +5711,8 @@ fn rectangle_kernel<T: Decide>(
 
 /// **The circle forms' one conversion**: the vertices on the authored
 /// carrier, each with the arc on it — the authored centre, the authored
-/// radius as the magnitude `|r|` (the door gated it positive; the
-/// magnitude is non-negative in the symbolic tier's own syntax, which
-/// is what lets it fold the rim at a vertex onto it) and the same
-/// `sweep` — to the next, the last closing back to the first.
+/// radius, which the door gated positive, and the same `sweep` — to the
+/// next, the last closing back to the first.
 ///
 /// **Its endpoint facts are theorems**, registered at `tol`: each
 /// vertex is the centre plus the radius along a unit direction, and
@@ -5695,9 +5722,8 @@ fn rectangle_kernel<T: Decide>(
 /// read back before the loop is stored ([`arc_reads_back`]), as piece
 /// `k` of the one step the `verb` row records. `on_carrier` holds each
 /// vertex with that unit direction, which each arc records at its two
-/// ends; the centre
-/// plus the stored radius `|r|` along it is the vertex wherever the door
-/// decided `r` positive, and that is registered with the rest.
+/// ends: the centre plus the stored radius along it is the vertex as
+/// the kernels built it, at every value of the radius.
 fn circle_loop<T: Decide>(
     on_carrier: &[(Point2<T>, Vec2<T>)],
     centre: Point2<T>,
@@ -5712,7 +5738,7 @@ fn circle_loop<T: Decide>(
     let arc = BuiltArc::new(
         Arc2 {
             centre,
-            radius: radius.abs(),
+            radius,
             sweep,
         },
         crate::Facts::Registered,
@@ -6293,7 +6319,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         let pos = self.tip_pos()?;
         let at = pos.at;
         let d = p - at;
-        let gamma = chord_director(d);
+        let gamma = hop_director(d)?;
         if self.core.pending.is_some() {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, false, tol)?;
@@ -6307,6 +6333,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         }
         let head = self.core.head()?;
         self.core.push_line(p)?;
+        self.core.direct_leaving(self.core.verts.len() - 2, gamma);
         let arm = (p - head).norm_squared().sqrt();
         Ok(in_state(self.core, leg_end_tip(p, gamma, arm)))
     }
@@ -6324,7 +6351,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })?;
         let at = self.tip_pos()?.at;
         let d = start_pos - at;
-        let gamma = chord_director(d);
+        let gamma = hop_director(d)?;
         if self.core.pending.is_some() {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, true, tol)?;
@@ -6342,6 +6369,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             tol,
         )?;
         self.core.close_leaving(None, FirstSeg::Line)?;
+        self.core.direct_leaving(self.core.verts.len() - 1, gamma);
         self.core.build(tol)
     }
 
@@ -6391,7 +6419,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             Ok(Sign::Negative) => ArcSweep::Ccw,
             Err(source) => return Err(PathError::escalated(source)),
         };
-        Ok(via_arc(at, via, end).map(|built| built.sensed(sense)))
+        Ok(via_arc(at, via, end, sense))
     }
 
     /// The `Center` mode's arc: both radii gated definitely positive,
@@ -6464,30 +6492,69 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     }
 
     /// The `Bulge` mode's arc: the mode's one conversion,
-    /// [`crate::bulge_leg`], on the chord from the tip.
+    /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
+    /// authored datum, so its turn is the bulge's own sign as a literal
+    /// ([`seg::literal_sign`]). What is decided here is that sign and
+    /// nothing else: whether a bulge is too flat to be an arc is the
+    /// gates' downstream of the stored leg.
+    ///
+    /// # Errors
+    ///
+    /// A bulge whose sign does not read as a literal names no one arc,
+    /// and the leg stores nothing for it. Over a box that holds zero its
+    /// members differ, however narrow the box: at `f64` a bulge of
+    /// exactly zero is a line and any other, a part in `1e12` included,
+    /// is an arc turning as its sign says. So the box escalates, on
+    /// `path_arc_bulge` read as a proof's inequality
+    /// ([`crate::gate::prove`], the exact-order band: a bulge is a
+    /// ratio, and its sign is what is asked, not its size against a
+    /// length). An enclosure that band itself reads as zero is no wider
+    /// than the least positive `f64` about zero and is refused
+    /// degenerate ([`PathError::DegenerateArcSpec`]).
     pub(super) fn arc_bulge(
         &self,
         end: Point2<T>,
         bulge: T,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
+        let at = self.tip_pos()?.at;
+        if crate::is_exact_zero(bulge) {
+            return Ok(None);
+        }
+        let Some(turn) = seg::literal_sign(bulge) else {
+            return Err(
+                match crate::gate::prove(Gate::PathArcBulge, Margin::of(bulge)) {
+                    Err(source) => PathError::escalated(source),
+                    Ok(_) => PathError::DegenerateArcSpec {
+                        value: authored_ratio(bulge),
+                    },
+                },
+            );
+        };
         Ok(
-            crate::bulge_leg(self.tip_pos()?.at, end, bulge).map(|built| BuiltArc {
+            crate::bulge_leg(at, end, bulge, turn).map(|built| BuiltArc {
                 bulge_authored: true,
                 ..built
             }),
         )
     }
 
-    /// The leg's derived tangents ([`chord_tangents`] for its stored
-    /// sweep) and its chord length.
+    /// The leg's derived tangents and its chord length: an arc's are
+    /// [`chord_tangents`] for its stored sweep; a leg lowered to a line
+    /// is a hop, and both are its minted director ([`hop_director`]).
     fn arc_angles(
         at: Point2<T>,
         target: Point2<T>,
         leg: Option<BuiltArc<T>>,
-    ) -> (Dir<T>, Dir<T>, T) {
+    ) -> Result<(Dir<T>, Dir<T>, T), PathError<T>> {
         let d = target - at;
-        let (start, end) = chord_tangents(d, sweep_of(leg));
-        (start, end, d.norm_squared().sqrt())
+        let (start, end) = match leg {
+            Some(_) => chord_tangents(d, sweep_of(leg)),
+            None => {
+                let director = hop_director(d)?;
+                (director, director)
+            }
+        };
+        Ok((start, end, d.norm_squared().sqrt()))
     }
 
     pub(super) fn arc_to_point(
@@ -6499,7 +6566,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         order::arc_leg_leaves_no_open_fillet(self.core.pending.is_some(), order::site::ARC_TO)?;
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let (start_t, end_t, chord) = Self::arc_angles(at, p, leg);
+        let (start_t, end_t, chord) = Self::arc_angles(at, p, leg)?;
         if let Some(inc) = pos.incoming {
             self.core.pend_junction(&inc, start_t, tol)?;
         }
@@ -6508,6 +6575,9 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         }
         let carrier = carrier_of(leg);
         self.core.push_leg(p, leg)?;
+        if leg.is_none() {
+            self.core.direct_leaving(self.core.verts.len() - 2, start_t);
+        }
         let arm = leg_arm(carrier, chord);
         Ok(in_state(self.core, leg_end_tip(p, end_t, arm)))
     }
@@ -6531,7 +6601,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })?;
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let (start_t, end_t, chord) = Self::arc_angles(at, start_pos, leg);
+        let (start_t, end_t, chord) = Self::arc_angles(at, start_pos, leg)?;
         if let Some(inc) = pos.incoming {
             self.core.pend_junction(&inc, start_t, tol)?;
         }
@@ -6546,6 +6616,9 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             tol,
         )?;
         self.core.close_leaving(leg, FirstSeg::Arc)?;
+        if leg.is_none() {
+            self.core.direct_leaving(self.core.verts.len() - 1, start_t);
+        }
         self.core.build(tol)
     }
 }
@@ -7382,8 +7455,11 @@ mod tests {
             if bulge == 0.0 {
                 core.push_line(to).expect("step 1's line");
             } else {
-                core.push_arc(to, BuiltArc::lowered(head, to, bulge))
-                    .expect("step 1's arc");
+                core.push_arc(
+                    to,
+                    BuiltArc::lowered(head, to, bulge, ArcSweep::of_constant(bulge)),
+                )
+                .expect("step 1's arc");
             }
             core.pieces[1].expect("step 1's segment is named")
         };
@@ -7453,7 +7529,8 @@ mod tests {
                             if u.perp_dot(b - at).abs() <= 1e-11 {
                                 continue;
                             }
-                            let f = tangent_arc(at, u, b).arc;
+                            let side = ArcSweep::of_constant(u.perp_dot(b - at));
+                            let f = tangent_arc(at, u, b, side).arc;
                             let lift = Interval::from_f64;
                             let (ci, cj) = (lift(cx), lift(cy));
                             let ni = (ci * ci + cj * cj).sqrt();
@@ -7461,6 +7538,7 @@ mod tests {
                                 Point2::new(lift(at.x), lift(at.y)),
                                 Vec2::new(ci, cj) / ni,
                                 Point2::new(lift(b.x), lift(b.y)),
+                                side,
                             )
                             .arc;
                             println!(
@@ -7961,6 +8039,16 @@ mod stored_arc_landing {
         role: PieceRole::Leg,
     };
 
+    /// The turn sense the `Via` door decides for `q` against the chord
+    /// `a → b`: a `q` left of the chord is a clockwise arc.
+    fn via_sense(a: Point2<f64>, q: Point2<f64>, b: Point2<f64>) -> ArcSweep {
+        if (b - a).perp_dot(q - a) > 0.0 {
+            ArcSweep::Cw
+        } else {
+            ArcSweep::Ccw
+        }
+    }
+
     /// The tangent probe: the tip at the origin heading `+x`, the target
     /// at chord 2.7 behind it on the carrier of radius `r`.
     fn tangent_probe(r: f64) -> (Point2<f64>, Vec2<f64>, Point2<f64>) {
@@ -8025,7 +8113,7 @@ mod stored_arc_landing {
     fn cancelling_via(a: Point2<f64>, q: Point2<f64>, b: Point2<f64>) -> BuiltArc<f64> {
         let (d1, d2) = (q - a, b - q);
         let x = split_half_tan_near(d1.perp_dot(d2), d1.dot(d2), d1.norm() * d2.norm());
-        BuiltArc::lowered(a, b, x).through(Some(q))
+        BuiltArc::lowered(a, b, x, ArcSweep::of_constant(x)).through(Some(q))
     }
 
     fn band() -> Band {
@@ -8068,7 +8156,7 @@ mod stored_arc_landing {
     fn via_miss(r: f64) -> f64 {
         let (a, q, b) = via_probe(r);
         let arc = cancelling_via(a, q, b).arc;
-        (arc.rim(q) - arc.radius).abs()
+        arc.off_carrier(q).abs()
     }
 
     fn built<T: Real>(arc: Arc2<T>) -> BuiltArc<T> {
@@ -8130,7 +8218,7 @@ mod stored_arc_landing {
             "the refusal reports the miss it read"
         );
         assert!(
-            read(tangent_arc(a, u, b), a, b, verb).is_ok(),
+            read(tangent_arc(a, u, b, ArcSweep::Ccw), a, b, verb).is_ok(),
             "the door's tangent arc at r = {r:e} passes"
         );
     }
@@ -8194,7 +8282,7 @@ mod stored_arc_landing {
             "the cancelling Via arc",
         );
         assert_eq!(miss, via_miss(r), "the refusal reports the miss it read");
-        let door = via_arc(a, q, b).unwrap();
+        let door = via_arc(a, q, b, via_sense(a, q, b)).unwrap();
         assert_eq!(
             door.through.map(|p| (p.x, p.y)),
             Some((q.x, q.y)),
@@ -8225,13 +8313,13 @@ mod stored_arc_landing {
             Point2::new(centre.x + r * c, centre.y + r * s)
         };
         let (a, b, q) = (at(start), at(start + turn), at(start + through * turn));
-        let door = via_arc(a, q, b).unwrap();
+        let door = via_arc(a, q, b, via_sense(a, q, b)).unwrap();
         let scale = door
             .arc
             .radius
             .max(seg::reach(door.arc.centre))
             .max(seg::reach(q));
-        let off = (door.arc.rim(q) - door.arc.radius).abs();
+        let off = door.arc.off_carrier(q).abs();
         assert!(
             off <= 8.0 * scale * f64::EPSILON,
             "the Via arc is {off:e} m off its q, past 8 ulps of {scale:e}"
@@ -8307,7 +8395,7 @@ mod stored_arc_landing {
     fn a_miss_the_scene_cannot_resolve_refuses_as_the_scene_resolution_sibling() {
         let r = 4.0 * resolvable(seg::LANDING_ULPS);
         let (a, u, b) = tangent_probe(r);
-        let arc = tangent_arc(a, u, b).arc;
+        let arc = tangent_arc(a, u, b, ArcSweep::Ccw).arc;
         let verb = program::Verb::TangentArcTo;
         let off = Point2::new(b.x, b.y + 1.5 * band().escalate());
         let b = off;
@@ -8360,7 +8448,7 @@ mod stored_arc_landing {
     #[test]
     fn an_authored_bulge_that_reads_as_a_line_is_not_read_back() {
         let (a, b) = (Point2::new(0.0, 0.0), Point2::new(0.01, 0.0));
-        let flat = BuiltArc::lowered(a, b, 1e-320);
+        let flat = BuiltArc::lowered(a, b, 1e-320, ArcSweep::Ccw);
         let authored = BuiltArc {
             bulge_authored: true,
             ..flat
@@ -8388,7 +8476,7 @@ mod stored_arc_landing {
             Point2::new(10.0, 0.0),
             Point2::new(5.0, 1.0),
         );
-        let flat = BuiltArc::lowered(a, b, 1e-12)
+        let flat = BuiltArc::lowered(a, b, 1e-12, ArcSweep::Ccw)
             .through(Some(q))
             .sensed(ArcSweep::Cw);
         let verb = program::Verb::ArcTo;
@@ -8398,7 +8486,7 @@ mod stored_arc_landing {
             verb,
             "the flattened Via arc",
         );
-        let door = via_arc(a, q, b).unwrap().sensed(ArcSweep::Cw);
+        let door = via_arc(a, q, b, ArcSweep::Cw).unwrap();
         assert!(read(door, a, b, verb).is_ok(), "the door's Via arc passes");
     }
 
@@ -8465,7 +8553,7 @@ mod stored_arc_landing {
             Point2::new(1.0, 1.0),
             Point2::new(2.0, 0.0),
         );
-        let via = via_arc(a, q, b).unwrap().sensed(ArcSweep::Cw);
+        let via = via_arc(a, q, b, ArcSweep::Cw).unwrap();
         assert!(read(via, a, b, verb).is_ok(), "the door's Via arc passes");
         assert!(
             flip(via).arc.landing(a).distance(b) < 1e-12,
@@ -8573,9 +8661,9 @@ mod stored_arc_landing {
 
     /// **A read that overflows is never a defect**: a centimetre chord
     /// whose stored carrier sits 1e160 m away, so the start read's
-    /// `‖a − centre‖` squares past the range and reads infinite. The
-    /// authored points resolve, but an infinite miss is no measurement,
-    /// so it refuses as the scene's.
+    /// `‖a − centre‖²` squares past the range and the gap is poisoned.
+    /// The authored points resolve, but a poisoned read is no
+    /// measurement, so it escalates.
     #[test]
     fn a_read_that_overflows_is_never_a_defect() {
         let (a, b) = (Point2::new(0.0, 0.0), Point2::new(0.01, 0.0));
@@ -8588,15 +8676,15 @@ mod stored_arc_landing {
             crate::Facts::Registered,
         );
         assert!(
-            !(far.arc.rim(a) - far.arc.radius).is_finite(),
+            !far.arc.off_carrier(a).is_finite(),
             "premise: the start read overflows"
         );
         assert!(
             matches!(
                 read(far, a, b, program::Verb::ArcTo),
-                Err(PathError::ArcMissBelowSceneResolution { .. })
+                Err(PathError::Escalated { .. })
             ),
-            "an overflowing read refuses as the scene's"
+            "an overflowing read escalates"
         );
     }
 
@@ -8662,7 +8750,7 @@ mod stored_arc_landing {
     fn an_in_band_or_poisoned_read_escalates_and_zero_passes() {
         let verb = program::Verb::TangentArcTo;
         let (a, u, b) = tangent_probe(10.0);
-        let arc = tangent_arc(a, u, b);
+        let arc = tangent_arc(a, u, b, ArcSweep::Ccw);
         assert!(read(arc, a, b, verb).is_ok(), "the door's arc passes");
         let gap = 0.5 * (band().zero() + band().escalate());
         let off = Point2::new(b.x, b.y + gap);

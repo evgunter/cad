@@ -17,3 +17,27 @@ Owed by Ev's answer on PR 7523 (2026-11-23) and filed when CONIC opened. The thr
 
 The readers that compare two conics today each form the comparison from both centres: in `curve_pair/pose.rs` `conic_conic` (whose parallel constant certified `Apart` for a circle crossing an arc-held ellipse), `coplanar_circles`, `coplanar_ellipses` and `one_curve_gap`; in topo `injective.rs` `one_conic` and `one_stated_conic`, and `ring_path.rs` `coplanar_apart`. `oneround/conic-pair-readers` re-poses the curve-pair ones as plain readings from the stored point; this row is the doors themselves and the callers that unit does not reach. Build on the polynomial along a conic (`the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre`) where the level needs it.
 
+## 2026-11-23: `one_stated_conic` reads no centre for two ellipses (`embed/conic-symmetry`)
+
+Evidence for this row, from the EMBED lane. Since PR 7491
+`one_stated_conic` compares two stored ellipses by `same_content` and
+the stored `v`, never by a derived centre; `embed/conic-symmetry` widens
+that to the other's exact restatements (`Ellipse::restatements`: the
+seam a half turn on, run back, both), which is "the same locus, in
+either sense: exactly" for the pairs an exact negation of stored numbers
+reaches and for no other. Two circles are still compared by their whole
+stored frames (`one_stated_plane`), and `one_conic`'s lifted arm still
+reads the lifted centres as one value. What that leaves this row on the
+EMBED side: a quarter turn
+(`a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart`),
+read as two by both of the certificate's readings, and an ellipse held
+at its centre against the same one held on its arc, which the stated
+reading says are two and the lifts say are one exactly where every
+lifted component is a point, the derived centre among them (corrected
+on 24 Nov from "both read as two today", after the review of PR 7640
+showed the second through `one_conic`).
+
+**What `oneround/conic-pair-readers` (PR 7543) left on the centre (2026-11-23).** `curve_pair/pose.rs` `one_curve_gap` still compares the two conics by their centres. It reads them through the gated door (`Conic::center`, under an `#[expect(clippy::disallowed_methods)]` naming this row) and charges as before: the semi-axes' scale with the frames' gap, `15.1u·(m_e + m_f) + 5u·g ≤ 16u`, which holds a derived centre's rounding. It is this row's same-locus door to build. `coplanar_circles` reads two circles' stored centres, which is not the placement class.
+
+**A second centre left on the gated door (2026-11-24, PR 7543's V pass).** `curve_pair/pose.rs` `level_on` reads `a`'s centre in `b`'s centre frame for the coplanar level's fourth-derivative bound, `x₀`. It goes through `Conic::center` of both conics under an `#[expect(clippy::disallowed_methods)]` naming this row, the derived centres' rounding charged (`rounding_charge` of the two larger semi-axes). It was formed as `gx·A²/2 + P″(0)·û_b`, the same quantity through an evaluated point and its second derivative, which the census could not see. It feeds a bound, not a verdict; `the_level_fourth_bound_holds_with_the_centres_far_apart` holds it.
+

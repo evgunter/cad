@@ -319,7 +319,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
         |label: String, node| Offer::commit(label, SessionOp::AddToProduct { node, body: None });
     match fault.kind() {
         ProductErrorKind::EmptyProduct | ProductErrorKind::StrandedProduct => {
-            let picture = crate::world::Picture::of(doc);
+            let picture = crate::world::Picture::of(doc, current.run_standing());
             picture
                 .nodes()
                 .into_iter()
@@ -356,6 +356,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
         | ProductErrorKind::UnknownNode
         | ProductErrorKind::ReadFailed
         | ProductErrorKind::ReadPoisoned
+        | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
         | ProductErrorKind::ProductInvalid
@@ -412,6 +413,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
                 LeverRefusal::BelowZeroBand { .. } => NodeAct::Unoffered(Unoffered::Tolerance),
                 LeverRefusal::Reach { .. }
                 | LeverRefusal::Shape { .. }
+                | LeverRefusal::Carried { .. }
                 | LeverRefusal::OutOfRange { .. } => NodeAct::None,
             },
             MateFault::PosesOfAnotherDocument { .. }
@@ -460,10 +462,10 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
         | K::EmptyHalf { .. }
-        | K::HalfOfAFamily { .. }
         | K::MemberOutOfRange { .. }
         | K::MemberRefused { .. }
-        | K::IndicesUnrelated { .. }
+        | K::TwoBinders { .. }
+        | K::YieldsNothing { .. }
         | K::IndexCount { .. }
         | K::IndexCountOutOfRange { .. }
         | K::NoSuchPiece { .. }
@@ -483,7 +485,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::CountOutOfRange { .. }
         | K::UnschedulableCycle
         | K::Naming { .. }
-        | K::UnionFoldStep { .. }
+        | K::FoldStep { .. }
         | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
         | K::WitnessBifurcation { .. }
@@ -706,7 +708,7 @@ mod tests {
         use crate::test_support::{PART_FILE, part_refused};
         let unresolved = |fault| PartFault::Unresolved {
             fault,
-            message: "the store's own words".to_owned(),
+            message: "the store's own words".into(),
         };
         let (mismatch, _) = part_refused(unresolved(ResolveFault::PinMismatch));
         let NodeErrorKind::Part { doc_ref, .. } = &mismatch else {

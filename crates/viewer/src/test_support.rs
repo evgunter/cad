@@ -35,6 +35,34 @@ use crate::parts::PartFiles;
 use crate::pickindex::{PickIndex, PictureKey};
 use crate::scene::DisplayTolerance;
 
+// --- a field's text -------------------------------------------------
+
+/// **The text a literal slot's field shows**, which its keyboard edit
+/// opens on: the row's value spelled exactly in the unit the row is
+/// written in (`crate::props::FieldNumber::text`), for a row that shows
+/// its number rather than a text over it (`crate::props::field_text`
+/// answers `None`).
+pub fn literal_field_text(row: &crate::props::SlotRow, notation: crate::props::Notation) -> String {
+    assert_eq!(
+        crate::props::field_text(row, notation),
+        None,
+        "{:?} shows a text over its number",
+        row.slot
+    );
+    assert!(
+        row.value
+            .as_ref()
+            .ok()
+            .and_then(crate::props::Reading::one)
+            .is_some(),
+        "{:?} is a literal that evaluated to one value",
+        row.slot
+    );
+    crate::props::slot_number(row, notation)
+        .expect("its notation names its value")
+        .seed()
+}
+
 // --- literals -------------------------------------------------------
 
 /// A literal of each dimension, and a point of two lengths —
@@ -642,7 +670,8 @@ pub fn evaluated_volume(eval: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) ->
         .flatten()
         .unwrap_or_else(|| panic!("expected a body, got {:?}", value.payload));
     pncad::topo::mass_properties(
-        &pncad::topo::finish(body.body().clone(), tol).expect("the measured body passes tier 3"),
+        &pncad::topo::finish(pncad::topo::Built::of(body.body().clone()), tol)
+            .expect("the measured body passes tier 3"),
         tol,
         pncad::topo::test_support::pinned_resolution(tol),
     )
@@ -1027,7 +1056,14 @@ pub fn row_of_copies(
         None,
     )
     .expect("a length pitch");
-    inserted(&declared, row, tol)
+    let (doc, row) = inserted(&declared, row, tol);
+    // The index's binder yields the row (D10 `[repetition]`).
+    let binder = doc.var_named(index.as_str()).expect("the index");
+    let copy = doc.output(row, 0).expect("a placement defines its copy");
+    let doc = pncad::document::apply(&doc, &pncad::pattern::yields_edit(binder, &[copy]), tol)
+        .expect("the binder yields the row")
+        .doc;
+    (doc, row)
 }
 
 /// **`held` with `values` written over it**: each

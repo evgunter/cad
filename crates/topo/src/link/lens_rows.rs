@@ -57,7 +57,7 @@ fn cylinder<T: Real>(p: Point3<T>, axis: Vec3<T>, r: f64) -> geom::Surface<T> {
 fn cylinder_behind<T: Real>(p: Point3<T>, r: f64, out: Vec3<T>, axis: Vec3<T>) -> geom::Surface<T> {
     geom::Surface::Cylinder {
         frame: geom::Frame::new(p - out * T::from_f64(r), axis, out),
-        radius: T::from_f64(r),
+        radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
     }
 }
 
@@ -326,7 +326,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                     v(0.0, tilt.cos(), tilt.sin()),
                     v(1.0, 0.0, 0.0),
                 ),
-                radius: T::from_f64(1.0),
+                radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
             };
             let (d0, d1) = quarter::<T>([0.0, 0.0, up]);
             lens(p, (rod, twin), (d0, d1), keys)
@@ -385,7 +385,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                 v(0.0, -psi.sin(), psi.cos()),
                 v(1.0, 0.0, 0.0),
             ),
-            radius: T::from_f64(1.0 + (2.0 * psi).sin()),
+            radius: geom::Radius::fixture_at(1.0 + (2.0 * psi).sin(), geom_core::Tol::witness()),
         };
         let one: Vec<_> = lens(
             p,
@@ -584,7 +584,7 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
         let top = flat(p, v(0.0, 0.0, 1.0), (x, -x), [k[0], k[1]]);
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(p - n, v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0)),
-            radius: T::from_f64(1.0),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Corner {
             d0: -x,
@@ -1261,7 +1261,7 @@ fn a_lune_the_bends_do_not_decide_is_not_read<T: Decide>() {
                 v(0.0, psi.sin(), psi.cos()),
                 v(1.0, 0.0, 0.0),
             ),
-            radius: T::from_f64(2.0),
+            radius: geom::Radius::fixture_at(2.0, geom_core::Tol::witness()),
         };
         let mut off = lune(p, [1.0, 2.0], 1.0, true, one);
         let arc = curve(k[2], v::<T>(-psi.cos().powi(2) / 2.0, 0.0, 0.0));
@@ -1319,7 +1319,7 @@ fn a_lune_the_bends_do_not_decide_is_not_read<T: Decide>() {
                 v(1.0, 0.0, 0.0),
                 v(0.0, 0.0, 1.0),
             ),
-            radius: T::from_f64(3.0),
+            radius: geom::Radius::fixture_at(3.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Inside {
             reach: T::from_f64(2.0),
@@ -1506,7 +1506,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         Ridge::Ball | Ridge::BallTip => (
             geom::Surface::Sphere {
                 frame: geom::Frame::new(p + x * T::from_f64(r), z, -x),
-                radius: T::from_f64(r),
+                radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             },
             true,
             1.0 / r,
@@ -1549,7 +1549,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
             p,
             geom::Surface::Sphere {
                 frame: geom::Frame::new(p - x * two, z, x),
-                radius: two,
+                radius: geom::Radius::fixture(two, geom_core::Tol::witness()),
             },
             x,
         ),
@@ -1628,7 +1628,7 @@ fn a_sheet_on_a_planar_face_along_a_line_is_the_void_its_bend_opens<T: Decide>(i
     for (at, p) in apexes::<T>().into_iter().enumerate() {
         // A kilometre off on `Interval` at the finest band, a turned
         // link's own rays read in band of its own planes
-        // (`work/contacthold/a-turned-link-a-kilometre-off-reads-its-own-rays-in-band-on-interval.md`).
+        // (`work/censusread/a-turned-link-a-kilometre-off-reads-its-own-rays-in-band-on-interval.md`).
         // Taken only by the readings that reach that leg: a turned ridge
         // that rests, and the four refusals named below.
         let fine = interval && at == 1 && Tol::witness().eps() <= 1e-12;
@@ -1794,7 +1794,7 @@ fn tacnode<T: Decide>(
     let k1 = a.cos() / (rr + r * a.cos());
     let cylinder = geom::Surface::Cylinder {
         frame: geom::Frame::new(p - n * T::from_f64(1.0 / k1), tm, n),
-        radius: T::from_f64((1.0 / k1).abs()),
+        radius: geom::Radius::fixture_at((1.0 / k1).abs(), geom_core::Tol::witness()),
     };
     let pinch = curve(k[0], n * T::from_f64(k1) + tm * T::from_f64(0.385));
     let arc = curve(k[1], -n);

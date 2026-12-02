@@ -56,6 +56,23 @@ pub(crate) const STEP_RECOGNIZED_CONDITIONING: &str = "step_recognized_condition
 /// not this, decides the plane.
 pub(crate) const STEP_RECOGNIZED_PLANE_FRAME: &str = "step_recognized_plane_frame";
 
+/// A promoted carrier of revolution's frame (a cylinder's, cone's,
+/// sphere's or torus's): its estimated axis, already a direction, and
+/// its seam radial's part square to it, that length read at the least
+/// band, as the plane's frame is. The certificate, not this, decides
+/// the carrier.
+pub(crate) const STEP_RECOGNIZED_REVOLUTION_FRAME: &str = "step_recognized_revolution_frame";
+
+/// A recognized circle's frame: its plane's normal, a direction already,
+/// and its seam radial's part square to it, each length read at the
+/// least band, as a carrier of revolution's frame is. The certificate,
+/// not this, decides the circle.
+pub(crate) const STEP_RECOGNIZED_CIRCLE_FRAME: &str = "step_recognized_circle_frame";
+
+/// A snapped carrier's frame: its new axis, a direction already, and
+/// the seam it keeps squared to it, that length read at the least band.
+pub(crate) const STEP_SNAP_FRAME: &str = "step_snap_frame";
+
 /// A Nurbs-adjacent line rim's `PlacedSegment` frame: the line's
 /// direction and its residual completion, each length read at the least
 /// band.
@@ -190,7 +207,10 @@ impl FileBand {
     }
 
     /// No budget, read as an exact comparison would: the unit pass's
-    /// resolver, which reads no coordinate.
+    /// resolver, which reads enumerations and one uncertainty literal.
+    /// It reads no coordinate and resolves no surface, so no radius is
+    /// minted on this band ([`Self::radius`]), which would decide one
+    /// against no tolerance.
     pub(crate) fn unread() -> Self {
         Self {
             eps_in: 0.0,
@@ -288,6 +308,55 @@ impl FileBand {
             Read::Apart => Ok(length),
             Read::Zero | Read::InBand => Err(self.refused(id, self.length_unread(what, length))),
         }
+    }
+
+    /// **A cylinder's or a sphere's radius as the file states it** at
+    /// `id`, minted as the witness its surface holds ([`geom::Radius`])
+    /// on the file's band: the one decision of its sign, here, where the
+    /// imported surface comes to exist. The file's band is the run's
+    /// widened to the file's ε_in ([`file_band`]), so the witness holds
+    /// for every reading of the surface at either.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::InvalidRoot`] for a radius that is no positive finite
+    /// number, [`Refusal::LengthUnread`] for one the band does not tell
+    /// from zero.
+    pub(crate) fn radius(
+        self,
+        id: u64,
+        what: &'static str,
+        length: f64,
+    ) -> Result<geom::Radius<f64>, crate::StepImportError> {
+        let invalid = Refusal::InvalidRoot {
+            what,
+            value: length,
+            unit: "m",
+        };
+        if !(length.is_finite() && length > 0.0) {
+            return Err(self.refused(id, invalid));
+        }
+        geom::Radius::given(length, self.band).map_err(|not| {
+            self.refused(
+                id,
+                match not {
+                    geom::NotARadius::NotPositive(_) => self.length_unread(what, length),
+                    geom::NotARadius::Unbounded(_) => invalid,
+                },
+            )
+        })
+    }
+
+    /// **A radius the import derived** (a recognized candidate's, a
+    /// snapped cylinder's), minted on the file's band as a stated one is
+    /// ([`Self::radius`]), so no surface leaves the import with a radius
+    /// the file's band does not read positive.
+    ///
+    /// # Errors
+    ///
+    /// The mint's refusal, which the deriver types as its own.
+    pub(crate) fn derived_radius(self, radius: f64) -> Result<geom::Radius<f64>, geom::NotARadius> {
+        geom::Radius::new(radius, self.band)
     }
 
     /// The refusal of a positive `length` the band does not tell from

@@ -114,22 +114,21 @@ pub enum HitTestError {
         /// The document the handed evaluation is of.
         found: crate::ident::DocumentId,
     },
-    /// **The certified tie between FACES**: the survivors of the
-    /// interval order ([`super::pick::TSpan::precedes`]) name more
-    /// than one face, so the geometry does not say which face the ray
-    /// met and no second key invents one ([`super::pick::pick_face`]).
+    /// **The tie between FACES**: the front the band leaves unordered
+    /// ([`super::pick::pick_front`]) names more than one face, so the
+    /// geometry does not say which face the ray met and no second key
+    /// invents one ([`super::pick::pick_face`]).
     ///
-    /// Every hit here is TRUE — each is its own face's hull interval
-    /// and a point of that face — and the list is complete: the
-    /// traversal's early-out drops only candidates the order already
-    /// dropped, so every face of the tie is present. The list's order
-    /// (the caller's target order, then face-arena order) is an order
-    /// for a LIST and decides nothing.
+    /// Every hit here is TRUE — each is its own face's least crossing
+    /// and a point of that face — and the list is complete: the box
+    /// cull skips only candidates the band rule cannot keep, so every
+    /// face of the tie is present. The list's order (the caller's
+    /// target order, then face-arena order) is an order for a LIST and
+    /// decides nothing.
     ///
-    /// Survivors naming ONE face are not this: a ray across a
-    /// triangle diagonal or an in-face shared edge answers that face,
-    /// which is what keeps the refusal off the picks whose answer is
-    /// clear.
+    /// A front naming ONE face is not this: a ray across a triangle
+    /// diagonal or an in-face shared edge answers that face, which is
+    /// what keeps the refusal off the picks whose answer is clear.
     Ambiguous {
         /// The tied faces' hits, one per face, at least two.
         hits: Vec<super::pick::PickHit>,
@@ -140,7 +139,8 @@ pub enum HitTestError {
     /// **The targets live in different spaces** (D10, Spaces): no ray
     /// in one set of coordinates meets both, and nothing in one space is
     /// ordered against another. A caller that draws each space
-    /// somewhere picks each space by itself.
+    /// somewhere says so ([`super::pick::PickTarget::drawn`]), and its
+    /// targets are then read in the picture's coordinates.
     AcrossSpaces {
         /// One target's space.
         a: crate::VarId,
@@ -276,7 +276,9 @@ impl HitTestError {
 impl core::error::Error for HitTestError {}
 
 /// One entity's name out of one node's table — the lookup itself,
-/// with the node's standing already settled by [`Evaluation::usable`].
+/// with the node's standing already settled by [`Evaluation::usable`]
+/// — or, for a closed edge's conventional vertex, the edge's name: a
+/// pick there resolves to the edge (`names::resolves_as`).
 ///
 /// # Errors
 ///
@@ -288,6 +290,7 @@ pub(super) fn lookup<T: topo::AtRestPolicy + Decide>(
 ) -> Result<&StableName, UnnamedEntity> {
     eval.entity_read(node, entity)
         .and_then(|(var, ent)| eval.table(var)?.name_of(&ent))
+        .map(crate::names::resolves_as)
         .ok_or(UnnamedEntity { node, entity })
 }
 

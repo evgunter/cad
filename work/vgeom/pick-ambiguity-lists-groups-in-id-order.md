@@ -4,6 +4,8 @@ kind: issue
 title: pick_for's cross-group Ambiguous refusal lists unplaced spaces and moved instances in id order, which since ids are digests is no order a reader can follow
 status: open
 opened: 2026-10-02
+priority: P3
+cost: M
 ---
 
 
@@ -31,3 +33,12 @@ comment. The row is the hard part: two groups tied on one ray, with
 ids against document order (grow the instance count until they are,
 as `assembly_display::a_fused_instances_refusal_lists_the_others_in_document_order`
 does).
+
+## Settled by `vgeom/pick-band` (2026-11-30)
+
+`PickIndex::pick_for` no longer batches by group: it offers every drawn
+part to one `pick_face` call in `self.parts` order (root order, then
+payload order; `PickIndex::drawn_targets`), and the kernel lists a
+tie in that target order, then face-arena order. That is the fix this
+row names; the row can close with that PR (no row reversing ids was
+added).

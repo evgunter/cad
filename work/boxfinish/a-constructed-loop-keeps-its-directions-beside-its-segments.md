@@ -37,3 +37,15 @@ placed `carrier: Curve3<T>`, the bool read off the segment's kind
 (line 288) and the carrier off the same segment, so the two can be
 written to disagree. The carrier's own class is the one fact; the bool
 is a second copy of it.
+
+**Evidence from the signed-radius unit's review (PR 7686, 2026-11-29):
+the fixture door can store a poisoned radius.** `profile::lower_to`
+(test-only, the fixture door's lowering) must stay total, so on a bulge
+whose sign does not read (one boxed across zero, or poison) it stores
+the chord's carrier with a poisoned radius, which validation then
+refuses typed. Between the two the loop holds an arc that is no arc:
+`segments()` and `map_scalar` read the poisoned radius before
+validation runs. DESIGN's `[unrepresentable]` asks that such a state
+not be constructible; a loop type that kept what its door decided
+beside its segments would have somewhere to hold "this leg has no
+arc" other than a NaN. Test-only today (P3).

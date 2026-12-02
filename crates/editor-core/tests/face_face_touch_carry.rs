@@ -46,7 +46,7 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
     let (doc, rested) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![plate.into(), rod.into()]),
+            members: Bodies::spelled(vec![plate.into(), rod.into()]),
         },
     );
     let (doc, far) = block_on(doc, plate, (10.0, 11.0), (10.0, 11.0), 0.0, 1.0);
@@ -54,7 +54,7 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
     let (doc, joined) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![rested.into(), far.into()]),
+            members: Bodies::spelled(vec![rested.into(), far.into()]),
         },
     );
     let (doc, drilled) = insert(
@@ -69,7 +69,7 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
     let ValuePayload::Boolean(BooleanValue::Body { .. }) = &rested_value.payload else {
         panic!("plate ∪ rod: a boolean body")
     };
-    let contacts = &rested_value.carry.contacts;
+    let contacts = &rested_value.contacts();
     let mut kinds: Vec<_> = contacts
         .kinds()
         .map(|k| match k {
@@ -97,7 +97,7 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
         let ValuePayload::Boolean(BooleanValue::Body { .. }) = &value.payload else {
             panic!("{what}: a boolean body")
         };
-        let carried = &value.carry.contacts;
+        let carried = &value.contacts();
         assert_eq!(
             (carried.edge_face().count(), carried.face_face().count()),
             (2, 1),

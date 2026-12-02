@@ -362,7 +362,7 @@ fn plane_of<T: Decide>(
     k: topo::entity::FaceKey,
 ) -> Option<(Point3<T>, Vec3<T>, OutwardNormal<T>)> {
     let face = seat.body().get_face(k)?;
-    match seat.surface(seat.body().face_surface(k)?)? {
+    match seat.surface(seat.body().face_surface(k).ok()?)? {
         Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
             Some((
@@ -408,7 +408,13 @@ pub(crate) fn carrier_of<'b, T: Decide>(
             let Some(face) = body.get_face(k) else {
                 return Carrier::Other("an unreadable face");
             };
-            let own = body.face_surface(k);
+            let own = match body.face_surface(k) {
+                Ok(surface) => Some(surface),
+                Err(topo::SurfaceMiss::Pending) => {
+                    return Carrier::Other("a face with no surface yet");
+                }
+                Err(topo::SurfaceMiss::Stale) => None,
+            };
             // The reach is a distance, read about the datum's own point.
             let reach = |about: fn(&Surface<T>) -> Option<Point3<T>>| {
                 own.and_then(about)
@@ -443,7 +449,7 @@ pub(crate) fn carrier_of<'b, T: Decide>(
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        radius: *radius,
+                        radius: radius.get(),
                         reach,
                         round,
                     }
@@ -598,8 +604,9 @@ fn parallel<T: Decide>(
     arm: T,
     band: Band,
 ) -> Result<bool, PrimitiveRefusal> {
-    // Unsourced lever: [`arm`], the two operands' reaches summed with their reference
-    // points' separation, a sum no extent read spells in this order.
+    // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
+    // points' separation; the union's read needs each `Carrier` to hold its region
+    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(what, u, v, geom_core::Lever::unsourced(arm), band)
         .map_err(PrimitiveRefusal::Escalated)
 }
@@ -1046,8 +1053,9 @@ fn face_pose<T: Decide>(
 ) -> Option<Result<geom_brep::CarrierPose<T>, PrimitiveRefusal>> {
     use geom_brep::CarrierPoseRefusal as R;
     let (a, b) = (posed(outer)?, posed(inner)?);
-    // Unsourced lever: [`arm`], the two operands' reaches summed with their reference
-    // points' separation, a sum no extent read spells in this order.
+    // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
+    // points' separation; the union's read needs each `Carrier` to hold its region
+    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     let lever = geom_core::Lever::unsourced(arm(outer, inner));
     let (first, second) = match (outer, inner) {
         (Carrier::Sphere { .. } | Carrier::Cylinder { .. }, Carrier::Plane { .. }) => {
@@ -1308,6 +1316,9 @@ fn link_reads<T: Decide>(
             LinkRefusal::Unread(TouchUnread::Corrupt) => "a cell whose topology does not read",
             LinkRefusal::Unread(TouchUnread::LoneLoop) => {
                 "a cell on a face with a loop that is a lone vertex"
+            }
+            LinkRefusal::Unread(TouchUnread::PendingFace) => {
+                "a cell on a face that has no surface yet"
             }
         };
         unsupported_as("gap", class, read.class())

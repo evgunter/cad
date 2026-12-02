@@ -22,16 +22,18 @@
 //! the glue door's tangency ([`tangency_reading`]) claims neither. Both
 //! read the second-order margin `κ_rel` as the glue door does: it must
 //! be definite (jet-determinate), and in band, or exactly zero at an
-//! isolated point, it escalates. The #175 clause, which bridged an exact
-//! zero so that a G1 tube chain's two neutral meridian points stayed
-//! declarable, binds nothing now: no contact is declared, and the glue
-//! door refuses such a chain at those points, as D10 has it
-//! (`mate7a_torus_rest::the_g1_tube_chain_refuses_at_the_glue_door`).
+//! isolated point, it escalates. A rim the glue door glues a junction
+//! (the routing's π seam, opposite departures, both operands' rim edges
+//! convex) never reaches this table: the door decides the rim's identity
+//! and its wedge, as tier 3 decides the edge it becomes, and a G1 tube
+//! chain's neutral meridian points are no question there. Any other rim
+//! both faces end on is read here along its whole turn, as a tangency.
 //!
 //! **The Tangent lane reuses the jet machinery, it does not restate
 //! it.** `tangent_jet`, `tangent_certificate_lane`,
-//! `tangent_span_bounds` and the certification schedule's own
-//! stations (`schedule_param`) all come from `geom_brep` — the lane
+//! `tangent_span_bounds` (the drift), the certification schedule's own
+//! stations (`schedule_param`) and C2's limb 2 for the witness between
+//! samples (`NurbsLane::tangent_witness`) all come from `geom_brep` — the lane
 //! this gates on is the certificate's own, which is C3's order-k boundary
 //! as a fact about the code rather than a promise about it. Outside the lane, this
 //! reads [`TangentVerdict::NotCertifiable`]: an order-k > 1 contact
@@ -97,15 +99,20 @@ pub fn rest_pair_verdict<T: Decide>(
 ) -> Result<RestVerdict, ContactRefusal> {
     let outcome =
         super::carrier_pair::carrier_pair_decided(a, fa, b, fb, band).map_err(|unread| {
-            ContactRefusal::NotCertifiable {
-                what: match unread {
-                    super::carrier_pair::PairUnread::OutsideInventory => {
-                        geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY
+            // A kind outside the inventory has no description to
+            // compare: nothing is read. An extent that cannot be read is
+            // a reading that failed.
+            match unread {
+                super::carrier_pair::PairUnread::OutsideInventory => {
+                    ContactRefusal::NotCertifiable {
+                        what: geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY,
+                        reach: crate::contact::ContactReach::NoLane,
                     }
-                    super::carrier_pair::PairUnread::Extent(_) => {
-                        "a recorded face's consumed extent cannot be read (its box has no claim to \
-                     make, or its boundary cannot be walked)"
-                    }
+                }
+                super::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
+                    what: "a recorded face's consumed extent cannot be read (its box has no \
+                           claim to make, or its boundary cannot be walked)",
+                    reach: crate::contact::ContactReach::Unread,
                 },
             }
         })?;
@@ -140,6 +147,7 @@ pub fn rest_pair_verdict<T: Decide>(
             geom_brep::TorusStanding::InvalidInput(_) => ContactRefusal::NotCertifiable {
                 what: "a recorded face's torus is outside the ring convention (a horn or \
                        spindle torus, or one with no tube), which no carrier is compared on",
+                reach: crate::contact::ContactReach::Unread,
             },
         }),
     }
@@ -153,9 +161,10 @@ pub fn rest_pair_verdict<T: Decide>(
 /// again on, [`tangent_table`]):
 ///
 /// - **must-verify-DEFINITE**: the two surfaces touch, their
-///   separation along the shared normal within ε (`touching`, and the
-///   span line after the loop); the witness lies within ε of each
-///   surface (`on_surface_as`); and the two outward normals are parallel
+///   separation along the shared normal within ε (`touching` at each
+///   sample, and between samples one signed reading of the separation on
+///   a partition both surfaces share); the witness lies within ε of each surface (`on_surface_at`
+///   at each sample, C2's limb 2 between them); and the two outward normals are parallel
 ///   within the derived angle at lever arm `1/κ_rel`, the C7 threshold
 ///   verbatim, and definitely OPPOSED;
 /// - **rules out** ([`TangentVerdict::Ruled`]): definite separation or
@@ -165,18 +174,21 @@ pub fn rest_pair_verdict<T: Decide>(
 ///   at that arm, or the normals perpendicular), or aligned normals at
 ///   a tangent sample (containment, not tangency);
 /// - **is in band**: an in-band margin on ANY arm (the touch at a
-///   sample, a residual, the senses, first-order parallelism, the
-///   second-order `κ_rel`, in band or exactly zero), and a span bound
-///   still in band on the finest schedule;
-/// - **is not certifiable**: a span bound still beyond the band on the
-///   finest schedule, every other reading decided.
+///   sample or between them, a residual, limb 2, the senses, first-order
+///   parallelism, the second-order `κ_rel`, in band or exactly zero), and
+///   the drift still in band on the finest schedule;
+/// - **is not certifiable**, every other reading decided: limb 2's bound
+///   not reaching the band ([`Uncertified::WitnessUnbounded`]), a scalar
+///   with no lane to read it through ([`Uncertified::NoLane`], a dual), a
+///   circle off a torus's or cone's axis ([`Uncertified::DriftUnargued`]),
+///   or the drift still beyond the band on the finest schedule.
 ///
-/// The span bounds between samples come from the same
-/// `tangent_span_bounds` the edge certifier uses, so the hull
-/// discipline is shared rather than mirrored. [`TangentVerdict::Touch`]
-/// carries the touch's margin ([`tangent_locus_relation`]).
+/// Limb 2 and the drift are the edge certifier's own readings, so the
+/// discipline between samples is shared rather than mirrored.
+/// [`TangentVerdict::Touch`] carries the touch's margin
+/// ([`tangent_locus_relation`]).
 #[allow(clippy::too_many_arguments)]
-pub fn tangent_pair_relation<T: Decide>(
+pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -191,15 +203,17 @@ pub fn tangent_pair_relation<T: Decide>(
     let (face_a, face_b) = (
         a.face(fa).ok_or(ContactRefusal::NotCertifiable {
             what: "the A-side face does not resolve",
+            reach: crate::contact::ContactReach::Unread,
         })?,
         b.face(fb).ok_or(ContactRefusal::NotCertifiable {
             what: "the B-side face does not resolve",
+            reach: crate::contact::ContactReach::Unread,
         })?,
     );
     Ok(tangent_locus_relation(
-        face_a.surface(),
+        face_a.expect_described(),
         face_a.sense(),
-        face_b.surface(),
+        face_b.expect_described(),
         face_b.sense(),
         carrier,
         t0,
@@ -225,11 +239,11 @@ pub fn tangent_pair_relation<T: Decide>(
 /// both materials in the crescent between the walls). A definite
 /// overlap rules it out ([`TangentRow::Overlap`]).
 /// [`TangentVerdict::Touch`] carries the margin the touch was decided
-/// on: the span line's reading of the pair's separation
+/// on: the signed separation's enclosure between samples
 /// (`contact_tangent_touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
-pub fn tangent_locus_relation<T: Decide>(
+pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -265,9 +279,10 @@ pub fn tangent_locus_relation<T: Decide>(
 /// pose decides whether the surfaces are tangent and where
 /// (`geom_brep::pair_section::gap`), not that the held rim stands within
 /// ε of both all the way round, so a rim of a pair its pose decides
-/// tangent can still escalate here.
+/// tangent can still escalate here. A rim the glue door glued a
+/// junction is never read here.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tangency_reading<T: Decide>(
+pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -290,6 +305,60 @@ pub(crate) fn tangency_reading<T: Decide>(
     )
 }
 
+/// **Whether the table's in-band reading `diag` is a bend that changes
+/// sign along `carrier`**: the table refused on its second-order row
+/// ([`SECOND_ORDER`]), and on the certification schedule over `[t0, t1]`
+/// the signed relative curvature `κ_rel` reads definitely positive at one
+/// sample and definitely negative at another ([`signs_both_ways`]), each
+/// levered as the table levers it.
+///
+/// **The tangency is the caller's premise**, not this reading's: the
+/// table stops at its first refusing sample, so it has not read the
+/// first-order rows at every sample. The glue door asks this only of a
+/// rim the routing read as the seam all round
+/// ([`crate::rim_wedge::RimRouting::Seam`]: tangent planes, outward
+/// normals aligned, at every station). There `κ_rel` is continuous along
+/// the rim, so opposite signs pass through zero between them and the
+/// sheets cross there, a decided pose that no tolerance makes one contact.
+/// The schedule is the table's first, not its refinement
+/// (`work/tang/the-bend-sign-reading-keeps-its-own-copy-of-the-tables-schedule.md`).
+#[allow(clippy::too_many_arguments)]
+pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
+    diag: &Indeterminate,
+    s1: &geom::Surface<T>,
+    s2: &geom::Surface<T>,
+    carrier: &Curve3<T>,
+    t0: T,
+    t1: T,
+    band: Band,
+) -> bool {
+    if diag.predicate != Some(SECOND_ORDER) {
+        return false;
+    }
+    let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    signs_both_ways((0..CERT_SAMPLES).map(|i| {
+        let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
+        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
+        crate::validate::decide("contact_tangent_bend_sign", bend, band)
+    }))
+}
+
+/// Whether `readings` hold a definite positive and a definite negative.
+/// A zero, an in-band reading and a poisoned one are evidence of neither
+/// sign.
+fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate>>) -> bool {
+    let mut seen = [false; 2];
+    for reading in readings {
+        match reading {
+            Ok(Sign::Positive) => seen[0] = true,
+            Ok(Sign::Negative) => seen[1] = true,
+            Ok(Sign::Zero) | Err(_) => {}
+        }
+    }
+    seen == [true, true]
+}
+
 /// What the table is asked to verify.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claim {
@@ -301,15 +370,20 @@ enum Claim {
 
 /// The C4 `Tangent` table along `carrier` under `claim`.
 ///
-/// A pass whose only unsettled reading is a span bound ([`Unsettled::Sag`])
-/// is read again on a schedule twice as fine, its sag a quarter as
-/// large, up to [`REFINE_HALVINGS`] times; the passes it supersedes
-/// keep their verdicts and drop their escalations
-/// (`k_stats::splice_superseded`). Past that the bound refuses: an
-/// in-band one is that reading, and one beyond the band is the
-/// certificate not reaching the span ([`Uncertified::SagUnreached`]).
+/// A pass whose only unsettled reading is the curvature drift between
+/// samples ([`Unsettled::Sag`]) is read again on a schedule twice as
+/// fine, its drift half as large, up to [`REFINE_HALVINGS`] times; the
+/// passes it supersedes keep their verdicts and drop their escalations
+/// (`k_stats::splice_superseded`). Every sample decided, the witness
+/// between samples is C2's limb 2 against each surface and the touch the
+/// pair's signed separation ([`span_witness`]), read once over the
+/// locus. Then the drift refuses where it has no argument
+/// ([`Uncertified::DriftUnargued`]), and past the finest schedule where
+/// it does not reach: an in-band reading is that reading, and one beyond
+/// the band is the certificate not reaching the span
+/// ([`Uncertified::SagUnreached`]).
 #[allow(clippy::too_many_arguments)]
-fn tangent_table<T: Decide>(
+fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -335,64 +409,136 @@ fn tangent_table<T: Decide>(
     // certifier levers the same pair at its faces' extent; this table
     // has no faces.)
     let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    // Off the axis of a torus or cone the drift has no argument, so no
+    // pass reads it, and no finer schedule is read for it.
+    let mut argued = None;
     let mut halvings = 0;
-    loop {
+    let settled = loop {
         let samples = (CERT_SAMPLES - 1) * (1 << halvings) + 1;
-        // Both arms of the span bounds read the carrier and the step and
-        // never where the span stands on it, so the schedule's first
-        // span bounds every one.
+        // The drift reads the carrier and the step and never where the
+        // span stands on it, so the schedule's first span bounds every
+        // one.
         let span_end = schedule_param(t0, t1, CERT_SAMPLES - 1, samples);
         let Some(bounds) = tangent_span_bounds(s1, s2, carrier, t0, span_end) else {
             return TangentVerdict::NotCertifiable(Uncertified::NoSpanBounds);
         };
+        let argued = *argued.get_or_insert_with(|| bounds.argued_drift(band));
         let mut sag_logs = Vec::new();
         let (pass, log) = geom_core::k_stats::detached(|| {
             tangent_pass(
                 (s1, sense1),
                 (s2, sense2),
                 (carrier, t0, t1, samples),
-                &bounds,
+                argued.unwrap_or_else(|_| T::zero()),
                 extent,
                 claim,
                 band,
                 &mut sag_logs,
             )
         });
-        // The span bounds' own runs: what a sag-only answer rests on,
-        // and nothing a refusal or a finer pass does.
-        let settles = matches!(pass, Err(Unsettled::Sag(_))) && halvings == REFINE_HALVINGS;
+        let refine =
+            matches!(pass, Err(Unsettled::Sag(..))) && halvings < REFINE_HALVINGS && argued.is_ok();
+        // The drift's own runs: what a drift-only answer rests on, and
+        // nothing a refusal or a finer pass does.
         for sag_log in sag_logs {
-            if settles {
-                geom_core::k_stats::splice(sag_log);
-            } else {
+            if refine || !matches!(pass, Err(Unsettled::Sag(..))) {
                 geom_core::k_stats::splice_superseded(sag_log);
+            } else {
+                geom_core::k_stats::splice(sag_log);
             }
         }
+        if refine {
+            geom_core::k_stats::splice_superseded(log);
+            halvings += 1;
+            continue;
+        }
+        geom_core::k_stats::splice(log);
         match pass {
-            Err(Unsettled::Sag(_)) if halvings < REFINE_HALVINGS => {
-                geom_core::k_stats::splice_superseded(log);
-                halvings += 1;
-            }
-            Err(Unsettled::Sag(reading)) => {
-                geom_core::k_stats::splice(log);
-                return reading.map_or(
-                    TangentVerdict::NotCertifiable(Uncertified::SagUnreached),
-                    TangentVerdict::InBand,
-                );
-            }
-            Err(Unsettled::Ruled(ruling)) => {
-                geom_core::k_stats::splice(log);
-                return TangentVerdict::Ruled(ruling);
-            }
-            Err(Unsettled::InBand(diag)) => {
-                geom_core::k_stats::splice(log);
-                return TangentVerdict::InBand(diag);
-            }
-            Ok(read) => {
-                geom_core::k_stats::splice(log);
-                return TangentVerdict::Touch(read);
-            }
+            Err(Unsettled::Ruled(ruling)) => return TangentVerdict::Ruled(ruling),
+            Err(Unsettled::InBand(diag)) => return TangentVerdict::InBand(diag),
+            Err(Unsettled::Sag(reading, agree)) => break (Some(reading), agree),
+            Ok(agree) => break (None, agree),
         }
+    };
+    let (settled, agree) = settled;
+    // The touch reads the faces as the samples did (`touching`): the
+    // second reversed where the outward normals agree, which they do, or
+    // do not, along the whole locus.
+    let sides = [(s1, sense1), (s2, sense2 != agree)];
+    let touch = match span_witness(sides, carrier, (t0, t1), band) {
+        Ok(touch) => touch,
+        Err(verdict) => return verdict,
+    };
+    if let Some(Err(surface)) = argued {
+        return TangentVerdict::NotCertifiable(Uncertified::DriftUnargued(surface));
+    }
+    match settled {
+        None => TangentVerdict::Touch(touch),
+        Some(reading) => reading.map_or(
+            TangentVerdict::NotCertifiable(Uncertified::SagUnreached),
+            TangentVerdict::InBand,
+        ),
+    }
+}
+
+/// **The witness and the touch between samples** (C7): C2's limb 2 of
+/// `carrier` against each surface over `params`, through the scalar's
+/// certification lane, then the touch, one signed reading of the pair's
+/// separation `ε₁d₁ + ε₂d₂` (each `dᵢ` the carrier's signed distance from
+/// its surface, `εᵢ` its face's side as `sides` gives it) on a partition
+/// both share, decided at ε (`contact_tangent_touch`, the edge
+/// certifier's `tangent_gap_hull_sup`). Returns the touch's margin.
+///
+/// A measured miss of the witness at a break of the composite rules the
+/// pair out on that side ([`TangentRow::Off`]), as a sample's does; an
+/// escalated or undecided limb is in band; a bound that does not reach
+/// the band, or no bound, is [`Uncertified::WitnessUnbounded`], and a
+/// scalar with no lane (a dual) reads [`Uncertified::NoLane`].
+fn span_witness<T: Decide + crate::props::AtRestPolicy>(
+    sides: [(&geom::Surface<T>, bool); 2],
+    carrier: &Curve3<T>,
+    params: (T, T),
+    band: Band,
+) -> Result<geom_core::MarginDiag, TangentVerdict> {
+    use geom_brep::{AnalyticRung3Refusal as Refusal, NurbsLaneOf};
+    let Some(lane) = T::nurbs_lane() else {
+        return Err(TangentVerdict::NotCertifiable(Uncertified::NoLane));
+    };
+    let unread = |refusal| match refusal {
+        Refusal::Escalated { cause, .. } | Refusal::Stalled { cause, .. } => {
+            TangentVerdict::InBand(cause)
+        }
+        _ => TangentVerdict::NotCertifiable(Uncertified::WitnessUnbounded),
+    };
+    for ((s, _), side) in sides.into_iter().zip([PairSide::First, PairSide::Second]) {
+        lane.tangent_witness(carrier, params, s, band)
+            .map_err(|refusal| match refusal {
+                // Limb 2 measures a distance, not a side: its miss is the
+                // floor of `|d|`, reported positive. No reader takes a side
+                // off an `Off` ruling (`TangentRuling::fact` reads its row).
+                Refusal::Limb { margin, .. } => TangentVerdict::Ruled(TangentRuling::Row {
+                    row: TangentRow::Off(side),
+                    by: Decided {
+                        sign: Sign::Positive,
+                        margin,
+                    },
+                }),
+                other => unread(other),
+            })?;
+    }
+    let touch = lane
+        .tangent_touch(carrier, params, sides, band)
+        .map_err(unread)?;
+    match geom_core::k_stats::decide_magnitude_reported(
+        "contact_tangent_touch",
+        Margin::of(touch),
+        band,
+    ) {
+        Ok((Magnitude::Zero, margin)) => Ok(margin),
+        Ok((Magnitude::Positive, _)) => Err(TangentVerdict::NotCertifiable(
+            Uncertified::WitnessUnbounded,
+        )),
+        Err(diag) => Err(TangentVerdict::InBand(diag)),
     }
 }
 
@@ -407,9 +553,11 @@ enum Unsettled {
     Ruled(TangentRuling),
     /// An in-band reading no finer schedule changes.
     InBand(Indeterminate),
-    /// Every sample decided, and a span bound between them not within
-    /// ε: its reading where it was in band, `None` where beyond.
-    Sag(Option<Indeterminate>),
+    /// Every sample decided, and the curvature drift between them keeping
+    /// the second order from deciding: its reading where it was in band,
+    /// `None` where beyond; and whether the outward normals agree along
+    /// the locus.
+    Sag(Option<Indeterminate>, bool),
 }
 
 /// [`TangentRuling::Row`] on `row`, as a pass ends.
@@ -421,26 +569,26 @@ fn ruled(row: TangentRow, by: Decided) -> Unsettled {
 const SECOND_ORDER: &str = "contact_tangent_second_order";
 
 /// One pass of [`tangent_table`] on a uniform `samples`-point schedule
-/// over `[t0, t1]`, `bounds` its span bounds.
+/// over `[t0, t1]`, `drift` its certified curvature drift between
+/// samples. Answers whether the outward normals agree along the locus.
 #[allow(clippy::too_many_arguments)]
 fn tangent_pass<T: Decide>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),
     (carrier, t0, t1, samples): (&Curve3<T>, T, T, u32),
-    bounds: &geom_brep::TangentSpanBounds<T>,
+    drift: T,
     extent: geom_core::Lever<T>,
     claim: Claim,
     band: Band,
     sag_logs: &mut Vec<geom_core::k_stats::Detached>,
-) -> Result<geom_core::MarginDiag, Unsettled> {
-    let mut gap_max = T::zero();
+) -> Result<bool, Unsettled> {
     // The first tangent sample's senses: whether its outward normals
     // agree, and the reading that decided it.
     let mut sides: Option<(bool, Decided)> = None;
-    // A span bound left unsettled is the pass's answer only where every
+    // The drift left unsettled is the pass's answer only where every
     // other reading on every sample decides: a later verdict or
-    // escalation answers instead. An in-band bound's reading stands
-    // before one beyond the band.
+    // escalation answers instead. An in-band reading stands before one
+    // beyond the band.
     let mut sag: Option<Option<Indeterminate>> = None;
     let mut unsettled = |reading: Option<Indeterminate>| {
         if !matches!(sag, Some(Some(_))) {
@@ -485,29 +633,11 @@ fn tangent_pass<T: Decide>(
         // along the shared normal ([`touching`]), its orientation σ the
         // one (1) decided, the second face read as reversed where the
         // normals agree so the touch reads one convention.
-        let separation = touching(r1, sense1, r2, sense2 != agree, band)?;
-        gap_max = gap_max.max(separation.abs());
-        // The witness on both surfaces, read across the spans each
-        // sample bounds ([`on_surface_as`]).
-        for (side, r) in [(PairSide::First, r1), (PairSide::Second, r2)] {
-            let on = match side {
-                PairSide::First => CONTACT_TANGENT_ON_1,
-                PairSide::Second => CONTACT_TANGENT_ON_2,
-            };
-            let (read, log) = geom_core::k_stats::detached(|| {
-                on_surface_as((on, side), r, bounds.residual_sag, band)
-            });
-            match read {
-                Err(Unsettled::Sag(reading)) => {
-                    sag_logs.push(log);
-                    unsettled(reading);
-                }
-                read => {
-                    geom_core::k_stats::splice(log);
-                    read?;
-                }
-            }
-        }
+        touching(r1, sense1, r2, sense2 != agree, band)?;
+        // The witness on both surfaces at the sample ([`on_surface_at`]);
+        // between samples it is limb 2's ([`span_witness`]).
+        on_surface_at(PairSide::First, r1, band)?;
+        on_surface_at(PairSide::Second, r2, band)?;
         let jet = tangent_jet(s1, s2, p, tau);
         // (3) and (4) are decided TOGETHER because C7's first-order
         // threshold is derived FROM the second-order margin: the lever
@@ -516,7 +646,7 @@ fn tangent_pass<T: Decide>(
         // second-order margin is therefore computed first and ACTED ON
         // last — computing it early must not let it refuse before the
         // first-order test (which can rule the pair out) has spoken.
-        let so = Margin::sagitta(jet.kappa_rel.abs() - bounds.kappa_drift, arm);
+        let so = Margin::sagitta(jet.kappa_rel.abs() - drift, arm);
         // Both readings run detached so the second-order one's
         // escalation reaches the frame's log only where the outcome
         // rests on it (`k_stats::splice_superseded`, below).
@@ -560,8 +690,8 @@ fn tangent_pass<T: Decide>(
         // returned. Only a verified first order leaves the outcome
         // resting on it. With `κ_rel` decided at the sample and only its
         // drift bound between samples keeping the margin from deciding,
-        // the second order is the schedule's to settle, as the witness's
-        // sag is (its run kept with the sag's).
+        // the second order is the schedule's to settle (its run kept with
+        // the drift's).
         let deferred = !positive && first_zero && {
             let (at, log) = geom_core::k_stats::detached(|| {
                 crate::validate::decide(
@@ -654,26 +784,14 @@ fn tangent_pass<T: Decide>(
             Err(diag) => return Err(Unsettled::InBand(diag)),
         }
     }
-    let (touch, log) = geom_core::k_stats::detached(|| span_touch(gap_max, bounds.gap_sag, band));
-    let touch = match touch {
-        Ok(touch) => {
-            geom_core::k_stats::splice(log);
-            Some(touch)
-        }
-        Err(Unsettled::Sag(reading)) => {
-            sag_logs.push(log);
-            unsettled(reading);
-            None
-        }
-        Err(ended) => {
-            geom_core::k_stats::splice(log);
-            return Err(ended);
-        }
+    // Every sample read its senses or returned, and there are samples.
+    let Some((agree, _)) = sides else {
+        unreachable!("a pass of {samples} samples read no senses")
     };
-    let (Some(touch), None) = (touch, sag) else {
-        return Err(Unsettled::Sag(sag.flatten()));
-    };
-    Ok(touch)
+    match sag {
+        None => Ok(agree),
+        Some(reading) => Err(Unsettled::Sag(reading, agree)),
+    }
 }
 
 /// **The touch at a sample**: the two surfaces' separation along their
@@ -715,70 +833,24 @@ fn touching<T: Decide>(
     }
 }
 
-/// **The touch between samples**: the worst sampled separation
-/// `gap_max` plus its certified sag (`TangentSpanBounds::gap_sag`), the
-/// edge certifier's `tangent_gap_hull_sup` statement
-/// (`contact_tangent_touch`). Every sample decided touching, so a span
-/// not within ε is the sag's to settle ([`Unsettled::Sag`]), carrying
-/// the reading where it is in band.
-fn span_touch<T: Decide>(
-    gap_max: T,
-    gap_sag: T,
-    band: Band,
-) -> Result<geom_core::MarginDiag, Unsettled> {
-    match geom_core::k_stats::decide_magnitude_reported(
-        "contact_tangent_touch",
-        Margin::of(gap_max + gap_sag),
-        band,
-    ) {
-        Ok((Magnitude::Zero, margin)) => Ok(margin),
-        Ok((Magnitude::Positive, _)) => Err(Unsettled::Sag(None)),
-        Err(diag) => Err(Unsettled::Sag(Some(diag))),
-    }
-}
-
-/// The names the witness is decided on each surface under ([`on_surface_as`]).
-const CONTACT_TANGENT_ON_1: &str = "contact_tangent_on_1";
-const CONTACT_TANGENT_ON_2: &str = "contact_tangent_on_2";
-
-/// **The witness on a surface, read across the spans a sample bounds**:
-/// `r` the sample's implicit residual on `side`'s surface and `sag` the
-/// span bound (`TangentSpanBounds::residual_sag`). A span's interior
-/// stands within its larger end residual plus `sag` (the edge
-/// certifier's `tangent_hull_sup`), so each verdict is decided on its
-/// own side:
+/// **The witness on a surface at a sample**: `r` the sample's implicit
+/// residual on `side`'s surface.
 ///
-/// - verified on the far side, `|r| + sag` within ε (`on`), which at
-///   every sample bounds every point of the locus;
-/// - ruled out by the sample itself, `r` definitely nonzero
-///   ([`TangentRow::Off`]): a measured point of the witness off the
-///   surface is a miss whatever the spans do, so the sag does not shrink
-///   it. The pair has already been read touching there ([`touching`]),
-///   so the miss is the witness's, a bad cache;
-/// - escalated on an in-band sample, which no finer schedule moves;
-/// - the sag's to settle with the sample decided on the surface
-///   ([`Unsettled::Sag`]), carrying the far side's reading where it is
-///   in band.
+/// - verified, `r` within ε;
+/// - ruled out, `r` definitely nonzero ([`TangentRow::Off`]): a measured
+///   point of the witness off the surface is a miss. The pair has already
+///   been read touching there ([`touching`]), so the miss is the
+///   witness's, a bad cache;
+/// - escalated in band.
 ///
 /// MUST-VERIFY-DEFINITE (C4): "the witness within ε of each surface".
-/// An in-band residual escalates.
-fn on_surface_as<T: Decide>(
-    (on, side): (&'static str, PairSide),
-    r: T,
-    sag: T,
-    band: Band,
-) -> Result<(), Unsettled> {
-    let far =
-        match geom_core::k_stats::decide_magnitude_reported(on, Margin::of(r.abs() + sag), band) {
-            Ok((Magnitude::Zero, _)) => return Ok(()),
-            Ok((Magnitude::Positive, _)) => None,
-            Err(diag) => Some(diag),
-        };
+/// Between samples the claim is limb 2's ([`span_witness`]).
+fn on_surface_at<T: Decide>(side: PairSide, r: T, band: Band) -> Result<(), Unsettled> {
     let row = TangentRow::Off(side);
     match crate::validate::decide_reported(row.predicate(), Margin::of(r), band) {
         Ok(Decided {
             sign: Sign::Zero, ..
-        }) => Err(Unsettled::Sag(far)),
+        }) => Ok(()),
         Ok(by) => Err(ruled(row, by)),
         Err(diag) => Err(Unsettled::InBand(diag)),
     }
@@ -824,7 +896,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let ruling = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -846,7 +918,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let equator = geom::Curve3::circle(
@@ -890,7 +962,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let equator = geom::Curve3::circle(
@@ -946,146 +1018,53 @@ mod tests {
         ));
     }
 
-    /// The on-surface gate's verdicts, each on its own side of the
-    /// `|r| ± sag` bracket: the verify side carries the sag, the
-    /// contradiction and the escalation read the sample alone, and a
-    /// sample decided on the surface under a sag past ε leaves the span
-    /// to a finer schedule, carrying the far side's reading where it is
-    /// in band. Each row a padding error could flip is named for the
-    /// error that flips it.
+    /// The on-surface gate at a sample: within ε verifies, a definite
+    /// residual rules the witness off that surface on its own sign, and an
+    /// in-band one escalates on the sample's own predicate. Between
+    /// samples the claim is limb 2's, which no sample reading pads.
     #[test]
-    fn on_surface_pads_each_verdict_in_its_own_direction() {
+    fn on_surface_at_a_sample_reads_the_sample_alone() {
         let b = band();
         let (eps, big) = (b.zero(), 2.0 * b.escalate());
-        #[derive(Debug, PartialEq)]
-        enum Want {
-            On,
-            Escalated,
-            Off,
-            SagInBand,
-            SagBeyond,
+        let off = TangentRow::Off(PairSide::Second);
+        for (r, why) in [(0.0, "an exact sample"), (0.9 * eps, "within ε")] {
+            assert!(on_surface_at(PairSide::Second, r, b).is_ok(), "{why}");
         }
-        for (r, sag, want, why) in [
-            (0.0, 0.0, Want::On, "an exact sample, no sag"),
-            (0.4 * eps, 0.4 * eps, Want::On, "the sum within ε"),
-            (
-                0.6 * eps,
-                0.6 * eps,
-                Want::SagInBand,
-                "each within ε, the sum in band",
-            ),
-            (
-                0.0,
-                big,
-                Want::SagBeyond,
-                "on at the sample, a sag beyond K·ε between",
-            ),
-            (
-                big,
-                1.5 * big,
-                Want::Off,
-                "a definite miss under a larger sag",
-            ),
-            (-big, 0.0, Want::Off, "a definite miss on the other side"),
-            (
-                0.6 * eps,
-                big,
-                Want::SagBeyond,
-                "a sample within ε under a large sag",
-            ),
-            (
-                3.0 * eps,
-                big,
-                Want::Escalated,
-                "an in-band sample under a large sag",
-            ),
-            (
-                3.0 * eps,
-                0.0,
-                Want::Escalated,
-                "an in-band sample under no sag",
-            ),
-        ] {
-            let off = TangentRow::Off(PairSide::Second);
-            let got = match on_surface_as(("probe_on", PairSide::Second), r, sag, b) {
-                Ok(()) => Want::On,
-                Err(Unsettled::InBand(diag)) => {
-                    assert_eq!(
-                        diag.predicate,
-                        Some(off.predicate()),
-                        "{why}: the sample's own"
-                    );
-                    assert!(!diag.margin.is_invalid(), "{why}: the in-band reading");
-                    Want::Escalated
-                }
+        for (r, sign) in [(big, Sign::Positive), (-big, Sign::Negative)] {
+            match on_surface_at(PairSide::Second, r, b) {
                 Err(Unsettled::Ruled(TangentRuling::Row { row, by })) => {
-                    assert_eq!(row, off, "{why}: the surface's own row");
-                    assert!(!by.margin.is_invalid(), "{why}: the measured margin");
-                    assert_eq!(
-                        by.sign,
-                        if r > 0.0 {
-                            Sign::Positive
-                        } else {
-                            Sign::Negative
-                        }
-                    );
-                    Want::Off
+                    assert_eq!(row, off, "r = {r:e}: the surface's own row");
+                    assert_eq!(by.sign, sign, "r = {r:e}: the miss's sign");
                 }
-                Err(Unsettled::Sag(Some(diag))) => {
-                    assert_eq!(diag.predicate, Some("probe_on"), "{why}: the far side's");
-                    Want::SagInBand
-                }
-                Err(Unsettled::Sag(None)) => Want::SagBeyond,
-                Err(Unsettled::Ruled(other)) => panic!("{why}: {other:?}"),
-            };
-            assert_eq!(got, want, "{why}: r = {r:e}, sag = {sag:e}");
-        }
-    }
-
-    /// The span's touch: the worst sampled separation plus the gap sag
-    /// is verified within ε, and past ε it is the sag's to settle,
-    /// carrying the reading where it is in band and none beyond, which
-    /// is never an escalation of the geometry's.
-    #[test]
-    fn the_span_touch_leaves_a_sag_past_eps_to_the_schedule() {
-        let b = band();
-        let eps = b.zero();
-        let read = |gap_max: f64, gap_sag: f64| span_touch(gap_max, gap_sag, b);
-        assert!(read(0.5 * eps, 0.4 * eps).is_ok(), "the sum within ε");
-        match read(0.5 * eps, 0.6 * eps) {
-            Err(Unsettled::Sag(Some(diag))) => {
-                assert_eq!(diag.predicate, Some("contact_tangent_touch"));
+                other => panic!(
+                    "r = {r:e}: a definite miss rules: {:?}",
+                    other.err().is_some()
+                ),
             }
-            other => panic!("the sum in band: {:?}", other.err().map(|_| ())),
         }
-        assert!(
-            matches!(
-                read(0.5 * eps, 2.0 * b.escalate()),
-                Err(Unsettled::Sag(None))
-            ),
-            "a sag beyond K·ε"
-        );
+        match on_surface_at(PairSide::Second, 3.0 * eps, b) {
+            Err(Unsettled::InBand(diag)) => {
+                assert_eq!(diag.predicate, Some(off.predicate()), "the sample's own");
+            }
+            other => panic!("an in-band sample escalates: {:?}", other.err().is_some()),
+        }
     }
 
-    /// **A finer schedule settles a sag just past ε, and only the
-    /// certificate's reach refuses past the finest.** Two tubes of one
+    /// **Two tubes sharing a meridian: the witness clears through limb
+    /// 2, and the certificate stops at the drift gate.** Two tubes of one
     /// minor radius whose spines kiss at `(1, 0, 0)` share the meridian
-    /// circle there, the G1 tube chain's junction: every sample lies on
-    /// both tori, and the circle arm's span bound is the whole story.
-    /// Over a span whose nine-sample sag stands at four times K·ε, the
-    /// table halves its step until the sag is within ε and verifies.
-    /// Over the arc between the poles about the outer equator no schedule
-    /// it reads gets there, every other reading decided, and the span
-    /// is not certifiable. The whole circle passes through the
+    /// circle there, the G1 tube chain's junction: every point of it lies
+    /// on both tori, so limb 2 against each clears on any span, and the
+    /// touch with it. The circle is off both tori's axes, where the drift
+    /// bound has no argument, so a span every sample of which decides is
+    /// not certifiable on that ground, the first torus named, and no
+    /// finer schedule is read for it. The whole circle passes through the
     /// meridian's poles, where the two tubes osculate (`κ_rel` exactly
-    /// zero at a sample), and that second-order reading answers, as an
-    /// escalation, whatever the span bound reads.
+    /// zero at a sample), and that second-order reading answers first, as
+    /// an escalation.
     #[test]
-    fn a_finer_schedule_settles_a_sag_the_nine_samples_leave_past_eps() {
-        // The rows are about the schedule against the fixture's own
-        // bounds, so they read one band at every eps row: at a coarser
-        // one the finest schedule's bounds end inside it and escalate.
-        let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    fn a_shared_meridian_clears_its_witness_and_stops_at_the_drift_gate() {
+        let b = band();
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(x, 0.0, 0.0),
@@ -1103,63 +1082,24 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let tau = core::f64::consts::TAU;
-        let whole = geom_brep::tangent_span_bounds(&near, &far, &meridian, 0.0, tau)
-            .unwrap()
-            .residual_sag;
-        // The sag goes as the step squared.
-        let short = tau * (4.0 * b.escalate() / whole).sqrt();
-        let nine = geom_brep::tangent_span_bounds(&near, &far, &meridian, 0.0, short)
-            .unwrap()
-            .residual_sag;
-        assert!(
-            nine > b.escalate(),
-            "the nine-sample sag stands past the band: {nine:e}"
-        );
-        let read = |t1: f64| tangency_reading(&near, true, &far, true, &meridian, 0.0, t1, b);
-        let short_read = read(short);
-        assert!(
-            matches!(short_read, TangentVerdict::Touch(_)),
-            "the finer schedule verifies the short span: {short_read:?}"
-        );
+        let lane = geom_brep::NurbsLane::<f64>::certified();
         // The arc about the outer equator, a quarter radian short of each
         // pole.
         let arc = core::f64::consts::PI - 0.5;
-        let finest = geom_brep::tangent_span_bounds(
-            &near,
-            &far,
-            &meridian,
-            0.0,
-            arc / f64::from(1u32 << REFINE_HALVINGS),
-        )
-        .unwrap()
-        .residual_sag;
-        assert!(
-            finest > b.escalate(),
-            "the finest schedule's sag stands past the band: {finest:e}"
-        );
-        let bracket = geom_core::k_stats::Bracket::open();
-        let span = tangency_reading(&near, true, &far, true, &meridian, -0.5 * arc, 0.5 * arc, b);
-        let log = bracket.finish();
-        assert!(
-            matches!(
-                span,
-                TangentVerdict::NotCertifiable(Uncertified::SagUnreached)
-            ),
-            "the arc about the equator is past the finest schedule: {span:?}"
-        );
-        // The schedule left the second order to the span bound: the
-        // outcome rests on its decided reading, which is no escalation.
-        let second_order: Vec<_> = log
-            .escalations
-            .iter()
-            .filter(|e| e.source.predicate == Some(SECOND_ORDER))
-            .collect();
-        assert!(
-            second_order.is_empty(),
-            "a sag-only outcome logs no second-order rejection: {second_order:?}"
+        for s in [&near, &far] {
+            let got = lane.tangent_witness(&meridian, (-0.5 * arc, 0.5 * arc), s, b);
+            assert_eq!(got, Ok(()), "limb 2 clears the shared meridian");
+        }
+        let read =
+            |t0: f64, t1: f64| tangency_reading(&near, true, &far, true, &meridian, t0, t1, b);
+        let span = read(-0.5 * arc, 0.5 * arc);
+        assert_eq!(
+            span,
+            TangentVerdict::NotCertifiable(Uncertified::DriftUnargued(geom::SurfaceKind::Torus)),
+            "the arc about the equator stops at the drift gate"
         );
         // The lane's other `NotCertifiable` is the contact's own refusal,
-        // not the span bound's: a carrier outside the lane.
+        // not the drift's: a carrier outside the lane.
         let outside = geom::Curve3::line(
             Point3::new(1.1, 0.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
@@ -1172,7 +1112,7 @@ mod tests {
             "a line on two tori is outside the lane"
         );
         let bracket = geom_core::k_stats::Bracket::open();
-        let whole = read(tau);
+        let whole = read(0.0, tau);
         let log = bracket.finish();
         match whole {
             TangentVerdict::InBand(diag) => {
@@ -1181,12 +1121,6 @@ mod tests {
                     "the rejection the refusal quotes is on the log: {diag:?}"
                 );
                 assert_eq!(diag.predicate, Some("contact_tangent_second_order"));
-                assert_eq!(
-                    diag.margin.rejected_sign(),
-                    Some(geom_core::Sign::Negative),
-                    "the gate's rejection of κ_rel decided under its drift bound, on the \
-                     margin it was decided on: {diag:?}"
-                );
             }
             other => panic!("the whole circle osculates at the poles: {other:?}"),
         }
@@ -1273,7 +1207,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, witness], [1.0, 0.0, 0.0]);
@@ -1358,7 +1292,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         // `κ_rel = 1 − 1/R₂` across the touch, levered at the pin's
         // unit radius: the sagitta is `κ_rel / 2`.
@@ -1457,7 +1391,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (fat, small) = (cyl(0.0, 2.0), cyl(1.0, 1.0));
         let at_two = line([2.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
@@ -1655,6 +1589,109 @@ mod tests {
             at.map(|d| d.sign),
             [Sign::Negative, Sign::Positive],
             "the earlier sample's reading first: {at:?}"
+        );
+    }
+
+    /// **A rim whose bend changes sign is read so, and only that one**:
+    /// a cylinder of radius 1 about `z` and a torus about the line
+    /// through `(3, 0, 2)` along `y`, major radius 3 and minor 1, share the
+    /// rim of radius 1 at `z = 2`, where the torus's curvature across the
+    /// rim passes through zero at `y = ±1`. The table refuses on its
+    /// second-order row, and the stations read the bend both signs. A
+    /// sphere of radius 1 on the rim's centre bends one way all round, and
+    /// a reading on another row is not the bend's.
+    #[test]
+    fn a_rim_whose_bend_changes_sign_reads_both_signs_at_its_stations() {
+        let frame = |c: [f64; 3], a: [f64; 3], u: [f64; 3]| {
+            geom::Frame::new(
+                Point3::from_array(c),
+                Vec3::from_array(a),
+                Vec3::from_array(u),
+            )
+        };
+        let cylinder = Surface::Cylinder {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let torus = Surface::Torus {
+            frame: frame([3.0, 0.0, 2.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]),
+            major_radius: 3.0,
+            minor_radius: 1.0,
+        };
+        let sphere = Surface::Sphere {
+            frame: frame([0.0, 0.0, 2.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let rim = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 2.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            1.0,
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let turn = std::f64::consts::TAU;
+        let TangentVerdict::InBand(diag) =
+            tangency_reading(&cylinder, false, &torus, false, &rim, 0.0, turn, band())
+        else {
+            panic!("the bend's zeros keep the table from certifying the rim");
+        };
+        assert_eq!(
+            diag.predicate,
+            Some(SECOND_ORDER),
+            "on the second-order row"
+        );
+        assert!(
+            bend_changes_sign(&diag, &cylinder, &torus, &rim, 0.0, turn, band()),
+            "the torus bends both ways across the rim"
+        );
+        assert!(
+            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, 0.0, turn, band()),
+            "the sphere bends one way all round"
+        );
+        let elsewhere = Indeterminate {
+            predicate: Some("contact_tangent_parallel"),
+            ..diag
+        };
+        assert!(
+            !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, 0.0, turn, band()),
+            "a reading on another row is not the bend's"
+        );
+    }
+
+    /// **Only a definite sign of each kind is a bend that changes sign**:
+    /// one decided sign beside in-band stations, and every station in band
+    /// (an osculating pair), read no change, so a reading that counted an
+    /// escalation as either sign turns one of them.
+    #[test]
+    fn an_in_band_station_is_evidence_of_no_sign() {
+        use Sign::{Negative, Positive, Zero};
+        let in_band = || {
+            Err(Indeterminate {
+                margin: geom_core::MarginDiag::value(0.5 * band().zero()),
+                band: band(),
+                predicate: Some("contact_tangent_bend_sign"),
+                terminal_sliver: false,
+            })
+        };
+        let reads = |r: Vec<Result<Sign, Indeterminate>>| signs_both_ways(r);
+        assert!(
+            reads(vec![Ok(Positive), in_band(), Ok(Negative)]),
+            "both signs decided"
+        );
+        assert!(
+            !reads(vec![Ok(Positive), in_band(), Ok(Positive), in_band()]),
+            "one decided sign beside in-band stations"
+        );
+        assert!(
+            !reads(vec![Ok(Negative), in_band(), Ok(Negative), in_band()]),
+            "the other decided sign beside in-band stations"
+        );
+        assert!(
+            !reads(vec![in_band(), in_band(), in_band()]),
+            "every station in band, an osculating pair"
+        );
+        assert!(
+            !reads(vec![Ok(Positive), Ok(Zero), Ok(Positive)]),
+            "a decided zero is no sign"
         );
     }
 }

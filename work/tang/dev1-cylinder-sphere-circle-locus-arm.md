@@ -1,13 +1,12 @@
 ---
 id: dev1-cylinder-sphere-circle-locus-arm
 kind: issue
-title: The circle loci in general form: TangentLocus as a curve carrier with tangent_at, the certified side as data, wedge routing run on the locus, banked with the kissing arm
-status: parked
+title: A coaxial kiss along a circle refuses at every op; the locus the section reading decides is a line or a circle, and the material-sector rule reads both
+status: open
 opened: 2026-08-23
 refs: [971, 967]
 priority: P1
 cost: H
-blocked_on: [declared-cusps-second-order-wedge-arm]
 ---
 
 ## From GitHub issue 974
@@ -63,3 +62,45 @@ designers agreed on this disposition:
 ## 2026-10-19 — a second consumer: the face–face record of a touch-only kiss (CONTACTHOLD)
 
 This row is parked because "its consumer mints the cusp edge". Since then C7 (`crates/topo/README.md`) says two operands touching only along a tangent line get no junction, the touch being a record (face–face where the line runs through an interior). If that reading carries to a circle — a torus on a plate, a ball in a bore of its own radius — a touch-only coaxial kiss would consume the circle locus as a face–face record, with no cusp edge; nested (overlapping) cases under ∖ and ∩ would still owe the wedge-0 junction. Extending C7 from lines to circles is a change to ratified text, so it is a question for whoever un-parks this row, not a decision recorded here. CONTACTHOLD's `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row` is parked behind this row and carries the probe poses.
+
+## Unparked (2026-11-29)
+
+The blocker named here, `declared-cusps-second-order-wedge-arm`, no
+longer gates this row. Its re-read against main found that the
+line-locus cusp edge this row was banked behind builds: a wedge-2π rim
+unions with no declaration
+(`m9_3_zip::kissing_rounds_rim_unions_and_carries_the_tangent_intersection`),
+and C7 records the wedge-0 junction along a line locus as built
+through the ON-edge lane. What remains of that row's boolean half is
+the material-crescent line form
+(`a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`)
+and the vertex-free kiss
+(`a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`),
+neither of which is a circle-locus arm. The circle loci are this row's
+own work, and the question the 2026-10-19 note raises (whether C7's
+touch-only reading carries from lines to circles) is still open for
+whoever picks it up.
+
+## 2026-11-30 — weighed by three designers; the text change waits on Ev
+
+Three designers weighed the row; their reports are in the `[ev]` PR (`tang/ev-circle-kiss`). They agree:
+
+- **Measured on main.** Every coaxial-kiss pose refuses at every op, in both orders: a ball in an equal bore, a ball inside an equal rod, a rod with a ball centred on its end, a ball resting on a torus, a torus on a plate, a torus sunk in a slab. They refuse at the crossing layer (`CurvedPierceUnsupported`, or `CurvedPierceEscalated` on `ArcCylinderRoots` / `ArcTorusRoots`, margins about 2e-9 at the default ε), or as `CurvedBooleanUnsupported { Torus }`.
+- **A circle is the same construction as a line.** Coaxial surfaces touch where their meridian profiles touch, swept about the axis. Each op's result is read off the material sectors in the normal plane, the rule tier 3 states for lines (PR 5395). The text change, "tangent line" → "tangent locus" in C7 and tier 3, is the `[ev]` question.
+- **The row's 2026-10-02 shape is superseded.** "The certified side as data on the verified declaration" has no home after D10; consumers read the sides. The locus comes from the pair's section reading: `coaxial_tangent_circle` already builds the circle for cylinder×sphere, sphere×torus, cylinder×torus and plane×torus from the classifier's pose rows, which name the tangency `Unminted(NoCarrier::Tangent)`. Only step-import calls it today.
+- **Prerequisite.** A full-turn face's seam meridian or ruling always crosses the kiss circle, touching the partner at a double root that lands in band. So the crossing layer's reading of an edge that touches on a glued locus (`a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`, widened to any locus) gates every circle pose.
+- **Out of scope.** A ball on a torus's spine (touching along a meridian) is not coaxial. It is the pipe-joint family and stays deferred.
+
+`design: true` stays until Ev answers.
+
+## Decided by Ev (PR 7882, 2026-11-30)
+
+Ev approved the generalized text: C7 and tier 3 state the material-sector rule for any tangent locus, read per piece (a stretch where κ_rel keeps one definite sign). A neutral point is a node of the section and a vertex of the result. Every curve the section reading does not certify refuses typed where it is met. Ev's ruling: "in the text, no need to build anything but the circle now". This row builds the coaxial circle, in this order:
+1. the crossing layer's reading of an edge touching on a glued locus (`a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`, widened to any locus);
+2. the section's tangent component carrying its curve;
+3. the glue door gluing every such component;
+4. one sector reading per piece.
+
+## 2026-11-30 — step 1 landed on its branch; unparked
+
+`tang/glued-locus-touch` closes `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`: the crossing layer reads a covered edge's touch off the glue's locus, a `Curve3` (`GluedPairs::tangent_locus`, `reduce.rs` `touch_on_glued_locus`), with a closed carrier's whole period as its window. Step 2's circle reaches it by having the glue answer `tangent_locus` with the circle. The reading needs the locus to be every point where the two carriers meet (the cover's one-sided certificate alone allows other touch curves), which a coaxial pair whose profiles touch once holds.

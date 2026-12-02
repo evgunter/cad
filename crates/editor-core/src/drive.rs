@@ -161,25 +161,24 @@ pub struct DriveConfig {
     /// run; the verdict is bit-identical either way, which is what the
     /// differential row pins.
     pub parallel: bool,
-    /// **Whether the drive's leaves share one plain-form memo**
-    /// (`geom_core::sym::DriveMemo`) — on by default, and a
-    /// PERFORMANCE dial only.
+    /// **Whether the drive's leaves share one table**
+    /// (`geom_core::sym::DriveMemo`): the expression table, the plain
+    /// forms and the atom records. On by default, and a PERFORMANCE
+    /// dial only.
     ///
-    /// A node's plain form is a function of its content-hashed id, the
-    /// budget and the tier's dials, so a form one leaf built is the
-    /// form every other leaf of this drive would build; the memo hands
-    /// it back instead of rebuilding it, which on the M10-3 slab is a
-    /// walk the tier otherwise repeats once per leaf. Every verdict and
-    /// every decision count is the same either way, and so is the
-    /// `frozen` column on both receipts — the drive's is the DISTINCT
-    /// nodes frozen over the drive, which the memo counts whether or
-    /// not it is serving forms, and a leaf's is its NEED against that
-    /// same set, which is what it reached and not what it computed
-    /// (`geom_core::SymCounts::frozen` argues the column).
+    /// Each entry is a function of its key, the budget and the tier's
+    /// dials, so what one leaf made is what every other leaf of this
+    /// drive would make; the table hands it back instead of having it
+    /// rebuilt, and a leaf starts from the caches an earlier leaf left.
+    /// Every verdict and every decision count is the same either way,
+    /// and so is the `frozen` column on both receipts: the drive's is
+    /// the DISTINCT nodes frozen over the drive, which the table counts
+    /// whether or not it is serving, and a leaf's is its NEED against
+    /// that same set (`geom_core::SymCounts::frozen` argues the column).
     ///
     /// Off is the differential lane the pins compare against, in
-    /// `parallel`'s own mould: a dial whose effect on a document is a
-    /// measurement rather than an assumption.
+    /// `parallel`'s own mould: every leaf builds its own tables and
+    /// drops them.
     pub plain_memo: bool,
     /// Whether certified leaves are additionally replayed at the
     /// K-telemetry recording scalar, so driver-path predicate margins
@@ -259,16 +258,11 @@ pub struct DriveConfig {
 /// arc family it cannot discharge (M10-8) means the box
 /// refuses either way.
 ///
-/// Two things keep that bill down and both are measured rather than
-/// argued. A margin the numeric channel has already proved NON-ZERO
-/// is never DECIDED by its form (`geom_core::sym`'s `Decide` impl —
-/// at this lane's EXACT witness a certified enclosure excluding zero
-/// is a proof no normal form can contradict), which is most margins on
-/// most documents; the form is still BUILT for it by the contradiction
-/// check at that site, which at an exact witness is a `debug_assert!`
-/// and so runs wherever debug assertions are on (dev, test and this
-/// workspace's release profile) — a tenth of the slab's plain forms,
-/// measured (`geom_core::sym`'s `# Cost`). And
+/// Two things keep that bill down. A margin the numeric channel has
+/// already proved NON-ZERO asks the tier nothing (`geom_core::sym`'s
+/// `Decide` impl — at this lane's EXACT witness a certified enclosure
+/// excluding zero is a proof no normal form can contradict), which is
+/// most margins on most documents: no form is built for it. And
 /// `Poly::mul` refuses on pre-bounds instead of building a product and
 /// discarding it, so an over-budget multiplication costs its two
 /// operands' sizes rather than their product.
@@ -642,7 +636,7 @@ pub enum Unsettled {
         /// Which failure, without its payload.
         class: crate::NodeErrorClass,
         /// The failure as the document speaks it.
-        cause: String,
+        cause: crate::Sentence,
     },
 }
 
@@ -814,12 +808,14 @@ impl ParamBoxVerdict {
         &self.accounting
     }
 
-    /// **What the drive's plain memo came to** at its end
-    /// (`DriveConfig::plain_memo`): the forms and atoms it held and an
-    /// estimate of the heap they occupied.
+    /// **What the drive's table came to** at its end
+    /// (`DriveConfig::plain_memo`): the nodes, plain forms and atom
+    /// records it held and an estimate of the heap they occupied. The
+    /// leaves' warm caches of it are not in the estimate
+    /// (`geom_core::sym::MemoSize::bytes_estimate`).
     ///
-    /// With the dial OFF the memo serves no form, so `forms` and
-    /// `atoms` are zero — but `frozen` is not, and neither is
+    /// With the dial OFF the table serves nothing, so `nodes`, `forms`
+    /// and `atoms` are zero — but `frozen` is not, and neither is
     /// `bytes_estimate`: the off lane still collects the drive's
     /// distinct freezes, which is what keeps the receipt's `frozen`
     /// column the same column in both lanes (the plate reads
@@ -938,23 +934,15 @@ impl ParamBoxVerdict {
                 "decisions symbolic={} numeric={} frozen={}",
                 self.decisions.symbolic, self.decisions.numeric, self.decisions.frozen
             );
-            // The door's two REFUSAL columns, present only when non-zero:
-            // a registration the witness
-            // separated, and a registered zero the enclosure
-            // contradicted. Zero on every document that behaves, so a
-            // clean drive serializes what it serialized before.
+            // The door's REFUSAL column, present only when non-zero: a
+            // registration the witness separated. Zero on every
+            // document that behaves, so a clean drive serializes what
+            // it serialized before.
             if self.decisions.registrations_refused != 0 {
                 let _ = write!(
                     s,
                     " registrations_refused={}",
                     self.decisions.registrations_refused
-                );
-            }
-            if self.decisions.registrations_contradicted != 0 {
-                let _ = write!(
-                    s,
-                    " registrations_contradicted={}",
-                    self.decisions.registrations_contradicted
                 );
             }
             // **How many of the discharges above a RETRY carried**
@@ -970,22 +958,6 @@ impl ParamBoxVerdict {
             // second attempt is holding up.
             if self.decisions.retried != 0 {
                 let _ = write!(s, " retried={}", self.decisions.retried);
-            }
-            // The theorem channels' refusal column, by the same rule
-            // again. **It costs no schema bump because there is no
-            // schema to bump**: this text is written and never parsed.
-            // Its two consumers are `content_key`, which hashes it
-            // (derived on demand, never persisted — E10), and the rows
-            // that compare two renderings byte for byte. Neither reads
-            // a FIELD, so a key added here cannot break a reader; what
-            // the present-only-when-nonzero rule buys is that the hash
-            // and those comparisons do not move — and here the column
-            // cannot be non-zero at all, because a drive replays at
-            // `Sym<Interval>`, whose witness is EXACT, so the
-            // contradiction is asserted rather than counted
-            // (`geom_core::SymCounts::theorems_disputed`).
-            if self.decisions.theorems_disputed != 0 {
-                let _ = write!(s, " theorems_disputed={}", self.decisions.theorems_disputed);
             }
             let _ = writeln!(s);
         }
@@ -1003,10 +975,15 @@ impl ParamBoxVerdict {
     /// band-only box produces exactly the same masses as one over a
     /// uniform box, and only the box knows that none of them is a
     /// probability ([`crate::report::MassBasis`]). Each variable a line
-    /// names is spoken from `doc`, the document the drive ran over.
-    pub fn render<P>(&self, doc: &crate::doc::Doc<P>, analyzed: &AnalyzedBox) -> String {
-        use core::fmt::Write as _;
-        let mut s = String::new();
+    /// names is spoken from `doc`, the document the drive ran over, and
+    /// mentioned in it: one sentence per line.
+    pub fn render<P: crate::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+        analyzed: &AnalyzedBox,
+    ) -> crate::Lines {
+        let by = crate::Speaker::of(doc);
+        let mut s = crate::Sentence::new();
         let r = self.receipt;
         let _ = writeln!(
             s,
@@ -1036,17 +1013,21 @@ impl ParamBoxVerdict {
                 })
                 .collect();
             for (node, unsettled) in named {
-                let said = crate::spoken::node_text(&doc.spoken(node));
+                let said = by.mention(&doc.spoken(node));
                 let _ = match unsettled {
-                    Unsettled::Undecided => writeln!(
-                        s,
-                        "    {said} is undecided and reads no variable of the box: \
-                         no split changes it"
+                    Unsettled::Undecided => say!(
+                        &mut s,
+                        "    ",
+                        said,
+                        " is undecided and reads no variable of the box: no split changes it\n"
                     ),
-                    Unsettled::Failed { cause, .. } => writeln!(
-                        s,
-                        "    {said} fails and reads no variable of the box: \
-                         no split changes it ({cause})"
+                    Unsettled::Failed { cause, .. } => say!(
+                        &mut s,
+                        "    ",
+                        said,
+                        " fails and reads no variable of the box: no split changes it (",
+                        cause,
+                        ")\n"
                     ),
                 };
             }
@@ -1082,28 +1063,13 @@ impl ParamBoxVerdict {
                     d.registrations_refused
                 );
             }
-            if d.registrations_contradicted != 0 {
-                let _ = write!(
-                    s,
-                    "; {} registered identity/identities CONTRADICTED by a definite enclosure",
-                    d.registrations_contradicted
-                );
-            }
-            if d.theorems_disputed != 0 {
-                let _ = write!(
-                    s,
-                    "; {} theorem(s) DISPUTED by an inexact value channel",
-                    d.theorems_disputed
-                );
-            }
             let _ = writeln!(s, "; {} form(s) frozen", d.frozen);
         }
-        let _ = write!(
-            s,
-            "{}",
+        let _ = say!(
+            &mut s,
             crate::report::MassBudget::of(&self.accounting, analyzed).render(doc)
         );
-        s
+        s.lines()
     }
 
     /// The verdict's content key: the identity of everything
@@ -1231,8 +1197,8 @@ pub enum DriveRefusal {
         /// The first node, in evaluation order, that did not build,
         /// spoken from the driven document.
         node: SpokenNode,
-        /// The node error's rendering.
-        cause: String,
+        /// The node error, said from the driven document.
+        cause: crate::Sentence,
     },
     /// The box has no varying axis: nothing is declared to vary, so
     /// there is no parameter box to subdivide. The nominal build
@@ -1253,10 +1219,10 @@ impl crate::Say for DriveRefusal {
                 f,
                 "the witness build refuses at ",
                 by.mention(node),
-                format_args!(
-                    ": {cause} — there is no branch to certify \
-                 leaves against until the nominal document builds"
-                )
+                ": ",
+                cause,
+                " — there is no branch to certify leaves against until the nominal document \
+                 builds"
             ),
             Self::NothingVaries => f.write_str(
                 "no parameter of this document declares a distribution, so the analyzed box has \
@@ -1327,15 +1293,25 @@ pub(crate) fn does_not_build(
     doc: &Doc<ProfileProgram>,
     built: &Evaluation<f64>,
 ) -> Option<DriveRefusal> {
+    first_unusable(doc, built)
+        .map(|(node, cause)| DriveRefusal::WitnessDoesNotBuild { node, cause })
+}
+
+/// **The first node of a finished `f64` build that is not usable**, in
+/// evaluation order, spoken from `doc`, and why: its own error, or the
+/// standing, said from `doc` with each node it names a mention there.
+/// `None` when every node is usable. The drive's witness and the
+/// Monte-Carlo nominal refuse on it alike.
+pub(crate) fn first_unusable(
+    doc: &Doc<ProfileProgram>,
+    built: &Evaluation<f64>,
+) -> Option<(SpokenNode, crate::Sentence)> {
     let standing = built.order.iter().find_map(|&id| built.usable(id).err())?;
     let node = standing.node();
     let cause = built
         .node_error(node)
-        .map_or_else(|| standing.to_string(), |e| e.kind_spoken(doc).to_string());
-    Some(DriveRefusal::WitnessDoesNotBuild {
-        node: doc.spoken(node),
-        cause,
-    })
+        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc));
+    Some((doc.spoken(node), cause))
 }
 
 /// The plain-form memo one drive's leaves share
@@ -1389,20 +1365,18 @@ pub fn drive(
     let mut refused: Vec<RefusedLeaf> = Vec::new();
     let mut splits = 0usize;
     let mut decisions = SymCounts::default();
-    // **The drive's plain-form memo**, created before the level loop and
-    // dropped after it, so it holds nothing of the next drive. Shared
-    // across the rayon workers rather than one per worker: the `frozen`
-    // column it answers is the distinct nodes frozen over the DRIVE, and
-    // a per-worker memo would make that a function of the schedule.
-    // With the dial off it serves no form and only counts the freezes,
-    // so the column is the same column in both lanes.
+    // **The drive's table**, created before the level loop and dropped
+    // after it, so it holds nothing of the next drive. One for the
+    // drive and not one per worker: the `frozen` column it answers is
+    // the distinct nodes frozen over the DRIVE, and a value one leaf
+    // built is read in another through it. With the dial off it serves
+    // nothing and only counts the freezes, so the column is the same
+    // column in both lanes.
     //
     // Built even with the tier OFF or at a zero-term budget, where no
-    // session is installed and nothing ever reaches it: an empty
-    // `RwLock` and two empty maps cost one allocation per drive, and the
-    // alternative is an `Option` that every call site below would have
-    // to open for a case that is already answered by `symbolic.enabled`
-    // three lines down.
+    // session is installed and nothing reaches it: the alternative is
+    // an `Option` every call site below would open for a case
+    // `symbolic.enabled` already answers.
     let memo = drive_memo(config.plain_memo, config.symbolic);
 
     // A level-synchronous frontier, so the sequential and the parallel
@@ -1640,14 +1614,14 @@ pub(crate) enum LeafVerdict {
 /// which is why `SymbolicDials::off()` is a byte-exact reproduction of
 /// the pre-E12 driver rather than an approximation of it.
 ///
-/// The session is per-CALL, so its hash-consing table is per leaf and is
-/// dropped with the leaf; under the parallel schedule each leaf runs
-/// wholly on one rayon thread, and the session is thread-local, so no
-/// table is ever shared. Node ids are content hashes, so the two
-/// schedules build identical DAGs anyway (D9). The one piece of state
-/// that does cross the leaf is `memo`, the drive's plain forms, and it
-/// is shared across the workers rather than per worker for exactly that
-/// reason (`DriveConfig::plain_memo`, `geom_core::sym::DriveMemo`).
+/// The session is per-CALL and thread-local, and under the parallel
+/// schedule each leaf runs wholly on one rayon thread. What a leaf
+/// holds of its own is its box's brackets, the caches valid for that
+/// box, and each node's state while the node runs
+/// (`geom_core::sym::MintScope::node`); the expression table, the
+/// plain forms and the atom records are the drive's (`memo`,
+/// `DriveConfig::plain_memo`, `geom_core::sym::DriveMemo`), shared
+/// across the workers and the same whichever leaf wrote them.
 ///
 /// **The f64 witness pass is untouched.** A point residual is tight, so
 /// the witness still catches a constructor that does not build what it
@@ -1753,8 +1727,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     //
     // HOW IT ASKS, AND IN WHAT ORDER. Two reads per node, and the
     // order is a rule: (1) the node's escalation log decides among the box-DEPENDENT outcomes: every
-    // indeterminate outcome the FUNNEL produced while the op ran is on
-    // it — on the value if the op built anyway, on the error if it did
+    // indeterminate outcome the FUNNEL logged while the op ran is on
+    // it (a reading taken through `k_stats::unlogged` or
+    // `check_unlogged` is not: its ledger row in
+    // `docs/predicate-dimension-audit.md` argues why no reader here
+    // wants it) — on the value if the op built anyway, on the error if it did
     // not — so an escalation an op wrapped in its own error enum (a
     // sweep's `ExtrusionEscalated`, ~40 such variants across five
     // crates) is seen without matching on any of them — which is what
@@ -1798,6 +1775,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     {
         let (escalations, failure) = match result {
             NodeResult::Ok(v) => (&v.escalations, None),
+            NodeResult::Members(family) => (&family.escalations, None),
             NodeResult::Failed(e) => (&e.escalations, Some(e)),
             NodeResult::Poisoned { .. } => continue,
         };
@@ -1835,7 +1813,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     deciding: node,
                     unsettled: Unsettled::Failed {
                         class: err.kind.class(),
-                        cause: err.kind_spoken(doc).to_string(),
+                        cause: err.kind_spoken(doc),
                     },
                 };
             }
@@ -1855,7 +1833,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 node_keys: leaf
                     .order
                     .iter()
-                    .filter_map(|&id| leaf.value(id).map(|v| (id, v.content_key)))
+                    .filter_map(|&id| {
+                        leaf.result(id)
+                            .and_then(NodeResult::content_key)
+                            .map(|key| (id, key))
+                    })
                     .collect(),
             },
         });
@@ -2328,7 +2310,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         );
         let (sin, cos) = tilt.sin_cos();
@@ -2341,8 +2323,8 @@ mod tests {
         };
         let mut arena: slotmap::SlotMap<SurfaceKey, Surface<Interval>> =
             slotmap::SlotMap::with_key();
-        let k1 = arena.insert(s1.map_scalar(lift));
-        let k2 = arena.insert(s2.map_scalar(lift));
+        let k1 = arena.insert(s1.map_scalar(geom_core::lift::Stated(&lift)));
+        let k2 = arena.insert(s2.map_scalar(geom_core::lift::Stated(&lift)));
         let carrier = Curve3::line(
             Point3::new(x, 0.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
@@ -2364,7 +2346,7 @@ mod tests {
             spec,
             p0,
             p1,
-            |k| arena.get(k).cloned(),
+            |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(lift(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
@@ -2425,6 +2407,167 @@ mod tests {
                 Some(Undecided::Sliver("tangent_second_order"))
             ),
             "the in-band second-order refusal is a sliver: {log:?}"
+        );
+    }
+
+    /// The slab's witness build at `f64` with its extrude failed for an
+    /// empty operand naming its profile: a failure whose cause names
+    /// another node.
+    fn slab_failing_naming_its_profile() -> (
+        crate::test_support::MeasuredSlab,
+        AnalyzedBox,
+        Evaluation<f64>,
+    ) {
+        let slab = crate::test_support::measured_slab("drive-cause-mentions", 1.0, Tol::witness());
+        let analyzed =
+            crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
+        let opts = witness_options(&analyzed, &crate::Stop::default());
+        let mut built: Evaluation<f64> = evaluate(
+            &slab.doc,
+            None,
+            &crate::CancelToken::new(),
+            &opts,
+            Tol::witness(),
+        );
+        built.nodes.insert(
+            slab.block,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                sym: std::sync::Arc::default(),
+            }),
+        );
+        (slab, analyzed, built)
+    }
+
+    /// Whether `said` mentions `node` in the document `doc`.
+    fn mentions(said: &crate::Sentence, node: RecipeNodeId, doc: crate::DocumentId) -> bool {
+        said.mentions()
+            .any(|m| m.node().map(SpokenNode::id) == Some(node) && m.document() == Some(doc))
+    }
+
+    /// **A witness that does not build keeps the nodes its cause names
+    /// as mentions**: the extrude's empty operand names the profile, and
+    /// the cause, and the refusal said from the document, mention it in
+    /// the driven document. The Monte-Carlo nominal refuses on the same
+    /// first failure ([`first_unusable`]).
+    #[test]
+    fn a_witness_refusals_cause_mentions_the_node_it_names() {
+        let (slab, _, built) = slab_failing_naming_its_profile();
+        let id = slab.doc.id();
+        let refusal = does_not_build(&slab.doc, &built).expect("the failed extrude refuses");
+        let DriveRefusal::WitnessDoesNotBuild { node, cause } = &refusal else {
+            panic!("the failed extrude refuses the witness");
+        };
+        assert_eq!(node.id(), slab.block, "the first node that did not build");
+        assert!(
+            mentions(cause, slab.profile, id),
+            "the cause mentions the profile in the document: {cause:?}"
+        );
+        let said = crate::Said(&refusal, crate::Speaker::of(&slab.doc)).sentence();
+        assert!(
+            mentions(&said, slab.profile, id) && mentions(&said, slab.block, id),
+            "the refusal keeps the cause's mention beside its node's: {said:?}"
+        );
+        assert_eq!(
+            first_unusable(&slab.doc, &built).map(|(node, cause)| (node.id(), cause)),
+            Some((slab.block, cause.clone())),
+            "the Monte-Carlo nominal's refusal reads the same"
+        );
+    }
+
+    /// **A leaf whose deciding node fails keeps the nodes its cause
+    /// names as mentions**: [`Unsettled::Failed`]'s cause mentions the
+    /// profile the extrude's empty operand names, in the document.
+    #[test]
+    fn a_failed_leafs_cause_mentions_the_node_it_names() {
+        let (slab, analyzed, leaf) = slab_failing_naming_its_profile();
+        let id = slab.doc.id();
+        let witness = witness_build(
+            &slab.doc,
+            &analyzed,
+            None,
+            &crate::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the slab builds");
+        let vector = certifying_vector(&slab.doc, &witness);
+        let verdict = classify_replay(
+            &slab.doc,
+            &ParamBox::of(&analyzed),
+            &leaf,
+            &witness,
+            &vector,
+            vector.key(),
+            SymCounts::default(),
+        );
+        let LeafVerdict::Bisect {
+            deciding,
+            unsettled: Unsettled::Failed { cause, .. },
+        } = &verdict
+        else {
+            panic!("the failed extrude does not settle the leaf");
+        };
+        assert_eq!(*deciding, slab.block);
+        assert!(
+            mentions(cause, slab.profile, id),
+            "the leaf's cause mentions the profile in the document: {cause:?}"
+        );
+    }
+
+    /// **The human form, word for word**: the slab driven over its
+    /// depth on a budget of four leaves, the symbolic tier off so no
+    /// decision count rides it. Four leaves certify none, so each
+    /// refuses on the budget and the mass budget follows, priced and
+    /// conservative. Pins the
+    /// report's text ([`ParamBoxVerdict::render`] and the
+    /// [`crate::report::MassBudget::render`] under it), so a break or a
+    /// word moved is red here.
+    #[test]
+    fn the_drive_report_reads_word_for_word() {
+        let slab = crate::test_support::measured_slab("drive-report-golden", 1.0, Tol::witness());
+        let analyzed =
+            crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
+        let config = DriveConfig {
+            symbolic: SymbolicDials::off(),
+            max_leaves: 4,
+            ..DriveConfig::default()
+        };
+        let verdict = drive(
+            &slab.doc,
+            &analyzed,
+            &config,
+            &crate::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the slab drives");
+        let lines = verdict.render(&slab.doc, &analyzed);
+        let budget_text = "priced: every varying parameter carries a stated distribution, so these masses are \
+         integrals of a stated measure\n  certified   0.0000%\n  refused (budget) 100.0000%\n  \
+         tail        0.0000%\n  UNRESOLVED  100.0000% (conservative: the witness chamber may \
+         reach past the analyzed box)\n";
+        assert_eq!(
+            lines.to_string(),
+            format!(
+                "drive over 1 axis/axes: 0 certified, 4 refused (3 splits; receipt holds)\n  4 \
+                 leaf/leaves refused budget\n{budget_text}"
+            ),
+            "the drive's report"
+        );
+        let budget =
+            crate::report::MassBudget::of(verdict.accounting(), &analyzed).render(&slab.doc);
+        assert_eq!(budget.to_string(), budget_text, "the mass budget");
+        assert_eq!(budget.len(), 5, "one sentence per line");
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.mentions().next().is_some())
+                .count(),
+            0,
+            "a certified drive over a named depth names no node"
         );
     }
 }

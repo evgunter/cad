@@ -164,6 +164,13 @@ pub enum RowStatus {
         /// node's own tree draws it. Empty for a failure that carries
         /// none.
         carried: Vec<CarriedLine>,
+        /// **Where the failure stands**, one line per entry of its site
+        /// (`NodeErrorKind::site`, [`site_lines`]): every entry, the ones
+        /// the viewport lights and the ones it cannot, each of those
+        /// with why, so no entry is dropped (`crates/viewer/README.md`,
+        /// *What the picture shows*). Empty for a failure that cites no
+        /// entity.
+        site: Vec<SiteSaid>,
     },
     /// The failure this row shows is not its own: it is downstream of
     /// a failure at `through`.
@@ -534,7 +541,7 @@ pub enum Certified {
     /// `sentence` says so, with the recourse.
     OutOfBudget {
         /// What the row says under it.
-        sentence: String,
+        sentence: pncad::document::Sentence,
     },
     /// The answer, in plain numbers. At `f64` it is the third state,
     /// naming the lane that certifies.
@@ -630,16 +637,16 @@ impl Cleared {
     /// **The sentence drawn under the row**: a refusal said with its
     /// recourse, why the assertion did not evaluate, or that nothing is
     /// certifying it.
-    pub fn sentence(&self) -> Option<&str> {
+    pub fn sentence(&self) -> Option<pncad::document::Sentence> {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
             Certified::Answered(
                 O::Refused { sentence, .. }
                 | O::OverMembers { sentence }
                 | O::Unanswered { sentence },
-            ) => Some(sentence),
-            Certified::Stopped => Some(CERTIFY_STOPPED),
-            Certified::OutOfBudget { sentence } => Some(sentence),
+            ) => Some(sentence.clone()),
+            Certified::Stopped => Some(CERTIFY_STOPPED.into()),
+            Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
             | Certified::Answered(O::Holds | O::Within(_) | O::Violated(_) | O::Exceeded) => None,
         }
@@ -1148,7 +1155,28 @@ fn readout_of(
     node: &Node<ProfileProgram>,
     evaluation: &Evaluation<f64>,
 ) -> Option<Readout> {
-    match &evaluation.usable(id).ok()?.payload {
+    let value = match evaluation.result(id)? {
+        NodeResult::Ok(value) => value,
+        // A node evaluated once per member is one row: a clearance whose
+        // seat reads a pattern's members is lifted over the family, in
+        // the certifying door's words; any other family's row is its
+        // `Ok` alone.
+        NodeResult::Members(_) => {
+            return match node {
+                Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
+                    Some(Readout::Clearance(cleared(
+                        doc,
+                        [*a, *b],
+                        bounds,
+                        pncad::analysis::ClearanceOutcome::over_members(doc, id),
+                    )))
+                }
+                _ => None,
+            };
+        }
+        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
+    };
+    match &value.payload {
         ValuePayload::Measure { value, dim } => Some(Readout::Value(Computed {
             canonical: *value,
             dimension: *dim,
@@ -1165,19 +1193,6 @@ fn readout_of(
             )),
             _ => Readout::Asserted(asserted(doc, node, verdict)),
         }),
-        // A clearance whose seat reads a pattern's members, lifted over
-        // the family: the row says so in the certifying door's words.
-        ValuePayload::Family => match node {
-            Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
-                Some(Readout::Clearance(cleared(
-                    doc,
-                    [*a, *b],
-                    bounds,
-                    pncad::analysis::ClearanceOutcome::over_members(doc, id),
-                )))
-            }
-            _ => None,
-        },
         ValuePayload::Boolean(BooleanValue::Empty) => Some(Readout::Empty(Emptiness::Whole)),
         ValuePayload::Split { above, below } => split_emptiness(above, below).map(Readout::Empty),
         ValuePayload::Body(_)
@@ -1273,6 +1288,81 @@ pub fn carried_lines(
         .collect()
 }
 
+/// **A failure's site in words** (`NodeErrorKind::site`): one sentence
+/// per entry, in citing order. A named entity is said by its name and
+/// the read it lies in; one with no name says why it has none and where
+/// it lies, so the reader is told of every entry whether or not the
+/// viewport can light it.
+pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
+    kind.site()
+        .iter()
+        .map(|entry| pncad::document::spoken_by(&SiteLine(entry), doc))
+        .collect()
+}
+
+/// **One site entry as the failed row says it**: its line
+/// ([`site_lines`]), and, for a named entry the picture lights nothing
+/// of, why (`crate::marks::Unlit::words`) — which only the frame's
+/// picture knows, so the tree leaves it `None` and the features pane
+/// fills it from the frame's `marks::SiteMark`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteSaid {
+    /// The entry, said.
+    pub line: Sentence,
+    /// Why it lights nothing, where it is named and does not.
+    pub unlit: Option<&'static str>,
+}
+
+/// One site entry, said ([`site_lines`]).
+struct SiteLine<'e>(&'e pncad::document::SiteEntry);
+
+impl Say for SiteLine<'_> {
+    fn say(&self, f: &mut pncad::document::Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        use pncad::document::{NotNamed, SiteName, SiteOn};
+        let entry = self.0;
+        match &entry.cited {
+            SiteName::Named(name) => say!(f, "at ", by.name(name))?,
+            SiteName::NotNamed { key, why } => {
+                let why = match why {
+                    NotNamed::Minted => "the operation made, which its input does not hold",
+                    NotNamed::NullKey => "that is several of the tool's cells, or none",
+                    NotNamed::Unwalked => "whose edges or faces could not be read off it",
+                    NotNamed::Unnamed => "its input's names do not name",
+                    NotNamed::Built => "of a body the operation was building",
+                    NotNamed::FoldName => "whose name in the fold does not read back to a member",
+                };
+                say!(f, format_args!("at a {} {why}", entity_word(*key)))?;
+            }
+        }
+        match entry.on {
+            SiteOn::Operand(at) => say!(f, ", on ", by.read(at.read))?,
+            SiteOn::Accumulated { before } => say!(
+                f,
+                format_args!(", on the members folded before member {before}")
+            )?,
+            SiteOn::Built => {}
+        }
+        if let Some(p) = entry.point {
+            say!(f, format_args!(", near ({}, {}, {})", p.x, p.y, p.z))?;
+        }
+        Ok(())
+    }
+}
+
+/// What to call a cited entity's kind in a sentence.
+fn entity_word(key: pncad::topo::EntityId) -> &'static str {
+    use pncad::topo::EntityId;
+    match key {
+        EntityId::Solid(_) => "solid",
+        EntityId::Shell(_) => "shell",
+        EntityId::Face(_) => "face",
+        EntityId::Loop(_) => "loop",
+        EntityId::HalfEdge(_) => "half-edge",
+        EntityId::Edge(_) => "edge",
+        EntityId::Vertex(_) => "vertex",
+    }
+}
+
 /// **Where a row stands**, before anything is drawn of it: the
 /// structural fact, whose words are drawn only where they are shown
 /// ([`status_of`]).
@@ -1298,7 +1388,8 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     };
     match ev.result(id) {
         None => Standing::Unevaluated,
-        Some(NodeResult::Ok(_)) => Standing::Ok,
+        // A family evaluated once per member ran, as a value did.
+        Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
         Some(NodeResult::Failed(error)) => {
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
@@ -1326,6 +1417,10 @@ fn status_of(
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             message: error.spoken(doc, evaluation),
             carried: carried_lines(doc, &error.kind, files),
+            site: site_lines(doc, &error.kind)
+                .into_iter()
+                .map(|line| SiteSaid { line, unlit: None })
+                .collect(),
         },
     }
 }
@@ -1402,7 +1497,9 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => standing,
+        NodeStanding::NotEvaluated { .. }
+        | NodeStanding::NotInDocument { .. }
+        | NodeStanding::Members { .. } => standing,
     }
 }
 
@@ -1545,7 +1642,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::EmptyMember { .. }
         | NodeErrorKind::EmptyHalf { .. }
-        | NodeErrorKind::HalfOfAFamily { .. }
         | NodeErrorKind::MemberOutOfRange { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
         NodeErrorKind::MissingInput { .. } => None,
@@ -1575,7 +1671,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Naming(_) => None,
         // The member names the step that refused, not the node to
         // repair: the refusal is the union's.
-        NodeErrorKind::UnionFoldStep { .. } => None,
+        NodeErrorKind::FoldStep { .. } => None,
         // Name no node beside the failing one.
         NodeErrorKind::Expr { .. }
         | NodeErrorKind::PoseRead { .. }
@@ -1591,7 +1687,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Split(_)
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::Blend { .. }
-        | NodeErrorKind::Boolean(_)
+        | NodeErrorKind::Boolean { .. }
         | NodeErrorKind::Transform(_)
         | NodeErrorKind::Mirror(_)
         | NodeErrorKind::Motion(_)
@@ -1613,7 +1709,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::PlacementAxisEscalated { .. }
         | NodeErrorKind::PoseDirectionEscalated { .. }
         | NodeErrorKind::CountOutOfRange { .. }
-        | NodeErrorKind::IndicesUnrelated { .. }
+        | NodeErrorKind::TwoBinders { .. }
+        | NodeErrorKind::YieldsNothing { .. }
         | NodeErrorKind::IndexCount { .. }
         | NodeErrorKind::IndexCountOutOfRange { .. }
         | NodeErrorKind::UnschedulableCycle
@@ -1813,14 +1910,14 @@ mod picked_name {
         let (doc, union) = insert(
             &doc,
             Node::Union {
-                members: Bodies::Spelled(vec![read(block_copy), read(place)]),
+                members: Bodies::spelled(vec![read(block_copy), read(place)]),
             },
         );
         let (doc, subtract) = insert(
             &doc,
             Node::Subtract {
                 from: read(place),
-                tool: read(block_copy),
+                tool: read(block_copy).into(),
             },
         );
         let evaluation = evaluated(&doc);

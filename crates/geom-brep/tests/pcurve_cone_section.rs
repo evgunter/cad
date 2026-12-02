@@ -427,7 +427,10 @@ fn a_skew_section_near_the_parabola_certifies() {
     );
 
     let lift = <Interval as Real>::from_f64;
-    let (lc, ls) = (carrier.map_scalar(lift), surface.map_scalar(lift));
+    let (lc, ls) = (
+        carrier.map_scalar(lift),
+        surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
     let certify_lifted = |image: &Pcurve<f64>| {
         let &Pcurve::FocalSection(f) = image else {
             unreachable!()
@@ -591,7 +594,10 @@ fn a_skew_section_minted_at_interval_reads_a_tight_vertex_azimuth() {
     let mut certified = false;
     for f in [0.99, 0.9999, 0.999_999] {
         let reached = skew_section(0.5_f64.atan(), 0.1, f).and_then(|(c, s, _)| {
-            let (lc, ls) = (c.map_scalar(lift), s.map_scalar(lift));
+            let (lc, ls) = (
+                c.map_scalar(lift),
+                s.map_scalar(geom_core::lift::Stated(&lift)),
+            );
             let image = chart_pcurve(&lc, &ls, band()).map_err(|e| {
                 format!(
                     "the chart answers {e_at}",
@@ -668,7 +674,10 @@ fn interval_mints(poses: &[(f64, f64)]) -> Vec<IntervalMint> {
     let mut reached = Vec::new();
     for &(scale, f) in poses {
         let minted = skew_section(0.5_f64.atan(), scale, f).and_then(|(carrier, surface, k)| {
-            let lifted = (carrier.map_scalar(lift), surface.map_scalar(lift));
+            let lifted = (
+                carrier.map_scalar(lift),
+                surface.map_scalar(geom_core::lift::Stated(&lift)),
+            );
             match chart_pcurve(&lifted.0, &lifted.1, band()) {
                 Ok(Pcurve::FocalSection(image)) => Ok(IntervalMint {
                     scale,
@@ -753,7 +762,10 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         (0.1, 0.999_999),
     ];
     let certify = |image: Pcurve<Interval>, c: &Curve3<f64>, s: &Surface<f64>| {
-        let (lc, ls) = (c.map_scalar(lift), s.map_scalar(lift));
+        let (lc, ls) = (
+            c.map_scalar(lift),
+            s.map_scalar(geom_core::lift::Stated(&lift)),
+        );
         PcurveCache::certify(image, lift(-1.0), lift(1.0), &lc, &ls, band())
             .map(|cache| cache.certificate().envelope.hi())
     };
@@ -906,7 +918,9 @@ const FLAT_IMAGE_ULPS: f64 = 104.0;
 ///
 /// The ceiling binds at every pose: the band's zero is 700 `u` of the
 /// largest `size` here and more of the others, so the ceiling, not the
-/// band, decides. The envelopes read 50, 81 and 95 `u`. The section is
+/// band, decides. The envelopes read 52, 84 and 98 `u`, the chart's
+/// frame rounding charged ([`geom::Frame::rounding`]; 50, 81 and 95
+/// uncharged). The section is
 /// held on its arc at its near vertex, where it stands on both surfaces
 /// to its own coordinates' rounding, and the image is still built from
 /// the derived centre and the semi-axis, each read through the small

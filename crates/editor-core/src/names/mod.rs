@@ -50,7 +50,7 @@ mod successor;
 mod table;
 pub(crate) mod words;
 
-pub use attribute::{NameOrigin, attribute};
+pub use attribute::{CarriedAs, NameOrigin, SegOrigin, attribute, origin};
 pub(crate) use defer::CarriedRows;
 pub(crate) use discriminate::{CHORD_ON_RIM, DECISION_WORDS, FAMILY, ON_MEMBER_EDGE};
 #[cfg(debug_assertions)]
@@ -60,15 +60,18 @@ pub use emit::{
     SeamVertexShape, UnionNameShape, WayShape,
 };
 pub(crate) use emit::{GRAFT_TOTAL, name_assemble, name_copy};
-pub(crate) use emit::{check_total, empty, name_family, narrow, to_u32};
+pub(crate) use emit::{
+    binds, empty, finish, finish_shared, name_family, narrow, resolves_as, to_u32,
+};
 pub(crate) use emit_chamfer::name_chamfer;
 pub(crate) use emit_fillet::name_fillet;
 pub(crate) use emit_shell::name_shell;
 pub(crate) use emit_sweep::{name_extrude, name_loft, name_revolve};
 pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
 pub(crate) use emit_union::{
-    Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_table,
-    member_cells, member_view, name_lone_member, name_union, repeated_member_view,
+    Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
+    collapse_table, member_cells, member_view, name_lone_member, name_union, repeated_member_view,
+    try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, SEL_PLANE_DISTANCE, SelectRefusal, SurfaceKindSet,
@@ -85,12 +88,11 @@ pub(crate) use nest::{read_door, write_door};
 pub use role::{
     CapEnd, EntityKind, FaceName, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
-    SectionCircle, Sense, SplitHalf, StableName, band, band_pi, band_rim, band_rim_pi, carried,
-    meridian_vertex,
+    SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
 pub(crate) use role::{Carry, Referent, SegRewrite, inert_seg, locator_seg};
 pub(crate) use role::{FOLD_A, FOLD_B, read_edge};
-pub(crate) use role::{VerbatimEdge, verbatim_edge};
+pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
 pub use select::{
     NamePat, OpGroup, SegPat, SegTag, Selector, Side, TagPat, one_body, select, select_member,
@@ -104,7 +106,7 @@ pub use table::{
 };
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
-pub use topo::{CONTACT_RECOURSE, ContactPair, ContactRefusal};
+pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
 pub use words::{LeafRole, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
@@ -173,7 +175,7 @@ fn all_of_kind<T: topo::AtRestPolicy + geom_core::Decide>(
     };
     let mut out: Vec<StableName> = table
         .iter()
-        .filter(|(name, _)| name.kind == kind)
+        .filter(|(name, _)| name.kind == kind && binds(name))
         .map(|(name, _)| name.clone())
         .collect();
     out.sort();

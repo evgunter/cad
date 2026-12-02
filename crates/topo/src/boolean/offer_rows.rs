@@ -112,9 +112,6 @@ enum Because {
     /// where it is a defect, F3 where it offers no tolerance and nothing
     /// smaller passes.
     Refuses(&'static str),
-    /// It refuses as the join's invariant break with this `what`, so a
-    /// different desync turns the row red.
-    Desyncs(&'static str),
     /// It refuses at the germ mint's march of the pair's section, whose
     /// refusal says this, so a refusal of the classification (the same
     /// `GermSectionUnbuilt`) turns the row red.
@@ -185,6 +182,12 @@ const CURVED_ARM_SITE: Door = Door::Site(
     "the curved sweep arm is the one door for an edge against a cylinder wall sheet, and a \
      solid built around the pose meets other questions first",
 );
+const RIDER_SITE: Door = Door::Site(
+    "whether a line along a wall's axis lies on the wall is read inside the slit's rider \
+     reading (`slit::carrier_on_surface`), on an edge and a face it is handed; the crossing \
+     layer reads a line clear of or inside a wall by the pose's discriminant, so no public \
+     raise reaches it at this pose first",
+);
 const WALL_ROOT_SITE: Door = Door::Site(
     "the wall's axis-parallel rung is read inside the edge sweep's wall crossing, on a line and \
      a run set directly: the prism fixtures' edges run across a wall's axis or exactly along it, \
@@ -222,10 +225,10 @@ cases! {
         tangent_side(false);
     lever_arm_sector_curving_in_band: "LeverArm(SectorCurving)", D, TANGENT_SITE, Valued =>
         tangent_side(true);
-    line_clear_of_a_wall: "Coincidence(EdgeOnCurvedFace)", D, CURVED_ARM_SITE, Valued =>
-        line_against_a_wall(1.0 + D, 0.0);
-    line_inside_a_wall: "Coincidence(EdgeOnCurvedFace)", -D, CURVED_ARM_SITE, Valued =>
-        line_against_a_wall(1.0 - D, 0.0);
+    line_clear_of_a_wall: "Coincidence(EdgeOnCurvedFace)", D, RIDER_SITE, Valued =>
+        line_along_a_wall(1.0 + D);
+    line_inside_a_wall: "Coincidence(EdgeOnCurvedFace)", -D, RIDER_SITE, Valued =>
+        line_along_a_wall(1.0 - D);
     endpoint_clear_of_a_wall: "Coincidence(VertexOnCurvedFace)", D, CURVED_ARM_SITE, Valued =>
         line_against_a_wall(1.0, (2.0 * D).sqrt());
     edge_drifting_off_a_walls_axis: "WallRoots(AxisParallel)", D, WALL_ROOT_SITE, Valued =>
@@ -385,16 +388,6 @@ cases! {
         pierced_torus(1.0, D);
     horn_torus_at_the_band: "Torus(Ring)", D, NORMAL_SITE, Valued =>
         pierced_torus(1.0, 1.0 - D);
-    // The join reaches this guard through the section door on a
-    // cylinder × sphere germ pair: the pose asks its radius guards first.
-    coaxial_thin_cylinder: "Radius(Cylinder)", D, FRAME_SITE, Valued =>
-        coaxial_frame(D, 1.0);
-    // The cylinder's guard asks first, so a sphere radius in band beside
-    // a clear cylinder radius is a pair that does not meet: decided, it
-    // is no section, which a real germ site never lies on (a desync).
-    coaxial_tiny_sphere: "Radius(Sphere)", D, FRAME_SITE,
-        Withdrawn(Because::Desyncs("a site lies on no component of its section")) =>
-        coaxial_frame(0.5, D);
     // The pose's far reach a band past and short of the walls'
     // tangency. The section's coincidence names its lever and no
     // tolerance; the tolerance it withdrew decides the loop count. On
@@ -470,11 +463,6 @@ cases! {
     seam_barely_creased: "SeamWedge", D, SEAM_SITE, Valued =>
         seam(D, 1.0, Vec3::new(0.0, 0.0, 1.0));
     seam_barely_bending_apart: "SeamJet", D, SEAM_SITE, Valued => seam_bend(D);
-    sphere_barely_leaning: "Sphere(RecutAlign)", D, Door::Site(
-        "a re-cut sphere's lean is read on a crossing-free escape, where an axis near the escape \
-         normal carries a seam across the escape plane that the crossing layer meets first: no \
-         public raise is known to reach it in band"
-    ), Valued => recut(D);
 }
 
 /// The norm of the coincfr4 review's cc2 turning axis, `(−2, 1, ½)`.
@@ -492,10 +480,6 @@ const CORNER_SITE: Door = Door::Site(
 const NORMAL_SITE: Door = Door::Site(
     "a pierced face's normal is read at the pierce door, on a face whose torus is set \
      directly",
-);
-const FRAME_SITE: Door = Door::Site(
-    "the radius guards run on the cylinder and sphere pose at the section door, whose radii \
-     are set directly",
 );
 /// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
 const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
@@ -614,7 +598,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
     super::super::edge_join::singular_at(&sphere, p, band())
@@ -637,7 +621,7 @@ fn resting_cylinder(side: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -683,30 +667,40 @@ fn line_against_a_wall(x0: f64, y0: f64) -> Result<(), BooleanError> {
     line_run(profile)
 }
 
-/// A line from inside the unit wall about `z`, off the axis direction
-/// by `drift` over the unit run its edge covers.
+/// A line along a unit wall sheet about `z`, `x0` off its axis: the
+/// slit's reading of whether the line lies on the wall.
+fn line_along_a_wall(x0: f64) -> Result<(), BooleanError> {
+    let tol = Tol::witness();
+    let mut y: crate::body::Body<f64> = crate::body::Body::new();
+    let wall = cyl_wall_sheet(
+        &mut y,
+        CylFrame::canonical(1.0),
+        (-0.5, 0.5),
+        (0.0, 1.0),
+        tol,
+    );
+    let line = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(x0, 0.0, 0.0),
+        dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+    });
+    crate::boolean::slit::carrier_on_surface(&y, &line, (0.0, 1.0), wall, band()).map(|_| ())
+}
+
+/// A line from the unit wall about `z`, off the axis direction by
+/// `drift` over the unit run its edge covers: its offset from the wall
+/// stays within the drift, so the drift in band is the question (a line
+/// whose offset clears the drift is apart, however it drifts).
 fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     let z = Vec3::new(0.0, 0.0, 1.0);
-    geom_brep::curve_face::line_quadric::line_wall_roots(
-        geom::Line {
-            origin: Point3::new(0.5, 0.0, 0.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(drift, 0.0, 1.0)),
-        },
-        geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom::stated_direction(z),
-        },
-        1.0,
-        1.0,
-        band(),
-        geom_brep::curve_face::line_quadric::About::Start,
-    )
-    .map(|_| ())
-    .map_err(|fault| {
-        BooleanError::of_line_quadric_refusal(
-            geom_brep::curve_face::line_quadric::LineQuadricRefusal::Wall(fault),
-        )
-    })
+    let wall = geom::Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, Vec3::new(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let line = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(1.0, 0.0, 0.0),
+        dir: geom_core::UnitVec3::squared(Vec3::new(drift, 0.0, 1.0)),
+    });
+    crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
 }
 
 fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
@@ -732,7 +726,7 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         (0.0, 1.0),
         tol,
     );
-    let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+    let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let mut acc = ContactAcc::default();
     curved_face_arm(
         &x,
@@ -779,7 +773,7 @@ fn arc_on_its_glued_wall() -> Result<(), BooleanError> {
         pairs: vec![GluedPair::read((&x, xw), (&y, yw), GlueClass::Rest, band())],
         ..Glue::none()
     };
-    let declared = GluedPairs::without_struts(&decls, [(xw, yw)].into_iter().collect());
+    let declared = GluedPairs::of_one_carrier(&decls, [(xw, yw)].into_iter().collect());
     let (edge_key, _) = x
         .edges()
         .map(|(k, e)| (k, e.clone()))
@@ -1029,7 +1023,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
     };
     let (ca, fca) = face_on(geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let (cb, fcb) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
     // Each corner's face counterclockwise about its outward normal, its
@@ -1055,7 +1049,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
         arm: geom_core::test_support::fixture_lever(arm),
         bend: crate::bound_side::FaceBend::Plane,
     };
-    let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+    let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let sa = [sector(z, x, 1.0, fca), sector(-y, z, 1.0, fca)];
     let sb = [sector(z, y, arm, fcb), sector(x, z, arm, fcb)];
     resolve_edge_edge(
@@ -1232,33 +1226,6 @@ fn pierced_torus(major: f64, minor: f64) -> Result<(), BooleanError> {
         .map_err(|refusal| BooleanError::of_pierced_normal(refusal, Operand::B, st.face))
 }
 
-/// The section door's reading of a germ site on the coaxial pair of a
-/// cylinder of radius `cyl` and a sphere of radius `sph` on one axis,
-/// as the germ mint reads it.
-fn coaxial_frame(cyl: f64, sph: f64) -> Result<(), BooleanError> {
-    let c = geom::Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: cyl,
-    };
-    let s = geom::Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: sph,
-    };
-    // On the upper circle, `z = √(R² − r²)`, where the sphere meets the
-    // wall; a sphere too small to meet it has no such point, and the
-    // site stands where the wall's would.
-    let z = (sph * sph - cyl * cyl).max(0.0).sqrt();
-    section_site(&c, &s, Point3::new(cyl, 0.0, z))
-}
-
 /// **The germ mint's reading of the site `site` on the section of `c`
 /// and `s`**: the pair classified, carried through the march's lane,
 /// and the site's foot on it ([`geom_brep::CarriedSection::site`]).
@@ -1296,7 +1263,7 @@ fn transverse_frame(reach: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let s = geom::Surface::Sphere {
         frame: geom::Frame::new(
@@ -1304,7 +1271,7 @@ fn transverse_frame(reach: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.75 + reach,
+        radius: geom::Radius::fixture(0.75 + reach, geom_core::Tol::witness()),
     };
     // On the nearest ruling, where the sphere meets the wall at
     // `h² = R² − (r − d)²`.
@@ -1354,28 +1321,29 @@ fn ellipse_roots(beyond: bool) -> Result<(), BooleanError> {
     conic_roots(&ellipse, (mid - 0.5, mid + 0.5), x)
 }
 
-/// `carrier` over `span` against the plane `x = x0`, as the conic root
-/// lane reads it.
+/// `carrier` over `span` against the plane `x = x0`, as the planar lane
+/// reads it: `cross`'s answer, its leading window read by the lane's map
+/// ([`super::super::reduce::plane_refused`]).
 fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result<(), BooleanError> {
-    use geom_brep::curve_face::plane_crossing::{ConicPlaneMeet, PlaneCrossingLane};
-    match geom_brep::curve_face::plane_crossing::plane_crossing_lane(
-        carrier,
-        span.0,
-        span.1,
-        Point3::new(x0, 0.0, 0.0),
-        Vec3::new(1.0, 0.0, 0.0),
-        band(),
-    ) {
-        PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Err(fault))) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_conic_root(fault, DeclarationRead::Moot),
-                diag: fault.diag(),
-            })
-        }
-        PlaneCrossingLane::Conic(_) => Ok(()),
-        lane @ (PlaneCrossingLane::Line | PlaneCrossingLane::Unlaned) => {
-            panic!("a conic takes the root lane, not {lane:?}")
-        }
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(x0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
+    };
+    let span = geom_brep::curve_pair::Span::new(carrier, span);
+    match geom_brep::curve_face::cross(&span, &plane, band()) {
+        Ok(_) => Ok(()),
+        Err(refused) => super::super::reduce::plane_refused::<f64>(
+            refused.leading().why,
+            |diag| BooleanError::Escalated {
+                decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                diag,
+            },
+            || panic!("a conic's plane window with no margin: {carrier:?}"),
+        )
+        .map(|_| ()),
     }
 }
 
@@ -1402,7 +1370,7 @@ fn seam_tangent(extent: f64) -> Result<(), BooleanError> {
             r(Vec3::new(0.0, 0.0, 1.0)),
             r(Vec3::new(1.0, 0.0, 0.0)),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let plane = plane_through(
         c0,
@@ -1461,21 +1429,6 @@ fn seam_bend(sagitta: f64) -> Result<(), BooleanError> {
             panic!("a resting cylinder reads smooth at every station, got {mixed:?}")
         }
     })
-}
-
-/// A re-cut sphere of radius 1 whose polar axis leans off the escape
-/// normal by the angle whose sine is `lean`.
-fn recut(lean: f64) -> Result<(), BooleanError> {
-    let (axis, align) = (
-        Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(lean, 0.0, (1.0 - lean * lean).sqrt()),
-    );
-    super::super::ops::recut_lean(
-        axis,
-        align,
-        geom_core::test_support::fixture_lever(1.0),
-        band(),
-    )
 }
 
 /// A point on a unit wall sheet's carrier well outside its trim, `D`
@@ -1809,8 +1762,8 @@ fn a_stranded_split_top_is_refused_at_the_at_rest_gate() {
         .collect();
     let edges: Vec<_> = boundary.iter().map(|he| he.edge).collect();
     let vertices: Vec<_> = boundary.iter().map(|he| he.start).collect();
-    let errors =
-        crate::finish(body, Tol::witness()).expect_err("a stranded body is not a finished body");
+    let errors = crate::finish(crate::Built::of(body), Tol::witness())
+        .expect_err("a stranded body is not a finished body");
     assert!(
         errors
             .iter()
@@ -2092,9 +2045,6 @@ fn every_withdrawn_tolerance_stays_withdrawn() {
         let below = run(&row(&case), eps);
         let met = match (&below, because) {
             (Outcome::Refused { key, .. }, Because::Refuses(want)) => key == want,
-            (Outcome::Refused { key, text, .. }, Because::Desyncs(what)) => {
-                key == "JoinDesync" && text.contains(what)
-            }
             (Outcome::Refused { key, text, .. }, Because::MarchRefuses(what)) => {
                 key == "GermSectionUnbuilt" && text.contains(what)
             }
@@ -2194,11 +2144,11 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         BooleanErrorKind::Band
         | BooleanErrorKind::CurvedBooleanUnsupported
         | BooleanErrorKind::CurvedPierceUnsupported
+        | BooleanErrorKind::JunctionEndUnread
         | BooleanErrorKind::CrossingAtConeApex
         | BooleanErrorKind::NormalAtConeApex
         | BooleanErrorKind::VertexPairAtConeApex
         | BooleanErrorKind::VertexNearConeAxis
-        | BooleanErrorKind::ResultPinchedAtConeApex
         | BooleanErrorKind::ApexSection
         | BooleanErrorKind::NormalAtSplineCrease
         | BooleanErrorKind::PierceLeverUnread
@@ -2208,7 +2158,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::GermEdgeCarrierUnsupported
         | BooleanErrorKind::ArcLoopContainmentUnsupported
         | BooleanErrorKind::PointInFaceRefused
-        | BooleanErrorKind::RechartedRowUnstated
         | BooleanErrorKind::CarryRefused
         | BooleanErrorKind::InsideOutOperand
         | BooleanErrorKind::NonMaximalFaces
@@ -2216,6 +2165,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::UnderflowedSectorChord
         | BooleanErrorKind::TangencyUnsupported
         | BooleanErrorKind::RimCuspArmUnbuilt
+        | BooleanErrorKind::RimOverlapArmUnbuilt
         | BooleanErrorKind::HeldPierceUnbuilt
         | BooleanErrorKind::InvalidInput
         | BooleanErrorKind::PairingMismatch
@@ -2235,7 +2185,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::GermFrameUnsupported
         | BooleanErrorKind::GermSectionUnbuilt
         | BooleanErrorKind::GermSectionOpenConic
-        | BooleanErrorKind::GermSectionSpiric
         | BooleanErrorKind::NodeUnbuilt
         | BooleanErrorKind::JoinDesync
         | BooleanErrorKind::Carve
@@ -2258,7 +2207,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::CrossingInsertion
         | BooleanErrorKind::Containment
         | BooleanErrorKind::Merge
-        | BooleanErrorKind::Pcurves
         | BooleanErrorKind::Euler
         | BooleanErrorKind::OneRecordUncertified
         | BooleanErrorKind::Join
@@ -2269,6 +2217,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SlitLineCrossed
         | BooleanErrorKind::SlitFaceGlued
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
+        | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
         | BooleanErrorKind::LineWedges => Vec::new(),
     }
@@ -2544,33 +2493,75 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     (
-        "carrier_touch.rs",
-        "ball_off_face",
-        "BooleanDecision::Containment",
-        1,
-    ),
-    (
         "factored_crossing.rs",
         "factored_crossing",
-        "BooleanDecision::VertexOnVertex",
-        1,
-    ),
-    (
-        "factored_crossing.rs",
-        "factored_crossing",
-        "BooleanDecision::of_conic_root",
+        "BooleanDecision::Coincidence",
         1,
     ),
     (
         "factored_crossing.rs",
         "factored_crossing",
         "Coincide::EdgeOnCurvedFace",
+        2,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "Coincide::EdgeOnCurvedFace",
+        2,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "Coincide::EdgeOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "plane_reads",
+        "BooleanDecision::VertexOnVertex",
         1,
     ),
     (
         "factored_crossing.rs",
         "factored_crossing",
         "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "on_face",
+        "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "BooleanDecision::VertexOnVertex",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "node_landing",
+        "BooleanDecision::Containment",
         1,
     ),
     ("fan.rs", "face_side_code", "Coincide::Sectors", 1),
@@ -2591,7 +2582,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::CutRingWinding",
         1,
     ),
-    ("glue.rs", "tangency", "Coincide::Rim", 1),
+    ("glue.rs", "distinct", "Coincide::Rim", 1),
     ("insert.rs", "beside_order", "Coincide::Sectors", 1),
     ("insert.rs", "germ_dir", "BooleanDecision::SelfCheck", 1),
     ("insert.rs", "germ_dir", "SelfCheck::GermLine", 1),
@@ -2605,7 +2596,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("join.rs", "cone_apex_plane", "Coincide::Section", 1),
-    ("join.rs", "section_unbuilt", "BooleanDecision::Radius", 1),
     (
         "join.rs",
         "section_undecided",
@@ -2637,48 +2627,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
     ("mod.rs", "torus_refusal_at", "BooleanDecision::Torus", 1),
-    (
-        "mod.rs",
-        "of_conic_quadric_refusal",
-        "BooleanDecision::ArcConeRoots",
-        1,
-    ),
-    (
-        "mod.rs",
-        "of_conic_quadric_refusal",
-        "BooleanDecision::ArcCylinderRoots",
-        1,
-    ),
-    (
-        "mod.rs",
-        "of_conic_quadric_refusal",
-        "BooleanDecision::ArcSphereRoots",
-        1,
-    ),
-    (
-        "mod.rs",
-        "of_line_quadric_refusal",
-        "BooleanDecision::ConeRoots",
-        1,
-    ),
-    (
-        "mod.rs",
-        "of_line_quadric_refusal",
-        "BooleanDecision::SphereRoots",
-        1,
-    ),
-    (
-        "mod.rs",
-        "of_line_quadric_refusal",
-        "BooleanDecision::TorusRoots",
-        1,
-    ),
-    (
-        "mod.rs",
-        "of_line_quadric_refusal",
-        "BooleanDecision::WallRoots",
-        1,
-    ),
     ("mod.rs", "rim_unread", "Coincide::Rim", 1),
     (
         "mod.rs",
@@ -2705,7 +2653,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::LineSpanPrecision",
         1,
     ),
-    ("mod.rs", "decision_words", "Coincide::EdgeOnCurvedFace", 1),
+    ("mod.rs", "decision_words", "Coincide::EdgeOnCurvedFace", 2),
     ("mod.rs", "decision_words", "Coincide::EdgeOnPlane", 2),
     (
         "mod.rs",
@@ -2736,18 +2684,50 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "Coincide::TangentLocus",
         1,
     ),
-    ("mod.rs", "verify_tangency", "Coincide::Contact", 1),
-    ("mod.rs", "verify_tangency", "LeverArm::TangentLocus", 1),
-    ("mod.rs", "verify_tangency", "Coincide::Rim", 1),
-    ("mod.rs", "verify_tangency", "Coincide::TangentLocus", 1),
+    ("mod.rs", "verify_distinct", "Coincide::Contact", 1),
+    ("mod.rs", "verify_distinct", "LeverArm::TangentLocus", 1),
+    ("mod.rs", "verify_distinct", "Coincide::Rim", 1),
+    ("mod.rs", "verify_distinct", "Coincide::TangentLocus", 1),
     ("ops.rs", "apply_cut_ins", "BooleanDecision::Sphere", 1),
     ("ops.rs", "apply_cut_ins", "SphereQuestion::CutIn", 1),
     ("ops.rs", "sphere_pair_cut", "BooleanDecision::Sphere", 1),
     ("ops.rs", "sphere_pair_cut", "SphereQuestion::CutIn", 1),
-    ("ops.rs", "pair_seam", "BooleanDecision::Sphere", 1),
-    ("ops.rs", "pair_seam", "SphereQuestion::CutIn", 1),
-    ("ops.rs", "recut_lean", "BooleanDecision::Sphere", 1),
-    ("ops.rs", "recut_lean", "SphereQuestion::RecutAlign", 1),
+    (
+        "ops.rs",
+        "plane_cut_of_sphere",
+        "BooleanDecision::Sphere",
+        1,
+    ),
+    (
+        "ops.rs",
+        "plane_cut_of_sphere",
+        "SphereQuestion::AgainstPlane",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "closing_meridians",
+        "BooleanDecision::Sphere",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "closing_meridians",
+        "SphereQuestion::CutIn",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "loop_cut_in",
+        "BooleanDecision::Sphere",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "loop_cut_in",
+        "SphereQuestion::CutIn",
+        1,
+    ),
     ("ops.rs", "of_describe", "BooleanDecision::EdgeOnFaces", 1),
     (
         "ops.rs",
@@ -2777,12 +2757,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("ops.rs", "sphere_extent_scan", "SphereQuestion::Apart", 1),
-    (
-        "ops.rs",
-        "sphere_extent_scan",
-        "SphereQuestion::EscapeParallel",
-        1,
-    ),
     ("ops.rs", "sphere_extent_scan", "SphereQuestion::Nested", 1),
     (
         "ops.rs",
@@ -2791,6 +2765,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("ops.rs", "piece_reads", "BooleanDecision::Containment", 1),
+    (
+        "planar_lane_rows.rs",
+        "two_roots_within_the_band_of_each_other_on_the_face_refuse",
+        "BooleanDecision::of_plane_coincidence",
+        1,
+    ),
     ("recl.rs", "recl_edges", "Coincide::EdgeOnEdge", 2),
     ("recl.rs", "recl_sectors", "Coincide::TangentSide", 1),
     (
@@ -2819,12 +2799,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     (
         "reduce.rs",
         "curved_face_arm",
-        "Coincide::EdgeOnCurvedFace",
-        1,
-    ),
-    (
-        "reduce.rs",
-        "curved_face_arm",
         "Coincide::VertexOnCoveredFace",
         3,
     ),
@@ -2834,9 +2808,94 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "Coincide::VertexOnCurvedFace",
         3,
     ),
+    (
+        "face_reading.rs",
+        "ball_off_face",
+        "BooleanDecision::Containment",
+        1,
+    ),
+    (
+        "face_reading.rs",
+        "face_crossings",
+        "BooleanDecision::Crossing",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::ArcConeRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::ArcCylinderRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::ArcSphereRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::ArcTorusRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::ConeRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::SphereRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::TorusRoots",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "crossing_decision",
+        "BooleanDecision::WallRoots",
+        1,
+    ),
     ("reduce.rs", "esc", "BooleanDecision::Containment", 1),
     ("reduce.rs", "interior", "BooleanDecision::CurveMeeting", 1),
+    (
+        "reduce.rs",
+        "junction_end_window",
+        "BooleanDecision::JunctionEndOrder",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "junction_end_window",
+        "BooleanDecision::JunctionEndSide",
+        1,
+    ),
+    (
+        "reduce.rs",
+        "junction_window",
+        "BooleanDecision::JunctionEndOnRim",
+        1,
+    ),
     ("reduce.rs", "lying_on", "BooleanDecision::CurveMeeting", 1),
+    ("reduce.rs", "plane_refusal", "BooleanDecision::Crossing", 2),
+    (
+        "reduce.rs",
+        "sweep_direction",
+        "BooleanDecision::of_plane_coincidence",
+        1,
+    ),
     (
         "reduce.rs",
         "twin_edge",
@@ -2847,12 +2906,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "reduce.rs",
         "split_other_at_point",
         "BooleanDecision::SplitPointOnCircle",
-        1,
-    ),
-    (
-        "reduce.rs",
-        "sweep_direction",
-        "BooleanDecision::of_conic_root",
         1,
     ),
     ("reduce.rs", "sweep_direction", "Coincide::EdgeOnPlane", 1),
@@ -2868,7 +2921,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::CONTAINMENT_UNNAMED",
         1,
     ),
-    ("reduce.rs", "landing", "BooleanDecision::Containment", 1),
+    (
+        "reduce.rs",
+        "landing_held",
+        "BooleanDecision::Containment",
+        1,
+    ),
     ("reduce.rs", "sheets_part", "Coincide::Sectors", 1),
     ("reduce.rs", "vertex_refusal", "Coincide::SectorSide", 1),
     ("reduce.rs", "vertex_refusal", "Coincide::VertexOnFace", 1),
@@ -2880,17 +2938,11 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     (
         "reduce.rs",
-        "wall_crossing",
+        "span_verdict",
         "BooleanDecision::ArcConeRoots",
         1,
     ),
-    (
-        "reduce.rs",
-        "wall_crossing",
-        "BooleanDecision::ConeRoots",
-        1,
-    ),
-    ("reduce.rs", "wall_crossing", "BooleanDecision::Crossing", 1),
+    ("reduce.rs", "span_verdict", "BooleanDecision::ConeRoots", 1),
     (
         "reduce.rs",
         "spline_plane_crossings",
@@ -2926,12 +2978,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "spline_interior",
         "BooleanDecision::Crossing",
         1,
-    ),
-    (
-        "reduce.rs",
-        "wall_crossing",
-        "BooleanDecision::ArcTorusRoots",
-        2,
     ),
     (
         "sectors.rs",
@@ -2974,6 +3020,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("sectors.rs", "read_refusal", "LeverArm::SectorSide", 1),
     ("sectors.rs", "runs_into", "Coincide::Sectors", 2),
     ("sectors.rs", "first_order_overlap", "Coincide::Sectors", 1),
+    ("sectors.rs", "junction_bound_side", "Coincide::Rim", 1),
+    ("sectors.rs", "junction_lump", "Coincide::Rim", 1),
     ("sectors.rs", "tangent_lump", "Coincide::TangentLocus", 1),
     ("sectors.rs", "tangent_lump", "Coincide::TangentSide", 1),
     (
@@ -2996,7 +3044,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "Coincide::EdgeOnCurvedFace",
         2,
     ),
-    ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 3),
+    ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 2),
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
     (
         "slit.rs",
@@ -3004,6 +3052,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::PartingOrder",
         1,
     ),
+    ("slit.rs", "pole_beyond", "BooleanDecision::Sphere", 1),
+    ("slit.rs", "pole_beyond", "SphereQuestion::CutIn", 1),
     (
         "slit.rs",
         "spiric_on_curved",
@@ -3012,6 +3062,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "spline_floor", "BooleanDecision::Containment", 1),
     ("slit.rs", "spline_floor", "BooleanDecision::of_normal", 1),
+    (
+        "slit.rs",
+        "villarceau_certificate",
+        "Coincide::EdgeOnCurvedFace",
+        1,
+    ),
     ("slit.rs", "walls_inside", "BooleanDecision::of_normal", 1),
     ("slit.rs", "walls_inside", "Coincide::Sectors", 1),
     (
@@ -3037,7 +3093,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "vtxfac.rs",
         "read_vertex_on_face",
         "Coincide::TangentSide",
-        1,
+        2,
     ),
     (
         "vtxfac.rs",
@@ -3069,6 +3125,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::VertexOnVertex",
         1,
     ),
+    ("vtxfac.rs", "read_site", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 1),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",

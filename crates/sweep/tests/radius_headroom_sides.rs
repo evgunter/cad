@@ -33,7 +33,7 @@ fn putting_ball(sense: bool, side: SurfaceSide) -> Convexity {
 /// The faces of `body` whose surface `pick` accepts.
 fn faces_where<T: Real>(body: &Body<T>, pick: impl Fn(&Surface<T>) -> bool) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| body.face_surface(*fk).is_some_and(&pick))
+        .filter(|(fk, _)| body.face_surface(*fk).is_ok_and(&pick))
         .map(|(k, _)| k)
         .collect()
 }
@@ -163,7 +163,7 @@ fn headroom(r: f64, arm: f64) -> f64 {
 }
 
 fn the_table<T: Decide + Bounds + AtRestPolicy>(band: Band) {
-    let is_cyl = |want: f64| move |s: &Surface<T>| matches!(s, Surface::Cylinder { radius, .. } if (radius.lo() - want).abs() < 1e-12);
+    let is_cyl = |want: f64| move |s: &Surface<T>| matches!(s, Surface::Cylinder { radius, .. } if (radius.get().lo() - want).abs() < 1e-12);
     let s = sleeve::<T>();
     // A rod's wall: a ball inside it (a convex crease on the rod) is
     // limited at R; a ball outside it (a concave crease at its foot) is
@@ -389,7 +389,7 @@ fn a_radius_box_certifies_on_each_side_of_a_rod_wall() {
     let wall = face_where(
         &s,
         "the sleeve's outer wall",
-        |s| matches!(s, Surface::Cylinder { radius, .. } if (radius.lo() - 1.0).abs() < 1e-12),
+        |s| matches!(s, Surface::Cylinder { radius, .. } if (radius.get().lo() - 1.0).abs() < 1e-12),
     );
     let sense = s.get_face(wall).unwrap().sense;
     let p = Point3::new(1.0, 0.5, 0.0).map(Interval::from_f64);

@@ -30,7 +30,7 @@ fn faces_at_x(body: &Body<f64>, x: f64) -> Vec<FaceKey> {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(Surface::Plane { frame, .. })
+                Ok(Surface::Plane { frame, .. })
                     if frame.axis().x.abs() == 1.0 && frame.origin().x == x
             )
         })
@@ -48,14 +48,13 @@ fn point(body: &Body<f64>, c: Cell) -> geom_core::Point3<f64> {
 /// snapshot of the input's geometry; the moved face, its edges and
 /// corners, and the faces and edges around them no longer hold it. The kiss record on a
 /// moved corner goes to the census's confirm, reads apart, and is
-/// consumed, as a record on a divided cell with its remainder removed
-/// is. Red on the carry that read the moved corner as kept: the record
+/// consumed: the corner, kept whole, moved and took the touch. Red on the carry that read the moved corner as kept: the record
 /// then landed unread on two vertices 0.1 apart.
 #[test]
 fn an_offset_moving_a_kissing_corner_off_the_kiss_consumes_the_record() {
     let base = kiss();
-    assert_eq!(base.contacts.len(), 1);
-    let [x, y] = base.contacts.rows()[0].record.cells();
+    assert_eq!(base.contacts().len(), 1);
+    let [x, y] = base.contacts().rows()[0].record.cells();
     let faces = faces_at_x(&base.body, 1.0);
     assert_eq!(faces.len(), 2, "each cube's face at x = 1");
     for face in faces {
@@ -66,7 +65,7 @@ fn an_offset_moving_a_kissing_corner_off_the_kiss_consumes_the_record() {
             let gap = (point(&moved, x) - point(&moved, y)).norm();
             assert!(gap > 0.09, "face {face:?} by {d}: the corners part: {gap}");
             let carried = outcome.carry_contacts(
-                &base.contacts,
+                base.contacts(),
                 &moved,
                 geom_core::Band::linear(tol()).unwrap(),
                 Some(topo::RegionLane::certified()),

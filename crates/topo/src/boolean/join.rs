@@ -175,11 +175,11 @@ use crate::chord_join::{
     ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve, SegmentEdge,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
-use crate::face_normal::{NormalAtError, face_outward_normal};
+use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
 use crate::ring_path::LoopSplit;
-use crate::validate::{decide, decide_positive};
+use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
 
@@ -316,7 +316,7 @@ fn keyed_surface<T: geom_core::Real>(
     face: FaceKey,
 ) -> (crate::geometry::SurfaceKey, &geom::Surface<T>) {
     let face = body.proven_face(face);
-    (face.record().surface, face.surface())
+    (face.record().surface, face.expect_described())
 }
 
 /// **A segment's germ face pair, as [`bool_connect`] reads it** before
@@ -458,7 +458,7 @@ enum IslandClosing<'a, T: geom_core::Real> {
     /// an arc of a plane section or a cone's ruling
     /// ([`crate::chord_join::path_island_winding`]).
     Quadric(&'a SegmentCurve<T>),
-    /// A cylinder, sphere, torus or spline face closed by a carried chord,
+    /// A cylinder, sphere, cone, torus or spline face closed by a carried chord,
     /// whose run may hold earlier carried chords: closed by the chord's arc with its
     /// evidence of lying on the face
     /// ([`crate::chord_join::path_island_winding_closed_by`]).
@@ -927,32 +927,10 @@ fn germ_site<T: crate::props::AtRestPolicy>(
 /// one site holds both of its germs, one each way round it, on one pair
 /// record. The loop is one segment, from that site round the whole loop
 /// back to it ([`crate::chord_join`]'s self-loop chord): its two ends are
-/// the record's two slots. Two shapes close at one site
-/// ([`closes_at_its_site`]):
-///
-/// - **a transverse section of a one-face closed wall** that crosses the
-///   wall's wrap edge (both its halves bound that face) once, piercing
-///   a face of the partner there, or meeting a vertex of its boundary,
-///   where the loop only touches that boundary (a wall tangent to a
-///   hole's along the wrap edge);
-/// - **a closed edge lying in the partner** (a one-segment circle or
-///   ellipse, both of whose ends are its one vertex): the loop is that
-///   edge, and the
-///   site is its vertex. The partner holds it inside a face, whose
-///   interior the site pierces; inside a planar
-///   face whose boundary passes through the site, where the loop only
-///   touches that boundary (two rims tangent at their vertices); on a
-///   one-face closed wall's wrap edge; or along a closed edge of its own
-///   through the same site.
-///
-/// Read from the records [`matched_records`]' quiescence left. Every
-/// other [`one_site`] record is left for the
-/// [`JoinError::SingleSiteSectionLoop`] refusal: a pierce or a boundary
-/// vertex of a face the joiner sides no closed loop in
-/// (`crate::chord_join::reads_loop_side`), a site on both operands' wrap
-/// edges, a site where a pierce meets an edge of another face, a closed
-/// edge meeting one in a curved face, and a closed edge on a carrier the
-/// joiner does not copy whole (`crate::chord_join::copies_closed_edge`).
+/// the record's two slots. Which records close at one site, and which
+/// are left for the [`JoinError::SingleSiteSectionLoop`] refusal, is
+/// [`closes_at_its_site`]'s table, stated there alone; this reads the
+/// records [`matched_records`]' quiescence left.
 ///
 /// A record is read on its section's frame where the pair has one, and
 /// otherwise on the component of its carried section both germs stand
@@ -1087,28 +1065,44 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
 }
 
 /// **Whether a one-site record's loop closes at its site**
-/// ([`one_site_segments`]), read from what the site is in the germ's cell
-/// on each operand ([`site_cell`]): a wrap edge or a closed circle or
-/// ellipse against a pierce of a face, or a wrap edge against a vertex of
-/// its boundary, where the face is one the chord joiner sides a closed
-/// loop in ([`crate::chord_join::reads_loop_side`]); a closed circle or
-/// ellipse against a vertex on the boundary of a planar face it stands on
-/// from the other side ([`stands_on`]), against a wrap edge, or against
-/// another closed circle or ellipse. Against a wrap edge the closed
-/// edge's side copies it whole and the wall's side runs from the site
-/// round the wall back to it, as a transverse section's does, whatever
-/// the wall's kind: that holds for a loop that winds round the wall,
-/// crossing its wrap edge at the site. A loop that only touches the wrap
-/// edge there, winding round nothing, never reaches this table: the
-/// crossing layer escalates the tangent touch first. At a boundary
-/// vertex the germ's cell is the face, so
-/// the loop leaves the vertex into the face and returns to it; the joiner
-/// mints it in that face as one chord from the vertex round to itself,
-/// dividing the face (`crate::chord_join::ChordJoiner`'s null strut). A
-/// closed edge of any other carrier has no copy, and its loop is refused.
-/// A pierce is joined in its face as a ring of its own
-/// ([`crate::chord_join::ChordJoiner`]'s lone ring), sided by
-/// [`crate::chord_join::loop_holds_outer`].
+/// ([`one_site_segments`]): the one statement of which one-site loops
+/// the join builds. Read from what the site is in the germ's cell on
+/// each operand ([`site_cell`]); [`SiteCell::Wrap`] is a site every real
+/// edge at which has both its halves on the cell's face, a wrap edge (or
+/// its tip). The loop closes as one self-loop chord per operand
+/// (`crate::chord_join`):
+///
+/// - **a wrap edge against a pierce** of a face the chord joiner sides a
+///   closed loop in ([`crate::chord_join::reads_loop_side`]), or against
+///   a vertex of such a face's boundary: a transverse section of a
+///   one-face closed wall crossing its wrap edge once, the wall's side
+///   running from the site round the wall back to it; the pierce is
+///   joined as a ring of its face ([`crate::chord_join::ChordJoiner`]'s
+///   lone ring, sided by [`crate::chord_join::loop_holds_outer`]), and at
+///   a boundary vertex, where the germ's cell is the face, as one chord
+///   from the vertex round to itself dividing the face (its null strut);
+/// - **a wrap edge against a wrap edge**: each operand's side runs from
+///   the site round its own wall, as above (two coaxial revolved walls
+///   carry their wrap edges in one half-plane, so their section circle
+///   meets both at one site);
+/// - **a closed circle or ellipse** (a one-segment edge, both of whose
+///   ends are the site) that the joiner copies whole
+///   (`crate::chord_join::copies_closed_edge`), the loop being that
+///   edge: against a pierce of a face the joiner sides a loop in; against
+///   a vertex on the boundary of a planar face it stands on from the
+///   other side ([`stands_on`]); against a wrap edge, whose wall's side
+///   runs round as above; or against another such closed edge.
+///
+/// Every other pair is left for the refusal: a pierce or a boundary
+/// vertex of a face the joiner sides no loop in, a pierce meeting an
+/// edge of another face, a closed edge meeting one in a curved face, and
+/// a closed edge on a carrier the joiner does not copy.
+///
+/// A wall's side running round from its wrap edge rests on the loop
+/// winding round the wall, crossing the wrap edge at the site, whatever
+/// the wall's kind. A loop that only touches the wrap edge there,
+/// winding round nothing, never reaches this table: the crossing layer
+/// escalates the tangent touch first.
 fn closes_at_its_site<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     g0: &HalfGerm<T>,
@@ -1129,9 +1123,10 @@ fn closes_at_its_site<T: crate::props::AtRestPolicy>(
         (SiteCell::Wrap, SiteCell::Other(f)) => reads(&red.b, f),
         (SiteCell::Pierce(f), SiteCell::Wrap | SiteCell::Closed(Some(_))) => reads(&red.a, f),
         (SiteCell::Other(f), SiteCell::Wrap) => reads(&red.a, f),
-        (SiteCell::Closed(Some(_)), SiteCell::Closed(Some(_))) => true,
-        (SiteCell::Closed(Some(_)), SiteCell::Wrap) => true,
-        (SiteCell::Wrap, SiteCell::Closed(Some(_))) => true,
+        (
+            SiteCell::Wrap | SiteCell::Closed(Some(_)),
+            SiteCell::Wrap | SiteCell::Closed(Some(_)),
+        ) => true,
         (SiteCell::Closed(Some(e)), SiteCell::Other(f)) => {
             planar(&red.b, f) && stands_on(red, (Operand::A, e), f, band)?
         }
@@ -1366,6 +1361,10 @@ pub(super) struct Connected {
 /// The lockstep joining sweep (module docs). Mutates both annotated
 /// clones in `red` in place; returns the completed polygon pairs in
 /// completion order, with [`NullFacePair::Boolean`] records set.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     a_pristine: &Body<T>,
@@ -2275,44 +2274,32 @@ fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Ma
 /// `k` passes about 10. `cot ψ` is
 /// `|t̂·(site − c)|·|axis|` over `|turn(t̂)|`, the axis's length
 /// cancelling with [`turn_of`]'s.
-fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> Margin<T> {
+fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> T {
     let axis = from.frame();
     let cot = from.tangent().dot(from.site() - axis.origin).abs() * axis.dir.get().norm()
         / turn_of(from.frame(), from.site(), from.tangent()).abs();
-    // Unsourced lever: the band's ε, how far a site may stand off the
-    // conic, which is a tolerance and no extent, curvature or box.
-    // No door names it yet: `work/oneround/unsourced-levers-with-no-door-that-names-them.md`.
-    Margin::levered(
-        cot + cot,
-        geom_core::Lever::unsourced(T::from_f64(band.zero())),
-    )
+    (cot + cot) * T::from_f64(band.zero())
 }
 
-/// **[`turned_past`] decided under `name`, clear of the sites' slack**:
-/// a definite sign stands only where the margin's size definitely
-/// exceeds [`off_conic_slack`] (`bool_join_arc_clear`), and a tie only
-/// where the slack itself is within the band (`bool_join_arc_slack`).
-/// Anything else is two sites the conic cannot order, and escalates.
+/// **[`turned_past`] decided under `name` across the sites' slack**
+/// ([`geom_core::k_stats::decide_across`], [`off_conic_slack`] its
+/// swing): a tie only where the reading and the slack together stand
+/// within the band, and a definite sign only where the reading clears
+/// the slack by the band's escalation (`bool_join_arc_clear`). Anything
+/// else is two sites the conic cannot order, and escalates.
 fn travel<T: Decide>(
     name: &'static str,
     from: Turn<T>,
     p: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Sign, BooleanError> {
-    let margin = turned_past(from, p);
-    let slack = off_conic_slack(from, band);
-    let sign = decide(name, margin, band).map_err(join_escalate)?;
-    let tie_clear = sign == Sign::Zero
-        && decide("bool_join_arc_slack", slack, band).map_err(join_escalate)? == Sign::Zero;
-    if !tie_clear {
-        decide_positive(
-            "bool_join_arc_clear",
-            Margin::of(margin.value().abs() - slack.value()),
-            band,
-        )
-        .map_err(join_escalate)?;
-    }
-    Ok(sign)
+    geom_core::k_stats::decide_across(
+        [name, "bool_join_arc_clear"],
+        turned_past(from, p).value(),
+        off_conic_slack(from, band),
+        band,
+    )
+    .map_err(join_escalate)
 }
 
 /// **Which half-turn of the germ's section conic its partner lies in**:
@@ -2322,10 +2309,11 @@ fn travel<T: Decide>(
 /// at the germ's own azimuth (no travel) or at the half-turn, and both
 /// sort ahead of every site genuinely `Behind`; within `Ahead`,
 /// [`along_sign`] orders a half-turn site by its turn like any other.
-/// A tie stands only where [`travel`]'s slack is itself within the band,
-/// so a partner at the half-turn reads `Ahead` on a circle and on a
-/// mild ellipse, and escalates where `cot ψ` at the germ's site makes
-/// the slack leave the band (from about `cot ψ = 0.5` on).
+/// A tie stands only where the distance and [`travel`]'s slack together
+/// are within the band, so a partner at the half-turn reads `Ahead` on a
+/// circle and on a mild ellipse, and escalates where `cot ψ` at the
+/// germ's site makes the slack leave the band (from about `cot ψ = 0.5`
+/// on).
 ///
 /// A straight germ line has no turn to read, so every partner is
 /// `Ahead` and the order is the chord alone — the planar pairing.
@@ -2855,6 +2843,10 @@ fn germ_loops<T: crate::props::AtRestPolicy>(
 /// Section escalations propagate; non-escalation classification
 /// failures at match time are a desync (the germ was minted FROM this
 /// pair's crossing).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn germ_section_loops<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&Body<T>, &Body<T>),
@@ -2905,9 +2897,25 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
         });
     }
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
+    let refused = |e| frame_refusal(e, (face_a, sa), (face_b, sb));
+    if matches!(
+        (sa.kind(), sb.kind()),
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Torus)
+            | (geom::SurfaceKind::Torus, geom::SurfaceKind::Plane)
+    ) {
+        // The table holds the pose the value read closed. It holds none
+        // of a pose the value read tilted, whose germs ride its carried
+        // components, nor any where no glue door read it; the pose is
+        // then decided as the value decides it, so the frame reads one
+        // answer either way: served where closed, a desync where tilted.
+        return match sections.plane_torus((body_a, face_a), (body_b, face_b)) {
+            Some(pose) => pt_germ_frame(pose),
+            None => plane_torus_frame(sa, sb, band),
+        }
+        .map_err(refused);
+    }
     let extent = frame_lever((sa, body_a, face_a), (sb, body_b, face_b), band)?;
-    pair_section_frame_at(sa, sb, extent, band)
-        .map_err(|e| frame_refusal(e, (face_a, sa), (face_b, sb)))
+    pair_section_frame_at(sa, sb, extent, band).map_err(refused)
 }
 
 /// **What a face pair's frame is levered at**: the consumed region's
@@ -2920,16 +2928,12 @@ fn frame_lever<T: Decide>(
     band: Band,
 ) -> Result<FrameExtent<T>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let witnesses = |body: &Body<T>, f: FaceKey| {
-        super::carrier_pair::face_witnesses(body, f).unwrap_or_else(|| {
-            unreachable!(
-                "{}, whose surface the caller resolved, does not resolve",
-                crate::entity::EntityId::Face(f)
-            )
-        })
-    };
-    let at =
-        frame_reading(sa, witnesses(body_a, face_a), witnesses(body_b, face_b)).map_err(desync)?;
+    let at = frame_reading(
+        sa,
+        || crate::cover::face_cover(body_a, face_a, band),
+        || crate::cover::face_cover(body_b, face_b, band),
+    )
+    .map_err(desync)?;
     frame_extent((sa, body_a, face_a), (sb, body_b, face_b), at, band).map_err(desync)
 }
 
@@ -2947,33 +2951,27 @@ fn germ_section_frame<T: crate::props::AtRestPolicy>(
 }
 
 /// **Where the germ frame reads its axis rows**: the centre of the
-/// curved face's boundary vertices (the first face's where both are
-/// curved), a point among those the section is consumed at, so the gap is
-/// read where the section is and not where a carrier's origin is stored.
-/// [`pair_section_frame_at`] levers the plane×cone and plane×torus pairs
-/// at their curved face's measures from this point ([`frame_extent`]).
-/// No lever is a ball chosen around the faces (`geom_brep::Reach`'s
-/// module docs).
+/// curved face's cover's ball (the first face's where both are curved;
+/// [`crate::cover::face_cover`], [`geom_brep::ExtentBall::of_cover`]), a
+/// point derived from the region the section is consumed on, so the gap
+/// is read where the section is and not where a carrier's origin is
+/// stored. [`pair_section_frame_at`] levers the plane×cone pair at its
+/// cone face's measures from this point ([`frame_extent`]). No lever is a ball chosen around the faces
+/// (`geom_brep::Reach`'s module docs).
 ///
 /// # Errors
 ///
-/// A face pair with no boundary vertices.
+/// A curved face with no cover.
 pub(super) fn frame_reading<T: Decide>(
     sa: &geom::Surface<T>,
-    on_a: Vec<geom_core::Point3<T>>,
-    on_b: Vec<geom_core::Point3<T>>,
+    cover_a: impl FnOnce() -> crate::cover::FaceCovered<T>,
+    cover_b: impl FnOnce() -> crate::cover::FaceCovered<T>,
 ) -> Result<geom_core::Point3<T>, &'static str> {
-    let curved = match sa {
-        geom::Surface::Plane { .. } => on_b,
-        _ => on_a,
-    };
-    let points: Vec<geom_brep::ExtentBall<T>> = curved
-        .into_iter()
-        .map(geom_brep::ExtentBall::point)
-        .collect();
-    geom_brep::ExtentBall::enclosing(&points)
-        .map(|ball| ball.center())
-        .ok_or("a germ face pair has no boundary vertices")
+    let plane_first = matches!(sa, geom::Surface::Plane { .. });
+    let curved = if plane_first { cover_b() } else { cover_a() };
+    curved
+        .map(|cover| geom_brep::ExtentBall::of_cover(&cover).center())
+        .map_err(|_| "a germ face pair's curved face has no cover")
 }
 
 /// **What [`pair_section_frame_at`] levers a pair at**: the consumed
@@ -2982,12 +2980,13 @@ pub(super) fn frame_reading<T: Decide>(
 pub(super) enum FrameExtent<T: geom_core::Real> {
     /// Nothing measured: the pair is levered by its radii.
     Radii,
-    /// A plane×torus pair's torus face: its farthest distance from `at`
-    /// ([`face_reach_from`](crate::cover::face_reach_from)).
-    Reach(geom_core::Lever<T>),
     /// A plane×cone pair's cone face, against the cone's axis
     /// ([`cone_face_reach`](crate::cover::cone_face_reach)).
     Cone(geom_brep::Reach<T>),
+    /// The ball of both faces' covers: the region a pose the value reads
+    /// elsewhere is read over (two cones of one aperture on parallel
+    /// axes).
+    Region(geom_brep::ExtentBall<T>),
 }
 
 /// **The consumed region's measure [`pair_section_frame_at`] levers at**,
@@ -2995,10 +2994,9 @@ pub(super) enum FrameExtent<T: geom_core::Real> {
 /// ([`crate::cover::face_cover`]). A plane×cone pair's section lies on
 /// the cone face, which hands the table its range along the cone's axis
 /// from `at` and its farthest distance from `at`: the measures the
-/// cone's split lane reads the same section at. A plane×torus pair's
-/// lies on the torus face, which hands its farthest distance from `at`,
-/// the one measure the torus's split lane levers it at. Every other
-/// pair is levered by its radii.
+/// cone's split lane reads the same section at. Every other pair is
+/// levered by its radii; a plane×torus pair is read on its pose
+/// ([`face_pair_section_loops`]).
 ///
 /// # Errors
 ///
@@ -3016,13 +3014,23 @@ pub(super) fn frame_extent<T: Decide>(
         (cone @ geom::Surface::Cone { .. }, geom::Surface::Plane { .. }) => {
             cone_reach((body_a, face_a), (body_b, face_b), at, cone, band)
         }
-        (geom::Surface::Plane { .. }, geom::Surface::Torus { .. }) => {
-            face_reach(body_b, face_b, at, band)
+        // Two cones: the ball of both faces' covers, where both have one,
+        // the region a pose the value reads elsewhere is read over
+        // ([`conic_section_frame_at`]); every other pair, its radii.
+        _ if sa.kind() != geom::SurfaceKind::Cone || sb.kind() != geom::SurfaceKind::Cone => {
+            Ok(FrameExtent::Radii)
         }
-        (geom::Surface::Torus { .. }, geom::Surface::Plane { .. }) => {
-            face_reach(body_a, face_a, at, band)
+        _ => {
+            let ball = |body, face| {
+                crate::cover::face_cover(body, face, band)
+                    .ok()
+                    .map(|cover| geom_brep::ExtentBall::of_cover(&cover))
+            };
+            Ok(ball(body_a, face_a)
+                .zip(ball(body_b, face_b))
+                .and_then(|(x, y)| geom_brep::ExtentBall::enclosing(&[x, y]))
+                .map_or(FrameExtent::Radii, FrameExtent::Region))
         }
-        _ => Ok(FrameExtent::Radii),
     }
 }
 
@@ -3066,14 +3074,14 @@ fn cone_reach<T: Decide>(
 /// the pair at (`glue::section_door`): the measure [`cone_reach`] takes
 /// of one face pair, taken over every met face pair on the surface pair
 /// (`pairs`, each its cone face then its plane face) from one point, the
-/// centre of the ball about all their cone faces' boundary vertices.
-/// How far any of them reaches either way along the cone's axis and
-/// from that point, each cone face narrowed to its plane face's window,
-/// so no one face's extent sets the lever for its pieces and siblings.
+/// centre of the ball of all their cone faces' covers' hull. How far any
+/// of them reaches either way along the cone's axis and from that point,
+/// each cone face narrowed to its plane face's window, so no one face's
+/// extent sets the lever for its pieces and siblings.
 ///
 /// # Errors
 ///
-/// A pair list with no boundary vertex, or a cone face whose reach does
+/// An empty pair list, or a cone face with no cover or whose reach does
 /// not read (a lone loop).
 pub(super) fn surface_pair_reach<T: Decide>(
     (cone_body, plane_body): (&Body<T>, &Body<T>),
@@ -3081,15 +3089,14 @@ pub(super) fn surface_pair_reach<T: Decide>(
     cone: &geom::Surface<T>,
     band: Band,
 ) -> Result<geom_brep::Reach<T>, &'static str> {
-    let corners: Vec<geom_brep::ExtentBall<T>> = pairs
-        .iter()
-        .filter_map(|&(fc, _)| super::carrier_pair::face_witnesses(cone_body, fc))
-        .flatten()
-        .map(geom_brep::ExtentBall::point)
-        .collect();
-    let at = geom_brep::ExtentBall::enclosing(&corners)
-        .ok_or("a plane×cone surface pair's cone faces have no boundary vertices")?
-        .center();
+    let at = crate::cover::hull_of_covers(
+        pairs
+            .iter()
+            .map(|&(fc, _)| crate::cover::face_cover(cone_body, fc, band)),
+    )
+    .ok_or("a plane×cone surface pair with no face pair")?
+    .map(|cover| geom_brep::ExtentBall::of_cover(&cover).center())
+    .map_err(|_| UNCOVERED_WALL)?;
     let mut most: Option<(T, T, geom_core::Lever<T>)> = None;
     for &(fc, fp) in pairs {
         let FrameExtent::Cone(geom_brep::Reach::Face {
@@ -3108,18 +3115,6 @@ pub(super) fn surface_pair_reach<T: Decide>(
     }
     let (below, above, across) = most.ok_or("a plane×cone surface pair with no face pair")?;
     Ok(geom_brep::Reach::of_face(at, (below, above), across))
-}
-
-/// [`frame_extent`]'s plane×torus arm: the torus face's reach from `at`.
-fn face_reach<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    at: geom_core::Point3<T>,
-    band: Band,
-) -> Result<FrameExtent<T>, &'static str> {
-    crate::cover::face_reach_from(body, face, at, band)
-        .map(FrameExtent::Reach)
-        .map_err(|_| UNCOVERED_WALL)
 }
 
 /// **The rulings lane's chords are rulings**: each wall's split lane,
@@ -3269,14 +3264,6 @@ pub(super) fn frame_refusal<T: geom_core::Real>(
                 verdict,
             }
         }
-        FrameError::Spiric { loops, section } => BooleanError::GermSectionSpiric {
-            a_face: a.0,
-            a_kind: a.1.kind(),
-            b_face: b.0,
-            b_kind: b.1.kind(),
-            loops,
-            section,
-        },
     }
 }
 
@@ -3288,8 +3275,7 @@ pub(super) fn frame_refusal<T: geom_core::Real>(
 pub(super) enum FrameError {
     /// A reading landed in the sliver band, refused as `decision`: a
     /// section predicate as the faces' section undecided
-    /// ([`FrameError::section`]), an operand's radius guard as [`BooleanDecision::Radius`]
-    /// ([`geom_brep::SectionError::RadiusEscalated`]).
+    /// ([`FrameError::section`]).
     Escalated {
         /// The decision the reading refuses as.
         decision: BooleanDecision,
@@ -3319,14 +3305,6 @@ pub(super) enum FrameError {
         convention: geom_brep::TorusConvention,
         /// Its decided verdict.
         verdict: geom_brep::recourse::Refused,
-    },
-    /// A plane cuts a torus in a general spiric quartic, which the
-    /// table routes to its unbuilt general rung.
-    Spiric {
-        /// The loops the section certificate reads.
-        loops: super::SpiricLoops,
-        /// The table's refusal.
-        section: geom_brep::SectionError,
     },
 }
 
@@ -3899,12 +3877,6 @@ pub(super) fn section_unbuilt(
         }
         Uncarried::Section(SectionError::Escalated(diag))
         | Uncarried::Carry(CarryError::Escalated(diag)) => section_undecided(*diag),
-        Uncarried::Section(SectionError::RadiusEscalated { radius, diag }) => {
-            BooleanError::Escalated {
-                decision: BooleanDecision::Radius(*radius),
-                diag: *diag,
-            }
-        }
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
@@ -4002,6 +3974,10 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::CylinderTorus(_)
             | P::TorusTorus(_)
             | P::ConeTorus(_)
+            | P::ConeCylinder(_)
+            | P::ConeCone(_)
+            | P::ConeSphere(_)
+            | P::PlaneTorus(_)
             | P::SplineImplicit(_)
             | P::SplinePair(_)
             | P::PlaneSphere(_)
@@ -4010,11 +3986,6 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
-                });
-            }
-            P::ConeCylinder(_) | P::ConeCone(_) => {
-                return Err(BooleanError::JoinDesync {
-                    what: "the section table holds a cone pair, which its glue door never reads",
                 });
             }
         },
@@ -4092,8 +4063,9 @@ pub(super) fn pair_section_frame_at<T: Decide>(
         {
             Ok(None)
         }
-        (Sf::Plane { .. }, Sf::Torus { .. }) => pt_germ_frame(sa, sb, extent, band),
-        (Sf::Torus { .. }, Sf::Plane { .. }) => pt_germ_frame(sb, sa, extent, band),
+        (Sf::Plane { .. }, Sf::Torus { .. }) | (Sf::Torus { .. }, Sf::Plane { .. }) => Err(
+            FrameError::Desync("a plane×torus frame is read on its pose, not on its kinds"),
+        ),
         _ => {
             conic_section_frame_at(sa, sb, extent, band).map(|frame| frame.map(SectionLoops::conic))
         }
@@ -4124,6 +4096,21 @@ fn conic_section_frame_at<T: Decide>(
     {
         return Err(FrameError::NoArm);
     }
+    // Likewise a sphere on a cone's axis (the closed form's circles).
+    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere)) =
+        geom_brep::pair_section::ConeRuledPose::decide_sphere(sa, sb, band)
+    {
+        return Err(FrameError::NoArm);
+    }
+    // Likewise two cones of one aperture on parallel axes (the plane
+    // conic), read over the two faces' region; two through one apex take
+    // their rulings' plane before any frame.
+    if let FrameExtent::Region(region) = &extent
+        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere)) =
+            geom_brep::pair_section::ConeRuledPose::decide(sa, sb, *region, band)
+    {
+        return Err(FrameError::NoArm);
+    }
     if geom_brep::pair_section::serves(sa.kind(), sb.kind()) {
         return Err(FrameError::Desync(
             "a pair the section value builds is read by its section's components, not by a frame",
@@ -4138,15 +4125,15 @@ fn conic_section_frame_at<T: Decide>(
 }
 
 /// A germ pair's section refusal that is not the table's verdict on the
-/// pair's locus: an undecided degeneracy, or a conic carrier whose
-/// minor semi-axis the constructor could not decide positive,
+/// pair's locus: an undecided degeneracy, or a carrier constructor's
+/// escalation (a minor semi-axis it could not decide positive, a frame
+/// whose length the band left open: [`geom_brep::SectionError::escalation`]),
 /// escalates; anything else is a desync.
 fn section_refusal(e: geom_brep::SectionError) -> FrameError {
+    if let Some(diag) = e.escalation() {
+        return FrameError::section(diag);
+    }
     match e {
-        geom_brep::SectionError::Escalated(diag)
-        | geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)) => {
-            FrameError::section(diag)
-        }
         geom_brep::SectionError::DegenerateTorus(refusal) => match refusal.standing() {
             geom_brep::TorusStanding::Ranked(diag) => FrameError::Escalated {
                 decision: BooleanDecision::Torus(refusal.convention),
@@ -4212,6 +4199,10 @@ pub(super) enum PkSection<T: geom_core::Real> {
 ///
 /// The section's refusals ([`section_refusal`]), and a line pair whose
 /// lines are no lines.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(super) fn pk_section<T: Decide>(
     plane: &geom::Surface<T>,
     cone: &geom::Surface<T>,
@@ -4267,8 +4258,9 @@ pub(super) fn pk_section<T: Decide>(
     }
 }
 
-/// **The plane×torus germ frame**, through THE table's own
-/// [`geom_brep::plane_torus_section`]. Each served section is two loops,
+/// **The plane×torus germ frame**, read off the section value's pose
+/// ([`geom_brep::PlaneTorusPose::closed_form`]), so the frame takes the
+/// closed form exactly where the value does. Each served section is two loops,
 /// each with a frame it turns about strictly monotonically:
 ///
 /// - **meridian circles** (the plane holds the axis): each circle's own
@@ -4292,30 +4284,16 @@ pub(super) fn pk_section<T: Decide>(
 /// Each loop margin is at least `√((R − r)² − d²)` or `√(r² − h²)` at
 /// every point of the section, which the table decided positive.
 ///
-/// A general plane cuts a spiric quartic, which the table routes to its
-/// unbuilt general rung; that refuses as [`FrameError::Spiric`], naming
-/// the loops by the section certificate's own margins
-/// ([`section_cert::torus_plane_loops`](super::section_cert::torus_plane_loops)).
-/// A tangent circle or no section under a minted germ is the desync the
-/// sphere arm's tangent point is. Where the table routes the pose to its
-/// general rung and the certificate's unlevered margins read it touching
-/// or empty, the two readings straddle the band about one pose, which
-/// escalates ([`PT_TOUCHING_UNDER_A_GERM`]), as does a certificate
-/// margin left undecided.
-///
-/// Levered at the torus face's reach from the reading point
-/// ([`FrameExtent::Reach`]); any other extent is a desync.
+/// A tilted plane cuts a spiric quartic, the section value's, which the
+/// operation's section table holds, so a germ on it is read by its
+/// components and a tilted pose reaching this frame is a desync.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn pt_germ_frame<T: Decide>(
-    plane: &geom::Surface<T>,
-    torus: &geom::Surface<T>,
-    extent: FrameExtent<T>,
-    band: Band,
+    pose: &geom_brep::PlaneTorusPose<T>,
 ) -> Result<Option<SectionLoops<T>>, FrameError> {
-    let FrameExtent::Reach(lever) = extent else {
-        return Err(FrameError::Desync(
-            "a plane×torus frame was levered at no torus face's reach",
-        ));
-    };
     let (
         &geom::Surface::Plane {
             frame: plane_frame, ..
@@ -4323,16 +4301,15 @@ fn pt_germ_frame<T: Decide>(
         &geom::Surface::Torus {
             frame: torus_frame,
             major_radius: big_r,
-            minor_radius: r,
             ..
         },
-    ) = (plane, torus)
+    ) = (pose.plane(), pose.torus())
     else {
         return Err(FrameError::Desync(
-            "the plane×torus frame was handed another kind pair",
+            "the plane×torus pose holds another kind pair",
         ));
     };
-    let (q, n) = (plane_frame.origin(), plane_frame.axis_unit());
+    let n = plane_frame.axis_unit();
     let (c, a) = (torus_frame.origin(), torus_frame.axis_unit());
     let carried = || FrameError::Desync("plane×torus classification carried another carrier");
     let circle = |curve: geom::Curve3<T>| match curve {
@@ -4345,7 +4322,7 @@ fn pt_germ_frame<T: Decide>(
         }
         _ => Err(carried()),
     };
-    let section = geom_brep::plane_torus_section(plane, torus, lever, band);
+    let section = pose.closed_form().cloned();
     let split = section
         .as_ref()
         .ok()
@@ -4394,27 +4371,25 @@ fn pt_germ_frame<T: Decide>(
         ) => Err(FrameError::Desync(
             "germ pair's plane×torus section is not a locus",
         )),
-        Err(e @ geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
-            let axis = geom::Line { origin: c, dir: a };
-            match super::section_cert::torus_plane_loops((axis, big_r, r), (q, n.get()), band) {
-                Ok(Some(loops)) => Err(FrameError::Spiric { loops, section: e }),
-                Ok(None) => Err(FrameError::section(crate::invalid_margin::invalid(
-                    band,
-                    PT_TOUCHING_UNDER_A_GERM,
-                ))),
-                Err(diag) => Err(FrameError::section(diag)),
-            }
-        }
+        Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => Err(FrameError::Desync(
+            "a tilted plane×torus pose, the section value's, reached the closed form's frame",
+        )),
         Err(e) => Err(section_refusal(e)),
     }
 }
 
-/// [`pt_germ_frame`]'s escalation where the table, levered at the torus
-/// face's reach, routes a pose to its general rung and the section
-/// certificate's unlevered margins read it touching or empty: two
-/// readings of one pose straddling the band
-/// ([`crate::invalid_margin::invalid`]).
-const PT_TOUCHING_UNDER_A_GERM: &str = "bool_join_torus_section_touching_under_a_germ";
+/// [`pt_germ_frame`] on the pose of `sa` against `sb`, decided as the
+/// section value decides it ([`face_pair_section_loops`]).
+pub(super) fn plane_torus_frame<T: Decide>(
+    sa: &geom::Surface<T>,
+    sb: &geom::Surface<T>,
+    band: Band,
+) -> Result<Option<SectionLoops<T>>, FrameError> {
+    match geom_brep::PlaneTorusPose::decide(sa, sb, band) {
+        Some(pose) => pt_germ_frame(&pose.map_err(|r| section_refusal(r.into()))?),
+        None => Err(FrameError::Desync("not a plane and a torus")),
+    }
+}
 
 #[cfg(test)]
 pub(super) fn germs_face_each_other<T: Decide>(
@@ -4789,18 +4764,8 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
             crate::ring_path::Carrier::of(surface()),
         ) {
             (Some(normal), _) => RingFace::Plane(normal.vec()),
-            (
-                None,
-                Some(
-                    crate::ring_path::Carrier::Quadric(
-                        crate::ring_path::Quadric::Cylinder { .. }
-                        | crate::ring_path::Quadric::Sphere { .. }
-                        | crate::ring_path::Quadric::Torus { .. },
-                    )
-                    | crate::ring_path::Carrier::Wall(_),
-                ),
-            ) => RingFace::Carried,
-            _ => {
+            (None, Some(_)) => RingFace::Carried,
+            (None, None) => {
                 return Err(BooleanError::CurvedBooleanUnsupported {
                     operand,
                     face,
@@ -4888,8 +4853,8 @@ enum RoleLane<T: geom_core::Real> {
     Ring { face: FaceKey, normal: Vec3<T> },
     /// A ring of the sphere, cone or torus `face`.
     QuadricRing { face: FaceKey },
-    /// A ring of the cylinder, sphere, torus or spline `face` a carried
-    /// chord closes.
+    /// A ring of the cylinder, sphere, cone, torus or spline `face` a
+    /// carried chord closes.
     CarriedRing { face: FaceKey },
 }
 
@@ -4997,7 +4962,7 @@ fn ring_order<T: Decide>(
 /// closed along the plane this solid's chords lie in; a sphere, cone or
 /// torus face ([`IslandClosing::Quadric`]) asks it without a chart,
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
-/// a carried chord's cylinder, sphere, torus or spline face
+/// a carried chord's cylinder, sphere, cone, torus or spline face
 /// ([`IslandClosing::Carried`]) the same, closed by the chord's arc.
 fn ring_run_ccw<T: crate::props::AtRestPolicy>(
     (body, operand): (&Body<T>, Operand),
@@ -5183,8 +5148,7 @@ fn slit_tip_on<T: crate::props::AtRestPolicy>(
         .find_map(|v| {
             let paired = red
                 .contacts
-                .vv
-                .iter()
+                .vv()
                 .filter_map(|c| match side {
                     Operand::A => (c.record.a == v).then_some(c.record.b),
                     Operand::B => (c.record.b == v).then_some(c.record.a),
@@ -5684,19 +5648,28 @@ fn seam_germ_side<T: Decide>(
             // circle: the lever its germ is read at. A closed chord, its two
             // ends one point, reads by it as any other.
             let extent = d.norm() * (t1 - t0).abs();
-            let n_r = match crate::face_normal::face_outward_normal_at(body, region, mid, band) {
-                Ok(Some(n_r)) => n_r.vec(),
-                Ok(None) => {
-                    return Rung::Aborts(Err(desync(
-                        "a section chord's region no longer resolves",
-                    )));
+            let n_r = match held_normal((body, other_is.other()), region, mid, band, REGION_GONE) {
+                Ok(Ok(n_r)) => n_r,
+                // A region on a spline sheet has no normal arm at a point,
+                // and the chord lies on its boundary, where a placement
+                // finds no in-trim foot: a limit
+                // (`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal`).
+                Ok(Err(why @ HoldingUnread::Spline)) => {
+                    return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
+                        .map_kept(|_| ());
                 }
+                Ok(Err(HoldingUnread::Placement { .. } | HoldingUnread::Trim)) => {
+                    return Rung::Aborts(Err(BooleanError::ClassificationInvariant {
+                        what: "a region's normal reading answered as a placement",
+                    }));
+                }
+                Err(e) => return Rung::Aborts(Err(e)),
                 // A normal refused in band or at a limit is kept; an abort
                 // is answered by its own row. No row is assumed away:
                 // a horn or spindle torus here is the operand's invalid
                 // input, not a kernel fault, whichever door it came
                 // through (`Replay`'s "A tier-3 premise at a dual").
-                Err(why) => {
+                Ok(Err(HoldingUnread::Normal { why, .. })) => {
                     return match why.standing() {
                         Ok(standing) => standing.rung(why),
                         Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(
@@ -5761,19 +5734,23 @@ const SEAM_GERM_SIDE: &str = "bool_join_seam_germ_side";
 const SEAM_GERM_ON_PLANE: &str = "bool_join_seam_germ_on_plane";
 
 /// The outward normal at `q` of the one face of `other` that holds `q`
-/// strictly inside ([`crate::contain::face_placement`]); `Ok(None)`
+/// strictly inside ([`crate::contain::face_placement_charted`]), a
+/// spline face's read at the in-trim foot that placement found
+/// ([`spline_held_normal`]); `Ok(None)`
 /// where no face does, or two do, or `q` lies on a face's boundary; and
 /// the refusal, carried ([`HoldingUnread`]), where a placement or the
 /// holding face's normal did not read.
 ///
 /// # Errors
 ///
-/// [`BooleanError::JoinDesync`] where the holding face no longer
-/// resolves.
+/// [`BooleanError::JoinDesync`] where the holding face, placed, no
+/// longer resolves when its normal is read ([`held_normal`],
+/// [`spline_held_normal`]).
 ///
 /// # Panics
 ///
-/// On a stale face, as [`super::ops::place_witness`] does.
+/// Where the placement door answers that a face of `other` it walks is
+/// stale, as [`super::ops::place_witness`] does.
 fn holding_face_normal<T: Decide>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
@@ -5782,18 +5759,23 @@ fn holding_face_normal<T: Decide>(
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut held = None;
     for (f, _) in other.faces() {
-        match crate::contain::face_placement(other, f, q, band, SEAM_GERM_ON_PLANE) {
-            Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => {
-                if held.replace(f).is_some() {
+        match crate::contain::face_placement_charted(other, f, q, band, SEAM_GERM_ON_PLANE) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), uv)) => {
+                if held.replace((f, uv)).is_some() {
                     return Ok(Ok(None));
                 }
             }
-            Ok(CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out))) => {
-            }
-            Ok(CurvedPlacement::Trim(Some(
-                FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
-            ))) => return Ok(Ok(None)),
-            Ok(CurvedPlacement::Trim(None)) => return Ok(Err(HoldingUnread::Trim)),
+            Ok((
+                CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)),
+                _,
+            )) => {}
+            Ok((
+                CurvedPlacement::Trim(Some(
+                    FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+                )),
+                _,
+            )) => return Ok(Ok(None)),
+            Ok((CurvedPlacement::Trim(None), _)) => return Ok(Err(HoldingUnread::Trim)),
             Err(PlacementError::Door(super::ContainError::StaleFace(face))) => {
                 crate::contain::driver_face_stale(face)
             }
@@ -5806,14 +5788,85 @@ fn holding_face_normal<T: Decide>(
             }
         }
     }
-    let Some(held) = held else {
+    let Some((held, uv)) = held else {
         return Ok(Ok(None));
     };
-    match crate::face_normal::face_outward_normal_at(other, held, q, band) {
-        Ok(Some(n)) => Ok(Ok(Some(n.vec()))),
-        Ok(None) => Err(BooleanError::JoinDesync {
-            what: "the face holding a section chord no longer resolves",
-        }),
+    match (
+        held_normal((other, other_is), held, q, band, HOLDER_GONE)?,
+        uv,
+    ) {
+        (Err(HoldingUnread::Spline), Some(uv)) => {
+            spline_held_normal((other, other_is), held, uv, q, band).map(|n| n.map(Some))
+        }
+        (n, _) => Ok(n.map(Some)),
+    }
+}
+
+/// **A spline holding face's outward normal at the in-trim foot `uv`
+/// its placement read `q` at**
+/// ([`crate::face_normal::spline_outward_normal_at`]). The placement
+/// returns the first in-trim cell it decides and certifies nothing
+/// about a second in-trim sheet within the band of `q`, so this reads
+/// that one sheet's normal as the face's
+/// (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+///
+/// # Errors
+///
+/// [`BooleanError::JoinDesync`] where `held` no longer resolves to a
+/// spline face on a surface: its placement just read a chart point on
+/// one.
+fn spline_held_normal<T: Decide>(
+    (other, other_is): (&Body<T>, Operand),
+    held: FaceKey,
+    uv: (f64, f64),
+    q: Point3<T>,
+    band: Band,
+) -> Result<Result<Vec3<T>, HoldingUnread>, BooleanError> {
+    use crate::face_normal::SplineNormalError;
+    match crate::face_normal::spline_outward_normal_at(other, held, uv, q, band) {
+        Ok(n) => Ok(Ok(n.vec())),
+        Err(SplineNormalError::At(why)) => Ok(Err(HoldingUnread::Normal {
+            operand: other_is,
+            face: held,
+            why,
+        })),
+        Err(
+            SplineNormalError::StaleFace
+            | SplineNormalError::NotSpline
+            | SplineNormalError::PlaceholderChart,
+        ) => Err(BooleanError::JoinDesync { what: HOLDER_GONE }),
+    }
+}
+
+/// [`held_normal`]'s desync where a holding face does not resolve.
+const HOLDER_GONE: &str = "the face holding a section chord no longer resolves";
+/// [`held_normal`]'s desync where a chord's region does not resolve.
+const REGION_GONE: &str = "a section chord's region no longer resolves";
+
+/// **The outward normal at `q` of `held`**, a face of `other`: the face
+/// holding a chord's point, or the region a chord bounds. Where it does
+/// not read, it is told apart by why ([`NoNormalAt`]): a face on a
+/// spline or spindle sheet has no normal arm at a point
+/// ([`crate::face_normal::face_outward_normal_or_why`]), a limit, carried
+/// as [`HoldingUnread::Spline`]; a key that no longer resolves, or a
+/// face with no surface, is a kernel defect.
+///
+/// # Errors
+///
+/// [`BooleanError::JoinDesync`], saying `gone`, where `held` does not
+/// resolve to a face on a surface.
+fn held_normal<T: Decide>(
+    (other, other_is): (&Body<T>, Operand),
+    held: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    gone: &'static str,
+) -> Result<Result<Vec3<T>, HoldingUnread>, BooleanError> {
+    let desync = || BooleanError::JoinDesync { what: gone };
+    match crate::face_normal::face_outward_normal_or_why(other, held, q, band) {
+        Ok(Ok(n)) => Ok(Ok(n.vec())),
+        Ok(Err(NoNormalAt::UnreadKind(_))) => Ok(Err(HoldingUnread::Spline)),
+        Ok(Err(NoNormalAt::Unresolved)) => Err(desync()),
         Err(why) => Ok(Err(HoldingUnread::Normal {
             operand: other_is,
             face: held,
@@ -5843,6 +5896,13 @@ enum HoldingUnread {
     },
     /// A curved face's trim the door does not read. A limit.
     Trim,
+    /// A face on a spline or spindle sheet whose normal has no arm at a
+    /// point, with no chart point to read it at: a chord's region, or a
+    /// holding face whose placement found no in-trim foot (a spindle
+    /// sheet's, whose placement returns none). A limit, which
+    /// the chord ladder passes, so like [`Self::Trim`] it carries only
+    /// its class.
+    Spline,
     /// The holding face's normal at the point refused.
     Normal {
         /// The operand the face is of.
@@ -5870,7 +5930,7 @@ impl HoldingUnread {
                 why: PlacementError::Door(e),
                 ..
             } => e.refusal(),
-            Self::Trim => Ok(geom_brep::ladder::Refusal::Limit),
+            Self::Trim | Self::Spline => Ok(geom_brep::ladder::Refusal::Limit),
             Self::Normal { why, .. } => why.refusal(),
         }
     }
@@ -5903,7 +5963,8 @@ impl HoldingUnread {
                 why: PlacementError::OnPlane(_),
                 ..
             }
-            | Self::Trim => BooleanError::ClassificationInvariant {
+            | Self::Trim
+            | Self::Spline => BooleanError::ClassificationInvariant {
                 what: HOLDING_OFF_SURFACE,
             },
         }
@@ -5969,12 +6030,229 @@ fn loop_roles(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod holding_rows {
     use geom_core::{Band, Point3, Tol};
 
-    use super::{HoldingUnread, holding_face_normal};
+    use super::{HoldingUnread, held_normal, holding_face_normal};
     use crate::face_normal::NormalAtError;
+
+    /// **A face whose normal does not read is told apart by why**
+    /// ([`super::held_normal`], over [`crate::face_normal::NoNormalAt`]):
+    /// - a face on a spline sheet, read at a point with no chart point
+    ///   (the region a chord bounds, under either `gone`): no normal arm,
+    ///   a limit ([`HoldingUnread::Spline`]) the chord ladder passes. A
+    ///   holding face is read at its placement's foot instead
+    ///   ([`super::holding_face_normal`], the rows below);
+    /// - a face with no surface yet, and a key that resolves to no face
+    ///   of the operand: a kernel defect (`JoinDesync`), saying which.
+    ///
+    /// Red where a spline face is read as a desync, as it was where both
+    /// readings mapped `face_outward_normal_at`'s `None`, or where a
+    /// pending or stale face is read as a limit.
+    #[test]
+    fn a_spline_face_is_a_limit_and_a_pending_face_or_a_stale_key_a_desync() {
+        use super::super::{BooleanError, Operand};
+        use super::{HOLDER_GONE, REGION_GONE};
+        use crate::test_support_fixtures::half_disc_cap;
+        let tol = Tol::witness();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let q = Point3::new(0.0, 0.5, 0.0);
+        // The fixture leaves the lamina's back face pending.
+        let (pending_body, _, _) = half_disc_cap(0.0, tol);
+        let pending = pending_body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| pending_body.face(*f).is_some_and(|x| x.surface().is_err()))
+            .expect("the lamina's back face is pending");
+        for gone in [HOLDER_GONE, REGION_GONE] {
+            let held = held_normal((&pending_body, Operand::A), pending, q, band, gone);
+            assert!(
+                matches!(held, Err(BooleanError::JoinDesync { what }) if what == gone),
+                "a face with no surface, a desync saying {gone:?}: {held:?}"
+            );
+        }
+        let mut body = pending_body.clone();
+        crate::fixtures::describe_pending_as(
+            &mut body,
+            &crate::fixtures::patch_spanning(
+                Point3::new(-1.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ),
+        );
+        for gone in [HOLDER_GONE, REGION_GONE] {
+            let held = held_normal((&body, Operand::A), pending, q, band, gone);
+            assert!(
+                matches!(&held, Ok(Err(why @ HoldingUnread::Spline))
+                    if why.refusal() == Ok(geom_core::ladder::Refusal::Limit)),
+                "a spline face, a limit: {held:?}"
+            );
+        }
+        let block = crate::test_support_fixtures::prism_z::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            0.0,
+            1.0,
+            tol,
+        );
+        let stale = block
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| body.face(*f).is_none())
+            .expect("the block has a face key the cap does not resolve");
+        let held = held_normal(
+            (&body, Operand::A),
+            stale,
+            Point3::origin(),
+            band,
+            HOLDER_GONE,
+        );
+        assert!(
+            matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
+            "a key that resolves to no face, a desync: {held:?}"
+        );
+    }
+
+    /// **A chord held strictly inside a spline face reads that face's
+    /// outward normal at the in-trim foot its placement read**
+    /// ([`super::holding_face_normal`], over
+    /// [`crate::face_normal::spline_outward_normal_at`]): the dome's chart
+    /// normal at `(¼, ½)`, square to both chart tangents there and leaning
+    /// `−x`, away from the crown.
+    ///
+    /// Red where the holding read drops the foot and passes the chord as
+    /// a limit ([`HoldingUnread::Spline`]), or reads the normal at
+    /// another chart point.
+    #[test]
+    fn a_chord_held_inside_a_spline_face_reads_its_normal_at_the_foot() {
+        use super::super::Operand;
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, _) = domed_cube();
+        let (u, v) = (0.25, 0.5);
+        let q = dome().eval(u, v);
+        let h = 1e-6;
+        let tangent = |a: Point3<f64>, b: Point3<f64>| (b - a) / (2.0 * h);
+        let s_u = tangent(dome().eval(u - h, v), dome().eval(u + h, v));
+        let s_v = tangent(dome().eval(u, v - h), dome().eval(u, v + h));
+        let held = holding_face_normal((&body, Operand::A), q, band);
+        let Ok(Ok(Some(n))) = held else {
+            panic!("a chord inside the dome reads its normal: {held:?}");
+        };
+        assert!(
+            n.dot(s_u).abs() < 1e-6 && n.dot(s_v).abs() < 1e-6,
+            "square to the chart at the foot: {n:?}"
+        );
+        assert!(
+            n.z > 0.0 && n.x < 0.0,
+            "outward, leaning away from the crown: {n:?}"
+        );
+    }
+
+    /// **The reverted dome holds each chord with its normal flipped**:
+    /// the face's sense is folded into the normal read at the foot, at the
+    /// interior, near a chart edge, at the crown and near a corner.
+    ///
+    /// Red where the spline arm reads the chart normal without the face's
+    /// sense.
+    #[test]
+    fn the_reverted_dome_holds_its_chords_with_the_normal_flipped() {
+        use super::super::Operand;
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, top) = domed_cube();
+        let reverted = body.revert().unwrap();
+        assert!(
+            !reverted.get_face(top).unwrap().sense,
+            "the dome is reverted"
+        );
+        for (u, v) in [(0.25, 0.5), (1e-4, 0.5), (0.5, 0.5), (0.999, 0.001)] {
+            let q = dome().eval(u, v);
+            let fwd = holding_face_normal((&body, Operand::A), q, band);
+            let rev = holding_face_normal((&reverted, Operand::A), q, band);
+            let (Ok(Ok(Some(a))), Ok(Ok(Some(b)))) = (&fwd, &rev) else {
+                panic!("({u}, {v}): {fwd:?} / {rev:?}");
+            };
+            assert!(
+                (*a + *b).norm() < 1e-9,
+                "({u}, {v}): flipped: {a:?} vs {b:?}"
+            );
+            assert!(a.z > 0.0, "({u}, {v}): outward up: {a:?}");
+        }
+    }
+
+    /// **A chord point half a band off the dome still reads its normal**:
+    /// the placement holds it in the face, and the normal is read at the
+    /// foot it found.
+    ///
+    /// Red where the spline arm demands the point on the chart exactly.
+    #[test]
+    fn a_point_half_a_band_off_the_dome_reads_its_normal() {
+        use super::super::Operand;
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, _) = domed_cube();
+        let q = dome().eval(0.3, 0.7) + geom_core::Vec3::new(0.0, 0.0, band.zero() * 0.5);
+        let held = holding_face_normal((&body, Operand::A), q, band);
+        assert!(matches!(held, Ok(Ok(Some(n))) if n.z > 0.0), "{held:?}");
+    }
+
+    /// **A spline holding face's normal is told apart by why**
+    /// ([`super::spline_held_normal`]):
+    /// - a point the chart reads off at the foot: the normal's own
+    ///   refusal, carried ([`HoldingUnread::Normal`], `OffSurface`);
+    /// - a key that is not a spline face, or resolves to none: a kernel
+    ///   defect (`JoinDesync`), since its placement just read a chart
+    ///   point on one.
+    ///
+    /// Red where either is read as the other, or as a limit.
+    #[test]
+    fn a_spline_holders_normal_refusal_is_its_own_and_a_lost_face_a_desync() {
+        use super::super::{BooleanError, Operand};
+        use super::{HOLDER_GONE, spline_held_normal};
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, top) = domed_cube();
+        let uv = (0.25, 0.5);
+        let off = dome().eval(uv.0, uv.1) + geom_core::Vec3::new(0.0, 0.0, 1e-3);
+        let held = spline_held_normal((&body, Operand::B), top, uv, off, band);
+        assert!(
+            matches!(
+                &held,
+                Ok(Err(HoldingUnread::Normal { operand: Operand::B, face, why: NormalAtError::OffSurface }))
+                    if *face == top
+            ),
+            "a point off the chart at its foot, the normal's refusal: {held:?}"
+        );
+        let plane = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| *f != top)
+            .expect("the cube has a planar side");
+        let q = dome().eval(uv.0, uv.1);
+        // Ten faces against the cube's six, so one key resolves to none.
+        let octagon: Vec<(f64, f64)> = (0..8)
+            .map(|k| {
+                let t = f64::from(k) * core::f64::consts::FRAC_PI_4;
+                (t.cos(), t.sin())
+            })
+            .collect();
+        let block =
+            crate::test_support_fixtures::prism_z::<f64>(&octagon, 0.0, 1.0, Tol::witness());
+        let stale = block
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| body.face(*f).is_none())
+            .expect("the prism has a face key the cube does not resolve");
+        for (what, face) in [("a planar face", plane), ("a stale key", stale)] {
+            let held = spline_held_normal((&body, Operand::A), face, uv, q, band);
+            assert!(
+                matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
+                "{what}, a desync: {held:?}"
+            );
+        }
+    }
 
     /// **A chord held at a cone's apex is a refusal, not a face that does
     /// not hold it**: a cone cap holds its apex inside, and the cone's
@@ -6060,7 +6338,17 @@ mod holding_rows {
         );
         let band = Band::new(1e-9, 1e-8).unwrap();
         let half = 0.5 * (band.zero() + band.escalate());
-        let (body, _, _) = half_disc_cap(0.0, tol);
+        // The lamina's back face, left pending by the fixture, described
+        // as a spline patch through the cap's plane: a face whose trim
+        // the door does not read.
+        let (mut body, _, _) = half_disc_cap(0.0, tol);
+        crate::fixtures::describe_pending_as(
+            &mut body,
+            &crate::fixtures::patch_spanning(
+                Point3::new(-1.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ),
+        );
         let held = holding_face_normal((&body, Operand::A), Point3::new(0.0, 0.5, half), band);
         assert!(
             matches!(&held, Ok(Err(why @ HoldingUnread::Trim))
@@ -6397,39 +6685,154 @@ mod travel_rows {
             "circle"
         );
     }
+    /// [`germ_arm`] of the germ at `t = −π/4` turning clockwise and a
+    /// partner `bands` bands of arc past its antipode, on lane `T`.
+    fn half_turn_arm_on<T: geom_core::Decide>(k: f64, bands: f64) -> Result<GermArm, BooleanError> {
+        half_turn_arm_in::<T>(k, bands * band().zero(), band())
+    }
+
+    /// [`germ_arm`] in `band` of the germ at `t = −π/4` turning
+    /// clockwise and a partner `arc` metres past its antipode.
+    fn half_turn_arm_in<T: geom_core::Decide>(
+        k: f64,
+        arc: f64,
+        band: Band,
+    ) -> Result<GermArm, BooleanError> {
+        let (germ, dir) = at(k, -FRAC_PI_4);
+        let speed = (k * k * 0.5 + 0.5).sqrt();
+        let (site, tangent) = at(k, -FRAC_PI_4 + core::f64::consts::PI + arc / speed);
+        let turn = Turn::<T>::facing(
+            geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            (germ.map(T::from_f64), (dir * -1.0).map(T::from_f64)),
+            (site.map(T::from_f64), tangent.map(T::from_f64)),
+            band,
+        )
+        .unwrap();
+        assert!(turn.is_some(), "the germ and its partner face");
+        germ_arm(turn, band)
+    }
+
+    /// [`half_turn_arm_on`] at `f64`.
+    fn half_turn_arm(k: f64, bands: f64) -> Result<GermArm, BooleanError> {
+        half_turn_arm_on::<f64>(k, bands)
+    }
+
     /// **A partner at the germ's half-turn reads `Ahead` only where the
     /// slack is within the band.** The germ at `t = −π/4` turning
     /// clockwise, its partner at the antipode: the margin is zero, a tie,
     /// which stands on a circle (`cot ψ` 0) and escalates at `k = 10`,
-    /// where `cot ψ` is 4.95 there.
+    /// where `cot ψ` is 4.95 there and the slack, 9.9 bands, leaves the
+    /// tie's own row in band.
     #[test]
     fn a_partner_at_the_half_turn_reads_ahead_only_where_the_slack_is_in_band() {
-        let arm = |k: f64| {
-            let (germ, dir) = at(k, -FRAC_PI_4);
-            let (site, tangent) = at(k, -FRAC_PI_4 + core::f64::consts::PI);
-            let turn = Turn::facing(
-                geom::Line {
-                    origin: Point3::origin(),
-                    dir: geom_core::UnitVec3::exact_z(),
-                },
-                (germ, dir * -1.0),
-                (site, tangent),
-                band(),
-            )
-            .unwrap();
-            assert!(turn.is_some(), "the germ and its partner face");
-            germ_arm(turn, band())
-        };
+        let arm = |k: f64| half_turn_arm(k, 0.0);
         assert!(matches!(arm(1.0), Ok(GermArm::Ahead)), "circle");
         assert!(
             matches!(
                 arm(10.0),
                 Err(BooleanError::Escalated { ref diag, .. })
-                    if matches!(diag.predicate, Some("bool_join_arc_slack" | "bool_join_arc_clear"))
+                    if diag.predicate == Some("bool_join_arc_ahead")
             ),
             "k = 10: {:?}",
             arm(10.0).err()
         );
+    }
+
+    /// **A tie the sites' slack hides offers a tolerance only where
+    /// one decides it.** The slack is the band's own zero times
+    /// `2·cot ψ`, so it shrinks with the tolerance and the bracket
+    /// about the reading shrinks with it:
+    ///
+    /// - at aspect 10 (`cot ψ` 4.95) a partner at the half-turn reads
+    ///   zero, and the slack is all there is: the bracket holds zero,
+    ///   the refusal states the far reading and offers no tolerance;
+    /// - at aspect `0.4 + √1.16` (`cot ψ` 0.4) a partner `3e-9 m` past
+    ///   the half-turn reads `3.8e-9` across its slack in a band of
+    ///   `1e-9`: the refusal offers the tolerance its floor, `2.2e-9`,
+    ///   decides at, and the same pair read in that band is ordered.
+    #[test]
+    fn a_tie_across_the_slack_offers_only_a_tolerance_that_orders_the_pair() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let refused = |k: f64, arc: f64| match half_turn_arm_in::<f64>(k, arc, band) {
+            Err(BooleanError::Escalated { diag, .. })
+                if diag.predicate == Some("bool_join_arc_ahead") =>
+            {
+                diag
+            }
+            other => panic!("k = {k}, {arc:e} m: {:?}", other.err()),
+        };
+        assert!(
+            !refused(10.0, 0.0).offers_tolerance(),
+            "a reading that is all slack: {}",
+            refused(10.0, 0.0)
+        );
+        assert!(
+            matches!(
+                refused(10.0, 0.0).margin.diagnostic_f64_for_error_text(),
+                geom_core::ErrorTextReading::Value(far) if (far - 9.9e-9).abs() < 1e-12
+            ),
+            "its sentence states the far reading, the slack: {}",
+            refused(10.0, 0.0)
+        );
+        let k = 0.4 + 1.16_f64.sqrt();
+        let offered = refused(k, 3e-9)
+            .offered_band()
+            .expect("a floor with a size");
+        assert!(
+            (offered.zero() - 2.2e-10).abs() < 1e-12,
+            "the floor's size over K: {:e}",
+            offered.zero()
+        );
+        assert!(
+            half_turn_arm_in::<f64>(k, 3e-9, offered).is_ok(),
+            "read in the offered band: {:?}",
+            half_turn_arm_in::<f64>(k, 3e-9, offered).err()
+        );
+    }
+
+    /// **A reading and a slack each within the band do not tie
+    /// together.** At aspect `0.4 + √1.16` the germ's `cot ψ` is `0.4`,
+    /// so the sites' slack is `0.8` of the band's zero; a partner `0.8`
+    /// bands of arc past the half-turn reads as far. Either alone is a
+    /// tie, and the two sum to `1.6` bands, which is no tie: the row
+    /// escalates under the reading's own name, on both lanes.
+    #[test]
+    fn a_reading_and_a_slack_each_within_the_band_do_not_tie_together() {
+        let k = 0.4 + 1.16_f64.sqrt();
+        assert!(
+            matches!(half_turn_arm(k, 0.0), Ok(GermArm::Ahead)),
+            "the slack alone: {:?}",
+            half_turn_arm(k, 0.0).err()
+        );
+        assert!(
+            matches!(half_turn_arm(1.0, 0.8), Ok(GermArm::Ahead)),
+            "the reading alone: {:?}",
+            half_turn_arm(1.0, 0.8).err()
+        );
+        // The slack is two sites' stand-off, not one's: `0.4` bands of
+        // arc beside it are `1.2` together.
+        for bands in [0.8, -0.8, 0.4] {
+            for (lane, arm) in [
+                ("f64", half_turn_arm(k, bands)),
+                (
+                    "Interval",
+                    half_turn_arm_on::<geom_core::Interval>(k, bands),
+                ),
+            ] {
+                assert!(
+                    matches!(
+                        arm,
+                        Err(BooleanError::Escalated { ref diag, .. })
+                            if diag.predicate == Some("bool_join_arc_ahead")
+                    ),
+                    "{lane}, {bands} bands past the half-turn: {:?}",
+                    arm.err()
+                );
+            }
+        }
     }
 }
 
@@ -6695,69 +7098,10 @@ mod self_check_rows {
 mod frame_dispatch_tests {
     use geom_core::{Point3, Tol, Vec3};
 
-    use super::{FrameError, pair_section_frame, section_unbuilt};
+    use super::{FrameError, FrameExtent, one_loop, pair_section_frame, pair_section_frame_at};
 
     fn band() -> geom_core::Band {
         geom_core::Band::linear(Tol::witness()).expect("a linear band")
-    }
-
-    /// **An operand's radius guard escalates as the radius's own
-    /// decision, on a real raise**: the cylinder × sphere pose reads
-    /// each radius before any other question, and a cylinder whose
-    /// radius lies in the band escalates there. The join's refusal of
-    /// the pair's section names whose radius, its lever and the
-    /// tolerance the radius gives, and offers no declaration: no face
-    /// pair names an operand's own size.
-    #[test]
-    fn a_radius_guard_escalates_as_the_radius_decision() {
-        use crate::boolean::{BooleanDecision, BooleanError, SectionRadius};
-        use crate::entity::FaceKey;
-        let b = band();
-        let mid = (b.zero() + b.escalate()) / 2.0;
-        let cyl = geom::Surface::Cylinder {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            radius: mid,
-        };
-        let sph = sphere();
-        let Err(e) = geom_brep::pair_section(&cyl, &sph, None, None::<geom_core::NoLane>, b) else {
-            panic!("an in-band cylinder radius refuses the section");
-        };
-        let face = FaceKey::default();
-        let err = section_unbuilt(
-            crate::boolean::section_table::Uncarried::Section(&e),
-            (face, cyl.kind()),
-            (face, sph.kind()),
-        );
-        let BooleanError::Escalated { decision, diag } = err else {
-            panic!("the guard escalates: {err:?}");
-        };
-        assert_eq!(decision, BooleanDecision::Radius(SectionRadius::Cylinder));
-        assert_eq!(diag.predicate, Some("cs_cylinder_radius"));
-        let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
-        assert!(
-            test_utils::refusal::subjectless_escalations(&text).is_empty()
-                && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
-            "{text}"
-        );
-        let k = b.escalate() / b.zero();
-        assert!(
-            text.starts_with("whether a cylinder's radius is positive is undecided: ")
-                && text.contains(
-                    "Recourse: make the cylinder's radius clearly larger than the tolerance, \
-                     or, if this radius is intended, tighten the tolerance below "
-                )
-                && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
-                    geom_core::test_support::is_told_offer_of(offered, mid / k)
-                })
-                && !text.contains("declare"),
-            "{text}"
-        );
     }
 
     fn plane() -> geom::Surface<f64> {
@@ -6773,7 +7117,7 @@ mod frame_dispatch_tests {
     fn cylinder(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::new(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -6784,7 +7128,7 @@ mod frame_dispatch_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 
@@ -6797,7 +7141,7 @@ mod frame_dispatch_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.5,
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         }
     }
 
@@ -6806,7 +7150,7 @@ mod frame_dispatch_tests {
     fn cylinder_at(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -6891,6 +7235,73 @@ mod frame_dispatch_tests {
         }
     }
 
+    /// **A served cone pair the value reads elsewhere refuses its frame
+    /// typed**: a sphere on a cone's axis (the coaxial circles) and two
+    /// cones of one aperture on parallel axes (the plane conic, read over
+    /// the two faces' region) are served by kind, and the table holds no
+    /// section for them, so a germ asks their frame; it answers `NoArm`,
+    /// as a coaxial cone × torus does, and never a desync. The same sphere
+    /// off the axis and a tilted cone, which the table holds, desync: the
+    /// guards read the pose, not the kind. Red if either `Elsewhere` pose
+    /// desyncs, or a guard swallows a held pose.
+    #[test]
+    fn a_cone_pair_read_elsewhere_refuses_its_frame_typed() {
+        let cone = |apex: Point3<f64>| geom::Surface::Cone {
+            frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            half_angle: core::f64::consts::FRAC_PI_6,
+        };
+        let ball = |centre: Point3<f64>| geom::Surface::Sphere {
+            frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let k = cone(Point3::new(0.0, 0.0, 0.0));
+        let region = FrameExtent::Region(geom_brep::ExtentBall::of_box(
+            Point3::new(-3.0, -3.0, -3.0),
+            Point3::new(3.0, 3.0, 3.0),
+        ));
+        let frame = |a: &geom::Surface<f64>, b: &geom::Surface<f64>, extent: FrameExtent<f64>| {
+            one_loop(pair_section_frame_at(a, b, extent, band()))
+        };
+        let parallel = cone(Point3::new(1.0, 0.0, 0.0));
+        let on_axis = ball(Point3::new(0.0, 0.0, 2.0));
+        for (what, other, extent) in [
+            ("a sphere on the cone's axis", &on_axis, FrameExtent::Radii),
+            (
+                "a cone of one aperture on a parallel axis",
+                &parallel,
+                region.clone(),
+            ),
+        ] {
+            for (a, b) in [(&k, other), (other, &k)] {
+                assert!(
+                    matches!(frame(a, b, extent.clone()), Err(FrameError::NoArm)),
+                    "{what}: refused typed"
+                );
+            }
+        }
+        let tilted = geom::Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(2.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 1.0).normalize(),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+            half_angle: 0.3,
+        };
+        for (what, other, extent) in [
+            (
+                "a sphere off the axis",
+                ball(Point3::new(0.8, 0.0, 2.0)),
+                FrameExtent::Radii,
+            ),
+            ("a tilted cone", tilted, region.clone()),
+        ] {
+            assert!(
+                matches!(frame(&k, &other, extent), Err(FrameError::Desync(_))),
+                "{what} is held by the table, so a frame ask is a desync"
+            );
+        }
+    }
+
     /// **The nodes are a property of the whole intersecting
     /// equal-radius family, not of the perpendicular pose.** The two
     /// bisector planes' common line runs through the axes' meeting
@@ -6914,11 +7325,11 @@ mod frame_dispatch_tests {
             let r = 0.9;
             let c1 = geom::Surface::Cylinder {
                 frame: geom::Frame::new(p, a1, Vec3::new(1.0, 0.0, 0.0)),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let c2 = geom::Surface::Cylinder {
                 frame: geom::Frame::new(p, a2, a2.cross(Vec3::new(0.0, 1.0, 0.0)).normalize()),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let sec = cylinder_cylinder_section(
                 &c1,
@@ -6937,11 +7348,8 @@ mod frame_dispatch_tests {
                     let geom::Curve3::Ellipse(conic_k) = *e else {
                         panic!("{deg}°, {name}: the section carried a non-ellipse");
                     };
-                    let (center, axis, u_ref) = (
-                        conic_k.frame().origin(),
-                        conic_k.frame().axis(),
-                        conic_k.frame().u_ref(),
-                    );
+                    let (center, axis, u_ref) =
+                        (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
                     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The eccentric anomaly of the pinch point, read
                     // off the ellipse's own frame, then evaluated back:
@@ -7862,7 +8270,7 @@ mod face_surface_tests {
         let reads: Vec<usize> = [
             "get_surface(",
             ".face_surface(",
-            ".surface()",
+            ".expect_described()",
             "carrier_surface(",
         ]
         .iter()
@@ -8011,5 +8419,50 @@ mod foot_rows {
             FootSpeed::of(&back, (0.0, 1.0), band()).is_err(),
             "a floor that is not positive refuses"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_route_rows {
+    use super::*;
+
+    /// **A carrier's frame escalation is the germ section's escalation**
+    /// ([`section_refusal`]): an ellipse's or a spiric's frame whose
+    /// length the band left open escalates as the section's coincidence,
+    /// carrying its own margin, as a size's escalation does; a frame
+    /// decided degenerate is a desync. Red against the route reading the
+    /// carrier's `Escalated` alone.
+    #[test]
+    fn a_carrier_frame_escalation_is_the_sections_escalation() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let diag =
+            geom_core::k_stats::decide("ellipse_frame", geom_core::Margin::of(5e-9_f64), band)
+                .unwrap_err();
+        let frame = |error| geom_core::OrthonormalizeError {
+            axis: geom_core::OrthoAxis::V,
+            error,
+        };
+        for escalated in [
+            geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+            geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+        ] {
+            match section_refusal(escalated) {
+                FrameError::Escalated { diag: got, .. } => {
+                    assert_eq!(got.predicate, Some("ellipse_frame"));
+                }
+                other => panic!("a frame escalation escalates: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            section_refusal(geom_brep::SectionError::Carrier(
+                geom::EllipseInvalid::Frame(frame(geom_core::UnitVec3Error::Degenerate))
+            )),
+            FrameError::Desync(_)
+        ));
     }
 }

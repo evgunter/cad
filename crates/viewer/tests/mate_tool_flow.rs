@@ -598,7 +598,7 @@ fn a_pick_on_a_union_of_instances_stands_on_the_member() {
     let union = common::insert_into(
         &mut doc,
         pncad::document::Node::Union {
-            members: pncad::document::Bodies::Spelled(members),
+            members: pncad::document::Bodies::spelled(members),
         },
         tol,
     );
@@ -670,7 +670,7 @@ fn the_transform_tool_reaches_an_instance_through_a_unions_name() {
     let union = common::insert_into(
         &mut doc,
         pncad::document::Node::Union {
-            members: pncad::document::Bodies::Spelled(members.clone()),
+            members: pncad::document::Bodies::spelled(members.clone()),
         },
         tol,
     );
@@ -867,14 +867,16 @@ fn nested_session(bench: &asm::Bench, tag: &str, tol: Tol) -> (DocSession, [Reci
             Vec::new(),
             crate::fixture::slides_along(k, dir, NEST_STEP),
         );
-        crate::fixture::insert(
+        let (doc, copies) = crate::fixture::insert(
             doc,
             Node::place(
                 BodyRead::plain(Operand::Node(of)),
                 room.clone(),
                 placed.bundle(),
             ),
-        )
+        );
+        // The copies are the binder's yield (D10 `[repetition]`).
+        (crate::fixture::yielded(doc, copies), copies)
     };
     let read = |doc: Doc<ProfileProgram>, of: RecipeNodeId, at: i64, into: Operand| {
         crate::fixture::insert(
@@ -1224,7 +1226,7 @@ fn a_face_on_a_splits_lower_half_is_mated_on_that_half() {
     let at = common::drawn::translated([0.1, 0.0, 0.0]);
     let (mut session, half) = common::drawn::half_placed(&session, split, below, &at, tol);
     assert!(
-        !viewer::world::is_drawn(session.committed_doc(), block),
+        !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), block),
         "the split took the block over"
     );
     let underside = asm::pick_face(&session, &common::up_at(0.1, 0.0));

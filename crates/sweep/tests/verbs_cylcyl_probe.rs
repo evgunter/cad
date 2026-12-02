@@ -11,9 +11,9 @@
 //!   parallel pose — whose rim crossings the circle × cylinder root
 //!   lane certifies — meet their partner in a carrier their margins
 //!   decide one (the walls, or the cap discs), which the boolean glues:
-//!   each builds its union at its closed form. The Steinmetz pose
-//!   refuses at `CurvedPierceUnsupported`, the curved sweep arm's
-//!   frontier, pinned with the datum that says whose work it waits on.
+//!   each builds its union at its closed form. The Steinmetz pose,
+//!   its seams through the two points where the section crosses itself,
+//!   builds at its closed form too.
 //! - #347's bracket bound is GONE. It used to read `r ≤ 4` passes,
 //!   `r ≥ 5` refuses — exactly `2r > 8`, the corner round's CARRIER
 //!   reaching the pocket's `x = 8` wall while its ARC stayed 2 mm
@@ -57,38 +57,8 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     .into_body()
 }
 
-fn union_err(a: &Body<f64>, b: &Body<f64>) -> BooleanError {
-    let tol = Tol::witness();
-    let (a, b) = (
-        finished("operand A", a.clone(), tol),
-        finished("operand B", b.clone(), tol),
-    );
-    topo::union(&a, &b, tol).expect_err("this pair has no arm yet")
-}
-
-/// The carrier kind of the edge a refusal names — the datum that says
-/// WHICH family a row belongs to: a line's door waits on second-order
-/// work.
-fn refused_carrier(body: &Body<f64>, err: &BooleanError) -> &'static str {
-    let BooleanError::CurvedPierceUnsupported { edge, .. } = err else {
-        panic!("not a pierce refusal: {err:?}");
-    };
-    let Some(topo::CurveGeom::Certified(c)) = body
-        .get_edge(*edge)
-        .and_then(|e| body.get_curve_geom(e.curve))
-    else {
-        panic!("the named edge has no certified curve");
-    };
-    match c.carrier() {
-        topo::Curve3::Line(_) => "line",
-        topo::Curve3::Circle(..) => "circle",
-        _ => "other",
-    }
-}
-
 /// #347's "two `circle`-derived cylinders refuse to union at all
-/// (coaxial or not)": three poses build now and one refuses at the
-/// CURVED SWEEP ARM's frontier, none of them at a kind gate.
+/// (coaxial or not)": all four poses build.
 ///
 /// **The four rows are not one family.** Each is named with what
 /// decides it, measured rather than inferred:
@@ -107,33 +77,59 @@ fn refused_carrier(body: &Body<f64>, err: &BooleanError) -> &'static str {
 ///    union, two high. Staggered in height the same pair pierces, and
 ///    stops at the pierce's sector side (`tang_circle_cylinder.rs`).
 ///
-/// Each of rows 1–3 meters at its closed form.
+/// 4. `steinmetz` — the two walls meet in two ellipses that CROSS at
+///    `(±1, 0, 0)`, where the surfaces are mutually tangent, and the
+///    extruded circle puts its seams at azimuth 0 and π, exactly on
+///    those two points. Each seam is split there once and the node
+///    minted at the split: the union is the two rods less the
+///    bicylinder, `8π − 16/3`.
 ///
-/// 4. `steinmetz` — A's seam RULING is TANGENT to B's wall. The two
-///    walls meet in two ellipses that CROSS at `(±1, 0, 0)`, where the
-///    surfaces are mutually tangent, and the extruded circle puts its
-///    seam at azimuth 0 and π — exactly on those two singular points.
-///    The clearance there is exactly zero, and the dip bound is not
-///    loose about it: `m = 0` centres the parabola's vertex, where the
-///    charge `q/8` IS the true dip. A tangency is not a crossing at any
-///    order the pierce machinery reads, so the ring lane leaves it
-///    where it is; what moves this row is a second-order lane, not an
-///    arm. The carrier of the edge it names is pinned, because that is
-///    what decides whose work the row is waiting on.
+/// Each row meters at its closed form.
 #[test]
-fn cylinder_unions_glue_their_coincidences_and_steinmetz_refuses_at_the_pierce() {
+fn cylinder_unions_glue_their_coincidences_and_steinmetz_builds() {
     let tol = Tol::witness();
     let a = cyl(0.0, 0.0, 1.0, 0.0, 2.0);
     // The overlap of two unit discs whose centres are 1.2 apart.
     let lens = 2.0 * 0.6_f64.acos() - 0.6 * (4.0_f64 - 1.44).sqrt();
-    for (name, b, want) in [
-        ("coaxial-equal-r", cyl(0.0, 0.0, 1.0, 1.0, 3.0), 3.0 * PI),
-        ("coaxial-stacked", cyl(0.0, 0.0, 1.0, 2.0, 4.0), 4.0 * PI),
+    let turned = topo::transform_rigid(
+        &cyl(0.0, 0.0, 1.0, -2.0, 2.0),
+        &geom_core::test_support::rigid(
+            &Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                PI / 2.0,
+            ),
+            tol,
+        ),
+    )
+    .unwrap();
+    let a_tall = cyl(0.0, 0.0, 1.0, -2.0, 2.0);
+    // The last column: whether the body is metered exactly. The glued
+    // rows' bodies are prisms over circle arcs; the Steinmetz union's
+    // walls end at ellipse arcs, and it is held to its certified bracket.
+    for (name, a, b, want, exact) in [
+        (
+            "coaxial-equal-r",
+            &a,
+            cyl(0.0, 0.0, 1.0, 1.0, 3.0),
+            3.0 * PI,
+            true,
+        ),
+        (
+            "coaxial-stacked",
+            &a,
+            cyl(0.0, 0.0, 1.0, 2.0, 4.0),
+            4.0 * PI,
+            true,
+        ),
         (
             "parallel-equal-r",
+            &a,
             cyl(1.2, 0.0, 1.0, 0.0, 2.0),
             2.0 * (2.0 * PI - lens),
+            true,
         ),
+        ("steinmetz", &a_tall, turned, 8.0 * PI - 16.0 / 3.0, false),
     ] {
         let (a, b) = (
             finished("operand A", a.clone(), tol),
@@ -148,44 +144,15 @@ fn cylinder_unions_glue_their_coincidences_and_steinmetz_refuses_at_the_pierce()
             Ok(()),
             "{name}: tier 3"
         );
-        let v = topo::test_support::pinned_volume("the measured body", &bb.body, tol).volume;
+        let m = topo::mass_properties(&bb.body, tol, topo::test_support::pinned_resolution(tol))
+            .unwrap();
+        let (v, width) = (m.enclosure.volume, m.enclosure.volume_pad);
+        let slack = if exact { 0.0 } else { width };
         assert!(
-            (v - want).abs() < 1e-9,
-            "{name}: {v} vs the closed form {want}"
+            (v - want).abs() < slack + 1e-9,
+            "{name}: {v} ± {width} vs the closed form {want}"
         );
     }
-    let turned = topo::transform_rigid(
-        &cyl(0.0, 0.0, 1.0, -2.0, 2.0),
-        &geom_core::test_support::rigid(
-            &Affine3::rotation_about_axis(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                PI / 2.0,
-            ),
-            tol,
-        ),
-    )
-    .unwrap();
-    let a_tall = cyl(0.0, 0.0, 1.0, -2.0, 2.0);
-    // The Steinmetz pair: perpendicular axes, equal radius.
-    let err = union_err(&a_tall, &turned);
-    assert!(
-        matches!(err, BooleanError::CurvedPierceUnsupported { .. }),
-        "steinmetz: expected the curved pierce door, got {err:?}"
-    );
-    // The carrier is read from the body the refusal NAMES, not from an
-    // assumption that it is always A: the pierce row measures A-side
-    // today, and asserting that here means a row that moves to B reds
-    // this table instead of silently reading the wrong body's arena.
-    let BooleanError::CurvedPierceUnsupported { operand, .. } = err else {
-        panic!("steinmetz: not a pierce refusal: {err:?}");
-    };
-    assert_eq!(
-        operand,
-        topo::Operand::A,
-        "steinmetz: this table reads the carrier out of A's arena"
-    );
-    assert_eq!(refused_carrier(&a_tall, &err), "line", "steinmetz");
 }
 
 /// The COAXIAL UNEQUAL-radius pose (a boss on a shaft) is not a pierce
@@ -433,7 +400,7 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
 /// The wall faces of `body`, in face-arena order.
 fn wall_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(geom::Surface::Cylinder { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
         .map(|(k, _)| k)
         .collect()
 }
@@ -609,30 +576,26 @@ fn a_wall_closed_by_a_tilted_section_is_read_by_its_outline() {
     }
 }
 
-/// **The dip clamp's own row.** The blinded review found the clamp
-/// shipped unpinned: reverting `bool_line_cylinder_clearance`'s charge
-/// to the unconditional `q/8` left the whole tree green, because the
-/// bracket the clamp was written for stopped being a candidate pair
-/// once the boxes were trim-scoped. Two fixes for one defect, and each
-/// hid the other's evidence.
-///
-/// This is the bracket's shape reduced until only the clamp decides. A
-/// unit wall, and a brick whose lower edges run radially away from it
-/// starting just outside the surface at `y = 0.999`:
+/// **A radial edge starting just outside a wall clears it.** The
+/// retired line clearance's dip clamp was written for this shape; the
+/// crossing reading now decides it by the pose's discriminant, which
+/// reads the line's closest approach exactly. A unit wall, and a brick
+/// whose lower edges run radially away from it starting just outside the
+/// surface at `y = 0.999`:
 ///
 /// - the boxes DO overlap (the brick's edge starts at `x = 0.5`, inside
 ///   the wall's `x ∈ [−1, 1]`), so the pair is genuinely examined;
 /// - the line's nearest approach to the axis is its START — the
 ///   parabola's vertex sits at `x = 0`, outside the span `[0.5, 2.5]` —
-///   so the true clearance is the endpoint residual, about 0.124 m;
-/// - the endpoint gap `m ≈ 3.0` exceeds `q/2 = 2.0`, so the clamp
-///   charges EXACTLY ZERO and the clearance stands;
-/// - the unconditional `q/8 = 0.5` would swamp 0.124 and refuse.
+///   so the true clearance is the endpoint residual, about 0.124 m, and
+///   the discriminant's roots lie past the span;
+/// - a bound charging the centred-vertex dip to the whole span (the
+///   unconditional `q/8 = 0.5`, the clamp's own defect) would swamp 0.124
+///   and refuse.
 ///
-/// So this row reds — with `CurvedPierceUnsupported` — the moment the
-/// clamp is reverted, and it is the only row in the tree that does.
+/// So the union builds, the volumes adding.
 #[test]
-fn the_line_clearance_clamp_is_what_lets_a_radial_edge_clear() {
+fn a_radial_edge_starting_just_outside_a_wall_clears_it() {
     let tol = Tol::witness();
     let wall = finished("the wall", cyl(0.0, 0.0, 1.0, 0.0, 2.0), tol);
     let lp = profile::ProfileLoop::polygon([
@@ -653,8 +616,7 @@ fn the_line_clearance_clamp_is_what_lets_a_radial_edge_clear() {
     .unwrap()
     .body;
     let brick = finished("the brick", brick, tol);
-    let out = topo::union(&wall, &brick, tol)
-        .expect("the radial edge clears the wall; only the clamp proves it");
+    let out = topo::union(&wall, &brick, tol).expect("the radial edge clears the wall");
     let topo::BooleanResult::Body(bb) = out else {
         panic!("two disjoint solids union into a body");
     };

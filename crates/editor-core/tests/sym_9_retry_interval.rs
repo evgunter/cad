@@ -16,16 +16,17 @@
 //! question — it moves the FIRST attempt, which is the non-monotonicity
 //! this unit's item records.
 //!
-//! **Two rows here GATE** — [`sym_9_the_drive_writes_the_ladders_receipt`],
+//! **One row here GATES** — [`sym_9_the_drive_writes_the_ladders_receipt`],
 //! which drives one whole-box leaf of the rounded pad at the drive's
 //! default dials and reads both receipts' ladder clauses against the
-//! same leaf without the ladder, and
-//! [`sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured`],
-//! which pins what the measured ladder (`SymRetry::kept_atom`) recovers
-//! at the nominal on the five measured documents — zero on each, since
-//! the constructions store the carriers they build. Together they cost about four minutes in a dev build
-//! and they are `gated_to!` the tier, its dials and those
-//! documents' fixture doors, so a change elsewhere does not pay them. The
+//! same leaf without the ladder. A second row replayed the five
+//! measured documents at their nominals with and without the ladder;
+//! the ladder is asked nothing on any of them now (the bracket's trade,
+//! the one it took back, is gone:
+//! `work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`),
+//! so that row asserted nothing by its subject and is removed. The
+//! row is `gated_to!` the tier, its dials and its
+//! document's fixture doors, so a change elsewhere does not pay it. The
 //! rest are `#[ignore]`d evidence probes that print and assert nothing
 //! a gate could read ([[test-suite-cost]]). Run one document's evidence:
 //!
@@ -380,77 +381,6 @@ fn sym_9_what_each_retry_recovers() {
     }
 }
 
-/// **WHAT THE LADDER RECOVERS, AND THAT IT TAKES NOTHING AWAY**: each
-/// of the five measured documents replayed at its nominal with
-/// `SymRetry::kept_atom` and without a ladder. A retry is asked only
-/// into the first attempt's silence (`geom_core::SymRetry`), so the two
-/// replays take the same decisions, and each retry the ladder records
-/// moves exactly one of them from `numeric` to `symbolic`; nothing else
-/// moves. A row that moved any other way is a defect in the ladder.
-///
-/// The ladder must recover something somewhere among the five (the
-/// filleted bracket, where rule G under H costs
-/// `carrier_matches_mapped_source` decisions on the first attempt and
-/// the ladder recovers them — the DECIDE-3 trade PR 5954 rules), or the
-/// claim above is about a ladder that is never asked.
-#[test]
-fn sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured() {
-    let tol = Tol::witness();
-    let ladder = SymRetry::kept_atom();
-    let documents = [
-        "two_hole_plate",
-        "r1_annulus",
-        "r1_segment_boss",
-        "r2_filleted_bracket",
-        "r2_link",
-    ];
-    let mut wrong: Vec<String> = Vec::new();
-    let mut recovered = 0;
-    for name in documents {
-        let doc = document(name, 1.0, tol);
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let box_ = nominal_box(&analyzed);
-        let (_, off) = replay(&doc, &box_, SymRetry::none(), false, tol);
-        let (_, on) = replay(&doc, &box_, ladder, false, tol);
-        println!(
-            "== {name}: {:?} -> {:?} (retried {})",
-            receipt(&off),
-            receipt(&on),
-            on.retried
-        );
-        assert_eq!(
-            off.retried, 0,
-            "{name}: `SymRetry::none()` installs no ladder, so nothing can be retried"
-        );
-        if on.decisions() != off.decisions() {
-            wrong.push(format!(
-                "{name}: the ladder changed which decisions were taken: {:?} -> {:?}",
-                receipt(&off),
-                receipt(&on)
-            ));
-        }
-        if on.symbolic != off.symbolic + on.retried || off.numeric != on.numeric + on.retried {
-            wrong.push(format!(
-                "{name}: {} retries moved {:?} -> {:?}, where each moves one decision from \
-                 numeric to symbolic",
-                on.retried,
-                receipt(&off),
-                receipt(&on)
-            ));
-        }
-        recovered += on.retried;
-    }
-    assert!(
-        wrong.is_empty(),
-        "the ladder took a decision away or moved one it did not retry: {wrong:?}"
-    );
-    assert!(
-        recovered > 0,
-        "the ladder recovers nothing on any measured document, so the rows above hold for a \
-         ladder that is never asked"
-    );
-}
-
 /// **The DRIVE carries the ladder, and its receipt says so**: one
 /// whole-box leaf of R2's rounded pad, its first straight leg spelled
 /// as an angle and a length
@@ -492,7 +422,10 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         retry: SymRetry::none(),
         ..editor_core::drive::SymbolicDials::default()
     });
-    let (line, human) = (shipped.serialize(), shipped.render(&doc, &analyzed));
+    let (line, human) = (
+        shipped.serialize(),
+        shipped.render(&doc, &analyzed).to_string(),
+    );
     println!("{line}\n{human}");
     assert_eq!(shipped.receipt().certified, 1, "the leaf certifies whole");
     assert_eq!(
@@ -520,11 +453,17 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // never proved (the least turn's pole verdicts took it 1801 -> 1803).
     // `symbolic` fell 1390 -> 1381 when validation stopped reading an
     // adjacent line pair's shared vertex (PROFILE, `dbc608ffba`): decisions
-    // no longer asked.
+    // no longer asked. It fell 1381 -> 1369 with the profile's direction
+    // mint asking the chord's expression whether it is zero
+    // (`geom_core::Expression::proves_zero`, no decision): eleven axes'
+    // proved-Zero readings and one door-only radial's leave the count.
+    // 1369 -> 1398 with the arcs' radii stored as decided and a vertex's
+    // gap from its rim read through `geom_core::radius_gap`: twenty-nine
+    // decisions out of `numeric`, twenty-two through the ladder.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1381,
-        "the shipped ladder's leaf proves 1381 theorems: {d:?}"
+        d.symbolic, 1398,
+        "the shipped ladder's leaf proves 1398 theorems: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(
@@ -541,5 +480,10 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         !bare.serialize().contains("retried="),
         "no ladder, no column"
     );
-    assert!(!bare.render(&doc, &analyzed).contains("second attempt"));
+    assert!(
+        !bare
+            .render(&doc, &analyzed)
+            .to_string()
+            .contains("second attempt")
+    );
 }

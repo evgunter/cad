@@ -63,7 +63,7 @@ fn p1_mesh_pin_reds_on_a_one_sided_sizing_change() {
             .filter(|(fk, _)| {
                 matches!(
                     body.face_surface(*fk),
-                    Some(Surface::Torus { minor_radius, .. })
+                    Ok(Surface::Torus { minor_radius, .. })
                         if minor_radius.to_bits() == outer_bits
                 )
             })
@@ -118,7 +118,7 @@ fn p2_storage_contract_holds_at_unaligned_constants() {
         .body
         .faces()
         .filter_map(|(fk, _)| match hollow.body.face_surface(fk) {
-            Some(Surface::Torus { minor_radius, .. }) => Some(minor_radius.to_bits()),
+            Ok(Surface::Torus { minor_radius, .. }) => Some(minor_radius.to_bits()),
             _ => None,
         })
         .collect();
@@ -237,6 +237,6 @@ fn p3_the_shared_pair_builds_and_matches_the_sequential_composition() {
 
 /// `body` finished for a blend door, which takes finished bodies only.
 fn finished(what: &str, body: Body<f64>, tol: Tol) -> AtRestBody<f64> {
-    pncad::topo::finish(body, tol)
+    pncad::topo::finish(pncad::topo::Built::of(body), tol)
         .unwrap_or_else(|e| panic!("{what} is not a finished body: {e:?}"))
 }

@@ -30,7 +30,7 @@ use geom_core::{Point3, Vec3};
 fn sphere(r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.3, -0.2, 1.1), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -50,7 +50,7 @@ fn sphere_eval(s: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
     );
     let cv = axis.cross(u_ref);
     let rad = u_ref * u.cos() + cv * u.sin();
-    center + rad * (radius * v.cos()) + axis * (radius * v.sin())
+    center + rad * (radius.get() * v.cos()) + axis * (radius.get() * v.sin())
 }
 
 /// The completion report says pole-crossing sphere meridian arcs are

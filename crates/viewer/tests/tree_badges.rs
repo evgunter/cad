@@ -658,6 +658,8 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         "product_recorded(",
         "product(",
         "pick_face(",
+        "pick_front(",
+        "mark_in_front(",
         "run_checks_at_rest_on(",
     ];
     /// The re-reads a door call may sit inside, or share a statement
@@ -675,17 +677,18 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "asks only `is_err()` and draws nothing; the node's row carries it",
         ),
         (
-            "tree.rs",
-            ".usable(",
-            "`readout_of` is asked only of a row `rows` has read `Ok`: it picks which payload \
-             to show, never whether the row stands",
-        ),
-        (
             "matetool.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
              choose its reading; a refusal keeps the plane reading, and the placement the mate \
              is committed into states its own refusal on its row",
+        ),
+        (
+            "world.rs",
+            ".usable(",
+            "`RunStanding::of` asks only whether a node has a value; the tree's re-read moves a \
+             standing between failed and poisoned, never to or from a value, and the hover on a \
+             stand-in names its reader as the document says it",
         ),
         (
             "features.rs",
@@ -724,8 +727,13 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         ),
         (
             "pickindex.rs",
-            "pick_face(",
-            "the moved instances' pass; the same argument as the one above",
+            "pick_front(",
+            "the front set's read; the same argument as `pick_face`'s above",
+        ),
+        (
+            "pickindex.rs",
+            "mark_in_front(",
+            "the occlusion probe's read; the same argument as `pick_face`'s above",
         ),
         (
             "scene.rs",
@@ -949,7 +957,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     let (doc, apart) = common::inserted(
         &doc,
         Node::Intersect {
-            members: Bodies::Spelled(vec![near.into(), far_placed.into()]),
+            members: Bodies::spelled(vec![near.into(), far_placed.into()]),
         },
         tol,
     );

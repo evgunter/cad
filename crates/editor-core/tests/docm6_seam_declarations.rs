@@ -351,13 +351,13 @@ fn union_with_far_cube(
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), far.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), far.into()]),
         },
     );
     let ev = run(&doc, &with_resolver(store.clone()));
     if let Some(e) = ev.node_error(union) {
         return Err((
-            matches!(e.kind, editor_core::NodeErrorKind::Boolean(_)),
+            matches!(e.kind, editor_core::NodeErrorKind::Boolean { .. }),
             format!("{:?}", e.kind),
         ));
     }

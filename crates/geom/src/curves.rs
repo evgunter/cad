@@ -66,18 +66,23 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{Circle, Conic, Ellipse, MajorFrame};
+pub use conic::{
+    Circle, Conic, Ellipse, Height, MajorFrame, arc_past, conic_size_read, crest_roots,
+};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, OrthonormalizeError, Point3, Real, RigidMotion, Sign,
+    UnitVec3, Vec3,
+};
 
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
     CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
-    PieceWalkRefusal, ellipse_level_clearance,
+    PieceWalkRefusal, ellipse_level_clearance, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -251,6 +256,10 @@ impl<T: Real> Curve3<T> {
     /// certificate's support compare reads it with
     /// [`geom_core::Real::same_value`].
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
@@ -414,6 +423,9 @@ pub enum EllipseInvalid {
     /// poisoned: the configuration is too close to the degenerate
     /// segment to name soundly.
     Escalated(Indeterminate),
+    /// The ellipse's frame has no decided basis (`ellipse_frame`): its
+    /// normal has no direction, or its `u_ref` none square to it.
+    Frame(OrthonormalizeError),
 }
 
 impl EllipseInvalid {
@@ -426,7 +438,31 @@ impl EllipseInvalid {
     pub fn escalated_subject(diag: &Indeterminate) -> &'static str {
         match diag.predicate {
             Some("ellipse_minor_positive") => "whether the curve's minor semi-axis is positive",
+            Some("ellipse_frame") => "whether the ellipse's frame has a basis",
+            Some("ellipse_frame_reference") => {
+                "whether the ellipse's reference stands off its normal past rounding"
+            }
             _ => geom_core::UNNAMED_DECISION,
+        }
+    }
+}
+
+impl EllipseInvalid {
+    /// **The undecided margin this refusal carries**: a constructor
+    /// predicate's escalation (`ellipse_minor_positive`), or the frame
+    /// mint's, its normal's or seam's length undecided in band
+    /// (`ellipse_frame`); `None` for a refusal decided. The one read every
+    /// route of a carrier refusal takes, so a frame escalation is a margin
+    /// wherever a size's is.
+    #[must_use]
+    pub const fn escalation(&self) -> Option<Indeterminate> {
+        match self {
+            Self::Escalated(diag)
+            | Self::Frame(OrthonormalizeError {
+                error: geom_core::UnitVec3Error::Escalated(diag),
+                ..
+            }) => Some(*diag),
+            _ => None,
         }
     }
 }
@@ -451,6 +487,17 @@ impl core::fmt::Display for EllipseInvalid {
                 diag.payload(),
                 geom_core::COINCIDENCE_RECOURSE
             ),
+            // A frame's length undecided is an escalation, said as one.
+            Self::Frame(e) => match self.escalation() {
+                Some(diag) => write!(
+                    f,
+                    "ellipse construction: {} is undecided ({}) — {} (D4)",
+                    Self::escalated_subject(&diag),
+                    diag.payload(),
+                    geom_core::COINCIDENCE_RECOURSE
+                ),
+                None => write!(f, "ellipse construction: the frame has no basis: {e}"),
+            },
         }
     }
 }
@@ -544,6 +591,38 @@ pub enum SpiricInvalid {
     /// `spiric_off_axis`, `spiric_two_ovals`, `spiric_two_ovals_floor`,
     /// `spiric_frame_orthogonal`).
     Escalated(Indeterminate),
+    /// The spiric's frame has no decided basis (`spiric_frame`): its axis
+    /// has no direction, or its `u_ref` none square to it.
+    Frame(OrthonormalizeError),
+}
+
+impl SpiricInvalid {
+    /// What a frame escalation was deciding, in words
+    /// ([`EllipseInvalid::escalated_subject`]'s twin, for the spiric's own
+    /// predicates); [`geom_core::UNNAMED_DECISION`] for one it does not
+    /// name.
+    #[must_use]
+    pub fn escalated_subject(diag: &Indeterminate) -> &'static str {
+        match diag.predicate {
+            Some("spiric_frame") => "whether the spiric's frame has a basis",
+            _ => geom_core::UNNAMED_DECISION,
+        }
+    }
+
+    /// **The undecided margin this refusal carries**: a constructor
+    /// predicate's escalation, or the frame mint's (`spiric_frame`); `None`
+    /// for a refusal decided ([`EllipseInvalid::escalation`]).
+    #[must_use]
+    pub const fn escalation(&self) -> Option<Indeterminate> {
+        match self {
+            Self::Escalated(diag)
+            | Self::Frame(OrthonormalizeError {
+                error: geom_core::UnitVec3Error::Escalated(diag),
+                ..
+            }) => Some(*diag),
+            _ => None,
+        }
+    }
 }
 
 impl core::fmt::Display for SpiricInvalid {
@@ -581,6 +660,17 @@ impl core::fmt::Display for SpiricInvalid {
                 diag.payload(),
                 geom_core::COINCIDENCE_RECOURSE
             ),
+            // A frame's length undecided is an escalation, said as one.
+            Self::Frame(e) => match self.escalation() {
+                Some(diag) => write!(
+                    f,
+                    "spiric construction: {} is undecided ({}) — {} (D4)",
+                    Self::escalated_subject(&diag),
+                    diag.payload(),
+                    geom_core::COINCIDENCE_RECOURSE
+                ),
+                None => write!(f, "spiric construction: the frame has no basis: {e}"),
+            },
         }
     }
 }
@@ -1169,6 +1259,10 @@ impl<T: Real> Curve3<T> {
     /// spiric's torus's (centre, axis and seam). `None` for a line and a
     /// spline.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub fn frame(&self) -> Option<Frame<T>> {
         match *self {
             Self::Circle(c) => Some(c.frame()),
@@ -1199,6 +1293,10 @@ impl<T: Real> Curve3<T> {
     /// that takes a kind past the walk's width is caught later, by the
     /// build that first instantiates the walk (`AnalyticData::new`'s
     /// bound), which `cargo check` does not reach.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub fn data(&self) -> CurveData<'_, T> {
         use crate::AnalyticData;
         use crate::DatumValue::{Direction, Point, Scalar};
@@ -1281,12 +1379,8 @@ impl<T: Real> Curve3<T> {
     /// - `Spiric`: `minor_radius`, lower end (the `r > 0` half of the
     ///   ring convention). `R > r` and `|offset| < R − r` relate datums,
     ///   and [`Curve3::spiric`] decides them;
-    /// - **the frame**, for `Circle`, `Ellipse` and `Spiric`: `axis` and
-    ///   `u_ref` unit and `u_ref ⊥ axis` within `band`'s ε at the
-    ///   carrier's largest radius (the circle's `radius`, the larger
-    ///   semi-axis MAGNITUDE, the spiric's `R + r`) — the surface door's
-    ///   frame margins, for the same reason: a circle whose `axis` is
-    ///   `2·ẑ` evaluates an ellipse;
+    /// - **no frame margin**: a conic's or a spiric's frame is a
+    ///   [`crate::Frame`], rigid by its type, as on the surface door;
     /// - `Line`, `Nurbs`: none — a line's `dir` spans the same line at
     ///   any length, and a spline's datum is its net.
     ///
@@ -1294,36 +1388,20 @@ impl<T: Real> Curve3<T> {
     /// quantities are computed at `T` and returned, a margin of a
     /// poisoned datum is poison, and the variants are destructured
     /// without `..` so a field a variant gains is a compile error here.
-    pub fn representability_margins(
-        &self,
-        band: Band,
-    ) -> Vec<crate::RepresentabilityMargin<T, CurveDatum>> {
-        use crate::convention::{frame_margins, lower};
-        let frame = |axis, u_ref, arm| {
-            frame_margins(axis, u_ref, arm, band, CurveDatum::Axis, CurveDatum::URef)
-        };
+    pub fn representability_margins(&self) -> Vec<crate::RepresentabilityMargin<T, CurveDatum>> {
+        use crate::convention::lower;
         match self {
-            Curve3::Circle(c) => core::iter::once(lower(CurveDatum::Radius, c.radius()))
-                .chain(frame(c.frame().axis(), c.frame().u_ref(), c.radius()))
-                .collect(),
-            Curve3::Ellipse(e) => [
+            Curve3::Circle(c) => vec![lower(CurveDatum::Radius, c.radius())],
+            Curve3::Ellipse(e) => vec![
                 lower(CurveDatum::SemiU, e.semi_u()),
                 lower(CurveDatum::SemiV, e.semi_v()),
-            ]
-            .into_iter()
-            .chain(frame(e.frame().axis(), e.frame().u_ref(), e.speed_hi()))
-            .collect(),
+            ],
             Curve3::Spiric {
-                frame: carrier_frame,
-                major_radius,
+                frame: _,
+                major_radius: _,
                 minor_radius,
                 offset: _,
-            } => {
-                let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
-                core::iter::once(lower(CurveDatum::MinorRadius, *minor_radius))
-                    .chain(frame(axis, u_ref, *major_radius + *minor_radius))
-                    .collect()
-            }
+            } => vec![lower(CurveDatum::MinorRadius, *minor_radius)],
             Curve3::Line(Line { origin: _, dir: _ }) | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
                 Vec::new()
             }
@@ -1406,8 +1484,8 @@ impl<T: Decide> Curve3<T> {
     /// semi-axis that is not bounded ([`EllipseInvalid::SemiAxisNotFinite`],
     /// [`Real::is_bounded`], no band) and a non-positive minor semi-axis
     /// through a named Q1 trilean, both before it builds the ellipse
-    /// ([`Ellipse::new`] panics on a definitely negative one), and nothing
-    /// else. Equal or near-equal semi-axes are a genuine
+    /// ([`Ellipse::new`] panics on a definitely negative one), and a frame
+    /// with no basis. Equal or near-equal semi-axes are a genuine
     /// `Ellipse`: the caller's pose decides the kind once (a square
     /// section is its `Circle`, a definitely-off-square one this door's
     /// `Ellipse`, however near-circular). The semi-axes come in either
@@ -1419,10 +1497,16 @@ impl<T: Decide> Curve3<T> {
     ///   (meters): Positive required; Zero/Negative ⇒
     ///   [`EllipseInvalid::MinorNotPositive`]; in-band/poison ⇒
     ///   [`EllipseInvalid::Escalated`].
+    /// - `ellipse_frame` — the normal's length and `u_ref`'s part square
+    ///   to it, decided dimensionless (at the least band): a direction
+    ///   each required; zero, underflowed or not finite ⇒
+    ///   [`EllipseInvalid::Frame`], its error
+    ///   [`UnitVec3Error::Escalated`](geom_core::UnitVec3Error::Escalated)
+    ///   where an enclosure straddles zero ([`EllipseInvalid::escalation`]).
     ///
-    /// Frame fields stay conventional data exactly as for `Circle`
-    /// (unit, orthogonal, unchecked here — tier-3 certification owns
-    /// them at rest).
+    /// The frame is minted unit and orthonormal from those directions, so
+    /// no tilt of `u_ref` off square is read here: its part square to the
+    /// normal is the seam.
     ///
     /// # Errors
     ///
@@ -1437,7 +1521,7 @@ impl<T: Decide> Curve3<T> {
     ) -> Result<Self, EllipseInvalid> {
         Self::ellipse_decided((semi_u, semi_v), band)?;
         Ok(Curve3::Ellipse(Ellipse::new(
-            Frame::new(center, axis, u_ref),
+            Self::conic_frame(center, axis, u_ref)?,
             semi_u,
             semi_v,
         )))
@@ -1459,9 +1543,64 @@ impl<T: Decide> Curve3<T> {
         band: Band,
     ) -> Result<Self, EllipseInvalid> {
         Self::ellipse_decided((semi_u, semi_v), band)?;
-        Ok(Curve3::Ellipse(Ellipse::anchored(
-            anchor, axis, toward, semi_u, semi_v,
+        Ok(Curve3::Ellipse(Ellipse::anchored_on(
+            Self::conic_frame(anchor, axis, toward)?,
+            semi_u,
+            semi_v,
         )))
+    }
+
+    /// **An ellipse's frame, minted decided** (`ellipse_frame`): the
+    /// normal's direction and `u_ref`'s part square to it, each length
+    /// decided ([`RigidMotion::from_axis_and_reference`]). A direction
+    /// carries no metres, so its length is decided dimensionless, at the
+    /// least band ([`Band::least`]): any length the format holds is a
+    /// direction, a 1e-12-long axis among them, and only a zero (or one
+    /// under the format) refuses, or escalates where an enclosure
+    /// straddles it. It is [`Frame::new`]'s arithmetic step for step, so
+    /// a frame already unit and square keeps its bits; a degenerate one
+    /// refuses typed ([`EllipseInvalid::Frame`]) where the undecided
+    /// square poisoned it.
+    ///
+    /// **The reference's tilt off the normal is decided at its rounding**
+    /// (`ellipse_frame_reference`): the least band admits a reference
+    /// along the normal whose residual is rounding alone, and that
+    /// residual's direction, the ellipse's major direction, would be
+    /// noise. So the reference's sine off the normal, `|u − n(n·u)| / |u|`
+    /// (dimensionless, as the lengths are), is decided against the
+    /// rounding a computed residual carries ([`Band::rounding`]), and
+    /// refuses as no basis ([`EllipseInvalid::Frame`] under
+    /// [`OrthoAxis::V`](geom_core::OrthoAxis::V), escalated in that band).
+    fn conic_frame(
+        origin: Point3<T>,
+        axis: Vec3<T>,
+        u_ref: Vec3<T>,
+    ) -> Result<Frame<T>, EllipseInvalid> {
+        let motion = RigidMotion::from_axis_and_reference(
+            origin,
+            axis,
+            u_ref,
+            "ellipse_frame",
+            Band::least(),
+        )
+        .map_err(EllipseInvalid::Frame)?;
+        let n = motion.w().get();
+        let sine = (u_ref - n * n.dot(u_ref)).norm() / u_ref.norm();
+        let refused = |error| {
+            EllipseInvalid::Frame(OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error,
+            })
+        };
+        match geom_core::k_stats::decide(
+            "ellipse_frame_reference",
+            Margin::of(sine),
+            Band::rounding(),
+        ) {
+            Ok(Sign::Positive) => Ok(Frame::of_motion(&motion)),
+            Ok(Sign::Zero | Sign::Negative) => Err(refused(geom_core::UnitVec3Error::Degenerate)),
+            Err(diag) => Err(refused(geom_core::UnitVec3Error::Escalated(diag))),
+        }
     }
 
     /// [`Curve3::ellipse`]'s two refusals, read off the sizes before
@@ -1500,9 +1639,16 @@ impl<T: Decide> Curve3<T> {
     ///   [`SpiricInvalid::FrameNotOrthogonal`].
     ///
     /// In-band or poison on any of them ⇒ [`SpiricInvalid::Escalated`].
-    /// The frame's unit lengths stay conventional data exactly as for
-    /// `Circle` (unchecked here — tier-3 certification owns them at
-    /// rest).
+    ///
+    /// - `spiric_frame` — the axis's length and `u_ref`'s part square to
+    ///   it, decided dimensionless (at the least band): a direction each
+    ///   required; zero, underflowed or not finite ⇒
+    ///   [`SpiricInvalid::Frame`], its error
+    ///   [`UnitVec3Error::Escalated`](geom_core::UnitVec3Error::Escalated)
+    ///   where an enclosure straddles zero ([`SpiricInvalid::escalation`]),
+    ///   not [`SpiricInvalid::Escalated`].
+    ///
+    /// The frame is minted unit and orthonormal from those directions.
     ///
     /// # Errors
     ///
@@ -1550,8 +1696,21 @@ impl<T: Decide> Curve3<T> {
             Ok(Sign::Positive | Sign::Negative) => return Err(SpiricInvalid::FrameNotOrthogonal),
             Err(diag) => return Err(SpiricInvalid::Escalated(diag)),
         }
+        // The frame minted decided (`spiric_frame`): `Frame::new`'s
+        // arithmetic step for step, refusing typed where it poisoned. Its
+        // directions' lengths are decided dimensionless, at the least band,
+        // as the ellipse's are ([`Self::conic_frame`]); the seam's tilt off
+        // square was decided in metres above (`spiric_frame_orthogonal`).
+        let frame = RigidMotion::from_axis_and_reference(
+            center,
+            axis,
+            u_ref,
+            "spiric_frame",
+            Band::least(),
+        )
+        .map_err(SpiricInvalid::Frame)?;
         Ok(Curve3::Spiric {
-            frame: crate::Frame::new(center, axis, u_ref),
+            frame: crate::Frame::of_motion(&frame),
             major_radius,
             minor_radius,
             offset,
@@ -1642,13 +1801,9 @@ impl<T: Real> Curve3<T> {
                 minor_radius,
                 offset,
             } => {
-                let (center, axis, u_ref) = (
-                    carrier_frame.origin(),
-                    carrier_frame.axis(),
-                    carrier_frame.u_ref(),
-                );
+                // A translation keeps the frame's axes as they are.
                 Curve3::Spiric {
-                    frame: crate::Frame::new(center + by, axis, u_ref),
+                    frame: carrier_frame.translated(by),
                     major_radius,
                     minor_radius,
                     offset,
@@ -1664,11 +1819,9 @@ impl<T: Real> Curve3<T> {
     /// radius:
     /// [`Conic::point_at`] on the circle they make, the very expression
     /// [`Curve3::eval`] and [`Curve3::ders1`] reach, so a caller that
-    /// builds a point here builds the node either would. That is what
-    /// `sweep::swept::register_placed_carrier_end` rests on — node ids are
-    /// content hashes, so "the constructor states the identity about the
-    /// node the certifier will ask about" is a fact of this delegation and
-    /// not a transcription anyone has to keep in step.
+    /// builds a point here builds the node either would: node ids are
+    /// content hashes, so a caller's point and the certifier's are one
+    /// node by this delegation, not by a transcription kept in step.
     ///
     /// Its own bound is [`Real`] alone: `eval` carries [`SpanLocate`] for
     /// its `Nurbs` arm's sealed span selection, and evaluation-code
@@ -1750,17 +1903,45 @@ pub(crate) fn spiric_rectangle<T: Real>(
     offset: T,
     window: crate::cover::ParamWindow<T>,
 ) -> Option<crate::cover::Cover<T>> {
-    let arc = boxes::ArcWindow::new(window.lo, window.hi);
-    let (cos_lo, cos_hi) = arc.extent(T::zero(), T::one(), T::zero());
-    let (sin_lo, sin_hi) = arc.extent(T::zero(), T::zero(), T::one());
-    let f = |c: T| spiric_radicand(major, minor * c, offset).sqrt();
+    let SpiricWindow { f, sin } = spiric_window(major, minor, offset, (window.lo, window.hi));
     let m = axis.cross(u_ref);
     let base = center + u_ref * offset;
-    let corners = [f(cos_lo), f(cos_hi)]
+    let corners = [f.0, f.1]
         .into_iter()
-        .flat_map(|f| [sin_lo, sin_hi].map(|s| base + m * f + axis * (minor * s)))
+        .flat_map(|f| [sin.0, sin.1].map(|s| base + m * f + axis * (minor * s)))
         .collect();
     crate::cover::Cover::net(corners)
+}
+
+/// **A spiric's two channels over a parameter window**: `f = √(ρ² − d²)`
+/// at the two ends of `cos v`'s range there (`f` is monotone in
+/// `ρ = R + r·cos v`), and `sin v`'s range, each a harmonic of `v`
+/// ([`ArcWindow::extent`](boxes::ArcWindow::extent)); `f` read through
+/// the precise radicand ([`spiric_radicand`]). The one home of the
+/// spiric's window reading: the cover's rectangle ([`spiric_rectangle`])
+/// and a chart image's box over a span (`geom-brep`'s
+/// `Pcurve::chart_box`) are both built from it. Over a whole period the
+/// ranges are `[−1, 1]` and `f`'s ends are [`spiric_f_range`]'s.
+/// Off-regime data roots at poison.
+pub fn spiric_window<T: Real>(major: T, minor: T, offset: T, (lo, hi): (T, T)) -> SpiricWindow<T> {
+    let arc = boxes::ArcWindow::new(lo, hi);
+    let (cos_lo, cos_hi) = arc.extent(T::zero(), T::one(), T::zero());
+    let sin = arc.extent(T::zero(), T::zero(), T::one());
+    let f = |c: T| spiric_radicand(major, minor * c, offset).sqrt();
+    SpiricWindow {
+        f: (f(cos_lo), f(cos_hi)),
+        sin,
+    }
+}
+
+/// [`spiric_window`]'s reading.
+#[derive(Clone, Copy, Debug)]
+pub struct SpiricWindow<T> {
+    /// `f` at `cos v`'s lower and upper ends over the window: its range,
+    /// in that order where the minor radius is positive.
+    pub f: (T, T),
+    /// `sin v`'s range over the window, `(lo, hi)`.
+    pub sin: (T, T),
 }
 
 /// **Bounds on a spiric's speed and acceleration over a stretch of the
@@ -2692,13 +2873,9 @@ mod tests {
             );
             assert_eq!((turned.semi_u(), turned.semi_v()), (2.0, 5.0), "pose {k}");
             if bits(
-                geom_core::RigidMotion::squared_about(
-                    e.frame().origin(),
-                    e.frame().axis_unit(),
-                    base,
-                )
-                .u()
-                .get(),
+                geom_core::RigidMotion::squared_about(e.frame().origin(), e.axis_unit(), base)
+                    .u()
+                    .get(),
             ) != bits(base)
             {
                 parted_squared += 1;
@@ -2816,6 +2993,161 @@ mod tests {
         ));
         let f = across.section_frame(axis).unwrap();
         assert_eq!((f.phase, (f.major_dir - Vec3::unit_x()).norm()), (0.0, 0.0));
+    }
+
+    /// **The deciding conic doors mint their frames decided**: an
+    /// ellipse ([`Curve3::ellipse`], [`Curve3::ellipse_anchored`]) or a
+    /// spiric ([`Curve3::spiric`]) with no seam square to its axis
+    /// refuses typed ([`EllipseInvalid::Frame`], [`SpiricInvalid::Frame`]),
+    /// where the undecided square minted a frame of poison; on a frame
+    /// already unit and square each reads, bit for bit, the frame the
+    /// door used to square ([`Frame::new`]). Red with the undecided square
+    /// back in either door (the degenerate frame then mints).
+    #[test]
+    fn the_conic_doors_refuse_a_frame_with_no_basis_and_keep_the_squared_bits() {
+        let b = band();
+        let (z, along) = (Vec3::unit_z(), Vec3::new(0.0, 0.0, 2.0));
+        assert!(matches!(
+            Curve3::ellipse(Point3::origin(), z, 2.0, 1.0, along, b),
+            Err(EllipseInvalid::Frame(_))
+        ));
+        assert!(matches!(
+            Curve3::ellipse_anchored(Point3::origin(), z, along, (2.0, 1.0), b),
+            Err(EllipseInvalid::Frame(_))
+        ));
+        // A spiric's `u_ref` along its axis is refused before the frame,
+        // as not square to it (`spiric_frame_orthogonal`); a zero seam
+        // passes that reading and reaches the frame's own.
+        assert!(matches!(
+            Curve3::spiric(Point3::origin(), z, along, 5.0, 1.0, 2.0, b),
+            Err(SpiricInvalid::FrameNotOrthogonal)
+        ));
+        assert!(matches!(
+            Curve3::spiric(Point3::origin(), z, Vec3::zero(), 5.0, 1.0, 2.0, b),
+            Err(SpiricInvalid::Frame(_))
+        ));
+        let bits = |f: &Frame<f64>| {
+            [f.origin() - Point3::origin(), f.axis(), f.u_ref()]
+                .map(|e| [e.x, e.y, e.z].map(f64::to_bits))
+        };
+        let (c, axis, seam) = (
+            Point3::new(0.3, -1.2, 4.0),
+            Vec3::new(0.48, 0.6, 0.64),
+            Vec3::new(0.6, -0.48, 0.0),
+        );
+        let squared = Frame::new(c, axis, seam);
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(c, axis, 2.0, 1.0, seam, b) else {
+            panic!("an ellipse on a square frame mints")
+        };
+        assert_eq!(bits(&e.frame()), bits(&squared), "the ellipse's frame");
+        let Ok(Curve3::Spiric { frame, .. }) = Curve3::spiric(c, axis, seam, 5.0, 1.0, 2.0, b)
+        else {
+            panic!("a spiric on a square frame mints")
+        };
+        assert_eq!(bits(&frame), bits(&squared), "the spiric's frame");
+    }
+
+    /// **An ellipse's reference along its normal is no basis, decided at
+    /// rounding** (`ellipse_frame_reference`): about the normal
+    /// `(0.3, 0.4, 0.5)`, a reference `1.0000001` times it, or three times
+    /// it, leaves a residual of rounding alone, and the door refuses it
+    /// as no basis rather than minting a major direction of that noise
+    /// (it minted `(0.408, 0.408, 0.816)` and `(−1, 0, 0)` with the
+    /// lengths decided at the least band alone). A reference `1e-6` off
+    /// the normal mints, its major direction the residual's. Red with the
+    /// reference's sine undecided.
+    #[test]
+    fn an_ellipse_reference_along_its_normal_is_no_basis() {
+        let b = band();
+        let n = Vec3::new(0.3, 0.4, 0.5);
+        for u in [n * 1.0000001, n * 3.0] {
+            let got = Curve3::ellipse(Point3::origin(), n, 2.0, 1.0, u, b);
+            assert!(
+                matches!(
+                    got,
+                    Err(EllipseInvalid::Frame(OrthonormalizeError {
+                        axis: geom_core::OrthoAxis::V,
+                        error: geom_core::UnitVec3Error::Degenerate,
+                    }))
+                ),
+                "reference {u:?}: {got:?}"
+            );
+        }
+        let off = Vec3::new(1.0, 0.0, 0.0).cross(n).normalize();
+        let tilted = n.normalize() + off * 1e-6;
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(Point3::origin(), n, 2.0, 1.0, tilted, b)
+        else {
+            panic!("a reference 1e-6 off the normal mints")
+        };
+        assert!((e.u_ref() - off).norm() < 1e-9, "{:?}", e.u_ref());
+    }
+
+    /// **The conic doors decide their frames dimensionless**
+    /// (`ellipse_frame`, `spiric_frame`, at the least band): an axis
+    /// 1e-12 long is a direction, so an ellipse and a spiric about it
+    /// mint, their frames unit and the axis `ẑ`; and at `Interval` an
+    /// axis whose enclosure straddles zero escalates, as the frame's own
+    /// typed refusal (its `Escalated` length, read as the constructor's
+    /// escalation, under its own predicate), never a poisoned frame. Red
+    /// against the frames decided at the metre band (the short axis then
+    /// refuses), and against an in-band axis read as a decided one.
+    #[test]
+    fn the_conic_doors_decide_their_frames_dimensionless() {
+        use geom_core::Interval;
+        let b = band();
+        let (short, seam) = (Vec3::new(0.0, 0.0, 1e-12), Vec3::new(1.0, 0.0, 0.0));
+        let unit_z = |f: &Frame<f64>| (f.axis() - Vec3::unit_z()).norm() < 1e-15;
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(Point3::origin(), short, 2.0, 1.0, seam, b)
+        else {
+            panic!("an ellipse about a 1e-12-long axis mints")
+        };
+        assert!(unit_z(&e.frame()), "{:?}", e.frame());
+        let Ok(Curve3::Spiric { frame, .. }) =
+            Curve3::spiric(Point3::origin(), short, seam, 5.0, 1.0, 2.0, b)
+        else {
+            panic!("a spiric about a 1e-12-long axis mints")
+        };
+        assert!(unit_z(&frame), "{frame:?}");
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let straddle = Vec3::new(
+            Interval::from_bounds(-1e-30, 1e-30),
+            Interval::from_bounds(-1e-30, 1e-30),
+            Interval::from_bounds(-1e-30, 1e-30),
+        );
+        let (o, i) = (Point3::origin().map(Interval::from_f64), Interval::from_f64);
+        let ellipse = Curve3::ellipse(o, straddle, i(2.0), i(1.0), lift(seam), b);
+        match ellipse {
+            Err(
+                ref refused @ EllipseInvalid::Frame(OrthonormalizeError {
+                    error: geom_core::UnitVec3Error::Escalated(diag),
+                    ..
+                }),
+            ) => {
+                assert_eq!(diag.predicate, Some("ellipse_frame"));
+                assert_eq!(
+                    refused.escalation().map(|d| d.predicate),
+                    Some(Some("ellipse_frame"))
+                );
+                assert_ne!(
+                    EllipseInvalid::escalated_subject(&diag),
+                    geom_core::UNNAMED_DECISION
+                );
+            }
+            other => panic!("an in-band axis escalates the ellipse's frame: {other:?}"),
+        }
+        let spiric = Curve3::spiric(o, straddle, lift(seam), i(5.0), i(1.0), i(2.0), b);
+        match spiric {
+            Err(
+                ref refused @ SpiricInvalid::Frame(OrthonormalizeError {
+                    error: geom_core::UnitVec3Error::Escalated(diag),
+                    ..
+                }),
+            ) => {
+                assert_eq!(diag.predicate, Some("spiric_frame"));
+                assert!(refused.escalation().is_some());
+            }
+            other => panic!("an in-band axis escalates the spiric's frame: {other:?}"),
+        }
     }
 
     /// The constructor trilean trios (M5 PR 5 acceptance: each named

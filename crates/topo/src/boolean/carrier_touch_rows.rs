@@ -19,12 +19,37 @@ use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{ball_off_face, clusters, edge_clear_of_ball, off_face, reach};
+use super::{Walk, ball_off_face, edge_clear_of_ball, off_face, parting, reach};
 use crate::body::Body;
+use crate::boolean::face_reading::MedialDistance;
 use crate::boxes;
 use crate::entity::EdgeKey;
 use crate::euler::MevSite;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+
+/// The localization alone: the span's clusters with no piece settled by
+/// its ball, as the walk reads the carrier.
+fn clusters(
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    (speed, bend): (geom_core::SupSpeed<f64>, f64),
+    rho: MedialDistance<f64>,
+    span: (f64, f64),
+    band: Band,
+) -> Option<Vec<(f64, f64)>> {
+    let walk = Walk {
+        carrier,
+        surface,
+        speed,
+        bend,
+        rho,
+        floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()),
+        ends: [carrier.eval(span.0), carrier.eval(span.1)],
+        band,
+    };
+    walk.clusters(span, |_| Ok(false))
+        .expect("no piece is read against a face")
+}
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -100,7 +125,7 @@ fn an_ellipse_keeps_its_crossings_in_either_storage() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 0.02,
+                radius: geom::Radius::fixture(0.02, geom_core::Tol::witness()),
             };
             for b_in_major in [false, true] {
                 let c = ellipse(a, b, b_in_major);
@@ -186,7 +211,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let arc = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -356,7 +381,7 @@ fn a_spiric_or_spline_touch_past_the_face_is_off_it() {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let surface = frame.surface::<f64>(geom_core::Tol::witness());
     for (u, off) in [(-0.5, true), (0.7, false)] {
         for (what, curve, span) in [
             ("spiric", spiric_touching(u), (-0.4, 0.4)),
@@ -409,7 +434,7 @@ fn edge_on(
 fn floor_clears(carrier: &Curve3<f64>, at: Point3<f64>) -> bool {
     crate::splitting::containment::arc_distance_floor(carrier, (0.0, 1.0), at)
         .unwrap()
-        .clears(|gap| super::clear(gap, 1e-2, band()))
+        .clears(|gap| super::gap_clears(gap, 1e-2, band()))
 }
 
 /// **A ball beside a spline or spiric edge, inside the ball that holds
@@ -507,7 +532,7 @@ fn a_spline_with_a_corner_crossing_the_face_is_not_off_it() {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let surface = frame.surface::<f64>(geom_core::Tol::witness());
     let (p, n, t) = on_unit_cylinder(0.7);
     let m = p + n * 0.28;
     let (a, k) = (m - t * 0.3, m + t * 0.012);
@@ -550,7 +575,7 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<Interval>();
+    let surface = frame.surface::<Interval>(geom_core::Tol::witness());
     let (p, n, t) = on_unit_cylinder(-0.5);
     let corner = p + n * 0.1;
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap();
@@ -575,5 +600,147 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
     assert!(
         matches!(got, Ok(true)),
         "the crossing lies past the sheet: {got:?}"
+    );
+}
+
+/// The quarter sheet of the canonical unit cylinder, azimuths `[0, π/2]`
+/// and heights `[0, 1]`, holding its sense-true side, and its carrier.
+fn quarter_sheet() -> (Body<f64>, crate::entity::FaceKey, Surface<f64>) {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    (body, face, frame.surface::<f64>(geom_core::Tol::witness()))
+}
+
+/// The canonical unit cylinder's outward normal at `q`.
+fn radial(q: Point3<f64>) -> Vec3<f64> {
+    Vec3::new(q.x, q.y, 0.0).normalize()
+}
+
+/// A degree-1 spline through `points`, parameter `0..n−1`.
+fn polyline(points: Vec<Point3<f64>>) -> Curve3<f64> {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let n = points.len();
+    let mut knots = vec![0.0];
+    knots.extend((0..n).map(|k| k as f64));
+    knots.push((n - 1) as f64);
+    let knots = KnotVector::clamped(knots, 1).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(knots), points, vec![1.0; n]).unwrap(),
+    ))
+}
+
+/// **A long stretch in band beside the face, off it, is read at its own
+/// scale.** The circle of the unit cylinder at height `1.3`, `0.3` above
+/// the quarter sheet's rim, over azimuths `[0, 6]`: it lies on the
+/// carrier, so no distance bound clears any piece of it, and cut to the
+/// tangency floor (`√escalate/8`, its coarsest at ε 1e-6) it is over seven
+/// thousand pieces, past the walk's budget at every ε. Each piece is
+/// settled by its own ball, off the face, long before the floor.
+#[test]
+fn a_long_stretch_in_band_beside_the_face_is_read_by_its_balls() {
+    let (body, face, surface) = quarter_sheet();
+    let c = Curve3::circle(
+        Point3::new(0.0, 0.0, 1.3),
+        Vec3::unit_z(),
+        1.0,
+        Vec3::unit_x(),
+    );
+    let got = off_face(&body, face, &surface, &c, (0.0, 6.0), band());
+    assert!(
+        matches!(got, Ok(true)),
+        "the arc lies above the face: {got:?}"
+    );
+}
+
+/// **A span within the band of its ends is their meeting.** A segment
+/// tangent to the quarter sheet's wall in its interior, `ε/4` long: every
+/// point lies within the band of an end, so nothing of it is the face's,
+/// whatever its ends read.
+#[test]
+fn a_span_within_the_band_of_its_ends_is_their_meeting() {
+    let (body, face, surface) = quarter_sheet();
+    let (p, _, t) = on_unit_cylinder(0.7);
+    let c = Curve3::line(p, geom::stated_direction(t));
+    let got = off_face(
+        &body,
+        face,
+        &surface,
+        &c,
+        (0.0, 0.25 * band().zero()),
+        band(),
+    );
+    assert!(
+        matches!(got, Ok(true)),
+        "a span inside the band of its ends: {got:?}"
+    );
+}
+
+/// **The band's gap is not an end's.** The segment of
+/// [`a_span_within_the_band_of_its_ends_is_their_meeting`], `3·ε` long:
+/// its middle lies `1.5·ε` from either end, in the band's gap of both, so
+/// it is no end's meeting, and it lies on the face.
+#[test]
+fn a_span_past_the_band_of_its_ends_keeps_its_middle() {
+    let (body, face, surface) = quarter_sheet();
+    let (p, _, t) = on_unit_cylinder(0.7);
+    let c = Curve3::line(p, geom::stated_direction(t));
+    let got = off_face(
+        &body,
+        face,
+        &surface,
+        &c,
+        (0.0, 3.0 * band().zero()),
+        band(),
+    );
+    assert!(
+        matches!(got, Ok(false)),
+        "its middle is in the gap of both ends: {got:?}"
+    );
+}
+
+/// **A crossing within the band of the rim is the face's** (the PR 7876
+/// review's probe, `splice/review-7876c-19cb`). On the quarter sheet, a
+/// span from the top rim at azimuth `0.7` up off the wall, then down
+/// through it `√escalate/10` along the rim and `δ` above it: within the
+/// band of the rim the face's placement reads the point on its edge or
+/// in band, and nothing reads the span off the face.
+#[test]
+fn a_crossing_within_the_band_of_the_rim_is_the_faces() {
+    let (body, face, surface) = quarter_sheet();
+    let frame = CylFrame::canonical(1.0);
+    let r = band().escalate().sqrt();
+    let zero = band().zero();
+    let p = frame.at::<f64>(0.7, 1.0);
+    let read: Vec<_> = [-0.5 * zero, 0.5 * zero, 5.0 * zero]
+        .into_iter()
+        .map(|delta| {
+            let z = frame.at::<f64>(0.7 + 0.1 * r, 1.0 + delta);
+            let lift = 0.3 * r;
+            let (from, to) = (
+                p + (radial(p) + Vec3::unit_z()) * lift,
+                z + radial(z) * lift,
+            );
+            let mut points = vec![p];
+            points.extend((0..=3).map(|k| from + (to - from) * (f64::from(k) / 3.0)));
+            points.extend([z, z - radial(z) * lift]);
+            let last = (points.len() - 1) as f64;
+            let got = off_face(
+                &body,
+                face,
+                &surface,
+                &polyline(points),
+                (0.0, last),
+                band(),
+            );
+            (delta / zero, got)
+        })
+        .collect();
+    assert!(
+        read.iter().all(|(_, got)| matches!(got, Ok(false))),
+        "a crossing within the band of the rim, by δ/ε: {read:?}"
     );
 }
