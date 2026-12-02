@@ -5249,7 +5249,7 @@ fn curved_walls<'a>(
             .unwrap_or_else(|| {
                 match beside_curve(piece, walls, first, near_edges, near_vertices) {
                     Unpresented::Local => {
-                        beside_wall(piece, walls, near_edges, near_vertices, band)
+                        beside_wall(piece, walls, sheet, near_edges, near_vertices, band)
                     }
                     unread => Err(unread),
                 }
@@ -5260,16 +5260,32 @@ fn curved_walls<'a>(
 /// **A curve with a wall beside it**: a cell holding two walls and no
 /// vertex, read by a curve of the two alone ([`present_curved`]), the
 /// shared one first, which admits the other only where it decides it on
-/// the face's side of the curve in every column ([`graph_beside`]).
-/// `Local` where neither reads it.
+/// the face's side of the curve in every column ([`graph_beside`]); or
+/// a cell holding three, read at a corner of two of them
+/// ([`present_corner`]), whose readings admit the third the same way
+/// ([`graph_beside`], [`wall_within`]). `Local` where none reads it.
 fn beside_wall<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
+    sheet: [Sheet; 2],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
+    if let &[i, j, k] = walls {
+        // A corner of two of the three, the third beside it.
+        return [[i, j], [i, k], [j, k]]
+            .into_iter()
+            .filter_map(|pair| {
+                corner_of(b, &pair, near_edges, near_vertices, &piece.local.vertices)
+            })
+            .find_map(|c| {
+                present_corner(piece, c, sheet, near_edges, near_vertices, band)
+                    .and_then(Result::ok)
+            })
+            .ok_or(Unpresented::Local);
+    }
     if walls.len() != 2 || !piece.local.vertices.is_empty() {
         return Err(Unpresented::Local);
     }
@@ -6955,10 +6971,12 @@ fn present_line_corner<'a>(
         cache: Cache::default(),
     };
     // The line admits only the vertex: its far end in `R` would leave the
-    // face free to come round it.
-    if !reach_holds_only(piece, &reach, &[c.read, c.other], &[c.vertex], band) {
-        return Err(Unpresented::Local);
-    }
+    // face free to come round it. A wall beside, no end of it in reach, is
+    // admitted where every point of it in `R` or the cell is decided on
+    // the line's face side: then the cell's part past the line, and the
+    // line's continuation in `R`, hold none of it.
+    let beside = corner_beside(piece, &reach, &[c.read, c.other], c.vertex, band)
+        .ok_or(Unpresented::Local)?;
     leaves_line(
         c.vertex,
         &reach,
@@ -6969,6 +6987,34 @@ fn present_line_corner<'a>(
         vertex,
         band,
     )?;
+    if !beside.is_empty() {
+        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+        let whole = (hull(x, cell.0), hull(y, cell.1));
+        let (h0, h1) = held.of(whole);
+        let face = if sigma > 0.0 {
+            (line.hi(), h1)
+        } else {
+            (h0, line.lo())
+        };
+        let r = match held {
+            Axis::U => (face, whole.1),
+            Axis::V => (whole.0, face),
+        };
+        let periodic = periodic_axes(surface);
+        let off = beside.iter().all(|&w| {
+            b.edges
+                .get(w)
+                .and_then(|rim| wall_paths(surface, rim))
+                .is_some_and(|paths| {
+                    paths
+                        .iter()
+                        .all(|(h, span)| wall_within(h, *span, periodic, whole, r))
+                })
+        });
+        if !off {
+            return Err(Unpresented::Local);
+        }
+    }
     Ok(Presentation::Of(Box::new(Presented {
         surface,
         map: Map::Chart,
@@ -7378,6 +7424,40 @@ fn reach_holds_only(
         edges,
         vertices,
     )
+}
+
+/// **[`reach_holds_only`] at a corner, less the walls beside it**:
+/// `None` where a vertex in reach of the rectangle `reach` or of the
+/// cell is not the corner's `vertex`, else every edge in reach of either
+/// that is none of `edges` nor an analytic seam, for the corner's reading
+/// to decide off its line ([`present_line_corner`]).
+fn corner_beside(
+    piece: &Piece<'_>,
+    reach: &Presented<'_>,
+    edges: &[usize],
+    vertex: VertexKey,
+    band: Band,
+) -> Option<Vec<usize>> {
+    let b = piece.boundary;
+    let near = Local::of(b, reach.ball(), band);
+    let vertices = near.vertices.iter().chain(&piece.local.vertices);
+    if !vertices.into_iter().all(|v| *v == vertex) {
+        return None;
+    }
+    let admitted = |j: usize| {
+        edges.contains(&j)
+            || (!piece.whole && b.edges.get(j).is_some_and(|r| r.arc.is_some() && seam(r)))
+    };
+    let mut beside: Vec<usize> = near
+        .edges
+        .iter()
+        .chain(&piece.local.edges)
+        .copied()
+        .filter(|&j| !admitted(j))
+        .collect();
+    beside.sort_unstable();
+    beside.dedup();
+    Some(beside)
 }
 
 /// **The corner's other edge leaves the line toward the face's side and
@@ -18629,6 +18709,62 @@ mod presentation_rows {
             beside([0.94, 0.0], 0.1),
             Read::Local,
             "a wall crossing the ruling in the cell"
+        );
+    }
+
+    /// **A ruling's corner with a third wall beside it is read by the line
+    /// where the wall stays on its face side** ([`present_line_corner`],
+    /// [`corner_beside`]): the convex corner at `(1, ½)` of
+    /// [`a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`],
+    /// and a third wall `u = w`, `v = t`, through the cell, no end of it in
+    /// reach. At `w = 0.97` it is on the ruling's face side; at `w = 1.02`
+    /// it runs through the cell's part past the ruling, which is not read.
+    /// Red if the third wall is admitted unread.
+    #[test]
+    fn a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side() {
+        let (u, v) = ((0.95, 1.03), (0.45, 0.55));
+        let with = |w: f64| {
+            let b = ruling_corner(
+                harmonic_rim(
+                    11,
+                    [3, 1],
+                    harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                    (0.5, 1.0),
+                ),
+                vec![harmonic_rim(
+                    12,
+                    [5, 6],
+                    harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                    (0.3, 0.9),
+                )],
+                (0.5, 1.0),
+            );
+            let s = cylinder();
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: vec![vertex(1)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_chart(&piece, &[0], &[vertex(1)], band()))
+        };
+        assert!(
+            matches!(with(0.97), Read::Of(..)),
+            "a third wall on the face side: {:?}",
+            with(0.97)
+        );
+        assert_eq!(
+            with(1.02),
+            Read::Local,
+            "a third wall past the ruling, in the cell"
         );
     }
 
