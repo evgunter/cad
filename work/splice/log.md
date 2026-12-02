@@ -1769,3 +1769,6 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **PR 7923:** its lane was asked to merge main.
   - **PR 7920:** it has no live lane, because the Fable implementer stopped at the limit. Its conflict is left for the fix pass, which merges main first.
   - **Both still wait on Ev's rule-12 answer.** Check-ins stop here; Ev's next message restarts the session.
+- 2026-12-02 — **Fable is back** (Ev, in chat). Nothing was dispatched in a Fable agent's place during the outage, so PRs 7920 and 7923 still record rows (rule 12; noted on `analysis/model-compare/splice-2026-11-30`).
+  - **PR 7920:** its implementer is resumed in the same session on fix pass 1, merging main first.
+  - **PR 7923:** the reviewer arm is drawn. The lane is merging main again, and its next head is the one frozen for review.
