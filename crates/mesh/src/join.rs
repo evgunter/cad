@@ -619,11 +619,11 @@ mod tests {
         let mut surfaces = vec![
             Surface::Cylinder {
                 frame: frame(),
-                radius: 2.0,
+                radius: geom::Radius::fixture(2.0, Tol::witness()),
             },
             Surface::Sphere {
                 frame: frame(),
-                radius: 1.5,
+                radius: geom::Radius::fixture(1.5, Tol::witness()),
             },
             Surface::Torus {
                 frame: frame(),
@@ -715,7 +715,7 @@ mod tests {
         let (face, surface) = body
             .faces()
             .find_map(|(fk, _)| {
-                let s = body.face_surface(fk)?;
+                let s = body.face_surface(fk).ok()?;
                 matches!(s, Surface::Cylinder { .. }).then_some((fk, s))
             })
             .expect("the sliver has a cylinder face");
@@ -998,7 +998,7 @@ mod tests {
         let (face, surface) = body
             .faces()
             .find_map(|(fk, _)| {
-                let s = body.face_surface(fk)?;
+                let s = body.face_surface(fk).ok()?;
                 matches!(s, Surface::Torus { .. }).then_some((fk, s))
             })
             .expect("a torus face");
