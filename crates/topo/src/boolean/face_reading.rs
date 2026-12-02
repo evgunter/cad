@@ -612,7 +612,7 @@ fn ball_clear_of_boundary<T: Decide + Bounds>(
 }
 
 /// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band
-/// of the face's carrier ([`geom_brep::curve_face::Meeting::joined`]),
+/// of the face's carrier (`geom_brep::curve_face::OnSpan::Joined`),
 /// lies in a disc of that carrier no boundary member of `face` reaches**
 /// ([`ball_clear_of_boundary`]): the ball about the foot of the run's
 /// middle that holds the whole run, widened by `escalate`. The face then
