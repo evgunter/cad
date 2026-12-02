@@ -653,14 +653,10 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
     assert_eq!(pis(&result.body, Point3::origin()), SolidContainment::Out);
 }
 
-/// **No reader of a torus decides its ring again** (`[sizes]` S3b): the
+/// **No reader of a torus decides its ring again** (`[sizes]`): the
 /// donut's torus faces hold the ring the revolve minted, and a union
 /// with it, its containment walk and its tier-3 finish read that ring
 /// and log no `torus_tube_positive` or `ring_torus_convention` verdict.
-/// The pierce normal's ring half, the cover's chart window, the torus
-/// region's and the section certificate's guards and the slit and
-/// reduce sheets' readers each logged them before the surface held its
-/// ring.
 ///
 /// Mutant: any retired reader's decision restored (e.g. the cover's
 /// `is_ring_torus`) logs the convention's rows.
@@ -773,8 +769,8 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 /// the row below. What IS closed regardless of the door is the concrete
 /// hazard: a torus RECORD whose radii are a spindle's would send the
 /// region's legs across the axis, and no torus record can hold them: it
-/// holds a ring decided where it was minted (`geom::RingTorus`, `[sizes]`
-/// S3b). A spindle sheet record is read by the sheet's own legs, which
+/// holds a ring decided where it was minted (`geom::RingTorus`,
+/// `[sizes]`). A spindle sheet record is read by the sheet's own legs, which
 /// stop at its apexes.
 #[test]
 fn a_spindle_profile_revolves_to_a_sheet_and_no_torus() {

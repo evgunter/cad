@@ -1,10 +1,10 @@
 //! **The ring-torus convention `R > r > 0` as a decision** (D3, D4 ¶1
 //! (i)/(iv)): its two halves' subjects, levers and decided facts, in
 //! the lowest crate that can name a [`SizedDecision`], so every door
-//! that refuses a torus outside the convention reads one table: the
-//! ring's mint in `geom` ([`geom::RingTorus`]) names its rows, tier 3
-//! carries a decided half as a [`TorusRefusal`], and the Boolean's
-//! escalation table names each half's subject.
+//! that decides the convention reads one table: the ring's mint in
+//! `geom` ([`geom::RingTorus`]) names its rows, and tier 3 carries a
+//! decided half as a [`TorusRefusal`], whose subject the Boolean's
+//! escalation table names.
 
 use crate::recourse::{Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 

@@ -11,8 +11,8 @@
 //! larger major radius move the core, and the minor-radius difference
 //! moves the tube about it ([`TorusDisplacement::upper`]). That bound
 //! holds at every point of both tori, so the decision reads no face's
-//! extent and no ball. Off the ring convention a torus is not that set,
-//! and the decision refuses it first.
+//! extent and no ball. A torus holds a ring ([`geom::RingTorus`]), so
+//! it is that set.
 //!
 //! Each datum on its own is the counter-evidence: one past the band moves
 //! the surface by that much somewhere, so the two are apart. The tilt

@@ -547,7 +547,7 @@ fn torus_ring_refuses_spindle_crossing() {
 
 /// **The offset torus mints its own ring on the run's band, the tube
 /// under the offset's floor row, then the ring under the convention's**
-/// (`[sizes]` S3b): an offset whose realized tube, or whose realized
+/// (`[sizes]`): an offset whose realized tube, or whose realized
 /// ring half, the band does not decide escalates under that half's row,
 /// and a minted offset is one decision a half, in that order. Every
 /// torus the offset hands on holds its ring, so no reader re-decides it.

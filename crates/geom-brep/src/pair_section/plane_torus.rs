@@ -3,13 +3,14 @@
 //!
 //! # The readings, in order
 //!
-//! 1. The torus's ring convention.
-//! 2. The C5 table's own axis rows ([`crate::plane_torus_section`]),
+//! The torus holds its ring ([`geom::RingTorus`]), so nothing decides it.
+//!
+//! 1. The C5 table's own axis rows ([`crate::plane_torus_section`]),
 //!    levered from the torus's centre over its ball: a plane holding the
 //!    axis, square to it, or parallel to it short of the inner equator
 //!    is the closed form's, and the section value reads it elsewhere.
 //!    Every other pose is the general rung's.
-//! 3. **The critical gap, in closed form.** With `n` the plane's unit
+//! 2. **The critical gap, in closed form.** With `n` the plane's unit
 //!    normal, `a` the torus's axis, `s = ‖n − (n·a)a‖` and `h` the
 //!    plane's height over the torus's centre along `n`, the core circle's
 //!    heights over the plane range over `σ·s·R − h`, `σ = ±1`, with their

@@ -2326,9 +2326,7 @@ enum OneCarrier {
     /// Definitely two carriers.
     Distinct,
     /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for, or a torus off its
-    /// ring convention (`None`), which tier 3 refuses first
-    /// (`ValidationError::DegenerateTorus`).
+    /// the ladder has no description or extent for (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -6970,8 +6968,6 @@ fn in_band_reading<T: Decide>(
     band: Band,
 ) -> InBand {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
-    // A torus off its ring convention read no coincidence at all, in band
-    // or decided, so the pair is unread whatever its convention's margin.
     let CarrierEqError::Undecided {
         coincidence: CoincidenceMeasure::Undecided(diag),
         relation,
@@ -8120,9 +8116,8 @@ mod self_touch_curved;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
-/// fault ending with the kernel-defect ending and a torus outside the
-/// ring convention with the input's recourse; the readers run at rest
-/// alone ([`at_rest_fault`]) end with the kernel-defect ending for both;
+/// fault ending with the kernel-defect ending; the readers run at rest
+/// alone ([`at_rest_fault`]) end with the kernel-defect ending too;
 /// every abort stops a ladder; a refusal that keeps its query reads as
 /// before.
 #[cfg(test)]

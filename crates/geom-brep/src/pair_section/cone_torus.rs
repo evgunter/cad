@@ -6,7 +6,7 @@
 //!
 //! # The readings, in order
 //!
-//! 1. The torus's ring convention, then the cone's `0 < α < π/2`
+//! 1. The cone's `0 < α < π/2` (the torus holds its ring)
 //!    (`kt_aperture_sin`, `kt_aperture_cos`, levered from the apex over
 //!    the torus's ball).
 //! 2. The axis pose ([`super::torus::axis_pose`]) over the torus's own

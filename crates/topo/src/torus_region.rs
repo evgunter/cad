@@ -65,7 +65,7 @@
 //! curves on a sheet are a subset of the torus formula's, a meridian
 //! plane's one arc in each half-plane and a parallel plane's circles one
 //! on each tube side, and the sheet's normal is the formula's. A sheet
-//! decides no ring convention: no leg leaves `ρ ≥ 0`. A point on or near
+//! holds no ring and decides none: no leg leaves `ρ ≥ 0`. A point on or near
 //! its axis (an apex, or within the band's zero of the axis: some 5e-5 of
 //! a horn's cusp, where the sheet meets the axis tangentially) has no
 //! foot, and is left unread.
@@ -1062,8 +1062,8 @@ mod tests {
     /// **The axis is decided where the region is read, not premised.** A
     /// point on the axis refuses under `bool_torus_frame_radius`, where
     /// no foot is its own; the ring torus with the same band answers.
-    /// (The ring is the surface's, `geom::RingTorus`, and no longer asked
-    /// here.)
+    /// The ring is the surface's (`geom::RingTorus`), and asked nothing
+    /// here.
     #[test]
     fn the_region_decides_the_axis() {
         let b = Band::new(1e-9, 1e-8).unwrap();

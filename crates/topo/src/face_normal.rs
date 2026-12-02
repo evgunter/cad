@@ -445,8 +445,8 @@ pub enum NormalDecision {
 ///
 /// # Errors
 ///
-/// [`NormalAtError`] — an in-band margin, a torus outside the ring
-/// convention, a point definitely off the surface, or a cone's apex. A
+/// [`NormalAtError`] — an in-band margin, a point definitely off the
+/// surface, or a cone's apex. A
 /// face with no normal to read is `Ok(Err(_))`, by why ([`NoNormalAt`]):
 /// a spline, approximating or spindle sheet, or a key that no longer
 /// resolves to a face on a surface.

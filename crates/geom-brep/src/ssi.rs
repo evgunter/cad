@@ -1354,8 +1354,7 @@ impl SsiError {
     }
 
     /// The march's refusal of a torus `pair`'s pose that was not
-    /// decided: a torus outside its ring convention, two tori decided one, or a pose
-    /// question in the band.
+    /// decided: two tori decided one, or a pose question in the band.
     #[must_use]
     pub fn of_torus_pose(pair: TorusPair, refusal: crate::TorusPoseRefusal) -> Self {
         use crate::{TorusPoseRefusal, TorusQuestion};

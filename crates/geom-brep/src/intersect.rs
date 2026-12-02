@@ -349,8 +349,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    quartic and the cone as the double cone through its elevation, past \
                    the pose's critical gap; the coaxial pose is the closed form's \
                    (cone_torus_section), and a cone whose apex lies on the torus is \
-                   classified, a node or a touch, and not marched; a torus outside its \
-                   ring convention is refused as a shape",
+                   classified, a node or a touch, and not marched; the torus holds its \
+                   ring",
         },
         // ---- Rung 3, IMPLEMENTED: the ℝ³ implicit-pair march, each
         // torus read through its quartic. ----
@@ -360,7 +360,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             note: "marched in ℝ³ on the IMPLICIT PAIR and fitted, with the full \
                    three-limb certificate and in-op exhaustiveness \
                    (geom_brep::ssi::sphere_torus_ssi), the torus read through its \
-                   quartic; a torus outside its ring convention is refused as a shape",
+                   quartic, which holds its ring",
         },
         (Cylinder, Torus) | (Torus, Cylinder) => PairRoute {
             rung: Rung::General,
@@ -368,8 +368,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             note: "marched in ℝ³ on the IMPLICIT PAIR and fitted, with the full \
                    three-limb certificate and in-op exhaustiveness \
                    (geom_brep::ssi::cylinder_torus_ssi), the torus read through its \
-                   quartic, past the pose's critical gap; a torus outside its ring \
-                   convention is refused as a shape",
+                   quartic, past the pose's critical gap; the torus holds its ring",
         },
         (Torus, Torus) => PairRoute {
             rung: Rung::General,
@@ -378,8 +377,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    three-limb certificate and in-op exhaustiveness \
                    (geom_brep::ssi::torus_torus_ssi), both tori read through their \
                    quartics, past the pose's critical gap; two tori decided one are a \
-                   coincidence, and a torus outside its ring convention is refused as a \
-                   shape",
+                   coincidence, and each torus holds its ring",
         },
         // ---- Rung 3, IMPLEMENTED (M5 PR 7): the ℝ⁴ trace. The
         // plane and the wall are both charts, so the state is

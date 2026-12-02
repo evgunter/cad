@@ -1,5 +1,5 @@
-//! **A revolved ring torus holds the ring its wall decided** (`[sizes]`
-//! S3b): the revolve's wall classifier mints the torus's
+//! **A revolved ring torus holds the ring its wall decided**
+//! (`[sizes]`): the revolve's wall classifier mints the torus's
 //! [`geom::RingTorus`] on the run's band, where an arc clear of the axis
 //! is read as a torus wall, the tube under the convention's row and then
 //! the ring under its own, and the face's surface holds exactly that

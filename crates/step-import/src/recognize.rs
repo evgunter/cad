@@ -2125,8 +2125,8 @@ mod review_probes {
     /// posed by no door**: the estimator mints its ring on the file's
     /// band ([`FileBand::derived_ring`]) and declines at the tube's
     /// margin, so no torus whose ring a reader would have to decide
-    /// leaves the import (`[sizes]` S3b: the readers that re-decided it
-    /// retired). The file's band is `(1e-4, 1e-3)` over a run of ε 1e-9,
+    /// leaves the import (`[sizes]`: a torus holds its ring, and no reader
+    /// decides it). The file's band is `(1e-4, 1e-3)` over a run of ε 1e-9,
     /// the tube 5e-4 inside it and far past the run's band; a hundred
     /// times the tube, the same patch is a torus.
     ///

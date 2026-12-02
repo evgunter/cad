@@ -544,9 +544,8 @@ fn a_torus_off_the_ring_convention_refuses_at_its_record() {
 /// from zero is refused at its record**, where its ring is minted
 /// ([`geom::RingTorus`]), as a length the band does not read: the tube of
 /// 5e-4 mm, and the major radius 5e-4 mm past the tube, at ε_in = 1 µm.
-/// These are the tori the section arms, the Boolean's pierce and its
-/// sheet and rider readers re-decided before the surface held its ring
-/// (`[sizes]` S3b): none is built, so none of those reads. Past the band
+/// No such torus is built, so no reader downstream meets one
+/// (`[sizes]`: a torus holds its ring). Past the band
 /// the record's two decisions, tube first, are the import's first.
 ///
 /// Mutants: `FileBand::ring` minting on the run's band (both in-band

@@ -2267,7 +2267,7 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
     }
 }
 
-/// **A spiric holds its torus's ring** (`[sizes]` S3b, ruled Q4): the
+/// **A spiric holds its torus's ring** (`[sizes]`, Q4): the
 /// two ovals of an off-axis plane carry the very ring the torus holds,
 /// bit for bit, and the section decides nothing of it again: no
 /// `torus_tube_positive` or `ring_torus_convention` verdict is logged

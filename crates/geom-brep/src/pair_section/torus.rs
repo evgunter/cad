@@ -496,8 +496,8 @@ pub enum StStance {
     Apart,
 }
 
-/// **The sphere × torus pose, decided once**: the sphere's radius and the
-/// torus's ring convention guarded, the sphere's centre read against the
+/// **The sphere × torus pose, decided once**: the sphere's radius
+/// guarded (the torus holds its ring), the sphere's centre read against the
 /// torus axis, and the critical gap decided (module docs).
 #[derive(Clone, Debug)]
 pub struct SphereTorusPose<T: Real> {
@@ -513,7 +513,7 @@ pub struct SphereTorusPose<T: Real> {
 
 impl<T: Decide> SphereTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a sphere and a torus in either
-    /// order. In order: the ring convention;
+    /// order. In order:
     /// `st_coaxial`, the centre's distance from the torus axis; then the
     /// coaxial tube row (`st_coaxial_tube`) or the closed-form critical
     /// gap (`st_critical_gap`).
@@ -798,7 +798,7 @@ pub struct CylinderTorusPose<T: Real> {
 
 impl<T: Decide> CylinderTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a cylinder and a torus in
-    /// either order: the ring convention; the
+    /// either order: the
     /// axis pose over the torus's ball, then square; then the coaxial wall
     /// row or the critical gap's sweep.
     ///
@@ -1067,7 +1067,7 @@ const TUBE_REACH: &str = "section_torus_coaxial_tube_reach";
 const TUBE_NEST: &str = "section_torus_coaxial_tube_nest";
 
 impl<T: Decide> TorusTorusPose<T> {
-    /// **Decides the pose of two tori**: both ring conventions; whether
+    /// **Decides the pose of two tori**: whether
     /// they are one surface ([`tori_coincide`]); the axis pose of the
     /// second over the smaller ball; a coaxial pair's tube rows, or the
     /// critical gap's sweep on either core.

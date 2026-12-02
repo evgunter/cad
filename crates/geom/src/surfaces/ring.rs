@@ -40,10 +40,9 @@ pub struct RingTorus<T> {
     minor: Size<T>,
 }
 
-/// A ring renders as its two numbers, `(R, r)`: the witness is the same
-/// values, so a reading of a surface by its `Debug` (a digest, a memo
-/// key, a refusal's payload) is the one it was when the radii were bare
-/// scalars.
+/// A ring renders as its two numbers, `(R, r)`, the values themselves,
+/// and no wrapper's name, so a reading of a surface by its `Debug` (a
+/// digest, a memo key, a refusal's payload) reads the radii.
 impl<T: Real> core::fmt::Debug for RingTorus<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("")

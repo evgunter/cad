@@ -1517,8 +1517,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
 /// otherwise; a pose question undecided, a closed-form count that
 /// pinches, and two tori decided one, R-tan, named by the decision; a
 /// crossing the closed form cannot order R-order; a radius not definitely
-/// positive, decided or not, and a torus off its ring convention,
-/// R-reach: an operand's size is no tangency, and the pair has no arm
+/// positive, decided or not, R-reach: an operand's size is no tangency, and the pair has no arm
 /// for it. A section a closed form counts is its components, each with
 /// whether it winds about each carrier and its witness, certified single
 /// when there is one, and the face whose chart boundary it reaches in a

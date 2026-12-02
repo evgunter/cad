@@ -1436,8 +1436,7 @@ mod tests {
     /// floats over the root box has no ring-computable implicit
     /// enclosure, so the first cell's enclosure is refused and the sweep
     /// says so typed, naming the cause, rather than refining to its cell
-    /// budget. (A torus with a zero tube once reached this arm; a torus
-    /// now holds a ring, `geom::RingTorus`.)
+    /// budget.
     #[test]
     fn a_zero_tube_operand_refuses_the_enclosure_typed() {
         use geom::Surface;
