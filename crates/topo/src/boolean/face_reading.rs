@@ -344,7 +344,7 @@ pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// **Whether a cluster of `span` holds no point of `face`**: by its ball
 /// (`foot`, `radius`) where every boundary member of the face is decided
 /// clear of it ([`ball_off_face`]), and otherwise by the stretch reading
-/// over the cluster ([`super::stretch_reading::run_off_face`]), which
+/// over the cluster ([`super::carrier_touch::Walk::read_run`]), which
 /// reads the face's side of the run at its meetings with the boundary.
 ///
 /// # Errors
