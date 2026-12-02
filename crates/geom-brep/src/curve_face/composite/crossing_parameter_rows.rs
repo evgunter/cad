@@ -57,7 +57,10 @@ fn residual_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> f64 {
 
 /// The one crossing strictly inside the span, as a body stores it:
 /// through the storing door.
-fn crossing<T: StoresCrossing>(net: &NurbsCurve3<T>, surface: &Surface<T>) -> T {
+fn crossing<T: crate::ScalarLanes + StoresCrossing>(
+    net: &NurbsCurve3<T>,
+    surface: &Surface<T>,
+) -> T {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let span = Span::new(&carrier, (T::zero(), T::one()));
     let found = cross(&span, surface, band()).unwrap();

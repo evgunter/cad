@@ -288,7 +288,8 @@ fn sphere_sphere<T: Decide>(
 /// arm with no closed pose, are kinds the reading does not cover:
 /// nothing was read ([`crate::contact::ContactReach::NoLane`]). A meter
 /// that refused, a torus outside its convention, a method that did not
-/// run to an answer and a kernel fault are a reading that ran, or was
+/// run to an answer, the within-band reader's kernel limit and a kernel
+/// fault are a reading that ran, or was
 /// handed what it could not read, and did not decide
 /// ([`crate::contact::ContactReach::Unread`]); so is a refusal with no
 /// window to say why.
@@ -305,14 +306,17 @@ fn unread_point_touch(
         ),
         Some(
             CrossWhy::Pose(
-                PoseRefusal::Meter { .. } | PoseRefusal::Fault(_) | PoseRefusal::InBand { .. },
+                PoseRefusal::Meter { .. }
+                | PoseRefusal::Fault(_)
+                | PoseRefusal::InBand { .. }
+                | PoseRefusal::KernelLimit(_),
             )
             | CrossWhy::Method { .. },
         )
         | None => (
             "an edge–face point touch the curve × face reading ran on and did not read: a \
-             meter that refused, a torus outside its convention, or a method that reached no \
-             answer",
+             meter that refused, a torus outside its convention, a kernel limit, or a method \
+             that reached no answer",
             ContactReach::Unread,
         ),
     }
@@ -337,7 +341,7 @@ fn refused(
 /// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band,
 /// so it is held in band ([`crate::held::Held::in_band`]) and placed with
 /// no on-carrier decision ([`super::placed`]).
-fn in_face<T: Decide>(
+fn in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -379,7 +383,7 @@ fn read<T: Real>(
 /// candidate, checked inside both cells; apart, crossings only, or a
 /// touch at an end of the span is stale; a span lying on the carrier or
 /// through a cone's apex, and a window, refuse typed.
-pub(super) fn edge_face<T: Decide>(
+pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
@@ -407,7 +411,7 @@ pub(super) fn edge_face<T: Decide>(
                 // here is a kernel fault, never a miss.
                 Some(m) if matches!(m.on_span, OnSpan::Inside) => {
                     let Some((_, point)) = m.place.solved() else {
-                        panic!(
+                        unreachable!(
                             "the census was handed a Tangent pose's touch as a searched \
                              crossing: the pose places its touch in closed form"
                         );
@@ -493,7 +497,7 @@ pub(super) fn edge_face<T: Decide>(
 /// [`edge_face`] for a row outside the census: whether the record read
 /// stale, and how many findings the reading pushed.
 #[cfg(test)]
-pub(crate) fn edge_face_reads_stale<T: Decide>(
+pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
@@ -506,7 +510,7 @@ pub(crate) fn edge_face_reads_stale<T: Decide>(
 
 /// One face–face record read as a point touch, where its two carriers
 /// are a sphere and a plane or two spheres; `None` for other carriers.
-pub(super) fn face_face<T: Decide>(
+pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: FaceKey,
     b: FaceKey,

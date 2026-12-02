@@ -686,7 +686,7 @@ fn carrier(refusal: geom::CarrierRefusal) -> BoundaryRefusal {
 ///
 /// [`Undecided`]: the stretch of the span the pose could not read, and
 /// its [`PoseRefusal`].
-pub fn pose<T: Decide>(
+pub fn pose<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -701,7 +701,7 @@ pub fn pose<T: Decide>(
 /// # Errors
 ///
 /// [`CrossRefusal`]: its windows, and the meetings outside them.
-pub fn cross<T: Decide>(
+pub fn cross<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,

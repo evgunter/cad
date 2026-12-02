@@ -43,7 +43,11 @@ fn seeded(datum: f64) -> impl Fn(f64) -> Dual64 {
 
 /// The one crossing strictly inside `span`, as a body stores it, and
 /// whether the table proposed it.
-fn stored<T: StoresCrossing>(carrier: &Curve3<T>, span: (T, T), surface: &Surface<T>) -> (T, bool) {
+fn stored<T: crate::ScalarLanes + StoresCrossing>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    surface: &Surface<T>,
+) -> (T, bool) {
     let span = Span::new(carrier, span);
     let found = cross(&span, surface, band()).expect("the crossing reads");
     let inside: Vec<_> = found

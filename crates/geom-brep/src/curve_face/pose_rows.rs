@@ -172,11 +172,10 @@ fn every_arm_reads_a_span_apart_from_its_surface() {
 /// **Each rung escalates on itself**: a circle in a plane at an offset in
 /// the gap (`PlaneParallel`), a wall's ruling at an offset in the gap
 /// (`AxisParallel`), a rim of a wall and of a torus at a residual in the
-/// gap (`Coaxial`), a line grazing a wall in the gap (`Discriminant`), a
-/// near-circular ellipse on a sphere whose second harmonic is in the gap
-/// and whose points read in band (`NotLies`), and a Villarceau circle,
-/// which lies on its torus and which no rung of the pose reads as lying
-/// (`NotLies`).
+/// gap (`Coaxial`), a line grazing a wall in the gap (`Discriminant`), and
+/// a near-circular ellipse on a sphere whose second harmonic is in the gap
+/// and whose distance the within-band reader measures in the gap
+/// (`WithinBand`).
 #[test]
 fn each_rung_escalates_on_itself() {
     let g = gap();
@@ -186,16 +185,7 @@ fn each_rung_escalates_on_itself() {
         1.0 + delta,
         1.0 - delta,
     ));
-    let (big, small) = (2.0_f64, 0.7_f64);
-    let tilt = (small / big).asin();
-    let lean = Vec3::new(0.0, -1.0, 0.0) * tilt.cos() + Vec3::unit_z() * tilt.sin();
-    let villarceau = Curve3::circle(
-        Point3::new(small, 0.0, 0.0),
-        Vec3::unit_x().cross(lean),
-        big,
-        Vec3::unit_x(),
-    );
-    let cases: [(&str, Curve3<f64>, geom::Surface<f64>, PoseRung); 7] = [
+    let cases: [(&str, Curve3<f64>, geom::Surface<f64>, PoseRung); 6] = [
         (
             "a circle a gap off its plane",
             rim(1.0, g),
@@ -230,13 +220,7 @@ fn each_rung_escalates_on_itself() {
             "a near-circle on a sphere",
             ellipse,
             sphere(1.0),
-            PoseRung::NotLies,
-        ),
-        (
-            "a Villarceau circle",
-            villarceau,
-            torus(),
-            PoseRung::NotLies,
+            PoseRung::WithinBand,
         ),
     ];
     for (label, c, s, rung) in cases {
@@ -629,29 +613,6 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
                 ..
             })
         ),
-        "{got:?}"
-    );
-}
-
-/// **A span no point of which reads off the surface is degenerate to the
-/// doors' old entries** (`PoseRefusal::unsettled`): a Villarceau circle
-/// of the torus escalates the pose's not-`Lies` rung in its zero band,
-/// which the circle × torus door's old entry answers
-/// `Unsettled::Degenerate`, not a graze's `Tangency`.
-#[test]
-fn a_villarceau_circle_is_degenerate_to_the_old_entry() {
-    let (big, small) = (2.0_f64, 0.7_f64);
-    let tilt = (small / big).asin();
-    let lean = Vec3::new(0.0, -1.0, 0.0) * tilt.cos() + Vec3::unit_z() * tilt.sin();
-    let villarceau = Curve3::circle(
-        Point3::new(small, 0.0, 0.0),
-        Vec3::unit_x().cross(lean),
-        big,
-        Vec3::unit_x(),
-    );
-    let got = super::circle_torus::circle_torus_roots(&villarceau, 0.0, TAU, &torus(), band());
-    assert!(
-        matches!(got, Ok(Err(crate::roots::Unsettled::Degenerate))),
         "{got:?}"
     );
 }

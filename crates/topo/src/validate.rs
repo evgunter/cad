@@ -7088,7 +7088,7 @@ fn plus_v_verdict(
 /// body whose loops are wound against its faces' senses reads `Out` by
 /// ray and negative by volume, and is refused as main refused it
 /// (`node_probe_rows`' bicylinder minted the other way round).
-fn plus_v_errors<T: Decide>(
+fn plus_v_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     solid: SolidKey,
     faces: Vec<FaceKey>,
@@ -10397,7 +10397,7 @@ enum RingNestingVerdict {
 /// Run only on a `(outer, ring)` pair [`ring_outer_contact`] has
 /// cleared, and only behind [`plane_gate`]; the banner at check 9
 /// states both and enumerates what they leave out.
-fn ring_nesting<T: Decide>(
+fn ring_nesting<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -11243,7 +11243,10 @@ struct CertifiedLanes<T: geom_core::Certifies> {
 }
 
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> CertifiedLanes<T> {
-    fn held() -> Self {
+    fn held() -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self {
             quad: crate::props::QuadLane::certified(),
             region: crate::chart_region::RegionLane::certified(),

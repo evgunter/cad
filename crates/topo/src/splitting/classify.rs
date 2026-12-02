@@ -45,7 +45,7 @@ use crate::vertex_section::VertexRefusal;
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,
 /// or a test-support door's own read), and tier 2 refuses one.
-pub(super) fn carrier_gate<T: Decide>(
+pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     band: Band,
@@ -112,7 +112,7 @@ pub(super) fn carrier_gate<T: Decide>(
 /// `edge` is one the gate's arena walk read out of the at-rest operand,
 /// so it is proven, and its halves and their faces are links, which
 /// panic on a miss ([`crate::live::OPERATORS_KEEP_LINKS`]).
-fn edge_clears<T: Decide>(
+fn edge_clears<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     plane: &SplitPlane<T>,
@@ -168,7 +168,7 @@ fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: B
 /// (the book recomputes per incident edge). In-band ⇒ typed
 /// [`SplitReduceError::SliverVertex`] (the offset) or
 /// [`SplitReduceError::SliverSection`] (the section), never a snap.
-pub(super) fn classify_vertices<T: Decide>(
+pub(super) fn classify_vertices<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     band: Band,
@@ -201,7 +201,7 @@ pub(super) type MarginedSides = (
 /// Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
 /// its section reading where one was read, else its offset. `tips` are
 /// `body`'s slit tips.
-pub(super) fn classify_vertices_margined<T: Decide>(
+pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     tips: &crate::sector_shape::SlitTips,
@@ -487,7 +487,7 @@ type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
 /// (`geom_brep::curve_face::OnSpan::Joined`) is that end's vertex's by
 /// that vertex's own record (`ends_recorded`, the start's first); without
 /// it the run contradicts the vertex's reading, and refuses.
-fn edge_roots<T: Decide>(
+fn edge_roots<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     params: (T, T),
     surface: &geom::Surface<T>,

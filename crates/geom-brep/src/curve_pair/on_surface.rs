@@ -1167,7 +1167,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         &self,
         curve: &SurfaceCurve<T>,
         band: Band,
-    ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
+    ) -> Result<CoSurface<T>, AcrossRefusal<T>>
+    where
+        T: crate::ScalarLanes,
+    {
         self.same_record(curve)?;
         if direction(curve.family(), self.carrier.kind()) != Read::EdgeOverLeg {
             return Err(AcrossRefusal::AgainstTheTable);
@@ -1236,7 +1239,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         span: (T, T),
         endless: bool,
         band: Band,
-    ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
+    ) -> Result<CoSurface<T>, AcrossRefusal<T>>
+    where
+        T: crate::ScalarLanes,
+    {
         let frame = self.plane().ok_or(AcrossRefusal::NoPlane)?;
         let plane = geom::Surface::Plane { frame };
         let carrier = curve.carrier();
@@ -1292,7 +1298,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         span: impl FnOnce() -> ((T, T), bool),
         row: &'static str,
         band: Band,
-    ) -> Result<Met<T>, MeetRefusal<T>> {
+    ) -> Result<Met<T>, MeetRefusal<T>>
+    where
+        T: crate::ScalarLanes,
+    {
         self.same_record(curve)
             .map_err(|_| MeetRefusal::OffRecord {
                 edge: self.on,
@@ -1441,7 +1450,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 
 /// The crossing reading of `span` against `plane`, as the pair's reading
 /// ([`CoSurface`]).
-fn co_surface<T: Decide>(
+fn co_surface<T: crate::ScalarLanes>(
     span: &super::Span<'_, T>,
     plane: &geom::Surface<T>,
     band: Band,

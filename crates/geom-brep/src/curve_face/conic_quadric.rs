@@ -261,7 +261,7 @@ impl ConicQuadricRefusal {
 /// another kind; the surface's arm for an escalation of the pose or of
 /// the method.
 #[cfg(test)]
-pub fn conic_quadric_roots<T: Decide>(
+pub fn conic_quadric_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
@@ -298,6 +298,9 @@ pub fn conic_quadric_roots<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::KernelLimit)),
         Err(PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }

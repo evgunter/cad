@@ -1894,7 +1894,7 @@ enum PlaneRead {
 /// over the face's plane decided first (`bool_germ_tie_plane`), then its
 /// place in the face's trim ([`crate::solid_contain::point_in_face`]).
 /// A trim the walk cannot read is refused.
-fn on_planar_face<T: Decide>(
+fn on_planar_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1916,7 +1916,7 @@ fn on_planar_face<T: Decide>(
 /// **Where `p`, on the plane of `face`, sits in its trim**
 /// ([`crate::solid_contain::point_in_face`]); `None` where the face is
 /// not a plane. A trim the walk cannot read is refused.
-fn in_trim<T: Decide>(
+fn in_trim<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1929,7 +1929,7 @@ fn in_trim<T: Decide>(
 }
 
 /// [`in_trim`] on the face's plane normal `normal`.
-fn trim_read<T: Decide>(
+fn trim_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -1957,7 +1957,7 @@ fn trim_read<T: Decide>(
 /// in. `None`: undecided — a midpoint or a closed edge on the face's
 /// boundary, a face that is not a plane, or no single face across `pe`.
 /// A trim the walk cannot read is refused.
-fn runs_in<T: Decide>(
+fn runs_in<T: geom_brep::ScalarLanes>(
     (side, e, closed): (GermSide<'_, T>, Along, Option<ClosedTouch>),
     (partner, pe): (GermSide<'_, T>, Along),
     band: Band,
@@ -2630,7 +2630,7 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// the two fans are one cone's. A pair meeting along a ray within both
 /// sectors is a crossing; a coincident pair overlaps or only touches
 /// ([`sector_overlap`], [`super::fan::fans_overlap`]).
-pub(super) fn pair_search<T: Decide>(
+pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,

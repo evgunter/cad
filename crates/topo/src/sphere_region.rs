@@ -271,7 +271,10 @@ impl<T: Decide> SphereFaceRegion<T> {
     ///
     /// [`RegionRefusal`]: `p` in the band of an arc, or no ray decided
     /// ([`ray_walk::walk`]), or an arc that bounds nothing.
-    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }
@@ -1488,7 +1491,7 @@ mod tests {
     /// and a point of the lune in it, at `f64` and at `Interval`.
     #[test]
     fn the_door_settles_a_pole_at_the_certified_scalar() {
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
         ) {
@@ -1522,7 +1525,7 @@ mod tests {
     /// lands once, inside the arc, and the second once, at its end.
     #[test]
     fn a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight() {
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
             hi: fn(T::Value) -> f64,
@@ -1601,7 +1604,7 @@ mod tests {
     /// `1.5e-6` wide at the equator, inside the band, and escalates.)
     #[test]
     fn a_slim_lunes_far_pole_reads_out_by_the_two_leg_path() {
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
         ) {
@@ -1632,7 +1635,7 @@ mod tests {
     #[test]
     fn every_two_leg_path_that_decides_agrees_with_the_face() {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
         ) {

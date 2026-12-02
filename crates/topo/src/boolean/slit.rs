@@ -1771,32 +1771,18 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Plane { .. },
         ) => carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnPlane, band),
-        (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
-            use geom_brep::curve_face::{PoseRefusal, PoseRung};
-            let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-            match geom_brep::curve_face::pose(&span, surface, band).map_err(|u| u.why) {
-                // **The one D3 residue: a second reading of `Lies`.** The
-                // pose has no rung that reads a Villarceau circle (or any
-                // conic of a torus's own but a parallel or a meridian)
-                // lying on the torus, so it refuses where every point it
-                // read is within the band (`curve_face_pose_not_lies`). The
-                // sampled identity certificate reads that arm as it did
-                // before the pose read `slit`'s pairs, and stands until the
-                // pose has a Villarceau rung
-                // (`work/germ/the-villarceau-identity-certificate-becomes-the-poses-conic-torus-lies-rung.md`).
-                Err(PoseRefusal::InBand {
-                    rung: PoseRung::NotLies,
-                    ..
-                }) => villarceau_certificate(carrier, t0, surface, band),
-                _ => carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band),
-            }
-        }
+        // A conic on a torus is read as on any curved quadric: the pose's
+        // `Lies` is the within-band reader's, which reads a Villarceau
+        // circle on its torus, so no second reading of `Lies` stands here.
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Sphere { .. }
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Cone { .. },
-        ) => carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band),
+        )
+        | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
+            carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band)
+        }
         (
             &geom::Curve3::Spiric { offset, .. },
             geom::Surface::Sphere { .. }
@@ -1840,7 +1826,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 ///
 /// [`BooleanError::Escalated`] for a rung in band;
 /// [`BooleanError::ClassificationInvariant`] for the pose's fault.
-fn carrier_pose<T: Decide>(
+fn carrier_pose<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
@@ -1859,7 +1845,11 @@ fn carrier_pose<T: Decide>(
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
-        Err(PoseRefusal::Unbuilt(_)) => Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread)),
+        // The within-band reader's kernel limit: nothing decided whether
+        // the carrier lies on the surface.
+        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
+            Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
+        }
         Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
     }
 }
@@ -1918,105 +1908,14 @@ fn off_by_a_point<T: Decide>(
     if off { Placed::Off } else { unread }
 }
 
-/// **The sampled identity certificate of a conic on a torus**
-/// ([`conic_or_line_on`]'s one second reading of `Lies`, the pose's
-/// `NotLies` refusal in band): nine points equispaced over the conic's
-/// whole turn from `t0` ([`even_points`]), read on the torus through the
-/// one certificate ([`geom_brep::variety`]); one definitely off reads the
-/// conic off. A conic lies on a torus along a piece exactly where its
-/// whole carrier does, so the span does not matter.
-///
-/// **Between the samples.** On a torus `R, r` the offset
-/// `((ρ − R)² + h² − r²) / 2r` is not a polynomial along the conic: the
-/// torus's equation, `2r · offset · G` with `G = (ρ + R)² + h² − r²`, is
-/// one of degree 4, and `G ≥ R² − r²` everywhere, so the offset anywhere
-/// on the turn is at most `Λ · max(|offset| · G) / (R² − r²)` over the
-/// nine samples ([`LEBESGUE_NINE`]). That bound is decided after the
-/// samples read zero: zero reads the conic on the torus, beyond the band
-/// leaves it unread (the samples cannot certify a fat torus's conic), in
-/// band escalates. The bound is a ring's (`R > r`), which a torus holds
-/// ([`geom::RingTorus`], [`geom_brep::variety::Variety::of`]).
-///
-/// # Errors
-///
-/// [`BooleanError::Escalated`] where no point is definitely off and an
-/// offset or the torus's bound between them is in band.
-fn villarceau_certificate<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    t0: T,
-    surface: &geom::Surface<T>,
-    band: Band,
-) -> Result<Placed, BooleanError> {
-    let refused =
-        |diag| BooleanError::coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot, diag);
-    let Some(variety) = Variety::of(surface) else {
-        return Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread));
-    };
-    let points = even_points(carrier, t0, 9);
-    if variety
-        .read_piece(&points, RIDER_ON_CURVED, band)
-        .map_err(refused)?
-        == Piece::Off
-    {
-        return Ok(Placed::Off);
-    }
-    let &geom::Surface::Torus { frame, ring } = surface else {
-        return Err(BooleanError::ClassificationInvariant {
-            what: "the Villarceau certificate reads a torus only",
-        });
-    };
-    torus_between(
-        &points,
-        geom::Line {
-            origin: frame.origin(),
-            dir: frame.axis_unit(),
-        },
-        (ring.major_radius(), ring.minor_radius()),
-        band,
-    )
-    .map_err(refused)
-}
-
-/// The Lebesgue constant of trigonometric interpolation at nine
-/// equispaced points over a turn (degree 4), rounded up from
-/// `2.36186`: no degree-4 trigonometric polynomial exceeds this times
-/// its largest value at the nine points anywhere on the turn.
-const LEBESGUE_NINE: f64 = 2.37;
-
 /// `n` points of conic `carrier` equispaced over its whole turn from
 /// parameter `t0`, distinct: the `k`th at `t0 + k · 2π / n`. The turn is
 /// a conic's period ([`geom::conic_period`]): read on a circle or an
-/// ellipse only ([`villarceau_certificate`], [`off_by_a_point`]).
+/// ellipse only ([`off_by_a_point`]).
 fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point3<T>> {
     let count = |m: u32| (0..m).fold(T::zero(), |c, _| c + T::one());
     let step = geom::conic_period::<T>().length() / count(n);
     (0..n).map(|k| carrier.eval(t0 + step * count(k))).collect()
-}
-
-/// [`carrier_on_surface`]'s bound between a conic's nine samples on the
-/// torus about the unit `axis` line, radii `(R, r)`, decided
-/// where every sample read on it.
-fn torus_between<T: Decide>(
-    points: &[Point3<T>],
-    axis: geom::Line<T>,
-    (big, small): (T, T),
-    band: Band,
-) -> Result<Placed, geom_core::Indeterminate> {
-    let mut worst = T::zero();
-    for &p in points {
-        let (h, rho) = axis.height_and_distance(p);
-        // The torus's equation over `2r`, the offset times `G`.
-        let product = ((rho - big).powi(2) + h.powi(2) - small.powi(2))
-            * ((rho + big).powi(2) + h.powi(2) - small.powi(2));
-        worst = worst.max(product.abs() / (small + small));
-    }
-    let bound = worst * T::from_f64(LEBESGUE_NINE) / (big.powi(2) - small.powi(2));
-    Ok(
-        match crate::validate::decide(RIDER_ON_CURVED, Margin::of(bound), band)? {
-            Sign::Zero => Placed::On,
-            Sign::Positive | Sign::Negative => Placed::Unread(EdgeInFaceGap::CarrierUnread),
-        },
-    )
 }
 
 /// **Whether a spline carrier is certified off a plane over its whole
@@ -2057,7 +1956,7 @@ fn clears_plane<T: Decide>(
 /// clear of the surface or monotone across it, so no piece lies on it. A
 /// touch, or a piece within the band of the surface, refuses there, and
 /// is no reading that the carrier is on.
-fn spline_crosses<T: Decide>(
+fn spline_crosses<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
@@ -2371,13 +2270,23 @@ mod torus_rows {
             between > 5.0 * band().zero(),
             "it misses between them: {between:e}"
         );
+        // The pose's `Lies` is the within-band reader's, whose enclosure
+        // reads the miss between the samples: about `9.3e-9`, inside the
+        // band, so the reading escalates with that margin (the sampled
+        // certificate it replaced could only leave the conic unread).
         let read = super::conic_or_line_on(&near, (0.0, TAU), &fat_torus(), band());
         assert!(
             matches!(
-                read,
-                Ok(super::Placed::Unread(super::EdgeInFaceGap::CarrierUnread))
+                &read,
+                Err(crate::boolean::BooleanError::Escalated { diag, .. })
+                    if geom_core::test_support::escalated(
+                        diag,
+                        "ssi_hull_value",
+                        (9.0e-9, band().escalate()),
+                    )
             ),
-            "a conic the samples read on a fat torus, missing it between, is unread: {read:?}"
+            "a conic the samples read on a fat torus, missing it between by a margin in \
+             band, escalates with that margin: {read:?}"
         );
     }
 }
@@ -4113,20 +4022,35 @@ mod curved_carrier_rows {
         assert!(matches!(read, Placed::Off), "{read:?}");
     }
 
-    /// **A rim the meter refuses with no point decided off stays unread**:
-    /// the wall's own circle at `z = 0.3`, every sampled point on it within
-    /// the noise. The reading answers off only, never on.
+    /// **A far wall's own rim reads on, and the point reading never reads
+    /// it on**: the wall's own circle at `z = 0.3`, every sampled point on
+    /// it within the noise. Past the pose's meter the within-band reader
+    /// reads the circle within the band, so the pose answers `Lies` and
+    /// `slit` reads it on. [`super::off_by_a_point`], asked directly,
+    /// answers off only, never on, so it leaves the rim unread.
     #[test]
-    fn a_rim_the_meter_refuses_with_every_point_on_stays_unread() {
+    fn a_far_walls_own_rim_reads_on_and_the_point_reading_leaves_it_unread() {
         let tip = 0.2 * band().zero();
         let (wall, rim) = far_wall_and_rim(far(), Point3::new(0.0, 0.0, 0.3), 0.5, tip);
+        let span = geom_brep::curve_pair::Span::new(&rim, (0.0, core::f64::consts::TAU));
         assert!(
-            meter_refused(&rim, &wall),
-            "the pose refuses by its meter at {:e} m",
+            matches!(
+                geom_brep::curve_face::pose(&span, &wall, band()),
+                Ok(geom_brep::curve_face::Pose::Lies)
+            ),
+            "the reader reads the wall's own circle on it at {:e} m",
             far()
         );
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
-        assert!(matches!(read, UNREAD), "{read:?}");
+        assert!(matches!(read, Placed::On), "{read:?}");
+        let off = super::off_by_a_point(
+            &rim,
+            (0.0, core::f64::consts::TAU),
+            &wall,
+            geom_brep::curve_face::PoseRung::Noise,
+            band(),
+        );
+        assert!(matches!(off, UNREAD), "{off:?}");
     }
 
     /// **The wall's own circle on a tilted wall stored `1e9 m` down its
@@ -4152,7 +4076,17 @@ mod curved_carrier_rows {
         };
         let rim =
             geom::Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, axis, seam), 0.5));
-        assert!(meter_refused(&rim, &wall), "the pose refuses by its meter");
+        // Past the pose's meter the within-band reader cannot get its
+        // enclosure under the band a billion metres out: its kernel
+        // limit, which `slit` leaves unread as it did the meter's refusal.
+        let span = geom_brep::curve_pair::Span::new(&rim, (0.0, core::f64::consts::TAU));
+        assert!(
+            matches!(
+                geom_brep::curve_face::pose(&span, &wall, band()).map_err(|u| u.why),
+                Err(geom_brep::curve_face::PoseRefusal::KernelLimit(_))
+            ),
+            "the pose refuses at the reader's kernel limit"
+        );
         assert!(
             super::even_points(&rim, 0.0, 5)
                 .into_iter()
@@ -4168,6 +4102,14 @@ mod curved_carrier_rows {
         );
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
         assert!(matches!(read, UNREAD), "{read:?}");
+        let off = super::off_by_a_point(
+            &rim,
+            (0.0, core::f64::consts::TAU),
+            &wall,
+            geom_brep::curve_face::PoseRung::Noise,
+            band(),
+        );
+        assert!(matches!(off, UNREAD), "the reading past the noise: {off:?}");
     }
 
     /// **The tilted rod's β 0.7 cap chord against the rod's wall reads
@@ -4631,19 +4573,13 @@ mod curved_carrier_rows {
             1.0,
             Vec3::unit_x(),
         );
-        // The torus holds its ring: neither the pose nor the Villarceau
-        // certificate classifies its half `R − r` under any row
-        // (`geom_core::k_stats::margin_watch`, bit for bit).
+        // The torus holds its ring: the pose classifies its half `R − r`
+        // under no row (`geom_core::k_stats::margin_watch`, bit for bit).
         let watch = geom_core::k_stats::margin_watch::watch(&[2.0 - 0.3]);
         assert_eq!(
             conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &ring, band()).unwrap(),
             Placed::Off,
             "a circle far above a ring torus reads off"
-        );
-        assert_eq!(
-            super::villarceau_certificate(&circle, 0.0, &ring, band()).unwrap(),
-            Placed::Off,
-            "the certificate reads it off too"
         );
         assert_eq!(watch.finish(), [], "the ring half decided again");
     }

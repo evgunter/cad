@@ -68,7 +68,7 @@ impl LineQuadricRefusal {
 /// [`LineQuadricRefusal`], the arm with the pose's or the method's
 /// escalation.
 #[cfg(test)]
-pub fn line_quadric_roots<T: Decide>(
+pub fn line_quadric_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
@@ -116,6 +116,9 @@ pub fn line_quadric_roots<T: Decide>(
         ) => return Ok(Some(Err(Unsettled::AtApex))),
         Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Some(Err(Unsettled::KernelLimit))),
         // A kernel fault fails loud, never "not this door's".
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
@@ -836,14 +839,32 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// # Errors
 ///
 /// A rung other than the spread in band, with its diagnostics.
-pub fn line_cone_roots<T: Decide>(
+pub fn line_cone_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (cone, half_angle): (geom::Line<T>, T),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
     use super::pose::{ConeRead, PoseRefusal, PoseRung};
-    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), band) {
+    // The cone as a surface for the within-band reader, which reads it by
+    // its apex and axis alone: the frame stands about the cone's decided
+    // axis, its reference any direction squared to it, no decision.
+    let surface = geom::Surface::Cone {
+        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            cone.origin,
+            cone.dir,
+            cone.dir.get().orthonormal_basis().0,
+        )),
+        // The caller's half-angle is a cone face's own witness read back
+        // (`HalfAngle::get`), so it mints again: no decision is taken.
+        half_angle: geom::HalfAngle::new(half_angle).unwrap_or_else(|refusal| {
+            unreachable!("a cone face's half-angle mints again: {refusal}")
+        }),
+    };
+    let carrier = geom::Curve3::Line(line);
+    let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
+    let lies = || super::pose::within(&span, &surface, band);
+    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
         // A ruling, or a line parallel to one: the quadratic degenerates.
         Ok(ConeRead::Lies | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
@@ -881,6 +902,9 @@ pub fn line_cone_roots<T: Decide>(
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
         Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        // The reader's kernel limit: nothing decides whether the run lies
+        // on the cone.
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
         Err(other) => unreachable!("the cone's rungs refuse in band only: {other:?}"),
     }
 }

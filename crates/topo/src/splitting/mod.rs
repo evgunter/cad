@@ -211,9 +211,9 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
             parallel: matches!(rung, PoseRung::PlaneParallel | PoseRung::AxisParallel),
         },
         CrossWhy::Pose(PoseRefusal::Fault(what)) => CrossingReading::Fault(what),
-        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::Unbuilt(_)) => {
-            CrossingReading::Unread
-        }
+        CrossWhy::Pose(
+            PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
+        ) => CrossingReading::Unread,
         CrossWhy::Method {
             door: geom_brep::curve_face::Door::SplineComposite,
             fault: MeetFault::Touch(_),
@@ -1028,7 +1028,7 @@ where
 }
 
 /// [`vertex_sides`] behind the finished-body gate.
-pub(crate) fn carrier_gate_and_sides<T: geom_core::Decide>(
+pub(crate) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,
