@@ -971,7 +971,9 @@ impl<T: Real> NurbsSurface<T> {
     /// scalar: reflection carries each basis function to its mirror
     /// partner, `N^{−K}_{j,p}(u) = N^{K}_{nu−1−j,p}(−u)`, and the two
     /// evaluations are the same rational combination of the same
-    /// points. Applied twice it gives the source back. This is the
+    /// points. Applied twice it gives a surface equal to the source
+    /// under `==`, and bit-identical to it but for a `-0.0` knot of
+    /// `knots_u`, which comes back `+0.0` (`0 − (0 − k)`). This is the
     /// policy of `geom_brep::reversed_column`, on a surface.
     ///
     /// The chart's domain moves. A reflection that kept it,
@@ -1943,6 +1945,7 @@ fn span_beside_run(structure: &spline::KnotStructure, run: usize, side: RunSide)
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod reversal_tests {
+    use super::reversal_contract::assert_reversal_contract;
     use super::*;
 
     /// A 3×5 net whose rows and columns share no symmetry of their own,
@@ -2003,215 +2006,33 @@ mod reversal_tests {
         .unwrap()
     }
 
-    /// Every structural claim in this module is BIT for bit: the knot
-    /// vectors, the net and the weights are compared as bit patterns,
-    /// not under `==`.
-    fn same_structure(got: &NurbsSurface<f64>, want: &NurbsSurface<f64>, what: &str) {
-        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-        let net_bits = |s: &NurbsSurface<f64>| {
-            s.control()
-                .iter()
-                .map(|p| (p.x.to_bits(), p.y.to_bits(), p.z.to_bits()))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            bits(got.knot_values_u().values()),
-            bits(want.knot_values_u().values()),
-            "{what}: knots_u, bit for bit"
-        );
-        assert_eq!(
-            bits(got.knot_values_v().values()),
-            bits(want.knot_values_v().values()),
-            "{what}: knots_v, bit for bit"
-        );
-        assert_eq!(
-            net_bits(got),
-            net_bits(want),
-            "{what}: control net, bit for bit"
-        );
-        assert_eq!(
-            bits(got.weights()),
-            bits(want.weights()),
-            "{what}: weights, bit for bit"
-        );
-    }
-
-    /// The surface's own scale: the largest control coordinate in
-    /// magnitude. A point-set claim is an ABSOLUTE gap against this,
-    /// never an ulp count — an ulp is not scale-free, and a coordinate
-    /// passing through zero has a neighbourhood where two answers a
-    /// femtometre apart are thousands of ulps apart.
-    fn scale(s: &NurbsSurface<f64>) -> f64 {
-        s.control().iter().fold(0.0f64, |m, p| {
-            m.max(p.x.abs()).max(p.y.abs()).max(p.z.abs())
-        })
-    }
-
-    /// `r` answers at `(u, −v)` what `s` answers at `(u, v)` (`flip_v`),
-    /// or at `(−u, v)` (`!flip_v`), on a dense grid over `s`'s domain,
-    /// to the surface's own scale.
-    ///
-    /// The two sides are the same REAL evaluation at every sample,
-    /// since negating a parameter is exact. They are not the same
-    /// `f64` one: `eval_in_span` accumulates its window in ascending
-    /// index and the reversal carries ascending to descending.
-    fn same_point_set(r: &NurbsSurface<f64>, s: &NurbsSurface<f64>, flip_v: bool, what: &str) {
-        let tol = 8.0 * f64::EPSILON * (scale(s) + 1.0);
-        let n = 128usize;
-        let ((u0, u1), (v0, v1)) = (s.knot_values_u().domain(), s.knot_values_v().domain());
-        let mut worst = (0.0f64, 0.0f64, 0.0f64);
-        for iu in 0..=n {
-            let u = u0 + (u1 - u0) * (iu as f64 / n as f64);
-            for iv in 0..=n {
-                let v = v0 + (v1 - v0) * (iv as f64 / n as f64);
-                let got = if flip_v { r.eval(u, -v) } else { r.eval(-u, v) };
-                let want = s.eval(u, v);
-                for (a, b) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
-                    let gap = (a - b).abs();
-                    if gap > worst.0 {
-                        worst = (gap, u, v);
-                    }
-                }
-            }
-        }
-        assert!(
-            worst.0 <= tol,
-            "{what}: the reversed chart at the negated parameter is the source to {tol:e} \
-             over a {}² grid, but the worst gap is {:e} at ({}, {})",
-            n + 1,
-            worst.0,
-            worst.1,
-            worst.2
-        );
-    }
-
-    /// `s`'s net with its columns reversed, on `knots_v` negated: the
-    /// v-reversal written out directly.
-    fn columns_reversed(s: &NurbsSurface<f64>) -> NurbsSurface<f64> {
-        let (nu, nv) = s.control_counts();
-        let mut control = Vec::with_capacity(nu * nv);
-        let mut weights = Vec::with_capacity(nu * nv);
-        for iu in 0..nu {
-            for iv in (0..nv).rev() {
-                control.push(s.control()[iu * nv + iv]);
-                weights.push(s.weights()[iu * nv + iv]);
-            }
-        }
-        NurbsSurface::new(
-            s.knot_values_u().clone(),
-            s.knot_values_v().negated(),
-            control,
-            weights,
-        )
-        .unwrap()
-    }
-
-    /// The v door on both fixtures: its agreement with a direct column
-    /// permutation onto the negated knots (`reversed_v` is the DERIVED
-    /// direction, so this is what says the conjugation composes to the
-    /// map it claims), the domain it lands on, the point set it
-    /// preserves, and its involution.
+    /// Both doors on both fixtures and on a transpose, held to the one
+    /// statement of the contract
+    /// (`assert_reversal_contract`, `tests/reversal_contract`):
+    /// `reversed_u` is the NATIVE door and `reversed_v` the derived one
+    /// (the module's conjugation rule), so the contract's direct index
+    /// reversal is what says the conjugation composes to the map it
+    /// claims.
     #[test]
-    fn reversed_v_is_the_column_permutation_on_negated_knots_and_an_involution() {
-        for (s, name) in [(symmetric(), "symmetric"), (asymmetric_v(), "asymmetric")] {
-            let r = s.reversed_v();
-            same_structure(
-                &r,
-                &columns_reversed(&s),
-                &format!("{name}: reversed_v against a direct column permutation"),
+    fn both_doors_hold_the_reversal_contract_on_every_fixture() {
+        for (s, name) in [
+            (symmetric(), "symmetric"),
+            (asymmetric_v(), "asymmetric in v"),
+            (asymmetric_v().transposed(), "asymmetric in u"),
+        ] {
+            assert_reversal_contract(&s, name);
+            let (ru, rv) = (s.reversed_u(), s.reversed_v());
+            assert!(
+                ru.control()[0].x != s.control()[0].x && rv.control()[0].x != s.control()[0].x,
+                "{name}: the fixture's net is symmetric in neither direction, so each \
+                 reversal moved it"
             );
-            assert_ne!(
-                r.control()[0].x,
-                s.control()[0].x,
-                "{name}: the fixture's net is not already v-symmetric, so the reversal moved it"
-            );
-            let (lo, hi) = s.knot_values_v().domain();
+            let ((ulo, uhi), (vlo, vhi)) = (s.knot_values_u().domain(), s.knot_values_v().domain());
             assert_eq!(
-                r.knot_values_v().domain(),
-                (-hi, -lo),
+                (ru.knot_values_u().domain(), rv.knot_values_v().domain()),
+                ((-uhi, -ulo), (-vhi, -vlo)),
                 "{name}: the reversed chart lives on [−hi, −lo]"
             );
-            same_point_set(&r, &s, true, &format!("{name}: reversed_v"));
-            same_structure(&r.reversed_v(), &s, &format!("{name}: reversed_v twice"));
-        }
-    }
-
-    /// The u door is the NATIVE one (the module's conjugation rule: one
-    /// implementation, in `u`), so this row reads its permutation off
-    /// the net directly, on a `knots_u` that is not its own reflection.
-    #[test]
-    fn reversed_u_reverses_the_rows_onto_negated_knots_and_is_an_involution() {
-        let s = asymmetric_v().transposed();
-        let (nu, nv) = s.control_counts();
-        let mut control = Vec::with_capacity(nu * nv);
-        let mut weights = Vec::with_capacity(nu * nv);
-        for iu in (0..nu).rev() {
-            for iv in 0..nv {
-                control.push(s.control()[iu * nv + iv]);
-                weights.push(s.weights()[iu * nv + iv]);
-            }
-        }
-        let direct = NurbsSurface::new(
-            s.knot_values_u().negated(),
-            s.knot_values_v().clone(),
-            control,
-            weights,
-        )
-        .unwrap();
-        let got = s.reversed_u();
-        same_structure(&got, &direct, "reversed_u");
-        assert_ne!(
-            got.control()[0].y,
-            s.control()[0].y,
-            "the fixture's net is not already u-symmetric, so the reversal moved it"
-        );
-        same_point_set(&got, &s, false, "reversed_u");
-        same_structure(&got.reversed_u(), &s, "reversed_u twice");
-    }
-
-    /// The door commutes with the lift to `Interval`, and there the two
-    /// charts' enclosures of one real point meet: at `(u, −v)` on the
-    /// reversed chart and `(u, v)` on the source.
-    #[test]
-    fn the_reversal_commutes_with_the_interval_lift_and_its_enclosures_meet() {
-        let s = asymmetric_v();
-        let lifted = s.map_scalar(Interval::from_f64);
-        let r = lifted.reversed_v();
-        let bits = |n: &NurbsSurface<Interval>| {
-            let scalars = n
-                .knot_values_u()
-                .values()
-                .iter()
-                .chain(n.knot_values_v().values())
-                .chain(n.weights())
-                .map(|x| x.repr_bits())
-                .collect::<Vec<_>>();
-            let net = n
-                .control()
-                .iter()
-                .map(|p| (p.x.repr_bits(), p.y.repr_bits(), p.z.repr_bits()))
-                .collect::<Vec<_>>();
-            (scalars, net)
-        };
-        assert_eq!(
-            bits(&r),
-            bits(&s.reversed_v().map_scalar(Interval::from_f64)),
-            "reversing the lifted surface is lifting the reversed one"
-        );
-        for (u, v) in [(0.25, 0.5), (0.5, 0.7), (0.3, 1.9), (1.0, 3.0)] {
-            let got = r.eval(Interval::from_f64(u), Interval::from_f64(-v));
-            let want = lifted.eval(Interval::from_f64(u), Interval::from_f64(v));
-            for (axis, a, b) in [
-                ("x", got.x, want.x),
-                ("y", got.y, want.y),
-                ("z", got.z, want.z),
-            ] {
-                assert!(
-                    a.lo() <= b.hi() && b.lo() <= a.hi(),
-                    "{axis} at ({u}, {v}): S′(u, −v) = {a:?} and S(u, v) = {b:?} enclose \
-                     one real coordinate, so they meet"
-                );
-            }
         }
     }
 
@@ -2234,8 +2055,20 @@ mod reversal_tests {
             bits(&[-1.0, -1.0, -1.0, -0.5, 0.0, 0.0, 0.0]),
             "every zero of the reflected vector is +0.0"
         );
+        assert_eq!(
+            bits(r.reversed_v().knot_values_v().values()),
+            bits(&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]),
+            "and twice, the source's `-0.0` knot is `+0.0`"
+        );
+        assert_reversal_contract(&s, "a signed-zero knot");
     }
 }
+
+/// The reversal's contract, the source `sweep`'s loft rows include too.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "../../tests/reversal_contract/mod.rs"]
+mod reversal_contract;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

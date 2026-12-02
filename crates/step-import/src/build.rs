@@ -41,7 +41,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
-use geom_brep::Pcurve;
+use geom_brep::{ChartLine, Pcurve};
 use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
@@ -373,15 +373,46 @@ impl IsoMap {
                 x
             }
         };
-        let at = |t: f64| match self.running {
-            Running::Own => t,
-            Running::Chord { from, to, len } => held(from + (to - from) * (t / len), from, to),
-            Running::Mirror => -t,
+        let line = if self.column {
+            ChartLine::column(self.fixed)
+        } else {
+            ChartLine::row(self.fixed)
         };
+        // The carrier's own parameter and its reflection through 0 are
+        // the maps `t` and `0 − t`, stated: neither reads the span.
+        let (from, to, len) = match self.running {
+            Running::Own => {
+                return Pcurve::IsoLine {
+                    line,
+                    at0: 0.0,
+                    rate: 1.0,
+                };
+            }
+            Running::Mirror => {
+                return Pcurve::IsoLine {
+                    line,
+                    at0: 0.0,
+                    rate: -1.0,
+                };
+            }
+            Running::Chord { from, to, len } => (from, to, len),
+        };
+        let at = |t: f64| held(from + (to - from) * (t / len), from, to);
         if self.column {
             Pcurve::iso_column(self.fixed, (at(t0), at(t1)), (t0, t1))
         } else {
             Pcurve::iso_row(self.fixed, (at(t0), at(t1)), (t0, t1))
+        }
+    }
+
+    /// The image over the carrier's whole run, which an edge's
+    /// description states until its ends are built and
+    /// [`Self::image`] reads its span: a chord's `[0, len]`. The
+    /// carrier's own parameter and its reflection do not read a span.
+    fn whole(self) -> Pcurve<f64> {
+        match self.running {
+            Running::Own | Running::Mirror => self.image(0.0, 0.0),
+            Running::Chord { len, .. } => self.image(0.0, len),
         }
     }
 }
@@ -1478,7 +1509,7 @@ fn iso_of_wall(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.image(0.0, 1.0),
+                image: map.whole(),
             },
             carrier,
         )
@@ -1550,8 +1581,8 @@ fn iso_of_wall(
 /// the rational iso lies in it) and the printed edge lies on, read at the
 /// file's band by the segment gap where the row is straight as a locus
 /// ([`segment_gap`]) and by [`description_gap`] otherwise. The wall's exact iso is the carrier, on its
-/// own parameter, or on the reversed wall's where the edge runs against
-/// it.
+/// own parameter, or reflected through 0 ([`Running::Mirror`]) where the
+/// edge runs against it.
 fn cap_row(
     id: u64,
     spec: &EdgeSpec,
@@ -1573,7 +1604,7 @@ fn cap_row(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.image(0.0, 1.0),
+                image: map.whole(),
             },
             carrier,
         )

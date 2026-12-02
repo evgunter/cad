@@ -1,8 +1,6 @@
 # C6's interim f64 knot vector: callers per crate (scripts/gates/knots-f64-interim.sh).
 # A ratchet: lower a count when a slice moves readers; S5 deletes this file.
 crates/editor-core 5
-# geom 212 -> 200: the surface reversal's rows read the held knots
-# (STRUT, the reversal through 0).
 crates/geom 200
 # geom-brep 219 -> 221: curve_face/composite.rs's composite_rows reads a
 # spline span's knots and weights for CurveCertData, the spline × analytic
@@ -57,8 +55,6 @@ crates/step-export 9
 # step-import 30 -> 25: surface_sig's knot and weight reads went with it
 # (records follow the file, EXPORT).
 crates/step-import 25
-# sweep 137 -> 136: the reversal acceptance set reads the held knots
-# (STRUT, the reversal through 0).
 crates/sweep 136
 crates/topo 34
 demos/tour 2
