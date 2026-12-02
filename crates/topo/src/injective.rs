@@ -5260,10 +5260,19 @@ fn curved_walls<'a>(
                     .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, band))
             })
             .or_else(|| {
-                curves_corner(piece, walls, near_edges, near_vertices)
+                curves_corner(piece, walls, near_edges, near_vertices, band)
                     .map(|(v, w, h)| present_curves_corner(piece, v, w, h, band))
             })
-            .unwrap_or_else(|| Err(beside_curve(piece, walls, first, near_edges, near_vertices))),
+            .unwrap_or_else(|| {
+                Err(beside_curve(
+                    piece,
+                    walls,
+                    first,
+                    near_edges,
+                    near_vertices,
+                    band,
+                ))
+            }),
     })
 }
 
@@ -5280,6 +5289,7 @@ fn beside_curve(
     first: usize,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    band: Band,
 ) -> Unpresented {
     let b = piece.boundary;
     let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
@@ -5321,7 +5331,7 @@ fn beside_curve(
                 && corner_of(b, &at_v, &near_at_v, shared_v, &[*v])
                     .is_none_or(|c| reading(piece, c).is_none())
                 && vertex_corner(piece, &at_v, &near_at_v, shared_v).is_none()
-                && curves_corner(piece, &at_v, &near_at_v, shared_v).is_none()
+                && curves_corner(piece, &at_v, &near_at_v, shared_v, band).is_none()
         })
         .collect();
     if !unread_at.is_empty() {
@@ -7441,12 +7451,14 @@ fn present_vertex_corner<'a>(
 /// a plane or a cylinder (the charts [`vertex_corner`] reads). Two arcs
 /// meeting at both ends, a lens, make the corner at `v`: its other end
 /// is a vertex [`present_curves_corner`]'s reach refuses. `None` for
-/// anything else.
+/// anything else, two curves whose chart tangents at `v` may be parallel
+/// among it, read at the band.
 fn curves_corner(
     piece: &Piece<'_>,
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    band: Band,
 ) -> Option<(VertexKey, [usize; 2], [Harmonic; 2])> {
     let b = piece.boundary;
     let (&[e, f], &[v]) = (walls, near_vertices) else {
@@ -7472,6 +7484,23 @@ fn curves_corner(
         _ => None,
     };
     let (he, hf) = (harmonic(re)?, harmonic(rf)?);
+    // Two curves tangent at `v`, as an interval may hold them, bound a
+    // sector no quadrant holds at any depth.
+    let tangent = |r: &Rim, h: Harmonic| -> Option<[Interval; 2]> {
+        let (_, (t0, t1)) = r.arc.as_ref()?;
+        let t = if r.ends[0] == v { *t0 } else { *t1 };
+        let c = ChartCurve::Harmonic(h);
+        Some([c.rate(Axis::U, t), c.rate(Axis::V, t)])
+    };
+    let (a, b) = (tangent(re, he)?, tangent(rf, hf)?);
+    let norm = |w: [Interval; 2]| (w[0].powi(2) + w[1].powi(2)).sqrt();
+    let cross = (a[0] * b[1] - a[1] * b[0]) / (norm(a) * norm(b));
+    if !matches!(
+        interval_sign_as(cross, SELF_INTERSECTION_CORNER, band),
+        Some(Sign::Positive | Sign::Negative)
+    ) {
+        return None;
+    }
     Some(if re.key <= rf.key {
         (v, [e, f], [he, hf])
     } else {
@@ -7587,8 +7616,10 @@ fn present_curves_corner<'a>(
     let lean = (n[0] * d2[0] + n[1] * d2[1]) / ((n[0].powi(2) + n[1].powi(2)).sqrt() * at(scale));
     match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
-        _ => return Err(Unpresented::Local),
+        // Reflex, or tangent within the band: no quadrant holds the
+        // face's sector at any depth.
+        Some(Sign::Negative | Sign::Zero) => return Err(Unpresented::Structural(Stuck::at(v))),
+        None => return Err(Unpresented::Local),
     }
     let len = length(mids(d1));
     let a = [
@@ -18944,6 +18975,8 @@ mod presentation_rows {
             outer: None,
             facts: None,
         }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)])
     }
 
     /// The cell about the node every node row reads.
@@ -19110,8 +19143,10 @@ mod presentation_rows {
                 node_arc(11, [1, 2], k, (1.0, 1.5), false),
                 node_arc(12, [3, 1], k, (0.5, 1.0), false),
             ],
+            facts: None,
             ..node_sector(10, Sector::Right, true)
-        };
+        }
+        .with_runs();
         let w = quadrant_piece(&s, &below, &local, 2, NODE_CELL);
         let got = certify_pair(
             &z,
