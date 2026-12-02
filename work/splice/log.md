@@ -1800,3 +1800,18 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **NOTEs:** several roots in one run now refuse; stale body text; no `composite_count` row.
   - **Style:** the own-place fallback is written three times and already disagrees on `Place::End`; `reach: None` gives "no pose" a second meaning.
   - **Adjudication:** all taken, as a small fix pass that gets the orchestrator's read before merge.
+- 2026-12-02 13:30Z — **PR 7923 single FULL review** (frozen `7892b72c`; reviewer `session_01VyvYnHeEEvEYBLTPBjrrpe`; evidence `splice/review-7923-0d48` @ `c5f31ba8`): **APPROVE-WITH-FIXES**, no MAJOR.
+  - **Held:**
+    - stage (b) is sound;
+    - stage (a) never contradicts (b) over 19,200 coaxial torus circles out to 1e8 m;
+    - no Lies is decided outside the reader;
+    - the fat torus's near miss escalating is right (a true miss of 9.3e-9 is in the gap);
+    - the dual trail is equal;
+    - KernelLimit never routes to InBand;
+    - the four kept closed forms (sphere-first, coaxial, meridian, plane) are each pinned.
+  - **MINOR-1:** the quadric Lane arm of stage (a) has no row showing it is needed, and it turns proven decisions numeric (m10_bulge boss `ssi_hull_sup` 20 → 8).
+  - **MINOR-2:** the torus arm is unguarded against in-band reads (M2t survives). The reviewer's row kills it.
+  - **MINOR-3:** two unfiled main reds, the impeller digest and `m10_bulge`'s `surface_radius_positive`.
+  - **NOTEs:** body misstatements, and an untraced kissing-tori acceptance.
+  - **Style:** two channels disagree on what the reader decided; `Unsettled::Degenerate` has a second meaning; `ConeRead` has parallel variants; a by-name exclusion; a stale row name; locus unstated; a stale doc.
+  - **Adjudication:** all taken. The Lane arm is dropped unless a row shows it is needed, per the ruling's "only where a measured row needs it". The fix pass went to the lane.
