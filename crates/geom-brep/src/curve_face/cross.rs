@@ -278,7 +278,10 @@ impl<T: Real> Place<T> {
     /// to shared state: a capture it writes, or a cell it moves in, does
     /// not compile ([`Proposal`]'s rows). What it can read is shared
     /// borrows of the reader's own inputs. The one path left is a shared
-    /// borrow of a cell that takes a `T`, which no reader holds.
+    /// borrow of a cell that takes a `T`, which no reader holds. A number
+    /// read out as an `f64` and entered again as a constant
+    /// (`Real::from_f64`) is no type's to stop: the from-f64 gate holds
+    /// every such site.
     pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R + Copy) -> R {
         match *self {
             Self::Solved { t, point } => read(t, point),

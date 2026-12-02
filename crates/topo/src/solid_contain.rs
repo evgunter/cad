@@ -6295,4 +6295,67 @@ mod spline_crossing_rows {
             got.map(|c| c.len())
         );
     }
+
+    /// **A spline face's crossing reads at a dual as its base build's.**
+    /// The arm's crossing is a proposal: the walk takes its candidate and
+    /// bracket on the value channel, so a ray across [`wall`] at `Dual64`,
+    /// every number a constant, is crossed once, at the `f64` build's
+    /// advance and charge, bit for bit, with its incidence.
+    #[test]
+    fn a_spline_faces_crossing_reads_at_a_dual_as_its_base_build() {
+        use geom_core::Dual64;
+        let band = Band::new(1e-9, 1e-6).unwrap();
+        let lift = Dual64::constant;
+        let dir = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "row", band).unwrap();
+        let base = spline_crossings(
+            &geom::Ray::new(Point3::new(0.0, 0.3, 1.1), dir),
+            &wall(),
+            5.0,
+            band,
+            FaceKey::default(),
+        )
+        .expect("the wall reads at f64");
+        let dual = spline_crossings(
+            &geom::Ray::new(
+                Point3::new(lift(0.0), lift(0.3), lift(1.1)),
+                geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
+                    .unwrap(),
+            ),
+            &wall().map_scalar(geom_core::lift::Stated(&lift)),
+            lift(5.0),
+            band,
+            FaceKey::default(),
+        )
+        .expect("the wall reads at a dual");
+        let [((t, slack), side)] = base[..] else {
+            panic!("one crossing at f64: {}", base.len());
+        };
+        let [((t_dual, slack_dual), side_dual)] = dual[..] else {
+            panic!("one crossing at a dual: {}", dual.len());
+        };
+        assert_eq!(
+            (t.to_bits(), slack.to_bits()),
+            (t_dual.to_bits(), slack_dual.to_bits()),
+            "the dual places the crossing where its base build does"
+        );
+        let (
+            RootSide::Spline { incidence, .. },
+            RootSide::Spline {
+                incidence: dual_in, ..
+            },
+        ) = (side, side_dual)
+        else {
+            panic!("a spline face's crossing");
+        };
+        assert_eq!(incidence, dual_in, "the same incidence");
+        // The wall's crossing at `z = 1.1`: `x = 1 + 0.75·(1 − (1 − 1.1)²)`
+        // on its quadratic in `z`, read off the control rows.
+        let z: f64 = 1.1;
+        let s = z / 2.0;
+        let x = (1.0 - s).powi(2) + 2.0 * s * (1.0 - s) * 1.75 + s * s;
+        assert!(
+            (t - x).abs() < 1e-6,
+            "the crossing is the wall's: {t} against {x}"
+        );
+    }
 }
