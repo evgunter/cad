@@ -39,14 +39,19 @@ rather than a carriage's, and `BelowZeroBand`'s recourse wording.
 **Closed (formwords/unobservable-over-the-box).** The unobservable
 report no longer floors its lever at a hand-written metre, and no longer
 asks `Arm::decides_over`. A verdict about a pose consumes no extent, so
-the report decides it over the session box's reach about the farthest
-point the pose names, read from above (`Arm::over_the_session_box`,
-through `session_box_reach_from`, as the datum and face-chart selections
-read it).
+the report decides it over the session box's diameter, `2√3·E`, read
+from above (`Arm::over_the_session_box`, the box's reach about its own
+far corner through `session_box_reach_from`), wherever the pose stands:
+any point a reader reads of an in-box pose is within that of any in-box
+point or line.
+- A slide moves every point by `by` times its tilt's sine, and `by`
+  ranges over the diameter: levered once, axis and plane alike.
 - A spin is levered twice, since a half-turn doubles a tilt: the
   pose-move spin, and the value spin's own lever in
-  `spin_moves_nothing`.
-- A plane slide, which floored at 1 m, gets the box's reach too.
+  `spin_moves_nothing` (twice the copy's reach and the line's distance).
+- A spin's positional verdict, a point on the line, decides twice the
+  offset (`coset::spun_in_place`), since a half-turn moves a point `δ`
+  off the line by `2δ`: the pose-move spin's and `round_about`'s.
 - `Arm::decides_over` is now asked by the chart (`Chart::read_as`) and a
   datum's reader (`DatumChart::decided`) alone, and its doc says so.
 
@@ -61,9 +66,17 @@ datum's reader. That is fixed in PR 8013
 
 Rows (`intent_s3_c_mates`, at `ε` 1e-6, 1e-9 and 1e-12):
 - `a_spin_about_a_slightly_tilted_line_is_decided_over_the_box_wherever_it_stands`:
-  a half-turn about a line `ε/10` off an axis through the origin is not
-  named (main named it), and translated to `(500, 400, −300)` it reads
-  the same. An axis spun about itself is still named.
-- `a_plane_slid_along_a_tilted_direction_is_decided_over_the_box`: a
-  tilt of `ε/10` is not named (main named it); a tilt of `ε/10⁴` is.
+  at the origin and at `(500, 400, −300)`, a half-turn about a line
+  `0.8ε/2D` off an axis is named and one `ε/4000` off is not; an axis
+  spun about itself is named. Red with the spin levered once, and red
+  under a lever of `2(√3·E + |p|)`.
+- `a_spin_about_a_parallel_line_moves_its_pose_by_twice_the_offset`: a
+  line `0.75ε` across is not named, `0.4ε` is. Red undoubled.
+- `a_slide_along_a_tilted_direction_is_decided_over_the_box`: a plane and
+  an axis, at both places, slid along a direction `ε/2500` out of them
+  are not named, `ε/10⁴` are. Red under the box's reach about the pose.
+- `a_round_pins_spin_is_decided_over_twice_its_reach`: a cylinder's spin
+  value centred and square is named; `0.75ε` off its line or tilted
+  `0.6ε` it is not; tilted `0.3ε` it is. Red with the value spin levered
+  once, and red undoubled.
 - `a_number_that_moves_nothing_is_reported`: still holds.

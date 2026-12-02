@@ -1628,41 +1628,59 @@ fn tilted(
     })
 }
 
-/// **A move is decided over the session box, wherever its pose stands**
-/// (the geom-core README, "Float rounding": a verdict with no consumed
-/// extent is decided over the session box): an axis through a frame's
-/// origin, half-turned about a line through that origin tilted `ε/10`
-/// off it, moves a point of the axis at the box's far corner by about
-/// `350ε`, so the report does not name it as moving nothing; and the same
-/// document translated far from the origin reads the same. An axis spun
-/// about itself is still named. *Breaks if* the lever is the distance of
-/// the pose's own points from the origin, floored at a metre, which
-/// calls the tilted turn parallel beside the origin and not far from it.
+/// The session box's diameter, `2√3·E`: the lever a pose's move is
+/// decided over (a slide's once, a spin's twice), wherever it stands.
+fn diameter() -> f64 {
+    2.0 * 3f64.sqrt() * geom_core::tolerance::SESSION_BOX_EXTENT
+}
+
+/// Two places a frame stands: the origin, and far from it in the box.
+const STANDS: [[f64; 3]; 2] = [[0.0, 0.0, 0.0], [500.0, 400.0, -300.0]];
+
+/// **A spin is decided over the box's diameter, twice, wherever its pose
+/// stands** (the geom-core README, "Float rounding": a verdict with no
+/// consumed extent is decided over the session box): an axis through a
+/// frame's origin, half-turned about a line through that origin tilted
+/// off it. A point of the axis a box's diameter `D` from the line moves
+/// by up to twice the tilt times `D`, so the lever is `2D`. Tilted
+/// `0.8ε/2D`, the spin is named as moving nothing; tilted `ε/4000`
+/// (between the `ε/2D` and `ε/D` edges), it is not; at the origin and
+/// far from it alike. An axis spun about itself is named.
+/// *Breaks if* a spin is levered once (the `ε/4000` tilt reads `0.87ε`,
+/// named), or over the box's reach about where the pose stands
+/// (`2(√3·E + |p|)`: the `ε/4000` tilt is named at the origin and not
+/// far from it).
 #[test]
 fn a_spin_about_a_slightly_tilted_line_is_decided_over_the_box_wherever_it_stands() {
     use editor_core::pose::PoseRole;
-    let tilt = Tol::witness().eps() / 10.0;
-    for at in [[0.0, 0.0, 0.0], [500.0, 400.0, -300.0]] {
-        let spun = |doc: ProfileDoc, frame, about: Operand| {
-            moves_nothing(
-                doc,
-                frame,
-                pose(PoseDef::Spin {
-                    pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
-                    about: RoleRead::plain(about),
-                    by: ang(core::f64::consts::PI),
-                }),
-            )
-        };
-        let (doc, frame) = frame_at(
-            ProfileDoc::empty_derived("s3c_tilted_spin", Tol::witness()),
-            at,
-        );
-        let about = tilted(frame, PoseRole::X, PoseRole::Y, tilt);
-        assert!(
-            !spun(doc, frame, about),
-            "at {at:?}: a half-turn about a line {tilt:e} off the axis moves it"
-        );
+    let eps = Tol::witness().eps();
+    let spun = |doc: ProfileDoc, frame, about: Operand| {
+        moves_nothing(
+            doc,
+            frame,
+            pose(PoseDef::Spin {
+                pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                about: RoleRead::plain(about),
+                by: ang(core::f64::consts::PI),
+            }),
+        )
+    };
+    for at in STANDS {
+        for (tilt, named) in [
+            (0.8 * eps / (2.0 * diameter()), true),
+            (eps / 4000.0, false),
+        ] {
+            let (doc, frame) = frame_at(
+                ProfileDoc::empty_derived("s3c_tilted_spin", Tol::witness()),
+                at,
+            );
+            let about = tilted(frame, PoseRole::X, PoseRole::Y, tilt);
+            assert_eq!(
+                spun(doc, frame, about),
+                named,
+                "at {at:?}: a half-turn about a line {tilt:e} off the axis: named {named}"
+            );
+        }
         let (doc, frame) = frame_at(
             ProfileDoc::empty_derived("s3c_self_spin", Tol::witness()),
             at,
@@ -1679,31 +1697,180 @@ fn a_spin_about_a_slightly_tilted_line_is_decided_over_the_box_wherever_it_stand
     }
 }
 
-/// **A plane slid along a direction tilted out of it is decided over the
-/// session box**: a frame's `xy` slid along its `x` turned out of the
-/// plane about its `y`. Tilted `ε/10`, the slide moves the plane at the
-/// box's far corner by about `170ε`, so it is not named; tilted
-/// `ε/10⁴`, by about `0.17ε`, within the band's zero, so it is. *Breaks
-/// if* a plane's slide is levered over a hand-written metre, which names
-/// the `ε/10` slide as moving nothing.
+/// **A spin about a parallel line moves its pose by twice the offset**:
+/// an axis half-turned about a line parallel to it, `δ` across, moves by
+/// `2δ`. At `δ = 0.75ε` the spin is not named, and at `δ = 0.4ε` it is.
+/// *Breaks if* the offset is decided undoubled (`0.75ε` is within the
+/// band's zero, named).
 #[test]
-fn a_plane_slid_along_a_tilted_direction_is_decided_over_the_box() {
+fn a_spin_about_a_parallel_line_moves_its_pose_by_twice_the_offset() {
     use editor_core::pose::PoseRole;
     let eps = Tol::witness().eps();
-    for (tilt, named) in [(eps / 10.0, false), (eps / 1e4, true)] {
+    for (across, named) in [(0.4 * eps, true), (0.75 * eps, false)] {
         let (doc, frame) = frame_at(
-            ProfileDoc::empty_derived("s3c_tilted_slide", Tol::witness()),
+            ProfileDoc::empty_derived("s3c_parallel_spin", Tol::witness()),
             [0.0; 3],
         );
-        let slid = pose(PoseDef::Slide {
-            pose: RoleRead::through(Operand::Var(frame), PoseRole::Xy),
-            along: RoleRead::plain(tilted(frame, PoseRole::X, PoseRole::Y, tilt)),
-            by: len(0.25),
+        let about = pose(PoseDef::Slide {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            along: RoleRead::through(Operand::Var(frame), PoseRole::Y),
+            by: len(across),
+        });
+        let spin = pose(PoseDef::Spin {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            about: RoleRead::plain(about),
+            by: ang(core::f64::consts::PI),
         });
         assert_eq!(
-            moves_nothing(doc, frame, slid),
+            moves_nothing(doc, frame, spin),
             named,
-            "a plane slid along a direction {tilt:e} out of it: named {named}"
+            "an axis spun about a line {across:e} across: named {named}"
+        );
+    }
+}
+
+/// **A slide is decided over the box's diameter, wherever its pose
+/// stands**: a slide moves every point by `by` times the sine of its
+/// tilt out of the pose's symmetry, and `by` ranges over the box's
+/// diameter `D`. A frame's `xy` slid along its `x` turned out of the
+/// plane about its `y`, and its `x` axis slid along its `x` turned about
+/// its `y`. Tilted `ε/10⁴` (about `0.35ε` over `D`), each is named;
+/// tilted `ε/2500` (`1.4ε`), neither is; at the origin and far from it.
+/// *Breaks if* a slide is levered over the box's reach about where the
+/// pose stands (`√3·E` at the origin, where `ε/2500` reads `0.69ε`,
+/// named), or over a hand-written metre.
+#[test]
+fn a_slide_along_a_tilted_direction_is_decided_over_the_box() {
+    use editor_core::pose::PoseRole;
+    let eps = Tol::witness().eps();
+    for at in STANDS {
+        for (tilt, named) in [(eps / 1e4, true), (eps / 2500.0, false)] {
+            for role in [PoseRole::Xy, PoseRole::X] {
+                let (doc, frame) = frame_at(
+                    ProfileDoc::empty_derived("s3c_tilted_slide", Tol::witness()),
+                    at,
+                );
+                let slid = pose(PoseDef::Slide {
+                    pose: RoleRead::through(Operand::Var(frame), role),
+                    along: RoleRead::plain(tilted(frame, PoseRole::X, PoseRole::Y, tilt)),
+                    by: len(0.25),
+                });
+                assert_eq!(
+                    moves_nothing(doc, frame, slid),
+                    named,
+                    "at {at:?}: {role:?} slid along a direction {tilt:e} out of it: named {named}"
+                );
+            }
+        }
+    }
+}
+
+/// A cylinder of radius `½` and height 1 about `(cx, 0)` on its own `xy`,
+/// resting on the world floor by its bottom cap with values `(0, 0, 0.3)`,
+/// the cap's plane spun `tilt` about the world's `x` where it is mated:
+/// the document and whether the report names the spin value as moving
+/// nothing.
+fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
+    use editor_core::pose::PoseRole;
+    let doc = ProfileDoc::empty_derived("s3c_round_pin", Tol::witness());
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![editor_core::LoopProgram::circle(cx, 0.0, 0.5).expect("a circle")],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, body) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
+    let (doc, placement) = placed(doc, body);
+    // The pin's own frame through its axis and a vertex of its rim: its
+    // `x` lies in the bottom cap, square to the axis.
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    let top_cap = face_toward(&doc, body, [0.0, 0.0, 1.0]);
+    let side = editor_core::all_faces(&ev, body)
+        .into_iter()
+        .find(|name| *name != bottom && *name != top_cap)
+        .expect("a side");
+    let rim = editor_core::all_vertices(&ev, body)
+        .into_iter()
+        .next()
+        .expect("a vertex");
+    let own = pose(PoseDef::Through {
+        axis: RoleRead::plain(pose(PoseDef::Axis {
+            of: on_body(body, side),
+        })),
+        point: RoleRead::plain(pose(PoseDef::Point {
+            of: on_body(body, rim),
+        })),
+    });
+    let (doc, top, _) = fixture::floor(doc, Vec::new());
+    let on = pose(PoseDef::Spin {
+        pose: RoleRead::plain(plane_of(on_body(body, bottom))),
+        about: RoleRead::through(own, PoseRole::X),
+        by: ang(tilt),
+    });
+    let written = Mate {
+        on: on.into(),
+        to: fixture::flip(top).into(),
+        orient: editor_core::Orientation::IDENTITY,
+    };
+    let coords = [
+        Coord::slide(TargetAxis::X),
+        Coord::slide(TargetAxis::Y),
+        Coord::SPIN,
+    ];
+    let doc = seat(
+        doc,
+        placement,
+        written,
+        coords
+            .into_iter()
+            .zip([0.0, 0.0, 0.3])
+            .map(|(c, v)| (c.into(), number(c, v))),
+    );
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    assert!(
+        matches!(ev.result(placement), Some(NodeResult::Ok(_))),
+        "the pin stands: {:?}",
+        ev.result(placement)
+    );
+    editor_core::unobservable(&doc, &ev, Tol::witness())
+        .iter()
+        .any(|u| matches!(u, editor_core::Unobservable::Value { value } if value.placement == placement))
+}
+
+/// **A round pin's spin is decided over twice its reach, its axis's
+/// offset doubled**: a cylinder resting on the floor by its cap, its
+/// spin value about the line through its origin along the floor's
+/// normal. Centred on that line and square to it, the spin moves nothing
+/// and is named. Its axis `0.75ε` off the line, a half-turn moves it
+/// `1.5ε`, and it is not named. Its cap mated tilted `0.6ε` rad, a
+/// half-turn tilts its faces by twice that over its reach (between 1 and
+/// about 1.25 from its origin), past the band's zero, and it is not
+/// named; tilted `0.3ε`, it is.
+/// *Breaks if* the spin's lever is not doubled (the `0.6ε` tilt reads
+/// at most `0.75ε`, named), or the axis's offset is decided undoubled
+/// (`0.75ε`, named).
+#[test]
+fn a_round_pins_spin_is_decided_over_twice_its_reach() {
+    let eps = Tol::witness().eps();
+    for (cx, tilt, named) in [
+        (0.0, 0.0, true),
+        (0.75 * eps, 0.0, false),
+        (0.0, 0.3 * eps, true),
+        (0.0, 0.6 * eps, false),
+    ] {
+        assert_eq!(
+            a_round_pins_spin_is_named(cx, tilt),
+            named,
+            "a pin {cx:e} off its line, tilted {tilt:e}: named {named}"
         );
     }
 }

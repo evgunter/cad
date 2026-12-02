@@ -23,8 +23,9 @@ extent is two arbitrary in-box points.
 `geom_core::tolerance::session_box_reach_from(d)` (tolerance.rs near
 line 103) is the bound from above about a point `d` from the origin
 (`√3·E + d`, each step rounded up). The datum and face-chart selections
-use it (`mate::value::selection_reach`), and since this branch the
-unobservable report does too (`Arm::over_the_session_box`).
+use it (`mate::value::selection_reach`). The unobservable report reads
+the box's diameter, `2√3·E`, as that function about its own far corner
+(`Arm::over_the_session_box`).
 
 Sites of `Lever::session_box()` in non-test code (grep, comments
 excluded):
@@ -39,3 +40,17 @@ Either the door's value should read from above (`session_box_reach_from`
 of the point the verdict is about, or `2√3·E` for two arbitrary points),
 or its doc should say it is a convention, a lever no larger than the box
 itself, and which verdicts may use it.
+
+The box lever is spelled four ways today, each by hand:
+- `Lever::session_box()`, `E`;
+- `session_box_reach_from(d)`, `√3·E + d` from above
+  (`mate::value::selection_reach`);
+- `Arm::over_the_session_box(times)`, `times` × the diameter
+  (`crates/editor-core/src/mate/coset.rs`);
+- the test row `a_selected_charts_pole_band_is_levered_at_the_session_boxs_reach`
+  in `crates/editor-core/src/mate/value.rs` (near line 2144), which
+  spells its arm `session_box_reach_from(offset) + offset` by hand
+  rather than through the door the code it tests reads.
+
+One door, or one module holding each reading with the verdicts it
+serves, would leave one place to change when this is settled.
