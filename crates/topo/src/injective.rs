@@ -9134,7 +9134,22 @@ fn departure(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy, band).is_some_and(|sep| apart(qx, qy, sep))
+            || {
+                let g = graph_of(x, y, near, qx, qy, band);
+                let runs = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.run.is_some() && matches!(c.form, Form::Wall(_)));
+                if std::env::var_os("TMP_TWC").is_some() && (runs(qx) || runs(qy)) {
+                    match &g {
+                        None => eprintln!("TMPTWC graph none"),
+                        Some((psi, on)) => eprintln!(
+                            "TMPTWC graph some x={:?} y={:?} on_run={:?}",
+                            sign_on(psi, Some(on), qx, Some(qy), arm, band),
+                            sign_on(psi, Some(on), qy, Some(qx), arm, band),
+                            on.run.map(|r| r.edge)
+                        ),
+                    }
+                }
+                g.is_some_and(|sep| apart(qx, qy, sep))
+            }
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
@@ -9744,6 +9759,12 @@ fn edge_piece(
 /// ([`graph_run`]); `ψ`'s gradient is `m − γ′(s)·t` with `γ′` in `slope`
 /// wherever `γ` is differentiable, which is all [`sign_on`] reads of it.
 /// Two such sides answer nothing.
+fn tmp_twc(why: &str) {
+    if std::env::var_os("TMP_TWC").is_some() {
+        eprintln!("TMPTWC graph_of none: {why}");
+    }
+}
+
 fn graph_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -9774,12 +9795,15 @@ fn graph_of<'a>(
         _ => return None,
     };
     let (carrier, span) = e.arc.as_ref()?;
-    let reached = edge_piece(
+    let Some(reached) = edge_piece(
         carrier,
         *span,
         e.ends[0] == e.ends[1],
         &[px.whole(), py.whole()],
-    )?;
+    ) else {
+        tmp_twc("edge_piece");
+        return None;
+    };
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -9794,7 +9818,10 @@ fn graph_of<'a>(
             at: if r.start { span.0.lo() } else { span.1.hi() },
             start: r.start,
         }),
-        (Some(_), Some(_)) => return None,
+        (Some(_), Some(_)) => {
+            tmp_twc("two runs");
+            return None;
+        }
     };
     let piece = [px, py]
         .into_iter()
@@ -9815,8 +9842,14 @@ fn graph_of<'a>(
     let middle = at(geom::mid_param(piece.0, piece.1));
     let t = unit(vmid(carrier.deriv(middle)))?;
     let q0 = pmid(carrier.eval(middle));
-    let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
-    let m = bisector(hx, hy, t)?;
+    let Some((hx, hy)) = heading(px, q0).zip(heading(py, q0)) else {
+        tmp_twc("heading");
+        return None;
+    };
+    let Some(m) = bisector(hx, hy, t) else {
+        tmp_twc("bisector");
+        return None;
+    };
     let (t, m) = (lift(t), lift(m));
     let d = arc_deriv(carrier, piece);
     let advance = t.dot(d);
@@ -9826,6 +9859,7 @@ fn graph_of<'a>(
         band,
     ) != Some(Sign::Positive)
     {
+        tmp_twc("advance");
         return None;
     }
     let slope = m.dot(d) / advance;
@@ -9835,7 +9869,11 @@ fn graph_of<'a>(
             .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m), band))
     };
     let slope = match run_of(px, x.boundary).or_else(|| run_of(py, y.boundary)) {
-        Some(s) => hull(slope, s?),
+        Some(Some(s)) => hull(slope, s),
+        Some(None) => {
+            tmp_twc("graph_run");
+            return None;
+        }
         None => slope,
     };
     let run = end;
