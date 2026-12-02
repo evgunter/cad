@@ -260,7 +260,9 @@ fn a_plate_swept_at_a_few_stations_moves_its_hung_copy_continuously() {
 /// conditioning refuses within `2·arm/R`: `τ` sits between the edge the
 /// short slide's arm sets (its pole verdict's or its conditioning's,
 /// whichever is wider) and the long slide's conditioning edge, at the
-/// run's ε. The short slide places; the long one refuses `Backwards`.
+/// run's ε. The short slide places; the long one refuses `Backwards`,
+/// or, where its arm passes the run's rounding reach (ε 1e-12), as its
+/// lever, since no orientation clears it there.
 /// *Breaks if* the arm leaves the written slides out, which levers the
 /// long slide's verdict over the copy's reach alone, so it places.
 #[test]
@@ -292,10 +294,20 @@ fn a_slid_copys_pole_verdict_moves_with_its_slide() {
         "the short slide places at τ = {tau:e}: {placed:?}"
     );
     let refused = hung(chain, Orientation::IDENTITY, values(1e4));
-    assert!(
-        matches!(&refused, Err(e) if e.contains("puts the copy's mated direction opposite")),
-        "the long slide refuses backwards at τ = {tau:e}: {refused:?}"
-    );
+    // Where the long slide's arm passes the run's rounding reach (at ε
+    // 1e-12), no orientation clears its conditioning: the lever's
+    // refusal, naming none. Elsewhere it is the pole band's.
+    if arm(1e4) > Tol::witness().rounding_reach() {
+        assert!(
+            matches!(&refused, Err(e) if e.contains("PastRoundingReach")),
+            "the long slide refuses past the rounding reach at τ = {tau:e}: {refused:?}"
+        );
+    } else {
+        assert!(
+            matches!(&refused, Err(e) if e.contains("puts the copy's mated direction opposite")),
+            "the long slide refuses backwards at τ = {tau:e}: {refused:?}"
+        );
+    }
 }
 
 /// The plate sweep under `orients`, about each of `axes`, in `steps`

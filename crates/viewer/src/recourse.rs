@@ -407,10 +407,13 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             // placement editor's edits.
             MateFault::Overconstrained { placement, .. }
             | MateFault::Unpinned { placement, .. } => NodeAct::EditPlacement(*placement),
-            // The parts are smaller than the tolerance can see: commit a
-            // finer one.
+            // What the turn carries is smaller than the tolerance can see,
+            // or reaches past its rounding: commit a finer or a coarser
+            // one. No orientation to write clears either.
             MateFault::Unleverable { refusal, .. } => match &**refusal {
-                LeverRefusal::BelowZeroBand { .. } => NodeAct::Unoffered(Unoffered::Tolerance),
+                LeverRefusal::BelowZeroBand { .. } | LeverRefusal::PastRoundingReach { .. } => {
+                    NodeAct::Unoffered(Unoffered::Tolerance)
+                }
                 LeverRefusal::Reach { .. }
                 | LeverRefusal::Shape { .. }
                 | LeverRefusal::Carried { .. }
@@ -842,6 +845,18 @@ mod tests {
                         node_offers(&below, &files),
                         [Offer::Unoffered(Unoffered::Tolerance)],
                         "a lever below the zero band: the tolerance's words"
+                    );
+                    let past = NodeErrorKind::Mate(Box::new(MateFault::Unleverable {
+                        mate: *mate,
+                        refusal: Box::new(LeverRefusal::PastRoundingReach {
+                            lever: 6.0e3,
+                            reach: 5.0e3,
+                        }),
+                    }));
+                    assert_eq!(
+                        node_offers(&past, &files),
+                        [Offer::Unoffered(Unoffered::Tolerance)],
+                        "a lever past the rounding reach: the tolerance's words, no orientation"
                     );
                 }
                 _ => assert!(made.is_empty(), "{class:?} offers nothing: {made:?}"),

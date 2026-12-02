@@ -227,9 +227,9 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
                 LeverRefusal::Carried { shape, refusal } => {
                     (None, Some(*shape), unbounded(refusal))
                 }
-                LeverRefusal::OutOfRange { .. } | LeverRefusal::BelowZeroBand { .. } => {
-                    (None, None, None)
-                }
+                LeverRefusal::OutOfRange { .. }
+                | LeverRefusal::BelowZeroBand { .. }
+                | LeverRefusal::PastRoundingReach { .. } => (None, None, None),
             };
             MateFaultPayload {
                 mate: Some(*mate),

@@ -2138,6 +2138,7 @@ pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
         | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
+        LeverRefusal::PastRoundingReach { .. } => "past_rounding_reach",
     }
 }
 

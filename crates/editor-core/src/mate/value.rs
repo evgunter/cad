@@ -293,8 +293,34 @@ enum Mint {
 enum ChartRefusal {
     /// The least turn's pole verdict or conditioning refused.
     Pole,
+    /// The least turn's conditioning refused under every orientation:
+    /// its lever passes the run's rounding reach even at the one nearest
+    /// the target ([`super::LeverRefusal::PastRoundingReach`]).
+    Lever(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
+}
+
+/// **Whether no orientation clears the least turn's conditioning**: its
+/// lever on its own two directions, `2·arm/|n + d|`, at the orientation
+/// nearest the target ([`Orientation::toward`]), whose chord from the
+/// pole is the longest any orientation gives, passes the run's rounding
+/// reach. Where it does, the refusal is the lever's, not the pole band's
+/// (`[placement.values]`: that band is about one pole, and its recourse
+/// is an orientation to write).
+fn past_rounding_reach<T: SolveScalar>(
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+    orient: Orientation,
+    arm: Arm,
+    tol: geom_core::Tol,
+) -> Option<super::LeverRefusal> {
+    let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
+    let (from, to) = (q(copy_d.get()), q(d.get()));
+    let chord = (orient.toward(from, to).apply(from) + to).norm();
+    let lever = 2.0 * arm.get() / chord;
+    let reach = tol.rounding_reach();
+    (lever > reach).then_some(super::LeverRefusal::PastRoundingReach { lever, reach })
 }
 
 /// **Why [`Chart::read`] refused**, before its caller names whose chart
@@ -465,6 +491,7 @@ impl<T: SolveScalar> Chart<T> {
                         write: orient.toward(q(copy_d.get()), q(d.get())),
                     }
                 }
+                ChartRefusal::Lever(refusal) => ChartFault::Unleverable(refusal),
                 ChartRefusal::Kind(kind) => ChartFault::Kind(kind),
             })
     }
@@ -529,7 +556,15 @@ impl<T: SolveScalar> Chart<T> {
             }
             .map_err(|e| match e {
                 geom_core::TurnError::NonFinite(_) => degenerate(),
-                _ => ChartRefusal::Pole,
+                geom_core::TurnError::IllConditioned { .. }
+                | geom_core::TurnError::ConditioningUndecided(_) => match tol {
+                    Mint::Decided(tol) => past_rounding_reach(copy_d, d, orient, arm, tol)
+                        .map_or(ChartRefusal::Pole, |r| ChartRefusal::Lever(Box::new(r))),
+                    Mint::Selection(_) => ChartRefusal::Pole,
+                },
+                geom_core::TurnError::Opposed | geom_core::TurnError::Undecided(_) => {
+                    ChartRefusal::Pole
+                }
             })?;
             // A pair one direction at every point the scalar stands for
             // turns by the identity's own axes, exactly: nothing to

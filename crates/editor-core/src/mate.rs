@@ -888,13 +888,26 @@ pub enum LeverRefusal {
     },
     /// The lever is formed, but it is no longer than the band's zero
     /// threshold, so every tilt levered over it reads zero and no
-    /// angle can be decided ([`coset::Arm::decides_over`]): the parts
-    /// are smaller than the tolerance can see.
+    /// angle can be decided ([`coset::Arm::decides_over`]): what the
+    /// turn carries is smaller than the tolerance can see.
     BelowZeroBand {
         /// The lever, in metres.
         arm: f64,
         /// The band's zero threshold, in metres.
         zero: f64,
+    },
+    /// **The turn's lever on its own two directions passes the run's
+    /// rounding reach under every orientation** (`[placement.values]`;
+    /// the geom-core README, "Float rounding"): twice the arm over the
+    /// chord from the pole, at the orientation that puts the copy's
+    /// mated direction nearest the target's, is longer than the run's
+    /// rounding can hold. What the turn carries reaches too far for this
+    /// `ε`; no orientation to write clears it.
+    PastRoundingReach {
+        /// The lever at the nearest orientation, in metres.
+        lever: f64,
+        /// The run's rounding reach, in metres.
+        reach: f64,
     },
 }
 
@@ -949,8 +962,16 @@ impl crate::spoken::Say for LeverRefusal {
             Self::BelowZeroBand { arm, zero } => write!(
                 f,
                 "its lever, {arm} m, is no longer than the tolerance's zero threshold, {zero} m, \
-                 so no tilt can be decided over it: the mated parts are smaller than the \
-                 tolerance can see. Recourse: commit a tolerance finer than the parts"
+                 so no tilt can be decided over it: what the turn carries is smaller than the \
+                 tolerance can see. Recourse: commit a tolerance finer than what it carries"
+            ),
+            Self::PastRoundingReach { lever, reach } => write!(
+                f,
+                "its turn's lever, {lever} m at the orientation nearest the target, passes the \
+                 run's rounding reach, {reach} m, so no orientation decides the turn: what it \
+                 carries reaches too far from its origin for this tolerance's rounding. \
+                 Recourse: bring what the turn carries nearer its origin, or commit a coarser \
+                 tolerance"
             ),
         }
     }
