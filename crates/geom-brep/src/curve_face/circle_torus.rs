@@ -788,7 +788,7 @@ mod tests {
                 Vec3::new(T::zero(), T::zero(), T::one()),
                 Vec3::new(T::one(), T::zero(), T::zero()),
             ),
-            ring: geom::RingTorus::fixture(T::from_f64(R), T::from_f64(RT), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(R, RT, geom_core::Tol::witness()),
         }
     }
 
@@ -2059,7 +2059,7 @@ mod tests {
         let torus_frame = geom::Frame::admitted(p(12), w(15), w(15).orthonormal_basis().0)
             .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
         let carrier =
-            geom::Curve3::Circle(geom::Circle::new(circle_frame, v[8])).map_scalar(T::from_f64);
+            geom::Curve3::Circle(geom::Circle::new(circle_frame, v[8])).map_scalar(geom_core::lift::Stated(T::from_f64));
         let torus = geom::Surface::Torus {
             frame: torus_frame.map_scalar(T::from_f64),
             ring: geom::RingTorus::fixture(at(v[18]), at(v[19]), geom_core::Tol::witness()),

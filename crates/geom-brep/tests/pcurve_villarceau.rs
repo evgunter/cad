@@ -235,7 +235,7 @@ fn the_rows_certify_at_the_interval_scalar() {
             image,
             lift(0.3),
             lift(4.0),
-            &carrier.map_scalar(lift),
+            &carrier.map_scalar(geom_core::lift::Stated(lift)),
             &surface,
             band(),
         )

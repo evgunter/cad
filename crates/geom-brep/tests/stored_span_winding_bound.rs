@@ -92,7 +92,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Torus => Surface::Torus {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture((geom::Radius::fixture_at(R, geom_core::Tol::witness())).get(), f(MINOR), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(R, MINOR, geom_core::Tol::witness()),
         },
     }
 }

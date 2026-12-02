@@ -304,7 +304,7 @@ mod tests {
                 );
                 let noise = rounding_charge(h.terms)
                     / crate::ring_floor(
-                        geom::RingTorus::of(major_radius, minor_radius, band).unwrap(),
+                        geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
                     );
                 let slope = truth
                     .iter()
@@ -1143,7 +1143,7 @@ mod torus_rows {
                     let (hub, t_axis) = (frame.origin(), frame.axis());
                     let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                     let (answer, roots) = match ellipse_torus_roots(&e, t0, t1, &s, band) {
-                        Ok(Ok(CircleRoots::Certified(found))) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+                        Ok(Ok(CircleRoots::Certified(found))) => {
                             ("certified", found.roots().to_vec())
                         }
                         Ok(Ok(CircleRoots::Miss)) => ("miss", vec![]),
@@ -1160,8 +1160,8 @@ mod torus_rows {
                                     origin: hub,
                                     dir: geom::stated_direction(t_axis),
                                 },
-                                *major_radius,
-                                *minor_radius,
+                                torus_ring.major_radius(),
+                                torus_ring.minor_radius(),
                                 t,
                             );
                             [r.value, r.error]
@@ -1173,7 +1173,7 @@ mod torus_rows {
                         out,
                         "ETDUMP {{\"family\": \"{name}\", \"eps\": {eps:?}, \"center\": {}, \"axis\": {}, \
                          \"u_ref\": {}, \"major\": {semi_u:?}, \"minor\": {semi_v:?}, \"hub\": {}, \
-                         \"t_axis\": {}, \"R\": {major_radius:?}, \"r\": {minor_radius:?}, \
+                         \"t_axis\": {}, \"R\": {:?}, \"r\": {:?}, \
                          \"t0\": {t0:?}, \"t1\": {t1:?}, \"answer\": \"{answer}\", \"roots\": {roots:?}, \
                          \"residuals\": {bounds:?}}}",
                         pt(center),
@@ -1181,6 +1181,8 @@ mod torus_rows {
                         v(u_ref),
                         pt(hub),
                         v(t_axis),
+                        torus_ring.major_radius(),
+                        torus_ring.minor_radius(),
                     )
                     .unwrap();
                 }
@@ -1189,20 +1191,13 @@ mod torus_rows {
         print!("{out}");
     }
 
-    /// **Both torus doors read only a ring, asked before any pose**, and
-    /// refuse every other torus with the convention's own refusal
-    /// ([`DoorRefusal::Torus`]). A spindle (`r > R`), a horn (`r = R`), a
-    /// horn within the band (`R − r` under its zero), a torus of no tube
-    /// and one of negative minor radius are decided outside the convention.
-    /// Each door refuses them so at every pose: the circle door's coaxial
-    /// and parallel poses as much as its ladder, and the ellipse door's
-    /// walk. Before, the parallel pose answered the negative-minor torus
-    /// `Miss` (`R` 2, `r` −0.5, a circle of radius 2.4 about (0.2, 0.1, 0.1),
-    /// which crosses the `r` 0.5 torus twice). A ring whose `R − r` falls
-    /// in the band's escalation gap is the convention's undecided half. A
-    /// ring certifies as before.
+    /// **Both torus doors read the ring the torus holds**: every carrier
+    /// pose certifies against it, the circle door's coaxial and parallel
+    /// poses and its ladder, and the ellipse door's walk. A torus outside
+    /// the convention is no torus at all: its refusal is the ring's mint's
+    /// (`geom`'s `surfaces::ring` table).
     #[test]
-    fn the_torus_doors_read_the_conventions_ring() {
+    fn the_torus_doors_read_the_ring_the_torus_holds() {
         use core::f64::consts::TAU;
         use geom_core::{Band, Point3, Tol, Vec3};
         let band = Band::linear(Tol::witness()).unwrap();
@@ -1239,35 +1234,6 @@ mod torus_rows {
             got.push(("ellipse", ellipse_torus_roots(&ellipse, 0.0, TAU, &s, band)));
             got
         };
-        let gap = (band.zero() + band.escalate()) / 2.0;
-        for (what, big, small) in [
-            ("a spindle", 1.0, 1.5),
-            ("a horn", 1.5, 1.5),
-            ("a horn within the band", 1.5, 1.5 - band.zero() / 2.0),
-            ("a torus of no tube", 2.0, 0.0),
-            ("a negative minor radius", 2.0, -0.5),
-        ] {
-            for (pose, got) in read(big, small) {
-                assert!(
-                    matches!(
-                        got,
-                        Err(DoorRefusal::Torus(ref refusal))
-                            if matches!(refusal.standing(), crate::TorusStanding::InvalidInput(_))
-                    ),
-                    "{what}, {pose}: {got:?}"
-                );
-            }
-        }
-        for (pose, got) in read(1.5, 1.5 - gap) {
-            assert!(
-                matches!(
-                    got,
-                    Err(DoorRefusal::Torus(ref refusal))
-                        if matches!(refusal.standing(), crate::TorusStanding::Ranked(_))
-                ),
-                "a ring in the gap, {pose}: {got:?}"
-            );
-        }
         // The ring: the coaxial circle runs inside the tube (0.41 from the
         // core circle), and every other carrier crosses it.
         for (pose, got) in read(2.0, 0.5) {

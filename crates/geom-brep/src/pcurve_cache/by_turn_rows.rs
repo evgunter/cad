@@ -481,7 +481,7 @@ fn check_4(
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(at),
+        carrier.map_scalar(geom_core::lift::Stated(at)),
         surface.map_scalar(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
@@ -518,7 +518,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     let at = Interval::from_f64;
     let twin = orthonormal_chart(&s.map_scalar(geom_core::lift::Stated(&at)));
     let (o, e) = projected::chart_frame(&twin).unwrap();
-    let Curve3::Nurbs(n) = c.map_scalar(at) else {
+    let Curve3::Nurbs(n) = c.map_scalar(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
     };
     let twin_net = projected::framed_net(&n, o, &e);
@@ -539,7 +539,7 @@ fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts:
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(at),
+        carrier.map_scalar(geom_core::lift::Stated(at)),
         surface.map_scalar(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
@@ -628,7 +628,7 @@ fn trail(
 ) {
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(at),
+        carrier.map_scalar(geom_core::lift::Stated(at)),
         surface.map_scalar(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
@@ -710,7 +710,7 @@ fn sym_decisions(
     let ((read, decisions), _) = with_session(budget, || {
         let at = Sym::<f64>::from_f64;
         let (c, s) = (
-            carrier.map_scalar(at),
+            carrier.map_scalar(geom_core::lift::Stated(at)),
             surface.map_scalar(geom_core::lift::Stated(&at)),
         );
         let image = projected::project(&c, None, &s, band).unwrap();

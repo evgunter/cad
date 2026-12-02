@@ -336,7 +336,7 @@ fn a_foot_held_at_an_end_reads_past_by_its_chord_and_walk() {
 #[test]
 fn a_foot_held_at_an_enclosing_end_reads_past_by_its_chord_and_walk() {
     use geom_core::{Interval, Real};
-    let c: Curve3<Interval> = ellipse().map_scalar(Interval::from_f64);
+    let c: Curve3<Interval> = ellipse().map_scalar(geom_core::lift::Embed);
     let t0 = Interval::from_f64(0.1) * Interval::from_f64(3.0);
     let t1 = Interval::from_f64(0.7) * Interval::from_f64(1.3);
     let span = Span::new(&c, (t0, t1));
@@ -925,7 +925,7 @@ fn a_span_over_a_hairpin_closer_than_the_band_reads_on_at_the_seeds_branch() {
             "f64, seed {seed}: on at {at}, the seed's branch: {read:?}"
         );
     }
-    let ci: Curve3<Interval> = c.map_scalar(Interval::from_f64);
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let span = Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(1.0)));
     let far = span.read(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
@@ -1004,7 +1004,7 @@ fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
         3.0,
         0.05,
     ));
-    let thin_iv: Curve3<Interval> = thin.map_scalar(Interval::from_f64);
+    let thin_iv: Curve3<Interval> = thin.map_scalar(geom_core::lift::Embed);
     let speed = |t: f64| thin.ders1(t).1.norm();
     let arc = |a: f64, b: f64| {
         let n = 4000;

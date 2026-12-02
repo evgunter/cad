@@ -278,7 +278,7 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             inside,
             drifted(&move |s| {
                 if let Surface::Torus { ring, .. } = s {
-                    *major_radius += inside;
+                    *ring = geom::RingTorus::fixture(ring.major_radius() + inside, ring.minor_radius(), geom_core::Tol::witness());
                 }
             }),
         ),
@@ -287,7 +287,7 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             inside,
             drifted(&move |s| {
                 if let Surface::Torus { ring, .. } = s {
-                    *minor_radius += inside;
+                    *ring = geom::RingTorus::fixture(ring.major_radius(), ring.minor_radius() + inside, geom_core::Tol::witness());
                 }
             }),
         ),
@@ -343,7 +343,7 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "major",
             drifted(&move |s| {
                 if let Surface::Torus { ring, .. } = s {
-                    *major_radius += definite;
+                    *ring = geom::RingTorus::fixture(ring.major_radius() + definite, ring.minor_radius(), geom_core::Tol::witness());
                 }
             }),
         ),
@@ -580,7 +580,7 @@ fn a_plane_or_torus_off_the_oval_is_read_off_at_the_mint() {
             (
                 "Interval",
                 geom_brep::chart_pcurve(
-                    &carrier().map_scalar(lift),
+                    &carrier().map_scalar(geom_core::lift::Stated(lift)),
                     &surface.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 )

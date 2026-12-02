@@ -4546,7 +4546,7 @@ mod tests {
                 Point3::new(0.0, 0.0, 0.0),
                 geom::stated_direction(Vec3::new(1.0, d, 0.0)),
             )
-            .map_scalar(lift);
+            .map_scalar(geom_core::lift::Stated(lift));
             analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
         };
         assert_eq!(edge(0.0), Ok(()));
@@ -4600,7 +4600,7 @@ mod tests {
         // chord between them, its span in metres.
         let (chord, len) =
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
-        let line = Curve3::Line(chord).map_scalar(lift);
+        let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
         let reach = |got: Option<Result<(), AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
@@ -4682,7 +4682,7 @@ mod tests {
         assert!(at_f64.is_err(), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(lift),
+            &line.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(10.0)),
             &tilted.map_scalar(geom_core::lift::Stated(&lift)),
             &floor.map_scalar(geom_core::lift::Stated(&lift)),
@@ -4743,7 +4743,7 @@ mod tests {
         assert!(escalates(&at_f64), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(lift),
+            &line.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(1.0)),
             &wall.map_scalar(geom_core::lift::Stated(&lift)),
             &floor.map_scalar(geom_core::lift::Stated(&lift)),

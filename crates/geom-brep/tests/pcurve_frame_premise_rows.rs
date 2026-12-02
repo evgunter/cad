@@ -52,7 +52,7 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     let lift = |x: f64| Interval::from_f64(x);
     let (si, ci) = (
         cyl.map_scalar(geom_core::lift::Stated(&lift)),
-        ruling.map_scalar(lift),
+        ruling.map_scalar(geom_core::lift::Stated(lift)),
     );
     let by_incidence = |lane: &str, e: &PcurveCertifyError| {
         assert!(

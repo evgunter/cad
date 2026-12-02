@@ -1803,7 +1803,7 @@ mod tests {
         let on = on(&torus);
         let oval_offset = 2.0;
         let oval =
-            Curve3::spiric(Point3::origin(), z(), x(), big, minor, oval_offset, b()).unwrap();
+            Curve3::spiric(Point3::origin(), z(), x(), geom::RingTorus::fixture(big, minor, geom_core::Tol::witness()), oval_offset, b()).unwrap();
         // The meridian edge at azimuth 0, its parameter counted from the
         // outer equator.
         let meridian = SurfaceCurve::meridian(&on, Point2::new(0.0, 0.0), true).unwrap();

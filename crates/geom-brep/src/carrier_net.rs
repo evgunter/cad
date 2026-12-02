@@ -1117,7 +1117,7 @@ mod tests {
             },
         ];
         for carrier in carriers {
-            let h = harmonic(&carrier.map_scalar(Interval::from_f64), None).unwrap();
+            let h = harmonic(&carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed), None).unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .0

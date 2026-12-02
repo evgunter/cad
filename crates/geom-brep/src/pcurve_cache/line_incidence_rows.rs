@@ -307,7 +307,7 @@ fn no_parameter_of_the_span_is_farther_than_the_read() {
                 "{what}: the read {read:e} is under a hunted distance {hunted:e}"
             );
             let carrier = Curve3::Line(line);
-            let carrier_i = carrier.map_scalar(f);
+            let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
             let verdicts = [
                 read_incidence(&carrier, span.0, span.1, &surface, band()),
                 read_incidence(&carrier_i, f(span.0), f(span.1), &surface_i, band()),
@@ -402,7 +402,7 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
             for span in [(-1.5, 0.5), (-0.4, 1.0), (0.1, 0.6)] {
                 let span = (span.0 * k, span.1 * k);
                 let carrier = Curve3::Line(line);
-                let carrier_i = carrier.map_scalar(f);
+                let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
                 let verdicts = (
                     read_incidence(&carrier, span.0, span.1, &surface, band()),
                     read_incidence(&carrier_i, f(span.0), f(span.1), &surface_i, band()),
@@ -496,7 +496,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
     for (what, surface, (line, k)) in cases {
         let carrier = Curve3::Line(line);
         let (carrier_i, surface_i) = (
-            carrier.map_scalar(f),
+            carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         // The second span puts the middle off the sampled schedule.

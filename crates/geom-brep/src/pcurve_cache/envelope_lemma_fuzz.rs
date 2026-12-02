@@ -1044,8 +1044,8 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let lift = Interval::from_f64;
     if let Ok(at_iv) = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
-        &carrier.map_scalar(lift),
-        carrier_harmonic(&carrier.map_scalar(lift)).unwrap(),
+        &carrier.map_scalar(geom_core::lift::Stated(lift)),
+        carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
         &surface.map_scalar(geom_core::lift::Stated(&lift)),
         (lift(t0), lift(t1)),
         lift(reach),
@@ -1217,7 +1217,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         ) else {
             continue;
         };
-        let carrier_i = carrier.map_scalar(f);
+        let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
         let at_iv = periodic_envelope(
             channels_of(&lift_harmonic(&stored)),
             &carrier_i,
@@ -1366,7 +1366,7 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
         terms.total()
     );
     let lift = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(lift);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
     let at_iv = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
         &carrier_i,
@@ -1471,7 +1471,7 @@ fn zero_winding_near_the_pole(
         )
     });
     let lift = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(lift);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
     let at_iv = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
         &carrier_i,
@@ -1584,7 +1584,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
                 lift_harmonic(image),
                 f(0.0),
                 f(TAU),
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 &cone.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
@@ -1719,7 +1719,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
             (read - d).abs() <= ulps,
             "{term:?} reads {read:e} for a move of {d:e}"
         );
-        let carrier_i = carrier.map_scalar(lift);
+        let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
         let at_iv = periodic_envelope(
             channels_of(&lift_harmonic(&stored)),
             &carrier_i,
@@ -1957,7 +1957,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
                     lift_harmonic(&stored),
                     lift(t0),
                     lift(t1),
-                    &carrier.map_scalar(lift),
+                    &carrier.map_scalar(geom_core::lift::Stated(lift)),
                     &surface.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 )
@@ -2202,7 +2202,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let lifted = Pcurve::FocalSection(lifted_image);
         let at_iv = focal_section_envelope(
             &lifted_image,
-            carrier_harmonic(&carrier.map_scalar(lift)).unwrap(),
+            carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
             &surface.map_scalar(geom_core::lift::Stated(&lift)),
             lifted.chart_box(lift(t0), lift(t1)).v_reach(),
             lift(reach),

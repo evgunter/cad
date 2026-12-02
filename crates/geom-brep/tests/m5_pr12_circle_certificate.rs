@@ -221,7 +221,7 @@ fn certify_cap_quarter<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 ) -> Result<EdgeCurve<T>, CertifyError> {
     let (plane, cylinder, circle) = cap_crossing(r, 0.5);
     let lift = |x: f64| T::from_f64(x);
-    let circle = circle.map_scalar(lift);
+    let circle = circle.map_scalar(geom_core::lift::Stated(lift));
     let mut surfaces: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
     let (k_plane, k_cyl) = if cylinder_first {
         let k_cyl = surfaces.insert(cylinder.map_scalar(geom_core::lift::Stated(&lift)));
@@ -371,7 +371,7 @@ fn a_right_angle_crossing_described_as_a_tangency_is_refused_at_interval() {
         plane.map_scalar(geom_core::lift::Stated(&lift)),
         cylinder.map_scalar(geom_core::lift::Stated(&lift)),
     );
-    let circle = circle.map_scalar(lift);
+    let circle = circle.map_scalar(geom_core::lift::Stated(lift));
     let t = lift(core::f64::consts::FRAC_PI_2 / 8.0);
     let jet = tangent_jet(&plane, &cylinder, circle.eval(t), circle.deriv(t));
     assert!(

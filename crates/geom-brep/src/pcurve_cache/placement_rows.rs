@@ -491,7 +491,7 @@ fn a_poles_zero_radius_parallel_keeps_the_angle_it_reads() {
     assert_eq!((at_f64.x, at_f64.y), (0.0, FRAC_PI_2), "f64: {at_f64:?}");
     let f = Interval::from_f64;
     let (pole, sphere) = (
-        pole.map_scalar(f),
+        pole.map_scalar(geom_core::lift::Stated(f)),
         sphere.map_scalar(geom_core::lift::Stated(&f)),
     );
     let place = super::Placement::over((f(2.0), f(2.0)), &pole, &sphere);
@@ -685,7 +685,7 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
         );
         let f = Interval::from_f64;
         let (meridian, sphere) = (
-            meridian.map_scalar(f),
+            meridian.map_scalar(geom_core::lift::Stated(f)),
             sphere.map_scalar(geom_core::lift::Stated(&f)),
         );
         let place = Placement::over((f(0.5), f(0.5)), &meridian, &sphere);
@@ -829,7 +829,7 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
         ),
     ] {
         let (ci, si) = (
-            c.map_scalar(f),
+            c.map_scalar(geom_core::lift::Stated(f)),
             sphere.map_scalar(geom_core::lift::Stated(&f)),
         );
         let image = chart_pcurve_over(&ci, f(t0), f(t1), &si, band()).unwrap_or_else(|e| {
@@ -953,7 +953,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         .into_iter()
         .map(|(start, c, (t0, t1))| {
             let (ci, si) = (
-                c.map_scalar(f),
+                c.map_scalar(geom_core::lift::Stated(f)),
                 surface.map_scalar(geom_core::lift::Stated(&f)),
             );
             let image = chart_pcurve_over(&ci, f(t0), f(t1), &si, band()).unwrap_or_else(|e| {
@@ -1002,7 +1002,7 @@ fn a_lifted_copy_refuses_as_its_channels_term_on_every_lane() {
         }
         lanes.push(name);
         let (ci, si) = (
-            carrier.map_scalar(f),
+            carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band)
@@ -1071,7 +1071,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
     for (name, surface, carrier, (t0, t1)) in arms() {
         let base = chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
         let (ci, si) = (
-            carrier.map_scalar(f),
+            carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
@@ -1162,7 +1162,7 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
     };
     let base = chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
     let (ci, si) = (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     );
     let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();

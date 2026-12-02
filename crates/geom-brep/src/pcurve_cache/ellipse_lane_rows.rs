@@ -738,7 +738,7 @@ fn an_ellipses_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
                 &surface.map_scalar(geom_core::lift::Stated(&f)),
                 b,
@@ -796,7 +796,7 @@ fn the_search_as_rows() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, band()),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
                 &surface.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
@@ -984,7 +984,7 @@ fn the_extremes_are_covered_at_their_50_digit_distance() {
         )
         .unwrap_or_else(|e| panic!("{what}: the envelope reads: {e:?}"));
         let (ci, si) = (
-            carrier.map_scalar(f),
+            carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
         );
         let pi = projected::project(&ci, Some((f(t0), f(t1))), &si, b)

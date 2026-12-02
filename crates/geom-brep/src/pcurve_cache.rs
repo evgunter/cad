@@ -14675,7 +14675,7 @@ mod tests {
             )
             .map(|_| ());
             let (ci, si) = (
-                parallel.map_scalar(f),
+                parallel.map_scalar(geom_core::lift::Stated(f)),
                 sphere.map_scalar(geom_core::lift::Stated(&f)),
             );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
@@ -15211,7 +15211,7 @@ mod tests {
             };
             let (cyl, carrier_iv) = (
                 cylinder(0.5).map_scalar(geom_core::lift::Stated(&f)),
-                carrier.map_scalar(f),
+                carrier.map_scalar(geom_core::lift::Stated(f)),
             );
             for stored in [derived - 1, derived, derived + 1] {
                 let at_f64 =
@@ -15758,7 +15758,7 @@ mod tests {
             }
             .map_scalar(geom_core::lift::Stated(&at));
             let line =
-                Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()).map_scalar(&at);
+                Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()).map_scalar(geom_core::lift::Stated(&at));
             let half = 0.1 * band().zero();
             chart_pcurve_over(&line, at(-half), at(half), &cone, band())
                 .expect_err("the apex plane meets the cone only at the apex")
@@ -16972,7 +16972,7 @@ mod iso_arc_poison {
 mod off_chart_class_rows {
     use super::{PcurveCertifyError, chart_pcurve};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -17063,7 +17063,7 @@ mod off_chart_class_rows {
         for (what, carrier, surface) in cases {
             let at_f64 = ends(&carrier, &surface);
             let at_iv = ends(
-                &carrier.map_scalar(Interval::from_f64),
+                &carrier.map_scalar::<Interval>(geom_core::lift::Embed),
                 &surface.map_scalar(geom_core::lift::Embed),
             );
             for (lane, got) in [("f64", at_f64), ("Interval", at_iv)] {
@@ -17104,7 +17104,7 @@ mod check_4_class_rows {
             let (s, c) = theta.sin_cos();
             let n = Vec3::new(0.0, -s, c);
             let tilted =
-                Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
+                Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(geom_core::lift::Stated(&at));
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -17552,7 +17552,7 @@ mod limb2_memo_rows {
         let lift = Interval::from_f64;
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25);
-            let c = match c.map_scalar(lift) {
+            let c = match c.map_scalar(geom_core::lift::Stated(lift)) {
                 Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(k.frame(), radius)),
                 _ => unreachable!(),
             };
@@ -17610,7 +17610,7 @@ mod limb2_memo_rows {
             "Sym reads Interval's rounds"
         );
         let r = limb2_offset_sup(
-            &rim(1.25).0.map_scalar(lift),
+            &rim(1.25).0.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.2), lift(2.9)),
             &rim(1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
@@ -17784,7 +17784,7 @@ mod limb2_quick_rows {
         let lift = Interval::from_f64;
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25, 1.25);
-            let Curve3::Circle(k) = c.map_scalar(lift) else {
+            let Curve3::Circle(k) = c.map_scalar(geom_core::lift::Stated(lift)) else {
                 unreachable!()
             };
             let c = Curve3::Circle(geom::Circle::new(k.frame(), radius));
@@ -17835,7 +17835,7 @@ mod limb2_quick_rows {
             "Sym reads Interval's spans"
         );
         let r = limb2_offset_sup(
-            &rim(1.25, 1.25).0.map_scalar(lift),
+            &rim(1.25, 1.25).0.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.2), lift(2.9)),
             &rim(1.25, 1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
@@ -18099,7 +18099,7 @@ mod limb2_quick_rows {
         miss("f64", &read);
         let lift = Interval::from_f64;
         let (c, p) = (
-            circle.map_scalar(lift),
+            circle.map_scalar(geom_core::lift::Stated(lift)),
             plane.map_scalar(geom_core::lift::Stated(&lift)),
         );
         let w = (lift(window.0), lift(window.1));

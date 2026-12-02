@@ -72,7 +72,7 @@ fn cylinder<T: Decide>(radius: f64) -> Surface<T> {
 fn torus<T: Decide>(major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
         frame: placed::<T>(),
-        ring: geom::RingTorus::fixture(T::from_f64(major), T::from_f64(minor), geom_core::Tol::witness()),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 

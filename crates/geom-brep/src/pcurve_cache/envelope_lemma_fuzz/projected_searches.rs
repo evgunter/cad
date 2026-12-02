@@ -19,7 +19,7 @@ use super::super::{Pcurve, PcurveCache};
 use super::{band, frame, unit};
 
 fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.map_scalar(geom_core::lift::Embed)
 }
 
 /// The rational quadratic arc of `c + r·(cos θ·e₁ + sin θ·e₂)` over

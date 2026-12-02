@@ -900,21 +900,12 @@ fn two_tori_read_alike_in_either_order() {
     for (i, (x, y)) in pairs.iter().enumerate() {
         let read = gap_of(x, y);
         assert_eq!(read, gap_of(y, x), "pose {i}");
-        let (
-            Surface::Torus {
-                minor_radius: r1, ..
-            },
-            Surface::Torus {
-                ring,
-                ..
-            },
-        ) = (x, y)
-        else {
+        let (Surface::Torus { ring: r1, .. }, Surface::Torus { ring: r2, .. }) = (x, y) else {
             unreachable!()
         };
-        let gap = oracle_gap(&values_of(x, y), [*r1, *r2]);
+        let gap = oracle_gap(&values_of(x, y), [r1.minor_radius(), r2.minor_radius()]);
         match read {
-            Some(true) => { let r2 = ring.minor_radius(); assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}") },
+            Some(true) => assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}"),
             Some(false) => assert!(
                 gap >= b.escalate() - 1e-11,
                 "pose {i}: transverse at {gap:e}"

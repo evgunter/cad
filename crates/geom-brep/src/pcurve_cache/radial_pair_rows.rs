@@ -322,7 +322,7 @@ fn a_still_parallel_reads_its_pair_whole() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&image)),
         &carrier_i,
@@ -413,7 +413,7 @@ fn the_cones_fidelity_channels_add() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&stored)),
         &carrier_i,
@@ -510,7 +510,7 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     );
     let f = Interval::from_f64;
     let (carrier_i, surface_i) = (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     );
     let mut image_i =

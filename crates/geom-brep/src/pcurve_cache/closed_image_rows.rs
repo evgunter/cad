@@ -162,7 +162,7 @@ macro_rules! door_at {
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
                 let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
-                let carrier = carrier.map_scalar(c);
+                let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
                     EdgeCurveSpec {
@@ -2275,7 +2275,7 @@ fn enclosed_miss(
 ) -> f64 {
     use geom_core::Bounds;
     let s = surface.map_scalar(geom_core::lift::Certified);
-    let c = carrier.map_scalar(Interval::from_certified);
+    let c = carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified));
     let i = lift::<Interval>(image);
     (0..=n)
         .map(|k| {
@@ -2303,7 +2303,7 @@ fn mint_refusals(
         lift::<Interval>(image),
         Interval::from_certified(t0),
         Interval::from_certified(t1),
-        &carrier.map_scalar(Interval::from_certified),
+        &carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
         &surface.map_scalar(geom_core::lift::Certified),
         band(),
     );

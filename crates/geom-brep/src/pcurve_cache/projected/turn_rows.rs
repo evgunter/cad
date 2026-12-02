@@ -214,8 +214,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 3.0,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
             },
             |v: f64| (3.0 + v.cos()).abs(),
             (-4.0, 4.0),

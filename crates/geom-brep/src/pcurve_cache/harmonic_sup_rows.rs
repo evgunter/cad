@@ -107,7 +107,7 @@ pub(super) fn certifies(
         lift_pcurve(stored),
         f(t0),
         f(t1),
-        &carrier.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
         &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
@@ -482,7 +482,7 @@ fn certifies_projected(
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at f64: {e:?}"));
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
     let image_i = projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band())
         .unwrap_or_else(|e| panic!("{what}: projects at Interval: {e:?}"));
@@ -686,7 +686,7 @@ fn a_tilt_in_the_band_decides_no_class() {
         };
         let derived_at = || {
             let (c, s) = (
-                carrier.map_scalar(at),
+                carrier.map_scalar(geom_core::lift::Stated(at)),
                 surface.map_scalar(geom_core::lift::Stated(&at)),
             );
             derive_harmonic(&c, &s, Placement::own(&c, &s), band()).map(|_| ())
@@ -708,7 +708,7 @@ fn a_tilt_in_the_band_decides_no_class() {
             let (minted, minted_at) = (
                 chart_pcurve(&carrier, surface, band()),
                 chart_pcurve(
-                    &carrier.map_scalar(at),
+                    &carrier.map_scalar(geom_core::lift::Stated(at)),
                     &surface.map_scalar(geom_core::lift::Stated(&at)),
                     band(),
                 ),
@@ -802,7 +802,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
             (1.0 - h * h).sqrt(),
             Vec3::unit_y(),
         )
-        .map_scalar(&at);
+        .map_scalar(geom_core::lift::Stated(&at));
         let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
@@ -888,7 +888,7 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
         let (s, c) = theta.sin_cos();
         let n = Vec3::new(0.0, -s, c);
         let carrier =
-            Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
+            Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(geom_core::lift::Stated(&at));
         let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);

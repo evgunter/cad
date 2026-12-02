@@ -619,7 +619,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
         zig.push(parallel::<T>(rr, r0, 0.0, (phi, 0.0)));
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture(T::from_f64(rr), T::from_f64(r0), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(rr, r0, geom_core::Tol::witness()),
         };
         let ends = if with_parallel == Some(true) {
             (0.0, TAU)
@@ -760,7 +760,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
         zig.push(meridian(0.0, (v_end, v_start)));
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture(T::from_f64(rr), T::from_f64(r0), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(rr, r0, geom_core::Tol::witness()),
         };
         let ends = if with_meridian == Some(true) {
             (0.0, TAU)
@@ -859,7 +859,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
         l.push(meridian(0.0, 0.0, v1, v0));
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture(T::from_f64(big), T::from_f64(r), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|_| ())
     }
@@ -983,7 +983,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
         ];
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture(T::from_f64(big), T::from_f64(r), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
         };
         // `∫∫ r·(R + r·cos v) du dv` over `u ∈ [0, 1]`.
         let want = (r * (big * (v1 - v0) + r * (v1.sin() - v0.sin()))).abs();
@@ -1616,7 +1616,7 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
         ];
         let s = Surface::Torus {
             frame: geom::Frame::new(p3(o[0], o[1], o[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture(T::from_f64(big), T::from_f64(r), geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|fc| {
             let (lo, hi) = fc.area.certified_bracket().expect("a certified area");

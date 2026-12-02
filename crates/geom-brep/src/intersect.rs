@@ -3962,7 +3962,7 @@ mod section_error_standing_rows {
         let diag = crate::dihedral::decide("t", Margin::of(5e-9_f64), band)
             .expect_err("a margin between the band's edges is undecided");
         let torus = |refusal: TorusRefusal| SectionError::DegenerateTorus(refusal);
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 28] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 26] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },
@@ -4043,16 +4043,6 @@ mod section_error_standing_rows {
                 "spiric escalated",
                 SectionError::Spiric(SpiricInvalid::Escalated(diag)),
                 Ok(Refusal::Margin(diag)),
-            ),
-            (
-                "spiric minor",
-                SectionError::Spiric(SpiricInvalid::MinorNotPositive),
-                Err(Aborts),
-            ),
-            (
-                "spiric ring",
-                SectionError::Spiric(SpiricInvalid::NotARing),
-                Err(Aborts),
             ),
             (
                 "spiric axis",

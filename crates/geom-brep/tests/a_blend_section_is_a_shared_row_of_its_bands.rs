@@ -41,7 +41,7 @@ impl Row<f64> {
                 .walls
                 .clone()
                 .map(|s| s.map_scalar(geom_core::lift::Stated(&lift))),
-            carrier: self.carrier.map_scalar(lift),
+            carrier: self.carrier.map_scalar(geom_core::lift::Stated(lift)),
             span: (lift(self.span.0), lift(self.span.1)),
         }
     }
