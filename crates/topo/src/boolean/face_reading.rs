@@ -711,7 +711,10 @@ fn ball_clear_of_boundary<T: Decide, S: Decide>(
 /// root's), so the ball is read there: the carrier and the surface
 /// without their tangents, and each boundary edge by its arc's distance
 /// floor ([`super::carrier_touch::arc_clear_of_ball`]) on its carrier
-/// without its tangent.
+/// without its tangent. That floor has no edge-box quick reject, so an
+/// edge only its box clears reads not clear, and each edge's certified
+/// curve is one more refusal
+/// (`work/germ/a-joined-runs-trim-read-on-the-value-channel-has-no-edge-box-reject.md`).
 fn run_clear_of_boundary<T: Decide>(
     y: &Body<T>,
     face: FaceKey,

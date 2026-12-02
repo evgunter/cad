@@ -960,10 +960,9 @@ fn subdivision<T: Decide>(
                 // its own: the bracket is closed again on the piece moved
                 // by that turn, on the scalars the root is reported at.
                 let turn = lo - reported(lo);
-                root = nearer(close(l - turn, r - turn));
-                // The moved piece's bracket, closed again for the proposal
-                // (this arm is the rare one).
                 let moved = close(l - turn, r - turn);
+                root = nearer(moved);
+                // The moved piece's bracket, for the proposal.
                 bracket = (reported(moved.0), reported(moved.1));
                 match decide(rows.side(), Margin::of(residual(root)), band) {
                     Ok(Sign::Zero) => {}
