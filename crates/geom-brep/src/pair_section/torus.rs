@@ -463,6 +463,23 @@ pub(super) fn tangent_component<T: Real>(
     )
 }
 
+/// The tangent loop of a coaxial pose the arm reads `Zero`, carrying the
+/// parallel the pose certifies ([`ClassCarrier::Tangent`]).
+fn tangent_parallel_component<T: Real>(
+    parallel: Option<Curve3<T>>,
+    winds: [bool; 2],
+) -> SectionComponent<T> {
+    let parallel = parallel.unwrap_or_else(|| {
+        unreachable!("a coaxial pose whose tube or wall row reads Zero names its tangent parallel")
+    });
+    SectionComponent::closed_form(
+        ComponentShape::Loop,
+        winds,
+        None,
+        ClassCarrier::Tangent(parallel),
+    )
+}
+
 /// An arm's loops, listed in (torus, partner) order, in the order asked.
 fn in_order<T: Real>(
     mut loops: Vec<SectionComponent<T>>,
@@ -660,6 +677,17 @@ impl<T: Decide> SphereTorusPose<T> {
             .foot();
         Some(ring.parallel(p.x, p.y))
     }
+
+    /// The margins that decided [`Self::tangent_parallel`]: the
+    /// coaxiality's and the tube row's Zero, jointly.
+    pub(crate) fn tangent_margin(&self) -> Option<MarginDiag> {
+        match self.stance {
+            StStance::Coaxial { coaxial, tube } if tube.0 == Sign::Zero => {
+                Some(coaxial.jointly(tube.1))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// **The sphere × torus gap in closed form**: the sphere's centre stands
@@ -711,7 +739,7 @@ pub(super) fn sphere_torus<T: Decide>(
                     let ca = (pose.center - ring.center).dot(ring.axis.get());
                     crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)
                 }
-                Sign::Zero => vec![tangent_component(None, winds)],
+                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel(), winds)],
                 Sign::Negative => Vec::new(),
             }
         }
@@ -935,6 +963,17 @@ impl<T: Decide> CylinderTorusPose<T> {
             _ => None,
         }
     }
+
+    /// The margins that decided [`Self::tangent_parallel`]: the
+    /// coaxiality's and the wall row's Zero, jointly.
+    pub(crate) fn tangent_margin(&self) -> Option<MarginDiag> {
+        match self.stance {
+            CtStance::Coaxial { coaxial, wall } if wall.0 == Sign::Zero => {
+                Some(coaxial.jointly(wall.1))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The cylinder × torus section over its decided pose.
@@ -977,7 +1016,10 @@ pub(super) fn cylinder_torus<T: Decide>(
                             .collect(),
                     )
                 }
-                Sign::Zero => Components::Counted(vec![tangent_component(None, winds)]),
+                Sign::Zero => Components::Counted(vec![tangent_parallel_component(
+                    pose.tangent_parallel(),
+                    winds,
+                )]),
                 Sign::Negative => Components::Counted(Vec::new()),
             }
         }

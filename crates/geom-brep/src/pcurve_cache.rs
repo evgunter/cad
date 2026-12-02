@@ -10109,9 +10109,9 @@ fn run_iso_arc_checks<T: Decide>(
 /// `v` displacement, which is zero for a row arc and the whole travel
 /// for a column arc.
 ///
-/// **The domain, not the unit square (#327).** A chart the kernel
-/// BUILT is normalized to `[0, 1]²` and `(lo, hi) = (0, 1)` reads
-/// exactly as before; a chart the kernel IMPORTED carries the file's
+/// **The domain, not the unit square (#327).** On a chart whose
+/// domain is `[0, 1]²`, `(lo, hi) = (0, 1)`; no chart need be on it: a reversed one (`NurbsSurface::reversed_u`) is on
+/// `[−hi, −lo]`, and a chart the kernel IMPORTED carries the file's
 /// own parameterization (dm1's cylinder wall is `u ∈ [0, 3√3]`),
 /// where testing against a literal `1` asks about an interior column.
 fn side_of<T: Decide>(

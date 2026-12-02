@@ -89,6 +89,16 @@ impl<T: Real> Rim<T> {
         )
     }
 
+    /// **The rim a circle is**, read through the circle's readings, not
+    /// its centre frame: the rim's circle ([`Locus::curve`]) is another
+    /// circle, the same up to the rounding of its centre
+    /// (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
+    pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
+        let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius());
+        let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius;
+        Self::about(center, axis, radius, u_ref)
+    }
+
     /// **The rim a circle's frame and radius name**: its centre, axis and
     /// seam read off the frame, which is held, so the rim's frame is the
     /// circle's own and nothing re-mints it.
@@ -294,14 +304,41 @@ fn same_circle<T: Decide>(
     }
 }
 
-/// The curve two declared faces are tangent along: a shared rim circle,
-/// or the DEV-1 closed-form line (`origin + t·dir`, `dir` unit).
+/// **The curve two faces are tangent along**: a circle (a rim both faces'
+/// boundaries ride, or the circle a coaxial pair's section reading
+/// certifies, [`geom_brep::coaxial_tangent`]), or the DEV-1 closed-form
+/// line (`origin + t·dir`, `dir` unit). A glued tangency's line or
+/// coaxial circle is every point where the two carriers meet, each in one
+/// closed side of the other: the cover's certificate and the contract of
+/// the glue's `tangent_locus`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Locus<T: Real> {
-    /// A rim circle both faces' boundaries ride.
+    /// A circle: a rim both faces end on, which the glue keeps no locus
+    /// of, or a glued coaxial pair's circle ([`Rim::of_circle`]). A
+    /// reader of `Rim` meets both; a glued tangency's kept locus
+    /// (`VerifiedGlue::loci`) is only ever the second.
     Rim(Rim<T>),
     /// A tangent line, its direction unit.
     Line(geom::Line<T>),
+}
+
+impl<T: Decide> Locus<T> {
+    /// The locus as a carrier: a rim's circle on the frame the rim holds
+    /// ([`Rim::circle`]).
+    pub(crate) fn curve(self) -> geom::Curve3<T> {
+        match self {
+            Self::Line(line) => geom::Curve3::Line(line),
+            Self::Rim(rim) => rim.circle(),
+        }
+    }
+}
+
+impl<T: Real> Locus<T> {
+    /// A circle's whole turn, its parameter span read where the rim lane
+    /// reads it.
+    pub(crate) fn period() -> (T, T) {
+        (T::zero(), geom::conic_period::<T>().length())
+    }
 }
 
 /// Which way two faces leave a locus they are tangent along, over the
@@ -1209,7 +1246,7 @@ fn crossings<T: Decide>(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn rides<T: Decide>(
+pub(crate) fn rides<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     locus: Locus<T>,
     band: Band,

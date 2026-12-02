@@ -31,8 +31,9 @@
 //!   and builds. A cone frustum on the rim builds as the dome does: its
 //!   base rim lies on the cone and on the tube's wall at once, and the
 //!   carrier ladder decides the cone distinct from the wall.
-//! - **Tube ∪ ball** (overlapping, ball centred on the top cap) stops at
-//!   the crossing layer.
+//! - **Tube ∪ ball** (ball centred on the top cap) builds the capped
+//!   tube: the tube's wall ends on the circle the two carriers are
+//!   tangent along.
 //! - **The stadium** (a slab whose top and bottom are tangent to a
 //!   rod's wall along a ruling, the rod half inside it) answers every op.
 //!   The D-bar on the slab, whose half-rod wall ends at the line,
@@ -41,8 +42,8 @@
 //!   side and then reaches round to the other): the line seam is read
 //!   where the faces leave the line, not off the boundary.
 //! - **The kiss** (a ball seated in a bore of its own radius): the
-//!   equator touches the bore wall, wedge 2π, and it stops at the
-//!   crossing layer. A ball seated in a hemispherical cup, its equator on
+//!   equator touches the bore wall with void crescents, and the union is
+//!   the two solids carrying the touch's records. A ball seated in a hemispherical cup, its equator on
 //!   the cup's rim annulus, answers every op.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -76,16 +77,6 @@ fn planes_at_z(b: &Body<f64>, z: f64) -> Vec<FaceKey> {
         })
         .map(|(k, _)| k)
         .collect()
-}
-
-/// The union both ways round, and both refusals.
-fn union_both_orders(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> [BooleanError; 2] {
-    let run = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| match topo::union(x, y, Tol::witness()) {
-        Err(e) => e,
-        Ok(BooleanResult::Body(_)) => panic!("the union built a body"),
-        Ok(BooleanResult::Empty) => panic!("the union came back empty"),
-    };
-    [run(a, b), run(b, a)]
 }
 
 /// A z-axis cylinder of radius `r` from `z0`, length `len`, through the
@@ -164,10 +155,6 @@ fn dome_on_the_cap() -> AtRestBody<f64> {
         (Point2::new(R, 0.0), bulge),
         (Point2::new(0.0, (2.0_f64.sqrt() - 1.0) * R), 0.0),
     ])
-}
-
-fn is_pierce(e: &BooleanError) -> bool {
-    matches!(e, BooleanError::CurvedPierceUnsupported { .. })
 }
 
 /// The tube and a cap, unioned both ways round.
@@ -1001,29 +988,35 @@ fn a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared() {
     }
 }
 
+/// **Tube ∪ ball, the ball centred on the top cap, builds the capped
+/// tube** in both orders: the tube's wall ends on the rim circle, which
+/// runs through the ball's face, the two carriers tangent along it
+/// (`geom_brep::coaxial_tangent`). The union is the tube and the half
+/// ball past its cap, one π seam on the rim and no record.
 #[test]
-fn the_tube_and_an_overlapping_ball_refuse_at_the_crossing_layer() {
+fn the_tube_and_a_ball_centred_on_its_cap_build_the_capped_tube() {
     let tube = rod_z(R, 0.0, H);
     let ball = finished(
         "the ball",
         ball_poled_z(R, Vec3::new(0.0, 0.0, H), Tol::witness()),
         Tol::witness(),
     );
-    for e in union_both_orders(&tube, &ball) {
-        // A ruling's touch of the ball, decided, keeps the pierce door; a
-        // meridian's touch of the wall, read in the band's gap, escalates
-        // on the circle × cylinder roots, at the edge and the wall.
-        assert!(
-            is_pierce(&e)
-                || matches!(
-                    e,
-                    BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::ArcCylinderRoots,
-                        ..
-                    }
-                ),
-            "tube ∪ ball: {e:?}"
+    let want = PI * R * R * H + 2.0 * PI * R * R * R / 3.0;
+    for (order, x, y) in [(0, &tube, &ball), (1, &ball, &tube)] {
+        let (v, c, k) = built(
+            &format!("tube ∪ ball, order {order}"),
+            topo::union(x, y, Tol::witness()),
         );
+        assert!(
+            (v - want).abs() <= 1e-12 * want,
+            "tube ∪ ball, order {order}: {v} vs {want}"
+        );
+        assert_eq!(
+            c,
+            (4, 7, 5, 1),
+            "tube ∪ ball, order {order}: F, E, V, shells"
+        );
+        assert_eq!(k, [0; 6], "tube ∪ ball, order {order}: no contact records");
     }
 }
 
@@ -1391,8 +1384,14 @@ fn a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling() {
     }
 }
 
+/// **The kiss: a ball seated in a bore of its own radius.** The ball's
+/// equator touches the bore wall with the crescents beside it void
+/// (C7, read per piece). The union builds in both orders: the two
+/// solids, carrying the touch's records along the circle, a face–face
+/// record per wall face it runs through, bounded where a chart seam
+/// crosses it.
 #[test]
-fn a_ball_seated_in_its_own_bore_refuses_at_the_crossing_layer() {
+fn a_ball_seated_in_its_own_bore_touches_along_its_equator() {
     let tol = Tol::witness();
     let block: AtRestBody<f64> = finished(
         "the block",
@@ -1408,22 +1407,22 @@ fn a_ball_seated_in_its_own_bore_refuses_at_the_crossing_layer() {
         ball_poled_z(R, Vec3::new(0.0, 0.0, 0.0), tol),
         tol,
     );
-    for e in union_both_orders(&bored, &ball) {
-        // The ball's meridian circles touch the bore wall at their two
-        // equator points: a tangency, which the circle × cylinder lane's
-        // ladder escalates on its own decision, at the edge and the wall,
-        // when its margin lands in the band's gap, and which keeps the
-        // pierce door otherwise.
+    let want = 64.0 - 4.0 * PI * R * R + 4.0 * PI * R * R * R / 3.0;
+    for (order, x, y) in [(0, &bored, &ball), (1, &ball, &bored)] {
+        let (v, c, k) = built(&format!("the kiss, order {order}"), topo::union(x, y, tol));
         assert!(
-            is_pierce(&e)
-                || matches!(
-                    e,
-                    BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::ArcCylinderRoots,
-                        ..
-                    }
-                ),
-            "the crossing layer's refusal: {e:?}"
+            (v - want).abs() <= 1e-12 * want,
+            "the kiss, order {order}: {v} vs {want}"
+        );
+        assert_eq!(
+            c,
+            (9, 19, 14, 2),
+            "the kiss, order {order}: F, E, V, shells"
+        );
+        assert_eq!(
+            k,
+            [0, 0, 0, 1, 1, 2],
+            "the kiss, order {order}: the touch's records, edge–edge, edge–face and face–face"
         );
     }
 }
