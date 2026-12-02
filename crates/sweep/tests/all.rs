@@ -54,6 +54,7 @@
 mod common;
 mod euler_cube_support;
 mod mate2_common;
+mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 

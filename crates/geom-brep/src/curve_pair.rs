@@ -58,7 +58,9 @@ pub mod span;
 mod walk;
 
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
-pub use span::{AtFoot, GapMeter, Hit, OffBy, PastBy, Place, Reading, Span, SpanEnd, SpanRefusal};
+pub use span::{
+    AtFoot, GapMeter, Hit, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
+};
 
 use geom::CurveKind;
 use geom_core::{Band, Decide, Indeterminate, Point3};
@@ -1014,6 +1016,8 @@ impl From<SpanRefusal> for MeetFault {
 
 #[cfg(test)]
 mod arc_held_rows;
+#[cfg(test)]
+mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;
 #[cfg(test)]

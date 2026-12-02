@@ -352,8 +352,15 @@ pub fn cross_reading(
                 .iter()
                 .map(|m| match m.on_span {
                     OnSpan::Inside { t } => t,
-                    OnSpan::End(SpanEnd::Start) => span.0,
-                    OnSpan::End(SpanEnd::Stop) => span.1,
+                    OnSpan::End(SpanEnd::Start)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    OnSpan::End(SpanEnd::Stop)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Stop, ..
+                    } => span.1,
                 })
                 .collect();
             if let Pose::Through(apex) = pose
