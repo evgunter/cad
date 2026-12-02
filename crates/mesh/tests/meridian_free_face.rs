@@ -213,7 +213,7 @@ fn a_sphere_of_two_rim_only_caps_refuses_on_its_first_face() {
 fn a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     for (name, seed, made) in [
         ("cone seed, disc made", cone.clone(), plane(1.0, true)),

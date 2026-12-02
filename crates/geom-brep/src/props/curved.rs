@@ -219,7 +219,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_material_sign(surface, apex, axis, half_angle, loops, band)
+            cone_material_sign(surface, apex, axis, half_angle.get(), loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -2011,7 +2011,7 @@ pub fn curved_face_holding<T: Decide>(
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_face_closed_form(surface, apex, axis, half_angle, loops, band)
+            cone_face_closed_form(surface, apex, axis, half_angle.get(), loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());

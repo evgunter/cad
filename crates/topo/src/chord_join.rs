@@ -8288,7 +8288,7 @@ mod cone_window_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         for (u1, (z0, z1)) in [
             (1.0, (0.5, 1.0)),

@@ -198,11 +198,11 @@ pub use projection_policy::{
     PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN,
 };
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NurbsSurface,
-    OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
-    SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, is_ring_torus,
-    meridian_side, require_ring_torus, ring_torus, sheet_apex, sheet_distance, spindle_sheet,
-    torus_tube,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
+    NotARadius, NotARing, NurbsSurface, OffsetCertificate, Radius, RadiusNotPositive,
+    RadiusRefusal, RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd, SpindleMiss, SpineMiss,
+    SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3,
+    SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec,
+    SurfaceWindow, is_ring_torus, meridian_side, require_ring_torus, ring_torus, sheet_apex,
+    sheet_distance, spindle_sheet, torus_tube,
 };

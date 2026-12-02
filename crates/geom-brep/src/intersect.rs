@@ -2222,7 +2222,7 @@ pub fn plane_cone_apex_extrema<T: Real>(
     let &Surface::Cone { half_angle, .. } = cone else {
         return None;
     };
-    let fan = ApexFan::of(&cone.frame()?, half_angle);
+    let fan = ApexFan::of(&cone.frame()?, half_angle.get());
     let phi = fan.azimuth(normal);
     Some([fan.ruling(phi).get(), fan.ruling(phi + T::pi()).get()])
 }
@@ -2531,7 +2531,7 @@ pub fn plane_cone_section<T: Decide>(
                 PN_APEX_PAIR_REACH,
                 pair_bound(
                     reach,
-                    (apex, a, half_angle, seam_width),
+                    (apex, a, half_angle.get(), seam_width),
                     (discr, steep, s),
                     gap,
                     Rounded {
@@ -3291,7 +3291,7 @@ pub fn cone_sphere_section<T: Decide>(
     };
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (frame, half_angle),
+        (frame, half_angle.get()),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -3444,7 +3444,7 @@ pub fn cone_torus_section<T: Decide>(
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (frame, half_angle),
+        (frame, half_angle.get()),
         (center, axis, major_radius, minor_radius),
         lever.into().below(),
         band,
@@ -3858,7 +3858,7 @@ mod apex_fan_rows {
                 axis,
                 (u - axis * u.dot(axis)).normalize(),
             ),
-            half_angle: half,
+            half_angle: geom::HalfAngle::fixture(half),
         }
     }
 

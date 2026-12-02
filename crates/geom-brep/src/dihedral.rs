@@ -3029,7 +3029,7 @@ mod tests {
         let (sin, cos) = std::f64::consts::FRAC_PI_4.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
         };
         let ruling = Vec3::new(sin, 0.0, cos);
         let tangent = plane(Vec3::new(cos, 0.0, -sin), ruling);
@@ -3096,7 +3096,7 @@ mod tests {
         let (s, c) = std::f64::consts::FRAC_PI_4.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
         };
         let ruling = Vec3::new(s, 0.0, c);
         let tangent = plane(Vec3::new(c, 0.0, -s), ruling);
@@ -3590,7 +3590,7 @@ mod tests {
     fn cone_apex_escalates_at_the_arm_gate() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
         };
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(&cone, &s1, Point3::origin(), fixture_lever(1.0), band())
@@ -3627,7 +3627,7 @@ mod tests {
 
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
         };
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(&cone, &s1, Point3::origin(), fixture_lever(1.0), band())

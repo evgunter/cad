@@ -32,7 +32,7 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
             true,
         ),

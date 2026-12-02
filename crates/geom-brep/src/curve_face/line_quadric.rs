@@ -189,7 +189,8 @@ pub(super) fn line_method<T: Decide>(
                 dir: axis,
             };
             let mut walked = Walked::found(Vec::new());
-            for (t, slack, held) in cone_roots_read(line, (cone, half_angle), (t0, t1), band) {
+            for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
+            {
                 if held {
                     walked.roots.push(t);
                 } else {

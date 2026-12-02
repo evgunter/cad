@@ -74,7 +74,7 @@ enum Chart {
         frame: geom::Frame<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
-        half_angle: f64,
+        half_angle: geom::HalfAngle<f64>,
         u_ref: Vec3<f64>,
     },
 }
@@ -791,7 +791,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
                 geom_core::RigidMotion::squared_about(apex, axis, d),
-                half_angle,
+                half_angle.get(),
             )),
             from: 0.0,
             sign: nappe,
@@ -1467,7 +1467,7 @@ mod meetings_are_the_kernels {
         let half_angle = core::f64::consts::FRAC_PI_4;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1601,7 +1601,7 @@ mod meetings_are_the_kernels {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")

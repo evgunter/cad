@@ -52,7 +52,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
@@ -88,7 +88,7 @@ fn arms() -> Vec<Arm> {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -283,7 +283,7 @@ fn line_arms() -> Vec<Arm> {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     vec![
         (
@@ -911,7 +911,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
     );
     let lat: f64 = -1.2;

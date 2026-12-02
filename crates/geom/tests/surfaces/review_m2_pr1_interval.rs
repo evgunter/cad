@@ -331,7 +331,7 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, uref),
-                half_angle: FRAC_PI_6,
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
             },
         ),
         (

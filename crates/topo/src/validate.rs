@@ -7525,11 +7525,13 @@ pub(crate) fn poisoned_curve_datums<T: Real>(curve: &geom::Curve3<T>) -> Vec<geo
 
 /// Check 1's reading of one analytic datum, surface or carrier: a point
 /// finite, a direction a direction ([`is_direction`]), a number finite.
+/// A number its type holds ([`geom::DatumValue::Held`]) is not read.
 fn datum_is_number<T: Real>(value: geom::DatumValue<T>) -> bool {
     match value {
         geom::DatumValue::Point(p) => is_finite_point(&p),
         geom::DatumValue::Direction(v) => is_direction(&v),
         geom::DatumValue::Scalar(x) => geom_core::is_finite_length(x),
+        geom::DatumValue::Held(_) => true,
     }
 }
 
@@ -12267,7 +12269,7 @@ mod tests {
         };
         let cone = |half_angle: f64| Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let half_pi = core::f64::consts::FRAC_PI_2;
         // A normal that is not a number poisons the seam squared against
@@ -13933,7 +13935,7 @@ mod tests {
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
         };
         let theta = 3.0 * Tol::witness().get().eps;
         let tilted = plane(Vec3::new(theta.sin(), 0.0, theta.cos()), Vec3::unit_y());
@@ -14896,7 +14898,7 @@ mod tests {
                                 geom_core::Vec3::new(1.0, 0.0, 0.0),
                                 geom_core::Vec3::new(0.0, 0.0, -1.0),
                             ),
-                            half_angle: alpha,
+                            half_angle: geom::HalfAngle::fixture(alpha),
                         },
                         sense: true,
                     },

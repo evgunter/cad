@@ -184,7 +184,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             },
             half_angle,
         )
@@ -408,7 +408,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     };
                     let chart = Surface::Cone {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        half_angle,
+                        half_angle: geom::HalfAngle::fixture(half_angle),
                     };
                     (chart, sign(s) * rho / half_angle.tan())
                 }
@@ -1194,7 +1194,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         let alpha = s.range(0.2, 1.3);
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let v = z * 10f64.powf(s.range(2.0, 4.0));
         let carrier = Curve3::circle(
@@ -1559,7 +1559,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         let half_angle = (rho / (1e3 * band().escalate())).atan();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let carrier = circle(
             Point3::new(0.0, 0.0, rho / half_angle.tan()),
@@ -1760,7 +1760,7 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.01,
+                half_angle: geom::HalfAngle::fixture(0.01),
             },
             "cone rim, zero winding",
         ),
@@ -1836,7 +1836,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
             circle(
                 Point3::new(0.0, 0.0, -1.0),
@@ -2049,7 +2049,7 @@ pub(super) fn cone_section(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f6
     let half_angle = s.range(0.15, 1.3);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     // A tilt under the generator's keeps the section an ellipse.
     let tilt = s.range(0.02, 0.8) * (FRAC_PI_2 - half_angle);
@@ -2599,7 +2599,7 @@ mod focal_section_term_rows {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (beta, v0) = (0.3_f64, 2.0_f64);
         let bb = beta * beta;
@@ -2639,7 +2639,7 @@ mod focal_section_term_rows {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (beta, v0) = (0.95_f64, 2.0_f64);
         let bb = beta * beta;

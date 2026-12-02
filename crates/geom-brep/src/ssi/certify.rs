@@ -4367,7 +4367,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -4827,7 +4827,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
@@ -4857,7 +4857,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);

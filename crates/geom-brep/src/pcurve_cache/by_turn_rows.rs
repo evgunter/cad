@@ -97,7 +97,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: core::f64::consts::FRAC_PI_6,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
     }
 }
 

@@ -7248,7 +7248,7 @@ mod frame_dispatch_tests {
     fn a_cone_pair_read_elsewhere_refuses_its_frame_typed() {
         let cone = |apex: Point3<f64>| geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: core::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
         };
         let ball = |centre: Point3<f64>| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -7285,7 +7285,7 @@ mod frame_dispatch_tests {
                 Vec3::new(1.0, 0.0, 1.0).normalize(),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            half_angle: 0.3,
+            half_angle: geom::HalfAngle::fixture(0.3),
         };
         for (what, other, extent) in [
             (
@@ -8313,7 +8313,7 @@ mod apex_plane_rows {
     fn cone(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         }
     }
 

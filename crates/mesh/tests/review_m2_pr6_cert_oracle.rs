@@ -89,7 +89,7 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            my_dist_cone(apex, axis, half_angle, p)
+            my_dist_cone(apex, axis, half_angle.get(), p)
         }
         Surface::Torus {
             frame,

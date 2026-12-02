@@ -258,7 +258,7 @@ fn one_sum_differential() {
             let q = apex + nrm * g;
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, a, x),
-                half_angle: al,
+                half_angle: geom::HalfAngle::fixture(al),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -472,7 +472,7 @@ fn one_sum_differential() {
             let y = perp(b2, &mut rng);
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, a, x),
-                half_angle: al,
+                half_angle: geom::HalfAngle::fixture(al),
             };
             let wall = Surface::Cylinder {
                 frame: geom::Frame::new(apex + y * off + b2 * (s * rng.r(-3.0, 3.0)), b2, y),

@@ -48,7 +48,7 @@ use geom_core::{Point3, Tol, Vec3};
 fn zcone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -190,7 +190,7 @@ fn cone_alpha_near_edges_defining_equation() {
                 panic!("cone offset must stay a cone");
             };
             let apex = frame.origin();
-            assert_eq!(half_angle.to_bits(), alpha.to_bits());
+            assert_eq!(half_angle.get().to_bits(), alpha.to_bits());
             let slide = d / alpha.sin();
             let tol = 64.0 * f64::EPSILON * slide.abs().max(1.0);
             assert!(
@@ -361,7 +361,7 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            half_angle: Interval::from_bounds(lo, hi),
+            half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
         };
         let d = 0.5;
         let minted = offset_surface(&cone, Interval::from_f64(d), band()).unwrap();

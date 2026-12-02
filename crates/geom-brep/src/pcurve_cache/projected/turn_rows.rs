@@ -179,7 +179,7 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
     assert_eq!(inf(&torus(1.0, 3.0), -1.0, 1.0), 0.0, "a spindle torus");
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     assert_eq!(inf(&cone, 1.0, 2.0), 0.5_f64.sin(), "a cone off its apex");
     assert_eq!(
@@ -224,7 +224,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
             |v: f64| v.abs() * 0.5_f64.sin(),
             (-3.0, 3.0),
@@ -279,7 +279,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                half_angle: f(0.5),
+                half_angle: geom::HalfAngle::fixture(f(0.5)),
             },
         };
         for (v0, v1) in [

@@ -271,7 +271,7 @@ fn carrier_desc_on<T: Decide>(
             Some(CarrierDesc::Cone {
                 apex,
                 axis,
-                half_angle: *half_angle,
+                half_angle: half_angle.get(),
                 outward,
             })
         }
@@ -642,7 +642,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 nappe,
                 p,
             );
@@ -1254,7 +1254,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, axis_sign),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: ALPHA,
+            half_angle: geom::HalfAngle::fixture(ALPHA),
         };
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
@@ -1403,7 +1403,7 @@ mod tests {
             .unwrap();
         let (body, face) = face_on(geom::Surface::Cone {
             frame: geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: ALPHA,
+            half_angle: geom::HalfAngle::fixture(ALPHA),
         });
         for z in [0.7, -0.7] {
             let (p, chart) = on_wall(0.4, z);

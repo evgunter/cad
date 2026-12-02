@@ -424,7 +424,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
     let cone_at = |alpha: f64| Surface::Cone {
         frame: geom::Frame::new(at, axis, u_ref),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let eccentric = |centre: Point3<f64>, n: Vec3<f64>, big: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
@@ -482,7 +482,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
             format!("{what}, α {alpha:e}"),
             Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             },
             carrier.clone(),
         ));
@@ -549,7 +549,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             let alpha = s.log_uniform(0.003, 1.567);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(place, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let carrier = if s.below(2) == 0 {
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(s);
@@ -861,9 +861,10 @@ fn oracle_row(
                 unreachable!("a cone's image is read on a nappe")
             };
             format!(
-                "cone {} {} {half_angle:e} {:e}",
+                "cone {} {} {:e} {:e}",
                 p(apex),
                 v(axis),
+                half_angle.get(),
                 projected::nappe_sign(nappe)
             )
         }
@@ -906,7 +907,7 @@ fn extremes() -> Vec<Extreme> {
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
     let cone_at = |d: f64, alpha: f64| Surface::Cone {
         frame: geom::Frame::new(far(d), axis, u_ref),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let needle = cone_at(1e5, 0.003);
     let flat = cone_at(1e5, FRAC_PI_2 - 1e-3);

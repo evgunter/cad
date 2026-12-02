@@ -31,7 +31,7 @@ fn band() -> Band {
 fn cone_seam(half_angle: f64, d: f64) -> (Surface<f64>, Curve3<f64>, f64, f64) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     let generator = Vec3::new(s, 0.0, c);
@@ -302,7 +302,7 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            half_angle: iv(alpha),
+            half_angle: geom::HalfAngle::fixture(iv(alpha)),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(c * d), iv(0.0), iv(-s * d)),

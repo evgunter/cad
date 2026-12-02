@@ -193,7 +193,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
             Vec3::<f64>::new(0.0, 0.0, 1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(

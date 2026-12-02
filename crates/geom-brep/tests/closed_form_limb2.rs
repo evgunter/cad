@@ -168,7 +168,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
     let ruling = Curve3::line(Point3::new(1.0, 0.0, -1.0), geom_core::UnitVec3::exact_z());
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: PI / 6.0,
+        half_angle: geom::HalfAngle::fixture(PI / 6.0),
     };
     let level = |z: f64| Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),

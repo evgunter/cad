@@ -1082,7 +1082,7 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     let key = |a: T, apex: Point3<T>| {
         [a, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
     };
-    key(alpha_two, two.origin()) < key(alpha_one, one.origin())
+    key(alpha_two.get(), two.origin()) < key(alpha_one.get(), one.origin())
 }
 
 /// **The cone arms the section value does not build**: `k` is a cone,
@@ -1105,7 +1105,7 @@ fn cone_pair<T: Decide>(
         return Section::Intractable;
     };
     let apex = carrier_frame.origin();
-    let cone = Cone::new(&carrier_frame, half_angle);
+    let cone = Cone::new(&carrier_frame, half_angle.get());
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1161,13 +1161,13 @@ fn cone_pair<T: Decide>(
                     Err(tan) => tan.into(),
                 },
                 AxisPose::Parallel { .. } => {
-                    let other = Cone::new(&frame, half_angle2);
+                    let other = Cone::new(&frame, half_angle2.get());
                     cone_cone(&cone, &other, true, reach, band)
                 }
                 // The value read the pose elsewhere: only the common apex
                 // or one aperture is claimed here (`cone_cone`).
                 AxisPose::Undecided(_) | AxisPose::Other => {
-                    let other = Cone::new(&frame, half_angle2);
+                    let other = Cone::new(&frame, half_angle2.get());
                     cone_cone(&cone, &other, false, reach, band)
                 }
             }

@@ -2326,7 +2326,7 @@ impl<S: Real> Meters<S> {
                 radius: cross(radius.get()),
             },
             Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle, cross);
+                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), cross);
                 Self::Cone { sin, cos, locus }
             }
             Surface::Torus {

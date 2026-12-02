@@ -56,6 +56,7 @@
 
 pub mod approx;
 pub mod boxes;
+pub mod half_angle;
 pub mod nurbs;
 pub mod projection;
 pub mod radius;
@@ -74,6 +75,7 @@ use crate::frame::Frame;
 
 use crate::azimuth;
 pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
+pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
@@ -87,7 +89,8 @@ pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 /// Fields are public data (D2: conventions are carried by data);
 /// construction is by struct-literal variant syntax. A cylinder's and a
 /// sphere's `radius` is a [`Radius`], so stating one takes a radius
-/// decided positive on the run's band ([`Radius::of`]).
+/// decided positive on the run's band ([`Radius::of`]), and a cone's
+/// `half_angle` is a [`HalfAngle`], minted by [`HalfAngle::of`].
 ///
 /// **`Clone`, not `Copy` (M5 PR 3, accepted and binding):** the
 /// [`Surface::Nurbs`] payload is an [`Arc`]-shared [`NurbsSurface`], so
@@ -156,18 +159,15 @@ pub enum Surface<T: Real> {
     ///   Away from the apex the chart normal is
     ///   `radial(u)·cos α − axis·sin α` for `v > 0` (tilted outward,
     ///   perpendicular to the generator) and its negation for `v < 0`.
-    /// - `half_angle` strictly inside (0, π/2) by convention: 0
-    ///   degenerates to a line, π/2 to a plane — evaluated as-is here,
-    ///   like every conventional invariant; the net at rest is
-    ///   `topo::validate`'s tier-3 check 1, which reads
-    ///   [`Surface::representability_margins`].
+    /// - `half_angle` strictly inside (0, π/2) by its type
+    ///   ([`HalfAngle`]): 0 degenerates to a line, π/2 to a plane.
     Cone {
         /// The placement: the apex, the axis the `v > 0` nappe opens
         /// along, and the seam, held as the rigid frame it is.
         frame: Frame<T>,
         /// The half-angle α ∈ (0, π/2), radians, between `axis` and the
         /// generator lines.
-        half_angle: T,
+        half_angle: HalfAngle<T>,
     },
 
     /// The sphere
@@ -364,7 +364,7 @@ impl<T: Real> Surface<T> {
                     frame: g,
                     half_angle: h,
                 },
-            ) => frame(f, g) && same(*half_angle, *h),
+            ) => frame(f, g) && same(half_angle.get(), h.get()),
             (
                 Self::Sphere { frame: f, radius },
                 Self::Sphere {
@@ -1128,9 +1128,8 @@ impl<T: Real> Surface<T> {
     ///
     /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`), which
     ///   its witness holds ([`Radius`]);
-    /// - `Cone`: `half_angle` at both ends — `half_angle` (lower: at `0`
-    ///   the cone is a line) and `π/2 − half_angle` (upper: at `π/2` it
-    ///   is a plane);
+    /// - `Cone`: none. Its `half_angle` is strictly inside `(0, π/2)` by
+    ///   its type ([`HalfAngle`]);
     /// - `Torus`: `minor_radius`, lower end (the `r > 0` half of the
     ///   ring convention `R > r > 0`). The other half, `R > r`, relates
     ///   two datums rather than bounding one, and is not a margin here;
@@ -1150,8 +1149,7 @@ impl<T: Real> Surface<T> {
     /// **This is the one place in code these bounds are computed for
     /// the at-rest check**, and it is not the only place they are
     /// stated: the variant docs above state them in prose,
-    /// `step-import`'s `CONICAL_SURFACE` arm restates the cone's as an
-    /// `f64` literal, and `geom_brep`'s section arms decide the torus's
+    /// and `geom_brep`'s section arms decide the torus's
     /// (`torus_tube_positive`) on the tolerance band rather than against
     /// zero — a different posture on the same fact, recorded where each
     /// is. A cylinder's and a sphere's radius is decided on the band
@@ -1172,17 +1170,6 @@ impl<T: Real> Surface<T> {
             Surface::Cylinder { frame: _, radius } | Surface::Sphere { frame: _, radius } => {
                 vec![lower(SurfaceDatum::Radius, radius.get())]
             }
-            Surface::Cone {
-                frame: _,
-                half_angle,
-            } => vec![
-                lower(SurfaceDatum::HalfAngle, *half_angle),
-                RepresentabilityMargin {
-                    datum: SurfaceDatum::HalfAngle,
-                    end: ConventionEnd::Upper,
-                    margin: T::pi() * T::from_f64(0.5) - *half_angle,
-                },
-            ],
             Surface::Torus {
                 frame: _,
                 major_radius: _,
@@ -1193,7 +1180,13 @@ impl<T: Real> Surface<T> {
                 major_radius: _,
                 minor_radius,
             } => vec![lower(SurfaceDatum::MinorRadius, *minor_radius)],
-            Surface::Plane { frame: _ } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+            Surface::Plane { frame: _ }
+            | Surface::Cone {
+                frame: _,
+                half_angle: _,
+            }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => Vec::new(),
         }
     }
 }
@@ -1308,7 +1301,7 @@ impl<T: Real> Surface<T> {
     /// build that first instantiates the walk (`AnalyticData::new`'s
     /// bound), which `cargo check` does not reach.
     pub fn data(&self) -> SurfaceData<'_, T> {
-        use DatumValue::{Direction, Point, Scalar};
+        use DatumValue::{Direction, Held, Point, Scalar};
         use SurfaceDatum as D;
         SurfaceData::Analytic(match *self {
             Surface::Plane { frame } => {
@@ -1333,7 +1326,7 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Apex, Point(apex)),
                     (D::Axis, Direction(axis)),
-                    (D::HalfAngle, Scalar(half_angle)),
+                    (D::HalfAngle, Held(half_angle.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1830,42 +1823,6 @@ mod tests {
         );
     }
 
-    /// The cone's two margins place each end of `(0, π/2)` exactly and
-    /// label it: the datum AT an end has a margin of zero at that end
-    /// (not a small positive one), and a datum ONE ULP inside either
-    /// end has two positive margins — so a bound written with any
-    /// tolerance, or as `π − α` or `α − π/2`, reds here.
-    #[test]
-    fn cone_margins_vanish_exactly_at_each_end_of_the_convention() {
-        let cone = |half_angle: f64| Surface::Cone {
-            frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
-        };
-        let margins = |a: f64| -> Vec<(ConventionEnd, f64)> {
-            cone(a)
-                .representability_margins()
-                .into_iter()
-                .map(|m| {
-                    assert_eq!(m.datum, SurfaceDatum::HalfAngle);
-                    (m.end, m.margin)
-                })
-                .collect()
-        };
-        use ConventionEnd::{Lower, Upper};
-        assert_eq!(margins(0.0), vec![(Lower, 0.0), (Upper, FRAC_PI_2)]);
-        assert_eq!(margins(FRAC_PI_2), vec![(Lower, FRAC_PI_2), (Upper, 0.0)]);
-        let just_above_zero = f64::from_bits(1);
-        let just_below_half_pi = f64::from_bits(FRAC_PI_2.to_bits() - 1);
-        for a in [just_above_zero, just_below_half_pi, FRAC_PI_6] {
-            assert!(
-                margins(a).iter().all(|(_, m)| *m > 0.0),
-                "{a:e} is inside the convention: {:?}",
-                margins(a)
-            );
-        }
-        assert!(margins(2.0)[1].1 < 0.0);
-    }
-
     fn t_uref() -> Vec3<f64> {
         Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0)
     }
@@ -1893,7 +1850,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    half_angle: FRAC_PI_6,
+                    half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
                 },
             ),
             (
@@ -2041,7 +1998,7 @@ mod tests {
         // Half-angle π/6: cos = √3/2, sin = 1/2.
         let c = Surface::Cone {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: FRAC_PI_6,
+            half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
         };
         // v is slant length: |S(u, v) − apex| = |v| (unit generator).
         for v in [0.5, 2.0, -1.5] {

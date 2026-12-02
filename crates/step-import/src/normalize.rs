@@ -781,7 +781,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, -1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    half_angle: std::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
                 },
             )]),
             band_seams: Default::default(),

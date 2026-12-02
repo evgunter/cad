@@ -215,7 +215,7 @@ fn one_seam_cone() -> Body<f64> {
     let tol = Tol::witness();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();

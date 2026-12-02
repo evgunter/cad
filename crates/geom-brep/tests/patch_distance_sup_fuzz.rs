@@ -409,7 +409,7 @@ fn kinds(r: &mut Rng) -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                half_angle: r.range(0.02, 1.5),
+                half_angle: geom::HalfAngle::fixture(r.range(0.02, 1.5)),
             },
         ),
         ("torus", {
@@ -511,7 +511,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     ),
                     Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        half_angle: a,
+                        half_angle: geom::HalfAngle::fixture(a),
                     },
                 )
             }
@@ -635,7 +635,9 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                 );
                 Surface::Cone {
                     frame: geom::Frame::new(apex, axis, u_ref),
-                    half_angle: half_angle * (1.0 + r.range(-0.05, 0.05)),
+                    half_angle: geom::HalfAngle::fixture(
+                        half_angle.get() * (1.0 + r.range(-0.05, 0.05)),
+                    ),
                 }
             }
             Surface::Sphere {

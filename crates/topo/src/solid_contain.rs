@@ -1072,7 +1072,7 @@ fn face_geo_arms<T: Decide>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle,
+                    half_angle: half_angle.get(),
                     region,
                     sense: f.sense(),
                 }),
@@ -1084,7 +1084,7 @@ fn face_geo_arms<T: Decide>(
                             origin: apex,
                             dir: axis,
                         },
-                        half_angle,
+                        half_angle.get(),
                     ),
                     band,
                 ),
@@ -5878,7 +5878,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
-                        half_angle: 0.5,
+                        half_angle: geom::HalfAngle::fixture(0.5),
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),

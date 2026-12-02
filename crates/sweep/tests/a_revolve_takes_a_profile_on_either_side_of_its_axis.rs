@@ -162,7 +162,7 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                     | geom::Surface::Sphere { radius, .. } => radius.get(),
                     geom::Surface::Torus { minor_radius, .. }
                     | geom::Surface::Spindle { minor_radius, .. } => minor_radius,
-                    geom::Surface::Cone { half_angle, .. } => half_angle,
+                    geom::Surface::Cone { half_angle, .. } => half_angle.get(),
                     _ => 0.0,
                 },
             }

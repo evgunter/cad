@@ -151,7 +151,7 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             },
             Point3::new(0.0, 0.0, cos * cos),
             sin * cos,

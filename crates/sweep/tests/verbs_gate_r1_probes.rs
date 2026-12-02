@@ -466,7 +466,7 @@ fn tilted_cone_brick() -> (Body<f64>, topo::FaceKey) {
             Vec3::new(0.6, 0.0, 0.8),
             Vec3::new(0.8, 0.0, -0.6),
         ),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     })
 }
 

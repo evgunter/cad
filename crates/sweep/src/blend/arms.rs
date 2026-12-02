@@ -348,6 +348,10 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     })
 }
 
+/// **The premise a frustum's mint stands on** ([`Unminted::HalfAngle`]).
+pub(crate) const FRUSTUM_OFF_ITS_EIGHTH_TURN: &str = "a chamfer frustum's half-angle, which equal \
+     setbacks on coaxial supports put an eighth turn off the axis, is no half-angle";
+
 /// **The premise every ball's mint stands on**: predicate 1 decides the
 /// request's size past the run's band before any arm is built, so the
 /// same size read on the same band where its surface comes to exist is
@@ -400,6 +404,13 @@ pub enum Unminted {
     /// skipped predicate 1 hands the mint such a size: a kernel defect
     /// ([`BALL_PAST_THE_BAND`]).
     Ball(geom_core::Indeterminate),
+    /// A frustum's half-angle is none ([`geom::HalfAngle::new`]): its
+    /// generator runs along the axis or square to it. The chamfer's
+    /// feet stand at equal setbacks on a plane and a cylinder the
+    /// battery decided coaxial, a generator an eighth turn off the axis,
+    /// so only a record no battery passed reaches the mint with one: a
+    /// kernel defect ([`FRUSTUM_OFF_ITS_EIGHTH_TURN`]).
+    HalfAngle(geom::HalfAngleRefusal),
     /// A torus band handed no spine-regularity token, or one that does
     /// not certify the record's own spine, tube and band; or a band with
     /// no circular spine handed one. Only a caller that skipped or
@@ -420,6 +431,7 @@ impl<T: Real> ArmRecord<T> {
     /// [`Unminted::Size`] for a trim circle whose radius is no size;
     /// [`Unminted::Ball`] for a cylinder's radius the band does not
     /// decide positive;
+    /// [`Unminted::HalfAngle`] for a frustum whose half-angle is none;
     /// [`Unminted::Unregulated`] for a token missing, crossed or
     /// superfluous.
     pub fn mint(
@@ -448,9 +460,10 @@ impl<T: Real> ArmRecord<T> {
                     .map_err(|not| Unminted::Ball(not.escalation(band)))?,
             },
             (BandRecord::Strip { frame }, None) => Surface::Plane { frame },
-            (BandRecord::Frustum { frame, half_angle }, None) => {
-                Surface::Cone { frame, half_angle }
-            }
+            (BandRecord::Frustum { frame, half_angle }, None) => Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
+            },
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {

@@ -118,7 +118,14 @@ impl Frame {
             }
             Surface::Cone { frame, half_angle } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (apex, axis, u_ref, Kind::Cone { half_angle })
+                (
+                    apex,
+                    axis,
+                    u_ref,
+                    Kind::Cone {
+                        half_angle: half_angle.get(),
+                    },
+                )
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());

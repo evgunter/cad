@@ -205,9 +205,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         };
     }
     let curved: [(PromotedKind, Estimator); 3] = [
-        (PromotedKind::Cone, |patch, file| {
-            Ok(estimate_cone(patch, file))
-        }),
+        (PromotedKind::Cone, estimate_cone),
         (PromotedKind::Sphere, estimate_sphere),
         (PromotedKind::Torus, |patch, file| {
             Ok(estimate_torus(patch, file))
@@ -650,7 +648,24 @@ fn seam_reference(
 /// heights `h` and axial distances `ρ` along it give `tan α` as the slope
 /// `Δρ/Δh` and the apex where `ρ` reaches zero, the axis oriented so the
 /// slope is positive (the patch on the opening nappe).
-fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+///
+/// A slope whose angle is no half-angle ([`geom::HalfAngle::new`]: one
+/// so steep its arctangent rounds to a quarter turn) is no cone the
+/// kernel can pose: the estimator declines at the patch's reach along
+/// the axis, the length that vanished against its radial run.
+fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, slope, reach)) = cone_pose(patch, file) else {
+        return Ok(None);
+    };
+    match geom::HalfAngle::new(slope.atan()) {
+        Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
+        Err(_) => Err(reach),
+    }
+}
+
+/// [`estimate_cone`]'s frame, its slope `tan α` and the patch's reach
+/// along the axis, before the half-angle is minted.
+fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;
     let s2 = curvature_at(patch, DIAGONAL[2], DIAGONAL[2])?;
     let base = s0.centre();
@@ -689,10 +704,11 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some(Surface::Cone {
-        frame: decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
-        half_angle: slope.atan(),
-    })
+    Some((
+        decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        slope,
+        reach.1 - reach.0,
+    ))
 }
 
 /// A healed net, and each side it made one point with how far that moved
@@ -1902,8 +1918,8 @@ mod review_probes {
                 } => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     assert!(
-                        (half_angle - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
-                        "half-angle {half_angle}"
+                        (half_angle.get() - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
+                        "half-angle {half_angle:?}"
                     );
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
@@ -2061,11 +2077,14 @@ mod review_probes {
         let band = crate::interpret::FileBand::test(1e-6);
         let shallow = frustum(1e-9, 1.0, 2.0, Vec3::zero());
         assert!(
-            estimate_cone(&shallow, band).is_none(),
+            matches!(estimate_cone(&shallow, band), Ok(None)),
             "a cone indistinguishable from its cylinder"
         );
         assert!(
-            estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band).is_some(),
+            matches!(
+                estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
+                Ok(Some(_))
+            ),
             "a cone"
         );
         let arc = |radius: f64, angle: f64| {

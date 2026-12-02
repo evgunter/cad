@@ -649,6 +649,20 @@ pub enum RevolveError {
         /// The mint's refusal.
         refusal: geom::RadiusRefusal,
     },
+    /// **A cone wall has no half-angle its surface can hold**
+    /// ([`geom::HalfAngle::new`]): the wall's line is so far off the
+    /// axis's direction, though the band reads it oblique, that its
+    /// angle to the axis rounds to a quarter turn (a rise along the axis
+    /// under one part in 10¹⁶ of its radial run), or so near it that the
+    /// angle rounds to zero.
+    WallHalfAngle {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal.
+        refusal: geom::HalfAngleRefusal,
+    },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
     /// a sphere's or a sheet's circle (`axis_arc_interior`, the
@@ -985,6 +999,16 @@ impl RevolveError {
             } => f.write_str(&refusal.told(format_args!(
                 "the wall swept by profile loop {loop_index} segment {segment_index}"
             ))),
+            Self::WallHalfAngle {
+                loop_index,
+                segment_index,
+                refusal,
+            } => write!(
+                f,
+                "the cone swept by profile loop {loop_index} segment {segment_index} has no \
+                 half-angle: {refusal}. Recourse: make the segment parallel to the axis, \
+                 perpendicular to it, or clearly oblique"
+            ),
             Self::WallInvariant {
                 loop_index,
                 segment_index,

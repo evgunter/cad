@@ -71,7 +71,7 @@ pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
                 SurfaceKind::Cone => AnalyticKind {
                     build: |x, _tol| Surface::Cone {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        half_angle: x[6],
+                        half_angle: crate::HalfAngle::fixture(x[6]),
                     },
                     scalars: 10,
                 },

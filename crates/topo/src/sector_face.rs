@@ -135,7 +135,7 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
     pub frame: geom::Frame<T>,
     /// The half-angle between a ruling and the axis.
-    pub half_angle: T,
+    pub half_angle: geom::HalfAngle<T>,
     /// The face's `sense` bit.
     pub sense: bool,
 }
@@ -165,7 +165,7 @@ impl<T: geom_core::Real> ConeApex<T> {
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
             sense,
         }
     }
@@ -701,7 +701,7 @@ pub(crate) mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        half_angle: alpha,
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
                     sense: true,
                 },

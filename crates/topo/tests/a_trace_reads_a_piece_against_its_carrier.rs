@@ -229,7 +229,7 @@ fn a_piece_through_a_cones_apex_refuses_at_the_apex() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let line = ray_crossings(
         &cone,

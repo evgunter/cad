@@ -450,7 +450,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },

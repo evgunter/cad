@@ -5811,6 +5811,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_axis",
             "vertex_crosses_axis",
             "void_insertion",
+            "wall_half_angle",
             "wall_invariant",
             "wall_radius",
         ],

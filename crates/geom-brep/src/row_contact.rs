@@ -533,7 +533,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, x, u_ref),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(o, x, u_ref),

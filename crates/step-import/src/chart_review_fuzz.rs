@@ -58,7 +58,7 @@ fn review_fuzz_roundtrip() {
             },
             Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                half_angle: 0.05 + s.unit() * 1.4,
+                half_angle: geom::HalfAngle::fixture(0.05 + s.unit() * 1.4),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(origin, axis, u_ref),
@@ -115,7 +115,7 @@ fn review_fuzz_roundtrip() {
     let (axis, u_ref) = frame(&mut s);
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.3, -0.2, 0.9), axis, u_ref),
-        half_angle: 0.6,
+        half_angle: geom::HalfAngle::fixture(0.6),
     };
     let nappe = fuzz::scaled(25);
     for i in 0..nappe {

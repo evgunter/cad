@@ -195,7 +195,7 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
@@ -555,7 +555,7 @@ fn a_rim_free_cone_refuses_at_both_doors() {
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let mer = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(

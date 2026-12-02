@@ -78,7 +78,7 @@ fn charts() -> Vec<Chart> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, u_ref),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
             vec![c],
         ),
@@ -86,7 +86,7 @@ fn charts() -> Vec<Chart> {
             "narrow cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, u_ref),
-                half_angle: 0.05,
+                half_angle: geom::HalfAngle::fixture(0.05),
             },
             vec![c],
         ),
@@ -483,7 +483,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
     // `30·zero` from the apex.
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let r = 0.3 * 0.5f64.tan();
     let side = Vec3::new(0.0, 30.0 * zero(), 0.0);

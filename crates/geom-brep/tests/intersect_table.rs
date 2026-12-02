@@ -531,7 +531,7 @@ fn parallel_equal_cylinders_trio() {
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -1591,7 +1591,7 @@ mod interval {
         };
         let cone: Surface<Interval> = Surface::Cone {
             frame: geom::Frame::new(ip(Point3::new(1.0, 2.0, 3.0)), iv(axis3), iv(u3)),
-            half_angle: Interval::from_f64((4.0_f64 / 3.0).atan()),
+            half_angle: geom::HalfAngle::fixture(Interval::from_f64((4.0_f64 / 3.0).atan())),
         };
         let cyl: Surface<Interval> = Surface::Cylinder {
             frame: geom::Frame::new(
@@ -2651,7 +2651,7 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
 fn cone_43(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: (4.0_f64 / 3.0).atan(),
+        half_angle: geom::HalfAngle::fixture((4.0_f64 / 3.0).atan()),
     }
 }
 
@@ -2912,7 +2912,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     use geom_core::Sign;
     assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "zero radius");
@@ -3107,7 +3107,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     let (apex, axis, u_ref) = cc_frame();
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: (30.0 * eps()).asin(),
+        half_angle: geom::HalfAngle::fixture((30.0 * eps()).asin()),
     };
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
@@ -3144,7 +3144,7 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     // Row 1: the well-posed pose. Station 0.375 inside extent 1.
     let ConeCylinderSection::CoaxialCircles { c1, .. } = cone_cylinder_section(
@@ -3213,7 +3213,7 @@ fn a_coaxial_cone_torus_section_is_circles_on_both() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: (1.0_f64 / 6.0).atan(),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
     };
     let torus = |major: f64, minor: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
@@ -3266,7 +3266,7 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: (1.0_f64 / 6.0).atan(),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.01, 0.109375, 0.0), axis, u_ref),
@@ -3384,7 +3384,7 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let sphere = |x: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(x, 0.0, 1.0), axis, u_ref),

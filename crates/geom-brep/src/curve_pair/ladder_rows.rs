@@ -40,7 +40,7 @@ fn mint(alpha: f64, tau: f64, gap: f64, apex: Point3<f64>) -> Option<Ellipse<f64
     let ey = ez.cross(ex);
     let cone = Surface::Cone {
         frame: Frame::new(apex, ez, ex),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let n = ex * tau.sin() + ez * tau.cos();
     let plane = Surface::Plane {

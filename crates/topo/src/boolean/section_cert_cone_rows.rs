@@ -346,7 +346,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     );
     let other = |apex: Point3<f64>, axis: Vec3<f64>| Surface::Cone {
         frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        half_angle: 0.3,
+        half_angle: geom::HalfAngle::fixture(0.3),
     };
     assert_eq!(
         shape(&both(&cone, &other(p(0.0, 0.0, 2.0), -Vec3::unit_z()))),
@@ -636,7 +636,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 

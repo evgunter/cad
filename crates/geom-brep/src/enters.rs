@@ -1015,7 +1015,7 @@ mod tests {
                 "cone, the apex below",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: half,
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.0, 0.5, 1.0),
             ),
@@ -1023,7 +1023,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: half,
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.5, 0.0, -1.0),
             ),
@@ -1125,7 +1125,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: i(0.5).atan(),
+                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
                 },
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),

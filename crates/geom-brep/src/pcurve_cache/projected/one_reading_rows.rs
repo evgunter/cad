@@ -62,8 +62,8 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
                 radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
         ),
-        ("narrow cone", cone(0.4)),
-        ("wide cone", cone(1.3)),
+        ("narrow cone", cone(geom::HalfAngle::fixture(0.4))),
+        ("wide cone", cone(geom::HalfAngle::fixture(1.3))),
         ("ring torus", torus(2.0, 0.5)),
         ("near-horn torus", torus(1.0, 0.999)),
     ]

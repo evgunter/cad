@@ -208,7 +208,7 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle,
+                half_angle.get(),
                 None,
                 p,
             )
@@ -368,7 +368,7 @@ pub fn one_sheet_radius<T: Real>(surface: &Surface<T>, p: Point3<T>, spread: T) 
         Surface::Cone {
             frame, half_angle, ..
         } => {
-            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * half_angle).sin();
+            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * half_angle.get()).sin();
             (radius - spread).min(nappe)
         }
         _ => radius,
@@ -1410,7 +1410,7 @@ pub(crate) fn conic_form_sup<T: Real>(
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle,
+                half_angle.get(),
             ))
         }
         Surface::Torus {
@@ -2567,7 +2567,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                half_angle: FRAC_PI_6,
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
@@ -2643,7 +2643,7 @@ mod tests {
     fn cone_residual_covers_both_nappes_and_apex() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-            half_angle: FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
         };
         // Mirror nappe (v < 0) is on the locus too.
         let p = cone.eval(1.0, -0.75);
@@ -2787,7 +2787,7 @@ mod tests {
         // curvature bound either.
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         assert!(
             circle_residual_extremes(
@@ -3545,7 +3545,7 @@ mod conic_tests {
             },
             Surface::Cone {
                 frame: frame.with_origin(apex),
-                half_angle: half,
+                half_angle: geom::HalfAngle::fixture(half),
             },
             Surface::Sphere {
                 frame,

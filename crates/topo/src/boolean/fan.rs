@@ -410,7 +410,7 @@ pub(super) fn one_cone<T: Decide>(
         == Sign::Positive;
     let one_angle = decide(
         "bool_fans_one_cone",
-        Margin::levered(pa.half_angle - pb.half_angle, arm),
+        Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
         band,
     )
     .map_err(escalate)?
