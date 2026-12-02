@@ -13,8 +13,9 @@
 //!   (`OnSpan::Joined`) is read on the carrier alone, so it is the end
 //!   vertex's here only where no boundary member of the face reaches the
 //!   run ([`run_clear_of_boundary`]): the face then holds the end and the
-//!   root alike, or neither. Where the boundary may reach it, the reading
-//!   refuses the run as a limit.
+//!   root alike, or neither. Where the boundary may reach it, the trim is
+//!   not read along the run, and the run's one root is read at its own
+//!   place on the span, as it reads with no run ([`joined_on_face`]).
 //! - **A window** holds no point of the face when none of its meetings
 //!   with the carrier can be: they are localized into clusters by
 //!   bisection (`localize`, a first- and a second-order bound on the
@@ -178,6 +179,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 Some(OnSpan::Joined {
                     end,
                     run: (at.min(apex.at), at.max(apex.at)),
+                    root: Some(apex.at),
                 })
             }
             // The pose read the span through the apex, not lying on the
@@ -238,24 +240,24 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     let mut out = Vec::with_capacity(meetings.len());
     for m in meetings {
         // An end's meeting by its run is the end vertex's only where the
-        // trim reads one side over the whole run; past that guard it is
-        // read as any meeting at that end.
-        let on_span = match m.on_span {
-            OnSpan::Joined { end, run } => {
-                if !run_clear_of_boundary(y, face, surface, carrier, run, band)? {
-                    return Ok(FaceCrossings::Refused(Undecided {
-                        window: run,
-                        why: CrossWhy::Method {
-                            door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-                            fault: geom_brep::curve_pair::MeetFault::Unsupported {
-                                pose: RUN_ACROSS_THE_TRIM,
-                            },
-                        },
-                    }));
+        // trim reads one side over the whole run ([`joined_on_face`]).
+        let (on_span, point) = match m.on_span {
+            OnSpan::Joined { end, run, root } => {
+                // A touch's reach is the pose's, where the answer has one.
+                let touch = matches!(m.kind, MeetingKind::Touch { .. }).then(|| match &pose {
+                    Some(Pose::Tangent(touch)) => Some(touch.reach),
+                    _ => None,
+                });
+                match joined_on_face(y, face, surface, span, (run, root, touch), band)? {
+                    JoinedRead::Vertex => (OnSpan::End(end), m.point),
+                    JoinedRead::Inside { t } => (OnSpan::Inside { t }, carrier.eval(t)),
+                    JoinedRead::Past => continue,
+                    JoinedRead::Refused(why) => {
+                        return Ok(FaceCrossings::Refused(Undecided { window: run, why }));
+                    }
                 }
-                OnSpan::End(end)
             }
-            at @ (OnSpan::Inside { .. } | OnSpan::End(_)) => at,
+            at @ (OnSpan::Inside { .. } | OnSpan::End(_)) => (at, m.point),
         };
         match (on_span, m.kind) {
             // Read above.
@@ -284,12 +286,12 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
             }
             (OnSpan::Inside { t }, MeetingKind::Touch { arc }) => {
                 if !window_off_face(y, face, surface, carrier, arc, band)? {
-                    out.push(FaceMeeting::TouchOnFace(Some((t, m.point))));
+                    out.push(FaceMeeting::TouchOnFace(Some((t, point))));
                     break;
                 }
             }
             (OnSpan::Inside { t }, MeetingKind::Cross) => {
-                let placed = place_meeting(y, face_is, face, surface, m.point, nappe, band)?;
+                let placed = place_meeting(y, face_is, face, surface, point, nappe, band)?;
                 let decisive = matches!(
                     placed,
                     super::reduce::Placed::At(..)
@@ -298,7 +300,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 );
                 out.push(FaceMeeting::Inside {
                     t,
-                    p: m.point,
+                    p: point,
                     placed,
                 });
                 if decisive {
@@ -619,7 +621,7 @@ fn ball_clear_of_boundary<T: Decide + Bounds>(
 /// # Errors
 ///
 /// [`ball_clear_of_boundary`]'s.
-pub(super) fn run_clear_of_boundary<T: Decide + Bounds>(
+fn run_clear_of_boundary<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -639,11 +641,102 @@ pub(super) fn run_clear_of_boundary<T: Decide + Bounds>(
     ball_clear_of_boundary(y, face, foot, radius, rho, band)
 }
 
+/// **What a face's reader makes of an end's meeting by its run**
+/// ([`joined_on_face`]).
+pub(super) enum JoinedRead<T> {
+    /// The end vertex's: the face holds the end and the root alike, or
+    /// neither.
+    Vertex,
+    /// The run's one root, read at its own place: strictly inside the
+    /// span at `t`, for the trim to place at its point.
+    Inside {
+        /// Its parameter.
+        t: T,
+    },
+    /// The run's one root, past the span by its own place: no meeting.
+    Past,
+    /// Not read: its why.
+    Refused(CrossWhy),
+}
+
+/// **An end's meeting by its run, read through `face`'s trim**
+/// (`geom_brep::curve_face::OnSpan::Joined`, `run` and `root` its
+/// fields). The run is on the face's carrier, so the meeting is the end
+/// vertex's wherever no boundary member of the face reaches it
+/// ([`run_clear_of_boundary`]).
+///
+/// Where the boundary may reach the run, the trim is not read along a
+/// stretch here, and the run's one root is read at its own place on the
+/// span instead ([`Span::place_param`]), as it reads with no run: inside
+/// the span past the band from the end, it is a meeting for the trim to
+/// place at its point; past the span, none for a crossing; its chord in
+/// the band's gap, a window over the run, read off the face
+/// ([`window_off_face`]) or refused as that escalation. A touch (`touch`,
+/// with its reach at the band's escalation where the pose gave one) past
+/// the span reaches into it: the stretch of its reach on the span is a
+/// tangency window, read off the face or refused. A run that joins
+/// several roots refuses as a limit.
+///
+/// # Errors
+///
+/// [`run_clear_of_boundary`]'s.
+pub(super) fn joined_on_face<T: Decide + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    span: &Span<'_, T>,
+    (run, root, touch): ((T, T), Option<T>, Option<Option<(T, T)>>),
+    band: Band,
+) -> Result<JoinedRead<T>, BooleanError> {
+    use geom_brep::curve_pair::{MeetFault, Place};
+    let carrier = span.carrier();
+    if run_clear_of_boundary(y, face, surface, carrier, run, band)? {
+        return Ok(JoinedRead::Vertex);
+    }
+    let refused = |fault| {
+        JoinedRead::Refused(CrossWhy::Method {
+            door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+            fault,
+        })
+    };
+    let Some(t) = root else {
+        return Ok(refused(MeetFault::Unsupported {
+            pose: RUN_ACROSS_THE_TRIM,
+        }));
+    };
+    // A window of the span that holds the root, read off the face: no
+    // meeting of the face's, as any window of `cross`'s refusal is read.
+    let off_face = |window: (T, T)| window_off_face(y, face, surface, carrier, window, band);
+    Ok(match (span.place_param(t, band), touch) {
+        (Ok(Place::Inside), _) => JoinedRead::Inside { t },
+        (Ok(Place::Past), None) => JoinedRead::Past,
+        // A touch past the span reaches into it along its reach at the
+        // band's escalation: that stretch is a tangency window.
+        (Ok(Place::Past), Some(reach)) => {
+            let (a, b) = span.params();
+            let held = reach.map(|(lo, hi)| (lo.max(a.min(b)), hi.min(a.max(b))));
+            match held {
+                Some(window) if off_face(window)? => JoinedRead::Past,
+                _ => refused(MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency)),
+            }
+        }
+        // A chord decided zero puts a root at its end by the chord, never
+        // by a run.
+        (Ok(Place::End(_)), _) => refused(MeetFault::Contradiction {
+            readings: "a root joined to an end by its run and within the band of it by its chord",
+        }),
+        // The root's chord in the band's gap: a window about the root,
+        // which the run holds.
+        (Err(_), _) if off_face(run)? => JoinedRead::Past,
+        (Err(diag), _) => refused(MeetFault::Escalated(diag)),
+    })
+}
+
 /// What the face reading refuses a joined end's meeting as, where the
-/// face's boundary may reach its run ([`run_clear_of_boundary`]): the
-/// trim is not read along a stretch here.
+/// face's boundary may reach a run that joins several roots
+/// ([`joined_on_face`]): the trim is not read along a stretch here.
 const RUN_ACROSS_THE_TRIM: &str =
-    "a root joined to the span's end by a run the face's boundary may reach";
+    "several roots joined to the span's end by a run the face's boundary may reach";
 
 #[cfg(test)]
 #[path = "face_reading_rows.rs"]

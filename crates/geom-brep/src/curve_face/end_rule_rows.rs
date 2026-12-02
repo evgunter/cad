@@ -104,7 +104,16 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
         (5.0 * k(), 10.0 * k()),
     ] {
         let got = read(along, 0.5 / along, from);
-        let Some(&[OnSpan::Joined { end, run: (lo, hi) }]) = got.as_deref() else {
+        let Some(
+            &[
+                OnSpan::Joined {
+                    end,
+                    run: (lo, hi),
+                    root: Some(root),
+                },
+            ],
+        ) = got.as_deref()
+        else {
             panic!("a root {along}ε along from a start 0.5ε off, the span from {from}ε: {got:?}");
         };
         assert_eq!(end, SpanEnd::Start);
@@ -113,6 +122,10 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
         assert!(
             lo <= along.min(from) * eps() + slack && hi >= along.max(from) * eps() - slack,
             "the run ({lo}, {hi}) holds the end and the root"
+        );
+        assert!(
+            (root - along * eps()).abs() <= slack,
+            "the run's one root, {root}, is carried"
         );
     }
 }
@@ -170,7 +183,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
 /// Two roots a run joins to the start; and a root within the band of the
 /// start by its chord beside one `3K·ε` along that only the run joins, in
 /// either order. One meeting each time, the start's by its run, the run
-/// reaching the farthest root. Red where the chord's end stands for the
+/// reaching the farthest root and carrying no one root. Red where the chord's end stands for the
 /// meeting: the far root is absorbed with no run for a face's reader to
 /// read the trim over.
 #[test]
@@ -202,7 +215,7 @@ fn the_roots_at_one_end_are_one_meeting_by_the_run() {
         assert!(
             matches!(
                 placed.meetings[..],
-                [(t, OnSpan::Joined { end: SpanEnd::Start, run: (lo, hi) })]
+                [(t, OnSpan::Joined { end: SpanEnd::Start, run: (lo, hi), root: None })]
                     if t == 0.0 && lo == 0.0 && hi == far
             ),
             "roots {roots:?}: {:?}",

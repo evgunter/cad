@@ -49,6 +49,13 @@ pub enum OnSpan<T> {
         /// The carrier's parameters from the end to the farthest root
         /// joined to it, ascending, everywhere decided on the surface.
         run: (T, T),
+        /// The root's parameter where the run joins exactly one root to
+        /// the end; `None` where it joins several. A reader of a trim
+        /// that cannot read the trim over the run reads the one root at
+        /// its own place instead ([`Span::place_param`]: a crossing past
+        /// the band from the end stands inside the span as it does by its
+        /// chord), which several roots leave it no way to do.
+        root: Option<T>,
     },
 }
 
@@ -718,9 +725,10 @@ pub(super) fn place<T: Decide>(
     let reach = super::escalation_reach(span, band);
     let mut inside: Vec<Item<T>> = Vec::new();
     let mut refused = Vec::new();
-    // Each end's run: the first root it joins, and the hull of every
-    // joined root's parameter.
-    let mut joined: [Option<(usize, (T, T))>; 2] = [None, None];
+    // Each end's run: the first root it joins, the hull of every joined
+    // root's parameter, and that root's parameter while it is the only
+    // one.
+    let mut joined: [Option<(usize, (T, T), Option<T>)>; 2] = [None, None];
     for (index, &root) in roots.iter().enumerate() {
         let t = if periodic {
             geom_core::period::Period::angle().near(root, mid)
@@ -732,9 +740,11 @@ pub(super) fn place<T: Decide>(
             Ok(RootPlace::End(end)) => inside.push((t, OnSpan::End(end), carrier.eval(t), index)),
             Ok(RootPlace::Joined(end)) => {
                 let slot = &mut joined[usize::from(end == SpanEnd::Stop)];
-                *slot = Some(slot.map_or((index, (t, t)), |(first, (lo, hi))| {
-                    (first, (lo.min(t), hi.max(t)))
-                }));
+                *slot = Some(
+                    slot.map_or((index, (t, t), Some(t)), |(first, (lo, hi), _)| {
+                        (first, (lo.min(t), hi.max(t)), None)
+                    }),
+                );
             }
             Ok(RootPlace::Along) => refused.push((super::ascending((t0, t1)), PlaceWhy::Along)),
             Ok(RootPlace::Past) => {}
@@ -751,12 +761,15 @@ pub(super) fn place<T: Decide>(
         .zip(span.ends())
         .zip(joined)
     {
-        let Some((index, (lo, hi))) = run else {
+        let Some((index, (lo, hi), root)) = run else {
             continue;
         };
+        // A root its chord put at this end is one more root of the run.
+        let held = inside.len();
         inside.retain(|m| !matches!(m.1, OnSpan::End(held) if held == end));
+        let root = root.filter(|_| inside.len() == held);
         let run = (lo.min(at), hi.max(at));
-        inside.push((at, OnSpan::Joined { end, run }, point, index));
+        inside.push((at, OnSpan::Joined { end, run, root }, point, index));
     }
     // Insertion by decided order: a pair the band cannot part is a
     // window over both.

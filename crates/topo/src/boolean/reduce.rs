@@ -3351,8 +3351,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
                 Some(
                     match covered_posture(
+                        &span,
                         geom_brep::curve_face::cross(&span, &surface, band),
                         !curve.carrier().is_curved(),
+                        band,
                     ) {
                         CoveredPosture::Sign(sign) => Ok(sign),
                         CoveredPosture::InBand(diag) => Err(diag),
@@ -5594,18 +5596,30 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
                     // At an end by its chord: the end vertex's.
                     OnSpan::End(_) => continue,
                     // An end's by a run on the carrier: the vertex's only
-                    // where the face's boundary is clear of the run.
-                    OnSpan::Joined { run, .. } => {
-                        if super::face_reading::run_clear_of_boundary(
-                            y, face, surface, carrier, run, band,
-                        )? {
-                            continue;
+                    // where the face's boundary is clear of the run, and
+                    // otherwise its one root at its own place.
+                    OnSpan::Joined { run, root, .. } => {
+                        use super::face_reading::{JoinedRead, joined_on_face};
+                        let span = geom_brep::curve_pair::Span::new(carrier, params);
+                        // The composite reads no pose, so a touch has no
+                        // reach to read off the face.
+                        let touch =
+                            matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
+                                .then_some(None);
+                        match joined_on_face(y, face, surface, &span, (run, root, touch), band)? {
+                            JoinedRead::Vertex | JoinedRead::Past => continue,
+                            JoinedRead::Inside { t } => t,
+                            JoinedRead::Refused(why) => {
+                                return Ok(Counted::Refused(match why.diag() {
+                                    Some(diag) => escalated(diag),
+                                    None => spline_unsettled(
+                                        (x, x_is, edge_key),
+                                        face,
+                                        geom_brep::roots::Unsettled::Tangency,
+                                    )?,
+                                }));
+                            }
                         }
-                        return Ok(Counted::Refused(spline_unsettled(
-                            (x, x_is, edge_key),
-                            face,
-                            geom_brep::roots::Unsettled::Tangency,
-                        )?));
                     }
                 };
                 match lane.admit_crossing(carrier, t, surface, band) {
@@ -6203,7 +6217,14 @@ pub(super) const PLANE_END_TANGENCY: &str = "bool_plane_end_tangency";
 /// any crossing in the window is a dip within the band beside the end, no
 /// piercing, which the vertex rows own as they own a touch at an end (U4
 /// §2.3). The window is set aside, and the rest of the answer is read as
-/// it stands.
+/// it stands. A touch `cross` answered as an end's by its run
+/// ([`geom_brep::curve_face::OnSpan::Joined`], the span's end rule) is the
+/// same dip where the same two premises hold, the end's vertex on the
+/// face and the belly within the zero band, and is set aside the same
+/// way: the conic stays on one side of the plane past the band, so no
+/// piercing stands in the run for a trim to place, and the lane owes the
+/// run no reading of the face's boundary. Any other joined end goes to
+/// the face reading's guard.
 ///
 /// **Why the belly alone decides it.** With `d₀` the conic's centre's
 /// offset and `r` the amplitude of its height along the normal, its
@@ -6229,13 +6250,38 @@ fn end_owned_tangencies<T: Decide>(
     end_on_face: impl Fn(geom_brep::curve_pair::SpanEnd) -> bool,
     band: Band,
 ) -> Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>> {
-    use geom_brep::curve_face::CrossWhy;
+    use geom_brep::curve_face::{CrossWhy, Meeting, MeetingKind, OnSpan};
     use geom_brep::curve_pair::{MeetFault, Place};
     use geom_brep::roots::Unsettled;
-    let Err(mut refusal) = answer else {
-        return answer;
-    };
     let carrier = span.carrier();
+    // How far the conic, and so any stretch of it, stands past the plane
+    // on the side away from its centre (the doc's proof), decided within
+    // the zero band.
+    let dips_in_band = || {
+        carrier.conic().is_some_and(|conic| {
+            let far = conic.belly_along(origin, normal).abs();
+            matches!(
+                geom_core::k_stats::decide_reported(PLANE_END_TANGENCY, Margin::of(far), band),
+                Ok(d) if d.sign == Sign::Zero
+            )
+        })
+    };
+    // A touch `cross` answered as an end's by its run: the same dip, read
+    // by the same two premises.
+    let owned_touch = |m: &Meeting<T>| {
+        matches!(
+            (m.on_span, m.kind),
+            (OnSpan::Joined { end, .. }, MeetingKind::Touch { .. }) if end_on_face(end)
+        ) && dips_in_band()
+    };
+    let mut refusal = match answer {
+        Ok(mut found) => {
+            found.meetings.retain(|m| !owned_touch(m));
+            return Ok(found);
+        }
+        Err(refusal) => refusal,
+    };
+    refusal.found.retain(|m| !owned_touch(m));
     let owned = |w: &geom_brep::curve_face::Undecided<T, CrossWhy>| {
         if !matches!(
             w.why,
@@ -6255,17 +6301,7 @@ fn end_owned_tangencies<T: Decide>(
                 Ok(Place::End(_)) | Err(_) => return false,
             }
         }
-        let Some(conic) = carrier.conic() else {
-            return false;
-        };
-        // How far the conic, and so the stretch, stands past the plane on the
-        // side away from its centre (the doc's proof).
-        let far = conic.belly_along(origin, normal).abs();
-        reached
-            && matches!(
-                geom_core::k_stats::decide_reported(PLANE_END_TANGENCY, Margin::of(far), band),
-                Ok(d) if d.sign == Sign::Zero
-            )
+        reached && dips_in_band()
     };
     refusal.windows.retain(|w| !owned(w));
     Err(refusal)
@@ -6389,28 +6425,63 @@ enum CoveredPosture {
 /// gap stays the coincidence refusal: it reads the pair's class, not one
 /// side of it, and the cover's one-signed residual does not settle the
 /// class.
-fn covered_posture<T: geom_core::Real>(
+fn covered_posture<T: Decide>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
     answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
     line: bool,
+    band: Band,
 ) -> CoveredPosture {
     use geom_brep::curve_face::{Crossings, Meeting, MeetingKind, OnSpan, Pose};
-    let crosses = |m: &Meeting<T>| {
+    let inside = |m: &Meeting<T>| {
         matches!(
             (m.on_span, m.kind),
             (OnSpan::Inside { .. }, MeetingKind::Cross)
         )
     };
-    // A crossing the end rule gives an end by its run is a crossing of
-    // the carrier that this posture has no trim to read the run in: the
-    // frontier, never a touch or a miss.
-    let joined = |m: &Meeting<T>| matches!(m.on_span, OnSpan::Joined { .. });
-    match &answer {
-        Ok(Crossings { meetings, .. }) if meetings.iter().any(joined) => {
-            return CoveredPosture::Frontier;
-        }
-        Err(refusal) if refusal.found.iter().any(joined) => return CoveredPosture::Frontier,
-        _ => {}
+    // A meeting the end rule gives an end by its run: this posture has no
+    // trim to read the run in, so it reads the run's one root at its own
+    // place on the span, as with no run. A crossing strictly inside is a
+    // crossing; a crossing past the span is no meeting; a touch, and a
+    // root whose chord to the end is in the band's gap, is a meeting in
+    // band, as its window was. A run that joins several roots is the
+    // frontier.
+    enum Joined {
+        Crosses,
+        InBand,
+        Past,
+        Frontier,
     }
+    let joined = |m: &Meeting<T>| {
+        use geom_brep::curve_pair::Place;
+        let OnSpan::Joined { root, .. } = m.on_span else {
+            return None;
+        };
+        let Some(t) = root else {
+            return Some(Joined::Frontier);
+        };
+        Some(match (m.kind, span.place_param(t, band)) {
+            (MeetingKind::Cross, Ok(Place::Inside)) => Joined::Crosses,
+            (MeetingKind::Cross, Ok(Place::Past)) => Joined::Past,
+            _ => Joined::InBand,
+        })
+    };
+    let crosses = |m: &Meeting<T>| inside(m) || matches!(joined(m), Some(Joined::Crosses));
+    let found = match &answer {
+        Ok(Crossings { meetings, .. }) => &meetings[..],
+        Err(refusal) => &refusal.found[..],
+    };
+    if found
+        .iter()
+        .any(|m| matches!(joined(m), Some(Joined::Frontier)))
+    {
+        return CoveredPosture::Frontier;
+    }
+    // A joined root past the span is no meeting of the span's.
+    let answer = answer.map(|mut read| {
+        read.meetings
+            .retain(|m| !matches!(joined(m), Some(Joined::Past)));
+        read
+    });
     match answer {
         Ok(Crossings {
             pose: Pose::Apart, ..
@@ -11580,11 +11651,13 @@ mod end_rule_rows {
     /// the rim, in the face. The run is decided on the sphere, so the
     /// root is the start's meeting with the carrier, but the rim cuts it:
     /// the start's own placement reads off the face a crossing the face
-    /// holds. The reading refuses the run as a limit. Red where a joined
-    /// end is the vertex's whatever the trim: `NoInterior`, the crossing
-    /// lost.
+    /// holds. The trim is not read along the run, so its one root is read
+    /// at its own place, inside the span past the band from the start,
+    /// and placed in the face: a pierce there, as with no run. Red where
+    /// a joined end is the vertex's whatever the trim: `NoInterior`, the
+    /// crossing lost.
     #[test]
-    fn a_joined_run_the_faces_boundary_reaches_is_refused() {
+    fn a_joined_run_the_faces_boundary_reaches_is_read_at_its_root() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         // Down the meridian through the rim's point at `y = 0`, `x > 0`.
         let phi = f64::asin(0.5) - 25.0 * zero;
@@ -11595,7 +11668,10 @@ mod end_rule_rows {
         );
         let sin: f64 = 0.01;
         let got = read(at, down * f64::sqrt(1.0 - sin * sin) + inward * sin, 50.0);
-        assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
+        assert!(
+            matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - 50.0 * zero).abs() < zero),
+            "{got:?}"
+        );
     }
 
     /// **The guard's ball holds the whole run, on a plane face too**: a
@@ -11603,12 +11679,12 @@ mod end_rule_rows {
     /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
     /// `20K·ε` along, `2K·ε` inside that edge. The edge crosses the run
     /// near its far end, `8K·ε` from its middle: the start is off the
-    /// face and the root in it, and the reading refuses the run. Red
-    /// where the ball is the middle's own, of the band's reach and not
-    /// the run's (`NoInterior`, the crossing lost), and where the planar
-    /// face is read with no guard.
+    /// face and the root in it, so the root is read at its own place and
+    /// pierces the face there. Red where the ball is the middle's own, of
+    /// the band's reach and not the run's (`NoInterior`, the crossing
+    /// lost), and where the planar face is read with no guard.
     #[test]
-    fn a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_refused() {
+    fn a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_read_at_its_root() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (zero, k) = (band.zero(), band.escalate() / band.zero());
@@ -11634,6 +11710,9 @@ mod end_rule_rows {
             band,
             &super::door_escalates,
         );
-        assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
+        assert!(
+            matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - along).abs() < zero),
+            "{got:?}"
+        );
     }
 }
