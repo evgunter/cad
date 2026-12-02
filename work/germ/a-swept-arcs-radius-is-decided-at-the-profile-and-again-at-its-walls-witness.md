@@ -52,3 +52,20 @@ One decision per arc: the validated profile's arc carrying the radius
 its `arc_radius` gate decided, as a witness the sweep reads, so the
 wall's mint decides nothing and `WallInvariant` goes. `[sizes]`' conic
 stage (S5) changes what an `Arc2` stores, and is where this lands.
+
+## S3b: the revolved torus joins the class
+
+S3b (`germ/sizes-s3b`) mints the torus's ring witness
+(`geom::RingTorus`) at the same site: `sweep::revolve`'s
+`classify_segment` reads an arc clear of the axis as a torus wall after
+deciding its reach `R − r` (`ClearanceDecision::ArcReach`) on the run's
+band, then mints the ring with `geom::RingTorus::new(rc, radius, band)`,
+which decides the tube `r` (`torus_tube_positive`) and the ring half
+`R − r` (`ring_torus_convention`) again. The tube is the profile's
+`arc_radius` fact, the ring half the classifier's reach, so the mint's
+refusal is reached by no validated profile: it is typed
+`RevolveError::WallInvariant` (`swept::ARC_RING_PAST_THE_BAND`), and a
+mutant moving its band is equivalent for the same reason
+(`sweep`'s `a_revolved_torus_holds_the_ring_its_wall_decided`). The
+fix above (the arc carrying its decided radius) lets the wall mint the
+ring with `RingTorus::of_sizes` and decide only what is new.

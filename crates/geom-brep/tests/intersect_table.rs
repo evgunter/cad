@@ -15,9 +15,7 @@ use geom_brep::intersect::{
     EqualCylinderSection, OpenConic, PlaneConeSection, PlaneCylinderSection, Rung, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section, route,
 };
-use geom_brep::recourse::Refused;
 use geom_brep::{ClassCarrier, PairSection, SectionRead};
-use geom_brep::{TorusConvention, TorusStanding};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Real, Vec3};
 
@@ -272,7 +270,7 @@ fn plane_cylinder_parallel_trio() {
     let SectionError::Escalated(_) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    let msg = err.render(geom_brep::recourse::Reading::Build);
+    let msg = geom_brep::recourse::Ended::ended(&err, geom_brep::recourse::Reading::Build.into());
     assert_eq!(msg.matches(geom_core::COINCIDENCE_RECOURSE).count(), 1);
     assert!(msg.contains("ill-conditioned at this tolerance"), "{msg}");
 }
@@ -515,7 +513,7 @@ fn parallel_equal_cylinders_trio() {
     // the shared recourse exactly once.
     let err = cylinder_cylinder_section(&c1, &mk(0.0), &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(matches!(err, SectionError::CoincidentSurfaces), "{err:?}");
-    let msg = err.render(geom_brep::recourse::Reading::Build);
+    let msg = geom_brep::recourse::Ended::ended(&err, geom_brep::recourse::Reading::Build.into());
     assert_eq!(
         msg.matches(geom_core::COINCIDENCE_RECOURSE).count(),
         1,
@@ -531,7 +529,7 @@ fn parallel_equal_cylinders_trio() {
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -1543,8 +1541,11 @@ mod interval {
                 iv(Vec3::unit_y()),
                 iv(Vec3::unit_x()),
             ),
-            major_radius: Interval::from_f64(0.75),
-            minor_radius: Interval::from_f64(0.3),
+            ring: geom::RingTorus::fixture(
+                Interval::from_f64(0.75),
+                Interval::from_f64(0.3),
+                geom_core::Tol::witness(),
+            ),
         };
         // The axis-containing plane (generic in-xz normal) and the
         // axis-normal plane inside the tube — the f64 rows' twins.
@@ -1606,7 +1607,7 @@ mod interval {
         };
         let cone: Surface<Interval> = Surface::Cone {
             frame: geom::Frame::new(ip(Point3::new(1.0, 2.0, 3.0)), iv(axis3), iv(u3)),
-            half_angle: Interval::from_f64((4.0_f64 / 3.0).atan()),
+            half_angle: geom::HalfAngle::fixture(Interval::from_f64((4.0_f64 / 3.0).atan())),
         };
         let cyl: Surface<Interval> = Surface::Cylinder {
             frame: geom::Frame::new(
@@ -2058,8 +2059,7 @@ fn sphere_sphere_carrier_trilean_trio() {
 fn torus_y(big_r: f64, r: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     }
 }
 
@@ -2282,6 +2282,49 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
     }
 }
 
+/// **A spiric holds its torus's ring** (`[sizes]`, Q4): the
+/// two ovals of an off-axis plane carry the very ring the torus holds,
+/// bit for bit, and the section decides nothing of it again: no
+/// `torus_tube_positive` or `ring_torus_convention` verdict is logged
+/// while it is read.
+///
+/// Mutant: the spiric's mint re-deciding the ring from its numbers
+/// (`RingTorus::new`) logs the convention's rows.
+#[test]
+fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
+    use geom_brep::intersect::{PlaneTorusSection, plane_torus_section};
+    let tor = torus_y(0.75, 0.3);
+    let Surface::Torus { ring, .. } = tor else {
+        unreachable!("the row's torus")
+    };
+    let off = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(1.1, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_y()),
+    };
+    let log = geom_core::k_stats::Bracket::open();
+    let s = plane_torus_section(&off, &tor, fixture_lever(1.0), band()).expect("the spiric arm");
+    let recorded = log.finish();
+    let PlaneTorusSection::SpiricOvals { s1, s2 } = s else {
+        panic!("expected the two spiric ovals, got {s:?}");
+    };
+    for oval in [&s1, &s2] {
+        let held = oval.spiric_torus().expect("a spiric");
+        assert_eq!(
+            (held.major_radius().to_bits(), held.minor_radius().to_bits()),
+            (ring.major_radius().to_bits(), ring.minor_radius().to_bits()),
+        );
+    }
+    let ring_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+        .collect();
+    assert!(
+        ring_rows.is_empty(),
+        "the section re-decided the ring: {ring_rows:?}"
+    );
+}
+
 /// The general-rung refusals are DIFFERENT decisions and each is named:
 /// an axis-parallel plane at or past the inner equator (no two ovals —
 /// `pt_spiric_two_ovals`'s refusing arm) and generic tilt (naming the
@@ -2365,180 +2408,6 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
         ),
     };
     generic("pt_axis_normal in band", &almost_normal);
-}
-
-/// The half of the ring convention `err` refused at, and whether it
-/// refused in band (`None`) or decided (`Some(negative)`).
-fn torus_refusal(err: &SectionError) -> (TorusConvention, Option<bool>) {
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the ring-convention refusal, got {err:?}");
-    };
-    let decided = match refusal.standing() {
-        TorusStanding::Ranked(_) => None,
-        TorusStanding::InvalidInput(Refused::Zero(_)) => Some(false),
-        TorusStanding::InvalidInput(Refused::Negative { .. }) => Some(true),
-    };
-    (refusal.convention, decided)
-}
-
-/// The ring guard: a spindle torus (`r > R`) and a horn (`r = R`)
-/// refuse at the ring half, decided negative and zero, before any
-/// classification; the in-band twin (`R − r` at 3ε) refuses at the same
-/// half undecided, naming the half's predicate. Wrong-lane kinds refuse
-/// typed, both sides.
-#[test]
-fn plane_torus_ring_guard_and_wrong_lane() {
-    use geom_brep::intersect::plane_torus_section;
-    let plane = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-    };
-    for (what, tor, decided) in [
-        ("spindle", torus_y(0.3, 0.75), Some(true)),
-        ("horn", torus_y(0.3, 0.3), Some(false)),
-        ("near horn", torus_y(0.3 + 3.0 * eps(), 0.3), None),
-    ] {
-        let err = plane_torus_section(&plane, &tor, fixture_lever(1.0), band()).expect_err(what);
-        assert_eq!(
-            torus_refusal(&err),
-            (TorusConvention::Ring, decided),
-            "{what}: {err:?}"
-        );
-    }
-    let near_horn = torus_y(0.3 + 3.0 * eps(), 0.3);
-    let err =
-        plane_torus_section(&plane, &near_horn, fixture_lever(1.0), band()).expect_err("near horn");
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the ring half undecided, got {err:?}");
-    };
-    let TorusStanding::Ranked(diag) = refusal.standing() else {
-        panic!("expected the ring half undecided, got {refusal:?}");
-    };
-    assert_eq!(diag.predicate, Some("ring_torus_convention"));
-    // Wrong-lane kinds refuse typed, both sides.
-    let tor = torus_y(0.75, 0.3);
-    for (a, b) in [(&tor, &tor), (&plane, &plane)] {
-        let err = plane_torus_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
-        assert!(matches!(err, SectionError::WrongLane { .. }));
-    }
-}
-
-/// The ring convention `R > r > 0` is TWO inequalities, and the review
-/// walked the three poses `R − r` alone waves through: a negative
-/// minor radius (`r = −0.3` against `R = 0.75` has `R − r = 1.05`,
-/// definitely Positive — the unguarded arm minted
-/// `MeridianCircles { radius: −0.3 }`), a zero minor radius
-/// (zero-radius meridian circles, and a spurious `TangentCircle` at
-/// the cap), and a doubly-negative pair (`R = −0.75, r = −0.9`:
-/// `R − r = 0.15` — the unguarded arm transposed the `±m` centres).
-/// The tube half (`torus_tube_positive`, margin `r`, metres) refuses all
-/// three before any classification, in every configuration; its
-/// in-band twin refuses at the same half undecided, naming it.
-#[test]
-fn plane_torus_tube_guard_refuses_nonpositive_minor_radius() {
-    use geom_brep::intersect::plane_torus_section;
-    let meridian = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(1.0, 2.0, 3.0),
-            Vec3::new(0.6, 0.0, 0.8),
-            Vec3::new(-0.8, 0.0, 0.6),
-        ),
-    };
-    let cap = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-    };
-    for (what, tor, plane, negative) in [
-        ("r < 0, meridian pose", torus_y(0.75, -0.3), &meridian, true),
-        ("r < 0, cap pose", torus_y(0.75, -0.3), &cap, true),
-        ("r = 0, cap pose", torus_y(0.75, 0.0), &cap, false),
-        ("R < 0 and r < 0", torus_y(-0.75, -0.9), &meridian, true),
-    ] {
-        let err = plane_torus_section(plane, &tor, fixture_lever(1.0), band()).expect_err(what);
-        assert_eq!(
-            torus_refusal(&err),
-            (TorusConvention::Tube, Some(negative)),
-            "{what}: {err:?}"
-        );
-    }
-    // In-band twin: `r` at 3ε — neither a tube nor definitely not one.
-    let err = plane_torus_section(
-        &cap,
-        &torus_y(0.75, 3.0 * eps()),
-        fixture_lever(1.0),
-        band(),
-    )
-    .expect_err("in-band tube radius must escalate");
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the tube half undecided, got {err:?}");
-    };
-    let (TorusConvention::Tube, TorusStanding::Ranked(diag)) =
-        (refusal.convention, refusal.standing())
-    else {
-        panic!("expected the tube half undecided, got {refusal:?}");
-    };
-    assert_eq!(diag.predicate, Some("torus_tube_positive"));
-}
-
-/// **The section ends each half of the ring convention in that half's
-/// one lever, in band and decided alike** (D4 ¶1 (iv)), as tier 3 and
-/// the Boolean's pierce do: no arm renders the whole escalation's
-/// coincidence recourse, and none calls the torus corrupt, since the
-/// section reads bodies no one validated (`topo::replace_face_offset`'s).
-/// `route_pose` returns the same refusal rather than reading it as a
-/// pose it does not serve.
-#[test]
-fn the_ring_guard_ends_each_half_in_its_lever() {
-    use geom_brep::intersect::{plane_torus_section, route_pose};
-    const TUBE: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-    let b = band();
-    let (z, e) = (b.zero(), b.escalate());
-    let mid = (z + e) / 2.0;
-    let plane = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-    };
-    let reach = Reach::fixture(Point3::new(1.0, 2.0, 3.0), 1.0);
-    for (what, tor, half, lever) in [
-        (
-            "tube in band",
-            torus_y(0.75, mid),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "tube at zero",
-            torus_y(0.75, 0.5 * z),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "tube negative",
-            torus_y(0.75, -0.3),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "ring in band",
-            torus_y(0.3 + mid, 0.3),
-            TorusConvention::Ring,
-            RING,
-        ),
-        ("horn", torus_y(0.3, 0.3), TorusConvention::Ring, RING),
-        ("spindle", torus_y(0.3, 0.75), TorusConvention::Ring, RING),
-    ] {
-        let err = plane_torus_section(&plane, &tor, fixture_lever(1.0), b).expect_err(what);
-        assert_eq!(torus_refusal(&err).0, half, "{what}: {err:?}");
-        let text = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            text.contains(lever)
-                && !text.contains("corrupt")
-                && !text.contains("ill-conditioned")
-                && !text.contains(geom_core::COINCIDENCE_RECOURSE),
-            "{what}: the half's lever and nothing else's: {text}"
-        );
-        let routed = route_pose(&plane, &tor, &reach, b).expect_err(what);
-        assert_eq!(routed, err, "{what}: route_pose returns the arm's refusal");
-    }
 }
 
 /// Every axis-normal fixture above sits at `h > 0`, which left the
@@ -2666,7 +2535,7 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
 fn cone_43(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: (4.0_f64 / 3.0).atan(),
+        half_angle: geom::HalfAngle::fixture((4.0_f64 / 3.0).atan()),
     }
 }
 
@@ -2927,7 +2796,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     use geom_core::Sign;
     assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "zero radius");
@@ -2939,31 +2808,20 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         Some("surface_radius_positive"),
         "the in-band radius"
     );
-    // A half-angle decided `Zero` at its convention's edge stands at the
-    // band.
-    for (what, cone, cyl, at_the_band) in [
-        ("closed half-angle", &cone_at(0.0), cyl_r(0.5), true),
+    // A half-angle one ulp inside either end of its range is decided
+    // `Zero` there and stands at the band.
+    let right = core::f64::consts::FRAC_PI_2;
+    for (what, cone, cyl) in [
+        ("closed half-angle", &cone_at(f64::from_bits(1)), cyl_r(0.5)),
         (
             "right half-angle",
-            &cone_at(core::f64::consts::FRAC_PI_2),
+            &cone_at(f64::from_bits(right.to_bits() - 1)),
             cyl_r(0.5),
-            true,
-        ),
-        // Decided negative: outside the convention, never at its edge.
-        (
-            "half-angle past a right angle",
-            &cone_at(2.0),
-            cyl_r(0.5),
-            false,
         ),
     ] {
         let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band()).expect_err(what);
         assert!(
-            if at_the_band {
-                matches!(err, SectionError::ConeAtTheBand { .. })
-            } else {
-                matches!(err, SectionError::DegenerateOperand { .. })
-            },
+            matches!(err, SectionError::ConeAtTheBand { .. }),
             "{what}: got {err:?}"
         );
     }
@@ -3122,7 +2980,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     let (apex, axis, u_ref) = cc_frame();
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: (30.0 * eps()).asin(),
+        half_angle: geom::HalfAngle::fixture((30.0 * eps()).asin()),
     };
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
@@ -3159,7 +3017,7 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     // Row 1: the well-posed pose. Station 0.375 inside extent 1.
     let ConeCylinderSection::CoaxialCircles { c1, .. } = cone_cylinder_section(
@@ -3228,12 +3086,11 @@ fn a_coaxial_cone_torus_section_is_circles_on_both() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: (1.0_f64 / 6.0).atan(),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
     };
     let torus = |major: f64, minor: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let crossed = torus(0.140625, 0.078125);
     let s = cone_torus_section(&cone, &crossed, fixture_lever(1.0), band())
@@ -3281,12 +3138,11 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: (1.0_f64 / 6.0).atan(),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.01, 0.109375, 0.0), axis, u_ref),
-        major_radius: 0.140625,
-        minor_radius: 0.078125,
+        ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
     };
     let refused = cone_torus_section(&cone, &torus, fixture_lever(1.0), band());
     assert!(
@@ -3342,8 +3198,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
     );
     let torus: Surface<f64> = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let inside = coaxial_tangent_circle(&sphere(2.0), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies")
@@ -3399,7 +3254,7 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let sphere = |x: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(x, 0.0, 1.0), axis, u_ref),
@@ -3434,4 +3289,19 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
         ),
         "a sphere off the cone's axis routes to the general rung: {off_axis:?}"
     );
+}
+
+/// Wrong-lane kinds refuse typed, both sides: two tori, or two planes,
+/// are no plane × torus pair.
+#[test]
+fn plane_torus_refuses_the_wrong_lane() {
+    use geom_brep::intersect::plane_torus_section;
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
+    };
+    let tor = torus_y(0.75, 0.3);
+    for (a, b) in [(&tor, &tor), (&plane, &plane)] {
+        let err = plane_torus_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
+        assert!(matches!(err, SectionError::WrongLane { .. }), "{err:?}");
+    }
 }

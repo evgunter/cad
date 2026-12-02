@@ -2,10 +2,11 @@
 id: coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero
 kind: issue
 title: Two walls of one cylinder carrier glued across a circle (the corpus bushing) refuse: the carrier arm has no departure, and the circle's plane signs one wall while the other is presented with no zero side
-status: open
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+closed: 2026-12-02
 ---
 
 
@@ -149,3 +150,7 @@ No body row: two full-turn rods stacked and turned `0.3`
 264 with the reading, because their cells across the joint cover their
 sides. The corpus bushing is the only measured body that reaches the
 case.
+
+## Closed (EMBEDCHART, 2026-12-02)
+
+Re-measured on main (`6bc8d9a623`, lane `embedchart/remeasure-main-a` `2bad554b95`, `measure/remeasure-main-a.md`) and on EMBED's stuck-typing head (`e8d3e2cd5f`, `embedchart/remeasure-stuck-a` `11051d7971`): the bushing (`coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls`) is `Embedded` at every ask with no split, on both trees; the corpus rows the finding named all hold at `f64` and `Interval` (the only corpus refusal is another body, plane × cylinder `Budget(Pairs)` on STUCK, cylinder × sphere `SecondOrder` on main, neither this row's); both unit pins (`two_walls_glued_across_a_circle_of_two_arcs_certify_beside_its_joint`, `a_face_through_the_unshared_arc_of_a_side_is_not_certified`) pass as pinned. Every pair is discharged by kind before a cell is walked; which landing turned it was not traced. The row's cause describes no exit, so it closes; the bushing test stays as its witness.

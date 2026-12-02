@@ -115,9 +115,10 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -235,11 +236,9 @@ fn rim_edge(
                 u_ref,
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (
                 center + axis * (minor_radius * v.sin()),
@@ -355,9 +354,10 @@ fn meridian_edge(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -417,7 +417,7 @@ fn cone_s() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
-        half_angle: FRAC_PI_3 * 0.7,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_3 * 0.7),
     }
 }
 
@@ -433,8 +433,7 @@ fn tor() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.5, -1.1, 0.7), axis, u_ref),
-        major_radius: 2.0,
-        minor_radius: 0.6,
+        ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
     }
 }
 

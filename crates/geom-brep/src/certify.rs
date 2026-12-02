@@ -3569,6 +3569,7 @@ impl<T: Real> EdgeCurve<T> {
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
     pub fn restate_carrier(&mut self, map: impl Fn(T) -> T) {
+        let map = geom_core::lift::Stated(map);
         self.stored = self.stored.map_scalar(&map);
         self.reading = self.reading.as_ref().map(|view| view.map_scalar(&map));
     }
@@ -10592,7 +10593,7 @@ mod tests {
         let (keys, lookup) = table(vec![
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: half,
+                half_angle: geom::HalfAngle::fixture(half),
             },
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),

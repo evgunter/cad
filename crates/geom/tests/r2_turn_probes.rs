@@ -233,8 +233,7 @@ fn r2_spiric_sup_is_finite_on_whole_ovals_and_bounds_the_speed() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         offset,
     };
     for (major, minor, offset) in [
@@ -491,7 +490,7 @@ fn turn_defect_speeds_bound_the_speed_at(a: f64, b: f64, t0: f64, gap: f64, repl
     let case = format!("a {a} b {b} t0 {t0} gap {gap:e} ({replay})");
     let x = TAU - gap;
     let carrier = ellipse(a, b);
-    let carrier_iv = carrier.map_scalar(Interval::from_f64);
+    let carrier_iv = carrier.map_scalar(geom_core::lift::Embed);
     let extent = Extent::hull([0.0, x]).unwrap();
     let extent_iv = Extent::hull([Interval::zero(), Interval::from_f64(x)]).unwrap();
     let lo = turn_defect_speed_lo(&carrier, t0, extent).get();
@@ -568,8 +567,7 @@ fn a_spirics_defect_sup_bounds_the_speed_there_and_is_local() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         offset,
     };
     let pi = core::f64::consts::PI;
@@ -581,7 +579,7 @@ fn a_spirics_defect_sup_bounds_the_speed_there_and_is_local() {
         (3.0, 1.0, -1.5),
     ] {
         let c = spiric(major, minor, offset);
-        let c_iv = c.map_scalar(Interval::from_f64);
+        let c_iv = c.map_scalar(geom_core::lift::Embed);
         let period_sup = speed_range(&c).1.get();
         for centre in [0.0, 1.0, 2.5, pi - 0.1, pi - 1e-4, pi, 4.0] {
             for gap in [0.0, 1e-12, -1e-9, 1e-6, -1e-3, 0.1, -1.0] {
@@ -641,11 +639,10 @@ fn a_spirics_defect_sup_holds_at_f64_far_along_and_beside_the_pinch() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
         offset: 0.5 - 1e-12,
     };
-    let c_iv = c.map_scalar(Interval::from_f64);
+    let c_iv = c.map_scalar(geom_core::lift::Embed);
     let (major, minor, offset) = (1.0, 0.5, 0.5 - 1e-12);
     let pi = core::f64::consts::PI;
     let mut checked = 0;

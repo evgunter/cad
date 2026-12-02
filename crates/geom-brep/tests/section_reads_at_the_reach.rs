@@ -224,7 +224,7 @@ fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
     let alpha: f64 = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let axis = tilted(Vec3::unit_y());
     let big_r = 0.25;
@@ -399,7 +399,7 @@ fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
     };
     let cone = |half_angle: f64, u_ref: Vec3<f64>| Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let cyl = |axis: Vec3<f64>, radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),

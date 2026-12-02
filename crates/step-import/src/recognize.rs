@@ -152,7 +152,11 @@ pub(crate) enum Recognition {
     IllConditioned {
         /// The kind whose estimator declined.
         kind: PromotedKind,
-        /// The margin that fell inside ε_in (meters).
+        /// The length the estimator could not answer on (meters): for
+        /// a margin read at the file's band, the one that fell inside
+        /// ε_in; for the cone's quarter-turn decline, the samples'
+        /// separation along the axis, too short against their radial
+        /// run for any half-angle ([`estimate_cone`]).
         margin: f64,
     },
 }
@@ -205,13 +209,9 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         };
     }
     let curved: [(PromotedKind, Estimator); 3] = [
-        (PromotedKind::Cone, |patch, file| {
-            Ok(estimate_cone(patch, file))
-        }),
+        (PromotedKind::Cone, estimate_cone),
         (PromotedKind::Sphere, estimate_sphere),
-        (PromotedKind::Torus, |patch, file| {
-            Ok(estimate_torus(patch, file))
-        }),
+        (PromotedKind::Torus, estimate_torus),
     ];
     // The first declining, in the kind order, is the answer where no
     // kind certifies.
@@ -245,7 +245,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
 ///
 /// `Err(margin)` is the estimator declining at the band, as the
 /// cylinder's is: the sphere's, at a radius the file's band does not
-/// read positive.
+/// read positive; the cone's, at a slope no half-angle holds.
 type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Result<Option<Surface<f64>>, f64>;
 
 /// The curved-kind certificate (module docs): `candidate` and its
@@ -650,7 +650,27 @@ fn seam_reference(
 /// heights `h` and axial distances `ρ` along it give `tan α` as the slope
 /// `Δρ/Δh` and the apex where `ρ` reaches zero, the axis oriented so the
 /// slope is positive (the patch on the opening nappe).
-fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+///
+/// A slope whose angle is no half-angle ([`geom::HalfAngle::new`]: one
+/// so steep its arctangent rounds to a quarter turn) is no cone the
+/// kernel can pose: the estimator declines with the length that vanished,
+/// the two samples' separation along the axis, `|h₂ − h₀|`, which the
+/// slope `Δρ/Δh` divides by and which is too short against their radial
+/// run `Δρ` for `atan` to land under `RIGHT`.
+fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, slope, rise)) = cone_pose(patch, file) else {
+        return Ok(None);
+    };
+    match geom::HalfAngle::new(slope.atan()) {
+        Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
+        Err(_) => Err(rise),
+    }
+}
+
+/// [`estimate_cone`]'s frame, its slope `tan α` and the two samples'
+/// separation along the axis `|h₂ − h₀|`, before the half-angle is
+/// minted.
+fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;
     let s2 = curvature_at(patch, DIAGONAL[2], DIAGONAL[2])?;
     let base = s0.centre();
@@ -662,6 +682,7 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     };
     let (h0, rho0) = read(s0.point, axis);
     let (h2, rho2) = read(s2.point, axis);
+    let rise = (h2 - h0).abs();
     let (mut h0, mut slope) = (h0, (rho2 - rho0) / (h2 - h0));
     if slope < 0.0 {
         axis = -axis;
@@ -689,10 +710,11 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some(Surface::Cone {
-        frame: decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
-        half_angle: slope.atan(),
-    })
+    Some((
+        decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        slope,
+        rise,
+    ))
 }
 
 /// A healed net, and each side it made one point with how far that moved
@@ -893,7 +915,25 @@ fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame
 /// exact circumcircle solve gives the centre, the axis (the samples'
 /// winding) and `R`; `r` is the mean radius of curvature. A ring torus
 /// only: `R > r > 0`.
-fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, major_radius, minor_radius)) = torus_pose(patch, file) else {
+        return Ok(None);
+    };
+    // A ring the file's band does not read is no torus the band can
+    // pose: the estimator declines at the half it does not decide, as
+    // the cylinder's and the sphere's do at their radius.
+    match file.derived_ring(major_radius, minor_radius) {
+        Ok(ring) => Ok(Some(Surface::Torus { frame, ring })),
+        Err(geom::NotARingTorus::NotARing(geom::NotARing::Tube { .. })) => Err(minor_radius),
+        Err(geom::NotARingTorus::NotARing(geom::NotARing::Ring { .. })) => {
+            Err(major_radius - minor_radius)
+        }
+        Err(geom::NotARingTorus::Unbounded(_)) => Ok(None),
+    }
+}
+
+/// [`estimate_torus`]'s frame and radii, before the ring is minted.
+fn torus_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s = [
         curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?,
         curvature_at(patch, DIAGONAL[1], DIAGONAL[1])?,
@@ -927,11 +967,11 @@ fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f
     let center = plus_zero_point(center);
     let axis = plus_zero(axis);
     let u_ref = plus_zero(seam_reference(patch, center, axis)?);
-    Some(Surface::Torus {
-        frame: decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+    Some((
+        decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
         major_radius,
         minor_radius,
-    })
+    ))
 }
 
 /// The fixed sample grid the torus refinement reads: 5 × 5 points at the
@@ -1857,12 +1897,9 @@ mod review_probes {
         for eps_in in [1e-9, 1e-12] {
             let (surface, residual) = promoted(&torus, eps_in, "the exact torus");
             match surface {
-                Surface::Torus {
-                    frame,
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => {
+                Surface::Torus { frame, ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (center, axis) = (frame.origin(), frame.axis());
                     assert!((major_radius - 3.0).abs() < 1e-12, "R = {major_radius}");
                     assert!((minor_radius - 1.0).abs() < 1e-12, "r = {minor_radius}");
@@ -1902,8 +1939,8 @@ mod review_probes {
                 } => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     assert!(
-                        (half_angle - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
-                        "half-angle {half_angle}"
+                        (half_angle.get() - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
+                        "half-angle {half_angle:?}"
                     );
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
@@ -2061,11 +2098,14 @@ mod review_probes {
         let band = crate::interpret::FileBand::test(1e-6);
         let shallow = frustum(1e-9, 1.0, 2.0, Vec3::zero());
         assert!(
-            estimate_cone(&shallow, band).is_none(),
+            matches!(estimate_cone(&shallow, band), Ok(None)),
             "a cone indistinguishable from its cylinder"
         );
         assert!(
-            estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band).is_some(),
+            matches!(
+                estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
+                Ok(Some(_))
+            ),
             "a cone"
         );
         let arc = |radius: f64, angle: f64| {
@@ -2083,10 +2123,13 @@ mod review_probes {
             revolved_by(&profile, &arc_w(1.0), 2, 1.0 / major)
         };
         assert!(
-            estimate_torus(&tube(1e6), band).is_none(),
+            matches!(estimate_torus(&tube(1e6), band), Ok(None)),
             "a torus whose core runs straight over the patch"
         );
-        assert!(estimate_torus(&tube(10.0), band).is_some(), "a torus");
+        assert!(
+            matches!(estimate_torus(&tube(10.0), band), Ok(Some(_))),
+            "a torus"
+        );
         let cap = |radius: f64| {
             revolved_by(
                 &arc(radius, 1.0 / radius),
@@ -2103,6 +2146,48 @@ mod review_probes {
             matches!(estimate_sphere(&cap(10.0), band), Ok(Some(_))),
             "a sphere"
         );
+    }
+
+    /// **A torus candidate whose tube the file's band does not read is
+    /// posed by no door**: the estimator mints its ring on the file's
+    /// band ([`FileBand::derived_ring`]) and declines at the tube's
+    /// margin, so no torus whose ring a reader would have to decide
+    /// leaves the import (`[sizes]`: a torus holds its ring, and no reader
+    /// decides it). The file's band is `(1e-4, 1e-3)` over a run of ε 1e-9,
+    /// the tube 5e-4 inside it and far past the run's band; a hundred
+    /// times the tube, the same patch is a torus.
+    ///
+    /// Mutant: `derived_ring` minting on the run's band poses the
+    /// in-band tube.
+    #[test]
+    fn a_torus_whose_tube_is_in_the_files_band_is_posed_by_no_door() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let tube = |minor: f64, major: f64| {
+            let half = 0.5_f64;
+            let profile = [
+                (major + minor, 0.0),
+                (major + minor, minor * half.tan()),
+                (major + minor * 1.0_f64.cos(), minor * 1.0_f64.sin()),
+            ];
+            revolved_by(&profile, &[1.0, half.cos(), 1.0], 2, 0.5)
+        };
+        let in_band = 5e-4;
+        match estimate_torus(&tube(in_band, 0.5), file) {
+            Err(margin) => assert!(
+                (margin - in_band).abs() < 1e-6 * in_band,
+                "declined at the tube: {margin:e}"
+            ),
+            Ok(other) => panic!("a tube in the file's band: {other:?}"),
+        }
+        match estimate_torus(&tube(100.0 * in_band, 0.5), file) {
+            Ok(Some(Surface::Torus { ring, .. })) => {
+                assert!(
+                    (ring.minor_radius() - 100.0 * in_band).abs() < 1e-9,
+                    "{ring:?}"
+                );
+            }
+            other => panic!("a tube past the file's band: {other:?}"),
+        }
     }
 
     /// **P16 — a cone promotes wherever it is, however shallow, at any

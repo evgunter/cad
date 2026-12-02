@@ -188,7 +188,10 @@ fn kinds(body: &topo::Body<f64>) -> Vec<String> {
     body.faces()
         .map(|(fk, _)| match body.face_surface(fk).unwrap() {
             geom::Surface::Spindle { major_radius, .. } => format!("spindle({major_radius})"),
-            geom::Surface::Torus { major_radius, .. } => format!("torus({major_radius})"),
+            geom::Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                format!("torus({major_radius})")
+            }
             s => format!("{:?}", s.kind()),
         })
         .collect()

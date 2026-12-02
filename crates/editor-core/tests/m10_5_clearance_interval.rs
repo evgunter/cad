@@ -106,8 +106,8 @@
 //! (`m10_5_r2_probes_interval.rs`): every carrier these fixtures build,
 //! a loft's walls included, has a window, and so does every free-form
 //! face (`topo/tests/clearance_windows_on_a_spline_chart.rs`). The
-//! injectivity question's own three — `Uncertified`,
-//! `CollapsedChart`, `TorusNotRing` — are pinned at the engine
+//! injectivity question's own two — `Uncertified` and
+//! `CollapsedChart` — are pinned at the engine
 //! (`sweep/tests/self_intersection_proves_injectivity.rs`), and
 //! `RecordedContact` needs a body that carries a contact record, which
 //! these fixtures do not build.

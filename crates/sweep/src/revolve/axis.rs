@@ -469,7 +469,7 @@ pub(super) enum WallKind<T: Real> {
         /// The generator line's axis crossing, sketch coordinates.
         apex_sk: Point2<T>,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: T,
+        half_angle: geom::HalfAngle<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles).
@@ -484,10 +484,9 @@ pub(super) enum WallKind<T: Real> {
     Torus {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Major radius `R` = the center's radial coordinate.
-        major: T,
-        /// Minor radius `r` = the carrier radius (`R > r` classified).
-        minor: T,
+        /// `R` = the center's radial coordinate over `r` = the carrier
+        /// radius, decided a ring where the wall was classified.
+        ring: geom::RingTorus<T>,
     },
     /// Arc centered off the axis on a circle that reaches it: one sheet
     /// of a spindle or horn torus.
@@ -705,7 +704,14 @@ pub(super) fn classify_segment<T: Decide>(
             // zero of r along the chord (r is linear on a line).
             let sstar = (T::zero() - va.r) / dr;
             let apex_sk = s.a + (s.b - s.a) * sstar;
-            let half_angle = (dr.abs() / dz.abs()).atan();
+            let half_angle =
+                geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
+                    RevolveError::WallHalfAngle {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        refusal,
+                    }
+                })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Cone {
                     apex_sk,
@@ -765,11 +771,17 @@ pub(super) fn classify_segment<T: Decide>(
             // the side of the axis the arc lies on, with `R = rc`.
             let reach = classify(ClearanceDecision::ArcReach, Margin::of(rc - radius))?;
             if matches!(reach, Sign::Positive) {
+                let ring = geom::RingTorus::new(rc, radius, band).map_err(|_| {
+                    RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RING_PAST_THE_BAND,
+                    }
+                })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Torus {
                         center_sk: centre,
-                        major: rc,
-                        minor: radius,
+                        ring,
                     },
                     sense,
                 });
