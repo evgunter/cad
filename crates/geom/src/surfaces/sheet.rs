@@ -139,17 +139,28 @@ pub enum NotASheet {
     Unbounded(SizeRefusal),
 }
 
+impl core::fmt::Display for SpindleMiss {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let reading = match &self.verdict {
+            Err(diag) => format!("left undecided: {diag}"),
+            Ok(Decided { sign, .. }) => format!(
+                "decided {} against the tolerance",
+                match sign {
+                    Sign::Positive => "positive",
+                    Sign::Zero => "zero",
+                    Sign::Negative => "negative",
+                }
+            ),
+        };
+        write!(f, "{}: {reading}", self.end.subject())
+    }
+}
+
 impl core::fmt::Display for NotASheet {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unbounded(refusal) => write!(f, "a spindle sheet's radius is no size: {refusal}"),
-            Self::Miss(SpindleMiss { end, verdict }) => {
-                let reading = match verdict {
-                    Err(diag) => format!("left undecided: {diag}"),
-                    Ok(d) => format!("decided {:?} against the tolerance", d.sign),
-                };
-                write!(f, "{}: {reading}", end.subject())
-            }
+            Self::Miss(miss) => write!(f, "{miss}"),
         }
     }
 }
@@ -520,7 +531,7 @@ mod tests {
         let b = band();
         let text = SpindleSheet::given(1.5, 1.0, b).unwrap_err().to_string();
         assert!(
-            text.starts_with(SpindleEnd::Horn.subject()) && text.contains("Positive"),
+            text.starts_with(SpindleEnd::Horn.subject()) && text.contains("decided positive"),
             "{text}"
         );
         let mid = f64::midpoint(b.zero(), b.escalate());
