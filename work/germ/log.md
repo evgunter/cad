@@ -2605,3 +2605,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - the slow set's 32 reds are all main's; three new green/ rows are filed.
 - 2026-12-02 19:55 — **U4d dual review dispatched:** two Opus reviewers concurrently on one brief (`~/.local/share/cad-work/germ-u4d-review/brief.md`). No draw (Fable outage, rule 12).
   - Freed 26 GB of merged-review clones and targets beforehand (8015 r2, 7998 r1).
+- 2026-12-02 20:50 — **S3c frozen:** PR 8043 at `f05cbc293`.
+  - The `Unrepresentable` case and its test variant are retired.
+  - The lane's tests:
+    - fast set 15125/15125 at unset ε and 1e-6; at 1e-12, main's two reds;
+    - its debug slow set could not finish in time.
+  - Hosted reds on the prior head are main's; a new fast-set-bar row is filed.
+  - **Single FULL review dispatched:** Opus, no draw (outage). The brief asks the reviewer to run the slow set at opt.
