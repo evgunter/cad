@@ -55,3 +55,21 @@ Opus also hit its weekly limit from 2026-11-27 01:14 to 2026-11-29 14:00 UTC; in
 | 2026-12-02 | U4d spline arms through cross | H | dual | implementer | 131 | Fable |
 | 2026-12-02 | S3b torus-holds-ring-torus (PR 8015) | H | dual | slot order (head 47353d2f43) | 124 | Opus=R1 Fable=R2 |
 | 2026-12-02 | S4 cone-half-angle-type (PR 8014) | M | single FULL | reviewer (head 3ddb7f8e45) | 237 | Fable |
+
+## Second Fable outage (rule 12), from 2026-12-02 about 14:02 UTC
+
+The Fable usage limit was hit at about 14:02 UTC. It resets 2026-12-06 at 14:00 UTC. The user's standing answer from the first outage (2026-11-25) is applied: carry on with Opus only, and hold any unusually tricky design work. No draws are taken during the outage. The units in flight are affected as follows:
+
+- **S3b (PR 8015).**
+  - The implementer is Opus and is unaffected.
+  - R1 (Opus) confirmed the fix head.
+  - R2 (Fable, slot byte 124) was cut off mid-confirmation; a base run was green before it stopped. Its confirmation is redone by an Opus stand-in.
+  - The row records the first-round pair as drawn and notes the stand-in, as for U4a.
+- **S4 (PR 8014).**
+  - The implementer (Fable, byte 77) was stopped mid fix pass, with nothing pushed after `e85c52e838`. The fix pass is redone in a fresh Opus session.
+  - The row records the implementation arm, and the fix-pass half is excluded under rules 3 and 8.
+  - The reviewer (Fable, byte 237) delivered its review before the outage. Its confirmation is an Opus stand-in, noted.
+- **U4d (PR 8019).**
+  - The implementer (Fable, byte 131) was stopped mid-build, with nothing pushed after `b803b89ea4` (10:23 UTC).
+  - The build continues in a fresh Opus session from that head.
+  - The implementer arm is unfair from the switch on. The row records what was built on Fable up to `b803b89ea4` and excludes the rest.
