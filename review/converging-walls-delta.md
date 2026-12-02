@@ -23,9 +23,9 @@ as unshifted. B's five (`…copies_a_turn_away`, `tangent_and_poke`, `probe_floo
 | M6 / my `graph_nocopies` | cylinder graph row |
 | M7 / my `graph_ulp` | cylinder graph row (slope exactly 0) |
 | M8 no shear (`m = 0`) | shear row |
+
 No mutant: nothing red. The table reproduces, and my four mutants (red only on my probes before)
 now go red on suite rows. **The first review's MAJOR is closed.**
-
 ## (3) `wall_told` and `walls_beside`
 - **`wall_within` path, same computation:** `pieces_of(span, PIECES)`, reach, `copies(…, r)` with
   `r` the cell or hull as before, `narrow` boxes, `misses` then the predicate, halving, one `WITHIN`
