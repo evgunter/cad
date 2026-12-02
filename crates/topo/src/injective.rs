@@ -2719,6 +2719,14 @@ fn present_chart_in<'a>(
         let reaches = line_ranges(b, lines, &same, held, Some(ei))
             .is_none_or(|r| meets(along.of((x, y)), &r, lines.periodic[along.index()]));
         if !reaches {
+            if tmp_on() && std::env::var_os("TMP_NR").is_some() {
+                eprintln!(
+                    "TMPNR face={:?} cell u{:?} v{:?} xy={:?} side={side:?} line={line:?} ei={ei} same={same:?} ranges={:?} near_e={near_edges:?} edge={:?}",
+                    piece.face, piece.u, piece.v, (x, y),
+                    line_ranges(b, lines, &same, held, Some(ei)),
+                    b.edges.get(ei).map(|e| (e.key, e.ends, e.uses.iter().map(|u| (u.iso.map(|i| (i.held, i.at)), u.image)).collect::<Vec<_>>()))
+                );
+            }
             continue;
         }
         inside = true;
