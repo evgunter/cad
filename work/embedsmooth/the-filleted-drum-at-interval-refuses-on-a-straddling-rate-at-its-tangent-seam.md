@@ -278,8 +278,9 @@ departure visit of each refusing body:
   presented there by a `Zero::Curve` run on along the next edge),
   12,622 of 12,717 (L-plate `1v1 × 15v1`) and 19,232 of 19,337 (two
   arcs `5v1 × 18v1`). Each refusing pair's stop cell is such a cell:
-  the cylinder's `u ∈ (2.3500585670408025, 2.3561944901923453)`, ending
-  on `3π/4`, on the plates; `x ∈ (0, 0.00307)` on the disc. The disc's other two joints, at `2π/3` and `4π/3`, are not
+  on the plates a cylinder cell ending on `3π/4`
+  (`u ∈ (2.3500585670408025, 2.3561944901923453)`) or starting on
+  `5π/4`; on the disc `x ∈ (0, 0.00307)`. The disc's other two joints, at `2π/3` and `4π/3`, are not
   dyadic: 5 unseparated visits each.
 - **No separator is oriented by it.** `planes_through`'s plane through
   a line edge takes its normal from `heading`, toward each rectangle's
