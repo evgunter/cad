@@ -1896,9 +1896,7 @@ fn carrier_pose<T: Decide>(
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
-            Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
-        }
+        Err(PoseRefusal::Unbuilt(_)) => Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread)),
         Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
     }
 }

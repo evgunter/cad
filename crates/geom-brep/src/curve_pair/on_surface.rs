@@ -1034,7 +1034,9 @@ pub enum AcrossRefusal<T: Real> {
 
 /// **Where a meeting sits on the edge's span** ([`CoMeeting::on_edge`]):
 /// strictly inside it, at the edge's parameter, or at one of its ends.
-/// The parameter is a closed form on every edge the table reads here.
+/// On a spline edge the parameter is the crossing reading's candidate
+/// ([`crate::curve_face::Proposal`]): a region reads it to decide, and it
+/// is no value a body stores.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OnEdge<T> {
     /// Strictly inside the span.
@@ -1301,11 +1303,16 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
             let mut out = Vec::new();
             for m in meetings {
-                // The table reads a curve across a plane here by a closed
-                // form on every pair (a line, a conic or a spiric against a
-                // plane): a root is solved.
-                let Some((t, point)) = m.place.solved() else {
-                    unreachable!("a plane crossing of a line, a conic or a spiric is a closed form")
+                // A region's reading decides on its meetings (which side a
+                // point stands, how many crossings a leg holds) and stores
+                // none, so a spline edge's proposed crossing is read at the
+                // search's own iterate: its value is the candidate, and
+                // nothing downstream of a [`CoMeeting`] splits an edge at it.
+                let (t, point) = match m.place {
+                    crate::curve_face::Place::Solved { t, point } => (t, point),
+                    crate::curve_face::Place::Proposed(found) => {
+                        (found.iterate(), found.iterate_point())
+                    }
                 };
                 let own = match read {
                     Read::EdgeOverLeg => curve.section_of(point, row, band),

@@ -281,8 +281,11 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
     });
     let span = Span::new(&line, (-0.5, 0.5));
     let touch = Meeting {
-        point: line.eval(0.0),
-        on_span: OnSpan::Inside { t: 0.0 },
+        place: geom_brep::curve_face::Place::Solved {
+            t: 0.0,
+            point: line.eval(0.0),
+        },
+        on_span: OnSpan::Inside,
         kind: MeetingKind::Touch { arc: (-w, w) },
         chart: None,
     };

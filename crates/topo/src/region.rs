@@ -360,8 +360,9 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<Vec<Landing<T>>, Fault> {
-    use geom_brep::curve_face::{CrossWhy, OnSpan};
+    use geom_brep::curve_face::CrossWhy;
     use geom_brep::curve_pair::MeetFault;
+    use geom_brep::curve_pair::on_surface::OnEdge;
     use geom_brep::roots::Unsettled;
     let curve = leg.course.curve();
     let on_leg = |y: Point3<T>| -> Result<bool, Fault> {
@@ -448,9 +449,9 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
             return Err(RayFault::Graze);
         }
         let (t, sideless) = match m.on_edge {
-            OnSpan::Inside { t } => (t, false),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
+            OnEdge::Inside { t } => (t, false),
+            OnEdge::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
+            OnEdge::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
         };
         out.push((m.point, t, sideless));
     }

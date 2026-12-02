@@ -139,10 +139,38 @@ impl<T: Real> Proposal<T> {
         self.rect
     }
 
-    /// The search's iterate at `T`, for the storing door and the
-    /// placement alone.
-    pub(super) const fn iterate(&self) -> T {
+    /// The search's iterate at `T`, for the storing door, the placement
+    /// and the co-surface reading's decisions alone.
+    pub(crate) const fn iterate(&self) -> T {
         self.t
+    }
+
+    /// The carrier's point at the iterate, at `T`, for the same readers.
+    pub(crate) const fn iterate_point(&self) -> Point3<T> {
+        self.point
+    }
+
+    /// **A decision on the proposal** ([`Place::decide`]), handed its
+    /// bracket too: the candidate, the bracket and the carrier's point as
+    /// the search computed them, for a [`Selection`] and nothing else.
+    pub fn decide<R: Selection>(&self, read: impl FnOnce(T, (T, T), Point3<T>) -> R) -> R {
+        read(self.t, self.bracket, self.point)
+    }
+}
+
+#[cfg(test)]
+impl<T: Decide> Proposal<T> {
+    /// A proposal a row states: the candidate `t` on `carrier`, as `door`
+    /// would have proposed it, with no bracket about it.
+    #[cfg(test)]
+    pub(crate) fn stated(carrier: &geom::Curve3<T>, t: T, door: Door) -> Self {
+        Self {
+            t,
+            bracket: (t, t),
+            point: carrier.eval(t),
+            door,
+            rect: None,
+        }
     }
 }
 
@@ -307,7 +335,7 @@ impl CrossWhy {
     /// **The window's diagnostics, where it was read in the band**: a
     /// pose rung's, or the placement's or a method's escalation (a root in
     /// band of an end, two roots the band cannot order). `None` for a
-    /// window no margin reads: a limit, an unbuilt or enclosed arm, a
+    /// window no margin reads: a limit, an unbuilt arm, a
     /// fault.
     #[must_use]
     pub fn diag(self) -> Option<Indeterminate> {

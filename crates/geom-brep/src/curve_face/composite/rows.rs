@@ -491,22 +491,29 @@ fn rising_family(w: f64) -> NurbsCurve3<Interval> {
 }
 
 /// A stored crossing through the storing door
-/// ([`crate::NurbsLane::admit_crossing`]) at `Interval`: the table's root
-/// `candidate`, read against the plane.
+/// ([`crate::curve_face::StoresCrossing`]) at `Interval`: `candidate`
+/// as the ring composite would propose it, read against the plane.
 fn settled(
     net: &NurbsCurve3<Interval>,
     candidate: f64,
 ) -> Result<Interval, geom_core::solved::Unadmitted> {
+    use crate::curve_face::{Door, Proposal, StoreRefusal, StoresCrossing};
+    use geom_core::Real as _;
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    };
+    }
+    .map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    crate::NurbsLane::<Interval>::certified().admit_crossing(
+    let found = Proposal::stated(
         &carrier,
         Interval::from_bounds(candidate, candidate),
-        &plane.map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x))),
-        band(),
-    )
+        Door::SplineComposite,
+    );
+    let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
+    Interval::store(&found, &span, &plane, band()).map_err(|why| match why {
+        StoreRefusal::Unadmitted(why) => why,
+        why => panic!("the admitting side refuses by its check alone: {why:?}"),
+    })
 }
 
 /// The door admits a crossing whose point reads on for the whole

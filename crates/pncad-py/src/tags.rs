@@ -1639,6 +1639,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::JunctionEndUnread => "junction_end_unread",
         BooleanErrorKind::CurvedPierceEscalated => "curved_pierce_escalated",
         BooleanErrorKind::CrossingAtConeApex => "crossing_at_cone_apex",
+        BooleanErrorKind::CrossingNotStored => "crossing_not_stored",
         BooleanErrorKind::NormalAtConeApex => "normal_at_cone_apex",
         BooleanErrorKind::VertexPairAtConeApex => "vertex_pair_at_cone_apex",
         BooleanErrorKind::VertexNearConeAxis => "vertex_near_cone_axis",

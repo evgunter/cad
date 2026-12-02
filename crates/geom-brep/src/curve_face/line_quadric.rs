@@ -120,7 +120,7 @@ pub fn line_quadric_roots<T: Decide>(
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
         }
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
             return Ok(None);
         }
     };

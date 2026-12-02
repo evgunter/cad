@@ -50,6 +50,27 @@ pub enum StoreRefusal {
     Desync,
 }
 
+impl StoreRefusal {
+    /// What the door could not do, completing "the crossing could not be
+    /// kept:".
+    #[must_use]
+    pub fn said(&self) -> String {
+        match self {
+            Self::Unadmitted(Unadmitted::Off { .. }) => {
+                "the point found does not lie on the face".to_owned()
+            }
+            Self::Unadmitted(Unadmitted::Undecided(_)) => {
+                "the point found lies neither on the face nor off it at this tolerance".to_owned()
+            }
+            Self::NoFoot => "the point found has no foot on the face to be checked at".to_owned(),
+            Self::NotBuilt { door, scalar } => format!(
+                "keeping a crossing that {door:?} finds is not built at the scalar {scalar}"
+            ),
+            Self::Desync => "the crossing was read against another edge or face".to_owned(),
+        }
+    }
+}
+
 mod sealed {
     pub trait Sealed {}
 }
@@ -178,9 +199,8 @@ where
 
 impl<B> sealed::Sealed for Dual<B> {}
 
-impl<B> StoresCrossing for Dual<B>
+impl<B: Decide> StoresCrossing for Dual<B>
 where
-    B: Certifies,
     Self: Decide<Value = B>,
 {
     /// The lift (module docs): the base value's bits, and the tangent of

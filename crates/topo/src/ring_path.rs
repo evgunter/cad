@@ -2327,7 +2327,11 @@ fn plane_roots<T: Decide>(
     let mut at: Vec<InSpan<T>> = meetings
         .iter()
         .map(|m| match m.on_span {
-            OnSpan::Inside { t } => InSpan::Inside(t),
+            // A circle against a plane is a closed form: solved.
+            OnSpan::Inside => InSpan::Inside(m.place.solved().map_or_else(
+                || unreachable!("a circle's plane crossing is a closed form"),
+                |(t, _)| t,
+            )),
             OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => InSpan::End(p.span.0),
             OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => InSpan::End(p.span.1),
         })
@@ -2403,9 +2407,9 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
-        CrossWhy::Pose(
-            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)),
-        ) => unreachable!("a circle against a plane raised {refusal:?}, a kernel fault"),
+        CrossWhy::Pose(refusal @ (PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_))) => {
+            unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
+        }
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.

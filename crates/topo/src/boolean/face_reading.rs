@@ -50,7 +50,8 @@
 //! ([`edge_clear_of_ball`]).
 
 use geom_brep::curve_face::{
-    CrossRefusal, CrossWhy, Crossings, MeetingKind, OnSpan, Pose, Undecided,
+    CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan, Place, Pose, StoreRefusal,
+    StoresCrossing, Undecided,
 };
 use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
@@ -103,8 +104,66 @@ pub(super) enum FaceMeeting<T: Real> {
     TouchOnFace(Option<(T, Point3<T>)>),
 }
 
+/// **`cross`'s answer as a body stores it**: every meeting strictly
+/// inside the span at its stored place, a solved root as it is and a
+/// proposed one through the storing door
+/// ([`geom_brep::curve_face::StoresCrossing`]: admitted where the scalar
+/// certifies, lifted at a dual). A reader that splits an edge at a
+/// crossing reads the answer through this before it places anything: a
+/// proposal holds no `T`, and the trim's doors place a point of the
+/// body's scalar. A meeting at an end of the span is the end vertex's
+/// and is stored by nothing.
+///
+/// # Errors
+///
+/// The door's refusal for the first meeting it does not store.
+pub(super) fn stored<T: StoresCrossing>(
+    answer: Result<Crossings<T>, CrossRefusal<T>>,
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Result<Crossings<T>, CrossRefusal<T>>, StoreRefusal> {
+    let store = |meetings: Vec<Meeting<T>>| {
+        meetings
+            .into_iter()
+            .map(|m| match (m.on_span, m.place) {
+                (OnSpan::Inside, place @ Place::Proposed(_)) => {
+                    let (t, point) = place.stored(span, surface, band)?;
+                    Ok(Meeting {
+                        place: Place::Solved { t, point },
+                        ..m
+                    })
+                }
+                _ => Ok(m),
+            })
+            .collect::<Result<Vec<_>, StoreRefusal>>()
+    };
+    Ok(match answer {
+        Ok(Crossings { pose, meetings }) => Ok(Crossings {
+            pose,
+            meetings: store(meetings)?,
+        }),
+        Err(CrossRefusal { found, windows }) => Err(CrossRefusal {
+            found: store(found)?,
+            windows,
+        }),
+    })
+}
+
+/// A meeting's parameter and point where the span reads it strictly
+/// inside: a solved place, which is what [`stored`] leaves there.
+fn solved<T: Real>(m: &Meeting<T>) -> Result<(T, Point3<T>), BooleanError> {
+    m.place
+        .solved()
+        .ok_or(BooleanError::ClassificationInvariant {
+            what: "the face reading was handed a proposed crossing: a reader that stores a \
+                   crossing stores it before it is placed",
+        })
+}
+
 /// **The face reading of `cross`'s answer for `span` against `face`**
-/// (module docs).
+/// (module docs), every meeting strictly inside the span at a solved
+/// place ([`stored`]).
 ///
 /// # Errors
 ///
@@ -152,7 +211,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     // apex, which the span crosses too where it holds it.
     if let Some(Pose::Through(apex)) = pose {
         let on_span = match span.place_param(apex.at, band) {
-            Ok(geom_brep::curve_pair::Place::Inside) => Some(OnSpan::Inside { t: apex.at }),
+            Ok(geom_brep::curve_pair::Place::Inside) => Some(OnSpan::Inside),
             Ok(geom_brep::curve_pair::Place::End(end)) => Some(OnSpan::End(end)),
             Ok(geom_brep::curve_pair::Place::Past) => None,
             Err(diag) => {
@@ -166,8 +225,11 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
         };
         // In span order among the others, as `cross` answers them.
         if let Some(on_span) = on_span {
-            let apex = geom_brep::curve_face::Meeting {
-                point: carrier.eval(apex.at),
+            let apex = Meeting {
+                place: Place::Solved {
+                    t: apex.at,
+                    point: carrier.eval(apex.at),
+                },
                 on_span,
                 kind: MeetingKind::Cross,
                 chart: None,
@@ -177,24 +239,28 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
             // meeting, two inside ones by their parameters in the span's
             // direction.
             let (t0, t1) = span.params();
-            let after = |a: OnSpan<T>, b: OnSpan<T>| {
+            let after = |a: &Meeting<T>, b: &Meeting<T>| -> Result<bool, BooleanError> {
                 use geom_brep::curve_pair::SpanEnd::{Start, Stop};
-                match (a, b) {
+                Ok(match (a.on_span, b.on_span) {
                     (_, OnSpan::End(Start)) | (OnSpan::End(Stop), _) => false,
                     (OnSpan::End(Start), _) | (_, OnSpan::End(Stop)) => true,
-                    (OnSpan::Inside { t: ta }, OnSpan::Inside { t: tb }) => {
+                    (OnSpan::Inside, OnSpan::Inside) => {
+                        let ((ta, _), (tb, _)) = (solved(a)?, solved(b)?);
                         if t1.hi() < t0.hi() {
                             tb.hi() < ta.hi()
                         } else {
                             ta.hi() < tb.hi()
                         }
                     }
-                }
+                })
             };
-            let at = meetings
-                .iter()
-                .position(|m| after(apex.on_span, m.on_span))
-                .unwrap_or(meetings.len());
+            let mut at = meetings.len();
+            for (k, m) in meetings.iter().enumerate() {
+                if after(&apex, m)? {
+                    at = k;
+                    break;
+                }
+            }
             meetings.insert(at, apex);
         }
     }
@@ -224,25 +290,22 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 }
                 out.push(FaceMeeting::End);
             }
-            (OnSpan::Inside { t }, MeetingKind::Touch { arc }) => {
+            (OnSpan::Inside, MeetingKind::Touch { arc }) => {
                 if !window_off_face(y, face, surface, carrier, arc, band)? {
-                    out.push(FaceMeeting::TouchOnFace(Some((t, m.point))));
+                    out.push(FaceMeeting::TouchOnFace(Some(solved(&m)?)));
                     break;
                 }
             }
-            (OnSpan::Inside { t }, MeetingKind::Cross) => {
-                let placed = place_meeting(y, face_is, face, surface, m.point, nappe, band)?;
+            (OnSpan::Inside, MeetingKind::Cross) => {
+                let (t, p) = solved(&m)?;
+                let placed = place_meeting(y, face_is, face, surface, p, nappe, band)?;
                 let decisive = matches!(
                     placed,
                     super::reduce::Placed::At(..)
                         | super::reduce::Placed::Unplaced
                         | super::reduce::Placed::NappeGap(_)
                 );
-                out.push(FaceMeeting::Inside {
-                    t,
-                    p: m.point,
-                    placed,
-                });
+                out.push(FaceMeeting::Inside { t, p, placed });
                 if decisive {
                     break;
                 }

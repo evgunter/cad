@@ -751,6 +751,8 @@ pub mod spiric_plane;
 pub mod spline_face;
 mod store;
 #[cfg(test)]
+mod store_rows;
+#[cfg(test)]
 mod window_fuzz;
 #[cfg(test)]
 mod window_rows;

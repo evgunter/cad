@@ -1,0 +1,386 @@
+//! **The storing door's rows** ([`super::StoresCrossing`]): a searched
+//! crossing stored at `Dual64` keeps the `f64` build's bits and carries
+//! the tangent of the equation it solves, and a side of the door that is
+//! not built refuses typed.
+//!
+//! Each row moves one datum of the surface (a plane's height, a
+//! cylinder's radius, a torus's tube radius) and reads the stored
+//! parameter's tangent against two oracles, neither the door's own
+//! arithmetic:
+//!
+//! - **a closed form**: the crossing solves `g(t) = p`, `g` the carrier's
+//!   height over the plane or its distance from the axis or the tube's
+//!   centre circle, so `dt/dp = 1/g′(t)`, with `g′` written out here from
+//!   the fixture's own numbers;
+//! - **finite differences** of the `f64` build's stored parameter at
+//!   `p ± δ`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::{Curve3, NurbsCurve3, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Dual64, Point3, Vec3};
+
+use super::{OnSpan, Place, StoreRefusal, StoresCrossing, cross};
+use crate::curve_pair::Span;
+
+fn band() -> Band {
+    Band::new(1e-9, 1e-8).unwrap()
+}
+
+/// `x` at `Dual64`: the variable where it is the row's moved `datum`, a
+/// constant otherwise. Each fixture's datum is a number none of its other
+/// scalars holds.
+fn seeded(datum: f64) -> impl Fn(f64) -> Dual64 {
+    move |x| {
+        if x.to_bits() == datum.to_bits() {
+            Dual64::variable(x)
+        } else {
+            Dual64::constant(x)
+        }
+    }
+}
+
+/// The one crossing strictly inside `span`, as a body stores it, and
+/// whether the table proposed it.
+fn stored<T: StoresCrossing>(carrier: &Curve3<T>, span: (T, T), surface: &Surface<T>) -> (T, bool) {
+    let span = Span::new(carrier, span);
+    let found = cross(&span, surface, band()).expect("the crossing reads");
+    let inside: Vec<_> = found
+        .meetings
+        .iter()
+        .filter(|m| m.on_span == OnSpan::Inside)
+        .collect();
+    let [m] = inside[..] else {
+        panic!("one crossing inside the span: {:?}", found.meetings);
+    };
+    let t = m.place.stored(&span, surface, band()).expect("the door").0;
+    (t, matches!(m.place, Place::Proposed(_)))
+}
+
+/// The row's reading: the fixture `(carrier, span, surface)` built at
+/// `f64` with the datum at `p`, stored at `Dual64` with the datum the
+/// variable and at `f64` on either side of it.
+struct Lifted {
+    /// The `Dual64` build's stored parameter.
+    dual: Dual64,
+    /// The `f64` build's.
+    base: f64,
+    /// The central difference of the `f64` build's over `p ± δ`.
+    difference: f64,
+}
+
+fn lifted(p: f64, build: impl Fn(f64) -> (Curve3<f64>, (f64, f64), Surface<f64>)) -> Lifted {
+    let (carrier, span, surface) = build(p);
+    let (base, proposed) = stored(&carrier, span, &surface);
+    assert!(proposed, "the row reads a searched door");
+    let lift = seeded(p);
+    let (dual, _) = stored(
+        &carrier.map_scalar(&lift),
+        (lift(span.0), lift(span.1)),
+        &surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let delta = 1e-6;
+    let at = |q: f64| {
+        let (carrier, span, surface) = build(q);
+        stored(&carrier, span, &surface).0
+    };
+    Lifted {
+        dual,
+        base,
+        difference: (at(p + delta) - at(p - delta)) / (2.0 * delta),
+    }
+}
+
+impl Lifted {
+    /// The stored value is the base build's, bit for bit, and its tangent
+    /// is `want`, the closed form, and the finite difference.
+    fn check(&self, label: &str, want: f64) {
+        assert_eq!(
+            self.dual.value.to_bits(),
+            self.base.to_bits(),
+            "{label}: the dual keeps the base build's bits"
+        );
+        assert!(
+            (self.dual.deriv - want).abs() <= 1e-9 * want.abs(),
+            "{label}: the stored tangent {} against the closed form {want}",
+            self.dual.deriv
+        );
+        assert!(
+            (self.dual.deriv - self.difference).abs() <= 1e-6 * want.abs(),
+            "{label}: the stored tangent {} against the finite difference {}",
+            self.dual.deriv,
+            self.difference
+        );
+        assert!(
+            want.abs() > 0.1,
+            "{label}: the row moves its crossing: {want}"
+        );
+    }
+}
+
+/// The cubic Bézier `(t, 0.3t², z(t))`, `z` on the heights `Z`: its
+/// control points are `(k/3, …)`, so `x = t`.
+const Z: [f64; 4] = [-0.7, 0.4, -0.1, 1.1];
+
+fn cubic() -> NurbsCurve3<f64> {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    // `y = 0.3t²` as a cubic: heights `0, 0, 0.1, 0.3`.
+    let y = [0.0, 0.0, 0.1, 0.3];
+    let control = (0..4)
+        .map(|k| Point3::new(f64::from(k as u8) / 3.0, y[k], Z[k]))
+        .collect();
+    NurbsCurve3::new(kv, control, vec![1.0; 4]).unwrap()
+}
+
+/// The cubic's point and derivative at `t`, from its Bernstein form.
+fn cubic_at(t: f64) -> (Point3<f64>, Vec3<f64>) {
+    let s = 1.0 - t;
+    let z = Z[0] * s * s * s + 3.0 * Z[1] * s * s * t + 3.0 * Z[2] * s * t * t + Z[3] * t * t * t;
+    let dz = 3.0 * ((Z[1] - Z[0]) * s * s + 2.0 * (Z[2] - Z[1]) * s * t + (Z[3] - Z[2]) * t * t);
+    (Point3::new(t, 0.3 * t * t, z), Vec3::new(1.0, 0.6 * t, dz))
+}
+
+fn spline() -> Curve3<f64> {
+    Curve3::Nurbs(std::sync::Arc::new(cubic()))
+}
+
+/// **A spline edge across a plane whose height is the variable.** The
+/// plane passes through `o = (0.1, −0.2, h)` with a leaning normal `n`:
+/// the crossing solves `(C(t) − o)·n = 0`, whose `h`-derivative is
+/// `−n_z`, so `dt/dh = n_z/(C′(t)·n)`.
+#[test]
+fn a_spline_crossing_of_a_rising_plane_is_stored_with_its_own_tangent() {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let h = 0.537_109_375;
+    let o = |h: f64| Point3::new(0.1, -0.2, h);
+    let read = lifted(h, |h| {
+        (
+            spline(),
+            (0.5, 1.0),
+            Surface::Plane {
+                frame: geom::Frame::new(o(h), n, n.cross(Vec3::unit_x()).normalize()),
+            },
+        )
+    });
+    let (point, tangent) = cubic_at(read.base);
+    assert!(
+        (point - o(h)).dot(n).abs() < 1e-9,
+        "the oracle's crossing is on the plane"
+    );
+    read.check("a spline across a plane", n.z / tangent.dot(n));
+}
+
+/// The distance of `q` from the `z` axis through `o`, and its gradient.
+fn from_axis(q: Point3<f64>, o: Point3<f64>) -> (f64, Vec3<f64>) {
+    let w = Vec3::new(q.x - o.x, q.y - o.y, 0.0);
+    (w.norm(), w / w.norm())
+}
+
+/// **A spline edge leaving a cylinder whose radius is the variable**:
+/// the crossing solves `ρ(C(t)) = r`, so `dt/dr = 1/(∇ρ·C′(t))`.
+#[test]
+fn a_spline_crossing_of_a_growing_cylinder_is_stored_with_its_own_tangent() {
+    let o = Point3::new(0.1, -0.2, 0.0);
+    let r = 0.661_132_812_5;
+    let read = lifted(r, |r| {
+        (
+            spline(),
+            (0.0, 1.0),
+            Surface::Cylinder {
+                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            },
+        )
+    });
+    let (point, tangent) = cubic_at(read.base);
+    let (rho, grad) = from_axis(point, o);
+    assert!(
+        (rho - r).abs() < 1e-9,
+        "the oracle's crossing is on the wall"
+    );
+    read.check("a spline across a cylinder", 1.0 / grad.dot(tangent));
+}
+
+/// A circle of radius `1.3` about `c`, in the plane spanned by `u` and
+/// `v`, leaning out of every plane the fixtures' axes name.
+fn leaning_circle() -> (Curve3<f64>, impl Fn(f64) -> (Point3<f64>, Vec3<f64>)) {
+    let c = Point3::new(0.4, 0.1, 0.2);
+    let axis = Vec3::new(0.3, -0.5, 1.0);
+    let axis = axis / axis.norm();
+    let u = axis.cross(Vec3::unit_y()).normalize();
+    let v = axis.cross(u);
+    let radius = 1.3;
+    (Curve3::circle(c, axis, radius, u), move |theta: f64| {
+        let (s, co) = theta.sin_cos();
+        (c + (u * co + v * s) * radius, (v * co - u * s) * radius)
+    })
+}
+
+/// **A circle across a cylinder on the general lane, the radius the
+/// variable.** The circle's plane is square to nothing of the
+/// cylinder's, so its residual carries a second harmonic and its roots
+/// are bisected: `dθ/dr = 1/(∇ρ·P′(θ))`. The row
+/// `a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent`
+/// names this reading: a bracket's tangent here is zero.
+#[test]
+fn a_circles_bisected_crossing_of_a_cylinder_is_stored_with_its_own_tangent() {
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let r = 0.912_109_375;
+    let (circle, at) = leaning_circle();
+    let read = lifted(r, |r| {
+        (
+            circle.clone(),
+            (0.3, 2.0),
+            Surface::Cylinder {
+                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            },
+        )
+    });
+    let (point, tangent) = at(read.base);
+    let (rho, grad) = from_axis(point, o);
+    assert!(
+        (rho - r).abs() < 1e-9,
+        "the oracle's crossing is on the wall"
+    );
+    read.check("a circle across a cylinder", 1.0 / grad.dot(tangent));
+}
+
+/// **A circle across a torus, the tube's radius the variable.** The
+/// crossing solves `d(P(θ)) = r`, `d` the distance from the tube's centre
+/// circle (radius `R` about `z` through the origin):
+/// `d = √((ρ − R)² + z²)`, `∇d = ((ρ − R)·ρ̂ + z·ẑ)/d`.
+#[test]
+fn a_circles_crossing_of_a_torus_is_stored_with_its_own_tangent() {
+    let (major, r) = (1.5, 0.438_476_562_5);
+    let (circle, at) = leaning_circle();
+    let tube = |theta: f64| {
+        let (point, _) = at(theta);
+        let (rho, _) = from_axis(point, Point3::origin());
+        ((rho - major).powi(2) + point.z * point.z).sqrt()
+    };
+    // The oracle's first crossing of the tube round the circle, on a
+    // one-degree grid, and a span about it that holds no other.
+    let step = core::f64::consts::PI / 180.0;
+    let k = (0..360)
+        .find(|&k| {
+            let (a, b) = (f64::from(k) * step, f64::from(k + 1) * step);
+            (tube(a) - r) * (tube(b) - r) < 0.0
+        })
+        .expect("the circle crosses the tube");
+    let span = (f64::from(k - 8) * step, f64::from(k + 9) * step);
+    assert_eq!(
+        (k - 8..k + 9)
+            .filter(|&j| {
+                let (a, b) = (f64::from(j) * step, f64::from(j + 1) * step);
+                (tube(a) - r) * (tube(b) - r) < 0.0
+            })
+            .count(),
+        1,
+        "the span holds the one crossing"
+    );
+    let read = lifted(r, |r| {
+        (
+            circle.clone(),
+            span,
+            Surface::Torus {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                major_radius: major,
+                minor_radius: r,
+            },
+        )
+    });
+    let (point, tangent) = at(read.base);
+    let (rho, radial) = from_axis(point, Point3::origin());
+    let d = ((rho - major).powi(2) + point.z * point.z).sqrt();
+    assert!((d - r).abs() < 1e-9, "the oracle's crossing is on the tube");
+    let grad = (radial * (rho - major) + Vec3::unit_z() * point.z) / d;
+    read.check("a circle across a torus", 1.0 / grad.dot(tangent));
+}
+
+/// **A line's crossing of a spline chart is not stored at a dual**: that
+/// side of the door is not built, and it says so by type, naming the door
+/// and the scalar. The `f64` side admits the same crossing.
+#[test]
+fn a_lines_crossing_of_a_spline_chart_at_a_dual_refuses_as_not_built() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    // A biquadratic bump over `[0, 1]²`, off every symmetry.
+    let heights = [[0.0, 0.2, 0.1], [0.3, 0.6, 0.2], [0.1, 0.4, 0.0]];
+    // Row-major, `u` the outer index.
+    let control: Vec<Point3<f64>> = (0..3)
+        .flat_map(|i| {
+            (0..3).map(move |j| {
+                Point3::new(
+                    0.5 * f64::from(i as u8),
+                    0.5 * f64::from(j as u8) + 0.05 * f64::from(i as u8),
+                    heights[i][j],
+                )
+            })
+        })
+        .collect();
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let line = Curve3::line(
+        Point3::new(0.37, 0.52, 1.0),
+        geom::stated_direction(Vec3::new(0.1, -0.05, -1.0).normalize()),
+    );
+    let span = (0.0, 2.0);
+    let (_, proposed) = stored(&line, span, &surface);
+    assert!(proposed, "the line arm proposes its crossing");
+    let lift = |x: f64| Dual64::constant(x);
+    let (carrier, surface) = (
+        line.map_scalar(lift),
+        surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let on = Span::new(&carrier, (lift(span.0), lift(span.1)));
+    let found = cross(&on, &surface, band()).expect("a dual reads the base build's meetings");
+    let [m] = found.meetings[..] else {
+        panic!("one crossing: {:?}", found.meetings);
+    };
+    match m.place.stored(&on, &surface, band()) {
+        Err(StoreRefusal::NotBuilt {
+            door: super::Door::SplineFace,
+            scalar,
+        }) => assert!(scalar.contains("Dual"), "the scalar is named: {scalar}"),
+        other => panic!("the dual side of the chart door is not built: {other:?}"),
+    }
+}
+
+/// **A conic or a spline span against a spline face is an unbuilt route
+/// in `cross`**, over the whole span, naming its row.
+#[test]
+fn a_conic_or_a_spline_against_a_spline_face_is_unbuilt_in_cross() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.1),
+        Point3::new(1.0, 0.0, 0.2),
+        Point3::new(1.0, 1.0, 0.0),
+    ];
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let (circle, _) = leaning_circle();
+    for (label, carrier, span) in [
+        ("a circle", circle, (0.0, 1.0)),
+        ("a spline", spline(), (0.0, 1.0)),
+    ] {
+        let refusal =
+            cross(&Span::new(&carrier, span), &surface, band()).expect_err("no crossing reading");
+        let [w] = &refusal.windows[..] else {
+            panic!("{label}: one window: {:?}", refusal.windows);
+        };
+        assert!(
+            matches!(
+                w.why,
+                super::CrossWhy::Pose(super::PoseRefusal::Unbuilt(route))
+                    if route == super::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE
+                        && route.note.contains("cross-answers-a-spline-arm-with-a-whole-span-window")
+            ) && w.window == span,
+            "{label}: {w:?}"
+        );
+    }
+}

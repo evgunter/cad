@@ -380,13 +380,20 @@ fn plane_reads<T: Decide>(
                 }
                 Vec::new()
             }
+            // A line's and a conic's plane crossings are closed forms: each
+            // root is solved.
             Ok(Crossings { meetings, .. }) => meetings
                 .into_iter()
-                .filter_map(|m| match m.on_span {
-                    OnSpan::Inside { t } => Some(t),
-                    OnSpan::End(_) => None,
+                .filter(|m| m.on_span == OnSpan::Inside)
+                .map(|m| {
+                    m.place
+                        .solved()
+                        .map(|(t, _)| t)
+                        .ok_or(BooleanError::ClassificationInvariant {
+                            what: "the factored reading was handed a searched plane crossing",
+                        })
                 })
-                .collect(),
+                .collect::<Result<_, _>>()?,
             // Every window refuses: the plane is no face whose trim could
             // set one aside.
             Err(refusal) => match refused(refusal.leading().why) {

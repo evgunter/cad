@@ -227,7 +227,7 @@ pub(super) fn torus_wrapper<T: Decide>(
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Torus(refusal)) => Err(DoorRefusal::Torus(refusal)),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
+        Err(PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
     }
 }
 

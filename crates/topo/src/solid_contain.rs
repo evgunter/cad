@@ -3797,7 +3797,7 @@ fn spline_crossings<T: Decide>(
     band: Band,
     face: FaceKey,
 ) -> Result<Vec<(T, T, RootSide)>, RayFault<PointInSolidError>> {
-    use geom_brep::curve_face::{CrossWhy, OnSpan, cross};
+    use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
     use geom_brep::curve_pair::{MeetFault, Span};
     let carrier = geom::Curve3::Line(ray.line());
     let span = Span::new(&carrier, (ray.start(), reach));
@@ -3813,24 +3813,30 @@ fn spline_crossings<T: Decide>(
             RayFault::InBand(PointInSolidError::Escalated { face, diag })
         })
     })?;
-    crossings
-        .meetings
-        .into_iter()
-        .map(|m| match (m.on_span, m.chart) {
-            (OnSpan::Inside { t }, Some(on)) if on.incidence != Sign::Zero => Ok((
-                t,
-                (on.along.1 - on.along.0) / T::from_f64(2.0),
-                RootSide::Spline {
-                    incidence: on.incidence,
-                    rect: on.rect,
-                },
-            )),
+    let mut roots = Vec::with_capacity(crossings.meetings.len());
+    for m in crossings.meetings {
+        match (m.on_span, m.place, m.chart) {
+            // The walk orders and counts its roots and stores none: the
+            // proposal's candidate and bracket are read for that decision.
+            (OnSpan::Inside, Place::Proposed(found), Some(on)) if on.incidence != Sign::Zero => {
+                found.decide(|t, (lo, hi), _| {
+                    roots.push((
+                        t,
+                        (hi - lo) / T::from_f64(2.0),
+                        RootSide::Spline {
+                            incidence: on.incidence,
+                            rect: on.rect,
+                        },
+                    ));
+                });
+            }
             // A crossing within the band of the ray's start or of its
             // reach's end, which reads no side.
-            (OnSpan::End(_), _) => Err(RayFault::Graze),
-            _ => Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
-        })
-        .collect()
+            (OnSpan::End(_), _, _) => return Err(RayFault::Graze),
+            _ => return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
+        }
+    }
+    Ok(roots)
 }
 
 /// **The outward sign of curved `face` at `root`**: its decided root

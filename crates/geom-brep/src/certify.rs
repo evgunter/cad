@@ -2894,8 +2894,6 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         crate::edge_nurbs::PlaneNurbsIncidence<T>,
         crate::edge_nurbs::PlaneNurbsRefusal,
     >,
-    /// [`NurbsLane::admit_crossing`] at `T`.
-    crossing: fn(&Curve3<T>, T, &Surface<T>, Band) -> Result<T, geom_core::solved::Unadmitted>,
     /// [`NurbsLane::spline_face_meetings`] at `T`.
     spline_face: fn(
         &Curve3<T>,
@@ -2928,7 +2926,6 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             tangent_witness: crate::edge_nurbs::tangent_witness_limb::<T>,
             tangent_touch: crate::edge_nurbs::tangent_touch_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
-            crossing: Self::admitted_crossing,
             spline_face: Self::spline_face_meetings,
             surface_foot: geom::NurbsSurface::project,
             chart_arm: Self::certified_chart_arm,
@@ -2950,29 +2947,6 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             _ => f64::NAN,
         };
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
-    }
-
-    /// [`NurbsLane::admit_crossing`]'s body: the bracket's middle admitted
-    /// by the surface's residual at the carrier's point there.
-    fn admitted_crossing(
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
-        geom_core::solved::decide_admit(
-            "spline_composite_root_on",
-            geom::bracket_mid((t.lo(), t.hi())),
-            band,
-            |at| {
-                let p = carrier.eval(at);
-                (
-                    geom_core::Margin::of(crate::implicit_residual(surface, p)),
-                    (),
-                )
-            },
-        )
-        .map(|(t, ())| t)
     }
 
     /// The curve × face table's spline-face arm: the walk
@@ -3130,30 +3104,6 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.analytic_limbs)(carrier, params, s1, s2, band)
     }
 
-    /// **A spline crossing the body stores, admitted** (DUAL-DESIGN
-    /// DL5.2): `t`, the curve × face table's root of `carrier` on
-    /// `surface` ([`crate::curve_face::cross()`]), is a proposal, so it
-    /// enters the body only through its check. Its bracket's middle is
-    /// the candidate, and the check is the table's own: the surface's
-    /// residual at the carrier's point there, decided within the band's
-    /// zero (`spline_composite_root_on`). At an enclosure scalar the
-    /// admitted value is that one number, with every member's point
-    /// checked there.
-    ///
-    /// # Errors
-    ///
-    /// [`geom_core::solved::Unadmitted`] where the candidate's point does
-    /// not read ON.
-    pub fn admit_crossing(
-        self,
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
-        (self.crossing)(carrier, t, surface, band)
-    }
-
     /// **A tangent witness's limb 2 against one operand** (C7, C2): the
     /// carrier within ε of `operand` over `params`, decided.
     ///
@@ -3263,15 +3213,6 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
-///     fn admit_crossing(
-///         self,
-///         _c: &geom::Curve3<Dual64>,
-///         _t: Dual64,
-///         _s: &geom::Surface<Dual64>,
-///         _b: geom_core::Band,
-///     ) -> Result<Dual64, geom_core::solved::Unadmitted> {
-///         unimplemented!()
-///     }
 ///     fn tangent_witness(
 ///         self,
 ///         _c: &geom::Curve3<Dual64>,
@@ -3313,18 +3254,6 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
-
-    /// [`NurbsLane::admit_crossing`].
-    ///
-    /// # Errors
-    /// The door's own.
-    fn admit_crossing(
-        self,
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted>;
 
     /// [`NurbsLane::tangent_witness`].
     ///
@@ -3369,16 +3298,6 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
-    fn admit_crossing(
-        self,
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
-        Self::admit_crossing(self, carrier, t, surface, band)
-    }
-
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3415,16 +3334,6 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        match self {}
-    }
-
-    fn admit_crossing(
-        self,
-        _carrier: &Curve3<T>,
-        _t: T,
-        _surface: &Surface<T>,
-        _band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
         match self {}
     }
 
@@ -6493,12 +6402,6 @@ mod wiring_rows {
         ) {
             return Err("chart_arm is not `NurbsLane::certified_chart_arm`");
         }
-        if !std::ptr::fn_addr_eq(
-            lane.crossing,
-            NurbsLane::<T>::admitted_crossing as fn(_, _, _, _) -> _,
-        ) {
-            return Err("crossing is not `NurbsLane::admitted_crossing`");
-        }
         Ok(())
     }
 
@@ -6507,7 +6410,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_certified_nurbs_lane::<f64>(),
             Ok(()),
-            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `tangent_touch_limb`, `project`, `certified_chart_arm` and `admitted_crossing`"
+            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `tangent_touch_limb`, `project` and `certified_chart_arm`"
         );
     }
 

@@ -7990,9 +7990,15 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
                 )? == Sign::Positive;
                 for meeting in roots {
-                    let p = meeting.point;
+                    // A circle against a plane is a closed form: solved.
+                    let Some((t, p)) = meeting.place.solved() else {
+                        return Err(corrupt(
+                            "cut-in: a boundary arc's crossing of the cut's meridian plane \
+                             is no closed form",
+                        ));
+                    };
                     let (theta, at_end) = match meeting.on_span {
-                        geom_brep::curve_face::OnSpan::Inside { t } => (t, false),
+                        geom_brep::curve_face::OnSpan::Inside => (t, false),
                         geom_brep::curve_face::OnSpan::End(_) => (t0, true),
                     };
                     let at_pole = sign_as(

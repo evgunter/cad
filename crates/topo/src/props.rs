@@ -8143,7 +8143,7 @@ mod wiring_rows {
 /// hands out a bracket door is a bound the `Bounds` scope rule's gate
 /// cannot read at its use sites, so every door that reads a bracket
 /// spells `Bounds` where the reader can see it.
-pub trait AtRestPolicy: Decide {
+pub trait AtRestPolicy: Decide + geom_brep::curve_face::StoresCrossing {
     /// What this scalar holds [`AtRestPolicy::offset_fit_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type OffsetFitLane: geom_brep::OffsetFitLaneOf<Self>;
@@ -9449,7 +9449,8 @@ where
 /// pairing obligation.
 impl<T> AtRestPolicy for geom_core::Dual<T>
 where
-    geom_core::Dual<T>: Decide + geom_core::TangentTransport,
+    geom_core::Dual<T>:
+        Decide + geom_core::TangentTransport + geom_brep::curve_face::StoresCrossing,
 {
     type OffsetFitLane = geom_core::NoLane;
 

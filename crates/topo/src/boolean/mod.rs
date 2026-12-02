@@ -3420,6 +3420,23 @@ pub enum BooleanError {
         /// The band the clearance margins were classified against.
         band: Band,
     },
+    /// An edge of the other operand crosses `face` of `operand` at a
+    /// place a search found, and the storing door did not store it
+    /// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
+    /// candidate's point does not read on the face, or this scalar's side
+    /// of the door is not built for the door that proposed it
+    /// ([`geom_brep::curve_face::StoreRefusal::NotBuilt`]: a line against
+    /// a spline face at a dual).
+    ///
+    /// A limit: a crossing the door takes not stored (row 2).
+    CrossingNotStored {
+        /// The operand whose face is crossed.
+        operand: Operand,
+        /// The face.
+        face: FaceKey,
+        /// The door's refusal.
+        why: geom_brep::curve_face::StoreRefusal,
+    },
     /// An edge of `operand` meets a curved face of the other in band:
     /// a root door's decision falls in band (a classifying sign in the
     /// gap, or a root finder's touch) for a span the face may hold, or
@@ -4944,6 +4961,8 @@ pub enum BooleanErrorKind {
     CurvedSectorSideUnsupported,
     /// [`BooleanError::CurvedPierceUnsupported`].
     CurvedPierceUnsupported,
+    /// [`BooleanError::CrossingNotStored`].
+    CrossingNotStored,
     /// [`BooleanError::JunctionEndUnread`].
     JunctionEndUnread,
     /// [`BooleanError::CurvedPierceEscalated`].
@@ -5297,6 +5316,7 @@ impl BooleanError {
                 BooleanErrorKind::CurvedSectorSideUnsupported
             }
             Self::CurvedPierceUnsupported { .. } => BooleanErrorKind::CurvedPierceUnsupported,
+            Self::CrossingNotStored { .. } => BooleanErrorKind::CrossingNotStored,
             Self::JunctionEndUnread { .. } => BooleanErrorKind::JunctionEndUnread,
             Self::CurvedPierceEscalated { .. } => BooleanErrorKind::CurvedPierceEscalated,
             Self::CrossingAtConeApex { .. } => BooleanErrorKind::CrossingAtConeApex,
@@ -5472,6 +5492,7 @@ impl BooleanError {
             Self::DegenerateTorus { .. } => Err(Aborts),
             Self::CurvedSectorSideUnsupported { .. }
             | Self::CurvedPierceUnsupported { .. }
+            | Self::CrossingNotStored { .. }
             | Self::JunctionEndUnread { .. }
             | Self::CurvedBooleanUnsupported { .. }
             | Self::VertexPairAtConeApex { .. }
@@ -5759,6 +5780,14 @@ impl BooleanError {
                  {}",
                 operand_word(*operand),
                 geom_core::COINCIDENCE_RECOURSE,
+            ),
+            Self::CrossingNotStored { operand, why, .. } => write!(
+                f,
+                "an edge crosses a face of the {} operand at a point the Boolean found by \
+                 search and could not keep: {}. There is no way through this in the kernel \
+                 yet",
+                operand_word(*operand),
+                why.said(),
             ),
             Self::CurvedPierceEscalated {
                 operand,
@@ -10479,6 +10508,11 @@ mod tests {
                 edge,
                 band,
             },
+            BooleanError::CrossingNotStored {
+                operand: Operand::A,
+                face,
+                why: geom_brep::curve_face::StoreRefusal::NoFoot,
+            },
             BooleanError::JunctionEndUnread {
                 operand: Operand::A,
                 face,
@@ -10830,6 +10864,7 @@ mod tests {
                 BooleanErrorKind::DegenerateTorus => "DegenerateTorus",
                 BooleanErrorKind::CurvedSectorSideUnsupported => "CurvedSectorSideUnsupported",
                 BooleanErrorKind::CurvedPierceUnsupported => "CurvedPierceUnsupported",
+                BooleanErrorKind::CrossingNotStored => "CrossingNotStored",
                 BooleanErrorKind::JunctionEndUnread => "JunctionEndUnread",
                 BooleanErrorKind::CurvedPierceEscalated => "CurvedPierceEscalated",
                 BooleanErrorKind::CrossingAtConeApex => "CrossingAtConeApex",

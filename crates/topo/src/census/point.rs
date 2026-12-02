@@ -298,7 +298,7 @@ fn unread_point_touch(
     use crate::contact::ContactReach;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal};
     match why {
-        Some(CrossWhy::Pose(PoseRefusal::Unbuilt(_) | PoseRefusal::Enclosed)) => (
+        Some(CrossWhy::Pose(PoseRefusal::Unbuilt(_))) => (
             "an edge–face point touch of a pair the curve × face reading has no arm for (an \
              unbuilt pair, or a spline arm with no closed pose)",
             ContactReach::NoLane,
@@ -406,7 +406,11 @@ pub(super) fn edge_face<T: Decide>(
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
             Pose::Tangent(_) => match found.meetings.first() {
-                Some(m) if matches!(m.on_span, OnSpan::Inside { .. }) => Touch::At(m.point),
+                // The pose's touch is a closed form: solved.
+                Some(m) if m.on_span == OnSpan::Inside => m
+                    .place
+                    .solved()
+                    .map_or(Touch::Apart, |(_, point)| Touch::At(point)),
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
@@ -601,7 +605,9 @@ mod reach_tests {
     fn a_point_touch_with_no_arm_is_no_lane_and_a_meter_that_refused_is_unread() {
         let reach = |why| unread_point_touch(why).1;
         assert_eq!(
-            reach(Some(CrossWhy::Pose(PoseRefusal::Enclosed))),
+            reach(Some(CrossWhy::Pose(PoseRefusal::Unbuilt(
+                geom_brep::curve_face::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE
+            )))),
             ContactReach::NoLane
         );
         assert_eq!(

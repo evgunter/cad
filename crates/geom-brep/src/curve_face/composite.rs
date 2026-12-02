@@ -31,9 +31,9 @@
 //! and the crossing before it is the table's (`cross::place`).
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
-//! past the knot spans it starts from. A crossing the body stores is a
-//! proposal, admitted at the storing site
-//! ([`crate::NurbsLane::admit_crossing`]).
+//! past the knot spans it starts from. Each crossing is a proposal
+//! ([`super::Proposal`]): a body stores it through the storing door
+//! ([`super::StoresCrossing`]).
 
 use geom::Surface;
 use geom_core::spline::compose::CanonicalSurface;
