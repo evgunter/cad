@@ -3759,7 +3759,8 @@ fn zero_of(
                             && match e.arc {
                                 Some((Curve3::Line(_), _)) => !circle,
                                 Some((Curve3::Circle(_), _)) => {
-                                    circle && std::env::var_os("TMP_UV_OFF").is_none()
+                                    (circle || std::env::var("RVA_MUT").as_deref() == Ok("M10"))
+                                        && std::env::var_os("TMP_UV_OFF").is_none()
                                 }
                                 _ => false,
                             }
@@ -8234,7 +8235,8 @@ fn sign_on(
         Zero::Through(s, a, v) => {
             // Whole: a plane or a sphere, never the graph, which holds
             // no whole line.
-            if !(through_read(*v, against) && on.is_some_and(|on| on.holds(a, true))) {
+            let any = std::env::var("RVA_MUT").as_deref() == Ok("M11");
+            if !((any || through_read(*v, against)) && on.is_some_and(|on| on.holds(a, true))) {
                 return None;
             }
             departs(*s)
@@ -9043,12 +9045,21 @@ fn planes_through(
                 &toward,
             )
         };
-        if let Some(h) = lean() {
-            let h = at(h);
-            let c = q + n * h;
-            let r2 = circle.radius().powi(2) + n.dot(n) * h.powi(2);
+        let rva = std::env::var("RVA_MUT").unwrap_or_default();
+        if let Some(h) = lean().filter(|_| rva != "M2") {
+            let h = at(if rva == "M6" { -h } else { h });
+            let mut c = q + n * h;
+            if rva == "M7" {
+                c = c + Vec3::new(at(0.1), at(0.0), at(0.0));
+            }
+            let r2 = if rva == "M8" {
+                circle.radius().powi(2) + h.powi(2)
+            } else {
+                circle.radius().powi(2) + n.dot(n) * h.powi(2)
+            };
+            let rad = if rva == "M3" { circle.radius() } else { r2.sqrt() };
             held.push((
-                Psi::Carrier(Implicit::Sphere { c, r: r2.sqrt() }),
+                Psi::Carrier(Implicit::Sphere { c, r: rad }),
                 through(&[r]),
             ));
         }
@@ -14287,6 +14298,306 @@ mod presentation_rows {
     /// arm, under a separator that lists the side's edge but not its
     /// line, under one that does not list the edge, or against a partner
     /// whose zero is a side.
+    /// REVIEW-A PROBE: random corners at vertex 1 against the wall below
+    /// the rim circle; a certified pair must not cross in the two cells.
+    #[test]
+    fn review_a_random_corners_against_a_rim_circle_never_certify_a_crossing() {
+        let q = QUARTER;
+        let circle = wall_through_vertex_1(Axis::V, [2, 3]);
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 11) as f64) / ((1u64 << 53) as f64) * 2.0 - 1.0
+        };
+        let norm = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+        let cross = |a: [f64; 3], b: [f64; 3]| {
+            [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        };
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let (mut cert, mut crossing, mut bad, mut n_total) = (0, 0, 0, 0);
+        for case in 0..3000 {
+            // Bias half the cases to corners with an edge near the rim's
+            // plane z = 0 or near the circle's tangent x.
+            let mut n = [rnd(), rnd(), rnd()];
+            if case % 3 == 1 {
+                n[2] *= 1e-3 * rnd().abs();
+            }
+            let nn = norm(n);
+            if nn < 1e-3 {
+                continue;
+            }
+            let n = n.map(|x| x / nn);
+            let mut w = [rnd(), rnd(), rnd()];
+            if case % 3 == 2 {
+                w = [rnd() * 1e-2, rnd() * 1e-2, 1.0];
+            }
+            let d = dot(w, n);
+            let u = [w[0] - d * n[0], w[1] - d * n[1], w[2] - d * n[2]];
+            let un = norm(u);
+            if un < 1e-3 {
+                continue;
+            }
+            let u = u.map(|x| x / un);
+            let v = cross(n, u);
+            let half = [0.01, 0.003, 0.02][case % 3];
+            let dl = [0.01, 0.02, 0.004][(case / 3) % 3];
+            let cell = ((q - dl, q + dl), (-dl, 0.0));
+            let plane = plane_through_origin(n, u);
+            let corner = corner_at_vertex_1(u, v, [4, 5]);
+            let got = at_vertex_1_alone_within(&circle, cell, &plane, &corner, half);
+            n_total += 1;
+            // Ground truth: wall points (cos a, sin a - 1, z), a in the
+            // cell's u, z in (-dl, 0], on the plane and in the quadrant.
+            let mut hit = 0.0f64;
+            for i in 0..=4000 {
+                let a = q - dl + 2.0 * dl * (i as f64) / 4000.0;
+                let (ca, sa) = (a.cos(), a.sin());
+                if n[2].abs() < 1e-300 {
+                    continue;
+                }
+                let z = -(n[0] * ca + n[1] * (sa - 1.0)) / n[2];
+                if !(-dl..=0.0).contains(&z) {
+                    continue;
+                }
+                let p = [ca, sa - 1.0, z];
+                let (s, t) = (dot(p, u), dot(p, v));
+                let depth = s.min(t).min(half - s).min(half - t);
+                if depth > 0.0 && norm(p) > 1e-6 {
+                    hit = hit.max(depth);
+                }
+            }
+            let certified = matches!(got, Outcome::Certified { .. });
+            if certified {
+                cert += 1;
+            }
+            if hit > 1e-7 {
+                crossing += 1;
+                if certified {
+                    bad += 1;
+                    println!("[review-a] UNSOUND case {case}: n {n:?} u {u:?} half {half} dl {dl} depth {hit:e}");
+                }
+            }
+        }
+        println!("[review-a] cases {n_total}, certified {cert}, crossing {crossing}, certified crossings {bad}");
+        assert_eq!(bad, 0);
+    }
+
+    /// REVIEW-A PROBE: the random-corner check on circle sides of other
+    /// carriers: cone and sphere parallels, torus parallels (outer and
+    /// inner) and meridians, sphere meridians; both sides of each circle.
+    #[test]
+    fn review_a_random_corners_against_curved_circles_never_certify_a_crossing() {
+        use core::f64::consts::PI;
+        let v3 = |p: Point3<Interval>| { let m = pmid(p); [m.x, m.y, m.z] };
+        let norm = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+        let cross = |a: [f64; 3], b: [f64; 3]| {
+            [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        };
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let pt = |a: [f64; 3]| Point3::new(iv0(a[0]), iv0(a[1]), iv0(a[2]));
+        let vc = |a: [f64; 3]| Vec3::new(iv0(a[0]), iv0(a[1]), iv0(a[2]));
+        let make = |kind: u8, o: [f64; 3]| -> Surface<Interval> {
+            let frame = geom::Frame::new(pt(o), ez(), ex());
+            match kind {
+                0 => Surface::Cylinder {
+                    frame,
+                    radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+                },
+                1 => Surface::Cone {
+                    frame,
+                    half_angle: geom::HalfAngle::fixture(iv0(PI / 5.0)),
+                },
+                2 => Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+                },
+                _ => Surface::Sphere {
+                    frame,
+                    radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+                },
+            }
+        };
+        // (kind, held axis of the circle side, u0, v0, name)
+        let configs: [(u8, Axis, f64, f64, &str); 8] = [
+            (0, Axis::V, 1.0, 0.3, "cylinder parallel"),
+            (1, Axis::V, 1.0, 1.0, "cone parallel"),
+            (2, Axis::V, 1.0, 0.7, "torus outer parallel"),
+            (2, Axis::V, 1.0, 2.6, "torus inner parallel"),
+            (2, Axis::U, 1.0, 0.7, "torus meridian"),
+            (2, Axis::U, 1.0, 2.6, "torus meridian, inner"),
+            (3, Axis::V, 1.0, 0.5, "sphere parallel"),
+            (3, Axis::U, 1.0, 0.5, "sphere meridian"),
+        ];
+        let mut seed: u64 = 0x1234_5678_9abc_def1;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 11) as f64) / ((1u64 << 53) as f64) * 2.0 - 1.0
+        };
+        let mut total_bad = 0;
+        for (kind, held, u0, v0, name) in configs {
+            let s0 = make(kind, [0.0; 3]);
+            let pv = v3(s0.eval(iv0(u0), iv0(v0)));
+            let s = make(kind, [-pv[0], -pv[1], -pv[2]]);
+            let ev = |u: f64, v: f64| v3(s.eval(iv0(u), iv0(v)));
+            // The circle: the chart line through (u0, v0) along the other axis.
+            let along = |t: f64| match held {
+                Axis::V => ev(t, v0),
+                Axis::U => ev(u0, t),
+            };
+            let (p0, pp) = (along(0.0), along(PI));
+            let c = [(p0[0] + pp[0]) / 2.0, (p0[1] + pp[1]) / 2.0, (p0[2] + pp[2]) / 2.0];
+            let radius = norm(sub(p0, c));
+            let rf = sub(p0, c).map(|x| x / radius);
+            let q = sub(along(PI / 2.0), c);
+            let ax = cross(rf, q);
+            let ax = ax.map(|x| x / norm(ax));
+            let t0 = match held {
+                Axis::V => u0,
+                Axis::U => v0,
+            };
+            let chart = |t: f64| match held {
+                Axis::V => (t, v0),
+                Axis::U => (u0, t),
+            };
+            let arc = |key: u64, ends: [u64; 2], a: f64, b: f64| Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some((
+                    Curve3::circle(pt(c), vc(ax), iv0(radius), vc(rf)),
+                    (iv0(a), iv0(b)),
+                )),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus: false,
+                    image: Some([p2(chart(a)), p2(chart(b))]),
+                    iso: Some(Iso {
+                        held,
+                        at: iv0(held.of(chart(t0))),
+                        full: false,
+                    }),
+                    curve: None,
+                }],
+            };
+            for below in [true, false] {
+                let ext_other = if below { (-0.5, 0.0) } else { (0.0, 0.5) };
+                let wall = Boundary {
+                    sense: true,
+                    edges: vec![arc(2, [12, 1], t0 - 0.5, t0), arc(3, [1, 13], t0, t0 + 0.5)],
+                    vertices: BTreeMap::from([
+                        (vertex(1), origin()),
+                        (vertex(12), pt(along(t0 - 0.5))),
+                        (vertex(13), pt(along(t0 + 0.5))),
+                    ]),
+                    extent: Some(match held {
+                        Axis::V => [(u0 - 0.5, u0 + 0.5), (v0 + ext_other.0, v0 + ext_other.1)],
+                        Axis::U => [(u0 + ext_other.0, u0 + ext_other.1), (v0 - 0.5, v0 + 0.5)],
+                    }),
+                    outer: None,
+                };
+                let (mut cert, mut crossing, mut bad, mut through) = (0, 0, 0, 0);
+                for case in 0..300 {
+                    let mut n = [rnd(), rnd(), rnd()];
+                    let nn = norm(n);
+                    if nn < 1e-3 {
+                        continue;
+                    }
+                    n = n.map(|x| x / nn);
+                    let w = [rnd(), rnd(), rnd()];
+                    let d = dot(w, n);
+                    let u = [w[0] - d * n[0], w[1] - d * n[1], w[2] - d * n[2]];
+                    let un = norm(u);
+                    if un < 1e-3 {
+                        continue;
+                    }
+                    let u = u.map(|x| x / un);
+                    let v = cross(n, u);
+                    let half = [0.01, 0.003, 0.02][case % 3];
+                    let dl = [0.01, 0.02, 0.004][(case / 3) % 3];
+                    let o = if below { (-dl, 0.0) } else { (0.0, dl) };
+                    let cell = match held {
+                        Axis::V => ((u0 - dl, u0 + dl), (v0 + o.0, v0 + o.1)),
+                        Axis::U => ((u0 + o.0, u0 + o.1), (v0 - dl, v0 + dl)),
+                    };
+                    let plane = plane_through_origin(n, u);
+                    let corner = corner_at_vertex_1(u, v, [4, 5]);
+                    let local = two_edges_and_vertex_1();
+                    let near = Near {
+                        edges: Vec::new(),
+                        vertices: vec![vertex(1)],
+                    };
+                    let wp = Piece {
+                        face: face(1),
+                        surface: &s,
+                        whole: false,
+                        boundary: &wall,
+                        u: cell.0,
+                        v: cell.1,
+                        local: &local,
+                        ball: Ball::holding(origin(), origin()),
+                    };
+                    if through == 0
+                        && let Ok(Presentation::Of(pw)) =
+                            present_chart(&wp, &[], &[vertex(1)], band())
+                        && matches!(pw.zero, Zero::Through(..))
+                    {
+                        through = 1;
+                    }
+                    let cp = Piece {
+                        u: (-half, half),
+                        ..about_vertex_1(&plane, &corner, &local, (-half, half))
+                    };
+                    let got = certify_pair(&wp, &cp, &near, band());
+                    // Ground truth over the cell's grid.
+                    let mut hit = 0.0f64;
+                    let m = 60;
+                    for i in 0..=m {
+                        let a = cell.0.0 + (cell.0.1 - cell.0.0) * (i as f64) / (m as f64);
+                        let mut prev: Option<(f64, f64)> = None;
+                        for j in 0..=m {
+                            let b = cell.1.0 + (cell.1.1 - cell.1.0) * (j as f64) / (m as f64);
+                            let f = dot(n, ev(a, b));
+                            if let Some((pb, pf)) = prev
+                                && pf * f <= 0.0
+                            {
+                                let (mut lo, mut hi, mut flo) = (pb, b, pf);
+                                for _ in 0..40 {
+                                    let mid = 0.5 * (lo + hi);
+                                    let fm = dot(n, ev(a, mid));
+                                    if fm * flo <= 0.0 {
+                                        hi = mid;
+                                    } else {
+                                        lo = mid;
+                                        flo = fm;
+                                    }
+                                }
+                                let p = ev(a, 0.5 * (lo + hi));
+                                let (ss, tt) = (dot(p, u), dot(p, v));
+                                let depth = ss.min(tt).min(half - ss).min(half - tt);
+                                if depth > 0.0 && norm(p) > 1e-6 {
+                                    hit = hit.max(depth);
+                                }
+                            }
+                            prev = Some((b, f));
+                        }
+                    }
+                    let certified = matches!(got, Outcome::Certified { .. });
+                    cert += usize::from(certified);
+                    if hit > 1e-7 {
+                        crossing += 1;
+                        if certified {
+                            bad += 1;
+                            println!("[review-a] UNSOUND {name} below={below} case {case}: n {n:?} u {u:?} half {half} dl {dl} depth {hit:e}");
+                        }
+                    }
+                }
+                println!("[review-a] {name} below={below}: through-zero {through}, certified {cert}, crossing {crossing}, certified crossings {bad}");
+                total_bad += bad;
+            }
+        }
+        assert_eq!(total_bad, 0);
+    }
+
     #[test]
     fn a_side_through_a_vertex_is_zero_only_under_a_plane_holding_its_line() {
         let q = QUARTER;
