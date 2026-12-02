@@ -1875,3 +1875,9 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **The rest is taken:** the M2t-killing row, the GERM-filed doc-link red, the kissing-tori acceptance traced, and S1–S8.
 - 2026-12-02 22:10Z — **State sync for PR 7923:** closed `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice`. The model-comparison row is the last commit.
 - 2026-12-02 22:15Z — **PR 7923 merged** (`0d7d0166`, head `bd6a9754`; the model-comparison row is its last commit). The implementer session is archived. `germ/a-villarceau-circle-lying-on-a-torus-is-unsettled` is settled by it, if still open: check it at the next state sync.
+- 2026-12-02 23:58Z — **PR 8039 fix pass reported** (head `62a53c55`, CI run 46994372048; the lane reports every red as a filed main red).
+  - **MAJOR:** `reach_toward` probes the span's end and bisects to escalate/4. `Cut::of` withholds an end's piece where any other meeting lies in its reach.
+  - **MINORs:** admission is a decision. The cut's classes are the decided premise. The ball arm is removed. The two mutant rows are added.
+  - **Filed:** P3 grazing-at-1e-4 and green `main-red-short-arcs-at-a-crescents-tip-...`.
+  - **Lane's doubts:** the grouping of unordered cut points; the ball arm's removal; M3 has no killing row.
+  - **Confirming review** sent to the same pair concurrently (R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`), with those three doubts named.
