@@ -1,0 +1,18 @@
+# gate asks per test (scalar, verdict)
+     27 a_minted_vertex_on_a_curved_face::a_wedge_on_the_ruling_answers_every_op_in_both_slots f64 Embedded
+      5 germ_circle_torus::a_coaxial_seam_on_the_torus_is_placed_by_its_arc f64 Embedded
+      3 germ_circle_torus::a_coaxial_seam_on_the_torus_is_placed_by_its_arc f64 Refused
+     20 germ_plane_torus_chord::tangs_tube_on_a_latitude_builds_its_true_body f64 Embedded
+     22 parallel_cylinder_join::a_seam_lying_on_the_other_wall_joins_along_the_carried_ruling f64 Embedded
+      6 parallel_cylinder_join::a_seam_lying_on_the_other_wall_joins_along_the_carried_ruling f64 Refused
+
+# refusal exits (count, test, site, depth, departure's return, faces' presentations, near edges/vertices)
+   1 a_coaxial_seam_on_the_torus_is_placed_by_its_arc :: budget d40 split:unpresented | Torus 3v1 Local@2876[present_chart_in] | Torus 5v5 Of(Side) | e1 v1
+   1 a_coaxial_seam_on_the_torus_is_placed_by_its_arc :: budget d40 split:unpresented | Torus 3v1 Local@2876[present_chart_in] | Torus 7v3 Of(Side) | e1 v1
+   1 a_coaxial_seam_on_the_torus_is_placed_by_its_arc :: budget d40 split:unpresented | Torus 3v1 Of(Side) | Torus 4v3 Local@2876[present_chart_in] | e1 v1
+   4 a_seam_lying_on_the_other_wall_joins_along_the_carried_rulin :: budget d40 split:unpresented | Cylinder 3v1 Of(Past) | Cylinder 4v1 Local@2876[present_chart_in] | e1 v1
+   2 a_seam_lying_on_the_other_wall_joins_along_the_carried_rulin :: budget d40 split:unpresented | Plane 2v1 Structural@4855[beside_curve] | Cylinder 4v3 Local@2876[present_chart_in] | e1 v1
+
+# test results
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 4186 filtered out; finished in 3.43s
+EXIT 0 secs 4
