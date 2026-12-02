@@ -292,6 +292,8 @@ impl<T: Decide> Proposal<T> {
 pub trait Selection: selection::Sealed {}
 
 mod selection {
+    use geom_core::Indeterminate;
+
     /// [`super::Selection`]'s seal.
     pub trait Sealed {}
     impl Sealed for () {}
@@ -299,7 +301,7 @@ mod selection {
     impl Sealed for usize {}
     impl Sealed for geom_core::Sign {}
     impl Sealed for crate::curve_pair::SpanEnd {}
-    impl Sealed for geom_core::Indeterminate {}
+    impl Sealed for Indeterminate {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
