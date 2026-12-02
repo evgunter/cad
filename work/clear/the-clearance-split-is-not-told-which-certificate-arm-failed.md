@@ -15,3 +15,20 @@ Found by BOXFINISH's sweep for the shape its split unit fixed in `editor_core::d
   On the touching lane `Outcome::Split { arm, shared }` names the certificate arm that failed, and
   `split_by` is not given it; on the distance lane neither choice asks which direction moves the
   separation's lower bound.
+
+## 2026-12-02: a measured instance (EMBEDSMOOTH lane quarter-turn)
+
+`band_mixed_rim_shared_supports::holes_beside_a_corner_build_in_one_call_as_in_sequence`,
+the hole of radius 0.05 at `(0.849, 0.25)`, filleted all round: the
+verdict door refuses `Uncertified { Departure }` top plane `1v1`
+against fillet cylinder `33v1` across their line `69v1` at the depth
+floor, at `f64` (8,344 / 8,289) and `Interval` (9,646 / 9,679), in
+every pose. The hole's trim circle stands 1e-3 off that line, so the
+plane is `Err(Local)` in 631 of the 788 visits that reach the presentations. The cylinder is
+presented in every visit, and every visit with both presented is
+parted. `split_by` still halves the cylinder whenever its box is the
+larger: at depth 40 the plane cell is 9.3e-4 wide, about one more
+halving short of losing the arc, and the cylinder cell has been halved
+to `1.2e-2` rad by `1.2e-3`. The trace is on
+`work/embedsmooth/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`
+(its quarter-turn section).
