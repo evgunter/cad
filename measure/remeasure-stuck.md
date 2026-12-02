@@ -36,7 +36,6 @@ crates in this container. Every timing below is dev.
 Counts are door asks: a body validated twice is counted twice
 (every refusing body here is, so refusal counts are even).
 
-ROWS
 
 ## 1. `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` — PARTIAL (31 hold, 11 MOVED, 0 SAME)
 
@@ -69,6 +68,40 @@ corner. At `f64` two tests still refuse: one is row 4's two-curve corner,
 the other a pair `departure` presents on both sides and no separator
 parts. Nine refuse only at `Interval`, all with both faces presented and
 unparted at the floor (or at the walk's own budget).
+
+## 2. `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` — SAME (8 of 12 tests; 2 MOVED; 2 mixed; none holds)
+
+Enumerated: the row's seven traced tests and the seam variant by name,
+plus every cylinder-bucket edge test of the three modules it names only
+(`reach_split_gate_window` 1, `split_section_rings` 2 where the row's
+count implies one, `winding_rows` 1): 12 for the row's 11. All pass
+except one timed out (below). `Local@5148` is `beside_curve`'s last arm
+(`None => Local`), the row's site; `Local@0` any other `Local`.
+
+| witness (dev s) | f64 asks | first refused pair(s) | status |
+|---|---|---|---|
+| `mesh::all winding_rows::a_band_narrower_than_its_clearance_meshes_within_its_certificate` (16) | 14 E, 3 R | plane `5v3` `Of[Curve]` × cylinder `6v3` `Local@5148`, vertex `5v3` in reach, depth 40 | SAME |
+| `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_builds_in_every_op` (145) | 11 E, 6 R | 4: plane `7v5` × cylinder `10v1`, both `Local@5148`; 2: plane `6v1` × cylinder `7v5`, both `Of[Curve]`, not parted | SAME 4, MOVED 2 |
+| `band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own…` (1.6) | 10 E, 2 R | plane `2v1` `Of[Point+Side]` × cylinder `9v1` `Local@5148` | SAME |
+| `band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms` (1,210) | 1,080 E, 54 R | mostly cylinder `Local@5148` × plane `Of[Side]`; a few both presented (`Of[Side]` × `Of[Curve]`) or `Local@0` | SAME (dominant) |
+| `band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness` (27) | 67 E, 4 R | plane `2v1` `Local@5148` × cylinder `9v1` `Of[Side]` | SAME |
+| `bisector_lane_stubs::a_wall_stored_far_off_its_faces_builds_at_the_closed_form` (132) | 22 E, 8 R | cylinder `5v1` `Of[Side]` × cylinder `8v3` `Local@5148` | SAME |
+| `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal` (23) | 3 E, 8 R | 4: cylinder × plane, both `Local@5148`, two vertices in reach; 4: vertex alone, cylinder `Local@0` × plane `Of[Point]` | SAME 4, MOVED 4 |
+| `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal` (160) | 17 E, 64 R | about 40 with a side `Local@5148` (the other `Local@0` or `Local@5148`); 24 the **both-stuck return** (`stuck_together`, cylinder and plane both `Structural` at `beside_curve`'s unread corner, same vertices, no split) | mixed |
+| `split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half` (147) | 24 E, 4 R | cylinder × plane, both `Local@5148` | SAME |
+| `split_section_rings::a_split_across_a_ringed_wall_mints_each_segment_on_one_curve` (1) | 5 E, 4 R | the **both-stuck return**: cylinder × plane both `Structural` at the unread corner (`16v1`; `14v3`) | MOVED |
+| `tang_circle_cylinder::parallel_cylinders_that_pierce_build_at_the_closed_form` (41) | 56 E, 30 R | mostly plane `Structural@beside_curve` (unread corner, `14v1`/`16v1`/`9v1`) × cylinder `Local@0` or `Of[None]`, depth 40; 2 with plane `Local@5148` | MOVED |
+| `reach_split_gate_window::a_cut_clear_of_the_faces_window_splits` (**timed out at 2,400 s**, dev; asks to then) | 378 E, 63 R | `Local@5148` on one side (torus × cylinder, plane × cylinder); cylinder × plane both `Of[Curve]` not parted; 7 the both-stuck return | mixed |
+
+**Cause.** Still the row's for most refusals: `beside_curve`'s last arm
+reads `Local` and the pair splits to the floor. Two other exits recur
+across the row's tests and are not its cause: `beside_curve`'s unread
+corner typed `Structural` (MOVED there in `tang_circle_cylinder`; in two
+tests both faces are stuck at the same vertices and `departure` returns
+at the both-stuck return with no split), and two presented curved faces
+(`Of[Curve]` × `Of[Curve]`) that no separator parts. The walk stops each
+solid at its first refused pair, so a test marked SAME may also hold the
+other exits further in.
 
 ## 3. `a-vertex-alone-quadrant-a-cell-holds-along-one-edge-has-no-width-to-depart-across` — HOLDS (4 of 4)
 
@@ -136,9 +169,10 @@ is not printed by the passing test, so it is not recorded here.
 
 **Cause.** Still the row's: the half-annulus's cell lies a rounding off
 the half-circle it does not hold and is read `Local` at the floor. The
-`Local`'s site was not instrumented on the first build (it is not
-`beside_curve`'s last arm on the second build's sites; `graph_read`'s run
-choice, the row's site, was not instrumented).
+`Local` is not `beside_curve`'s last arm nor `unread` (re-run on the
+second build: `Local@0`); `graph_read`'s run choice, the row's raising
+site, was not instrumented, so the site is consistent with the row but
+not confirmed by name.
 
 ## 7. `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` — PARTIAL (10 hold, 1 MOVED)
 
