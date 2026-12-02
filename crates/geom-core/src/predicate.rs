@@ -2158,6 +2158,18 @@ impl MarginDiag {
     /// A poisoned margin.
     pub const INVALID: Self = Self(Reading::Invalid);
 
+    /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
+    /// enclosure, exactly as classified; `None` where it was poisoned.
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
+    #[cfg(feature = "test-support")]
+    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+        match self.0 {
+            Reading::Value(x, ..) => Some((x, x)),
+            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
+            Reading::Invalid => None,
+        }
+    }
+
     /// The reading of a point margin, as `f64` classification mints it.
     #[must_use]
     pub const fn value(m: f64) -> Self {

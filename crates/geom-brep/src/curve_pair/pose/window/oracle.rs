@@ -198,7 +198,10 @@ fn check(
     let z = band.zero();
     let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
-    let (ia, ib) = (a.map_scalar(iv), b.map_scalar(iv));
+    let (ia, ib) = (
+        a.map_scalar(geom_core::lift::Stated(iv)),
+        b.map_scalar(geom_core::lift::Stated(iv)),
+    );
     let (ika, ikb) = (ia.conic().unwrap(), ib.conic().unwrap());
     let sb = Span::new(b, (-PI, PI));
     let isb = Span::new(&ib, (iv(-PI), iv(PI)));

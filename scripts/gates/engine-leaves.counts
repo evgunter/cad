@@ -51,7 +51,7 @@ crate-visible              10  boolean/fate.rs
 crate-visible               5  boolean/glue.rs
 crate-visible               5  boolean/holdings.rs
 crate-visible               2  boolean/insert.rs
-crate-visible             144  boolean/mod.rs
+crate-visible             143  boolean/mod.rs
 crate-visible               3  boolean/nary.rs
 crate-visible              21  boolean/ops.rs
 crate-visible               1  boolean/overlap.rs
@@ -73,7 +73,7 @@ crate-visible               4  splitting/neighborhood.rs
 crate-visible               1  splitting/order.rs
 crate-visible              13  splitting/pieced_arc.rs
 crate-visible               2  splitting/reassembly.rs
-crate-visible               8  splitting/spiric_arc.rs
+crate-visible               7  splitting/spiric_arc.rs
 crate-visible               3  splitting/spline_arc.rs
 
 names-boolean               1  attach.rs
@@ -94,7 +94,7 @@ names-boolean              30  finish.rs  # work/onecopy/contact-records-are-dec
 names-boolean               1  fuse.rs
 names-boolean               2  injective.rs
 names-boolean              14  instance.rs
-names-boolean              70  lib.rs
+names-boolean              68  lib.rs
 names-boolean              94  lineage.rs
 names-boolean              85  link/cone_fuzz.rs
 names-boolean              23  merge_faces.rs

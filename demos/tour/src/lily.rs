@@ -1899,7 +1899,7 @@ fn cone_station_circles<S: Scalar>(
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / half_angle.f().tan();
+        let off = rho / half_angle.get().f().tan();
         for s in [1.0, -1.0] {
             out.push((
                 k,
@@ -1936,19 +1936,13 @@ struct TorusCarrier {
 /// one silently picks one. That row is the tie.
 fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
     for (fk, _) in body.faces() {
-        if let Ok(&pncad::geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }) = body.face_surface(fk)
-        {
+        if let Ok(&pncad::geom::Surface::Torus { frame, ring, .. }) = body.face_surface(fk) {
             let (center, axis) = (frame.origin(), frame.axis());
             return TorusCarrier {
                 centre: center.map(S::f),
                 axis: axis.map(S::f),
-                big_r: major_radius.f(),
-                small_r: minor_radius.f(),
+                big_r: ring.major_radius().f(),
+                small_r: ring.minor_radius().f(),
             };
         }
     }
@@ -2476,9 +2470,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
             let lower_tube = |f| match stem.face_surface(f) {
                 Ok(pncad::topo::Surface::Torus {
                     frame,
-                    major_radius,
+                    ring: torus_ring,
                     ..
                 }) => {
+                    let major_radius = torus_ring.major_radius();
                     let center = frame.origin();
                     let c = Point3::new(center.x.f(), center.y.f(), center.z.f());
                     (c - lower.center).norm() < 1e-9 && (major_radius.f() - lower.ring).abs() < 1e-9

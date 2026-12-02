@@ -84,7 +84,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Cone => Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            half_angle: f(HALF),
+            half_angle: geom::HalfAngle::fixture(f(HALF)),
         },
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
@@ -92,8 +92,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Torus => Surface::Torus {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            major_radius: (geom::Radius::fixture_at(R, geom_core::Tol::witness())).get(),
-            minor_radius: f(MINOR),
+            ring: geom::RingTorus::fixture_at(R, MINOR, geom_core::Tol::witness()),
         },
     }
 }

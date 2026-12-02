@@ -329,7 +329,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     for d in [2.0, 5.0, 10.0, 100.0, 1000.0].map(|m| m * band().escalate()) {
         let vertex = Point3::new(d * alpha.sin(), 0.0, d * alpha.cos());
@@ -452,7 +452,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
     let (zero, esc) = (band().zero(), band().escalate());

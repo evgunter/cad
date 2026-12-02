@@ -164,7 +164,19 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             panic!("{label}: one component");
         };
         assert_eq!(c.shape, shape, "{label}");
-        assert!(matches!(c.carrier, ClassCarrier::Unminted(_)), "{label}");
+        // The coaxial circle carries its curve; a point touch and the
+        // node's loop carry none.
+        assert_eq!(
+            matches!(c.carrier, ClassCarrier::Tangent(_)),
+            label == "tangent circle",
+            "{label}: {:?}",
+            c.carrier
+        );
+        assert_eq!(
+            c.carrier.unminted(),
+            Some(geom_brep::NoCarrier::Tangent),
+            "{label}"
+        );
         if let Some(at) = at {
             assert!(
                 (c.witness.unwrap() - at).norm() < 1e-12,
@@ -495,8 +507,7 @@ fn every_other_pair_is_read_elsewhere() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (a, b) in [(&plane, &plane), (&plane, &torus), (&torus, &plane)] {
         assert_eq!(
@@ -1061,8 +1072,7 @@ fn ring() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -1232,8 +1242,7 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     let center = Point3::new(0.3, -0.7, 1.1);
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let (big, r) = (2.0_f64, 0.5_f64);
     let mut checked = 0;
@@ -1294,4 +1303,159 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
         }
     }
     assert!(checked >= 500, "{checked} transverse poses counted of 594");
+}
+
+/// **A torus at a placement that is no finite number escalates against
+/// every kind**, loud and typed, never a section: its ring is sizes, so
+/// only its placement can be poison, and the torus's ball is then
+/// poison (`Ring::ball` on `ExtentBall::of_covered`), which a reading
+/// levered at it escalates. A NaN centre and an infinite one, against a
+/// plane, a sphere, a cylinder, a cone and a torus, in both orders.
+#[test]
+fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
+    use geom::{Frame, Radius, RingTorus, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+    let tol = Tol::witness();
+    let at = |p: Point3<f64>| Frame::new(p, Vec3::unit_z(), Vec3::unit_x());
+    let o = Point3::new(0.1, -0.2, 0.3);
+    let others = [
+        Surface::Plane { frame: at(o) },
+        Surface::Sphere {
+            frame: at(o),
+            radius: Radius::fixture(1.0, tol),
+        },
+        Surface::Cylinder {
+            frame: at(o),
+            radius: Radius::fixture(1.0, tol),
+        },
+        Surface::Cone {
+            frame: at(o),
+            half_angle: geom::HalfAngle::fixture(0.5),
+        },
+        Surface::Torus {
+            frame: at(o),
+            ring: RingTorus::fixture(2.0, 0.5, tol),
+        },
+    ];
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    for poison in [f64::NAN, f64::INFINITY] {
+        let torus = Surface::Torus {
+            frame: at(Point3::new(poison, 0.0, 0.0)),
+            ring: RingTorus::fixture(2.0, 0.5, tol),
+        };
+        for other in &others {
+            for (a, b) in [(&torus, other), (other, &torus)] {
+                let read = geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band)
+                    .map(|_| "a section");
+                assert!(
+                    matches!(
+                        read,
+                        Err(geom_brep::SectionError::Escalated(diag)) if diag.margin.is_invalid()
+                    ),
+                    "a torus at {poison} against a {:?}: {read:?}",
+                    other.kind()
+                );
+            }
+        }
+    }
+}
+
+/// **A coaxial tangency's margin is proved only where its coaxiality is**
+/// (`geom_brep::coaxial_tangent`): the circle stands on two Zeros, the
+/// pose's coaxiality and its wall row, and its margin joins both. At the
+/// symbolic scalar a cylinder and a sphere of one radius, exactly
+/// coaxial, read a proved margin; with the cylinder's axis moved a tenth
+/// of the zero band off, the coaxiality is decided Zero by its value
+/// alone while the radii still meet exactly, and the margin is not
+/// proved. The torus arms' tube and wall rows are read across the
+/// coaxiality's offset and a rounding charge, so they are never proved
+/// and their joint is not read by its proof; the sphere × torus arm's is
+/// read by its value
+/// (`a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin`).
+#[test]
+fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
+    use geom_core::sym::with_session;
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let frame = |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for (x, proved) in [(0.0, true), (0.1 * band().zero(), false)] {
+        let (margin, _) = with_session(budget, || {
+            let cylinder = Surface::Cylinder {
+                frame: frame(x),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            }
+            .map_scalar(geom_core::lift::Embed);
+            let sphere = Surface::Sphere {
+                frame: frame(0.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            }
+            .map_scalar(geom_core::lift::Embed);
+            geom_brep::coaxial_tangent(
+                &cylinder,
+                &sphere,
+                geom_core::test_support::fixture_lever(S::from_f64(10.0)),
+                band(),
+            )
+            .expect("the pose reads")
+            .expect("a tangent circle")
+            .margin
+        });
+        assert_eq!(
+            margin.proven(),
+            proved,
+            "the axis {x:e} off: the margin is proved where both Zeros are, {margin:?}"
+        );
+    }
+}
+
+/// **A coaxial tangency on a torus reads its coaxiality's margin**
+/// (`geom_brep::coaxial_tangent`): the margin joins the coaxiality's Zero
+/// and the tube or wall row's, and keeps the coaxiality's reading (the
+/// receiver's, [`geom_core::MarginDiag::jointly`]). A ball resting on
+/// the torus `R = 2, r = 0.5`, exactly coaxial and with its centre moved
+/// a tenth and three tenths of the zero band off the axis, reads the
+/// offset itself, where its tube row reads it plus a rounding charge
+/// (`1.24e-14` exactly coaxial). A rod round the torus reads the offset
+/// too, but there the wall row reads the same, so its arm's join is not
+/// told apart by the value
+/// (`a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is`
+/// reads the cylinder × sphere arm's by its proof).
+#[test]
+fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
+    let frame =
+        |x: f64, z: f64| geom::Frame::new(Point3::new(x, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
+    let torus = Surface::Torus {
+        frame: frame(0.0, 0.0),
+        ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+    };
+    for x in [0.0, 0.1 * band().zero(), 0.3 * band().zero()] {
+        let ball = Surface::Sphere {
+            frame: frame(x, 1.5),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+        };
+        let rod = Surface::Cylinder {
+            frame: frame(x, 0.0),
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
+        };
+        for (name, other) in [("a ball on it", &ball), ("a rod round it", &rod)] {
+            let margin = geom_brep::coaxial_tangent(
+                other,
+                &torus,
+                geom_core::test_support::fixture_lever(10.0),
+                band(),
+            )
+            .expect("the pose reads")
+            .expect("a tangent circle")
+            .margin;
+            assert_eq!(
+                format!("{margin:?}"),
+                format!("{:?}", geom_core::MarginDiag::value(x)),
+                "{name}, the axis {x:e} off: the coaxiality's reading"
+            );
+        }
+    }
 }

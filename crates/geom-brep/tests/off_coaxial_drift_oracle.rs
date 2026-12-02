@@ -55,7 +55,7 @@ fn ratio_interval(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64
     let (s1, s2, c) = (
         s1.map_scalar(geom_core::lift::Stated(&lift)),
         s2.map_scalar(geom_core::lift::Stated(&lift)),
-        c.map_scalar(lift),
+        c.map_scalar(geom_core::lift::Stated(lift)),
     );
     let drift = geom_brep::tangent_span_bounds(&s1, &s2, &c, lift(0.0), lift(t1))
         .unwrap()
@@ -114,8 +114,7 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
     for (big, r) in [(1.0, 0.2), (0.3, 0.2), (0.21, 0.2), (5.0, 0.1)] {
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let top = Point3::new(0.0, 0.0, r);
         poses.push((
@@ -151,7 +150,7 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             },
             Point3::new(0.0, 0.0, cos * cos),
             sin * cos,

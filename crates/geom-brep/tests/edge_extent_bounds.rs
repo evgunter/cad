@@ -167,8 +167,7 @@ fn rows() -> Vec<Row> {
         Point3::new(0.3, -0.2, 0.7),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        1.2,
-        0.225,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.05,
         band(),
     )
@@ -179,8 +178,7 @@ fn rows() -> Vec<Row> {
         Point3::new(0.3, -0.2, 0.7),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        1.2,
-        0.225,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.97,
         band(),
     )

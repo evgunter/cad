@@ -319,8 +319,11 @@ fn p1_wall1_glues_the_stem_into_one_body() {
     // there are concentric. Sampled on both walls within 1° of the weld.
     let assert_minor = |body: &Body<f64>, want: f64| {
         for (fk, _) in body.faces() {
-            if let Ok(&geom::Surface::Torus { minor_radius, .. }) = body.face_surface(fk) {
-                assert!((minor_radius - want).abs() < 1e-12, "minor radius {want}");
+            if let Ok(&geom::Surface::Torus { ring, .. }) = body.face_surface(fk) {
+                assert!(
+                    (ring.minor_radius() - want).abs() < 1e-12,
+                    "minor radius {want}"
+                );
             }
         }
     };
@@ -508,8 +511,7 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let ring = |center, big, small| geom::Surface::Torus {
         frame: geom::Frame::new(center, Vec3::new(0.0, -1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
     let stem = ring(Point3::new(-STEM_RING, 0.0, 0.0), STEM_RING, STEM_TUBE);
     let arch = ring(arch_frame().center, ARCH_RING, ARCH_TUBE);

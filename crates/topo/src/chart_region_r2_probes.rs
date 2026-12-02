@@ -138,7 +138,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
 fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     // Clear of the apex: the inf arm is `v_inf·sin α`, strictly under
     // the sup arm `v_sup·sin α` that the escape lane would quote.
@@ -153,18 +153,24 @@ fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     }
     let torus = |major: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(major, 0.5, geom_core::Tol::witness()),
     };
     // A ring torus certifies `R − r` in azimuth and `r` in the
-    // meridian; a degenerate one (R = r, the horn torus) refuses.
+    // meridian; the degenerate one (R = r, the horn) is a sheet's data
+    // now (a torus holds a ring, `geom::RingTorus`), and refuses where
+    // its window reaches the cusp.
     assert_eq!(
         arm_values(certified_arms(&torus(2.0), -3.0, 3.0, band())).unwrap(),
         (1.5, 0.5)
     );
-    match arm_values(certified_arms(&torus(0.5), -3.0, 3.0, band())) {
-        Err(ChartRegionError::ArmUnbounded { chart }) => assert_eq!(chart, "torus"),
-        other => panic!("a horn torus must refuse, got {other:?}"),
+    let horn = Surface::Spindle {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        major_radius: 0.5,
+        minor_radius: 0.5,
+    };
+    match arm_values(certified_arms(&horn, -3.5, 3.5, band())) {
+        Err(ChartRegionError::ArmUnbounded { chart }) => assert_eq!(chart, "spindle"),
+        other => panic!("a horn sheet's cusp must refuse, got {other:?}"),
     }
 }
 

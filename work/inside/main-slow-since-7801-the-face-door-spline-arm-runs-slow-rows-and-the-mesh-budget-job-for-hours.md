@@ -138,3 +138,24 @@ Evidence from the `oneround/conic-pair-readers` implementer, on main
   15 minutes either.
 
 - 2026-12-01 (EMBED's merge lane, verifying the landing branch `embed/wave3-land`): four of sweep's slow-set rows do not finish in 180 s on bare main `2f92f7ad7b` (one test per invocation, its own target, `timeout -k 5 180`), and behave the same on the landing tip: `a_cone_with_a_tilted_seam::a_cone_with_a_tilted_seam_builds_its_true_body_or_refuses_typed` (0.883 s on 24 November at `087aa09ff6`, same profile), `a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op` (234 s on 24 November), `a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order`, `a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds`. Not traced to this row's cause; filed here as sightings because the dates and the kind (a ball or a cone against a curved partner) fit. The tilted-seam cone going from under a second to a kill is the one a cylinder × sphere slowdown would not obviously explain. (EMBED orchestrator)
+
+## 2026-12-02: three more `mesh` witnesses, and a lane on the hot loop (TESSLANE)
+
+- Sightings from TESSLANE's lanes on main `985009a7b7`, each a build of bare main: `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` 1,096.6 s (15.9 s on the main of 2026-11-23; 1,177 s and 1,181 s on a branch holding that main); `quadric_pair_sections`' rows 20 to 37 minutes each, four still running at 37; a `sweep` torus × rod body at ε 1e-12 not built after 21 minutes. The same stack as the 2026-11-30 section above.
+- The hot loop read in the tree: `refined`'s `held` scans every run, once per knot of every insertion plan. If there is a plan per inserted knot (not yet counted), that is about N·p × N × N for a net of N breakpoints, on section loops of 160 to 2,937 controls.
+- **TESSLANE has dispatched a lane on that loop alone**, and on the mesh-budget job's missing `timeout-minutes`: unit `work/tesslane/the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan.md`, branch `tesslane/spline-incidence-refine-cost`. It changes no answer. The wrong `point_in_solid` answer above, and whatever cost remains once the loop is cheap, stay on this row.
+
+## 2026-12-02: another row, on main (GERM S4, PR 8014's fix pass)
+
+`sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed`
+reached no verdict in 30 minutes on clean `origin/main` `8322ecca16`, run alone
+(`cargo test -p sweep --test all -- --exact …`, one test thread) on the dev
+profile at `opt-level = 2` (`CARGO_PROFILE_{DEV,TEST}_OPT_LEVEL=2`), on a
+4-core box sharing it with one other 2-thread nextest run. A gdb sample at
+6 minutes: `spline_incidence::refined` ← `curve_face::composite::walk::method`
+← `curve_face::cross` ← `OnSurface::meet` ← `topo::region::landings` ←
+`RuledFaceRegion::contains` ← `solid_contain::point_in_solid`, the hot loop
+TESSLANE's unit `the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan`
+takes. PR 8014's head ran the same row 58 minutes without a verdict, with the
+same stack, so the cost is main's and not that PR's. A tracker note prices
+this row at about 20 s (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`).

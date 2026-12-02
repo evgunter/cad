@@ -2326,9 +2326,7 @@ enum OneCarrier {
     /// Definitely two carriers.
     Distinct,
     /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for, or a torus off its
-    /// ring convention (`None`), which tier 3 refuses first
-    /// (`ValidationError::DegenerateTorus`).
+    /// the ladder has no description or extent for (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -2351,7 +2349,7 @@ fn one_carrier<T: Decide>(body: &Body<T>, fx: FaceKey, fy: FaceKey, band: Band) 
             }),
         ) => OneCarrier::Same { aligned: true },
         Ok(Ok(CarrierRelation::Distinct)) => OneCarrier::Distinct,
-        Ok(Err(refusal)) => OneCarrier::Unread(refusal.reported()),
+        Ok(Err(refusal)) => OneCarrier::Unread(Some(refusal.reported())),
         Err(_) => OneCarrier::Unread(None),
     }
 }
@@ -2375,8 +2373,8 @@ fn pair_contact<T: Decide>(
     }
     // A point touch on the point lane's own carriers ([`point::face_face`]):
     // a sphere and a plane, or two spheres. A sphere against any other
-    // carrier (a ball seated in a bore meets it along a circle) is the
-    // line lane's, which derives no line for it.
+    // carrier is the locus lane's, whose coaxial circle this reading has
+    // no contact for: only a line is one.
     let kind = |f: FaceKey| body.face(f).and_then(|d| Some(d.surface().ok()?.kind()));
     match (kind(fx), kind(fy)) {
         (
@@ -2389,7 +2387,7 @@ fn pair_contact<T: Decide>(
         _ => {}
     }
     match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
-        Ok(crate::boolean::RestTangent::Line {
+        Ok(crate::boolean::RestTangent::Locus {
             carrier: geom::Curve3::Line(geom::Line { dir, .. }),
             ..
         }) => Some(PairContact::Line(dir.get().normalize())),
@@ -2415,6 +2413,13 @@ fn pair_contact<T: Decide>(
 /// answering its own question, not the snapshot's.
 pub(crate) fn edge_is_line<T: Real>(body: &Body<T>, ek: crate::entity::EdgeKey) -> bool {
     edge_line(body, ek).is_some()
+}
+
+/// **Whether an edge is a circle**: its stored carrier is one.
+pub(crate) fn edge_is_circle<T: Real>(body: &Body<T>, ek: crate::entity::EdgeKey) -> bool {
+    body.edge(ek)
+        .and_then(|edge| edge.certified())
+        .is_some_and(|curve| curve.carrier().as_circle().is_some())
 }
 
 /// **Whether a face's boundary is lines alone**: `Some(lone)` where every
@@ -2686,12 +2691,10 @@ impl WedgeRefusal {
 
 /// Every reason [`WedgeRefusal::Unread`] carries, for the samples.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) const WEDGE_UNREAD: [TouchUnread; 7] = [
+pub(crate) const WEDGE_UNREAD: [TouchUnread; 5] = [
     TouchUnread::Curved(CurvedUnread::Unreadable),
     TouchUnread::PendingFace,
     TouchUnread::NormalFault(NormalAbort::KernelFault),
-    TouchUnread::NormalFault(crate::face_normal::NORMAL_INVALID_INPUTS[0]),
-    TouchUnread::NormalFault(crate::face_normal::NORMAL_INVALID_INPUTS[1]),
     TouchUnread::Degenerate,
     TouchUnread::ChordScale,
 ];
@@ -6972,8 +6975,6 @@ fn in_band_reading<T: Decide>(
     band: Band,
 ) -> InBand {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
-    // A torus off its ring convention read no coincidence at all, in band
-    // or decided, so the pair is unread whatever its convention's margin.
     let CarrierEqError::Undecided {
         coincidence: CoincidenceMeasure::Undecided(diag),
         relation,
@@ -7502,7 +7503,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
 ) {
     use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
     let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Line { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(_) => return,
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
@@ -8122,9 +8123,8 @@ mod self_touch_curved;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
-/// fault ending with the kernel-defect ending and a torus outside the
-/// ring convention with the input's recourse; the readers run at rest
-/// alone ([`at_rest_fault`]) end with the kernel-defect ending for both;
+/// fault ending with the kernel-defect ending; the readers run at rest
+/// alone ([`at_rest_fault`]) end with the kernel-defect ending too;
 /// every abort stops a ladder; a refusal that keeps its query reads as
 /// before.
 #[cfg(test)]
@@ -8134,91 +8134,42 @@ mod normal_fault_rows {
         FLUSH_NORMAL_FAULT, InteriorsUnread, OVERLAP_CLOSURE_NORMAL_FAULT, TouchUnread, Undecided,
         at_rest_fault,
     };
-    use crate::face_normal::{NORMAL_INVALID_INPUTS, NormalAbort, NormalAtError};
+    use crate::face_normal::{NormalAbort, NormalAtError};
     use geom_core::{Band, KERNEL_DEFECT_ENDING};
 
     #[test]
     fn an_aborting_normal_stops_the_census_readers() {
         let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e:?}"));
-        let horn = NormalAtError::DegenerateTorus {
-            convention: geom_brep::TorusConvention::Ring,
-            verdict: geom_brep::recourse::Refused::Negative {
-                margin: geom_core::MarginDiag::INVALID,
-            },
-        };
         assert!(at_rest_fault(&NormalAtError::OffSurface), "off the surface");
-        assert!(at_rest_fault(&horn), "a torus tier 3 refuses first");
         assert!(
             !at_rest_fault(&NormalAtError::AtConeApex { band }),
             "a cone's apex keeps its query"
         );
-        for row in core::iter::once(NormalAbort::KernelFault).chain(NORMAL_INVALID_INPUTS) {
-            assert!(
-                TouchUnread::NormalFault(row).refusal().is_err(),
-                "a touch's {row:?} aborts"
-            );
-        }
+        assert!(
+            TouchUnread::NormalFault(NormalAbort::KernelFault)
+                .refusal()
+                .is_err(),
+            "a touch's kernel fault aborts"
+        );
         assert!(
             InteriorsUnread::NormalFault.refusal().is_err(),
             "a meeting's fault aborts"
         );
     }
 
-    /// The fault ends on the kernel's defect at every reader. An invalid
-    /// input names its torus through the convention's own clause and
-    /// lever ([`geom_brep::TorusRefusal::said`]), each half
-    /// its own: a tube below zero is told so, not that it is a horn. The
-    /// backstop, which runs at rest alone, reads it as the kernel's
-    /// ([`at_rest_fault`]).
+    /// The fault ends on the kernel's defect at every reader.
     #[test]
     fn a_normals_abort_ends_by_its_row() {
         let fault = TouchUnread::NormalFault(NormalAbort::KernelFault);
         for (what, text) in [
-            ("a touch", fault.sentence(None)),
-            ("a touch on a line", fault.sentence_on_line(None)),
+            ("a touch", fault.sentence()),
+            ("a touch on a line", fault.sentence_on_line()),
             ("the backstop", Undecided::Touch(fault).what().into()),
             ("a flush pair", FLUSH_NORMAL_FAULT.into()),
             ("an overlap closure", OVERLAP_CLOSURE_NORMAL_FAULT.into()),
         ] {
             assert!(text.ends_with(KERNEL_DEFECT_ENDING), "{what}: {text}");
         }
-        let at = geom_brep::recourse::ReadAt::from(geom_brep::recourse::Reading::Build);
-        let mut said = Vec::new();
-        for abort in NORMAL_INVALID_INPUTS {
-            let NormalAbort::InvalidInput {
-                convention,
-                verdict,
-            } = abort
-            else {
-                panic!("{abort:?} is an invalid input")
-            };
-            let input = TouchUnread::NormalFault(abort);
-            let lever = geom_brep::TorusRefusal::decided(convention, verdict).recourse(at);
-            let clause = convention.refused("its", verdict);
-            for (what, text) in [
-                ("a touch", input.sentence(Some(at))),
-                ("a touch on a line", input.sentence_on_line(Some(at))),
-            ] {
-                assert!(
-                    text.contains(clause.as_str())
-                        && text.ends_with(lever.as_str())
-                        && !text.contains(KERNEL_DEFECT_ENDING),
-                    "{what}, {convention:?}: the convention's clause and lever: {text}"
-                );
-            }
-            assert!(
-                input.sentence(None).ends_with(clause.as_str()),
-                "{convention:?}: no reading, no lever"
-            );
-            assert!(
-                Undecided::Touch(input)
-                    .what()
-                    .ends_with(KERNEL_DEFECT_ENDING),
-                "{convention:?}: the backstop reads at rest"
-            );
-            said.push(input.sentence(Some(at)).into_owned());
-        }
-        assert_ne!(said[0], said[1], "each half says its own");
     }
 }
 
@@ -8394,10 +8345,7 @@ impl TouchUnread {
     /// ([`ValidationError::CoincidentWedgesOverlapUndecided`],
     /// [`crate::BooleanError::LineWedges`]): a face or an edge there,
     /// read along the line rather than at a point.
-    pub(crate) fn sentence_on_line(
-        self,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> std::borrow::Cow<'static, str> {
+    pub(crate) fn sentence_on_line(self) -> std::borrow::Cow<'static, str> {
         let said: &'static str = match self {
             Self::Curved(CurvedUnread::Unreadable) => concat!(
                 "a face meeting the line is curved there, and the check cannot yet read \
@@ -8411,7 +8359,7 @@ impl TouchUnread {
                 geom_core::not_yet_ending!(),
                 " for this shape"
             ),
-            _ => return self.sentence(at),
+            _ => return self.sentence(),
         };
         said.into()
     }
@@ -8421,10 +8369,7 @@ impl TouchUnread {
     /// own solid ([`ValidationError::FaceThroughEdgeWedgeUndecided`]),
     /// or the solid touching itself at a point
     /// ([`ValidationError::BoundaryCrossesItselfUndecided`]).
-    pub(crate) fn sentence(
-        self,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> std::borrow::Cow<'static, str> {
+    pub(crate) fn sentence(self) -> std::borrow::Cow<'static, str> {
         let said: &'static str = match self {
             Self::InBand => concat!(
                 geom_core::undecided!("which side of each other their material lies on"),
@@ -8487,13 +8432,6 @@ impl TouchUnread {
                 "a face meets the point, and the kernel cannot read its normal there at all. ",
                 geom_core::kernel_defect_ending!()
             ),
-            Self::NormalFault(NormalAbort::InvalidInput {
-                convention,
-                verdict,
-            }) => {
-                return crate::face_normal::NormalAbort::torus_there(convention, verdict, at)
-                    .into();
-            }
             Self::Corrupt => concat!(
                 "the part's topology there could not be walked. ",
                 geom_core::kernel_or_file_defect_ending!()
@@ -8751,7 +8689,6 @@ mod blocked_rows {
         let causes = TouchUnread::iter().chain(
             [crate::face_normal::NormalAbort::KernelFault]
                 .into_iter()
-                .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
                 .map(TouchUnread::NormalFault),
         );
         for why in causes {
@@ -11458,15 +11395,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     match crate::boolean::carrier_pair_relation(body, a, body, b, band) {
         Ok(Ok(geom_brep::CarrierRelation::Distinct))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
-        // A torus off its ring convention is tier 3's finding; the
-        // patch door reads the pair as it reads one in band.
-        Ok(
-            Ok(_)
-            | Err(
-                geom_brep::CarrierEqError::Undecided { .. }
-                | geom_brep::CarrierEqError::OffRing { .. },
-            ),
-        ) => {
+        Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
             confirm_patch(body, (a, b), (band, region), reading, errors);
             return;
         }
@@ -11506,19 +11435,20 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(stale);
             return;
         }
-        Ok(crate::boolean::RestTangent::Line { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
             errors.push(contradicted(verdict));
             return;
         }
-        Ok(crate::boolean::RestTangent::NoLine) => {
+        Ok(crate::boolean::RestTangent::NoLocus) => {
             errors.push(pair_lane_refused(
                 a,
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a face-face record on two carriers with no closed-form tangent locus \
-                           (the locus holds a plane along a cylinder's ruling and two parallel \
-                           cylinders, and this pair is neither)",
+                           (the locus holds a plane along a cylinder's ruling, two parallel \
+                           cylinders and a coaxial pair tangent along a circle, and this pair is \
+                           none of them)",
                     reach: crate::contact::ContactReach::NoLane,
                 },
             ));
@@ -13888,9 +13818,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let want: Vec<_> = core::iter::once(crate::face_normal::NormalAbort::KernelFault)
-            .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
-            .collect();
+        let want = vec![crate::face_normal::NormalAbort::KernelFault];
         assert_eq!(faults, want, "every normal-abort row WEDGE_UNREAD samples");
     }
 
@@ -16758,8 +16686,7 @@ mod tests {
             crate::test_support_fixtures::spiric_cap(10.0, 1.0, 5.0, (v0, v1), Tol::witness()).0;
         let spiric = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 10.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(10.0, 1.0, geom_core::Tol::witness()),
             offset: 5.0,
         };
         let (start, end) = (spiric.eval(v0), spiric.eval(v1));
@@ -19068,8 +18995,7 @@ mod tests {
             let cuts = cuts.expect("decided");
             let oval = geom::Curve3::Spiric {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
                 offset: 0.5,
             };
             assert!(!cuts.is_empty(), "the straddling edge is cut");
@@ -20925,7 +20851,7 @@ mod two_carrier_records {
             let r = rig(&outline, (-1.0, 5.0), (-0.5, 0.5));
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Line { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let held = core::cell::Cell::new(0);
@@ -20961,7 +20887,7 @@ mod two_carrier_records {
             );
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Line { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let read = crate::boolean::line_through_both_faces(
@@ -21174,11 +21100,11 @@ mod two_carrier_records {
                 let b = Band::linear(tol).unwrap();
                 let line = crate::boolean::tangent_pair_at_rest(&body, wall, cap, b);
                 let desc = match &line {
-                    Ok(crate::boolean::RestTangent::Line { overlap, .. }) => {
-                        format!("Line overlap {overlap:?}")
+                    Ok(crate::boolean::RestTangent::Locus { overlap, .. }) => {
+                        format!("Locus overlap {overlap:?}")
                     }
                     Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
-                    Ok(crate::boolean::RestTangent::NoLine) => "NoLine".to_owned(),
+                    Ok(crate::boolean::RestTangent::NoLocus) => "NoLocus".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }
