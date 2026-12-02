@@ -98,16 +98,30 @@ pub enum HalfAngleRefusal {
 
 impl Tell for HalfAngleRefusal {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let told =
-            |angle: &Told, what: &str| format!("half-angle {} {what}", angle.told_in(notation));
-        f.write_str(&match self {
-            Self::Zero { angle } => told(angle, "is not positive"),
-            Self::Negative { angle } => told(angle, "is negative"),
-            Self::Right { angle } => told(angle, "is not below a quarter turn"),
-            Self::PastRight { angle } => told(angle, "is past a quarter turn"),
-            Self::NaN => "half-angle is not a number".into(),
-            Self::Unbounded { angle } => told(angle, "is not a finite angle"),
-        })
+        match self {
+            Self::Zero { angle } => {
+                write!(f, "half-angle {} is not positive", angle.told_in(notation))
+            }
+            Self::Negative { angle } => {
+                write!(f, "half-angle {} is negative", angle.told_in(notation))
+            }
+            Self::Right { angle } => write!(
+                f,
+                "half-angle {} is not below a quarter turn",
+                angle.told_in(notation)
+            ),
+            Self::PastRight { angle } => write!(
+                f,
+                "half-angle {} is past a quarter turn",
+                angle.told_in(notation)
+            ),
+            Self::NaN => f.write_str("half-angle is not a number"),
+            Self::Unbounded { angle } => write!(
+                f,
+                "half-angle {} is not a finite angle",
+                angle.told_in(notation)
+            ),
+        }
     }
 }
 

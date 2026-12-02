@@ -204,7 +204,10 @@ fn r2_overflow_edge_needle_cone() {
             _ => None,
         })
         .expect("the revolve minted a cone face");
-    println!("R2 NEEDLE CONE: public-door half_angle = {half_angle:.3e} rad");
+    println!(
+        "R2 NEEDLE CONE: public-door half_angle = {:.3e} rad",
+        half_angle.get()
+    );
     match mesh::tessellate(&needle, 0.1, Tol::witness()) {
         Ok(m) => {
             let wt = check_mesh(&m).is_ok();
