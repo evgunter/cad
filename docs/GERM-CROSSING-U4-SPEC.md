@@ -412,36 +412,53 @@ correctness claims, not reading.
 
 # U4d — the spline arms through `cross` (PR 4, after the fork)
 **Scope.**
-- `cross` reads `SplineComposite` and `SplineFace` by their enclosures, through whatever the fork's
-  answer gives it.
-- Their windows are the arm's own: `composite`'s in-band pieces and creases, and `spline_face`'s
-  undecided floor boxes, each read past as U4a's walk is (W1–W5).
-- The sweep's `spline_plane_crossings`, `composite_count`, `spline_wall_event` and `spline_interior`
-  read `cross` and `face_crossings`.
-- The trace and the census read spline pairs, and classify reads a spline edge through `cross`.
+- A meeting's place is solved or proposed ("The spline arms' lane"): the searched doors answer
+  proposals, and every reader that stores a crossing reaches a `T` through the one door.
+- The dual side of the door (the implicit-function lift) lands before this PR or in it. Without it,
+  the door's dual side refuses typed for every searched door.
+- `cross` reads `SplineComposite` and `SplineFace` for a line on the value channel. Their windows are
+  the arm's own: `composite`'s in-band pieces and creases, and `line_patch`'s undecided cells, each read
+  past as U4a's walk is (W1–W5).
+- `PoseRefusal::Enclosed` becomes `PoseRefusal::Unbuilt(route)`, naming the conic and NURBS ×
+  spline-face row.
+- The sweep's `spline_plane_crossings`, `composite_count`, `spline_wall_event`, and `spline_interior`
+  for a line span, read `cross` and `face_crossings`. `composite_count` reads `cross` before it asks to
+  store, so a dual span that clears the face builds.
+- The trace and the census read spline pairs, and classify reads a spline edge through `cross`; its
+  `stored_crossing` matches the place's shape, not the carrier's kind.
 
-**Retires**: the sweep's direct `T::spline_face_crossings` and `T::spline_chart_meetings` reads;
-`PoseRefusal::Enclosed` as a whole-span window.
-**Closes**: `cross-answers-a-spline-arm-with-a-whole-span-window`;
-`parting/the-plane-split-reads-no-crossing-of-a-spline-edge`, if classify's spline read lands here.
+**Retires**: `carrier_touch::off_face` and its `clusters`; `classify::stored_crossing`'s carrier-kind
+check; `PoseRefusal::Enclosed`. `AtRestPolicy::spline_chart_meetings` and `spline_face::isolate` stay,
+read by `spline_interior` for a conic or NURBS span alone, and retire with the Bernstein arm's row.
+**Closes**: `parting/the-plane-split-reads-no-crossing-of-a-spline-edge`, if classify's spline read
+lands here; `a-spline-crossing-at-a-dual-is-not-built` and
+`a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent`, if the lift lands here.
+`cross-answers-a-spline-arm-with-a-whole-span-window` stays open, narrowed to the conic and NURBS ×
+spline-face arm.
 
 **Claims a reviewer must falsify.**
 - No spline answer that is definite today becomes a refusal, except where a window holds a point of the
   face.
-- A refused piece or floor box is a window that encloses every meeting it can hold, a crease's included.
-- Whatever the fork answers, no scalar reaches a spline arm without a sentence saying what its answer
-  means there (DESIGN `[unrepresentable]`).
+- A refused piece or cell is a window that encloses every meeting it can hold, a crease's included.
+- No scalar reaches a searched door without a sentence saying what its answer means there (DESIGN
+  `[unrepresentable]`).
+- No reader stores a proposal except through the door, at any scalar.
+- At a dual, a stored searched crossing carries the tangent of the equation it solves, never its
+  bracket's.
 
-**Rows owed**: a spline span across a plane and across a wall, through `cross`; a spline span against a
-spline face, through `cross`; a refused piece read off the face answers no event, and one in the trim
-refuses; the trace and the census serve a spline pair. The mutants: an in-band piece read as clear; a
-window dropped; the dual's refusal skipped.
+**Rows owed**: a spline span across a plane and across a wall, through `cross`; a refused piece read
+off the face answers no event, and one in the trim refuses; the trace and the census serve a spline
+pair; a conic or NURBS span against a spline face answers `Unbuilt` in `cross`; a dual boolean whose
+spline edge clears a face builds; a plane, cylinder and torus split at `Dual64`, the stored tangent
+checked against finite differences; a compile-fail row storing a proposal without the door. The
+mutants: an in-band piece read as clear; a window dropped; the lift's tangent replaced by the bracket's;
+the dual side's refusal skipped.
 
 **Goldens and pins**: the spline rows' answers, unchanged unless a window was read off the face; the
-`AtRestPolicy` method counts in the gates, if those methods go.
+`AtRestPolicy` method counts in the gates.
 
-**Letter H, tier dual.** H: it reads the certified enclosures past their refusals. Dual: it sets how a
-scalar's certification reaches the one reading, which every reader of `cross` inherits.
+**Letter H, tier dual.** H: it reads the arms' answers past their refusals. Dual: it sets how a
+searched root becomes a stored `T` at every scalar, which every storing reader of `cross` inherits.
 
 # Standing claims (every stage)
 Every review of every stage carries these five, with the stage's instances.
@@ -528,19 +545,58 @@ and SPLICE's rows also edit. Each stage merges main before review, and its PR na
 overlaps.
 
 ## The spline arms' lane
-`curve_face::cross` is generic over every deciding scalar, the dual included. Its spline arms need a certifying lane.
+`curve_face::cross` is generic over every deciding scalar, the dual included. It takes no lane argument
+and no bound beyond `Decide`: no arm finds a meeting by certifying arithmetic, so no arm needs a lane.
 
-**At every scalar that certifies, the lane is read off the scalar.**
-- The scalar's NURBS lane comes from a sealed per-scalar trait in geom-brep. `AtRestPolicy` takes that trait as a supertrait.
-- `NurbsLaneOf` carries the two arm readings.
-- `cross` takes no lane argument.
-- `AtRestPolicy::spline_face_crossings`, `spline_chart_meetings`, the `NurbsLane` holder and `classify`'s fallback go. Every consumer reads `cross` alone.
+**A searched meeting is a proposal.** A meeting's place inside the span has one of two shapes:
+- *solved*: a root in closed form (the plane crossing, the line's quadratic and quartic, the conic ×
+  quadric first-harmonic core) holds `t: T` and `point: Point3<T>`, and at a dual carries the
+  crossing's own tangent;
+- *proposed*: a root a search found holds no `T`. It holds the candidate, its bracket, and its point on
+  the value channel (`T::Value`, DL5.2).
 
-**At a dual, a spline arm refuses with a typed not-implemented error.**
-- The error is a variant of its own, naming the arm and the scalar, so the cases are found by type later.
-- It is not a window that claims the scalar has no meaning there. A spline crossing at a dual does mean something: the certified search runs on the dual's value channel, so its decisions are the f64 run's bit for bit. Each admitted root then carries its tangent by the implicit-function theorem, `dt/dp = −(∂F/∂p)/(∂F/∂t)`, or `−J⁻¹·∂R/∂p` with the Jacobian the Krawczyk test already proves invertible.
-- That lift is filed as its own row. It needs every value channel stated `Certifies`, and a dual half of the admit door (DL5.2's sentence on the dual changes with it).
+The searched doors are the spline arms (`composite`, `line_patch`, and the conic and NURBS × spline-face
+arm once built) and the bisected analytic walks: a conic against a cylinder, cone, sphere or torus on
+the general lane, whose roots `half_angle`'s walk closes by `piece::sign_change` (`conic_quadric`,
+`circle_torus`, `ellipse_torus`). A proposed place means, at each scalar:
+- `f64`: the candidate is an end of a bracket about a sign change of the residual;
+- `Interval`: one candidate for the whole family (DL5.2);
+- a dual: the base build's candidate and bracket, bit for bit, with no tangent, since its type has none.
 
-**Why not exclude the dual by type:** the carrier's kind is run-time data in a `Body<T>`. A dual body holding spline walls is meaningful (`loft_prism` builds at `Dual64`), and booleans run at a dual for sensitivities.
+A search at `Sym` has no sentence (DESIGN `[unrepresentable]`), and is excluded by its own row
+(`work/germ/cross-runs-its-searches-at-a-sym.md`).
 
-**C5** gains one sentence: at a dual, a spline arm is not yet built, and refuses typed as such.
+Every reader that decides (order, the span's ends, the trim, counts, the trace's stop) reads either
+shape on the value channel, so `cross` answers the same meetings and windows at a dual as at `f64`.
+
+**One door stores a proposal.** A reader that stores a crossing (a parameter an edge is split at, an
+end an edge is re-anchored to) matches the shape, and gets a `T` from a proposal only through one door.
+The door is a per-scalar method with a value at every scalar:
+- where the scalar certifies, it admits the candidate by its check (DL5.2);
+- at a dual, it keeps the value's bits and adds the tangent of the equation the root solves:
+  `dt/dp = −(∂F/∂p)/F′(t)` against a face with a residual, `−J⁻¹·∂R/∂p` against a chart. It runs no
+  check: the base build made that finding (DL5.3). Each searched door already proves what the theorem
+  needs, a one-signed slope or an invertible Jacobian, and its proposal carries that with the carrier
+  and the surface or chart cell.
+- Until the dual side is built, it refuses with one typed not-implemented error, for every searched
+  door, so the cases are found by type.
+
+Storing an unadmitted proposal does not compile, at any scalar. The lift runs at the door, so only a
+stored root is lifted. The dual side lands before U4d or with it: today a bisected conic × quadric or
+conic × torus crossing is stored at a dual with its bracket's tangent, unchecked
+(`work/germ/a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent.md`).
+
+**The conic and NURBS × spline-face arm** is its own row
+(`work/inside/cross-answers-a-spline-arm-with-a-whole-span-window.md`): it decides at `T: Decide` by
+signs of Bernstein coefficients, as the line × patch arm does. `spline_face::isolate` (Krawczyk),
+`AtRestPolicy::spline_chart_meetings` and `PoseRefusal::Enclosed` retire with it. Until it lands the
+pair is an unbuilt route in `cross` (`PoseRefusal::Unbuilt(route)`, naming that row), and the sweep's
+`spline_interior` keeps its `spline_chart_meetings` read for those spans alone.
+
+**Why no lane on the scalar:** the lane is certifying arithmetic, and only the admit door holds it.
+A scalar's lanes are an associated type, never an `Option` (DL5.3); `nurbs_lane()`'s `Option` is
+SHELL's `the-policys-other-lanes-encode-certification-rights-as-a-runtime-none`.
+
+**C5** carries this as one sentence: a searched meeting is a proposal and holds no `T`; a dual reads
+the arm's selection as its base does; storing a searched crossing at a dual is not yet built and refuses
+typed as such.

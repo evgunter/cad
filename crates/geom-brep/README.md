@@ -1358,10 +1358,14 @@ closed pose, and its method is its one reading. The ring composite (a
 spline span against an analytic face) decides by `Decide` signs on
 Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
-`[simple.conditioned]`), so it answers at every deciding scalar; a
-crossing it finds is a proposal, read ON the surface and admitted only
-where the body stores it (`NurbsLane::admit_crossing`, DUAL-DESIGN
-DL5.2). The spline-face arm reads by enclosures. A run of a spline span
+`[simple.conditioned]`), so it decides on the value channel and
+answers at every deciding scalar, a dual the meetings its base build
+finds; a crossing it finds is a proposal, read ON the surface and
+admitted only where the body stores it (`NurbsLane::admit_crossing`,
+DUAL-DESIGN DL5.2). The spline-face arm reads by enclosures. A
+searched meeting is a proposal and holds no `T`; a dual reads the arm's
+selection as its base does; storing a searched crossing at a dual is
+not yet built and refuses typed as such. A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose
