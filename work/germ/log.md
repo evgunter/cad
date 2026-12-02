@@ -2598,3 +2598,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Lane checks: workspace clippy clean; fast set 12616/12616.
   - Merged over queued hosted CI on the same grounds as S3b. The lane is archived.
   - S3c was told the spindle case retires with its check-1 arm, along with the variant if nothing else reaches it.
+- 2026-12-02 19:47 — **U4d frozen:** PR 8019 at `df97f001` (code `6231e533`).
+  - 7920 is converted to ruling C. All of run's readers decide, so `run` is on the value channel; deviation 4 drops the edge-box quick reject there.
+  - The lane's tests:
+    - fast set green at unset ε and 1e-6, with main's two reds at 1e-12;
+    - the slow set's 32 reds are all main's; three new green/ rows are filed.
+- 2026-12-02 19:55 — **U4d dual review dispatched:** two Opus reviewers concurrently on one brief (`~/.local/share/cad-work/germ-u4d-review/brief.md`). No draw (Fable outage, rule 12).
+  - Freed 26 GB of merged-review clones and targets beforehand (8015 r2, 7998 r1).
