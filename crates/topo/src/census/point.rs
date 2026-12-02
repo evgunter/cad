@@ -407,9 +407,24 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(_) => match found.meetings.first() {
-                Some(m) if matches!(m.on_span, OnSpan::Inside { .. }) => Touch::At(m.point),
-                _ => Touch::Apart,
+            Pose::Tangent(touch) => match found.meetings.first().map(|m| (m.on_span, m.point)) {
+                Some((OnSpan::Inside { .. }, at)) => Touch::At(at),
+                // A touch the end rule gives an end by its run: its
+                // in-band arc reaches the end, and the meeting is the
+                // end's with the surface. The record is of the edge's
+                // interior, which holds the touch's own point wherever
+                // that point is decided inside the span, clear of both
+                // ends by its chord; at an end or past it the touch is
+                // the vertex's, and a chord in the band's gap escalates.
+                Some((OnSpan::Joined { .. }, _)) => match span.span().place_param(touch.at, band) {
+                    Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                    Ok(_) => Touch::Apart,
+                    Err(cause) => {
+                        errors.push(ValidationError::CensusEscalated { cause });
+                        return Read::Pushed;
+                    }
+                },
+                Some((OnSpan::End(_), _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
             Pose::Lies => {

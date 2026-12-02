@@ -63,7 +63,9 @@ fn crossing<T: crate::ScalarLanes>(net: &NurbsCurve3<T>, surface: &Surface<T>) -
     match found.meetings[..] {
         [m] => match m.on_span {
             OnSpan::Inside { t } => t,
-            OnSpan::End(end) => panic!("the crossing reads at {end:?}"),
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => {
+                panic!("the crossing reads at {end:?}")
+            }
         },
         ref other => panic!("one crossing: {other:?}"),
     }

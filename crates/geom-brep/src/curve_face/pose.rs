@@ -341,6 +341,11 @@ pub fn pose<T: ScalarLanes>(
     })
 }
 
+/// The end rule's run, read on the arm's surface ([`reaches`]): whether
+/// the carrier over these parameters is everywhere decided on it
+/// ([`super::carrier_distance::run_on`]).
+pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> bool;
+
 // ------------------------------------------------------------- the cull
 
 /// **`Apart`'s first stage on the conic arms: the ball cull**
@@ -713,12 +718,17 @@ fn arc<T: Real>(g: &Graze<T>, width: T) -> T {
 /// [`PoseRung::Kappa`] in band, from [`reaches`] or [`curvature`]; the
 /// arm's own refusal where it could not confirm the root.
 /// Every refusal is a window over the reach ([`graze_reach`]).
-fn kappa<T: Decide>(span: &Span<'_, T>, g: Graze<T>, band: Band) -> Result<Pose<T>, Refused<T>> {
+fn kappa<T: Decide>(
+    span: &Span<'_, T>,
+    on: OnRun<'_, T>,
+    g: Graze<T>,
+    band: Band,
+) -> Result<Pose<T>, Refused<T>> {
     let local = |why| Refused {
         why,
         window: local(span, graze_reach(&g, band), band),
     };
-    match reaches(span, g, band).map_err(local)? {
+    match reaches(span, on, g, band).map_err(local)? {
         Ok(reaching) => reaching
             .confirmed()
             .and_then(|confirmed| curvature(span, confirmed, band))
@@ -750,11 +760,12 @@ fn graze_reach<T: Real>(g: &Graze<T>, band: Band) -> (T, T) {
 /// otherwise a window over the reach, clipped to the span.
 fn graze_window<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     g: Graze<T>,
     why: PoseRefusal,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    match reaches(span, g, band) {
+    match reaches(span, on, g, band) {
         Ok(Err(apart)) => Ok(apart),
         Ok(Ok(_)) | Err(_) => Err(Refused {
             why,
@@ -764,8 +775,9 @@ fn graze_window<T: Decide>(
 }
 
 /// **Where the root is**: its reach `arc(Kε)`, the one arc the touch is
-/// read by against the span. Inside the span or at an end
-/// (`Span::place_param`; an endless span has none), it reaches the span.
+/// read by against the span. Inside the span, at an end or an end's by a
+/// run on the surface (the span's end rule, [`Span::place_root`], `on`
+/// its certificate; an endless span has no end), it reaches the span.
 /// Past it, the reach's overlap with the span, `min(t₁, at + r) −
 /// max(t₀, at − r)` metered at the span's least speed
 /// (`curve_face_pose_graze_reach`): definitely negative, every span point
@@ -780,12 +792,14 @@ fn graze_window<T: Decide>(
 /// overlap, in the gap or in the zero band.
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     g: Graze<T>,
     band: Band,
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    if span.place_param(g.at, band).map_err(&in_band)? == crate::curve_pair::Place::Past {
+    let place = span.place_root(g.at, |_, run| on(run), band);
+    if place.map_err(&in_band)? == crate::curve_pair::RootPlace::Past {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
         // at the copy of the reach nearest the middle, which is where a
@@ -863,6 +877,8 @@ fn plane<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
     let geom::Surface::Plane { frame, .. } = *surface else {
         return Err(
             PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
@@ -872,7 +888,7 @@ fn plane<T: ScalarLanes>(
     let carrier = span.carrier();
     let (t0, t1) = span.params();
     match (carrier.conic(), carrier) {
-        (Some(conic), _) => plane_conic(span, &conic, (surface, (origin, normal)), band),
+        (Some(conic), _) => plane_conic(span, on, &conic, (surface, (origin, normal)), band),
         (None, &geom::Curve3::Line(line)) => Ok(plane_line(span, line, (t0, t1), surface, band)?),
         (None, _) => Err(PoseRefusal::Fault(
             "the plane arm was handed a carrier that is not a line or a conic",
@@ -944,6 +960,7 @@ fn plane_line<T: ScalarLanes>(
 /// over the graze's reach ([`graze_window`]).
 pub(super) fn plane_conic<T: ScalarLanes>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     (surface, (origin, normal)): (&geom::Surface<T>, (Point3<T>, geom_core::Vec3<T>)),
     band: Band,
@@ -1026,9 +1043,10 @@ pub(super) fn plane_conic<T: ScalarLanes>(
                 roots: [turn.near(falling, near), turn.near(rising, near)],
             })))
         }
-        Ok(Sign::Zero) => kappa(span, graze(extreme()?), band),
+        Ok(Sign::Zero) => kappa(span, on, graze(extreme()?), band),
         Err(diag) => graze_window(
             span,
+            on,
             graze(extreme()?),
             PoseRefusal::in_band(PoseRung::BellyGraze)(diag),
             band,
@@ -1250,6 +1268,8 @@ fn line<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
     let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(
             PoseRefusal::Fault("the line arm was handed a carrier that is not a line").into(),
@@ -1260,6 +1280,7 @@ fn line<T: ScalarLanes>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             line_wall(
                 span,
+                on,
                 line,
                 (geom::Line { origin, dir: axis }, radius.get()),
                 surface,
@@ -1268,7 +1289,7 @@ fn line<T: ScalarLanes>(
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            line_sphere(span, line, (center, radius.get()), surface, band)
+            line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1276,6 +1297,7 @@ fn line<T: ScalarLanes>(
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             line_cone(
                 span,
+                on,
                 line,
                 (
                     geom::Line {
@@ -1350,6 +1372,7 @@ impl<T: Decide> LineQuadric<T> {
     fn pose(
         self,
         span: &Span<'_, T>,
+        on: OnRun<'_, T>,
         surface: &geom::Surface<T>,
         band: Band,
     ) -> Result<Pose<T>, Refused<T>>
@@ -1378,7 +1401,7 @@ impl<T: Decide> LineQuadric<T> {
                 value,
                 bend,
                 radius,
-            } => kappa(span, graze(at, value, bend, radius), band),
+            } => kappa(span, on, graze(at, value, bend, radius), band),
             Self::Undecided {
                 diag,
                 at,
@@ -1387,6 +1410,7 @@ impl<T: Decide> LineQuadric<T> {
                 radius,
             } => graze_window(
                 span,
+                on,
                 graze(at, value, bend, radius),
                 PoseRefusal::in_band(PoseRung::Discriminant)(diag),
                 band,
@@ -1401,6 +1425,7 @@ impl<T: Decide> LineQuadric<T> {
 /// at the span's middle), then the discriminant ([`discriminant`]).
 fn line_wall<T: ScalarLanes>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     wall: (geom::Line<T>, T),
     surface: &geom::Surface<T>,
@@ -1414,7 +1439,7 @@ fn line_wall<T: ScalarLanes>(
         band,
     )
     .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
-    .pose(span, surface, band)
+    .pose(span, on, surface, band)
 }
 
 /// [`line_wall`]'s span-free half, over the line's run `(t0, t1)`. A
@@ -1467,13 +1492,14 @@ pub(super) fn line_wall_read<T: Decide>(
 /// a line never lies on a sphere.
 fn line_sphere<T: ScalarLanes>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     sphere: (Point3<T>, T),
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     line_sphere_read(line, sphere, super::line_quadric::About::Start, band)
-        .pose(span, surface, band)
+        .pose(span, on, surface, band)
 }
 
 /// [`line_sphere`]'s span-free half.
@@ -1836,6 +1862,7 @@ pub(super) fn line_cone_read<T: Decide>(
 /// past it), widened by `Kε`.
 fn line_cone<T: ScalarLanes>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     line: geom::Line<T>,
     cone: (geom::Line<T>, T),
     surface: &geom::Surface<T>,
@@ -1881,7 +1908,7 @@ fn line_cone<T: ScalarLanes>(
                 turn: false,
                 confirm,
             };
-            return kappa(span, graze, band);
+            return kappa(span, on, graze, band);
         }
     })
 }
@@ -1897,6 +1924,8 @@ fn conic_quadric<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
@@ -1904,7 +1933,9 @@ fn conic_quadric<T: ScalarLanes>(
         return Ok(Pose::Apart);
     }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
-        QuadricHarmonics::First(first) => first_harmonic(span, &conic, first, None, surface, band),
+        QuadricHarmonics::First(first) => {
+            first_harmonic(span, on, &conic, first, None, surface, band)
+        }
         QuadricHarmonics::Lane { h, noise, cone } => {
             if let &geom::Surface::Cone {
                 frame: cone_frame,
@@ -1918,7 +1949,7 @@ fn conic_quadric<T: ScalarLanes>(
                     return Ok(through);
                 }
             }
-            lane(span, &conic, surface, (&h, noise), cone, band)
+            lane(span, on, &conic, surface, (&h, noise), cone, band)
         }
     }
 }
@@ -2059,6 +2090,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// `|res|/|F|` where `F` is a cone's form.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
     (h, noise): (&crate::ConicHarmonics<T>, T),
@@ -2066,7 +2098,7 @@ fn lane<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     match lane_first_as("curve_face_pose_second_harmonic", (h, noise), band) {
-        Ok(Some(first)) => first_harmonic(span, conic, first, cone, surface, band),
+        Ok(Some(first)) => first_harmonic(span, on, conic, first, cone, surface, band),
         Ok(None) => Ok(Pose::Isolated(Form(Formed::Ladder))),
         Err(_) => {
             Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder))))
@@ -2187,6 +2219,7 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
 ///   otherwise.
 fn first_harmonic<T: ScalarLanes>(
     span: &Span<'_, T>,
+    on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     h: super::circle_roots::FirstHarmonic<T>,
     cone: Option<T>,
@@ -2261,7 +2294,7 @@ fn first_harmonic<T: ScalarLanes>(
             return match extreme(h.hi)? {
                 (Sign::Negative, _) => Ok(Pose::Apart),
                 (Sign::Positive, _) => {
-                    graze_window(span, at_extreme(phi + T::pi(), h.lo, Ok(())), why, band)
+                    graze_window(span, on, at_extreme(phi + T::pi(), h.lo, Ok(())), why, band)
                 }
                 (Sign::Zero, _) => Err(why.into()),
             };
@@ -2273,7 +2306,7 @@ fn first_harmonic<T: ScalarLanes>(
     let (hi, hi_read) = match extreme(h.hi) {
         Ok(read) => read,
         Err(why) if lo == Sign::Negative => {
-            return graze_window(span, at_extreme(phi, h.hi, Ok(())), why, band);
+            return graze_window(span, on, at_extreme(phi, h.hi, Ok(())), why, band);
         }
         Err(why) => return Err(why.into()),
     };
@@ -2307,7 +2340,7 @@ fn first_harmonic<T: ScalarLanes>(
             }
         });
         let g = at_extreme(at, extreme, confirm);
-        kappa(span, g, band)
+        kappa(span, on, g, band)
     };
     match (lo, hi) {
         (Sign::Negative, Sign::Positive) => Ok(Pose::Isolated(Form(Formed::FirstHarmonic(h)))),
