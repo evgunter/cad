@@ -783,7 +783,8 @@ pub(crate) struct FaceInputs {
     pub(crate) k: f64,
     pub(crate) surface: Surface<f64>,
     pub(crate) sense: bool,
-    /// Outer loop first, then rings in face order; each in walk order.
+    /// Outer loop first, then rings in face order; each in walk order. A
+    /// lone-vertex ring is a loop with no edges.
     pub(crate) loops: Vec<Vec<EdgeInputs>>,
 }
 
@@ -791,7 +792,8 @@ impl FaceInputs {
     /// Read the face's inputs off the body, the chord pass and, on the
     /// trimmed lane, the face's `domain` (`trimmed::face_domain`, `None` on
     /// the other lanes). Refuses exactly where the lanes refuse on the same
-    /// reads (a missing entity, an empty loop, a null-scaffold edge).
+    /// reads (a missing entity, a null-scaffold edge); a lone-vertex ring,
+    /// which one lane reads past and another refuses, is folded instead.
     ///
     /// This clones every carrier, pcurve and chord position list of
     /// the face, hit or miss, once per picture: the memo's whole cost
@@ -832,13 +834,24 @@ impl FaceInputs {
             })
             .unwrap_or_default();
         for (lk, _, _) in face.loops() {
-            // A lone-vertex ring bounds no area (`topo`'s
-            // `FaceView::area_loops`) and no lane reads it, so the key does
-            // not: a hit is answered for the face a fresh run meshes.
+            // A lone-vertex ring is a fact of the face: it bounds no area
+            // (`topo`'s `FaceView::area_loops`) and the trimmed lane reads
+            // past it, but the planar lane walks every loop and refuses it
+            // (`walk::loop_half_edges`, `EmptyLoop`). So the key neither
+            // refuses on it (the wall would refuse through the memo and
+            // mesh through `tessellate`) nor skips it (a ringed plane face
+            // would share its ring-free twin's entry and be served where
+            // `tessellate` refuses): it folds the loop as one with no
+            // edges, at its slot in face order. No cycle has no edges, so
+            // that marker names this loop's kind and nothing else, and its
+            // vertex is not folded because no lane reads more of the ring
+            // than that it is there: each lane's answer is a function of
+            // the face's other inputs and of which loops are rings.
             if matches!(
                 body.get_loop(lk).map(|l| &l.boundary),
                 Some(topo::LoopBoundary::Empty { .. })
             ) {
+                loops.push(Vec::new());
                 continue;
             }
             let walk = loop_half_edges(body, lk, fk)?;

@@ -1898,10 +1898,10 @@ fn a_ring_that_is_one_vertex_bounds_no_area() {
         lift.rings().is_empty(),
         "a lone vertex is no ring of the lift"
     );
-    // The lanes read past the lone vertex (the trimmed lane's walk over
-    // every loop of the face retired with `mesh::join`), and so does the
-    // memo's key: the wall meshes, closed, through either door, to the
-    // same bytes.
+    // The wall's lane reads past the lone vertex (the trimmed lane's walk
+    // over every loop of the face retired with `mesh::join`), and the
+    // memo's key folds it as a loop with no edges: the wall meshes,
+    // closed, through either door, to the same bytes.
     for delta in [0.1, 1e-2, 1e-3] {
         let plain = mesh::tessellate(&body, delta, tol())
             .unwrap_or_else(|e| panic!("δ {delta}: the wall meshes, got {e:?}"));
@@ -1921,6 +1921,116 @@ fn a_ring_that_is_one_vertex_bounds_no_area() {
                     .all(|(a, b)| a.same_bits(*b)),
             "δ {delta}: the memo's door meshes the same bytes"
         );
+    }
+}
+
+/// The rod of [`a_ring_that_is_one_vertex_bounds_no_area`] with a lone
+/// vertex struck at `at` into its face of `kind` whose outer loop starts at
+/// `z`'s sign (`mev_line` from that loop's first half-edge, `kemr` of the
+/// strut, the rows minted), and that face.
+fn lone_ring_into(kind: SurfaceKind, top: bool, at: Point3<f64>) -> (Body<f64>, FaceKey) {
+    let mut body = rod(1.0, -2.0, 4.0);
+    let first_of = |body: &Body<f64>, fk: FaceKey| {
+        let outer = body.get_face(fk).expect("the face").outer;
+        match body.get_loop(outer).expect("its loop").boundary {
+            topo::LoopBoundary::Cycle { first } => first,
+            topo::LoopBoundary::Empty { .. } => panic!("the rod's loops have half-edges"),
+        }
+    };
+    let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
+    let (fk, _) = body
+        .faces()
+        .find(|(fk, _)| {
+            kind_of(&body, *fk) == kind && {
+                let start = body.get_half_edge(first_of(&body, *fk)).expect("a half-edge").start;
+                kind != SurfaceKind::Plane || (points[&start].z > 0.0) == top
+            }
+        })
+        .expect("the face");
+    let first = first_of(&body, fk);
+    let strut = body
+        .mev_line(MevSite::Fan { he1: first, he2: first }, at, tol())
+        .expect("the strut");
+    body.kemr(strut.he_plus, strut.he_minus).expect("the ring");
+    topo::mint_pcurves(&mut body, tol()).expect("the rows mint");
+    let rings = body.get_face(fk).expect("the face").rings.clone();
+    assert!(
+        rings.len() == 1
+            && matches!(
+                body.get_loop(rings[0]).expect("the ring").boundary,
+                topo::LoopBoundary::Empty { .. }
+            )
+            && topo::validate(&body).is_ok(),
+        "{kind:?}: the face holds one ring, a lone vertex, and the body validates"
+    );
+    (body, fk)
+}
+
+/// One door's answer, as bytes: the patches and the positions' bits where
+/// it meshes, the refusal where it refuses.
+fn door_answer(r: Result<mesh::Mesh, mesh::TessellateError>) -> String {
+    match r {
+        Err(e) => format!("refused {e:?}"),
+        Ok(m) => {
+            let bits: Vec<[u64; 3]> = m
+                .positions
+                .iter()
+                .map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+                .collect();
+            format!("meshed {:?} {bits:?}", m.patches)
+        }
+    }
+}
+
+/// **A lone ring answers alike through both doors.** A lone vertex struck
+/// into the rod's top cap (a plane) and, apart, into its wall: each door,
+/// `tessellate`, `tessellate_with` on a fresh memo, and `tessellate_with`
+/// on a memo that has just meshed the ring-free rod (the twin), gives the
+/// same answer, byte for byte where it meshes. The memo's key folds the
+/// ring (`memo::FaceInputs::gather`), so the ringed face never takes its
+/// twin's entry: the cap refuses `EmptyLoop` through every door (its lane
+/// walks every loop) and the wall meshes through every door (its lane reads
+/// past the ring). A ringed face of another curved kind is routed to the
+/// trimmed lane as the wall is (`tessellate::route_of`), so no rectangle
+/// lane face holds one. Red when the key skips the ring: the twin's entry
+/// then answers the cap.
+#[test]
+fn a_lone_ring_answers_alike_through_both_doors() {
+    let cases = [
+        ("the top cap", SurfaceKind::Plane, Point3::new(0.3, 0.2, 2.0), false),
+        (
+            "the wall",
+            SurfaceKind::Cylinder,
+            Point3::new(0.6f64.cos(), 0.6f64.sin(), 0.3),
+            true,
+        ),
+    ];
+    for (what, kind, at, meshes) in cases {
+        let (body, _) = lone_ring_into(kind, true, at);
+        let twin = rod(1.0, -2.0, 4.0);
+        for delta in [0.1, 1e-2] {
+            let plain = door_answer(mesh::tessellate(&body, delta, tol()));
+            let fresh = door_answer(
+                mesh::tessellate_with(&body, delta, tol(), &mut mesh::PatchMemo::new())
+                    .map(|t| t.mesh),
+            );
+            let mut memo = mesh::PatchMemo::new();
+            mesh::tessellate_with(&twin, delta, tol(), &mut memo)
+                .unwrap_or_else(|e| panic!("δ {delta}: the twin meshes, got {e:?}"));
+            let after = door_answer(
+                mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh),
+            );
+            let short = |s: &str| s.chars().take(120).collect::<String>();
+            assert!(
+                plain.starts_with(if meshes { "meshed" } else { "refused EmptyLoop" })
+                    && fresh == plain
+                    && after == plain,
+                "{what} δ {delta}: plain {} | memo fresh {} | twin first, then {}",
+                short(&plain),
+                short(&fresh),
+                short(&after)
+            );
+        }
     }
 }
 
