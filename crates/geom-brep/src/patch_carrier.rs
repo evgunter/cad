@@ -290,7 +290,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Cone {
             frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         }
     }
 

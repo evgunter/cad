@@ -129,7 +129,7 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
         },
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         },
     ] {
         let mut body = crate::Body::<f64>::new();

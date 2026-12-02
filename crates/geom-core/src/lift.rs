@@ -147,3 +147,22 @@ impl<T, U, F: Fn(T) -> U> Lift<T, U> for Stated<F> {
         (self.0)(x)
     }
 }
+
+/// **A test's own fallible map as a lift**: [`Stated`]'s twin for
+/// [`TryLift`]. No sealed fallible lift lands a value off its type's
+/// range ([`CertifiedPoint`] answers only on a point the value already
+/// held), so this is the one way a row reaches the mint a `try_lifted`
+/// re-reads its image by.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug)]
+pub struct StatedTry<F>(pub F);
+
+#[cfg(any(test, feature = "test-support"))]
+impl<F> sealed::Sealed for StatedTry<F> {}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
+    fn try_of(&self, x: T) -> Option<U> {
+        (self.0)(x)
+    }
+}

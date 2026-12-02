@@ -31,8 +31,10 @@
 //!   `torus_tube_positive` takes on the torus — and it is a posture, not a
 //!   numerical necessity: `sin α` of a stored `α` is relatively exact,
 //!   and a quotient by it is the correctly rounded value for the datum
-//!   as stored. A body at rest holds the convention against ZERO (tier-3
-//!   check 1), so a cone that validates can be refused here. Whether the
+//!   as stored. A cone holds the convention exactly from its mint
+//!   (`geom::HalfAngle`, strictly inside `(0, π/2)`), so a cone the
+//!   kernel holds can be refused here, and the trilean can read `sin α`
+//!   or `cos α` Zero or undecided, never Negative. Whether the
 //!   convention is a band question or a datum-sign question is open
 //!   (`work/germ/the-tube-and-radius-guards-decide-on-the-band-where-check-1-reads-lo.md`),
 //!   and these trileans follow the band side until that is ruled.
@@ -2208,7 +2210,7 @@ pub fn plane_cone_apex_extrema<T: Real>(
     let &Surface::Cone { half_angle, .. } = cone else {
         return None;
     };
-    let fan = ApexFan::of(&cone.frame()?, half_angle);
+    let fan = ApexFan::of(&cone.frame()?, half_angle.get());
     let phi = fan.azimuth(normal);
     Some([fan.ruling(phi).get(), fan.ruling(phi + T::pi()).get()])
 }
@@ -2517,7 +2519,7 @@ pub fn plane_cone_section<T: Decide>(
                 PN_APEX_PAIR_REACH,
                 pair_bound(
                     reach,
-                    (apex, a, half_angle, seam_width),
+                    (apex, a, half_angle.get(), seam_width),
                     (discr, steep, s),
                     gap,
                     Rounded {
@@ -3293,7 +3295,7 @@ pub fn cone_sphere_section<T: Decide>(
     };
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (frame, half_angle),
+        (frame, half_angle.get()),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -3444,7 +3446,7 @@ pub fn cone_torus_section<T: Decide>(
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (frame, half_angle),
+        (frame, half_angle.get()),
         (center, axis, ring),
         lever.into().below(),
         band,
@@ -3858,7 +3860,7 @@ mod apex_fan_rows {
                 axis,
                 (u - axis * u.dot(axis)).normalize(),
             ),
-            half_angle: half,
+            half_angle: geom::HalfAngle::fixture(half),
         }
     }
 

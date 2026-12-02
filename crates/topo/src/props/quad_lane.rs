@@ -953,7 +953,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         } => {
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
             geom_brep::props::require_cone_cap(
-                (frame.origin(), frame.axis_unit(), *half_angle),
+                (frame.origin(), frame.axis_unit(), half_angle.get()),
                 &edges,
                 band,
             )?;
@@ -966,7 +966,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
             let (sin_a, _) =
-                geom_brep::implicit::cone_sin_cos(*half_angle, Interval::from_certified);
+                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }

@@ -10593,7 +10593,7 @@ mod tests {
         let (keys, lookup) = table(vec![
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: half,
+                half_angle: geom::HalfAngle::fixture(half),
             },
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),

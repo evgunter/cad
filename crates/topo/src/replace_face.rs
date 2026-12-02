@@ -1337,7 +1337,7 @@ fn transport_curve<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 d,
             );
             let (sin_a, cos_a) = half_angle.sin_cos();
@@ -2505,7 +2505,7 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 d,
             )
             .shift()
@@ -5264,7 +5264,7 @@ mod pose_reach_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let edge = Curve3::line(
             Point3::new(2.0, -2.0, 0.0),
@@ -5381,7 +5381,7 @@ mod pose_reach_rows {
     fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(x, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -5433,7 +5433,7 @@ mod pose_reach_rows {
         let theta: f64 = 0.5 * band().zero() / 1.5;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let cylinder = |origin, axis| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
@@ -5485,7 +5485,7 @@ mod pose_reach_rows {
         let lever = (Point3::new(1.0, 0.0, 1.1_f64) - Point3::origin()).norm();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         for (k, serves) in [(0.8, true), (1.3, false)] {
             let theta: f64 = k * band().zero() / lever;
@@ -5860,7 +5860,7 @@ mod pair_over_its_span_rows {
         let alpha = (1.0_f64 / 64.0).asin();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -5940,7 +5940,7 @@ mod pair_over_its_span_rows {
         let alpha = core::f64::consts::PI / 12.0;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let lean = (-1.0_f64 / 512.0).acos() - alpha;
         let n = Vec3::new(lean.sin(), 0.0, lean.cos());
@@ -6591,7 +6591,7 @@ mod moved_radius_rows {
         // A parallel of the 45° cone at height 1: radius 1.
         let cone = Surface::Cone {
             frame: frame_at(0.0),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         assert!(escalates_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;

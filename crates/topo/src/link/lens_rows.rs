@@ -1520,7 +1520,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
                         x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
                         y,
                     ),
-                    half_angle: T::from_f64(alpha),
+                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
                 },
                 true,
                 1.0 / (3.0 * alpha.tan()),

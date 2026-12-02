@@ -498,7 +498,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(
@@ -555,7 +555,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
@@ -683,7 +683,7 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;

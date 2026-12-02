@@ -71,6 +71,46 @@ fn sliver_radius_is_typed() {
 /// band's escalation edge lies within twice its zero.
 const NARROW_K: &str = "1.5";
 
+/// **A cone wall whose angle to the axis rounds to a quarter turn is
+/// refused typed, at the half-angle's mint.** The top edge rises `δ`
+/// along the axis, which the band reads clear of zero, over a radial
+/// run of `4e16·δ`: oblique on the band, and `atan` of the slope is the
+/// `f64` nearest π/2, which is no half-angle. The refusal names the
+/// wall and one recourse.
+///
+/// Mutant: `classify_segment` minting through a clamp to one ulp under
+/// a quarter turn builds a cone here.
+#[test]
+fn a_cone_wall_a_quarter_turn_off_the_axis_has_no_half_angle() {
+    let rise = 100.0 * eps();
+    let run = 4e16 * rise;
+    let lp = ProfileLoop::polygon([
+        Point2::new(1.0, 0.0),
+        Point2::new(1.0 + run, 0.0),
+        Point2::new(1.0 + run, 1.0),
+        Point2::new(1.0, 1.0 + rise),
+    ]);
+    let vp = validated(vec![lp]);
+    let e = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err();
+    match &e {
+        RevolveError::WallHalfAngle {
+            segment_index,
+            refusal: geom::HalfAngleRefusal::Right { angle },
+            ..
+        } => {
+            assert_eq!(*segment_index, 2);
+            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        }
+        other => panic!("a wall at a quarter turn has no half-angle: {other:?}"),
+    }
+    let text = e.to_string();
+    assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
+    assert!(
+        text.starts_with("the cone swept by profile loop 0 segment 2 has no half-angle: "),
+        "{text}"
+    );
+}
+
 /// **A cylinder wall from a vertex the band reads on the axis has no
 /// radius**, at a K under 2. The loop's left side runs from `0.9ε` to
 /// `1.6ε` off the axis: at K = 1.5 the first reads on the axis and the

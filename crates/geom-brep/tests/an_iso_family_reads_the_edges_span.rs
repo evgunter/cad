@@ -40,7 +40,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: PI / 6.0,
+        half_angle: geom::HalfAngle::fixture(PI / 6.0),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),

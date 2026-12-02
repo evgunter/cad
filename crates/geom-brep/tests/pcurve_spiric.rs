@@ -516,7 +516,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
         ),
         (

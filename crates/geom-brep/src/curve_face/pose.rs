@@ -1173,7 +1173,7 @@ fn line<T: Decide>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle,
+                    half_angle.get(),
                 ),
                 band,
             )
@@ -1786,9 +1786,11 @@ fn conic_quadric<T: Decide>(
             },
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_harmonics(&conic, (apex, axis, half_angle));
+            let h = door::cone_harmonics(&conic, (apex, axis, half_angle.get()));
             let noise = door::cone_noise(&h);
-            if let Some(through) = conic_apex(span, &conic, (apex, axis, half_angle), &h, band)? {
+            if let Some(through) =
+                conic_apex(span, &conic, (apex, axis, half_angle.get()), &h, band)?
+            {
                 return Ok(through);
             }
             lane(span, on, &conic, surface, (&h, noise), Some(h.floor), band)
@@ -1857,7 +1859,10 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
                 frame, half_angle, ..
             },
         ) => {
-            let h = door::cone_harmonics(&conic, (frame.origin(), frame.axis_unit(), half_angle));
+            let h = door::cone_harmonics(
+                &conic,
+                (frame.origin(), frame.axis_unit(), half_angle.get()),
+            );
             Some(lane_noise(door::cone_noise(&h), hypot(h.c2, h.s2)))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {

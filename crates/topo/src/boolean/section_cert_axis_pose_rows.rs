@@ -337,7 +337,7 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
     let d = tilted(tilt);
     let cone = Surface::Cone {
         frame: geom::Frame::new(at, d, Vec3::unit_y()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     for rise in [0.5, 0.0] {
         let s = classify(
@@ -360,11 +360,11 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
         // `0.5` m up), inside the ball.
         let apexes = Surface::Cone {
             frame: geom::Frame::new(at + d * rise, d, Vec3::unit_y()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let first = Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_y()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let s = classify(
             &first,

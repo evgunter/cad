@@ -152,7 +152,11 @@ pub(crate) enum Recognition {
     IllConditioned {
         /// The kind whose estimator declined.
         kind: PromotedKind,
-        /// The margin that fell inside ε_in (meters).
+        /// The length the estimator could not answer on (meters): for
+        /// a margin read at the file's band, the one that fell inside
+        /// ε_in; for the cone's quarter-turn decline, the samples'
+        /// separation along the axis, too short against their radial
+        /// run for any half-angle ([`estimate_cone`]).
         margin: f64,
     },
 }
@@ -205,9 +209,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         };
     }
     let curved: [(PromotedKind, Estimator); 3] = [
-        (PromotedKind::Cone, |patch, file| {
-            Ok(estimate_cone(patch, file))
-        }),
+        (PromotedKind::Cone, estimate_cone),
         (PromotedKind::Sphere, estimate_sphere),
         (PromotedKind::Torus, estimate_torus),
     ];
@@ -243,7 +245,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
 ///
 /// `Err(margin)` is the estimator declining at the band, as the
 /// cylinder's is: the sphere's, at a radius the file's band does not
-/// read positive.
+/// read positive; the cone's, at a slope no half-angle holds.
 type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Result<Option<Surface<f64>>, f64>;
 
 /// The curved-kind certificate (module docs): `candidate` and its
@@ -648,7 +650,27 @@ fn seam_reference(
 /// heights `h` and axial distances `ρ` along it give `tan α` as the slope
 /// `Δρ/Δh` and the apex where `ρ` reaches zero, the axis oriented so the
 /// slope is positive (the patch on the opening nappe).
-fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+///
+/// A slope whose angle is no half-angle ([`geom::HalfAngle::new`]: one
+/// so steep its arctangent rounds to a quarter turn) is no cone the
+/// kernel can pose: the estimator declines with the length that vanished,
+/// the two samples' separation along the axis, `|h₂ − h₀|`, which the
+/// slope `Δρ/Δh` divides by and which is too short against their radial
+/// run `Δρ` for `atan` to land under `RIGHT`.
+fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, slope, rise)) = cone_pose(patch, file) else {
+        return Ok(None);
+    };
+    match geom::HalfAngle::new(slope.atan()) {
+        Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
+        Err(_) => Err(rise),
+    }
+}
+
+/// [`estimate_cone`]'s frame, its slope `tan α` and the two samples'
+/// separation along the axis `|h₂ − h₀|`, before the half-angle is
+/// minted.
+fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;
     let s2 = curvature_at(patch, DIAGONAL[2], DIAGONAL[2])?;
     let base = s0.centre();
@@ -660,6 +682,7 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     };
     let (h0, rho0) = read(s0.point, axis);
     let (h2, rho2) = read(s2.point, axis);
+    let rise = (h2 - h0).abs();
     let (mut h0, mut slope) = (h0, (rho2 - rho0) / (h2 - h0));
     if slope < 0.0 {
         axis = -axis;
@@ -687,10 +710,11 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some(Surface::Cone {
-        frame: decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
-        half_angle: slope.atan(),
-    })
+    Some((
+        decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        slope,
+        rise,
+    ))
 }
 
 /// A healed net, and each side it made one point with how far that moved
@@ -1915,8 +1939,8 @@ mod review_probes {
                 } => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     assert!(
-                        (half_angle - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
-                        "half-angle {half_angle}"
+                        (half_angle.get() - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
+                        "half-angle {half_angle:?}"
                     );
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
@@ -2074,11 +2098,14 @@ mod review_probes {
         let band = crate::interpret::FileBand::test(1e-6);
         let shallow = frustum(1e-9, 1.0, 2.0, Vec3::zero());
         assert!(
-            estimate_cone(&shallow, band).is_none(),
+            matches!(estimate_cone(&shallow, band), Ok(None)),
             "a cone indistinguishable from its cylinder"
         );
         assert!(
-            estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band).is_some(),
+            matches!(
+                estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
+                Ok(Some(_))
+            ),
             "a cone"
         );
         let arc = |radius: f64, angle: f64| {
