@@ -5946,13 +5946,17 @@ mod inf_arms {
         ));
     }
 
-    /// A ring torus certifies `R − r`; a horn, now a sheet's data (a
-    /// torus holds a ring, `geom::RingTorus`), refuses where its window
-    /// reaches the cusp.
+    /// A ring torus certifies `R − r`, the ring it holds
+    /// (`geom::RingTorus`), and classifies no margin of that half under
+    /// any row (`geom_core::k_stats::margin_watch`, bit for bit: a
+    /// re-decision spelled otherwise escapes it); a horn, a sheet's data,
+    /// refuses where its window reaches the cusp.
     #[test]
     fn a_ring_torus_certifies_and_a_degenerate_one_refuses() {
+        let watch = geom_core::k_stats::margin_watch::watch(&[5.0 - 1.0]);
         let (arm_u, arm_v) =
             arm_values(certified_arms(&torus(5.0, 1.0), -3.0, 3.0, band())).unwrap();
+        assert_eq!(watch.finish(), [], "the ring half decided again");
         assert_eq!(arm_u, 4.0);
         assert_eq!(arm_v, 1.0);
         let horn = Surface::Spindle {

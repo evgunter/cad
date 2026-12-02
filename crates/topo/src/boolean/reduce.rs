@@ -5170,10 +5170,14 @@ mod spline_off_carrier_rows {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 10.0), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(major_radius, 1.0, geom_core::Tol::witness()),
         };
+        // The torus holds its ring: nothing classifies its half `R − r`
+        // under any row (`geom_core::k_stats::margin_watch`, bit for bit).
+        let watch = geom_core::k_stats::margin_watch::watch(&[3.0 - 1.0]);
         assert!(
             spline_off_carrier(&s, &torus(3.0), band()),
             "a ring torus far off"
         );
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
     #[test]

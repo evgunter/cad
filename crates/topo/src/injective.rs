@@ -9317,6 +9317,28 @@ mod by_kind_rows {
     /// the lemon, the apple and the horn hold, and the datums past each
     /// end of `−r < R ≤ r`, `R ≠ 0` refuse. Red if the sheet's arm reads
     /// injective without asking its range, or refuses a sheet.
+    /// **A torus is injective by its kind, and decides nothing of its
+    /// ring**: it holds one (`geom::RingTorus`), so the arm classifies no
+    /// margin of its ring half `R − r` under any row
+    /// (`geom_core::k_stats::margin_watch`, bit for bit: a re-decision
+    /// spelled otherwise escapes it).
+    #[test]
+    fn a_torus_is_injective_by_its_kind_and_decides_no_ring() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let p = |x: f64| Interval::from_bounds(x, x);
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(p(0.0), p(0.0), p(0.0)),
+                Vec3::new(p(0.0), p(0.0), p(1.0)),
+                Vec3::new(p(1.0), p(0.0), p(0.0)),
+            ),
+            ring: geom::RingTorus::fixture_at(2.0, 0.5, Tol::witness()),
+        };
+        let watch = geom_core::k_stats::margin_watch::watch(&[2.0 - 0.5]);
+        assert_eq!(by_kind(crate::FaceKey::default(), &torus, band), Ok(()));
+        assert_eq!(watch.finish(), [], "the ring half decided again");
+    }
+
     #[test]
     fn a_spindle_sheet_is_injective_on_its_range_alone() {
         let band = Band::linear(Tol::witness()).unwrap();

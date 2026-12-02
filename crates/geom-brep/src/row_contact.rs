@@ -587,4 +587,38 @@ mod tests {
             }
         }
     }
+
+    /// **A row on a torus decides nothing of its ring**: the torus holds
+    /// its ring ([`geom::RingTorus`]), whose chart has no singular point,
+    /// so the row's reading classifies no margin of the ring half
+    /// `R − r`, under any row. A watched margin is matched bit for bit
+    /// (`geom_core::k_stats::margin_watch`): a re-decision spelled otherwise
+    /// escapes it, and its name is caught by the ring's own rows.
+    #[test]
+    fn a_row_on_a_torus_decides_nothing_of_its_ring() {
+        let (big, small) = (1.1, 0.3);
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.4, -0.7, 1.3),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+        };
+        let image = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.1,
+                winding: 1,
+            },
+            v: Channel::Angle {
+                phase: 0.4,
+                winding: 0,
+            },
+        };
+        let watch = geom_core::k_stats::margin_watch::watch(&[big - small]);
+        let row =
+            row_clear_of_singularities(SurfaceKey::default(), &torus, &image, (0.2, 1.1), band());
+        assert!(row.is_ok(), "{row:?}");
+        assert_eq!(watch.finish(), [], "the ring half decided again");
+    }
 }

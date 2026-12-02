@@ -4633,11 +4633,21 @@ mod curved_carrier_rows {
             1.0,
             Vec3::unit_x(),
         );
+        // The torus holds its ring: neither the pose nor the Villarceau
+        // certificate classifies its half `R − r` under any row
+        // (`geom_core::k_stats::margin_watch`, bit for bit).
+        let watch = geom_core::k_stats::margin_watch::watch(&[2.0 - 0.3]);
         assert_eq!(
             conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &ring, band()).unwrap(),
             Placed::Off,
             "a circle far above a ring torus reads off"
         );
+        assert_eq!(
+            super::villarceau_certificate(&circle, 0.0, &ring, band()).unwrap(),
+            Placed::Off,
+            "the certificate reads it off too"
+        );
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
     /// **An undecided reading escalates**, as the conic arms beside the
