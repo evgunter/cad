@@ -94,14 +94,19 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 /// on the seam `6v1` against the wall `3v1`, `Crossing(OnEdge)`). The
 /// union stops describing the edge `11v3` it minted on the cylinder's top
 /// disc and a tube wall, whose plane × spline certificate reads a tube
-/// straddling zero (`TubeStraddles`). The same holds with every reduction
-/// taking its vertex pairs and their records in reverse
-/// (`test_support::with_vertex_pairs_reversed`).
+/// straddling zero (`TubeStraddles`,
+/// `work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`).
+/// The same holds with every reduction taking its vertex pairs and their
+/// records in reverse (`test_support::with_vertex_pairs_reversed`), where
+/// that edge is minted `9v3`.
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
     let (reversed, _) = topo::test_support::with_vertex_pairs_reversed(union);
-    for (order, got) in [("as read", union()), ("reversed", reversed)] {
+    for (order, minted, got) in [
+        ("as read", "EdgeKey(11v3)", union()),
+        ("reversed", "EdgeKey(9v3)", reversed),
+    ] {
         assert!(
             !matches!(
                 got,
@@ -114,8 +119,7 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
             panic!("{order}: the union stops describing a minted edge: {got:?}")
         };
         assert!(
-            format!("{edge:?}") == "EdgeKey(11v3)"
-                && format!("{cause:?}").contains("TubeStraddles"),
+            format!("{edge:?}") == minted && format!("{cause:?}").contains("TubeStraddles"),
             "{order}: the minted edge on the top disc and a tube wall: {got:?}"
         );
     }
