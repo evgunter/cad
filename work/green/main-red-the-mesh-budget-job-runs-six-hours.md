@@ -83,3 +83,8 @@ Find what made these tests (or the `budget` feature's instrumentation in them) a
   - the branch `8c6c338b0b`: the same profile, still running at 2700 s, about 690 MB until about 950 s, then about 6.0–6.2 GB.
   
   The step at about 1000 s is the same on both, so the test's cost is main's.
+
+## 2026-12-02: the job gets a timeout and the `ci` profile (PR 8040)
+
+PR 8040 (TESSLANE's refine-lookup unit, taken over after its lane stopped) gives `mesh-budget` `timeout-minutes: 45`. It also runs the suite as `cargo nextest run -p mesh --features budget --profile ci`, so the slow set leaves this job as it leaves the `test` job. The whole suite under this feature stays at the nightly's `dev-budget` row. The same PR makes the hot loop cheap: on one 4-core box the old `cargo test` spelling's `tests/all` finished in 705 s rather than hours (INSIDE's row has the timings, and the cost that is left). This row stays open until a hosted run of the job is read on main.
+- PR 8040's hosted run on `b30c7b9d0d` (run 46945794376): the job passed in 5 min 38 s (its test step 4 min 56 s).
