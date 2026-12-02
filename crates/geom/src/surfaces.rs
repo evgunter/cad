@@ -550,9 +550,8 @@ impl SurfaceKind {
 /// difference stays positive (`r = −0.3` against `R = 0.75`), so a door
 /// that needs both asks the tube first.
 ///
-/// A chart's azimuth stretch floor is the same number, `R − r`, but it
-/// is an arm bound that any positive floor satisfies, gated like every
-/// other kind's arm, and not a statement of the convention.
+/// A chart's azimuth stretch floor is the same number, `R − r`, read off
+/// the ring the torus holds and decided nothing further.
 ///
 /// # Errors
 ///

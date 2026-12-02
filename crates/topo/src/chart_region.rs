@@ -2857,9 +2857,9 @@ fn extract_face_uv<T: Decide + Bounds>(
 /// `r` at every latitude. Nothing about them is certified here and
 /// nothing about them moves.
 ///
-/// The rest are genuine bounds and every one of them is gated by the
-/// `chart_region_arm_inf` row before it is used, so a collapsed arm
-/// refuses `ArmUnbounded` and an in-band one escalates:
+/// The rest are genuine bounds, and every one but the torus's is gated
+/// by the `chart_region_arm_inf` row before it is used, so a collapsed
+/// arm refuses `ArmUnbounded` and an in-band one escalates:
 ///
 /// - **Sphere** `(r·inf|cos v|, r)`. The chart is orthogonal, so the
 ///   per-axis infs ARE the metric bound. `cos` is even and decreasing
@@ -2868,9 +2868,11 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   which is the pole honestly having no azimuth extent. The polar
 ///   arm is exactly `r` at every latitude.
 /// - **Torus** `(R − r, r)`. `|R + r·cos v| ≥ R − r` everywhere, so
-///   this one needs no window at all; a degenerate ring (`R ≤ r`)
-///   refuses. The window would sharpen it and is deliberately not
-///   used — a window-free bound cannot be wrong about a branch.
+///   this one needs no window at all, and both halves are the ring the
+///   torus holds, decided positive past the band where it was minted
+///   ([`geom::RingTorus`]), so no gate decides them again. The window
+///   would sharpen it and is deliberately not used — a window-free
+///   bound cannot be wrong about a branch.
 /// - **Cone** `(v_inf·sin α, 1)` with `v_inf` the window's smallest
 ///   `|v|`, which is zero exactly when the window straddles the apex.
 ///   The cone's `v` is a length along the ruling, so its arm is 1.
@@ -2919,14 +2921,12 @@ fn certified_arms<T: Decide + Bounds>(
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
         }
-        Surface::Torus { ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            (
-                gate(major_radius - minor_radius, "torus")?,
-                gate(minor_radius, "torus")?,
-            )
-        }
+        // The ring's two halves, decided positive past the band where
+        // the torus was minted ([`geom::RingTorus`]): no gate asks again.
+        Surface::Torus { ring, .. } => (
+            ring.major_radius() - ring.minor_radius(),
+            ring.minor_radius(),
+        ),
         // `R + r·cos v` at the window's largest `|v|`, as the sphere's
         // latitude arm, on the range `[0, π]` where `cos` is monotone;
         // a window reaching an apex reads zero there and the gate

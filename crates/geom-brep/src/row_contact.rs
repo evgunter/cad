@@ -98,9 +98,9 @@ pub(crate) fn row_normal<T: Decide>(wall: &Surface<T>, image: &Pcurve<T>, t: T) 
 /// `(t0, t1)`**, the premise of the module's first harmonic. A cone's row
 /// must not reach its apex (`v = 0`): a parallel's `v` is decided nonzero,
 /// and a generator's `v` at both ends is decided nonzero and of one sign
-/// (it is linear in `t`). A torus must be a ring torus, `R − r` decided
-/// positive. Planes, cylinders and spheres have no singular point on their
-/// normals.
+/// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
+/// `R > r > 0` decided where it was minted), whose chart has no singular
+/// point, as planes, cylinders and spheres have none on their normals.
 ///
 /// # Errors
 ///
@@ -158,17 +158,6 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
                 singular
             } else {
                 Ok(row)
-            }
-        }
-        Surface::Torus { ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            match side("shared_row_ring_torus", major_radius - minor_radius)
-                .map_err(escalated)?
-                .sign
-            {
-                Sign::Positive => Ok(row),
-                _ => singular,
             }
         }
         _ => Ok(row),
