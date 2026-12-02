@@ -1786,3 +1786,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **What moved at slit:** the fat torus's near miss now escalates, at 9.29e-9 in band. Main's off-by-a-point rows read On at 1 km and unread at 1e9 m.
   - **Every red is attributed to main.** The `m10_bulge` `surface_radius_positive` and impeller-digest reds may be unfiled; the review checks.
   - **Single FULL review dispatched** on the drawn arm, reviewer `session_01VyvYnHjLPMW…` (see the session list).
+  - Correction to the line above: the reviewer is `session_01VyvYnHeEEvEYBLTPBjrrpe`.
