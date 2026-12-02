@@ -52,3 +52,4 @@ Opus also hit its weekly limit from 2026-11-27 01:14 to 2026-11-29 14:00 UTC; in
 | 2026-12-01 | S3a cylinder-sphere-radius-witness (PR 7998) | L | dual | slot order (head 32d8091df9) | 204 | Opus=R1 Fable=R2 |
 | 2026-12-02 | S3b torus-holds-ring-torus | H | dual | implementer | 242 | Opus |
 | 2026-12-02 | S4 cone-half-angle-type | M | single FULL | implementer | 77 | Fable |
+| 2026-12-02 | U4d spline arms through cross | H | dual | implementer | 131 | Fable |
