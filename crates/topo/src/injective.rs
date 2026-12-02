@@ -22903,14 +22903,16 @@ mod posed_rows {
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
-    /// of the circle's own pose** ([`present_posed`]). At `E1`, beside
+    /// of the circle's own pose** ([`present_posed`]). At `E1`, across
     /// the circle `x = A`, the stored chart has no coordinate line for the
     /// circle and reads `Structural`; the pose about `x` reads the circle
-    /// as the parallel `asin A`, the face above it, and the equator as
-    /// the meridian `0`, the face past it. Across either, that side is
-    /// the zero. Red if a pose reads a line on the wrong side of its face,
-    /// misplaces the parallel, reads the equator as no line, or is not
-    /// tried.
+    /// as the parallel `asin A`, the face above it, and its side is the
+    /// zero. Across the equator the stored chart reads the corner itself:
+    /// the equator is its parallel `0`, the face above it, and the circle
+    /// leaves `E1` upward ([`OnSphere`]), so the equator's side is the
+    /// zero, on the stored chart. Red if a pose reads a line on the wrong
+    /// side of its face, misplaces the parallel, or is not tried, or if
+    /// the stored chart reads no corner of a parallel and a circle.
     #[test]
     fn a_sphere_face_beside_an_off_axis_circle_reads_it_as_a_parallel_of_its_pose() {
         let (s, b) = (sphere(), triangle());
@@ -22936,13 +22938,11 @@ mod posed_rows {
             other => panic!("across the circle at E1: {other:?}"),
         }
         match posed(&s, &b, at_e1, (&[2], &[vertex(1)])) {
-            Ok((Zero::Side(Side::XLo, along), x, y, _)) => {
+            Ok((Zero::Side(Side::YLo, along), x, y, axis)) => {
                 assert_eq!(along.edges, vec![edge(3)], "the equator is the zero");
-                assert!(
-                    x.0 <= 0.0 && x.0 > -1e-12,
-                    "the side is the meridian 0: {x:?}"
-                );
-                assert!(y.0 <= parallel, "the rectangle reaches the parallel: {y:?}");
+                assert_eq!(axis.to_array(), [0.0, 0.0, 1.0], "the stored chart");
+                assert_eq!(y, (0.0, 0.03), "the side is the parallel 0");
+                assert_eq!(x, at_e1.0, "the rectangle is the cell's");
             }
             other => panic!("across the equator at E1: {other:?}"),
         }
@@ -22950,25 +22950,41 @@ mod posed_rows {
 
     /// **A corner no chart reads is `Structural` only where the cell
     /// reaches it** ([`unread_corner`]). At `T` the two circles meet,
-    /// each a parallel only of its own pose, and `T` ends the shared
-    /// edge: every smaller cell holding `T` holds that corner, so the
-    /// cell is `Structural`. A cell holding the whole triangle, across the
+    /// each a parallel only of its own pose. Across one of them the
+    /// corner is read in that circle's pose, the other circle read off its
+    /// carrier ([`OnSphere`]): the shared circle's side is the zero.
+    /// Across both, as where the pair shares both edges, no chart reads
+    /// the corner ([`corner_of`] takes one shared edge), and `T` ends the
+    /// shared edges: every smaller cell holding `T` holds that corner, so
+    /// the cell is `Structural`. A cell holding the whole triangle, across the
     /// equator, reaches `E1` and `E2`, each a corner some pose reads (the
     /// circle's own, where the equator is a meridian), and `T`, which the
     /// shared cell does not hold; a smaller cell parts them, so it is
     /// `Local`. Red if a pose's own failure is reported as `Structural`,
-    /// or a corner no chart reads is not.
+    /// if a corner no chart reads is not, or if a corner a pose reads is.
     #[test]
     fn a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it() {
         let (s, b) = (sphere(), triangle());
+        let at_t = ((0.76, 0.81), (1.19, 1.23));
+        match posed(&s, &b, at_t, (&[0], &[vertex(3)])) {
+            Ok((Zero::Side(_, along), _, _, axis)) => {
+                assert_eq!(along.edges, vec![edge(1)], "the circle x = A is the zero");
+                assert_eq!(axis.to_array(), [1.0, 0.0, 0.0], "the pose about x");
+            }
+            other => panic!("at T across the circle x = A: {other:?}"),
+        }
+        assert!(
+            !exit(&s, &b, at_t, (&[0], &[vertex(3)])).2,
+            "at T across one circle, a corner a pose reads"
+        );
         assert_eq!(
-            posed(&s, &b, ((0.76, 0.81), (1.19, 1.23)), (&[0], &[vertex(3)])).err(),
+            posed(&s, &b, at_t, (&[0, 1], &[vertex(3)])).err(),
             Some(Unpresented::Structural),
-            "at T"
+            "at T across both circles"
         );
         assert!(
-            exit(&s, &b, ((0.76, 0.81), (1.19, 1.23)), (&[0], &[vertex(3)])).2,
-            "at T, by the corner no chart reads"
+            exit(&s, &b, at_t, (&[0, 1], &[vertex(3)])).2,
+            "at T across both circles, by the corner no chart reads"
         );
         assert_eq!(
             posed(
@@ -23811,6 +23827,227 @@ mod posed_rows {
             posed(&s, &b, cell, (&[0], &[])).err(),
             Some(Unpresented::Local),
             "the segment in the pose's rectangle"
+        );
+    }
+
+    /// **A sphere's reflex corner of a parallel and a circle is read by
+    /// no line corner** ([`leaves_line`] over [`OnSphere`]'s rate): at
+    /// `E1` the equator arrives eastward, the face above it, and the
+    /// circle `x = A` leaves downward, so the face holds three quarters
+    /// round `E1` and nothing parts it from the equator's other side.
+    /// The circle's latitude falls from the vertex, read off its carrier,
+    /// so the stored chart reads the corner `Structural`, and no pose
+    /// presents it either. Red, presented by the equator's
+    /// side, if the circle's rate on the latitude is read with the wrong
+    /// sign: the reading would then claim the face lies above the
+    /// equator.
+    #[test]
+    fn a_spheres_reflex_corner_of_a_parallel_and_a_circle_is_not_read() {
+        let (s, h) = (across(A), (1.0 - 2.0 * A * A).sqrt());
+        let lon = |x: f64, y: f64| y.atan2(x);
+        let (e1, e2) = (lon(A, s), lon(s, A));
+        let (low, t_low) = ((-h).asin(), -h.atan2(A));
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                circle_rim(
+                    1,
+                    [4, 1],
+                    x_circle(),
+                    (t_low, 0.0),
+                    curve_use(false, (lon(A, A), low), (e1, 0.0)),
+                ),
+                circle_rim(
+                    3,
+                    [2, 1],
+                    (pt(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0), 1.0),
+                    (e2, e1),
+                    Use {
+                        iso: Some(Iso {
+                            held: Axis::V,
+                            at: iv0(0.0),
+                            full: false,
+                        }),
+                        ..curve_use(true, (e2, 0.0), (e1, 0.0))
+                    },
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), pt(A, s, 0.0)),
+                (vertex(2), pt(s, A, 0.0)),
+                (vertex(4), pt(A, A, -h)),
+            ]),
+            extent: Some([(e2, e1 + 0.5), (low, low.abs())]),
+            outer: None,
+        };
+        let (s, cell) = (sphere(), ((1.29, 1.34), (-0.03, 0.03)));
+        let (local, ball) = reach(&s, &b, cell);
+        let piece = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball,
+        };
+        assert_eq!(
+            present_chart(&piece, &[1], &[vertex(1)], band()).err(),
+            Some(Unpresented::Structural),
+            "the stored chart, at the reflex corner at E1"
+        );
+        assert!(
+            posed(&s, &b, cell, (&[1], &[vertex(1)])).is_err(),
+            "no chart presents the reflex corner at E1"
+        );
+    }
+
+    /// **The lens `z ≥ sin 1.4`, `x ≥ B`** on the unit sphere: from `E`
+    /// on the parallel `1.4` (edge 1, eastward to `E`) up the circle
+    /// `x = B` (edge 2) and over to `E′`, the parallel's other end. Its
+    /// corner at `E` is a parallel of the stored chart and a circle off
+    /// it, a cell's width from the pole.
+    fn polar_lens() -> (Boundary, f64) {
+        const B: f64 = 0.1;
+        let (z, rho) = (1.4_f64.sin(), 1.4_f64.cos());
+        let ue = (B / rho).acos();
+        let y = rho * ue.sin();
+        let s = (1.0 - B * B).sqrt();
+        let te = z.atan2(y);
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                circle_rim(
+                    1,
+                    [2, 1],
+                    (pt(0.0, 0.0, z), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0), rho),
+                    (-ue, ue),
+                    Use {
+                        iso: Some(Iso {
+                            held: Axis::V,
+                            at: iv0(1.4),
+                            full: false,
+                        }),
+                        ..curve_use(true, (-ue, 1.4), (ue, 1.4))
+                    },
+                ),
+                circle_rim(
+                    2,
+                    [1, 2],
+                    (pt(B, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), s),
+                    (te, core::f64::consts::PI - te),
+                    curve_use(true, (ue, 1.4), (-ue, 1.4)),
+                ),
+            ],
+            vertices: BTreeMap::from([(vertex(1), pt(B, y, z)), (vertex(2), pt(B, -y, z))]),
+            extent: Some([(-ue, ue), (1.4, core::f64::consts::FRAC_PI_2)]),
+            outer: None,
+        };
+        (b, ue)
+    }
+
+    /// **A sphere's circle off the chart's lines is enclosed, point and
+    /// rate, by its image read off the carrier** ([`OnSphere`]): a circle
+    /// about a generic axis on the unit sphere, its parameter cut into
+    /// ranges of 0.3 and of 1e-3 round a whole turn (some straddling the
+    /// azimuth's cut), each sampled at nine parameters. At each sample the
+    /// carrier's chart point, read by the chart's own inverse, lies in
+    /// the range's enclosure, the azimuth by some whole turn; and the
+    /// rate on each axis, the chart point's derivative along the carrier,
+    /// lies in the range's rate. Red if the azimuth is read off the
+    /// reference direction alone, which narrows a range to a point, if the
+    /// latitude is read off another sheet, or if a rate's sign or form is
+    /// wrong.
+    #[test]
+    fn a_spheres_circle_image_encloses_its_chart_points_and_rates() {
+        let n = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
+        let rim = circle_rim(
+            1,
+            [1, 2],
+            (
+                pt(0.6 * n[0], 0.6 * n[1], 0.6 * n[2]),
+                v3(n[0], n[1], n[2]),
+                v3(2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0),
+                0.8,
+            ),
+            (0.0, TURN),
+            curve_use(true, (0.0, 0.0), (0.0, 0.0)),
+        );
+        let Some(ChartCurve::Sphere(image)) = sphere_image(&sphere(), &rim, 0.4) else {
+            panic!("a circle on a sphere has an image")
+        };
+        let carrier = &rim.arc.as_ref().unwrap().0;
+        let chart = |t: f64| {
+            let (p, d) = (carrier.eval(at(t)), carrier.deriv(at(t)));
+            let (x, y, z) = (mid(p.x), mid(p.y), mid(p.z));
+            let (dx, dy, dz) = (mid(d.x), mid(d.y), mid(d.z));
+            let rho2 = x * x + y * y;
+            (
+                [y.atan2(x), z.atan2(rho2.sqrt())],
+                [
+                    (x * dy - y * dx) / rho2,
+                    (dz * rho2 - z * (x * dx + y * dy)) / (rho2.sqrt() * (rho2 + z * z)),
+                ],
+            )
+        };
+        let holds = |e: Interval, x: f64| e.lo() - 1e-12 <= x && x <= e.hi() + 1e-12;
+        for width in [0.3, 1e-3] {
+            let mut lo = -0.05;
+            while lo < TURN {
+                let t = Interval::from_bounds(lo, lo + width);
+                let (u, v) = (image.on(Axis::U, t), image.on(Axis::V, t));
+                for k in 0..=8 {
+                    let tk = lo + width * f64::from(k) / 8.0;
+                    let ([cu, cv], rate) = chart(tk);
+                    let turned = cu + TURN * ((mid(u) - cu) / TURN).round();
+                    assert!(holds(u, turned), "azimuth at {tk}: {cu} in {u:?}");
+                    assert!(holds(v, cv), "latitude at {tk}: {cv} in {v:?}");
+                    for (axis, r) in [(Axis::U, rate[0]), (Axis::V, rate[1])] {
+                        let e = image.rate(axis, t);
+                        assert!(holds(e, r), "{axis:?} rate at {tk}: {r} in {e:?}");
+                    }
+                }
+                lo += width * 7.3;
+            }
+        }
+    }
+
+    /// **A sphere's line corner reads no rectangle that reaches a pole**
+    /// ([`chart_regular`]): at `E` on [`polar_lens`], a cell up to the
+    /// pole, where every azimuth is one point and the rectangle's far side
+    /// of the parallel is no other place, is left to a smaller cell; the
+    /// same cell short of the pole is presented by the parallel's side.
+    /// Red, presented, with the guard off: the fixture has no vertex at
+    /// the pole for [`only`] to refuse.
+    #[test]
+    fn a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner() {
+        use core::f64::consts::FRAC_PI_2;
+        let (b, ue) = polar_lens();
+        let u = (ue - 0.05, ue + 0.02);
+        match posed(&sphere(), &b, (u, (1.38, 1.45)), (&[0], &[vertex(1)])) {
+            Ok((Zero::Side(Side::YLo, along), _, y, axis)) => {
+                assert_eq!(along.edges, vec![edge(1)], "the parallel is the zero");
+                assert_eq!(axis.to_array(), [0.0, 0.0, 1.0], "the stored chart");
+                assert_eq!(y, (1.4, 1.45), "clipped to the parallel");
+            }
+            other => panic!("short of the pole: {other:?}"),
+        }
+        assert_eq!(
+            posed(&sphere(), &b, (u, (1.38, FRAC_PI_2)), (&[0], &[vertex(1)])).err(),
+            Some(Unpresented::Local),
+            "up to the pole"
+        );
+        let s = sphere();
+        assert!(chart_regular(&s, (0.0, 6.0), (-1.5, 1.5)));
+        assert!(!chart_regular(&s, (0.0, TURN), (0.0, 1.0)), "a turn wide");
+        assert!(
+            !chart_regular(&s, (0.0, 1.0), (0.0, FRAC_PI_2)),
+            "to the north pole"
+        );
+        assert!(
+            !chart_regular(&s, (0.0, 1.0), (-FRAC_PI_2, 0.0)),
+            "to the south pole"
         );
     }
 }
