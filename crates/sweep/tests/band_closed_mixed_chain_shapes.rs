@@ -603,20 +603,26 @@ fn arcs_flanking_a_short_flat_fillet_whole() {
     plate_both("octagon", &regular(8, 1.0, 0.2), 0.5, 0.09);
 }
 
-/// **Torus into torus**: a four-arc barrel, no lines, every junction
-/// between two arcs on different cylinders.
-#[test]
-fn a_four_arc_barrel_fillets_whole() {
+/// A four-arc barrel: arcs of radius `0.3` about `(±0.6, 0)` and of the
+/// radius that makes each tangent to the next about `(0, ±0.4)`, no
+/// line.
+pub(crate) fn barrel() -> Outline {
     let (a, c, r1) = (0.6_f64, 0.4_f64, 0.3_f64);
     let r2 = a.hypot(c) + r1;
     let t0 = c.atan2(a);
-    let o = arcs(&[
+    arcs(&[
         ((a, 0.0), r1, -t0, 2.0 * t0),
         ((0.0, -c), r2, t0, PI - 2.0 * t0),
         ((-a, 0.0), r1, PI - t0, 2.0 * t0),
         ((0.0, c), r2, PI + t0, PI - 2.0 * t0),
-    ]);
-    plate_both("barrel", &o, 0.5, 0.05);
+    ])
+}
+
+/// **Torus into torus**: a four-arc barrel, no lines, every junction
+/// between two arcs on different cylinders.
+#[test]
+fn a_four_arc_barrel_fillets_whole() {
+    plate_both("barrel", &barrel(), 0.5, 0.05);
 }
 
 /// A plate with a hole of radius `hole_r` at `hole_at` in its top, at

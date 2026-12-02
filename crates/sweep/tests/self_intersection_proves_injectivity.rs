@@ -6279,6 +6279,11 @@ fn rounded_plate_drawn_turned<T: Scalar>() -> Option<topo::AtRestBody<T>> {
 /// mint decides it a parallel (`cylinder_rim_axial`). Red if it does
 /// not: the strip's corner is then read by its ruling run on past the
 /// vertex, `Uncertified Departure cylinder x plane across an edge`.
+///
+/// **The four-arc barrel**, whose caps are bounded by arcs alone, each
+/// tangent to the next: the arc and the next are read as one run through
+/// the vertex (`curve_onward`). Red if a corner of two curves is read by
+/// nothing (`Uncertified Departure plane x torus across an edge`).
 #[test]
 fn a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints() {
     door_reads::<f64>("the inset corner", inset_filleted(), "Embedded");
@@ -6286,6 +6291,59 @@ fn a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints() {
     door_reads::<f64>(
         "the plate drawn turned",
         rounded_plate_drawn_turned(),
+        "Embedded",
+    );
+    door_reads::<f64>("the four-arc barrel", barrel_filleted(), "Embedded");
+}
+
+/// The four-arc barrel (`band_closed_mixed_chain_shapes::barrel`) drawn
+/// at `angle` in its plane, a prism of height `h` from `z0`, every edge
+/// filleted at `0.05`: each cap is bounded by four arcs, each tangent to
+/// the next, no line.
+fn barrel_at<T: Scalar>(angle: f64, z0: f64, h: f64) -> Option<topo::AtRestBody<T>> {
+    use crate::band_closed_mixed_chain_shapes::{barrel, every_edge, prism, rotated};
+    let body = prism::<T>(&rotated(&barrel(), angle), z0, h);
+    rounded("the four-arc barrel", &body, &every_edge(&body), 0.05)
+}
+
+/// [`barrel_at`] as the census row builds it.
+fn barrel_filleted<T: Scalar>() -> Option<topo::AtRestBody<T>> {
+    barrel_at(0.0, 0.0, 0.5)
+}
+
+/// **The four-arc barrel is embedded at its tangent joints in every
+/// pose, at both scalars**: as built, turned about a generic axis,
+/// mirrored across a generic plane and a hundred units off, by the
+/// finished body's own move doors; and drawn off the dyadic grid,
+/// turned `0.3` in its plane, its floor at `0.13`, a third taller.
+#[test]
+fn a_four_arc_barrel_is_embedded_at_its_tangent_joints_in_every_pose() {
+    fn ask<T: Scalar + geom_core::Certifies>(
+        what: &str,
+        body: Option<topo::AtRestBody<T>>,
+        want: &str,
+    ) {
+        let Some(body) = body else {
+            return;
+        };
+        for pose in FOUR_POSES {
+            let posed = in_named_pose(body.clone(), pose);
+            let got = door_on(&posed.geometric(), posed.faces().map(|(k, _)| k).collect());
+            println!("[curve-corner] {what}, {pose}: {got}");
+            assert_eq!(got, want, "{what}, {pose}");
+        }
+    }
+    let third = 1.0 / 3.0;
+    ask::<f64>("the barrel at f64", barrel_filleted(), "Embedded");
+    ask::<f64>(
+        "the barrel off the grid at f64",
+        barrel_at(0.3, 0.13, 0.5 + third),
+        "Embedded",
+    );
+    ask::<Interval>("the barrel at Interval", barrel_filleted(), "Embedded");
+    ask::<Interval>(
+        "the barrel off the grid at Interval",
+        barrel_at(0.3, 0.13, 0.5 + third),
         "Embedded",
     );
 }
