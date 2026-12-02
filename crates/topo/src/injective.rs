@@ -4521,7 +4521,7 @@ impl Focal {
 /// **Which copy of the azimuth.** Each parameter range `t` reads its
 /// azimuth about the middle of its box ([`geom::Azimuth::about_middle`]),
 /// which holds one copy of each point's azimuth, moved by whole turns to
-/// within half a turn of `near`, so the ranges near the corner's vertex
+/// within half a turn of `toward`, so the ranges near the corner's vertex
 /// read the copy the vertex is read on. [`leaves_line`] scans every copy
 /// by whole turns, so no reading depends on which copy a range is read
 /// on.
@@ -4537,8 +4537,8 @@ pub(crate) struct OnSphere {
     c: [Interval; 3],
     a: [Interval; 3],
     b: [Interval; 3],
-    /// The azimuth each range's reference is placed nearest.
-    near: f64,
+    /// The azimuth each range's read is moved by whole turns toward.
+    toward: f64,
 }
 
 impl OnSphere {
@@ -4553,14 +4553,14 @@ impl OnSphere {
 
     /// The image on `axis` over the parameters `t`, enclosed: each angle
     /// read about its box's middle ([`geom::Azimuth::about_middle`]),
-    /// the azimuth then moved by whole turns nearest `near`. Unbounded
+    /// the azimuth then moved by whole turns toward `toward`. Unbounded
     /// where the box reaches the axis or is wider than a half-plane.
     fn on(&self, axis: Axis, t: Interval) -> Interval {
         let ([x, y, z], _) = self.jet(t);
         let read = match axis {
             Axis::U => geom::Azimuth::of(y, x)
                 .about_middle()
-                .map(|u| u + turns(turns_toward(u, self.near))),
+                .map(|u| u + turns(turns_toward(u, self.toward))),
             Axis::V => geom::Azimuth::of(z, (x.powi(2) + y.powi(2)).sqrt()).about_middle(),
         };
         read.unwrap_or_else(whole_line)
@@ -4583,9 +4583,9 @@ impl OnSphere {
 }
 
 /// **A conic's image on a sphere's chart** ([`OnSphere`]), its azimuths
-/// read nearest the one at the carrier's parameter `t_near`; `None` on
+/// read toward the one at the carrier's parameter `t_vertex`; `None` on
 /// any other surface or carrier.
-fn sphere_image(surface: &Surface<Interval>, rim: &Rim, t_near: f64) -> Option<ChartCurve> {
+fn sphere_image(surface: &Surface<Interval>, rim: &Rim, t_vertex: f64) -> Option<ChartCurve> {
     let Surface::Sphere { frame, .. } = *surface else {
         return None;
     };
@@ -4597,10 +4597,10 @@ fn sphere_image(surface: &Surface<Interval>, rim: &Rim, t_near: f64) -> Option<C
         c: in_frame(d),
         a: in_frame(trig.a),
         b: in_frame(trig.b),
-        near: 0.0,
+        toward: 0.0,
     };
-    let ([x, y, _], _) = out.jet(at(t_near));
-    out.near = mid(geom::Azimuth::of(y, x).about_middle()?);
+    let ([x, y, _], _) = out.jet(at(t_vertex));
+    out.toward = mid(geom::Azimuth::of(y, x).about_middle()?);
     Some(ChartCurve::Sphere(out))
 }
 
