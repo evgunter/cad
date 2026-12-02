@@ -4852,6 +4852,36 @@ fn beside_curve(
             && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
     });
     if unread_corner {
+        if tmp_on() {
+            // MEASUREMENT ONLY: the unread corners' edges, each with its
+            // carrier, its chart image, and whether it is on the shared cell.
+            let mut d = String::new();
+            for v in &piece.local.vertices {
+                let at_v: Vec<usize> = walls.iter().copied().filter(|&w| ends(w).contains(v)).collect();
+                if !(on_shared(v) && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)) {
+                    continue;
+                }
+                d.push_str(&format!("[{v:?}:"));
+                for &w in &at_v {
+                    if let Some(e) = b.edges.get(w) {
+                        let carrier = e.arc.as_ref().map_or("none".to_string(), |(c, _)| {
+                            format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+                        });
+                        let img = e.uses.first().map_or("none", |u| match (&u.iso, &u.curve) {
+                            (Some(_), _) => "iso",
+                            (None, Some(ChartCurve::Harmonic(_))) => "harm",
+                            (None, Some(ChartCurve::Wall(_))) => "wall",
+                            (None, Some(ChartCurve::Focal(_))) => "focal",
+                            (None, None) => "unread",
+                        });
+                        let sh = if near_edges.contains(&w) { "S" } else { "o" };
+                        d.push_str(&format!(" {:?}={carrier}/{img}/{sh}", e.key));
+                    }
+                }
+                d.push(']');
+            }
+            tmp_meas::CORNER.with(|c| *c.borrow_mut() = d);
+        }
         return tmp_st(line!());
     }
     match curved.iter().find(|&&i| {
@@ -8418,13 +8448,15 @@ fn departure(
     tmp_reset();
     let px = present(x, &ex, &near.vertices, band, &sx);
     let lx = tmp_take();
+    let cx = tmp_meas::CORNER.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let py = present(y, &ey, &near.vertices, band, &sy);
     let ly = tmp_take();
+    let cy = tmp_meas::CORNER.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let nc = tmp_conic();
     let note = |exit: &str| {
         if tmp_on() {
             tmp_note(format!(
-                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={} not_one_conic={nc}",
+                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={} not_one_conic={nc} cx={cx} cy={cy}",
                 tmp_kind(x.surface),
                 x.face,
                 tmp_pk(&px, lx),
@@ -9368,6 +9400,7 @@ mod tmp_meas {
         pub(super) static LO: Cell<u32> = const { Cell::new(0) };
         pub(super) static CONIC: Cell<u32> = const { Cell::new(0) };
         pub(super) static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
+        pub(super) static CORNER: RefCell<String> = const { RefCell::new(String::new()) };
     }
     pub(super) fn on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -9389,6 +9422,7 @@ fn tmp_reset() {
     tmp_meas::CONIC.with(|c| c.set(0));
     tmp_meas::ST.with(|c| c.set(0));
     tmp_meas::LO.with(|c| c.set(0));
+    tmp_meas::CORNER.with(|c| c.borrow_mut().clear());
 }
 /// MEASUREMENT ONLY: how many `continues` asks found the two rims not
 /// `one_conic` since the last reset.
