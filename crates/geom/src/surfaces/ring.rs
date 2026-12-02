@@ -21,7 +21,7 @@
 //!
 //! ```compile_fail,E0451
 //! let s = geom_core::Size::new(2.0_f64).unwrap();
-//! let _ = crate::RingTorus { major: s, minor: s };
+//! let _ = geom::RingTorus { major: s, minor: s };
 //! ```
 
 use geom_core::lift::{Lift, TryLift};
