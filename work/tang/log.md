@@ -1176,3 +1176,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - Hosted CI read to the end: every red is on an open main-red row.
   - The half-rod lost build and the torus-clause exemption are filed P3.
   - Focused delta check dispatched: ρ per pair, the strip's edge, the pins, the fold step.
+- 2026-12-02 — PR 7987 focused delta check (38fe05d55): FIX FIRST.
+  - What held: ρ is right per pair, the strip ends near k≈80ρ, and the rows bite.
+  - The failure: at ε 1e-12 only, the ball-in-notched-bore poses between the strip's end and k=1000 Abort (`Euler(DescriptionUncertified{MappedSource})`), as do the n-ary folds. Main refuses all of them typed.
+  - This is the fourth wider case. Narrowed as planned: the guard's reach becomes scale-relative, max(strip, ρ), one parting radius. Near-circle builds main refuses anyway are given up.
+  - The 1e-12 MappedSource escalation will be filed P2 as the condition for later widening. A last delta check follows.
