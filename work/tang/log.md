@@ -1159,3 +1159,7 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - The delta-check fix holds: the re-run probe shows no fault anywhere.
   - Ruled: one glue-door rule for all four pair kinds, telling crossings the census confirms (seams, the headline poses) from those it cannot. Decline to glue the latter, so main's path holds. Crossing offsets join the rows. If no clean rule exists, the lane stops and reports.
   - A third review follows.
+- 2026-12-02 — PR 7987 fix pass after review 2 (head 1c79fd2f0).
+  - One glue-door rule for every pair kind: a coaxial circle is left unglued where an edge of either operand stands within the pad of it, unless that edge is a rim riding the circle or every one of its faces is uncut by the circle (one carrier with the glued face, or ending on the circle). The torus clause stays.
+  - Measured: seams, riding rims and capsule seams build; edges of faces cutting the trim escalate. With the crossing clause off, the notch, hole and tilted-top rows go red.
+  - Rows now cover crossing offsets. Local ci profile is green. Third review dispatched on Opus.
