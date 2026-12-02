@@ -537,7 +537,7 @@ fn a_covered_near_miss_in_the_gap_records_nothing_a_miss_would_not() {
 /// fault, red.
 #[test]
 fn a_refused_window_is_read_alike_by_both_maps() {
-    use crate::boolean::{Operand, reduce::SpanVerdict as Verdict};
+    use crate::boolean::reduce::SpanVerdict as Verdict;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     use geom_brep::curve_pair::MeetFault;
     let b = band();
@@ -559,15 +559,7 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     let unsupported = method(MeetFault::Unsupported {
         pose: "a row's pose",
     });
-    let edge = |why| {
-        super::crossing_refused(
-            why,
-            &ring(),
-            &cone,
-            (Operand::B, crate::entity::FaceKey::default()),
-            &|_, _| Err(frontier()),
-        )
-    };
+    let edge = |why| super::crossing_refused(why, &ring(), &cone, &|_, _| Err(frontier()));
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),
         "{:?}",

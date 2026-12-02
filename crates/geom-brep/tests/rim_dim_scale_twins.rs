@@ -519,8 +519,7 @@ fn torus_axis_margins(scale: f64) -> Vec<f64> {
     let s = |v: f64| Probe(v * scale);
     let torus = Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: s(3.0),
-        minor_radius: s(1.0),
+        ring: geom::RingTorus::fixture(s(3.0), s(1.0), geom_core::Tol::witness()),
     };
     let meridian = Curve3::circle(
         p(3.0 * scale, 0.0, 0.0),

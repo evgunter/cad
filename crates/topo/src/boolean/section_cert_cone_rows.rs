@@ -360,8 +360,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     assert_eq!((at_apex.at - p(0.0, 0.0, 0.0)).norm(), 0.0);
     let ring = |z: f64, big: f64| Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(big, 0.2, geom_core::Tol::witness()),
     };
     assert_eq!(shape(&both(&cone, &ring(1.0, 1.0))), pair);
     assert_eq!(shape(&both(&cone, &ring(-1.0, 1.0))), pair);

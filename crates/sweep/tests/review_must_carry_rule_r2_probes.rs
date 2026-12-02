@@ -230,8 +230,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         },
         Surface::Torus {
             frame: geom::Frame::new(p, axis, u_ref),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Spindle {
             frame: geom::Frame::new(p, axis, u_ref),

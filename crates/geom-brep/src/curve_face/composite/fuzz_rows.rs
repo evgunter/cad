@@ -58,8 +58,7 @@ fn surface(k: usize) -> Surface<f64> {
         },
         _ => Surface::Torus {
             frame: frame(at),
-            major_radius: 0.35,
-            minor_radius: 0.12,
+            ring: geom::RingTorus::fixture(0.35, 0.12, geom_core::Tol::witness()),
         },
     }
 }

@@ -244,7 +244,7 @@ fn at_interval_the_leafs_box_is_bands_wide_and_its_middle_is_its_witnesss() {
     let fat = chart
         .map_scalar(Interval::point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-w, w)));
-    let line = line.map_scalar(Interval::point);
+    let line = line.map_scalar(geom_core::lift::Stated(Interval::point));
     let span = (Interval::point(0.0), Interval::point(2.0 * half));
     let leaf = isolate(&SpanCarrier::of(&line), span, &fat, band()).unwrap();
     assert!(

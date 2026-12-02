@@ -834,23 +834,24 @@ impl<'a> Resolver<'a> {
             // three are refused here, at the record, before any
             // certification reads them; `R − r` reads as a length at the
             // file's band like any other, so a tube the band cannot tell
-            // from the axis is no ring either. `topo::validate`'s tier-3
-            // check 1 (`DegenerateTorus`) holds the same convention at
-            // rest, for `sweep::revolve` and every other door.
+            // from the axis is no ring either. The surface holds the ring
+            // minted here (`geom::RingTorus`), and no reader decides it
+            // again.
             "TOROIDAL_SURFACE" => {
                 let expected = "TOROIDAL_SURFACE(name, #placement, major, minor)";
                 let [_, placement, major, minor] = args.as_slice() else {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
-                let major_radius = self.root_length(id, major, expected, TORUS_MAJOR_RADIUS)?;
-                let minor_radius = self.root_length(id, minor, expected, TORUS_MINOR_RADIUS)?;
-                self.budget
-                    .positive_length(id, TORUS_RING, major_radius - minor_radius)?;
+                let major_radius = self.as_length(id, major, expected)?;
+                let minor_radius = self.as_length(id, minor, expected)?;
                 Ok(Surface::Torus {
                     frame: carrier_frame,
-                    major_radius,
-                    minor_radius,
+                    ring: self.budget.ring(
+                        id,
+                        [TORUS_MAJOR_RADIUS, TORUS_MINOR_RADIUS, TORUS_RING],
+                        (major_radius, minor_radius),
+                    )?,
                 })
             }
             "QUASI_UNIFORM_SURFACE" => {

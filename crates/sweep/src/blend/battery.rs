@@ -3682,6 +3682,23 @@ mod coaxial_spine_rows {
             tol,
         );
         let body = finished("body", frustum.body.clone(), tol);
+        // The surface of revolution of radii `(R, r)`, as a chart to read
+        // points off: a torus where they are a ring (`geom::RingTorus`),
+        // the sheet's form otherwise, whose chart is the same formula.
+        let revolved = |frame: geom::Frame<f64>, major: f64, minor: f64| {
+            if minor > 0.0 && major > 1.01 * minor {
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+                }
+            } else {
+                Surface::Spindle {
+                    frame,
+                    major_radius: major,
+                    minor_radius: minor,
+                }
+            }
+        };
         // The base rim: profile vertex `(1, 0)`.
         let edges = frustum.rim_in(&body, 0, 1);
         assert!(!edges.is_empty(), "the base rim");
@@ -3701,11 +3718,7 @@ mod coaxial_spine_rows {
                     panic!("r = {r}: the coaxial arm's band is a torus");
                 };
                 let (major_radius, minor_radius) = (spine, tube.get());
-                let surface = Surface::Torus {
-                    frame: carrier_frame,
-                    major_radius,
-                    minor_radius,
-                };
+                let surface = revolved(carrier_frame, major_radius, minor_radius);
                 let circle = |t: &TrimRecord<f64>| match t.curve {
                     TrimShape::Circle { frame, radius } => geom::Circle::new(frame, radius),
                     TrimShape::Line(_) => panic!("r = {r}: a coaxial trimline is a circle"),
@@ -3748,11 +3761,7 @@ mod coaxial_spine_rows {
                     "r = {r}: the spine at |s|"
                 );
                 // The signed form's surface, chart for chart.
-                let signed = Surface::Torus {
-                    frame: geom::Frame::new(center, axis, radial),
-                    major_radius: s,
-                    minor_radius,
-                };
+                let signed = revolved(geom::Frame::new(center, axis, radial), s, minor_radius);
                 for (i, j) in (0..6).flat_map(|i| (0..6).map(move |j| (i, j))) {
                     let (u, v) = (f64::from(i) * 1.1, f64::from(j) * 1.1);
                     let gap =

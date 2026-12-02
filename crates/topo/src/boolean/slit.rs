@@ -180,17 +180,6 @@ pub enum EdgeInFaceGap {
     /// midpoint (a spline or approximating face, which this reading does
     /// not read, among them), to read the side by.
     NoNormal,
-    /// The face the edge lies in, or one of the edge's own faces, is a
-    /// torus decided outside the ring convention, whose normal there
-    /// refuses as an invalid input
-    /// ([`crate::face_normal::NormalAbort::InvalidInput`], DESIGN
-    /// `[failure.taxonomy]` row 1(a)): a shape the kernel's model never
-    /// represents, carried whole. Its standing is the convention's own
-    /// ([`geom_brep::TorusRefusal::standing`]), and it ends on the
-    /// convention's lever. The operand that carried it in is not in scope
-    /// here, so the gap names it rather than
-    /// [`crate::BooleanError::DegenerateTorus`].
-    DegenerateTorus(geom_brep::TorusRefusal),
     /// One of the edge's faces is tangent to the face along the line,
     /// so each of the two edges would bound a cusp, a wedge of no angle
     /// (D1's doubled cusp), whose reading on a line of coincident edges
@@ -212,8 +201,8 @@ pub enum EdgeInFaceGap {
     /// reading goes: whether the chart holds the edge's carrier is not
     /// read.
     SplineFace,
-    /// The edge's carrier, a spline or a spiric, or any carrier against a
-    /// torus not decided a ring, is not certified off the face's surface
+    /// The edge's carrier, a spline or a spiric, is not certified off the
+    /// face's surface
     /// over its whole length, and nothing reads it on: whether it lies in
     /// the face along some piece is not read ([`carrier_on_surface`]).
     CarrierUnread,
@@ -288,15 +277,6 @@ impl EdgeInFaceGap {
         matches!(self, Self::Crossed | Self::TwinIncident | Self::Redivided)
     }
 
-    /// The torus convention's refusal the gap carries, whose standing and
-    /// lever are its own; `None` for a parting gap.
-    pub const fn torus(&self) -> Option<geom_brep::TorusRefusal> {
-        match self {
-            Self::DegenerateTorus(refusal) => Some(*refusal),
-            _ => None,
-        }
-    }
-
     /// The words a refusal says it in: after "where" for a construction
     /// gap, after "and" for a defect.
     pub(super) const fn words(&self) -> &'static str {
@@ -306,8 +286,6 @@ impl EdgeInFaceGap {
                  the edge's own faces none at the midpoint (a spline face among them), to read \
                  the side by"
             }
-            // Rendered by its own refusal ([`Self::torus`]), never by words.
-            Self::DegenerateTorus(_) => "the face, or one of the edge's own faces, is a torus",
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once, or the edge's \
                  faces go into the material of two faces it lies in, wholly in one of them"
@@ -1714,10 +1692,6 @@ fn cuts<T: Decide>(
 /// under.
 pub(super) const RIDER_ON_CURVED: &str = "bool_rider_on_curved";
 
-/// The rows [`carrier_on_surface`] decides a torus face a ring under, its
-/// tube and then its ring ([`geom_brep::variety::Variety::of`]).
-const RIDER_RING_TORUS: geom::RingSites = geom::RingReader::BooleanRider.sites();
-
 /// The site [`clears_plane`] decides a spline's control point beyond a
 /// plane under.
 const RIDER_HULL_OFF: &str = "bool_rider_hull_off_plane";
@@ -1741,9 +1715,7 @@ pub(super) enum Placed {
 /// ([`geom_brep::curve_face::pose()`], the one reading of whether a span
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
-/// a torus outside the ring convention is unread where it is decided
-/// outside and escalates where the band leaves it undecided; a pose
-/// with no closed form (a refused meter, an arm not built) is unread
+/// a pose with no closed form (a refused meter, an arm not built) is unread
 /// ([`EdgeInFaceGap::CarrierUnread`]). No line lies along a piece of a
 /// sphere or of any torus, a quartic, which meets a line in four points
 /// at most: off, by degree, before any pose.
@@ -1768,9 +1740,8 @@ pub(super) enum Placed {
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] where the pose reads a rung in band, or a
-/// torus's ring convention is undecided; [`BooleanError::ClassificationInvariant`]
-/// for the pose's fault.
+/// [`BooleanError::Escalated`] where the pose reads a rung in band;
+/// [`BooleanError::ClassificationInvariant`] for the pose's fault.
 pub(super) fn carrier_on_surface<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     carrier: &geom::Curve3<T>,
@@ -1861,15 +1832,13 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 /// **Whether `carrier` over `(t0, t1)` lies on `surface`, by the curve ×
 /// face pose** ([`carrier_on_surface`]'s reading of a built analytic
 /// pair): `Lies` is on, every other class off; a rung in band is the
-/// `coincide` question, escalated; a torus outside the ring convention
-/// escalates where the band leaves it undecided and is unread where it is
-/// decided outside; a refusal by the noise meter is off where one point
+/// `coincide` question, escalated; a refusal by the noise meter is off where one point
 /// reads off past the noise ([`off_by_a_point`]) and unread otherwise; a
 /// pose with no closed form is unread.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] for a rung or a ring convention in band;
+/// [`BooleanError::Escalated`] for a rung in band;
 /// [`BooleanError::ClassificationInvariant`] for the pose's fault.
 fn carrier_pose<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -1887,12 +1856,6 @@ fn carrier_pose<T: Decide>(
             Ok(Placed::Off)
         }
         Err(PoseRefusal::InBand { diag, .. }) => Err(escalated(diag)),
-        Err(PoseRefusal::Torus(torus)) => match torus.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => Err(escalated(diag)),
-            geom_brep::TorusStanding::InvalidInput(_) => {
-                Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
-            }
-        },
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
@@ -1973,14 +1936,13 @@ fn off_by_a_point<T: Decide>(
 /// nine samples ([`LEBESGUE_NINE`]). That bound is decided after the
 /// samples read zero: zero reads the conic on the torus, beyond the band
 /// leaves it unread (the samples cannot certify a fat torus's conic), in
-/// band escalates. The bound is a ring's (`R > r`), so a torus decided
-/// not a ring is unread before the samples are read, and one whose ring
-/// is in band escalates ([`geom_brep::variety::Variety::of`]).
+/// band escalates. The bound is a ring's (`R > r`), which a torus holds
+/// ([`geom::RingTorus`], [`geom_brep::variety::Variety::of`]).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`] where no point is definitely off and an
-/// offset, the torus's bound between them or its ring is in band.
+/// offset or the torus's bound between them is in band.
 fn villarceau_certificate<T: Decide>(
     carrier: &geom::Curve3<T>,
     t0: T,
@@ -1989,7 +1951,7 @@ fn villarceau_certificate<T: Decide>(
 ) -> Result<Placed, BooleanError> {
     let refused =
         |diag| BooleanError::coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot, diag);
-    let Some(variety) = Variety::of(surface, RIDER_RING_TORUS, band).map_err(refused)? else {
+    let Some(variety) = Variety::of(surface) else {
         return Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread));
     };
     let points = even_points(carrier, t0, 9);
@@ -2000,13 +1962,7 @@ fn villarceau_certificate<T: Decide>(
     {
         return Ok(Placed::Off);
     }
-    let &geom::Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = surface
-    else {
+    let &geom::Surface::Torus { frame, ring } = surface else {
         return Err(BooleanError::ClassificationInvariant {
             what: "the Villarceau certificate reads a torus only",
         });
@@ -2017,7 +1973,7 @@ fn villarceau_certificate<T: Decide>(
             origin: frame.origin(),
             dir: frame.axis_unit(),
         },
-        (major_radius, minor_radius),
+        (ring.major_radius(), ring.minor_radius()),
         band,
     )
     .map_err(refused)
@@ -2205,7 +2161,7 @@ fn spiric_on_curved<T: Decide>(
     {
         return Ok(unread);
     }
-    let Some(variety) = Variety::of(surface, RIDER_RING_TORUS, band).map_err(refused)? else {
+    let Some(variety) = Variety::of(surface) else {
         return Ok(unread);
     };
     let points: Vec<_> = [T::from_f64(0.25), T::from_f64(0.5), T::from_f64(0.75)]
@@ -2341,8 +2297,7 @@ mod torus_rows {
     fn fat_torus() -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 0.98,
+            ring: geom::RingTorus::fixture(1.0, 0.98, geom_core::Tol::witness()),
         }
     }
 
@@ -2483,12 +2438,11 @@ fn walls_inside<T: Decide>(
         // an abort is answered by its own row.
         Err(why) => Err(match why.standing() {
             Ok(_) => refused(EdgeInFaceGap::NoNormal),
-            Err(abort) => match abort.torus() {
-                Some(torus) => refused(EdgeInFaceGap::DegenerateTorus(torus)),
-                None => BooleanError::ClassificationInvariant {
+            Err(crate::face_normal::NormalAbort::KernelFault) => {
+                BooleanError::ClassificationInvariant {
                     what: "an edge's midpoint reads off the surface of a face it lies in or bounds",
-                },
-            },
+                }
+            }
         }),
     };
     // A face the point door reads no normal on, by its kind
@@ -3597,8 +3551,7 @@ mod marched_rider {
         let z = Vec3::new(0.0, 0.0, 1.0);
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z, Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let n = Vec3::new(0.5, 0.0, 0.75_f64.sqrt());
         let plane = geom::Surface::Plane {
@@ -3854,8 +3807,7 @@ mod spline_rider {
     fn a_spiric_reads_on_its_own_plane_and_off_any_other() {
         let spiric = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let plane =
@@ -4067,9 +4019,8 @@ mod spline_rider {
 /// **A spiric reads off a sphere, a cylinder or a cone by degree, and a
 /// ring torus by identity** ([`spiric_on_curved`]), only in the two-oval
 /// regime and only where a point of its span reads off. On its own torus,
-/// or on a torus not decided a ring, it stays unread. **A conic against
-/// a torus is read by the same identity certificate**
-/// ([`geom_brep::variety::Variety`]), gated on the ring alike.
+/// or on a spindle sheet, it stays unread. **A conic against a torus is
+/// read by the same identity certificate** ([`geom_brep::variety::Variety`]).
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod curved_carrier_rows {
@@ -4082,25 +4033,14 @@ mod curved_carrier_rows {
 
     const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::CarrierUnread);
 
-    /// A torus of minor radius `0.3` whose `R − r` is midway between the
-    /// band's zero and its escalation: neither decided a ring nor not.
-    fn ring_in_band(center: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> geom::Surface<f64> {
-        let b = band();
-        geom::Surface::Torus {
-            frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: 0.3 + 0.5 * (b.zero() + b.escalate()),
-            minor_radius: 0.3,
+    /// The spindle sheet of datums `(R, r)` (`R < r`) on `frame`: the
+    /// circle a non-ring torus would revolve, its own kind.
+    fn sheet(frame: geom::Frame<f64>, major_radius: f64, minor_radius: f64) -> geom::Surface<f64> {
+        geom::Surface::Spindle {
+            frame,
+            major_radius,
+            minor_radius,
         }
-    }
-
-    /// Whether `read` is the ring decision's escalation
-    /// ([`super::RIDER_RING_TORUS`]), not some other refusal.
-    fn escalates_on_the_ring(read: Result<Placed, super::BooleanError>) -> bool {
-        matches!(
-            read,
-            Err(super::BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some(super::RIDER_RING_TORUS.ring())
-        )
     }
 
     /// The spiric about the `z` axis, `R = 2`, `r = 1`, in the plane
@@ -4108,8 +4048,7 @@ mod curved_carrier_rows {
     fn spiric(offset: f64) -> geom::Curve3<f64> {
         geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset,
         }
     }
@@ -4245,8 +4184,7 @@ mod curved_carrier_rows {
         let u = Vec3::new(0.644_217_687_237_691, 0.0, 0.764_842_187_284_488_5);
         let chord = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), -Vec3::unit_y(), -u),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 0.240_408_162_972_156_28,
         };
         let wall = geom::Surface::Cylinder {
@@ -4380,16 +4318,14 @@ mod curved_carrier_rows {
         let eps = Tol::witness().eps();
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         let mint = |offset: f64| {
             geom::Curve3::spiric(
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::unit_x(),
-                2.0,
-                1.0,
+                geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
                 offset,
                 band(),
             )
@@ -4479,8 +4415,7 @@ mod curved_carrier_rows {
         let d = Tol::witness().eps().sqrt() / 10.0;
         let s = geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: d,
         };
         let wall = geom::Surface::Cylinder {
@@ -4509,8 +4444,7 @@ mod curved_carrier_rows {
     fn spiric_of(major: f64, minor: f64, offset: f64) -> geom::Curve3<f64> {
         geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             offset,
         }
     }
@@ -4568,8 +4502,7 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let other = geom::Surface::Torus {
             frame: geom::Frame::new(s.eval(0.0), Vec3::unit_x(), Vec3::unit_y()),
-            major_radius: 0.3,
-            minor_radius: 0.1,
+            ring: geom::RingTorus::fixture(0.3, 0.1, geom_core::Tol::witness()),
         };
         assert!(
             matches!(
@@ -4593,8 +4526,7 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let own = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         for f in [0.25_f64, 0.5, 0.75] {
             assert_eq!(
@@ -4610,20 +4542,18 @@ mod curved_carrier_rows {
         );
     }
 
-    /// **A spiric against a torus not decided a ring stays unread, and one
-    /// whose ring is in band escalates**: the identity certificate holds
-    /// only on a ring ([`geom_brep::variety::Variety::of`]). A sample off a
-    /// torus with `R < r` still reads unread. Red where the gate in
-    /// [`super::spiric_on_curved`] is removed.
+    /// **A spiric against a spindle sheet stays unread**: the identity
+    /// certificate holds only on a ring ([`geom_brep::variety::Variety::of`]).
+    /// A sample off a sheet with `R < r` still reads unread. Red where the
+    /// gate in [`super::spiric_on_curved`] is removed.
     #[test]
-    fn a_spiric_against_a_torus_not_a_ring_is_unread_or_escalates() {
+    fn a_spiric_against_a_spindle_sheet_is_unread() {
         let s = spiric(0.5);
-        let at = |major_radius: f64| geom::Surface::Torus {
-            frame: geom::Frame::new(s.eval(0.0), Vec3::unit_x(), Vec3::unit_y()),
-            major_radius,
-            minor_radius: 0.3,
-        };
-        let spindle = at(0.1);
+        let spindle = sheet(
+            geom::Frame::new(s.eval(0.0), Vec3::unit_x(), Vec3::unit_y()),
+            0.1,
+            0.3,
+        );
         assert!(
             matches!(
                 read(&spindle, s.eval(0.25)),
@@ -4634,119 +4564,90 @@ mod curved_carrier_rows {
         assert_eq!(
             conic_or_line_on(&s, (-0.5, 0.5), &spindle, band()).unwrap(),
             UNREAD,
-            "a spiric against a torus with R < r"
-        );
-        let in_band = ring_in_band(s.eval(0.0), Vec3::unit_x(), Vec3::unit_y());
-        assert!(
-            escalates_on_the_ring(conic_or_line_on(&s, (-0.5, 0.5), &in_band, band())),
-            "a torus whose ring is in band escalates on the ring decision"
+            "a spiric against a sheet with R < r"
         );
     }
 
-    /// **A conic against a torus whose ring is in band escalates**, at the
-    /// pose's ring convention, read before any pose of the conic
-    /// (`TorusRefusal::require`, `ring_torus_convention`): the conic site
-    /// reads the pose, which reads only a ring, and an `R − r` in band is
-    /// not read as no ring. The same circle against a ring torus it misses
-    /// reads off. Red where the conic site swallows the ring's escalation,
-    /// which then reads the torus unread.
-    #[test]
-    fn a_conic_against_a_torus_whose_ring_is_in_band_escalates() {
-        let b = band();
-        let ring = geom::Surface::Torus {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.3,
-        };
-        let circle = geom::Curve3::circle(
-            Point3::new(0.0, 0.0, 5.0),
-            Vec3::unit_z(),
-            1.0,
-            Vec3::unit_x(),
-        );
-        let span = (0.0, core::f64::consts::TAU);
-        assert_eq!(
-            conic_or_line_on(&circle, span, &ring, b).unwrap(),
-            Placed::Off,
-            "a circle far above a ring torus reads off"
-        );
-        let in_band = ring_in_band(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let read = conic_or_line_on(&circle, span, &in_band, b);
-        assert!(
-            matches!(
-                read,
-                Err(super::BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some("ring_torus_convention")
-            ),
-            "a torus whose ring is in band escalates on the ring decision: {read:?}"
-        );
-    }
-
-    /// **A spindle's meridian circle is unread, where it once read off**: the
-    /// circle lies on the spindle-proportioned torus's quartic (`R < r`), but
-    /// its half across the axis is on the sheet the residual does not read,
-    /// so a sample there decides off. The ring gate reads it unread. Red
-    /// where a torus not decided a ring is read.
+    /// **A spindle's meridian circle is unread, never off**: the circle
+    /// lies on the sheet's torus quartic (`R < r`), but its half across
+    /// the axis is on the other sheet, which a ring's residual would read
+    /// off. A sheet is no ring, so no ring's certificate reads it and the
+    /// circle stays unread. Red where a sheet is read as a ring.
     #[test]
     fn a_spindles_meridian_circle_is_unread_not_off() {
         let (big, small) = (0.5, 1.0);
-        let spindle = geom::Surface::Torus {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: small,
-        };
+        let spindle = sheet(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            big,
+            small,
+        );
         let meridian = geom::Curve3::circle(
             Point3::new(big, 0.0, 0.0),
             Vec3::unit_y(),
             small,
             Vec3::unit_x(),
         );
-        let samples: Vec<_> = (0..9)
-            .map(|k| meridian.eval(core::f64::consts::TAU * f64::from(k) / 9.0))
-            .collect();
+        let read = conic_or_line_on(&meridian, (0.0, core::f64::consts::TAU), &spindle, band());
         assert!(
-            samples
-                .iter()
-                .any(|&p| matches!(read(&spindle, p), Ok(Sign::Positive | Sign::Negative))),
-            "a sample on the other sheet reads off the residual"
-        );
-        assert_eq!(
-            conic_or_line_on(&meridian, (0.0, core::f64::consts::TAU), &spindle, band()).unwrap(),
-            UNREAD,
-            "a meridian circle of a torus with R < r"
+            matches!(read, Ok(Placed::Unread(_))),
+            "a meridian circle of a sheet with R < r: {read:?}"
         );
     }
 
-    /// **A conic against a torus not decided a ring is unread**: the
-    /// certificate holds only on a ring ([`geom_brep::variety::Variety::of`]),
-    /// and the bound between a conic's samples is a ring's. A circle on a
-    /// spindle-proportioned torus (`R < r`), off it at every sample, still
-    /// reads unread. Red where the arm reads it.
+    /// **A conic against a spindle sheet is unread, never off**: a circle
+    /// off the sheet at every sample still reads unread, as no ring's
+    /// certificate holds on a sheet. Red where the arm reads it off.
     #[test]
-    fn a_conic_against_a_torus_not_a_ring_is_unread() {
+    fn a_conic_against_a_spindle_sheet_is_unread() {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 5.0),
             Vec3::unit_z(),
             1.0,
             Vec3::unit_x(),
         );
-        let spindle = geom::Surface::Torus {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 0.5,
-            minor_radius: 1.0,
-        };
+        let spindle = sheet(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            0.5,
+            1.0,
+        );
+        let read = conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &spindle, band());
         assert!(
-            matches!(
-                read(&spindle, circle.eval(0.0)),
-                Ok(Sign::Positive | Sign::Negative)
-            ),
-            "a sample is off the torus"
+            matches!(read, Ok(Placed::Unread(_))),
+            "a conic against a sheet with R < r: {read:?}"
+        );
+    }
+
+    /// **A conic far from a ring torus reads off** through the pose
+    /// ([`geom_brep::curve_face::pose()`]), which reads the ring the torus
+    /// holds and decides it nothing further. Red where the conic site
+    /// leaves a ring torus unread.
+    #[test]
+    fn a_conic_far_from_a_ring_torus_reads_off() {
+        let ring = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 0.3, geom_core::Tol::witness()),
+        };
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 5.0),
+            Vec3::unit_z(),
+            1.0,
+            Vec3::unit_x(),
+        );
+        // The torus holds its ring: neither the pose nor the Villarceau
+        // certificate classifies its half `R − r` under any row
+        // (`geom_core::k_stats::margin_watch`, bit for bit).
+        let watch = geom_core::k_stats::margin_watch::watch(&[2.0 - 0.3]);
+        assert_eq!(
+            conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &ring, band()).unwrap(),
+            Placed::Off,
+            "a circle far above a ring torus reads off"
         );
         assert_eq!(
-            conic_or_line_on(&circle, (0.0, core::f64::consts::TAU), &spindle, band()).unwrap(),
-            UNREAD,
-            "a conic against a torus with R < r"
+            super::villarceau_certificate(&circle, 0.0, &ring, band()).unwrap(),
+            Placed::Off,
+            "the certificate reads it off too"
         );
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
     /// **An undecided reading escalates**, as the conic arms beside the

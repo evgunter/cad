@@ -1902,12 +1902,7 @@ fn plane_wall_case<T: Decide>(
     // the section value reads it, over the torus's ball
     // ([`geom_brep::plane_torus_closed_form`]), so a chord takes the
     // closed form exactly where the value and the join's frame do.
-    if let geom::Surface::Torus {
-        frame,
-        major_radius,
-        ..
-    } = *wall
-    {
+    if let geom::Surface::Torus { frame, ring, .. } = *wall {
         let (center, axis) = (frame.origin(), frame.axis());
         let Some((_, normal)) = plane_s.site() else {
             return Err(invariant("the pair normalization put no plane first"));
@@ -1922,8 +1917,12 @@ fn plane_wall_case<T: Decide>(
         let loops = |l1, l2| {
             Ok(SectionCase::Loops {
                 loops: [l1, l2],
-                split: LoopSplit::plane_torus(&section, (center, axis, major_radius), normal)
-                    .ok_or_else(carried)?,
+                split: LoopSplit::plane_torus(
+                    &section,
+                    (center, axis, ring.major_radius()),
+                    normal,
+                )
+                .ok_or_else(carried)?,
             })
         };
         // The concentric circles are stood in for a plane the table read
@@ -1942,12 +1941,9 @@ fn plane_wall_case<T: Decide>(
             }
             geom_brep::PlaneTorusSection::SpiricOvals { s1, s2 } => {
                 let oval = |s: &geom::Curve3<T>| match *s {
-                    geom::Curve3::Spiric {
-                        major_radius,
-                        minor_radius,
-                        offset,
-                        ..
-                    } => {
+                    geom::Curve3::Spiric { ring, offset, .. } => {
+                        let major_radius = ring.major_radius();
+                        let minor_radius = ring.minor_radius();
                         let (f_min, f_max) =
                             geom::spiric_f_range(major_radius, minor_radius, offset);
                         Ok(SectionCurve::Oval(SectionOval {

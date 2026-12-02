@@ -2378,11 +2378,9 @@ const fn listed(why: crate::validate::EdgeTangentUnread) {
 /// passes the rest over).
 fn touch_reasons() -> impl Iterator<Item = crate::link::TouchUnread> {
     crate::link::TouchUnread::iter()
-        .chain(
-            core::iter::once(crate::face_normal::NormalAbort::KernelFault)
-                .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
-                .map(crate::link::TouchUnread::NormalFault),
-        )
+        .chain(core::iter::once(crate::link::TouchUnread::NormalFault(
+            crate::face_normal::NormalAbort::KernelFault,
+        )))
         .chain(
             crate::link::CurvedUnread::iter()
                 .filter(|&c| c != crate::link::CurvedUnread::default())

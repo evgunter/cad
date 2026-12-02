@@ -507,8 +507,7 @@ fn every_other_pair_is_read_elsewhere() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (a, b) in [(&plane, &plane), (&plane, &torus), (&torus, &plane)] {
         assert_eq!(
@@ -1073,8 +1072,7 @@ fn ring() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -1244,8 +1242,7 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     let center = Point3::new(0.3, -0.7, 1.1);
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let (big, r) = (2.0_f64, 0.5_f64);
     let mut checked = 0;
@@ -1306,6 +1303,61 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
         }
     }
     assert!(checked >= 500, "{checked} transverse poses counted of 594");
+}
+
+/// **A torus at a placement that is no finite number escalates against
+/// every kind**, loud and typed, never a section: its ring is sizes, so
+/// only its placement can be poison, and the torus's ball is then
+/// poison (`Ring::ball` on `ExtentBall::of_covered`), which a reading
+/// levered at it escalates. A NaN centre and an infinite one, against a
+/// plane, a sphere, a cylinder, a cone and a torus, in both orders.
+#[test]
+fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
+    use geom::{Frame, Radius, RingTorus, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+    let tol = Tol::witness();
+    let at = |p: Point3<f64>| Frame::new(p, Vec3::unit_z(), Vec3::unit_x());
+    let o = Point3::new(0.1, -0.2, 0.3);
+    let others = [
+        Surface::Plane { frame: at(o) },
+        Surface::Sphere {
+            frame: at(o),
+            radius: Radius::fixture(1.0, tol),
+        },
+        Surface::Cylinder {
+            frame: at(o),
+            radius: Radius::fixture(1.0, tol),
+        },
+        Surface::Cone {
+            frame: at(o),
+            half_angle: 0.5,
+        },
+        Surface::Torus {
+            frame: at(o),
+            ring: RingTorus::fixture(2.0, 0.5, tol),
+        },
+    ];
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    for poison in [f64::NAN, f64::INFINITY] {
+        let torus = Surface::Torus {
+            frame: at(Point3::new(poison, 0.0, 0.0)),
+            ring: RingTorus::fixture(2.0, 0.5, tol),
+        };
+        for other in &others {
+            for (a, b) in [(&torus, other), (other, &torus)] {
+                let read = geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band)
+                    .map(|_| "a section");
+                assert!(
+                    matches!(
+                        read,
+                        Err(geom_brep::SectionError::Escalated(diag)) if diag.margin.is_invalid()
+                    ),
+                    "a torus at {poison} against a {:?}: {read:?}",
+                    other.kind()
+                );
+            }
+        }
+    }
 }
 
 /// **A coaxial tangency's margin is proved only where its coaxiality is**
@@ -1378,8 +1430,7 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
         |x: f64, z: f64| geom::Frame::new(Point3::new(x, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
     let torus = Surface::Torus {
         frame: frame(0.0, 0.0),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
     };
     for x in [0.0, 0.1 * band().zero(), 0.3 * band().zero()] {
         let ball = Surface::Sphere {

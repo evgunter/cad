@@ -753,8 +753,7 @@ pub(crate) mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Torus {
                     frame: geom::Frame::new(center, z, x),
-                    major_radius: big_r,
-                    minor_radius: r,
+                    ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

@@ -421,8 +421,7 @@ fn cone(half_angle: f64) -> Surface<f64> {
 fn torus(major_radius: f64, minor_radius: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     }
 }
 
@@ -523,41 +522,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Unrepresentable(Upper),
         ),
         (
-            "torus, zero tube",
-            torus(2.0, 0.0),
-            K::Torus,
-            D::MinorRadius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "torus, NaN tube",
-            torus(2.0, f64::NAN),
-            K::Torus,
-            D::MinorRadius,
-            Verdict::Poisoned,
-        ),
-        (
-            "torus, infinite major radius",
-            torus(f64::INFINITY, 0.5),
-            K::Torus,
-            D::MajorRadius,
-            Verdict::Poisoned,
-        ),
-        (
-            "torus, NaN major radius",
-            torus(f64::NAN, 0.5),
-            K::Torus,
-            D::MajorRadius,
-            Verdict::Poisoned,
-        ),
-        (
-            "torus, infinite tube",
-            torus(2.0, f64::INFINITY),
-            K::Torus,
-            D::MinorRadius,
-            Verdict::Poisoned,
-        ),
-        (
             "cone, NaN apex",
             Surface::Cone {
                 frame: geom::Frame::new(
@@ -648,8 +612,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "torus, zero axis",
             Surface::Torus {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             K::Torus,
             D::Axis,
@@ -898,8 +861,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     };
     let spiric = |minor_radius: f64, offset: f64| Curve3::Spiric {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius,
+        ring: geom::RingTorus::fixture(2.0, minor_radius, geom_core::Tol::witness()),
         offset,
     };
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -961,11 +923,6 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             Some(V::Poisoned(vec![D::Offset])),
         ),
         (
-            "spiric, zero tube",
-            spiric(0.0, 0.3),
-            Some(V::Unrepresentable(D::MinorRadius, Lower)),
-        ),
-        (
             "finite NURBS carrier",
             line_net(Point3::new(1.0, 0.0, 0.0)),
             None,
@@ -989,8 +946,9 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     let lift_poisons_the_frame = ["circle, zero u_ref"];
     for (name, carrier, expected) in cases {
         assert_eq!(verdict(&carrier), expected, "{name}, at f64");
-        let lifted: Curve3<geom_core::Interval> =
-            carrier.map_scalar(<geom_core::Interval as geom_core::Real>::from_f64);
+        let lifted: Curve3<geom_core::Interval> = carrier.map_scalar(geom_core::lift::Stated(
+            <geom_core::Interval as geom_core::Real>::from_f64,
+        ));
         let expected = if lift_poisons_the_frame.contains(&name) {
             Some(V::Poisoned(vec![D::Axis, D::URef]))
         } else {
@@ -1067,8 +1025,14 @@ fn the_carrier_poison_read_reads_every_scalar() {
             // A conic's size is no stored datum when it is NaN: its
             // constructor refuses it (`geom::Circle::new`,
             // `geom::Ellipse::new`), so no carrier at rest holds one.
+            // Nor is a spiric's ring: its radii are its torus's
+            // (`geom::RingTorus`), minted only decided a ring.
             let size = match at_rest {
                 geom::Curve3::Circle(_) => datum == geom::CurveDatum::Radius,
+                geom::Curve3::Spiric { .. } => matches!(
+                    datum,
+                    geom::CurveDatum::MajorRadius | geom::CurveDatum::MinorRadius
+                ),
                 geom::Curve3::Ellipse(_) => {
                     matches!(datum, geom::CurveDatum::SemiU | geom::CurveDatum::SemiV)
                 }

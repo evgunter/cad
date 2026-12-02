@@ -297,7 +297,7 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
     for (name, carrier) in [("the circle", circle(0.5)), ("the ellipse", ellipse())] {
         let span = (0.1, 1.4);
         let image = Arc::new(chorded_image(&carrier, span, 9).map_scalar(lift));
-        let carrier = carrier.map_scalar(lift);
+        let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
         let (t0, t1) = (lift(span.0), lift(span.1));
         let refused = PcurveCache::certify_general(
             Arc::clone(&image),
@@ -485,7 +485,7 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
             Arc::new(image.map_scalar(lift)),
             lift(span.0),
             lift(span.1),
-            &carrier.map_scalar(lift),
+            &carrier.map_scalar(geom_core::lift::Stated(lift)),
             &wall.map_scalar(geom_core::lift::Stated(&lift)),
             band(),
             Some(FittedLane::<Interval>::certified()),
@@ -693,7 +693,7 @@ fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>
 ) {
     let lane = FittedLane::<T>::certified();
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(lift);
+    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
