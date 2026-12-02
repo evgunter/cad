@@ -9004,12 +9004,14 @@ fn tipped_about<T: Scalar>(
 /// [`a_cone_cut_out_through_its_base_holds_in_every_placement`] is no
 /// longer refused on at once. Going on with it splits it, and the
 /// crossing is found between those two faces. Tipped the other way the
-/// base leaves the wall below its rim and crosses nothing; the pair
-/// then refuses, the base being off the edge it is stated on.
+/// base leaves the wall below its rim and crosses nothing, and is not
+/// told a crossing; what it reads besides (it holds at both scalars once the
+/// wall's corner at the rim is read) is not pinned here.
 ///
 /// Red if a pair of parts stuck at different vertices is certified
 /// where it is to be split, or if the carrier arm certifies a presented
-/// partner without signing it: either way the lifted base reads `Holds`.
+/// partner without signing it: either way the lifted base reads `Holds`;
+/// or if the base tipped down is told a crossing.
 ///
 /// No second such body is built on the lune's hollow: its pair stuck at
 /// different vertices is first asked at depth 5, in cells about one
@@ -9052,12 +9054,16 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
             report.verdict, report.receipt
         );
         assert!(
-            !matches!(report.verdict, BoundVerdict::Holds),
-            "{scalar}: the base tipped by {angle} never holds: {:?}",
+            angle > 0.0 || !matches!(report.verdict, BoundVerdict::Holds),
+            "{scalar}: the base lifted by {angle} never holds: {:?}",
             report.receipt
         );
         match report.verdict {
             BoundVerdict::Violated(w) => {
+                assert!(
+                    angle < 0.0,
+                    "{scalar}: the base tipped down by {angle} crosses nothing: {w:?}"
+                );
                 let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
                 assert!(
                     (w.a == base && wall(w.b)) || (w.b == base && wall(w.a)),
