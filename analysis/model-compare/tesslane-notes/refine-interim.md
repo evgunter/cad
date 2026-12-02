@@ -1,0 +1,3 @@
+INTERIM (step 1), main 20fdd5f20e, dev test build, mesh `lift_probes::the_spline_section_bodies_read_lifts_that_close` still running: 338 s of its first 348 s are inside `refined` (97%). Every call so far is one shape: 1,051 knots in 1,045 runs (cubic, all interior knots simple), so 2,086 insertion plans a call, each re-reading 1,051..3,137 knots by a scan of 1,045 runs; 13.9 s a call.
+Repeats: 24 calls on 12 distinct (knots,row) fingerprints so far, i.e. each row asked for twice. No cache built; with the scan gone a call should cost milliseconds, so I do not propose one unless the after-profile says otherwise.
+GO: building the fix (ordered lookup with `==` semantics, values carried across plans by the unchanged knots), oracle row next.
