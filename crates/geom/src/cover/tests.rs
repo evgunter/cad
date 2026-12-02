@@ -338,7 +338,7 @@ fn chart_samples(
     dirs: &[Vec3<f64>],
     points: &[Point3<f64>],
 ) -> Vec<Point3<Interval>> {
-    let at = surface.map_scalar(iv);
+    let at = surface.map_scalar(geom_core::lift::Stated(&iv));
     let v_ref = axis.cross(u_ref);
     let mut params: Vec<(f64, f64)> = Vec::new();
     for u in dense(us.0, us.1, 12) {
@@ -405,12 +405,15 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
         let r = scale * rng.range(0.3, 1.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(center, axis, u_ref),
-            radius: sign * r,
+            radius: crate::Radius::fixture(r, geom_core::Tol::witness()),
         };
         check(&Case {
             name: format!("sphere #{case}"),
             at_f64: sphere.cover().unwrap(),
-            at_iv: sphere.map_scalar(iv).cover().unwrap(),
+            at_iv: sphere
+                .map_scalar(geom_core::lift::Stated(&iv))
+                .cover()
+                .unwrap(),
             samples: chart_samples(
                 &sphere,
                 (center, axis, u_ref, 0.0),
@@ -431,7 +434,10 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
         check(&Case {
             name: format!("torus #{case}"),
             at_f64: torus.cover().unwrap(),
-            at_iv: torus.map_scalar(iv).cover().unwrap(),
+            at_iv: torus
+                .map_scalar(geom_core::lift::Stated(&iv))
+                .cover()
+                .unwrap(),
             samples: chart_samples(
                 &torus,
                 (center, axis, u_ref, sign * big),
@@ -795,7 +801,7 @@ fn trim_rows(part: Trim, label: &str) {
             let lat1 = rng.range(-FRAC_PI_2, FRAC_PI_2);
             let sphere = Surface::Sphere {
                 frame: crate::Frame::new(center, axis, u_ref),
-                radius: small,
+                radius: crate::Radius::fixture(small, geom_core::Tol::witness()),
             };
             check(&Case {
                 name: format!("sphere patch (zone {zone}) #{case}"),
@@ -893,7 +899,9 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
         let b = torus.eval(u, v);
         let rho = rng.range(0.2, 2.0);
         // The ball's own centre's torus point is always in both.
-        let centre = torus.map_scalar(iv).eval(iv(u), iv(v));
+        let centre = torus
+            .map_scalar(geom_core::lift::Stated(&iv))
+            .eval(iv(u), iv(v));
         let inside: Vec<_> = all
             .iter()
             .chain([&centre])
@@ -904,7 +912,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
             name: format!("tube ∧ ball #{case}"),
             at_f64: torus.cover().unwrap().meet(ball(b, rho)),
             at_iv: torus
-                .map_scalar(iv)
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap()
                 .meet(ball(ipt(b), iv(rho))),
@@ -915,7 +923,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
         let c2 = point(&mut rng, 5.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(c2, axis, u_ref),
-            radius: rng.range(0.1, 2.0),
+            radius: crate::Radius::fixture(rng.range(0.1, 2.0), geom_core::Tol::witness()),
         };
         let mut both = all.clone();
         both.extend(chart_samples(
@@ -930,10 +938,15 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
             name: format!("tube ∨ ball #{case}"),
             at_f64: torus.cover().unwrap().hull(sphere.cover().unwrap()),
             at_iv: torus
-                .map_scalar(iv)
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap()
-                .hull(sphere.map_scalar(iv).cover().unwrap()),
+                .hull(
+                    sphere
+                        .map_scalar(geom_core::lift::Stated(&iv))
+                        .cover()
+                        .unwrap(),
+                ),
             samples: both,
             dirs,
             sites,
@@ -1001,7 +1014,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cylinder {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: crate::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             SurfaceKind::Cylinder,
         ),
@@ -1079,7 +1092,10 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
     ];
     let lift = |c: &Curve3<f64>| c.map_scalar(Dual::constant);
     let d = [
-        torus.map_scalar(Dual::constant).cover().unwrap(),
+        torus
+            .map_scalar(geom_core::lift::Stated(geom_core::Dual::constant))
+            .cover()
+            .unwrap(),
         lift(&spiric)
             .cover_over(ParamWindow::new(Dual::constant(0.3), Dual::constant(2.9)))
             .unwrap(),
@@ -1092,7 +1108,10 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
     ];
     let sym = |x: f64| <Sym<f64> as Real>::from_f64(x);
     let s = [
-        torus.map_scalar(sym).cover().unwrap(),
+        torus
+            .map_scalar(geom_core::lift::Stated(&sym))
+            .cover()
+            .unwrap(),
         spiric
             .map_scalar(sym)
             .cover_over(ParamWindow::new(sym(0.3), sym(2.9)))
@@ -1300,8 +1319,8 @@ fn a_non_finite_datum_builds_no_cover() {
         "an infinite window"
     );
     let sphere = Surface::Sphere {
-        frame: crate::Frame::new(o, z, x),
-        radius: f64::INFINITY,
+        frame: crate::Frame::new(Point3::new(f64::INFINITY, 0.0, 0.0), z, x),
+        radius: crate::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     assert_eq!(
         sphere.cover().err(),
@@ -1309,7 +1328,7 @@ fn a_non_finite_datum_builds_no_cover() {
             Entity::Surface(SurfaceKind::Sphere),
             Unknown::NonFinite
         )),
-        "an infinite sphere"
+        "a sphere about an infinite centre"
     );
     let line = Curve3::Line(Line {
         origin: o,
@@ -1383,7 +1402,10 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
         cases.push((
             format!("torus R = {big}, r = {small}"),
             torus.cover().unwrap(),
-            torus.map_scalar(iv).cover().unwrap(),
+            torus
+                .map_scalar(geom_core::lift::Stated(&iv))
+                .cover()
+                .unwrap(),
             q,
             big + small,
         ));
@@ -1493,7 +1515,10 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
         (
             "torus",
             torus.cover().unwrap(),
-            torus.map_scalar(iv).cover().unwrap(),
+            torus
+                .map_scalar(geom_core::lift::Stated(&iv))
+                .cover()
+                .unwrap(),
             c + radial * (big + small),
             big,
         ),

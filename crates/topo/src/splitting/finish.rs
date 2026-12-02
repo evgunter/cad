@@ -2535,7 +2535,7 @@ mod smooth_arm_rows {
     fn cylinder_of_radius_under(mid: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(mid - Vec3::unit_z() * r, axis, Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -2684,7 +2684,7 @@ mod smooth_arm_rows {
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let refusal = super::describe_section_boundary(&mut body, face, band, tol())
                 .expect_err("a refused pairing refuses the split");
@@ -2725,7 +2725,7 @@ mod smooth_arm_rows {
             let mut body = section_edge().body;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
             if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {

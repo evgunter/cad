@@ -213,7 +213,7 @@ mod tests {
                 900,
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: std::collections::BTreeSet::new(),

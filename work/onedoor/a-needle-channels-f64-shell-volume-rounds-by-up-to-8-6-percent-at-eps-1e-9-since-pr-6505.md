@@ -100,3 +100,13 @@ Reproduce (red before the pin):
 `scripts/work.py territory`, and `crates/geom-brep/src/props/mod.rs`
 NEARPOINT's; the row is on ONEDOOR because the merge is its PR and the
 code that moved is not known more finely than that.
+
+## 2026-11-30: re-pinned under the planar lane on `cross` (GERM U4c, PR 7818)
+
+U4c reads a straight or conic edge against a plane face through
+`cross` instead of the line formula, so the moved channel's crossing
+points round differently below ε and three of the four pins moved:
+`brick ∖ slab ∪ fill` −8.01% → −6.50%, `slab ∖ fill` and
+`slab ∩ (brick ∖ fill)` −8.57% → −7.46%; `(brick ∖ fill) ∩ slab` stays
+at −8.56%. Every run is still past the 5% the row holds, so the pins
+stay, re-read; the fix this row asks for is unchanged.

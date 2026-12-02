@@ -38,7 +38,7 @@ fn cylinder(through: Point3<f64>, axis: Vec3<f64>, along: f64) -> Surface<f64> {
             axis,
             Vec3::unit_z().cross(axis).normalize(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -232,7 +232,7 @@ fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
     for along in STORED {
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin() + axis * along, axis, Vec3::unit_z()),
-            radius: big_r,
+            radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
         };
         match cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()) {
             Ok(ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
@@ -263,7 +263,7 @@ fn wall_cut(
 ) -> Result<PlaneCylinderSection<f64>, geom_brep::SectionError> {
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let cut = Surface::Plane {
         frame: geom::Frame::new(through, normal, Vec3::unit_x()),
@@ -403,7 +403,7 @@ fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
     };
     let cyl = |axis: Vec3<f64>, radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let coaxial = cyl(Vec3::unit_x(), 0.25);
     let degenerate =

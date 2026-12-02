@@ -39,7 +39,7 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
         FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), z, x),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             sense: true,
         },

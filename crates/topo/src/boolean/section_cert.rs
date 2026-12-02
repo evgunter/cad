@@ -1113,7 +1113,7 @@ fn cone_pair<T: Decide>(
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            cone_sphere(&cone, center, radius, band)
+            cone_sphere(&cone, center, radius.get(), band)
         }
         geom::Surface::Cone {
             frame,
@@ -1574,9 +1574,7 @@ pub(super) fn of_pair_section<T: Decide>(
         // own: an operand's size (decided or not), a torus off its ring,
         // and the refusals of the arms it does not build.
         Err(
-            SectionError::RadiusEscalated { .. }
-            | SectionError::DegenerateOperand { .. }
-            | SectionError::RadiusNotPositive { .. }
+            SectionError::DegenerateOperand { .. }
             | SectionError::DegenerateTorus(_)
             | SectionError::WrongLane { .. }
             | SectionError::RoutesToGeneralRung { .. }

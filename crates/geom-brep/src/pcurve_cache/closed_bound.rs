@@ -578,7 +578,7 @@ fn chart_image<T: Real>(
         Surface::Cylinder { frame, radius } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             Trig3::constant(origin - geom_core::Point3::origin())
-                .plus(&radial(frame)?.times(&Trig::constant(radius)))
+                .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
         Surface::Cone { frame, half_angle } => {
@@ -593,8 +593,8 @@ fn chart_image<T: Real>(
             let (center, axis) = (frame.origin(), frame.axis());
             let (cos_v, sin_v) = angle(&v)?;
             Trig3::constant(center - geom_core::Point3::origin())
-                .plus(&radial(frame)?.times(&cos_v.scaled(radius)))
-                .plus(&Trig3::along(&sin_v.scaled(radius), axis))
+                .plus(&radial(frame)?.times(&cos_v.scaled(radius.get())))
+                .plus(&Trig3::along(&sin_v.scaled(radius.get()), axis))
         }
         Surface::Torus {
             frame,

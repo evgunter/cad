@@ -588,7 +588,7 @@ fn half_cap_with_a_pole_off_its_equator(th: f64, off: f64) -> (Surface<f64>, Vec
     let axis = v3(0.0, off.cos(), -off.sin());
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), axis, v3(1.0, 0.0, 0.0)),
-        radius: RS,
+        radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
     };
     let equator = LoopEdge::hand_built(
         Curve3::circle(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), RS, v3(1.0, 0.0, 0.0)),
