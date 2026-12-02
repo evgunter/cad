@@ -741,6 +741,8 @@ jobs:
           save-if: false
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
       # The `ci` profile leaves out the slow set, as the test job does: the
       # nightly's `dev-budget` row runs the whole suite under this feature.
       - name: mesh --features budget
