@@ -4093,7 +4093,7 @@ fn beside_line<'a>(
     let periodic = periodic_axes(piece.surface);
     paths
         .iter()
-        .all(|(h, span)| wall_within(h, *span, periodic, cell, (r.x, r.y)))
+        .all(|(h, span)| mutant("beside_line_skip") || wall_within(h, *span, periodic, cell, (r.x, r.y)))
         .then(|| rebind(read, piece.surface))
 }
 
@@ -4118,6 +4118,11 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
         Presentation::Of(p) => Presentation::Of(one(p)),
         Presentation::Pair(p, q) => Presentation::Pair(one(p), one(q)),
     }
+}
+
+#[allow(dead_code)]
+fn mutant(name: &str) -> bool {
+    std::env::var("REVIEW_MUTANT").is_ok_and(|m| m.split(',').any(|x| x == name))
 }
 
 /// How many pieces of a wall [`wall_within`] reads before it gives up.
@@ -4149,11 +4154,15 @@ fn wall_within(
     let Some(copies) = copies(periodic, reach, cell) else {
         return false;
     };
+    let copies = if mutant("within_nocopies") { vec![[0.0, 0.0]] } else { copies };
     let misses = |(lo, hi): (f64, f64), (c0, c1): (f64, f64)| hi < c0 || c1 < lo;
     // Where the part of a range within `c` lies within `r`: strictly where
     // `r`'s end lies inside `c`.
     let inside = |(lo, hi): (f64, f64), (c0, c1): (f64, f64), (r0, r1): (f64, f64)| {
         let (lo, hi) = (lo.max(c0), hi.min(c1));
+        if mutant("within_ulp") {
+            return (r0 <= c0 || lo >= r0) && (r1 >= c1 || hi <= r1);
+        }
         (r0 <= c0 || lo > r0) && (r1 >= c1 || hi < r1)
     };
     let mut budget = WITHIN;
@@ -7014,7 +7023,7 @@ fn present_line_corner<'a>(
                         .all(|(h, span)| wall_within(h, *span, periodic, whole, r))
                 })
         });
-        if !off {
+        if !off && !mutant("corner_skip") {
             return Err(Unpresented::Local);
         }
     }
@@ -7808,7 +7817,7 @@ fn graph_read(
     // Step 2's walls beside the curve, each off the curve's other side.
     if !beside
         .iter()
-        .all(|&w| graph_beside(piece, p, &run, rising, (ta, tb), (x, y), above, w))
+        .all(|&w| mutant("graph_true") || graph_beside(piece, p, &run, rising, (ta, tb), (x, y), above, w))
     {
         return None;
     }
@@ -8271,6 +8280,7 @@ fn graph_beside(
         let Some(copies) = copies(periodic, reach, rect) else {
             return false;
         };
+        let copies = if mutant("graph_nocopies") { vec![[0.0, 0.0]] } else { copies };
         for k in copies {
             let shift = |axis: Axis| turns(k[axis.index()]);
             let mut todo = pieces.clone();
@@ -8292,7 +8302,7 @@ fn graph_beside(
                 let told = !meeting.is_empty()
                     && meeting
                         .iter()
-                        .all(|l| if above { ell.0 > l.1 } else { ell.1 < l.0 });
+                        .all(|l| if mutant("graph_ulp") { if above { ell.0 >= l.1 } else { ell.1 <= l.0 } } else if above { ell.0 > l.1 } else { ell.1 < l.0 });
                 if told {
                     continue;
                 }
@@ -18774,6 +18784,301 @@ mod presentation_rows {
             Read::Local,
             "a second arc crossing the first in the columns"
         );
+    }
+
+    // ===== review probes (converging-walls, reviewer A; never merged) =====
+
+    /// The ruling row's cell, the wall `h` over `span` as edge 1.
+    fn probe_ruling(h: Harmonic, span: (f64, f64)) -> Read {
+        let (u, v) = ((0.95, 1.05), (0.7, 0.8));
+        let at = |t: f64| {
+            let c = |i: usize| {
+                h.p0[i].lo() + h.pa[i].lo() * t.cos() + h.pb[i].lo() * t.sin() + h.pl[i].lo() * t
+            };
+            on_cyl(c(0), c(1))
+        };
+        let mut b = ruling_corner(harmonic_rim(11, [3, 4], h, span), Vec::new(), (0.0, 0.0));
+        b.vertices.insert(vertex(3), at(span.0));
+        b.vertices.insert(vertex(4), at(span.1));
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_chart(&piece, &[0], &[], band()))
+    }
+
+    fn hu(p0: [f64; 2], au: f64, bu: f64, lu: f64, lv: f64) -> Harmonic {
+        Harmonic {
+            p0: p0.map(iv0),
+            pa: [iv0(au), iv0(0.0)],
+            pb: [iv0(bu), iv0(0.0)],
+            pl: [iv0(lu), iv0(lv)],
+        }
+    }
+
+    #[test]
+    fn probe_beside_line() {
+        let tau = core::f64::consts::TAU;
+        let mut out = Vec::new();
+        // baseline: the row's straight wall at 0.97 / 1.02
+        out.push(("straight 0.97", probe_ruling(hu([0.97, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        out.push(("straight 1.02", probe_ruling(hu([1.02, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        // exactly on the line: coincident with the ruling
+        out.push(("straight 1.0 exact (MUST Local)", probe_ruling(hu([1.0, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        // a copy a turn away
+        out.push(("straight 0.97-2pi", probe_ruling(hu([0.97 - tau, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        out.push(("straight 1.02-2pi (MUST Local)", probe_ruling(hu([1.02 - tau, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        out.push(("straight 0.97+2pi", probe_ruling(hu([0.97 + tau, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        out.push(("straight 1.02+2pi (MUST Local)", probe_ruling(hu([1.02 + tau, 0.0], 0.0, 0.0, 0.0, 1.0), (0.55, 0.95))));
+        // a wavy wall, v = 0.55 + 0.01 t over t in [0, 40], u = 0.96 + a cos(t - 1)
+        let (c1, s1) = (1f64.cos(), 1f64.sin());
+        for (name, a) in [("wavy peak 0.995", 0.035), ("wavy peak 1.0005 (MUST Local)", 0.0405)] {
+            out.push((name, probe_ruling(hu([0.96, 0.55], a * c1, a * s1, 0.0, 0.01), (0.0, 40.0))));
+        }
+        // a wall that dips across the line between v = 0.749 and 0.751 only: u = 0.9 + 0.1001 cos((v-0.75)*k)
+        // as harmonic in t = (v - 0.75)*k: v = 0.75 + t/k.
+        let k = 20.0;
+        out.push(("dip 1.0001 at v=.75 (MUST Local)", probe_ruling(
+            Harmonic {
+                p0: [iv0(0.9), iv0(0.75)],
+                pa: [iv0(0.1001), iv0(0.0)],
+                pb: [iv0(0.0), iv0(0.0)],
+                pl: [iv0(0.0), iv0(1.0 / k)],
+            },
+            (-4.0, 4.0),
+        )));
+        out.push(("dip 0.9999 at v=.75", probe_ruling(
+            Harmonic {
+                p0: [iv0(0.9), iv0(0.75)],
+                pa: [iv0(0.0999), iv0(0.0)],
+                pb: [iv0(0.0), iv0(0.0)],
+                pl: [iv0(0.0), iv0(1.0 / k)],
+            },
+            (-4.0, 4.0),
+        )));
+        for (n, r) in &out {
+            eprintln!("PROBE beside_line {n}: {r:?}");
+        }
+        let bad: Vec<_> = out
+            .iter()
+            .filter(|(n, r)| n.contains("MUST Local") && !matches!(r, Read::Local | Read::Structural))
+            .collect();
+        assert!(bad.is_empty(), "admitted: {bad:?}");
+    }
+
+    /// The arc row's floor, the wall a circle about `c` of radius `r` over `span`, in the cell `u × v`.
+    fn probe_arc(c: (f64, f64), r: f64, span: (f64, f64), u: (f64, f64), v: (f64, f64)) -> Read {
+        let wall = Rim {
+            stated: None,
+            key: edge(21),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(c.0), iv0(c.1), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(r),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            ends: [vertex(5), vertex(6)],
+            uses: vec![Use {
+                plus: false,
+                image: None,
+                iso: None,
+                wall: None,
+                harmonic: None,
+            }],
+        };
+        let mut b = quarter(wall, Vec::new());
+        let p = |t: f64| Point3::new(iv0(c.0 + r * t.cos()), iv0(c.1 + r * t.sin()), iv0(0.0));
+        b.vertices.insert(vertex(5), p(span.0));
+        b.vertices.insert(vertex(6), p(span.1));
+        on_floor(&b, vec![0, 1], Vec::new(), u, v)
+    }
+
+    fn probe_line(from: (f64, f64), to: (f64, f64), u: (f64, f64), v: (f64, f64)) -> Read {
+        let b = quarter(segment(21, [5, 6], from, to), Vec::new());
+        on_floor(&b, vec![0, 1], Vec::new(), u, v)
+    }
+
+    #[test]
+    fn probe_graph_beside() {
+        let mut out = Vec::new();
+        let (u, v) = ((0.93, 0.96), (0.2, 0.33));
+        out.push(("row r=.5", probe_arc((0.5, 0.0), 0.5, (0.1, 1.5), u, v)));
+        // a circle of radius .5 through the unit circle at u = .935 and .955,
+        // bulging past it between them (inside the columns)
+        let q = |x: f64| (x, (1.0 - x * x).sqrt());
+        let (p1, p2) = (q(0.935), q(0.955));
+        let m = ((p1.0 + p2.0) / 2.0, (p1.1 + p2.1) / 2.0);
+        let ch = ((p2.0 - p1.0), (p2.1 - p1.1));
+        let len = (ch.0 * ch.0 + ch.1 * ch.1).sqrt();
+        let nrm = (-ch.1 / len, ch.0 / len); // one normal
+        let nrm = if nrm.0 * m.0 + nrm.1 * m.1 > 0.0 { (-nrm.0, -nrm.1) } else { nrm }; // toward origin
+        for rho in [0.5, 0.2, 0.05] {
+            let d = (rho * rho - len * len / 4.0).sqrt();
+            let c = (m.0 + nrm.0 * d, m.1 + nrm.1 * d);
+            let mid = (m.1 - c.1).atan2(m.0 - c.0);
+            let half = 0.35 / rho;
+            out.push((
+                if rho == 0.5 { "two-crossing circle rho .5 (MUST Local)" } else if rho == 0.2 { "two-crossing circle rho .2 (MUST Local)" } else { "two-crossing circle rho .05 (MUST Local)" },
+                probe_arc(c, rho, (mid - half.min(3.0), mid + half.min(3.0)), u, v),
+            ));
+        }
+        // the secant through the same two points, run on past them
+        let dir = (ch.0 / len, ch.1 / len);
+        out.push((
+            "secant (MUST Local)",
+            probe_line((p1.0 - dir.0 * 0.3, p1.1 - dir.1 * 0.3), (p2.0 + dir.0 * 0.3, p2.1 + dir.1 * 0.3), u, v),
+        ));
+        // a parallel chord well inside the arc
+        out.push((
+            "inner chord",
+            probe_line((p1.0 - dir.0 * 0.3 - 0.02, p1.1 - dir.1 * 0.3), (p2.0 + dir.0 * 0.3 - 0.02, p2.1 + dir.1 * 0.3), u, v),
+        ));
+        // vertical-ish run near (1, 0): columns are v there
+        let (u2, v2) = ((0.975, 1.0), (0.12, 0.2));
+        out.push(("vertical tangent r=.5 inside", probe_arc((0.5, 0.0), 0.5, (0.1, 1.5), u2, v2)));
+        let c = 0.52;
+        let x = (1.0f64 - 0.0256).sqrt();
+        let rho = (1.0 + c * c - 2.0 * c * x).sqrt();
+        out.push(("vertical crossing at v=.16 (MUST Local)", probe_arc((c, 0.0), rho, (0.1, 1.5), u2, v2)));
+        // slow convergence: circles about (eps, 0) of radius 1 - eps, internally tangent at (1, 0), and
+        // radius 1 - eps + 2 eps^2 crossing very near (1,0) out of reach; and one crossing in the cell columns
+        for eps in [1e-2, 1e-3, 1e-4] {
+            out.push(("slow tangent inside", probe_arc((eps, 0.0), 1.0 - eps, (0.05, 1.5), u, v)));
+        }
+        // circle about (eps,0) crossing the unit circle at u = .945 (in the columns): radius from x
+        for eps in [1e-2, 1e-3, 1e-4] {
+            let x = 0.945f64;
+            let rho = (1.0 + eps * eps - 2.0 * eps * x).sqrt();
+            // beyond x (u > x) it is ... inside or outside? either way it crosses in the cell columns
+            out.push(("slow crossing at u=.945 (MUST Local)", probe_arc((eps, 0.0), rho, (0.05, 1.5), u, v)));
+        }
+        for (n, r) in &out {
+            eprintln!("PROBE graph_beside {n}: {r:?}");
+        }
+        let bad: Vec<_> = out
+            .iter()
+            .filter(|(n, r)| n.contains("MUST Local") && !matches!(r, Read::Local | Read::Structural))
+            .collect();
+        assert!(bad.is_empty(), "admitted: {bad:?}");
+    }
+
+    /// A cylinder face bounded by `u = t, v = 0.5 + 0.05 sin t` (edge 0) and a wall
+    /// `u = t + shift, v = v0 + 0.05 sin t` (edge 1), t in [0, 2]; cell u (0.9, 1.0), v (0.4, 0.6).
+    fn probe_cyl_graph(v0: f64, shift: f64, sense: bool) -> Read {
+        let curve = harmonic_rim(10, [1, 2], harmonic([0.0, 0.5], 1.0, (0.0, 0.05, 0.0)), (0.0, 2.0));
+        let mut wall = harmonic_rim(11, [3, 4], harmonic([shift, v0], 1.0, (0.0, 0.05, 0.0)), (0.0, 2.0));
+        wall.uses[0].plus = false;
+        let b = Boundary {
+            sense,
+            edges: vec![curve, wall],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(0.0, 0.5)),
+                (vertex(2), on_cyl(2.0, 0.5 + 0.05 * 2f64.sin())),
+                (vertex(3), on_cyl(0.0, v0)),
+                (vertex(4), on_cyl(2.0, v0 + 0.05 * 2f64.sin())),
+            ]),
+            extent: Some([(-0.5, 2.5), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.9, 1.0),
+            v: (0.4, 0.6),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_chart(&piece, &[0], &[], band()))
+    }
+
+    #[test]
+    fn probe_graph_beside_copies() {
+        let tau = core::f64::consts::TAU;
+        let mut out = Vec::new();
+        for sense in [true, false] {
+            for v0 in [0.45, 0.55] {
+                let base = probe_cyl_graph(v0, 0.0, sense);
+                let lo = probe_cyl_graph(v0, -tau, sense);
+                let hi = probe_cyl_graph(v0, tau, sense);
+                eprintln!("PROBE cyl sense={sense} v0={v0}: base {base:?} -tau {lo:?} +tau {hi:?}");
+                out.push((sense, v0, base, lo, hi));
+            }
+        }
+        for (_, _, base, lo, hi) in &out {
+            // a copy a turn away is the same set of points on the cylinder
+            assert!(
+                matches!(base, Read::Of(..)) || !(matches!(lo, Read::Of(..)) || matches!(hi, Read::Of(..))),
+                "a copy a turn away read where the wall itself is not: {out:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_corner_beside() {
+        let tau = core::f64::consts::TAU;
+        let (u, v) = ((0.95, 1.03), (0.45, 0.55));
+        let with = |w: f64, lu: f64| {
+            let b = ruling_corner(
+                harmonic_rim(11, [3, 1], harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)), (0.5, 1.0)),
+                vec![harmonic_rim(12, [5, 6], harmonic([w, 0.0], lu, (0.0, 0.0, 1.0)), (0.3, 0.9))],
+                (0.5, 1.0),
+            );
+            let s = cylinder();
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: vec![vertex(1)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_chart(&piece, &[0], &[vertex(1)], band()))
+        };
+        let out = [
+            ("w .97", with(0.97, 0.0)),
+            ("w 1.0 exact (MUST Local)", with(1.0, 0.0)),
+            ("w .97-2pi", with(0.97 - tau, 0.0)),
+            ("w 1.02-2pi (MUST Local)", with(1.02 - tau, 0.0)),
+            ("w .985 slanted crossing line in R? (u = .985 + .05 (t - .3))", with(0.985 - 0.015, 0.05)),
+            ("w .94 (outside cell, inside R hull?)", with(0.94, 0.0)),
+        ];
+        for (n, r) in &out {
+            eprintln!("PROBE corner {n}: {r:?}");
+        }
+        let bad: Vec<_> = out
+            .iter()
+            .filter(|(n, r)| n.contains("MUST Local") && !matches!(r, Read::Local | Read::Structural))
+            .collect();
+        assert!(bad.is_empty(), "admitted: {bad:?}");
     }
 
     /// **A cylinder face's corner at `(1, ½)`, a vertex it shares
