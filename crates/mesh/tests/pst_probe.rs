@@ -146,14 +146,14 @@ fn measure(what: &str, runs: Vec<Run>) {
         };
         let body = &body.body;
         println!("BODY {label} (eps {:e})", tol().eps());
-        for mode in [Mode::Lift, Mode::Sampled] {
+        for mode in [Mode::Lift, Mode::Adaptive] {
             for &delta in &DELTAS {
                 set(mode);
                 let got = outcome(body, delta);
                 set(Mode::Off);
                 println!("  {mode:?} δ={delta:e}: {got}");
                 let log = drain();
-                if mode == Mode::Lift && (delta == 5e-3) {
+                if delta == 5e-3 {
                     for l in log {
                         println!("    {l}");
                     }

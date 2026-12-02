@@ -1322,6 +1322,40 @@ macro_rules! nurbs_curve {
                     .fold(T::zero(), |acc, x| acc + x)
             }
 
+            /// A certified **upper** bound on `‖C′(t)‖` over each
+            /// nonempty knot span, in m/param, as `(span, bound)` in
+            /// ascending span order (`span` the knot index
+            /// [`geom_core::spline::Span::index`] names): the max over
+            /// that span's pieces ([`Self::speed_upper_bound`]'s) of
+            /// [`geom_core::spline::QuotientPiece::sup_norm`]. A span's
+            /// bound is at most the whole domain's, so a reader of one
+            /// stretch is not charged a fast stretch elsewhere.
+            /// Certified at `Interval`, the same expression in
+            /// round-to-nearest at `f64`. `None` where the statement
+            /// refuses, as [`Self::speed_upper_bound`] reads poison.
+            pub fn span_speed_upper_bounds(&self) -> Option<Vec<(usize, T)>> {
+                let pieces = self.speed_pieces(self.is_rational())?;
+                let kv = self.knots.structure();
+                let spans: Vec<usize> = (kv.first_span()..=kv.last_span())
+                    .filter(|&i| self.knots.span(i).is_some())
+                    .collect();
+                if spans.is_empty() || pieces.len() % spans.len() != 0 {
+                    return None;
+                }
+                let per = pieces.len() / spans.len();
+                spans
+                    .iter()
+                    .zip(pieces.chunks(per))
+                    .map(|(&i, chunk)| {
+                        chunk
+                            .iter()
+                            .map(spline::QuotientPiece::sup_norm)
+                            .reduce(Real::max)
+                            .map(|sup| (i, sup))
+                    })
+                    .collect()
+            }
+
             /// A certified **upper** bound on `‖C″(t)‖` over the whole
             /// domain, in m/param², read as a Lipschitz constant of `C′`
             /// across it: the max over the second-order pieces

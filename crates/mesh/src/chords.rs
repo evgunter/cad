@@ -636,21 +636,24 @@ impl FaceLattice {
         };
         if crate::pst_probe::mode() != crate::pst_probe::Mode::Off
             && let Some(probe) = geom_brep::pcurve_cache::speed_probe::probe(cache.pcurve(), (t0, t1))
+            && let Ok(lever) = cache.pcurve().speed_bound(t0, t1)
         {
             let (hu, hv) = self.steps;
+            let both = (lever.0.min(probe.window.1.0), lever.1.min(probe.window.1.1));
+            let count = |s: (f64, f64)| {
+                (s.0 * (t1 - t0) / hu).ceil().max((s.1 * (t1 - t0) / hv).ceil())
+            };
             crate::pst_probe::note(format!(
-                "IMAGE {ek:?} {fk:?} dt={:.4} h=({hu:.3e},{hv:.3e}) need(sampled)=({:.1},{:.1}) {}",
-                t1 - t0,
-                probe.sampled.0 * (t1 - t0) / hu,
-                probe.sampled.1 * (t1 - t0) / hv,
-                probe.line()
+                "EDGE {ek:?} {fk:?} {} sampled=({:.4e},{:.4e}) lever=({:.4e},{:.4e}) both=({:.4e},{:.4e}) chords: sampled={} lever={} both={}",
+                probe.chart, probe.sampled.0, probe.sampled.1, lever.0, lever.1, both.0, both.1,
+                count(probe.sampled), count(lever), count(both)
             ));
             match crate::pst_probe::mode() {
                 crate::pst_probe::Mode::Sampled => {
                     return Ok(Ask { speeds: probe.sampled, joints });
                 }
                 crate::pst_probe::Mode::Adaptive => {
-                    return Ok(Ask { speeds: probe.adaptive.chart_map, joints });
+                    return Ok(Ask { speeds: both, joints });
                 }
                 _ => {}
             }

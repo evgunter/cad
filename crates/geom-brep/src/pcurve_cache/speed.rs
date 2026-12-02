@@ -45,7 +45,7 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::{KnotVector, SplineCoeffs};
+use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
 use geom_core::{Bounds, Vec2, Vec3};
 
 use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage, in_frame, radial_of};
@@ -80,8 +80,8 @@ pub enum NoSpeedBound {
     /// singular set: a cylinder's, cone's, sphere's or torus's axis, a
     /// torus's core circle) reads no positive lower bound over the span.
     /// The bound read is the closed form's for a conic or a line, and for
-    /// a net its control box's over the whole domain, which can reach the
-    /// singular set where the curve does not.
+    /// a net each overlapped knot span's own control box's, which can
+    /// reach the singular set where the curve does not.
     ThroughSingularSet,
 }
 
@@ -320,7 +320,10 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
 /// | torus | azimuth | `1/ρ` | tube angle | `1/m`, `m = √((ρ − R)² + z²)` |
 ///
 /// so the lever arms read are lower bounds on `ρ`, `|p|` and `m` over
-/// the span ([`Levers`]). The deck map's `v_sign` moves no magnitude.
+/// the span ([`Levers`]). A conic and a line are one stretch, their
+/// closed forms over the span; a net is one stretch per knot span the
+/// span overlaps ([`net_stretches`]), and the bound is the largest over
+/// the stretches. The deck map's `v_sign` moves no magnitude.
 ///
 /// **How tight.** Each bound is attained only where the carrier moves
 /// along its channel's gradient at the least lever; a channel the carrier
@@ -333,30 +336,79 @@ pub(super) fn projected_speeds(
     params: (f64, f64),
 ) -> Result<(f64, f64), NoSpeedBound> {
     let carrier = image.carrier();
-    if let FramedCarrier::Net(net) = carrier {
-        let (d0, d1) = net.domain();
-        if !(params.0 >= d0 && params.1 <= d1) {
-            return Err(NoSpeedBound::OutsideDomain);
-        }
-    }
-    let speed = carrier_speed(carrier)?;
-    let levers = Levers::of(carrier, params);
-    let over = |lever: f64| {
-        if lever > 0.0 {
-            Ok((Interval::point(speed) / Interval::point(lever)).hi())
-        } else {
-            Err(NoSpeedBound::ThroughSingularSet)
-        }
+    let stretches = match carrier {
+        FramedCarrier::Net(net) => net_stretches(net, params)?,
+        _ => vec![(carrier_speed(carrier)?, Levers::of(carrier, params))],
+    };
+    // The largest over the stretches of one stretch's speed over its own
+    // lever: each stretch's bound holds on that stretch.
+    let over = |lever: fn(Levers, &ProjectedChart<f64>) -> f64| {
+        stretches.iter().try_fold(0.0_f64, |worst, &(speed, levers)| {
+            let lever = lever(levers, image.chart());
+            if lever > 0.0 {
+                Ok(worst.max((Interval::point(speed) / Interval::point(lever)).hi()))
+            } else {
+                Err(NoSpeedBound::ThroughSingularSet)
+            }
+        })
+    };
+    let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.0));
+    let rho = |l: Levers, _: &ProjectedChart<f64>| l.rho;
+    let norm = |l: Levers, _: &ProjectedChart<f64>| l.norm;
+    let tube = |l: Levers, chart: &ProjectedChart<f64>| match *chart {
+        ProjectedChart::Torus { major } => l.tube(major),
+        _ => unreachable!("the tube lever is a torus chart's"),
     };
     match *image.chart() {
         ProjectedChart::Plane => Ok((speed, speed)),
-        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => Ok((over(levers.rho)?, speed)),
+        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => Ok((over(rho)?, speed)),
         ProjectedChart::Sphere if image.pole().is_some() => {
-            Ok((pole_azimuth_speed(image)?, over(levers.norm)?))
+            Ok((pole_azimuth_speed(image)?, over(norm)?))
         }
-        ProjectedChart::Sphere => Ok((over(levers.rho)?, over(levers.norm)?)),
-        ProjectedChart::Torus { major } => Ok((over(levers.rho)?, over(levers.tube(major))?)),
+        ProjectedChart::Sphere => Ok((over(rho)?, over(norm)?)),
+        ProjectedChart::Torus { .. } => Ok((over(rho)?, over(tube)?)),
     }
+}
+
+/// A net's stretches over `params`: each nonempty knot span the span
+/// overlaps, with that span's own `sup|C′|`
+/// ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
+/// included) and the levers of its own `p + 1` controls' box
+/// ([`net_levers`]). On a span the curve lies in the hull of those
+/// controls, so each pair bounds the image on its span, and a net that
+/// winds round the chart's axis reads on each span the lever that span
+/// has.
+fn net_stretches(
+    net: &geom::NurbsCurve3<f64>,
+    params: (f64, f64),
+) -> Result<Vec<(f64, Levers)>, NoSpeedBound> {
+    let (d0, d1) = net.domain();
+    if !(params.0 >= d0 && params.1 <= d1) {
+        return Err(NoSpeedBound::OutsideDomain);
+    }
+    let kv = net.knots_f64_interim();
+    let range = ParamRange::new(params.0, params.1).ok_or(NoSpeedBound::NotASpan)?;
+    let (first, last) = kv.span_range(range);
+    let speeds = net
+        .map_scalar(Interval::point)
+        .span_speed_upper_bounds()
+        .ok_or(NoSpeedBound::NetUnbounded)?;
+    let stretches: Vec<(f64, Levers)> = speeds
+        .iter()
+        .filter(|(i, _)| (first.index()..=last.index()).contains(i))
+        .map(|&(i, sup)| {
+            let window = kv.span(i).ok_or(NoSpeedBound::NetUnbounded)?.window();
+            if sup.is_certified() && sup.hi().is_finite() {
+                Ok((sup.hi(), net_levers(&net.control()[window])))
+            } else {
+                Err(NoSpeedBound::NetUnbounded)
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    if stretches.is_empty() {
+        return Err(NoSpeedBound::NetUnbounded);
+    }
+    Ok(stretches)
 }
 
 /// The azimuth's speed bound of an image with a pole end
@@ -394,24 +446,15 @@ fn pole_azimuth_speed(image: &ProjectedImage<f64>) -> Result<f64, NoSpeedBound> 
     }
 }
 
-/// `sup|C′|` of a framed carrier: a conic's largest eigenvalue of the
-/// Gram matrix of `(a, b)`, a line's `|dir|`, a net's certified quotient
-/// bound ([`geom::NurbsCurve3::speed_upper_bound`], rational nets
-/// included).
+/// `sup|C′|` of a conic or a line: a conic's largest eigenvalue of the
+/// Gram matrix of `(a, b)`, a line's `|dir|`.
 fn carrier_speed(carrier: &FramedCarrier<f64>) -> Result<f64, NoSpeedBound> {
     match carrier {
         FramedCarrier::Conic { a, b, .. } => {
             finite(gram_max(dot(*a, *a), dot(*b, *b), dot(*a, *b)).sqrt().hi())
         }
         FramedCarrier::Line { dir, .. } => finite(dot(*dir, *dir).sqrt().hi()),
-        FramedCarrier::Net(net) => {
-            let bound = net.map_scalar(Interval::point).speed_upper_bound().get();
-            if bound.is_certified() && bound.hi().is_finite() {
-                Ok(bound.hi())
-            } else {
-                Err(NoSpeedBound::NetUnbounded)
-            }
-        }
+        FramedCarrier::Net(_) => unreachable!("a net's speed is read per span (`net_stretches`)"),
     }
 }
 
@@ -434,7 +477,7 @@ impl Levers {
                 centre: c, a, b, ..
             } => conic_levers(*c, *a, *b, params),
             FramedCarrier::Line { point, dir, .. } => line_levers(*point, *dir, params),
-            FramedCarrier::Net(net) => net_levers(net.control()),
+            FramedCarrier::Net(_) => unreachable!("a net's levers are read per span (`net_stretches`)"),
         }
     }
 
@@ -526,13 +569,12 @@ fn line_levers(point: Vec3<f64>, dir: Vec3<f64>, (t0, t1): (f64, f64)) -> Levers
     }
 }
 
-/// A net's levers from its control points' box: a NURBS curve with
-/// positive weights lies in its control hull, so in the hull's box, whose
-/// nearest point to the axis or the origin bounds the curve's from below.
-/// The box is the whole domain's, so the lever is too, whatever span is
-/// asked: a net that runs near the axis anywhere reads that lever
-/// everywhere, and a box reaching the axis refuses
-/// ([`NoSpeedBound::ThroughSingularSet`]) though the curve may not.
+/// The levers of a box of control points: a NURBS curve with positive
+/// weights lies, on each knot span, in the hull of that span's controls,
+/// so in the hull's box, whose nearest point to the axis or the origin
+/// bounds the curve's from below. A box reaching the axis refuses
+/// ([`NoSpeedBound::ThroughSingularSet`]) though the curve may not: a
+/// span as wide as its turn round the axis.
 fn net_levers(control: &[geom_core::Point3<f64>]) -> Levers {
     let range = |f: fn(&geom_core::Point3<f64>) -> f64| {
         control
