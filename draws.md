@@ -8,6 +8,7 @@
 | 2026-12-02 | U1 (PR 7924) | M | single FULL | reviewer | 133 | Fable 5.2 (odd) |
 | 2026-12-02 | U2 (PR 7941) | H | dual | reviewer slot order | 69 | Fable 5.2 is R1, Opus 5.5 is R2 (odd); frozen head e6f36da64a |
 
+| 2026-12-02 | reversal (PR 7918) | M | single FULL | reviewer | 39 | Fable 5.2 (odd) |
 Units of this sitting dispatched before 2026-11-30 ~11:20 UTC ran during the Fable outage Ev declared at the sitting's start and record no row (rule 12).
 
 Fable limit hit 2026-11-30 ~16:45 UTC and lifted by 2026-12-02 (Ev, in chat). The reversal unit's Fable implementer stopped mid-lane and resumes on the SAME arm (rule 3); no agent was dispatched in a Fable agent's place and no draws were taken during the outage.
