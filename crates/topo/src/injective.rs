@@ -4814,6 +4814,10 @@ fn curved_walls<'a>(
                 vertex_corner(piece, walls, near_edges, near_vertices)
                     .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, band))
             })
+            .or_else(|| {
+                curves_corner(piece, walls, near_edges, near_vertices)
+                    .map(|(v, w, h)| present_curves_corner(piece, v, w, h, band))
+            })
             .unwrap_or_else(|| Err(beside_curve(piece, walls, first, near_edges, near_vertices))),
     })
 }
@@ -4841,18 +4845,27 @@ fn beside_curve(
     let on_shared = |v: &VertexKey| {
         near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
     };
-    // A corner the corner presentation reads may be read smaller, alone.
+    // A corner the corner presentation reads may be read smaller, alone:
+    // where the pair shares vertices alone, by a cell near `v` and no
+    // other of them.
     let unread_corner = piece.local.vertices.iter().any(|v| {
         let at_v: Vec<usize> = walls
             .iter()
             .copied()
             .filter(|&w| ends(w).contains(v))
             .collect();
+        let alone = [*v];
+        let near_v = if near_edges.is_empty() && near_vertices.contains(v) {
+            &alone[..]
+        } else {
+            near_vertices
+        };
         on_shared(v)
             && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-            && corner_of(b, &at_v, near_edges, near_vertices, &[*v])
+            && corner_of(b, &at_v, near_edges, near_v, &[*v])
                 .is_none_or(|c| reading(piece, c).is_none())
-            && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
+            && vertex_corner(piece, &at_v, near_edges, near_v).is_none()
+            && curves_corner(piece, &at_v, near_edges, near_v).is_none()
     });
     if unread_corner {
         return Unpresented::Structural;
@@ -5877,7 +5890,8 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         if let Some(w) = wall_image(s, e) {
             return (straight && parallel(o)).then_some(Reading::Wall(w));
         }
-        (reads_curve(s, e) && straight).then_some(Reading::Curve)
+        let curve = curved(o) && reads_curve(s, o);
+        (reads_curve(s, e) && (straight || curve)).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
         let [_] = o.uses.as_slice() else {
             return None;
@@ -6304,6 +6318,140 @@ fn leaves_graph(
         Leaves::Reflex => Some(Err(Unpresented::Structural)),
         Leaves::Undecided => None,
     }
+}
+
+/// **How a curved other edge leaves the curve read through the corner**
+/// ([`present_corner`]'s step 1, for a curve beside a curve): the
+/// edge's chart curve `h` ends at the curve's point at the vertex
+/// ([`on_vertex`]), every copy of it by whole turns but the one
+/// through the vertex misses `R`, and every piece of that copy that
+/// meets `R` is one of a run of consecutive pieces from the vertex over
+/// each of which two rates are decided:
+///
+/// - its advance along the column axis, one strict sign, so the run
+///   crosses each column once and, having left the columns, does not
+///   come back into them;
+/// - its height over the curve's graph `g`, `η(s) = h_b(s) − g(h_a(s))`,
+///   rising toward the face's side: `η′ = h_b′ − g′·h_a′`, and wherever
+///   `h_a(s)` is among the columns, `g′ = τ_b/τ_a` at a parameter in
+///   `ts`, so `η′·τ_a` is in `h_b′·τ_a − h_a′·τ_b` over the piece and
+///   `ts`, read times the face's side and `sign τ_a`, as [`leaving`]
+///   reads a straight edge's.
+///
+/// `η` is zero at the vertex, so from it until the edge leaves the
+/// columns `η` stands strictly on the face's side, and past that the
+/// edge is outside `R`. [`Leaves::Face`] where both are decided
+/// everywhere; [`Leaves::Reflex`] where the height falls on the piece
+/// at the vertex; `None` where the edge is not read. A piece that is
+/// not told is halved, [`LEAVES`] times at most.
+#[allow(clippy::too_many_arguments)]
+fn leaves_curve(
+    piece: &Piece<'_>,
+    th: &Through,
+    column: Axis,
+    (tau_a, tau_b): (Interval, Interval),
+    rising: bool,
+    above: bool,
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<Leaves> {
+    let surface = piece.surface;
+    let o = piece.boundary.edges.get(th.corner.other)?;
+    let [u] = o.uses.as_slice() else {
+        return None;
+    };
+    let h = chart_curve(surface, o, u).filter(|c| Form::of(surface, *c).is_some())?;
+    let (_, span) = o.arc.as_ref()?;
+    let (t0, t1) = (span.0.lo(), span.1.hi());
+    if !((t1 - t0).is_finite() && t1 > t0) {
+        return None;
+    }
+    let from_start = o.ends[0] == th.corner.vertex;
+    if !from_start && o.ends[1] != th.corner.vertex {
+        return None;
+    }
+    let t_v = if from_start { t0 } else { t1 };
+    let periodic = periodic_axes(surface);
+    let start = h.at(at(t_v));
+    let k = turns_to(periodic, start, vertex);
+    let speed = speeds(surface, r.0, r.1);
+    if !on_vertex(shifted(start, k), vertex, speed, band) {
+        return None;
+    }
+    let (a, b) = (column, column.other());
+    let lever = speed[0].max(speed[1]);
+    let tau = (mid(tau_a).powi(2) + mid(tau_b).powi(2)).sqrt();
+    if !(tau.is_finite() && tau > 0.0) {
+        return None;
+    }
+    let away = if from_start { 1.0 } else { -1.0 };
+    let side = if rising == above { 1.0 } else { -1.0 };
+    let pieces = pieces_of((t0, t1));
+    let reach = reach_of(pieces.iter().map(|&t| h.at(t)));
+    let mut advance: Option<Sign> = None;
+    for c in copies(periodic, reach, r)? {
+        if c != k {
+            if copy_misses(&h, (t0, t1), c, r) {
+                continue;
+            }
+            return None;
+        }
+        let mut todo: Vec<((f64, f64), u32)> =
+            pieces.iter().map(|t| ((t.lo(), t.hi()), 0)).collect();
+        if from_start {
+            todo.reverse();
+        }
+        let mut gone = false;
+        while let Some(((p, q), depth)) = todo.pop() {
+            let t = Interval::from_bounds(p, q);
+            if !meets_rect(shifted(h.at(t), c), r) {
+                gone = true;
+                continue;
+            }
+            let split = |todo: &mut Vec<((f64, f64), u32)>| {
+                let m = geom::mid_param(p, q);
+                if depth >= LEAVES || !(p < m && m < q) {
+                    return false;
+                }
+                let (near, far) = if from_start {
+                    ((p, m), (m, q))
+                } else {
+                    ((m, q), (p, m))
+                };
+                todo.push((far, depth + 1));
+                todo.push((near, depth + 1));
+                true
+            };
+            if gone {
+                if split(&mut todo) {
+                    continue;
+                }
+                return None;
+            }
+            let lift = at(away * (q - p) * lever);
+            let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
+            let on = interval_sign_as(ha, SELF_INTERSECTION_COLUMN, band);
+            let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
+            let rise = decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band);
+            let at_vertex = (if from_start { p } else { q }) == t_v;
+            match (on, rise) {
+                (Some(s @ (Sign::Positive | Sign::Negative)), Ok(Sign::Positive))
+                    if advance.is_none_or(|w| w == s) =>
+                {
+                    advance = Some(s);
+                }
+                (_, Ok(Sign::Negative)) if at_vertex => return Some(Leaves::Reflex),
+                (_, Ok(Sign::Negative)) => return None,
+                _ => {
+                    if !split(&mut todo) {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    Some(Leaves::Face)
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -6803,6 +6951,257 @@ fn present_vertex_corner<'a>(
     })))
 }
 
+/// **A corner of two curves at a vertex the pair shares alone**: the
+/// two edges, of lower key first, and their harmonic chart curves, on
+/// a plane or a cylinder (the charts [`vertex_corner`] reads). Two arcs
+/// meeting at both ends, a lens, make the corner at `v`: its other end
+/// is a vertex [`present_curves_corner`]'s reach refuses. `None` for
+/// anything else.
+fn curves_corner(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+) -> Option<(VertexKey, [usize; 2], [Harmonic; 2])> {
+    let b = piece.boundary;
+    let (&[e, f], &[v]) = (walls, near_vertices) else {
+        return None;
+    };
+    let surface = piece.surface;
+    if piece.whole || !matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
+        return None;
+    }
+    if near_edges.contains(&e) || near_edges.contains(&f) {
+        return None;
+    }
+    let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
+    let ends = |r: &Rim| r.ends[0] != r.ends[1] && r.ends.contains(&v);
+    if !(ends(re) && ends(rf)) || !is_curved(surface, re) || !is_curved(surface, rf) {
+        return None;
+    }
+    let harmonic = |r: &Rim| match r.uses.as_slice() {
+        [u] => match chart_curve(surface, r, u)? {
+            ChartCurve::Harmonic(h) => Some(h),
+            ChartCurve::Wall(_) | ChartCurve::Focal(_) => None,
+        },
+        _ => None,
+    };
+    let (he, hf) = (harmonic(re)?, harmonic(rf)?);
+    Some(if re.key <= rf.key {
+        (v, [e, f], [he, hf])
+    } else {
+        (v, [f, e], [hf, he])
+    })
+}
+
+/// **Present a cell at a corner of two curves whose vertex `V` is the
+/// shared cell alone** ([`curves_corner`]), as the quadrant `Q`
+/// (`x ≥ 0, y ≥ 0`) of an affine chart about `V`, its corner the zero
+/// ([`Zero::Point`]), as [`present_vertex_corner`] reads a line and a
+/// curve.
+///
+/// Each axis leans back off one curve's chart tangent at `V` by a
+/// quarter of the other's, `A = d₁ − d₂/4` and `B = d₂ − d₁/4`, the
+/// `dᵢ` unit in the surface's metric at `V`, so each tangent is a
+/// positive mix of the two and strictly inside `Q`. Soundness does not
+/// rest on that choice: everything below is decided for whatever `A`
+/// and `B` are. `V` is the first curve's chart point at it, moved by
+/// whole turns nearest the cell; `R` is the cell's affine hull widened
+/// to hold `V`, its footprint narrower than a turn on each periodic
+/// axis. Nothing in reach of it bounds the face but the two curves,
+/// `V` the only vertex ([`only`]); no copy of either curve by whole
+/// turns but the one through `V` meets the footprint ([`copy_misses`]);
+/// and each curve's copy through `V` leaves it into `x > 0` and
+/// `y > 0` and stays there within `R` ([`leaves_line`], once per axis
+/// per curve).
+///
+/// **Which of the two sectors at `V` is the face** is decided on the
+/// curves' own tangents, not on `A` or `B`: the second's tangent at `V`
+/// lies strictly on the first's face side, the side the loop's
+/// traversal of the first has the face on. Both tangents are inside
+/// `Q`, so the sector between them is under a straight angle, and the
+/// face is it: the sector on the first curve's face side that the
+/// second bounds.
+///
+/// **Why the face's part of the cell lies in `Q`**: in `R` the face's
+/// boundary is the two curves' copies through `V`, in `Q`'s interior
+/// off `V`. So `R` off `Q`, which is connected, holds none of it, and
+/// it meets the other sector near `V` — the directions outside `Q` are
+/// there — which is outside the face. So it lies outside the face, and
+/// the face's part of the cell is in `R ∩ Q`, of whose sides only the
+/// corner `V` is on the shared cell. A second tangent on the first's
+/// other side is a reflex corner: a plane through `V` signs no sector
+/// past a straight angle at first order, at any depth (`Structural`).
+fn present_curves_corner<'a>(
+    piece: &Piece<'a>,
+    v: VertexKey,
+    walls: [usize; 2],
+    hs: [Harmonic; 2],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let b = piece.boundary;
+    let surface = piece.surface;
+    let rim = |i: usize| b.edges.get(walls[i]).ok_or(Unpresented::Local);
+    let (e, f) = (rim(0)?, rim(1)?);
+    let span = |r: &Rim| {
+        r.arc
+            .as_ref()
+            .map(|(_, (t0, t1))| (t0.lo(), t1.hi()))
+            .ok_or(Unpresented::Local)
+    };
+    let spans = [span(e)?, span(f)?];
+    let from_start = [e.ends[0] == v, f.ends[0] == v];
+    let t_v: [f64; 2] = core::array::from_fn(|i| {
+        if from_start[i] {
+            spans[i].0
+        } else {
+            spans[i].1
+        }
+    });
+    let charts = hs.map(ChartCurve::Harmonic);
+    let periodic = periodic_axes(surface);
+    let cell_mid = [
+        at(geom::mid_param(piece.u.0, piece.u.1)),
+        at(geom::mid_param(piece.v.0, piece.v.1)),
+    ];
+    let raw = charts[0].at(at(t_v[0]));
+    let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
+    // Each curve's chart tangent at `V`, away from it.
+    let tangent = |i: usize| -> [Interval; 2] {
+        let away = at(if from_start[i] { 1.0 } else { -1.0 });
+        let t = at(t_v[i]);
+        [
+            charts[i].rate(Axis::U, t) * away,
+            charts[i].rate(Axis::V, t) * away,
+        ]
+    };
+    let (d1, d2) = (tangent(0), tangent(1));
+    // The face's side of the first curve: its traversal at `V` turned a
+    // quarter toward the interior.
+    let [ue] = e.uses.as_slice() else {
+        return Err(Unpresented::Local);
+    };
+    let start = if ue.plus { e.ends[0] } else { e.ends[1] };
+    let tau = if start == v { d1 } else { d1.map(|x| -x) };
+    let n = toward_face(tau, b.orientation());
+    let jet = surface.jet(vc[0], vc[1]);
+    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
+    let length = |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
+    let unit2 = |w: [f64; 2]| {
+        let l = length(w);
+        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
+    };
+    let mids = |w: [Interval; 2]| [mid(w[0]), mid(w[1])];
+    let (u1, u2) = (
+        unit2(mids(d1)).ok_or(Unpresented::Local)?,
+        unit2(mids(d2)).ok_or(Unpresented::Local)?,
+    );
+    // The second tangent's lean onto the first's face side, in the
+    // chart, scaled to metres at `V`.
+    let scale = length(mids(d2));
+    let lean = (n[0] * d2[0] + n[1] * d2[1]) / ((n[0].powi(2) + n[1].powi(2)).sqrt() * at(scale));
+    match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
+        Some(Sign::Positive) => {}
+        Some(Sign::Negative) => return Err(Unpresented::Structural),
+        _ => return Err(Unpresented::Local),
+    }
+    let len = length(mids(d1));
+    let a = [
+        at((u1[0] - 0.25 * u2[0]) * len),
+        at((u1[1] - 0.25 * u2[1]) * len),
+    ];
+    let bv = [
+        at((u2[0] - 0.25 * u1[0]) * len),
+        at((u2[1] - 0.25 * u1[1]) * len),
+    ];
+    let det = a[0] * bv[1] - a[1] * bv[0];
+    let lin = |w: [Interval; 2]| {
+        [
+            (w[0] * bv[1] - w[1] * bv[0]) / det,
+            (a[0] * w[1] - a[1] * w[0]) / det,
+        ]
+    };
+    let cell = lin([iv(piece.u) - vc[0], iv(piece.v) - vc[1]]);
+    if !(cell[0].is_certified() && cell[1].is_certified()) {
+        return Err(Unpresented::Local);
+    }
+    let x = (cell[0].lo().min(0.0), cell[0].hi().max(0.0));
+    let y = (cell[1].lo().min(0.0), cell[1].hi().max(0.0));
+    if !(x.1 > 0.0 && y.1 > 0.0) {
+        return Err(Unpresented::Local);
+    }
+    let affine = Map::Affine { o: vc, a, b: bv };
+    let reach = Presented {
+        surface,
+        map: affine,
+        x,
+        y,
+        zero: Zero::None,
+        corner: true,
+        cache: Cache::default(),
+    };
+    let (fu, fv) = reach.chart(iv(x), iv(y));
+    if !(fu.is_certified() && fv.is_certified()) {
+        return Err(Unpresented::Local);
+    }
+    let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
+    if [Axis::U, Axis::V].into_iter().any(|axis| {
+        let (lo, hi) = axis.of(footprint);
+        periodic[axis.index()] && whole_turn(lo, hi)
+    }) {
+        return Err(Unpresented::Local);
+    }
+    let mut framed = Vec::with_capacity(2);
+    for i in 0..2 {
+        let kc = turns_to(periodic, charts[i].at(at(t_v[i])), vc);
+        let curve_reach = reach_of(pieces_of(spans[i]).iter().map(|&t| charts[i].at(t)));
+        for c in copies(periodic, curve_reach, footprint).ok_or(Unpresented::Local)? {
+            if c != kc && !copy_misses(&charts[i], spans[i], c, footprint) {
+                return Err(Unpresented::Local);
+            }
+        }
+        framed.push(ChartCurve::Harmonic(in_frame(
+            &hs[i],
+            shifted(vc, kc.map(|k| -k)),
+            lin,
+        )));
+    }
+    if !reach_holds_only(piece, &reach, &walls, &[v], band) {
+        return Err(Unpresented::Local);
+    }
+    let (fx, fy, _) = reach.jet();
+    let speeds = [fx.norm().hi(), fy.norm().hi()];
+    let zero = at(0.0);
+    // Each tangent is inside `Q` by the axes' choice and the face's
+    // sector was decided above, so a curve not read into `Q` is not
+    // read here, at this depth.
+    for (i, curve) in framed.iter().enumerate() {
+        for held in [Axis::V, Axis::U] {
+            leaves_line(
+                [false; 2],
+                curve,
+                spans[i],
+                from_start[i],
+                (held, 1.0),
+                [zero, zero],
+                (x, y),
+                speeds,
+                band,
+            )
+            .map_err(|_| Unpresented::Local)?;
+        }
+    }
+    Ok(Presentation::Of(Box::new(Presented {
+        surface,
+        map: affine,
+        x: (0.0, x.1),
+        y: (0.0, y.1),
+        zero: Zero::Point(Side::XLo, Side::YLo, v),
+        corner: true,
+        cache: Cache::default(),
+    })))
+}
+
 /// **Whether no piece of the chart curve `h` over `(t0, t1)`, moved `c`
 /// whole turns, meets the rectangle `r`**: each of [`PIECES`] pieces
 /// that is not told is halved, [`LEAVES`] times at most, and one still
@@ -7268,9 +7667,14 @@ fn graph_read(
                     None
                 }
             } else {
-                // [`reading`] gives a curve this reading only beside an
-                // edge straight in the chart.
-                return None;
+                // A curved other edge is read only decided onto the
+                // face's side ([`leaves_curve`]): no run is read through
+                // it.
+                match leaves_curve(piece, th, column, tau, rising, above, vertex, (x, y), band)? {
+                    Leaves::Face if !th.corner.run => None,
+                    Leaves::Reflex => return Some(Err(Unpresented::Structural)),
+                    _ => return None,
+                }
             };
             if let Some((on, ends, k)) = run {
                 let (x, y) = clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())))?;
