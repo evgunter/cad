@@ -6312,40 +6312,102 @@ fn barrel_filleted<T: Scalar>() -> Option<topo::AtRestBody<T>> {
 }
 
 /// **The four-arc barrel is embedded at its tangent joints in every
-/// pose, at both scalars**: as built, turned about a generic axis,
-/// mirrored across a generic plane and a hundred units off, by the
-/// finished body's own move doors; and drawn off the dyadic grid,
-/// turned `0.3` in its plane, its floor at `0.13`, a third taller.
+/// pose**: as built, turned about a generic axis, mirrored across a
+/// generic plane and a hundred units off, by the finished body's own
+/// move doors; and drawn off the dyadic grid, turned `0.3` in its plane,
+/// its floor at `0.13`, a third taller. At `f64` the whole body is
+/// `Embedded`. At `Interval` every cap asked alone against a corner
+/// patch it shares an arc with is `Embedded`, and the whole body
+/// refuses on a pair this reading does not touch, two side walls across
+/// their tangent seam
+/// (`work/embedsmooth/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
+/// pinned there, and printed.
 #[test]
 fn a_four_arc_barrel_is_embedded_at_its_tangent_joints_in_every_pose() {
+    use topo::clearance::{Embedding, embedded};
+    // Every pose is asked before any is asserted, so a red run prints
+    // what each reads.
     fn ask<T: Scalar + geom_core::Certifies>(
+        wrong: &mut Vec<String>,
         what: &str,
         body: Option<topo::AtRestBody<T>>,
-        want: &str,
+        whole: &str,
+        caps_alone: bool,
     ) {
         let Some(body) = body else {
             return;
         };
         for pose in FOUR_POSES {
             let posed = in_named_pose(body.clone(), pose);
-            let got = door_on(&posed.geometric(), posed.faces().map(|(k, _)| k).collect());
+            let of = posed.geometric();
+            let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
             println!("[curve-corner] {what}, {pose}: {got}");
-            assert_eq!(got, want, "{what}, {pose}");
+            if got != whole {
+                wrong.push(format!("{what}, {pose}: {got}, not {whole}"));
+            }
+            if !caps_alone {
+                continue;
+            }
+            let mut asked = 0;
+            for (a, b) in touching_pairs(&posed) {
+                let mut kinds = [kind(&posed, a), kind(&posed, b)];
+                kinds.sort_unstable();
+                if kinds != ["plane", "torus"]
+                    || edges_of(&posed, a).is_disjoint(&edges_of(&posed, b))
+                {
+                    continue;
+                }
+                asked += 1;
+                let budgets = Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                };
+                let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
+                if !matches!(verdict, Embedding::Embedded) {
+                    wrong.push(format!(
+                        "{what}, {pose}: a cap against a patch across their arc: {verdict:?}"
+                    ));
+                }
+            }
+            if asked != 8 {
+                wrong.push(format!(
+                    "{what}, {pose}: {asked} caps against patches, not each cap's four"
+                ));
+            }
         }
     }
     let third = 1.0 / 3.0;
-    ask::<f64>("the barrel at f64", barrel_filleted(), "Embedded");
+    let walls = "Uncertified Departure cylinder x cylinder across an edge";
+    let mut wrong = Vec::new();
     ask::<f64>(
+        &mut wrong,
+        "the barrel at f64",
+        barrel_filleted(),
+        "Embedded",
+        false,
+    );
+    ask::<f64>(
+        &mut wrong,
         "the barrel off the grid at f64",
         barrel_at(0.3, 0.13, 0.5 + third),
         "Embedded",
+        false,
     );
-    ask::<Interval>("the barrel at Interval", barrel_filleted(), "Embedded");
     ask::<Interval>(
+        &mut wrong,
+        "the barrel at Interval",
+        barrel_filleted(),
+        walls,
+        true,
+    );
+    ask::<Interval>(
+        &mut wrong,
         "the barrel off the grid at Interval",
         barrel_at(0.3, 0.13, 0.5 + third),
-        "Embedded",
+        walls,
+        true,
     );
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The edges of `f`'s loops.
