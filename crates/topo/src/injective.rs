@@ -3738,7 +3738,9 @@ fn zero_of(
                         e.ends.contains(v)
                             && match e.arc {
                                 Some((Curve3::Line(_), _)) => !circle,
-                                Some((Curve3::Circle(_), _)) => circle,
+                                Some((Curve3::Circle(_), _)) => {
+                                    circle && std::env::var_os("TMP_UV_OFF").is_none()
+                                }
                                 _ => false,
                             }
                     })
