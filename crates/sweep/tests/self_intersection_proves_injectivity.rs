@@ -6317,10 +6317,11 @@ fn barrel_filleted<T: Scalar>() -> Option<topo::AtRestBody<T>> {
 /// move doors; and drawn off the dyadic grid, turned `0.3` in its plane,
 /// its floor at `0.13`, a third taller. At `f64` the whole body is
 /// `Embedded`. At `Interval` every cap asked alone against a corner
-/// patch it shares an arc with is `Embedded`, and the whole body
-/// refuses on a pair this reading does not touch, two side walls across
-/// their tangent seam
-/// (`work/embedsmooth/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
+/// patch it shares an arc with is `Embedded`; the whole body is
+/// `Embedded` mirrored, and in the other poses refuses on a pair this
+/// reading does not touch, the side walls `3v1` and `4v1` across their
+/// tangent seam
+/// (`work/embed/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
 /// pinned there, and printed.
 #[test]
 fn a_four_arc_barrel_is_embedded_at_its_tangent_joints_in_every_pose() {
@@ -6331,13 +6332,13 @@ fn a_four_arc_barrel_is_embedded_at_its_tangent_joints_in_every_pose() {
         wrong: &mut Vec<String>,
         what: &str,
         body: Option<topo::AtRestBody<T>>,
-        whole: &str,
+        whole: [&str; 4],
         caps_alone: bool,
     ) {
         let Some(body) = body else {
             return;
         };
-        for pose in FOUR_POSES {
+        for (pose, whole) in FOUR_POSES.into_iter().zip(whole) {
             let posed = in_named_pose(body.clone(), pose);
             let of = posed.geometric();
             let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
@@ -6377,34 +6378,38 @@ fn a_four_arc_barrel_is_embedded_at_its_tangent_joints_in_every_pose() {
         }
     }
     let third = 1.0 / 3.0;
-    let walls = "Uncertified Departure cylinder x cylinder across an edge";
+    let embedded = ["Embedded"; 4];
+    // As built, turned, mirrored, a hundred units off ([`FOUR_POSES`]).
+    let walls = |refusal| [refusal, refusal, "Embedded", refusal];
     let mut wrong = Vec::new();
     ask::<f64>(
         &mut wrong,
         "the barrel at f64",
         barrel_filleted(),
-        "Embedded",
+        embedded,
         false,
     );
     ask::<f64>(
         &mut wrong,
         "the barrel off the grid at f64",
         barrel_at(0.3, 0.13, 0.5 + third),
-        "Embedded",
+        embedded,
         false,
     );
     ask::<Interval>(
         &mut wrong,
         "the barrel at Interval",
         barrel_filleted(),
-        walls,
+        walls("Uncertified Departure cylinder x cylinder across an edge"),
         true,
     );
     ask::<Interval>(
         &mut wrong,
         "the barrel off the grid at Interval",
         barrel_at(0.3, 0.13, 0.5 + third),
-        walls,
+        walls(
+            "Refused Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(4v1) }",
+        ),
         true,
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
