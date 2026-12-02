@@ -234,3 +234,10 @@ ratified text, so the orchestrator adopted them rather than opening an
 - 2026-12-02 — PR 8034 merged on the orchestrator's read, fixing the main red PR 7918 caused. Sweep reaches `reversal_contract` through a helper module declared in `all.rs`, the pattern `geom/tests/exact_q` uses. The guard is unchanged and the contract keeps one home in `geom/tests`. When PR 7924 merges, it will hit an add/add conflict on the main-red row; keep the closed version.
 
 - 2026-12-02: U2's second fix pass on PR 7941 is at 9af3d1f673. The torus lens now finishes: the locality witness reads edge midpoints, and no tolerance was loosened. All 15 curved fixture rows are resolved (b/c, newly unreachable arms listed on GAUGE). The 5 STEP-import rows are traced and re-baselined, because the merge is correct. Locally the ci profile passes 11820/11820. Part of the sweep/topo slow set (the ball, cylinder and torus boolean families) is left to the nightly. Before the dual row is recorded and the PR merges, a verification review of both fix passes against the union of the two reviews is running, with an eye on the retired tests. On PR 7924, the gate failure at 9732c64213 is all main's reds (commented there); still waiting on Ev's recourse ruling.
+
+- 2026-12-02: The verification review of PR 7941 at 9af3d1f673 returned MERGEABLE-WITH-FIXES, with all three original MAJORs fixed (check 12 matches the merge on curved pairs, `merged_faces` tagged, the mesh flip sound) and the torus-lens witness sound. New findings:
+  - MINOR: the reason given for retiring the sphere `shell` rows is false. `two_lunes.step` imports valid with sphere-only pole vertices and shells to a tier-3-valid body.
+  - MINOR: two work rows (EMBEDCORNER P0, EMBED) still name the deleted Interval lune pin.
+  - NITs: stale prose.
+
+  The U2 lane is resumed for a third pass: correct the reason, add an import witness on two_lunes, write seam notes on both rows, and pin the Interval lune hollow. The review text existed only in the session's notes, not on GitHub, so the verifier rebuilt the findings from the PR body.
