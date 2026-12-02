@@ -193,3 +193,56 @@ fn a_rim_on_one_support_pair_across_its_period_cuts_carves_whole() {
         assert!(rec.blends.is_empty(), "{verb}: no band per link");
     }
 }
+
+/// **Predicate 4 reads no bands across a period cut.** Its tangency
+/// reading and its band reading decide under one name,
+/// `fillet3_chain_g1`, so the battery's samples under that name count
+/// one per junction plus one per junction whose bands it reads. The
+/// three-arc cylinder's top rim crosses its three period cuts on one
+/// support pair: three junctions, three samples. (The band reading on
+/// two pairs is held by
+/// [`creasing_supports_at_a_two_pair_junction_refuse_in_predicate_four`].)
+#[cfg(feature = "probe")]
+#[test]
+fn predicate_four_reads_no_bands_across_a_period_cut() {
+    use geom_core::k_stats::{self, Probe};
+    use sweep::blend::{BlendKind, BlendRequest, run_battery_for};
+    use sweep::test_support::{arc_polygon, prism_at};
+    let band = geom_core::Band::linear(t()).expect("the witness band");
+    let verts = arc_polygon(3, 1.0, Point2::new(0.0, 0.0))
+        .into_iter()
+        .map(|(p, b)| (Point2::new(Probe(p.x), Probe(p.y)), Probe(b)))
+        .collect();
+    let post: Body<Probe> = prism_at(verts, Probe(0.0), Probe(1.0), t());
+    let rim: Vec<EdgeKey> = post
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            let (u, v) = post.edge_vertices(e).expect("a live edge");
+            [u, v].into_iter().all(|v| {
+                let p = topo::readback::vertex_point(&post, v).expect("a live vertex");
+                near(p.z.0, 1.0)
+            })
+        })
+        .collect();
+    assert_eq!(rim.len(), 3, "three arcs");
+    for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
+        let req = BlendRequest {
+            body: &post,
+            edges: rim.clone(),
+            size: Probe(0.1),
+        };
+        k_stats::start_recording();
+        let verdict = run_battery_for(&req, band, kind).expect("the battery passes");
+        let samples = k_stats::take_samples()
+            .iter()
+            .filter(|s| s.predicate == "fillet3_chain_g1")
+            .count();
+        let junctions: usize = verdict.chains.iter().map(|c| c.junctions.len()).sum();
+        assert_eq!(junctions, 3, "{kind:?}: the rim crosses three cuts");
+        assert_eq!(
+            samples, junctions,
+            "{kind:?}: one tangency reading each, no band reading"
+        );
+    }
+}
