@@ -1450,7 +1450,7 @@ fn a_two_arc_lune_holds_at_both_scalars() {
 /// **The two-arc lune's hollow is built at `f64` only: at `Interval`
 /// its shell refuses**, at its own certificate, `CavityUncertified` at
 /// `Departure`. That is why the hollow's rows read `f64` alone, against
-/// the module's rule (`work/embed/a-lunes-cavity-refuses-its-shell-at-interval.md`).
+/// the module's rule (`work/embedcorner/a-lunes-cavity-refuses-its-shell-at-interval.md`).
 /// Red the day the hollow is built at `Interval`: its rows then read
 /// both scalars.
 #[test]
@@ -3989,15 +3989,15 @@ fn envelope_at_the_tightest_eps(refusal: &str) -> bool {
 /// edges are joined only where their stored ends agree, or if two rows
 /// are one line only where their values agree (the mirrored pose).
 ///
-/// **At `Interval` the body refuses off the joints, and is pinned
-/// there**: two of the wall's cylinders against each other across the
-/// edge they share, `Uncertified` on the departure arm (untraced). The
-/// top plane against the band holds there: the band's window is its own
-/// chart rectangle, so no cell past its end reaches their tangent circle
-/// (`work/embed/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
-/// It is asked of the body as built; the other poses' twins are built
-/// and not asked. At ε = 1e-12
-/// the twin's pcurve envelope escalates
+/// **At `Interval` it holds in the same four poses.** The wall's
+/// cylinders are walked over their whole turn, so where a joint sits at
+/// a dyadic fraction of it (`0` as built) the cell just past the joint
+/// holds the wall as its ruling's enclosure alone, a rectangle with no
+/// width across its zero side. Red if that rectangle's heading is read
+/// toward its middle, which lies on the edge: the plane through the
+/// ruling is then oriented by rounding, and the walls refuse across it
+/// as built and a hundred units out.
+/// At ε = 1e-12 the twin's pcurve envelope escalates
 /// ([`envelope_at_the_tightest_eps`]) and that half is skipped, said.
 #[test]
 fn a_three_arc_discs_filleted_rim_holds_across_its_joints() {
@@ -4008,28 +4008,10 @@ fn a_three_arc_discs_filleted_rim_holds_across_its_joints() {
         assert_holds(&what, &report, &body);
         println!("[joint] {what}: {:?}", report.receipt);
         match posed_arc_disc::<Interval>(pose) {
-            Ok(twin) if matches!(pose, Pose::AsBuilt) => {
+            Ok(twin) => {
                 let report = injective(&twin, None, BUDGET);
-                let BoundVerdict::Refused(EngineRefusal::Uncertified {
-                    a,
-                    b,
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
-                }) = report.verdict
-                else {
-                    panic!(
-                        "{what} at Interval refuses at its tangent seam: {:?} {:?}",
-                        report.verdict, report.receipt
-                    )
-                };
-                let kinds = [kind(&twin, a), kind(&twin, b)];
-                assert_eq!(
-                    kinds,
-                    ["cylinder", "cylinder"],
-                    "two of the wall's cylinders"
-                );
+                assert_holds(&format!("{what} at Interval"), &report, &twin);
             }
-            Ok(_) => {}
             Err(refusal) if envelope_at_the_tightest_eps(&refusal) => {
                 println!("SKIPPED: {what} at Interval, its twin unbuilt: {refusal}");
             }
@@ -4305,7 +4287,7 @@ fn a_two_arc_spheres_cavity_holds_across_its_poles() {
 /// **The drum the cavity above is cut from holds**: a full revolve, its
 /// wall one band and its caps whole discs, so it has no half-annulus
 /// cells beside a half-circle for the walk to run out of depth on, the
-/// case `work/embed/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`
+/// case `work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`
 /// is about (its witness is the radius-0.7 drum below, whose half-circles
 /// are drawn by hand). Red if the drum refuses.
 #[test]
@@ -4319,7 +4301,7 @@ fn the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle() {
 /// **A drum whose splits fall a rounding off its half-circle runs out of
 /// depth**: the same drum at radius 0.7, whose half-annulus cells beside
 /// the disc's half-circle are read by no presentation
-/// (`work/embed/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
+/// (`work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
 /// Red when it holds, and that row's reading has landed.
 #[test]
 fn a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle() {
@@ -5875,13 +5857,15 @@ fn edges_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<topo::EdgeKey> {
 /// tangent arc. Red if a patch's window is the whole tube again: the
 /// rounded plate's pairs then refuse `Uncertified` on the departure arm
 /// at the arc
-/// (`work/embed/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
+/// (`work/embedsmooth/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
 ///
-/// The whole rounded plate does not hold, on a pair this reading does
-/// not touch
-/// (`work/embed/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
-/// pinned as refused, and printed. The whole inset corner is `Embedded`,
-/// its `f64` verdict: since GERM U4c (the planar lane reads `cross`) its
+/// Both bodies are `Embedded` whole, their `f64` verdict. The rounded
+/// plate's wall planes meet its fillet cylinders tangentially along
+/// rulings at dyadic fractions of the cylinders' turn, where the cell
+/// just past a ruling holds the cylinder as the ruling's enclosure
+/// alone: red if that rectangle's heading is read toward its middle,
+/// which lies on the ruling (the plate then runs out of pairs at a wall
+/// plane against a fillet cylinder). The inset corner: since GERM U4c (the planar lane reads `cross`) its
 /// fillet's six crossing vertices are built at enclosures inside the ones
 /// they had (`z` at `[0.1, 0.1]` where it was
 /// `[0.09999999999999976, 0.10000000000000026]`), with the same topology,
@@ -5890,9 +5874,9 @@ fn edges_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<topo::EdgeKey> {
 #[test]
 fn a_support_face_c1_through_a_vertex_at_interval() {
     use topo::clearance::{Embedding, embedded};
-    for (what, body, holds) in [
-        ("the inset corner", inset_filleted::<Interval>(), true),
-        ("the rounded plate", rounded_plate::<Interval>(), false),
+    for (what, body) in [
+        ("the inset corner", inset_filleted::<Interval>()),
+        ("the rounded plate", rounded_plate::<Interval>()),
     ] {
         let Some(body) = body else {
             continue;
@@ -5928,17 +5912,10 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
         );
         let whole = door_class::<Interval>(&body);
         println!("[tangent] {what} at Interval: {asked} pairs; whole: {whole}");
-        if holds {
-            assert_eq!(
-                whole, "Embedded",
-                "{what} at Interval, whole: its f64 verdict"
-            );
-        } else {
-            assert!(
-                whole.starts_with("Uncertified") || whole.starts_with("Refused"),
-                "{what} at Interval, whole: refused on another pair, not {whole}"
-            );
-        }
+        assert_eq!(
+            whole, "Embedded",
+            "{what} at Interval, whole: its f64 verdict"
+        );
     }
 }
 
@@ -8903,7 +8880,7 @@ fn pencil_cut<T: Scalar>(
 /// reading: every one refuses `Departure` on a pair that holds a plane,
 /// at `f64` and at `Interval`. The bodies are honest; the refusal is the
 /// missing reading of a corner of two curves
-/// (`work/embed/departure-reads-no-curved-corner-off-its-shared-edge.md`),
+/// (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`),
 /// and when that corner is read these bodies are embedded and the pin
 /// moves. The cut tilted toward `+x` does not split at `Interval`, a
 /// build limit matched by its variant
