@@ -32,9 +32,10 @@ Every other op builds at its closed form, at rest and turned.
 
 Pinned by `crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`
 `a_torus_edge_on_the_circle_refuses_its_parting_typed`, and by
-`crates/sweep/tests/germ_plane_torus_frame.rs`
-`a_plane_on_the_tubes_top_touches_along_its_parallel` (the donut under
-the half-space `y ≥ 0.5`, the TANG pose P3).
+`crates/sweep/tests/germ_plane_torus_frame.rs`, whose
+`a_touching_plane_keeps_its_on_carrier_refusal` holds the donut under
+the half-space `y ≥ 0.5` (the TANG pose P3) since the glue door stopped
+gluing it (below).
 
 ## The work
 
