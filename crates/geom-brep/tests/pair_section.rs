@@ -1292,3 +1292,58 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     }
     assert!(checked >= 500, "{checked} transverse poses counted of 594");
 }
+
+/// **A torus at a placement that is no finite number escalates against
+/// every kind**, loud and typed, never a section: its ring is sizes, so
+/// only its placement can be poison, and the torus's ball is then
+/// poison (`Ring::ball` on `ExtentBall::of_covered`), which a reading
+/// levered at it escalates. A NaN centre and an infinite one, against a
+/// plane, a sphere, a cylinder, a cone and a torus, in both orders.
+#[test]
+fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
+    use geom::{Frame, Radius, RingTorus, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+    let tol = Tol::witness();
+    let at = |p: Point3<f64>| Frame::new(p, Vec3::unit_z(), Vec3::unit_x());
+    let o = Point3::new(0.1, -0.2, 0.3);
+    let others = [
+        Surface::Plane { frame: at(o) },
+        Surface::Sphere {
+            frame: at(o),
+            radius: Radius::fixture(1.0, tol),
+        },
+        Surface::Cylinder {
+            frame: at(o),
+            radius: Radius::fixture(1.0, tol),
+        },
+        Surface::Cone {
+            frame: at(o),
+            half_angle: 0.5,
+        },
+        Surface::Torus {
+            frame: at(o),
+            ring: RingTorus::fixture(2.0, 0.5, tol),
+        },
+    ];
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    for poison in [f64::NAN, f64::INFINITY] {
+        let torus = Surface::Torus {
+            frame: at(Point3::new(poison, 0.0, 0.0)),
+            ring: RingTorus::fixture(2.0, 0.5, tol),
+        };
+        for other in &others {
+            for (a, b) in [(&torus, other), (other, &torus)] {
+                let read = geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band)
+                    .map(|_| "a section");
+                assert!(
+                    matches!(
+                        read,
+                        Err(geom_brep::SectionError::Escalated(diag)) if diag.margin.is_invalid()
+                    ),
+                    "a torus at {poison} against a {:?}: {read:?}",
+                    other.kind()
+                );
+            }
+        }
+    }
+}

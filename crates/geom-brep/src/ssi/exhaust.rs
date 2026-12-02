@@ -1039,11 +1039,11 @@ fn sweep_r3(
             // radii a ring ([`geom::RingTorus`]), so `r > 0` and
             // `|q|² + R² − r² > 0`; a cone's sign enclosure off its gate
             // is its quadric. A refused enclosure is so a form that
-            // overflows the floats over the cell: a placement or a size
-            // whose square is no finite number.
+            // is no finite number over the cell: a placement or a size that
+            // is none (NaN, ∞), or whose square overflows the floats.
             return Err(SsiError::UnsupportedCertificate {
-                what: "an operand whose implicit form overflows the floats over a cell \
-                       (its placement or size too large to square) has no \
+                what: "an operand whose implicit form is no finite number over a cell \
+                       (its placement or size not finite, or too large to square) has no \
                        ring-computable implicit enclosure, so its domain cannot be \
                        proved exhausted",
             });
@@ -1432,13 +1432,14 @@ mod tests {
     use crate::ssi::SsiError;
 
     /// **The ℝ³ sweep's refusal arm**, below the pose that guards every
-    /// door to it: a ring torus so large that its form overflows the
-    /// floats over the root box has no ring-computable implicit
+    /// door to it: an operand whose implicit form is no finite number
+    /// over the root box (a ring torus so large that its form overflows
+    /// the floats, and one placed at NaN) has no ring-computable implicit
     /// enclosure, so the first cell's enclosure is refused and the sweep
     /// says so typed, naming the cause, rather than refining to its cell
     /// budget.
     #[test]
-    fn a_zero_tube_operand_refuses_the_enclosure_typed() {
+    fn an_operand_no_float_holds_refuses_the_enclosure_typed() {
         use geom::Surface;
         use geom_core::{Point3, Vec3};
         let frame = |x: f64| {
@@ -1447,10 +1448,6 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             )
-        };
-        let ring = Surface::Torus {
-            frame: frame(0.0),
-            ring: geom::RingTorus::fixture(1e200, 1e199, geom_core::Tol::witness()),
         };
         let wall = Surface::Cylinder {
             frame: frame(0.03),
@@ -1462,12 +1459,21 @@ mod tests {
             FloorKind::Seeding,
         )
         .unwrap();
-        match super::seed_r3(&wall, &ring, floor) {
-            Err(SsiError::UnsupportedCertificate { what }) => {
-                assert!(what.contains("overflows the floats"), "{what}");
-                assert!(what.contains("cannot be proved exhausted"), "{what}");
+        for (what_torus, at, (big, small)) in [
+            ("overflowing", 0.0, (1e200, 1e199)),
+            ("at NaN", f64::NAN, (2.0, 0.5)),
+        ] {
+            let torus = Surface::Torus {
+                frame: frame(at),
+                ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            };
+            match super::seed_r3(&wall, &torus, floor) {
+                Err(SsiError::UnsupportedCertificate { what }) => {
+                    assert!(what.contains("no finite number over a cell"), "{what}");
+                    assert!(what.contains("cannot be proved exhausted"), "{what}");
+                }
+                other => panic!("{what_torus}: expected the enclosure refusal, got {other:?}"),
             }
-            other => panic!("expected the enclosure refusal, got {other:?}"),
         }
     }
 

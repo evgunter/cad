@@ -214,8 +214,6 @@ pub struct Ring<T: Real> {
     center: Point3<T>,
     axis: geom_core::UnitVec3<T>,
     ring: geom::RingTorus<T>,
-    big_r: T,
-    r: T,
 }
 
 impl<T: Real> Ring<T> {
@@ -235,8 +233,6 @@ impl<T: Real> Ring<T> {
             center: carrier_frame.origin(),
             axis: carrier_frame.axis_unit(),
             ring,
-            big_r: ring.major_radius(),
-            r: ring.minor_radius(),
         })
     }
 }
@@ -259,9 +255,19 @@ impl<T: Real> Ring<T> {
         self.axis.get()
     }
 
+    /// `R`, the ring's major radius.
+    fn big_r(self) -> T {
+        self.ring.major_radius()
+    }
+
+    /// `r`, the ring's tube.
+    fn r(self) -> T {
+        self.ring.minor_radius()
+    }
+
     /// `[R, r]`.
     pub fn radii(&self) -> [T; 2] {
-        [self.big_r, self.r]
+        [self.big_r(), self.r()]
     }
 
     fn data(self) -> TorusData<T> {
@@ -282,14 +288,14 @@ impl<T: Real> Ring<T> {
     /// poison ([`ExtentBall::of_covered`]), which a reading levered at it
     /// escalates.
     pub fn ball(self) -> ExtentBall<T> {
-        ExtentBall::of_covered(Cover::tube(&self.frame(), self.big_r, self.r).as_ref())
+        ExtentBall::of_covered(Cover::tube(&self.frame(), self.big_r(), self.r()).as_ref())
     }
 
     /// The size of the torus's coordinates: its centre's distance from
     /// the origin and its reach from it, what a reading's rounding is a
     /// charge of.
     pub(super) fn size(self) -> T {
-        (self.center - Point3::origin()).norm() + self.big_r + self.r
+        (self.center - Point3::origin()).norm() + self.big_r() + self.r()
     }
 
     /// The parallel of radius `rho` at height `z`: the torus's own frame
@@ -421,9 +427,9 @@ fn crossing_parallels<T: Real>(
     (x2, z2, r2): (T, T, T),
     winds: [bool; 2],
 ) -> Vec<SectionComponent<T>> {
-    let (c1, c2) = (Point2::new(ring.big_r, T::zero()), Point2::new(x2, z2));
+    let (c1, c2) = (Point2::new(ring.big_r(), T::zero()), Point2::new(x2, z2));
     let toward = c2 - c1;
-    Circles::new(toward.norm(), ring.r, r2)
+    Circles::new(toward.norm(), ring.r(), r2)
         .at(c1, c2)
         .crossings()
         .into_iter()
@@ -549,8 +555,8 @@ impl<T: Decide> SphereTorusPose<T> {
                 // circle there, read across the offset `s` the reading
                 // dropped: each core point's true distance is within `s`
                 // of it.
-                let d = Vec2::new(ring.big_r, h).norm();
-                let cut = (d + ring.r - radius.get()).min(radius.get() - (d - ring.r).abs());
+                let d = Vec2::new(ring.big_r(), h).norm();
+                let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
                 let tube = decide_across_reported(
                     ["st_coaxial_tube", "st_coaxial_tube_floor"],
                     cut,
@@ -646,10 +652,10 @@ impl<T: Decide> SphereTorusPose<T> {
         let ring = self.ring;
         let ca = (self.center - ring.center).dot(ring.axis.get());
         let (c1, c2) = (
-            Point2::new(ring.big_r, T::zero()),
+            Point2::new(ring.big_r(), T::zero()),
             Point2::new(T::zero(), ca),
         );
-        let p = Circles::new((c2 - c1).norm(), ring.r, self.radius)
+        let p = Circles::new((c2 - c1).norm(), ring.r(), self.radius)
             .at(c1, c2)
             .foot();
         Some(ring.parallel(p.x, p.y))
@@ -670,18 +676,18 @@ fn sphere_gap<T: Decide>(
     radius: T,
     band: Band,
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    let levels = [ring.r + radius, (ring.r - radius).abs()];
+    let levels = [ring.r() + radius, (ring.r() - radius).abs()];
     let of = |d: T| (d - levels[0]).abs().min((d - levels[1]).abs());
     let (near, far) = (
-        of(Vec2::new(rho - ring.big_r, h).norm()),
-        of(Vec2::new(rho + ring.big_r, h).norm()),
+        of(Vec2::new(rho - ring.big_r(), h).norm()),
+        of(Vec2::new(rho + ring.big_r(), h).norm()),
     );
     let gap = near.min(far);
     let size = ring.size() + radius + rho + h.abs();
     let read =
         decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(undecided_gap)?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
-    let at = ring.center + perp / rho * (ring.big_r * side);
+    let at = ring.center + perp / rho * (ring.big_r() * side);
     Ok(closed_gap(ST_GAP[0], read, Some(at)))
 }
 
@@ -711,7 +717,7 @@ pub(super) fn sphere_torus<T: Decide>(
         }
         StStance::Apart => {
             let meridian =
-                SphereMeridian::of(ring.center, ring.axis.get(), ring.big_r, pose.center);
+                SphereMeridian::of(ring.center, ring.axis.get(), ring.big_r(), pose.center);
             let radii = ring.radii();
             match pose.gap {
                 TorusGap::Transverse => {
@@ -823,14 +829,14 @@ impl<T: Decide> CylinderTorusPose<T> {
         Some((|| {
             let ring_axis = ring.frame().axis_line();
             let line = Spine::Line(cylinder_axis);
-            let sweep = || swept(ring, line, [ring.r, radius.get()], &CT_GAP, band);
+            let sweep = || swept(ring, line, [ring.r(), radius.get()], &CT_GAP, band);
             let (stance, gap) =
                 match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
                     AxisPose::Coaxial { slack, margin } => {
                         const WALL: &str = "section_torus_coaxial_wall";
                         let wall = decide_across_reported(
                             [WALL, "section_torus_coaxial_wall_floor"],
-                            ring.r - (radius.get() - ring.big_r).abs(),
+                            ring.r() - (radius.get() - ring.big_r()).abs(),
                             slack,
                             band,
                         )
@@ -955,8 +961,8 @@ pub(super) fn cylinder_torus<T: Decide>(
             let winds = order(torus_first, [true, true]);
             match wall.0 {
                 Sign::Positive => {
-                    let dr = rc - ring.big_r;
-                    let t = ((ring.r - dr.abs()) * (ring.r + dr.abs())).sqrt();
+                    let dr = rc - ring.big_r();
+                    let t = ((ring.r() - dr.abs()) * (ring.r() + dr.abs())).sqrt();
                     Components::Counted(
                         [t, T::zero() - t]
                             .into_iter()
@@ -1113,7 +1119,11 @@ impl<T: Decide> TorusTorusPose<T> {
             ) {
                 AxisPose::Coaxial { slack, margin } => {
                     let z2 = (c2 - r1.center).dot(r1.axis.get());
-                    let tubes = Circles::new(Vec2::new(r2.big_r - r1.big_r, z2).norm(), r1.r, r2.r);
+                    let tubes = Circles::new(
+                        Vec2::new(r2.big_r() - r1.big_r(), z2).norm(),
+                        r1.r(),
+                        r2.r(),
+                    );
                     let mut tube = None;
                     for (row, m) in [(TUBE_REACH, tubes.reach()), (TUBE_NEST, tubes.internal())] {
                         let read = decide_across_reported([row, floor_of(row)], m, slack, band)
@@ -1205,14 +1215,14 @@ fn floor_of(row: &'static str) -> &'static str {
 /// first sweep decides finds what the other order's sweeps find, one of
 /// them deciding.
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    swept(a, circle(b), [a.r, b.r], &TT_GAP, band)
-        .or_else(|first| swept(b, circle(a), [b.r, a.r], &TT_GAP, band).map_err(|_| first))
+    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band)
+        .or_else(|first| swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|_| first))
 }
 
 fn circle<T: Real>(ring: Ring<T>) -> Spine<T> {
     Spine::Circle {
         axis: ring.frame().axis_line(),
-        radius: ring.big_r,
+        radius: ring.big_r(),
     }
 }
 
@@ -1232,7 +1242,11 @@ pub(super) fn torus_torus<T: Decide>(
             match tube.0 {
                 Sign::Positive => {
                     let z2 = (r2.center - r1.center).dot(r1.axis.get());
-                    Components::Counted(crossing_parallels(r1, (r2.big_r, z2, r2.r), [true, true]))
+                    Components::Counted(crossing_parallels(
+                        r1,
+                        (r2.big_r(), z2, r2.r()),
+                        [true, true],
+                    ))
                 }
                 Sign::Zero => Components::Counted(vec![tangent_component(None, [true, true])]),
                 Sign::Negative => Components::Counted(Vec::new()),
