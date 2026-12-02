@@ -935,6 +935,12 @@ fn tessellate_impl(
         }
         crate::join::census(&faces, &carried)
     };
+    // A face the census refuses refuses at its own turn in arena order,
+    // as a lane's refusal does, so what is recorded before it is the same.
+    let (splitting, mut unjoinable) = match splitting {
+        Ok(splitting) => (splitting, None),
+        Err(error) => (HashMap::new(), Some(error)),
+    };
     let mut patches = Vec::with_capacity(work.len());
     let mut pending: Vec<Option<FaceMemo>> = Vec::with_capacity(work.len());
     let mut split_at: Vec<usize> = Vec::new();
@@ -963,6 +969,14 @@ fn tessellate_impl(
             // every face, whichever lane made it and whether the patch is
             // the lane's or the memo's, against the positions it has in
             // the mesh. A face with a triangle f64 cannot wind refuses.
+            Ok(_)
+                if unjoinable
+                    .as_ref()
+                    .is_some_and(|e| matches!(e, TessellateError::Triangulation { face: f } if *f == face.face)) =>
+            {
+                refusal = unjoinable.take();
+                break;
+            }
             Ok(placement) => {
                 let sides = splitting.get(&face.face);
                 let (mut triangles, splits) = placement.place(&mut positions, sides.is_some());
@@ -1055,8 +1069,8 @@ fn tessellate_impl(
 /// that is not manifold. The census split such a side in every patch that
 /// has it inside (two of its triangles on it) before they were placed
 /// (`crate::join::census`); a chord's side is used once by each face
-/// along it; and a patch uses a side at most twice unless its own lane
-/// folded its triangulation over it. So one here is a lane's or the
+/// along it; and a face that uses a side past twice refused at the census
+/// (`TessellateError::Triangulation`). So one here is a lane's or the
 /// join's own bug, observable in this branch: it panics
 /// (`[failure.taxonomy]`, row 4).
 fn joined(mesh: Mesh, shared_below: u32) -> Mesh {

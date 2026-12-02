@@ -156,16 +156,23 @@ impl Book {
 /// ids (`None` for a point of the patch's own); `chords` each chord
 /// segment's side with the two faces of the edge carrying it.
 ///
-/// A face uses a side between two shared ids at most twice: inside, one
-/// triangle on each side of it; on its boundary, once per traversal of the
-/// edge whose chord carries it, and a face traverses an edge at most twice
-/// (a seam). A third use is a lane's own triangulation folded over the side,
-/// a bug, which this census does not split and `tessellate::joined`'s check
-/// after the split reports (`[failure.taxonomy]`, an internal bug).
+/// # Errors
+///
+/// [`TessellateError::Triangulation`] for a face that uses a side between
+/// two shared ids more than twice. One chart edge is used at most twice:
+/// inside, one triangle on each side of it; on its boundary, once per
+/// traversal of the edge whose chord carries it, and a face traverses an
+/// edge at most twice (a seam). But the census counts id pairs, and one id
+/// pair can be two chart edges where both ends have two chart copies, a
+/// seam's: a triangulation that lays a side between two seam points' far
+/// copies uses that pair past twice with no fold of its own. Nothing here
+/// shows a valid body cannot reach that, so the face refuses, typed, as
+/// one whose triangulation cannot be joined, rather than reaching
+/// `tessellate::joined`'s check, which reports a lane's own bug.
 pub(crate) fn census(
     faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
-) -> HashMap<FaceKey, Vec<Side>> {
+) -> Result<HashMap<FaceKey, Vec<Side>>, TessellateError> {
     let mut carried: HashMap<Side, (usize, Vec<FaceKey>)> = HashMap::new();
     // Each shared id's faces across: the pairs (F, G), F ≠ G, of every
     // chord segment it is an end of.
@@ -207,6 +214,11 @@ pub(crate) fn census(
             }
         }
     }
+    for (fk, uses) in &own {
+        if uses.values().any(|&n| n > 2) {
+            return Err(TessellateError::Triangulation { face: *fk });
+        }
+    }
     #[cfg(test)]
     if tests::FORCED.with(core::cell::Cell::get) {
         // Rows through `split` on every lane: every side every face has
@@ -222,7 +234,7 @@ pub(crate) fn census(
         for sides in split.values_mut() {
             sides.sort_unstable();
         }
-        return split;
+        return Ok(split);
     }
     let inside =
         |fk: FaceKey, s: &Side| own.get(&fk).and_then(|u| u.get(s)) == Some(&2) && !held(s, fk);
@@ -263,11 +275,23 @@ pub(crate) fn census(
         sides.sort_unstable();
         sides.dedup();
     }
-    split
+    Ok(split)
 }
 
-/// A triangle's corners' chart points and which are a singular point.
-type Corners = ([[f64; 2]; 3], [bool; 3]);
+/// One corner of a triangle the split reads: its mesh id, its chart point
+/// and whether that is a singular point. A corner is one value, so its
+/// chart point cannot be paired with another corner's id or flag; the
+/// only order a triangle's three corners have is its winding.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Corner {
+    id: u32,
+    uv: [f64; 2],
+    singular: bool,
+}
+
+/// A piece as [`held`] reads it: each corner's point, chart point and
+/// singular flag together, in the piece's winding.
+type Piece = [(Point3<f64>, [f64; 2], bool); 3];
 
 /// What [`split`] reads of the run: the body, the chord pass's spline
 /// cell tables, δ and the run's ε (the certificate's verdict).
@@ -308,12 +332,7 @@ pub(crate) fn split(
     };
     if matches!(surface, geom::Surface::Plane { .. }) {
         for &(a, b) in sides {
-            let (pa, pb) = (positions[a as usize], positions[b as usize]);
-            let mid = Point3::new(
-                0.5 * (pa.x + pb.x),
-                0.5 * (pa.y + pb.y),
-                0.5 * (pa.z + pb.z),
-            );
+            let mid = straight_midpoint(positions[a as usize], positions[b as usize]);
             cut(face, (a, b), positions, mid, triangles, |_, _| {});
         }
         return Ok(());
@@ -321,10 +340,15 @@ pub(crate) fn split(
     let Ok(row) = ChartRow::of(run.body, face, surface, run.bounds) else {
         unreachable!("face {face:?}: its lane read this chart row and meshed the face");
     };
-    // Each triangle's chart corners where noted, and whether it is a piece.
-    let mut charts: Vec<Option<Corners>> = vec![None; triangles.len()];
+    // Each triangle's corners where noted, and whether it is a piece.
+    let mut charts: Vec<Option<[Corner; 3]>> = vec![None; triangles.len()];
     for n in &splits.noted {
-        charts[n.tri as usize] = Some((n.uv, n.singular));
+        let t = triangles[n.tri as usize];
+        charts[n.tri as usize] = Some(core::array::from_fn(|q| Corner {
+            id: t[q],
+            uv: n.uv[q],
+            singular: n.singular[q],
+        }));
     }
     let mut pieces = vec![false; triangles.len()];
     for &(a, b) in sides {
@@ -342,7 +366,7 @@ pub(crate) fn split(
         };
         // The side's ends' chart points, as a triangle on it holds them.
         let ends = |i: usize| {
-            let Some((uv, singular)) = charts[i] else {
+            let Some(corners) = charts[i] else {
                 unreachable!(
                     "face {face:?}: a triangle on split side {:?} has two shared corners on a \
                      side two of its triangles have, and its lane notes every such triangle",
@@ -350,13 +374,13 @@ pub(crate) fn split(
                 );
             };
             [a, b].map(|id| {
-                let Some(q) = (0..3).find(|&q| triangles[i][q] == id) else {
+                let Some(c) = corners.iter().find(|c| c.id == id) else {
                     unreachable!(
                         "face {face:?}: a triangle on side {:?} has both its ends",
                         (a, b)
                     );
                 };
-                (uv[q], singular[q])
+                (c.uv, c.singular)
             })
         };
         // An end at a singular point is one end whatever `u` its copies
@@ -383,19 +407,25 @@ pub(crate) fn split(
             eb,
         );
         let point = surface.eval(m[0], m[1]);
+        #[allow(clippy::cast_possible_truncation)]
+        let mid = Corner {
+            id: positions.len() as u32,
+            uv: m,
+            singular: false,
+        };
         cut(face, (a, b), positions, point, triangles, |i, q| {
-            let Some((uv, s)) = charts[i] else {
+            let Some(c) = charts[i] else {
                 unreachable!(
                     "face {face:?}: a triangle on side {:?} is noted, read above",
                     (a, b)
                 );
             };
-            let (x, y, z) = (q, (q + 1) % 3, (q + 2) % 3);
+            let (x, y, z) = (c[q], c[(q + 1) % 3], c[(q + 2) % 3]);
             // `cut` keeps the half on the side's first end at the
             // triangle's index and appends the other, in the order met.
-            charts[i] = Some(([uv[x], m, uv[z]], [s[x], false, s[z]]));
+            charts[i] = Some([x, mid, z]);
             pieces[i] = true;
-            charts.push(Some(([m, uv[y], uv[z]], [false, s[y], s[z]])));
+            charts.push(Some([mid, y, z]));
             pieces.push(true);
         });
     }
@@ -404,16 +434,25 @@ pub(crate) fn split(
         .enumerate()
         .filter(|&(i, _)| pieces[i])
         .map(|(i, t)| {
-            let Some((uv, singular)) = charts[i] else {
+            let Some(corners) = charts[i] else {
                 unreachable!("face {face:?}: every piece has its chart corners");
             };
-            (t.map(|v| positions[v as usize]), uv, singular)
+            if corners.map(|c| c.id) != *t {
+                unreachable!(
+                    "face {face:?}: a piece's corners are its triangle's, in its order, as `cut` \
+                     makes both"
+                );
+            }
+            #[cfg(test)]
+            tests::MADE.with(|n| n.set(n.get() + 1));
+            corners.map(|c| (positions[c.id as usize], c.uv, c.singular))
         });
     // A piece is not a lattice triangle, so the rectangle lane's reason to
     // read no fold on its own does not reach it: every analytic face's
     // pieces are fold-read. A spline face's are held to its certificate
-    // alone, as the spline arm holds its own triangles (it has no outward
-    // normal in closed form to read).
+    // alone, as the spline arm holds its own triangles: that arm reads no
+    // fold either (its winding census is the analytic arms'), so a split
+    // piece there is held to what every other triangle of its face is.
     let outward = |p| match &row {
         ChartRow::Analytic(analytic) => Some(analytic.outward(sense, p).vec()),
         ChartRow::Spline { .. } => None,
@@ -425,20 +464,34 @@ pub(crate) fn split(
 /// each on the face's certificate (`row`), and, where `outward` answers,
 /// wound with the face.
 ///
+/// The certificate reads a piece's corners as a set: a cylinder's or
+/// sphere's its three points, a cone's each chart point with its own
+/// singular flag (`cert::cert_cone` takes every side once and the
+/// orientation term's absolute value), a torus's or spline's their chart
+/// box. So the one order a piece has, its corners' winding, is the fold
+/// read's, and each corner travels as one value ([`Corner`], [`Piece`]):
+/// a chart point cannot be handed over with another corner's flag, and two
+/// corners swapped whole are a piece wound against its face.
+///
 /// # Errors
 ///
 /// The face's refusal: [`TessellateError::FoldedTriangle`], then the
 /// certificate's ([`cert::FaceVerdict::refusal`]).
 fn held(
     face: FaceKey,
-    pieces: impl Iterator<Item = ([Point3<f64>; 3], [[f64; 2]; 3], [bool; 3])>,
+    pieces: impl Iterator<Item = Piece>,
     row: &ChartRow<'_>,
     outward: &dyn Fn(Point3<f64>) -> Option<geom_core::Vec3<f64>>,
     run: &Run<'_>,
 ) -> Result<(), TessellateError> {
     let mut verdict = cert::FaceVerdict::new();
     let mut folded = false;
-    for (tri, uv, singular) in pieces {
+    for piece in pieces {
+        let (tri, uv, singular) = (
+            piece.map(|c| c.0),
+            piece.map(|c| c.1),
+            piece.map(|c| c.2),
+        );
         #[cfg(test)]
         tests::HELD.with(|n| n.set(n.get() + 1));
         let (bound, scale) = row.cert(tri, uv, singular);
@@ -464,13 +517,24 @@ fn held(
 ///   is the point on it at half the other end's slant or latitude: the
 ///   chart midpoint with the other end's `u` (a singular point has no
 ///   azimuth, `crate::chart_table`).
-/// - **The copy.** The foot's angles are read modulo a turn, and the copy
-///   nearest the chart midpoint is the foot's own: the foot of a chord's
-///   midpoint lies, in each angle, between the chord's ends, and a side of
-///   a chart triangle spans less than a turn in each, so the foot is
-///   within half a turn of the ends' mean. The ends of a cone face's side
-///   lie on one nappe (a face bounds one nappe, `geom::Surface::Cone`),
-///   and so does the foot of their midpoint.
+/// - **The copy, and the range it needs.** The foot's angles are read
+///   modulo a turn, and the copy nearest the chart midpoint is the foot's
+///   own while the side spans under half a turn in each angle: the foot of
+///   a chord's midpoint then lies, in `u`, between the chord's ends, within
+///   half a turn of their mean. The rectangle and walked lanes lay no side
+///   wider than a quarter turn (`sizing::MAX_ANGULAR_STEP` caps every
+///   chord and lattice step), but the trimmed lane's triangulation is
+///   bounded by its certificate and fold reads, not by a width, so the
+///   range is a test here, not a premise: a side whose regular ends are
+///   half a turn or more apart in `u` (or, on a torus, in `v`) keeps the
+///   chart midpoint. On a torus the range in `u` is not enough: wide in
+///   `u`, a chord's midpoint can cross the tube's centre circle, and its
+///   foot is then on the tube's far side, another point of the surface and
+///   not another copy (ends at `v` 0.3 and 0.5, 3 rad apart in `u`, have
+///   their foot near `v` 3). So a torus side keeps the chart midpoint where
+///   its foot is a quarter turn or more round the tube from either end. The
+///   ends of a cone face's side lie on one nappe (a face bounds one nappe,
+///   `geom::Surface::Cone`), and so does the foot of their midpoint.
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -499,11 +563,7 @@ fn point_at(
         },
         0.5 * (a[1] + b[1]),
     ];
-    let mid = Point3::new(
-        0.5 * (pa.x + pb.x),
-        0.5 * (pa.y + pb.y),
-        0.5 * (pa.z + pb.z),
-    );
+    let mid = straight_midpoint(pa, pb);
     let foot = match surface {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
@@ -523,6 +583,12 @@ fn point_at(
         d.dot(frame.axis()),
     );
     let rho = Real::sqrt(x.powi(2) + y.powi(2));
+    // The range (above): ends half a turn apart in an angle have no copy
+    // of the foot that is theirs.
+    let half = 0.5 * turn;
+    if !sa && !sb && (a[0] - b[0]).abs() >= half {
+        return chart;
+    }
     match *surface {
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
         Surface::Cone { .. } => {
@@ -534,12 +600,29 @@ fn point_at(
             ]
         }
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
-        Surface::Torus { major_radius, .. } => [
-            copy(Real::atan2(y, x), chart[0]),
-            copy(Real::atan2(h, rho - major_radius), chart[1]),
-        ],
+        Surface::Torus { major_radius, .. } => {
+            let v = copy(Real::atan2(h, rho - major_radius), chart[1]);
+            let quarter = 0.25 * turn;
+            if (a[1] - b[1]).abs() >= half
+                || (v - a[1]).abs() >= quarter
+                || (v - b[1]).abs() >= quarter
+            {
+                return chart;
+            }
+            [copy(Real::atan2(y, x), chart[0]), v]
+        }
         _ => chart,
     }
+}
+
+/// A side's straight midpoint: on a plane its split point, on a curved
+/// face the point whose foot is ([`point_at`]).
+fn straight_midpoint(pa: Point3<f64>, pb: Point3<f64>) -> Point3<f64> {
+    Point3::new(
+        0.5 * (pa.x + pb.x),
+        0.5 * (pa.y + pb.y),
+        0.5 * (pa.z + pb.z),
+    )
 }
 
 /// Appends `point` and makes each of the two triangles on side `(a, b)`
@@ -595,6 +678,8 @@ mod tests {
         pub(super) static FORCED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
         /// The pieces `held` has read on this thread.
         pub(super) static HELD: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+        /// The pieces `split` has made on a curved face, on this thread.
+        pub(super) static MADE: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
     }
 
     fn frame() -> geom::Frame<f64> {
@@ -603,6 +688,48 @@ mod tests {
             Vec3::new(0.0, 0.6, 0.8),
             Vec3::new(1.0, 0.0, 0.0),
         )
+    }
+
+    /// **A side past `point_at`'s range keeps the chart midpoint.** A
+    /// sphere side whose ends are 3.2 rad apart in `u` (half a turn or more:
+    /// no copy of the foot is the side's), and a torus side 3 rad wide in
+    /// `u` between `v` 0.3 and 0.5, whose midpoint crosses the tube's centre
+    /// circle and whose foot is on the tube's far side, near `v` 3, and one
+    /// 2 rad wide whose midpoint is inside the hole. The same
+    /// torus side 0.5 rad wide takes its foot, between its ends in `v`.
+    #[test]
+    fn a_side_past_its_range_keeps_the_chart_midpoint() {
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.5, Tol::witness()),
+        };
+        let torus = Surface::Torus {
+            frame: frame(),
+            major_radius: 2.0,
+            minor_radius: 0.5,
+        };
+        let at = |surface: &Surface<f64>, a: [f64; 2], b: [f64; 2]| {
+            let (pa, pb) = (surface.eval(a[0], a[1]), surface.eval(b[0], b[1]));
+            point_at(surface, (pa, pb), (a, false), (b, false))
+        };
+        let chart = |a: [f64; 2], b: [f64; 2]| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
+        for (surface, a, b) in [
+            (&sphere, [0.0, 0.3], [3.2, 0.3]),
+            (&torus, [0.0, 0.3], [3.0, 0.5]),
+            (&torus, [1.0, 1.1], [3.0, 0.3]),
+        ] {
+            let m = at(surface, a, b);
+            assert!(
+                m.map(f64::to_bits) == chart(a, b).map(f64::to_bits),
+                "{surface:?}, {a:?} to {b:?}: past the range, the chart midpoint, got {m:?}"
+            );
+        }
+        let (a, b) = ([0.0, 0.3], [0.5, 0.5]);
+        let m = at(&torus, a, b);
+        assert!(
+            m.map(f64::to_bits) != chart(a, b).map(f64::to_bits) && (0.3..=0.5).contains(&m[1]),
+            "within the range the torus side takes its foot, between its ends in v: {m:?}"
+        );
     }
 
     /// **A side splits at the foot of its straight midpoint, read back to
@@ -649,6 +776,12 @@ mod tests {
                     ([5.9, 0.4], [6.6, 0.5]),
                     ([1.0, 1.1], [3.0, 0.3]),
                 ] {
+                    // On this torus a side 2 rad wide in `u` has its
+                    // midpoint inside the hole, and its foot on the tube's
+                    // far side: past the range, the next row's.
+                    if matches!(surface, Surface::Torus { .. }) && b[0] - a[0] > 1.0 {
+                        continue;
+                    }
                     let (a, b) = ([a[0], nappe * a[1]], [b[0], nappe * b[1]]);
                     let (pa, pb) = (surface.eval(a[0], a[1]), surface.eval(b[0], b[1]));
                     let m = point_at(surface, (pa, pb), (a, false), (b, false));
@@ -747,7 +880,9 @@ mod tests {
         } else {
             ((reversed, ruv), (tri, uv))
         };
-        let piece = |t, uv| std::iter::once((t, uv, [false; 3]));
+        let piece = |t: [Point3<f64>; 3], uv: [[f64; 2]; 3]| {
+            std::iter::once(core::array::from_fn(|q| (t[q], uv[q], false)))
+        };
         assert!(
             held(face, piece(good, guv), &row, &outward, &run(0.1)).is_ok(),
             "within δ: held"
@@ -795,7 +930,7 @@ mod tests {
             ),
             (h, vec![on(5, 7), on(7, 5)]),
         ];
-        let split = census(&faces, &[(side(2, 1), [f, f])]);
+        let split = census(&faces, &[(side(2, 1), [f, f])]).unwrap();
         assert_eq!(
             split.get(&g),
             Some(&vec![side(1, 2), side(5, 7)]),
@@ -828,7 +963,7 @@ mod tests {
             (f, vec![t(0, 1, 2), t(0, 2, 3)]),
             (g, vec![t(1, 0, 3), t(1, 3, 2)]),
         ];
-        let split = census(&faces, &chords);
+        let split = census(&faces, &chords).unwrap();
         assert_eq!(
             split.get(&f),
             Some(&vec![side(0, 2)]),
@@ -845,7 +980,7 @@ mod tests {
             (g, vec![own(1, 0), own(2, 1), own(3, 2), own(0, 3)]),
         ];
         assert!(
-            census(&faces, &chords).is_empty(),
+            census(&faces, &chords).unwrap().is_empty(),
             "g lays a point of its own: no trigger"
         );
         // Point 3 shared with `k` only: `f`'s triangles reach two faces.
@@ -857,7 +992,7 @@ mod tests {
         ];
         let faces = vec![(f, vec![t(0, 1, 3), t(1, 2, 3)]), (g, vec![t(1, 0, 2)])];
         assert!(
-            census(&faces, &chords).is_empty(),
+            census(&faces, &chords).unwrap().is_empty(),
             "corners shared with two faces: no trigger"
         );
     }
@@ -875,6 +1010,51 @@ mod tests {
         crate::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("δ {delta}: closed manifold, got {e:?}"));
         (HELD.with(core::cell::Cell::get), mesh)
+    }
+
+    /// **A natural body's split reads every piece it makes.** A cap of the
+    /// unit ball thinner than δ, cut by the plane `x = 1 − h` (the thin-cap
+    /// class): its sphere patch lays only points it shares with the plane,
+    /// so the census splits its sides unforced, and every piece the split
+    /// makes on the sphere is held. Red when the split does not read its
+    /// pieces. No natural body of either suite reaches a refusal from the
+    /// fold read on a piece (searched: the `mesh` suite, `sweep`'s meshing
+    /// modules, the thin-cap class and the three-face family, every δ they
+    /// run; measured, not guarded), so the fold read's own red is
+    /// `held_reads_a_piece_on_its_certificate_and_its_fold`'s and
+    /// `a_split_piece_that_folds_refuses_its_face`'s.
+    #[test]
+    fn a_natural_body_holds_every_piece_its_split_makes() {
+        let tol = Tol::witness();
+        let ball = topo::test_support::finished(
+            "the ball",
+            sweep::test_support::ball_poled_y(1.0, Vec3::new(0.0, 0.0, 0.0), tol),
+            tol,
+        );
+        let slab = topo::test_support::finished(
+            "the slab",
+            sweep::test_support::brick::<f64>((0.97, 2.0), (-2.0, 2.0), (-2.0, 2.0), tol),
+            tol,
+        );
+        let cap = topo::boolean::intersect(&ball, &slab, tol)
+            .expect("the cap builds")
+            .body()
+            .expect("a cap")
+            .body
+            .clone();
+        for delta in [1e9, 1.0, 0.3] {
+            MADE.with(|n| n.set(0));
+            HELD.with(|n| n.set(0));
+            let mesh = crate::tessellate(&cap, delta, tol)
+                .unwrap_or_else(|e| panic!("δ {delta}: the cap meshes, got {e:?}"));
+            crate::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("δ {delta}: closed manifold, got {e:?}"));
+            let (made, read) = (MADE.with(core::cell::Cell::get), HELD.with(core::cell::Cell::get));
+            assert!(
+                made > 0 && read == made,
+                "δ {delta}: the split made {made} pieces on the sphere and held {read}"
+            );
+        }
     }
 
     /// A ball (`r` 1) or a cylinder, cone or torus about `y`, revolved.
@@ -934,7 +1114,11 @@ mod tests {
                 less_box(revolved(torus)),
             ),
         ] {
-            for delta in [1e9, 0.3] {
+            // Since a closed ball keeps its own chart (PR 7602), the
+            // trimmed sphere arm has no inside side with two shared ends at
+            // δ 0.3, so nothing splits there (measured on the merge).
+            let deltas: &[f64] = if what.contains("sphere") { &[1e9, 1.0] } else { &[1e9, 0.3] };
+            for &delta in deltas {
                 let (held, _) = forced(&body, delta);
                 assert!(held > 0, "{what}, δ {delta}: the split's pieces are read");
             }

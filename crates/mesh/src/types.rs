@@ -253,7 +253,11 @@ pub enum TessellateError {
     /// boundary side or a crease link. The lane merges and moves no
     /// point (`crates/mesh/README.md` `[mesh.sizing]`): its lattice
     /// keeps clear of the boundary, and a point that reaches the
-    /// triangulation on it all the same refuses the face.
+    /// triangulation on it all the same refuses the face. So does a face
+    /// whose triangles use a side between two shared points more than
+    /// twice, which the join cannot make an edge of two triangles
+    /// (`join::census`: one id pair laid as two chart edges through a
+    /// seam's copies).
     Triangulation {
         /// The face being triangulated.
         face: FaceKey,

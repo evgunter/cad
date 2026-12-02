@@ -238,6 +238,8 @@ fn holds_the_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f
         .filter(|p| walked(p.face))
         .map(|p| interior_points(&mesh, p.face))
         .sum();
+    // `PRINT_CUTS` prints the table of cuts this row's doc cites, to
+    // re-take it; it reads nothing else (and skips the pin it prints for).
     if std::env::var_os("PRINT_CUTS").is_some() {
         eprintln!("CUTS\t{what}\t{delta}\t{cut}");
         return;
@@ -1440,6 +1442,8 @@ fn a_shell_thinner_than_delta_meshes_split_or_unsplit() {
                 mesh::validate::check_mesh(&mesh)
                     .unwrap_or_else(|e| panic!("{what}: a closed manifold, got {e:?}"));
                 let ratio = mesh::validate::signed_volume(&mesh) / truth;
+                // `PRINT_SHELL` prints the table of ratios this row's doc
+                // cites, to re-take it; it reads nothing else.
                 if std::env::var_os("PRINT_SHELL").is_some() {
                     eprintln!("SHELL\t{what}\t{ratio}");
                 }
