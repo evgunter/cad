@@ -361,7 +361,9 @@ At `f64` every witness keeps its verdict on main (receipts within a few pairs). 
 poses at both scalars and asserts the hold; the rounded plate's whole
 pin asserts `Embedded`. The census witnesses (plates, L-plate, two
 arcs) go through the blend's door, which the at-rest gate does not ask
-on main, so they are measured here and not pinned.
+on main: their `Interval` holds are measured here, not pinned, until
+the at-rest gate asks the verdict door (EMBEDGATE), which re-measures
+them.
 
 **What still refuses through the same window, not through this
 reading**: the rounded octagon of `arcs_flanking_a_short_flat_fillet_whole`
@@ -371,6 +373,8 @@ across `49v1` (11,778 / 11,792; `f64` Embedded). The cylinder's cell is
 the same sliver; but the shared cell there is the arc `49v1` and its end
 vertex, not the ruling, so the sliver is presented with no zero
 (`Zero::None`) and its sign is read by value, which straddles at the
-vertex. No heading reaches it; the window would. Recorded on
+vertex. The band across from it is presented as `Side(YLo)` 125
+times, `Point(XLo, YLo)` 77 times and `Side(XLo)` 4 times (the review's
+trace). No heading reaches it; the window would. Recorded on
 `three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced`,
 which lists that test.

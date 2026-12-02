@@ -3924,8 +3924,9 @@ fn envelope_at_the_tightest_eps(refusal: &str) -> bool {
 /// a dyadic fraction of it (`0` as built) the cell just past the joint
 /// holds the wall as its ruling's enclosure alone, a rectangle with no
 /// width across its zero side. Red if that rectangle's heading is read
-/// toward its middle, which lies on the edge: no plane through the
-/// ruling is then built, and the walls refuse across it.
+/// toward its middle, which lies on the edge: the plane through the
+/// ruling is then oriented by rounding, and the walls refuse across it
+/// as built and a hundred units out.
 /// At ε = 1e-12 the twin's pcurve envelope escalates
 /// ([`envelope_at_the_tightest_eps`]) and that half is skipped, said.
 #[test]
