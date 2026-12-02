@@ -1700,7 +1700,7 @@ impl Sweep {
                 sweep: self,
                 injective,
                 shared: &shared,
-                at_refusal: if injective {
+                at_refusal: if injective && std::env::var_os("TMP_READON").is_none() {
                     AtRefusal::End
                 } else {
                     AtRefusal::ReadOn
@@ -2670,6 +2670,19 @@ where
                 a: x.face,
                 b: y.face,
             };
+            if std::env::var_os("TMP_GATE").is_some() {
+                eprintln!(
+                    "TMPREFUSE test={} site=distance depth={} stop={stop:?} a={:?} b={:?} cells a u{:?} v{:?} b u{:?} v{:?}",
+                    std::thread::current().name().unwrap_or("?"),
+                    pair.depth,
+                    x.face,
+                    y.face,
+                    pair.a.u,
+                    pair.a.v,
+                    pair.b.u,
+                    pair.b.v
+                );
+            }
             if split.above {
                 self.upper_refusal.get_or_insert(refusal.clone());
             }

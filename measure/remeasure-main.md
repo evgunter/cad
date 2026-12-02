@@ -92,8 +92,9 @@ unread-corner arm. All at `f64` (no witness asks at `Interval`).
 **Cause.** `beside_curve`'s last arm is still where ten of the twelve
 refuse, at depth 40 with no split helping, so the row's cause stands as
 the exit; whether each refusing cell holds two converging walls was not
-re-printed. Three of them, and the ringed wall alone, also refuse at
-`departure`'s **both-stuck return** at depth 0, both faces `Structural`
-at `beside_curve`'s unread-corner arm: candidates for EMBED's
-stuck-typing unit rather than this row. The tangent-circle cylinders
+re-printed. Two of them (the bore rim, the window cut) also refuse on
+other solids at `departure`'s **both-stuck return** at depth 0, both
+faces `Structural` at `beside_curve`'s unread-corner arm, and the ringed
+wall refuses there alone: candidates for EMBED's stuck-typing unit
+rather than this row. The tangent-circle cylinders
 now refuse mostly at `present_chart_in` and the unread-corner arm.

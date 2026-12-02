@@ -6036,6 +6036,9 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     let (Some((ce, se)), Some((co, so))) = (e.arc.as_ref(), o.arc.as_ref()) else {
         return false;
     };
+    if o.uses.len() == 1 && !one_conic(e, o) {
+        tmp_meas::CONIC.with(|c| c.set(c.get() + 1));
+    }
     if o.uses.len() != 1 || !one_conic(e, o) || e.ends[0] == e.ends[1] || o.ends[0] == o.ends[1] {
         return false;
     }
@@ -8417,10 +8420,11 @@ fn departure(
     let lx = tmp_take();
     let py = present(y, &ey, &near.vertices, band, &sy);
     let ly = tmp_take();
+    let nc = tmp_conic();
     let note = |exit: &str| {
         if tmp_on() {
             tmp_note(format!(
-                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={}",
+                "exit={exit} x={}:{:?} {} u{:?} v{:?} | y={}:{:?} {} u{:?} v{:?} near_e={} near_v={} not_one_conic={nc}",
                 tmp_kind(x.surface),
                 x.face,
                 tmp_pk(&px, lx),
@@ -9338,6 +9342,7 @@ mod tmp_meas {
     thread_local! {
         pub(super) static ST: Cell<u32> = const { Cell::new(0) };
         pub(super) static LO: Cell<u32> = const { Cell::new(0) };
+        pub(super) static CONIC: Cell<u32> = const { Cell::new(0) };
         pub(super) static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
     }
     pub(super) fn on() -> bool {
@@ -9357,8 +9362,14 @@ fn tmp_lo(line: u32) -> Unpresented {
     Unpresented::Local
 }
 fn tmp_reset() {
+    tmp_meas::CONIC.with(|c| c.set(0));
     tmp_meas::ST.with(|c| c.set(0));
     tmp_meas::LO.with(|c| c.set(0));
+}
+/// MEASUREMENT ONLY: how many `continues` asks found the two rims not
+/// `one_conic` since the last reset.
+fn tmp_conic() -> u32 {
+    tmp_meas::CONIC.with(|c| c.replace(0))
 }
 fn tmp_take() -> (u32, u32) {
     (
