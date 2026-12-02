@@ -64,8 +64,7 @@ fn read_cross(carrier: &Curve3<f64>, span: (f64, f64), s: &Surface<f64>) -> Read
 fn donut() -> Surface<f64> {
     Surface::Torus {
         frame: Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 

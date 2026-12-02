@@ -54,12 +54,11 @@ fn surface(k: usize) -> Surface<f64> {
         },
         3 => Surface::Cone {
             frame: frame(Point3::new(0.5, 0.0, -0.8)),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
         _ => Surface::Torus {
             frame: frame(at),
-            major_radius: 0.35,
-            minor_radius: 0.12,
+            ring: geom::RingTorus::fixture(0.35, 0.12, geom_core::Tol::witness()),
         },
     }
 }

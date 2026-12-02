@@ -114,7 +114,8 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         },
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::line(p1, geom::stated_direction(-u_ref)).map_scalar(T::from_f64),
+            carrier: Curve3::line(p1, geom::stated_direction(-u_ref))
+                .map_scalar(geom_core::lift::Stated(T::from_f64)),
             param_start: T::zero(),
             param_end: T::from_f64((p1 - p0).norm()),
         },

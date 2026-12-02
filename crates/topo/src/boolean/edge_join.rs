@@ -1877,8 +1877,7 @@ mod carry {
         };
         let spiric = |offset: f64| Curve3::Spiric {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset,
         };
         vec![

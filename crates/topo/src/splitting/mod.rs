@@ -211,9 +211,9 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
             parallel: matches!(rung, PoseRung::PlaneParallel | PoseRung::AxisParallel),
         },
         CrossWhy::Pose(PoseRefusal::Fault(what)) => CrossingReading::Fault(what),
-        CrossWhy::Pose(
-            PoseRefusal::Meter { .. } | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_),
-        ) => CrossingReading::Unread,
+        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::Unbuilt(_)) => {
+            CrossingReading::Unread
+        }
         CrossWhy::Method {
             door: geom_brep::curve_face::Door::SplineComposite,
             fault: MeetFault::Touch(_),

@@ -275,7 +275,7 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
                 edge: e.edge,
                 r#loop: e.r#loop,
                 cycle: e.cycle,
-                carrier: e.carrier.map_scalar(lift),
+                carrier: e.carrier.map_scalar(geom_core::lift::Stated(&lift)),
                 t0: lift(e.t0),
                 t1: lift(e.t1),
                 turn: None,

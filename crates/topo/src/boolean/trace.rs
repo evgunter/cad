@@ -101,10 +101,6 @@ pub enum TraceFault {
     /// count the residual cannot have), and no line or circle in a
     /// sketch plane against a closed-form carrier lands on one.
     Unsettled(Unsettled),
-    /// A torus carrier outside its ring convention, the convention's
-    /// refusal carried whole ([`geom_brep::TorusRefusal`]): its root doors
-    /// read only a ring.
-    Torus(geom_brep::TorusRefusal),
 }
 
 impl core::fmt::Display for TraceFault {
@@ -132,7 +128,6 @@ impl core::fmt::Display for TraceFault {
                 "a root count the door cannot certify ({})",
                 why.sentence()
             ),
-            Self::Torus(refusal) => f.write_str(&refusal.said("the carrier's", None)),
             Self::Frame(refusal) => write!(f, "the circle names no frame ({refusal})"),
         }
     }
@@ -141,8 +136,7 @@ impl core::fmt::Display for TraceFault {
 impl core::error::Error for TraceFault {}
 
 /// **A crossing reading's refusal, as the trace's**: its first window's.
-/// A pose in band escalates, a torus outside the ring convention is the
-/// convention's, an unbuilt or a spline arm has no closed-form trace, a
+/// A pose in band escalates, an unbuilt or a spline arm has no closed-form trace, a
 /// meeting reading in band grazes, and a limit is the door's own
 /// (a tangency grazes, a root at a cone's apex is the apex's).
 ///
@@ -154,7 +148,6 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     let window = refusal.leading();
     match window.why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
-        CrossWhy::Pose(PoseRefusal::Torus(torus)) => TraceFault::Torus(torus),
         CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
             carrier: surface.kind(),
         },

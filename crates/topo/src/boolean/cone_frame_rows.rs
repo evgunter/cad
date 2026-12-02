@@ -35,7 +35,7 @@ fn widening() -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5_f64.atan(),
+        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
     }
 }
 
@@ -46,7 +46,7 @@ fn full() -> geom::Surface<f64> {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -105,9 +105,6 @@ fn shape(frame: &Frame) -> String {
         Err(FrameError::Desync(what)) => format!("desync {what}"),
         Err(FrameError::OpenConic { conic }) => format!("open conic {conic:?}"),
         Err(FrameError::NoArm) => "no arm".into(),
-        Err(FrameError::DegenerateTorus { convention, .. }) => {
-            format!("degenerate torus {convention:?}")
-        }
     }
 }
 
@@ -348,7 +345,7 @@ fn far_cone() -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.01_f64.atan(),
+        half_angle: geom::HalfAngle::fixture(0.01_f64.atan()),
     }
 }
 
@@ -624,7 +621,7 @@ fn the_frames_cone_window_holds_its_face() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let p = plane([0.0, 0.0, 0.6], Vec3::new(1.0, 0.0, 0.0));
     for (u1, (z0, z1)) in [(1.0, (0.5, 1.0)), (1.0, (0.01, 2.0)), (5.0, (0.25, 0.75))] {

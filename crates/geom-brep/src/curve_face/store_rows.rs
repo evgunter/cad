@@ -76,7 +76,7 @@ fn lifted(p: f64, build: impl Fn(f64) -> (Curve3<f64>, (f64, f64), Surface<f64>)
     assert!(proposed, "the row reads a searched door");
     let lift = seeded(p);
     let (dual, _) = stored(
-        &carrier.map_scalar(&lift),
+        &carrier.map_scalar(geom_core::lift::Stated(&lift)),
         (lift(span.0), lift(span.1)),
         &surface.map_scalar(geom_core::lift::Stated(&lift)),
     );
@@ -290,8 +290,7 @@ fn a_circles_crossing_of_a_torus_is_stored_with_its_own_tangent() {
             span,
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: major,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(major, r, geom_core::Tol::witness()),
             },
         )
     });
@@ -335,7 +334,7 @@ fn a_lines_crossing_of_a_spline_chart_at_a_dual_refuses_as_not_built() {
     assert!(proposed, "the line arm proposes its crossing");
     let lift = |x: f64| Dual64::constant(x);
     let (carrier, surface) = (
-        line.map_scalar(lift),
+        line.map_scalar(geom_core::lift::Stated(&lift)),
         surface.map_scalar(geom_core::lift::Stated(&lift)),
     );
     let on = Span::new(&carrier, (lift(span.0), lift(span.1)));

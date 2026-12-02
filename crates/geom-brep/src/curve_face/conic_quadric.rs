@@ -233,7 +233,7 @@ impl ConicQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Sphere(diag) | Self::Cylinder(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -298,7 +298,7 @@ pub fn conic_quadric_roots<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
-        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        Err(PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }
     };
@@ -385,7 +385,13 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 frame, half_angle, ..
             } => {
                 let (apex, axis) = (frame.origin(), frame.axis_unit());
-                cone_ladder(&conic, (apex, axis, half_angle), (t0, t1), surface, band)?
+                cone_ladder(
+                    &conic,
+                    (apex, axis, half_angle.get()),
+                    (t0, t1),
+                    surface,
+                    band,
+                )?
             }
             _ => {
                 let QuadricLadder { h, quadric, frame } =
@@ -645,7 +651,7 @@ pub(super) fn through_the_apex<T: Decide>(
     Ok(
         match deflated_roots(
             &conic,
-            (frame.axis_unit(), half_angle),
+            (frame.axis_unit(), half_angle.get()),
             span.params(),
             apex,
             band,
@@ -895,8 +901,7 @@ mod tests {
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [
             (&line, &sphere),

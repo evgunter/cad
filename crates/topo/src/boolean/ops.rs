@@ -10402,8 +10402,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let normal = Vec3::new(sin, 0.0, -cos);
         let bitangent = geom::Surface::Plane {

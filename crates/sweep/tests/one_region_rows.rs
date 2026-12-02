@@ -118,7 +118,14 @@ impl Frame {
             }
             Surface::Cone { frame, half_angle } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (apex, axis, u_ref, Kind::Cone { half_angle })
+                (
+                    apex,
+                    axis,
+                    u_ref,
+                    Kind::Cone {
+                        half_angle: half_angle.get(),
+                    },
+                )
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -132,16 +139,8 @@ impl Frame {
                 )
             }
             // A spindle sheet's chart is the torus's with `R` signed.
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            }
-            | Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+                let (major_radius, minor_radius) = surface.revolved_radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 (
                     center,

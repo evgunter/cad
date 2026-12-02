@@ -384,10 +384,6 @@ cases! {
     circle_corner_folding_back: "Corner(Straight { full_circle: true })",
         -ARM * FRAC_1_SQRT_2, CORNER_SITE, Valued =>
         corner(Vec3::new(ARM, 0.0, 0.0), at_degrees(135.0, ARM), true);
-    torus_with_a_thin_tube: "Torus(Tube)", D, NORMAL_SITE, Valued =>
-        pierced_torus(1.0, D);
-    horn_torus_at_the_band: "Torus(Ring)", D, NORMAL_SITE, Valued =>
-        pierced_torus(1.0, 1.0 - D);
     // The pose's far reach a band past and short of the walls'
     // tangency. The section's coincidence names its lever and no
     // tolerance; the tolerance it withdrew decides the loop count. On
@@ -476,10 +472,6 @@ const ARM: f64 = 1.2e-8;
 const CORNER_SITE: Door = Door::Site(
     "a corner's own readings are taken inside the vertex neighbourhood walk, where the arm \
      and the directions are set directly",
-);
-const NORMAL_SITE: Door = Door::Site(
-    "a pierced face's normal is read at the pierce door, on a face whose torus is set \
-     directly",
 );
 /// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
 const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
@@ -1197,33 +1189,6 @@ fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), Bool
             },
             other => panic!("the corner's chords are finite: {other:?}"),
         })
-}
-
-/// One face on a torus of radii `major`, `minor`, its normal read at
-/// the tube's outer equator.
-fn pierced_torus(major: f64, minor: f64) -> Result<(), BooleanError> {
-    let st = crate::fixtures::mvfs_state();
-    let mut body = st.body;
-    body.set_face_surface(
-        st.face,
-        crate::euler::FaceSurface::New {
-            surface: geom::Surface::Torus {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-                major_radius: major,
-                minor_radius: minor,
-            },
-            sense: true,
-        },
-    )
-    .unwrap();
-    let p = Point3::new(major + minor, 0.0, 0.0);
-    crate::face_normal::face_outward_normal_at(&body, st.face, p, band())
-        .map(|_| ())
-        .map_err(|refusal| BooleanError::of_pierced_normal(refusal, Operand::B, st.face))
 }
 
 /// **The germ mint's reading of the site `site` on the section of `c`
@@ -2125,20 +2090,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
             .into_iter()
             .map(|verdict| BooleanError::CurvedSectorSideUnsupported { verdict })
             .collect(),
-        BooleanErrorKind::DegenerateTorus => [
-            geom_brep::TorusConvention::Tube,
-            geom_brep::TorusConvention::Ring,
-        ]
-        .into_iter()
-        .flat_map(|convention| {
-                refused().map(|verdict| BooleanError::DegenerateTorus {
-                    operand,
-                    face,
-                    convention,
-                    verdict,
-                })
-            })
-            .collect(),
         // Quote no margin: a frontier, a declaration refused, a kernel
         // invariant, or a range fault.
         BooleanErrorKind::Band
@@ -2488,12 +2439,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     (
-        "carrier_ladder_rows.rs",
-        "a_torus_off_its_ring_ends_in_its_halfs_lever_at_the_boolean",
-        "BooleanDecision::Torus",
-        1,
-    ),
-    (
         "factored_crossing.rs",
         "factored_crossing",
         "BooleanDecision::Coincidence",
@@ -2622,12 +2567,10 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("join.rs", "rotational_sense", "SelfCheck::ArcFacing", 1),
     ("join.rs", "section", "BooleanDecision::Coincidence", 1),
     ("join.rs", "section", "Coincide::Section", 1),
-    ("join.rs", "section_refusal", "BooleanDecision::Torus", 1),
     ("join.rs", "segment_arm", "Coincide::Section", 1),
     ("join.rs", "stands_on", "Coincide::Sectors", 1),
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
-    ("mod.rs", "torus_refusal_at", "BooleanDecision::Torus", 1),
     ("mod.rs", "rim_unread", "Coincide::Rim", 1),
     (
         "mod.rs",
@@ -3087,12 +3030,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "standing_rows.rs",
         "each_class_and_each_delegate_reads_as_its_doc_states",
         "Coincide::Sectors",
-        1,
-    ),
-    (
-        "torus_frame_rows.rs",
-        "a_torus_off_its_ring_is_refused_as_the_pierce_refuses_it",
-        "BooleanDecision::Torus",
         1,
     ),
     (

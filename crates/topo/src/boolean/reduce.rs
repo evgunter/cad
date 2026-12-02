@@ -836,13 +836,6 @@ pub(super) fn gate_maximal_faces<T: Decide>(
             Err(geom_brep::CarrierEqError::Escalated { rung, diag }) => {
                 return Err(BooleanError::plane_identity(rung, diag));
             }
-            Err(geom_brep::CarrierEqError::OffRing { torus, refusal }) => {
-                return Err(super::off_ring_torus(
-                    torus,
-                    refusal,
-                    [(operand, f1), (operand, f2)],
-                ));
-            }
         }
     }
     Ok(())
@@ -3387,12 +3380,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         CoveredPosture::Sign(sign) => Ok(sign),
                         CoveredPosture::InBand(diag) => Err(diag),
                         CoveredPosture::Frontier => return Err(frontier()),
-                        CoveredPosture::Torus(torus) => {
-                            return Err(BooleanError::of_torus_refusal(
-                                torus,
-                                (x_is.other(), face),
-                            ));
-                        }
                         CoveredPosture::Fault(what) => {
                             return Err(BooleanError::ClassificationInvariant { what });
                         }
@@ -5109,10 +5096,6 @@ fn parents_distinct_from<T: Decide>(
 /// analytic carrier under.
 const SHEET_OFF_CARRIER: &str = "bool_spline_sheet_off_carrier";
 
-/// The rows [`spline_off_carrier`] decides a torus carrier a ring under,
-/// its tube and then its ring.
-const SHEET_RING_TORUS: geom::RingSites = geom::RingReader::BooleanSheet.sites();
-
 /// **Whether spline sheet `sheet` lies on analytic `carrier` along no
 /// piece**: true where every Bézier piece of the net (each cell between
 /// consecutive distinct breakpoints of both knot vectors, whatever their
@@ -5120,12 +5103,8 @@ const SHEET_RING_TORUS: geom::RingSites = geom::RingReader::BooleanSheet.sites()
 /// ([`geom_brep::variety::Variety`], under [`SHEET_OFF_CARRIER`]).
 ///
 /// False otherwise, which says only that the sheet is not certified off,
-/// never that it lies on the carrier. That covers three cases:
-/// - a piece with every point on the variety or in band;
-/// - a carrier the certificate does not hold for;
-/// - a torus whose ring (`R − r`, under [`SHEET_RING_TORUS`]) is in
-///   band, where [`geom_brep::variety::Variety::of`] escalates and this
-///   bool reads the escalation as not certified off.
+/// never that it lies on the carrier: a piece with every point on the
+/// variety or in band, or a carrier the certificate does not hold for.
 ///
 /// The certificate, and which carriers it holds for, is
 /// [`geom_brep::variety`]'s; the schedule is this reading's: five
@@ -5136,11 +5115,8 @@ fn spline_off_carrier<T: Decide>(
     band: Band,
 ) -> bool {
     use geom_brep::variety::{Piece, Variety};
-    let variety = match Variety::of(carrier, SHEET_RING_TORUS, band) {
-        Ok(Some(variety)) => variety,
-        // No member, or a torus's convention in band: not certified off
-        // either way, which is all this bool says.
-        Ok(None) | Err(_) => return false,
+    let Some(variety) = Variety::of(carrier) else {
+        return false;
     };
     // Clamped, so the first and last runs are the domain's ends.
     let breaks = |knots: &geom_core::spline::Knots<T>| -> Vec<T> { knots.breakpoints().collect() };
@@ -5209,13 +5185,12 @@ mod spline_off_carrier_rows {
         NurbsSurface::new(Knots::from(ku), Knots::from(kv), control, weights).unwrap()
     }
 
-    /// **A torus carrier reads the sheet off only where it is decided a
-    /// ring**: a sheet clear of a ring torus reads off, and the same sheet
-    /// against a torus whose `R − r` is in band reads not certified off,
-    /// the escalation taken as the bool's `false` (the function's docs).
-    /// Red on the in-band ring read as a member or as a refusal.
+    /// **A torus carrier reads the sheet off**: a sheet clear of a ring
+    /// torus reads off. The ring is the surface's (`geom::RingTorus`),
+    /// decided where the torus was minted, so no torus whose `R − r` is
+    /// in band reaches this reader.
     #[test]
-    fn a_torus_whose_ring_is_in_band_leaves_the_sheet_uncertified() {
+    fn a_sheet_clear_of_a_ring_torus_reads_off() {
         let s = sheet(
             &[(1.2, 0.5), (1.3, 0.6), (1.4, 0.7)],
             vec![0.0, 0.0, 0.1, 1.0, 1.0],
@@ -5223,19 +5198,16 @@ mod spline_off_carrier_rows {
         );
         let torus = |major_radius: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 10.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(major_radius, 1.0, geom_core::Tol::witness()),
         };
-        let b = band();
+        // The torus holds its ring: nothing classifies its half `R − r`
+        // under any row (`geom_core::k_stats::margin_watch`, bit for bit).
+        let watch = geom_core::k_stats::margin_watch::watch(&[3.0 - 1.0]);
         assert!(
-            spline_off_carrier(&s, &torus(3.0), b),
+            spline_off_carrier(&s, &torus(3.0), band()),
             "a ring torus far off"
         );
-        let gap = 0.5 * (b.zero() + b.escalate());
-        assert!(
-            !spline_off_carrier(&s, &torus(1.0 + gap), b),
-            "a torus whose ring is in band"
-        );
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
     #[test]
@@ -5395,8 +5367,7 @@ mod spline_off_carrier_review_rows {
 
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let tube = revolved(&[(2.5, 0.0, 1.0), (2.5, 0.5, w), (2.0, 0.5, 1.0)]);
         let above = revolved(&[(2.0, 1.0, 1.0), (2.0, 2.0, 1.0)]);
@@ -5425,7 +5396,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_the_cones_mirror_nappe_stays_unread() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
         assert!(!spline_off_carrier(&mirror, &cone, band()));
@@ -5968,7 +5939,7 @@ fn wall_crossing<T: Decide + Bounds + geom_brep::curve_face::StoresCrossing>(
         band,
         (
             escalate,
-            &|why| crossing_refused(why, carrier, surface, (operand, face), escalate),
+            &|why| crossing_refused(why, carrier, surface, escalate),
             &|why| crossing_unstored(why, (operand, face), escalate),
         ),
     )
@@ -6125,7 +6096,6 @@ fn span_verdict<T: Decide + Bounds + geom_brep::curve_face::StoresCrossing>(
 ///   conic's apex rung in band, `Unsettled::AtApex`) is the apex's,
 ///   before any zero-band reading, so an apex in its zero band is still
 ///   the apex's;
-/// - a conic against a torus outside the ring convention is the face's;
 /// - a pose rung in its zero band is a graze ([`WhyReading::ZeroBand`]),
 ///   in its escalation gap the pair's question ([`WhyReading::PoseGap`]);
 /// - a method's sign in band ([`WhyReading::MethodSign`]), or a tangency
@@ -6139,8 +6109,6 @@ enum WhyReading {
     Fault(&'static str),
     /// A reading at a cone's apex.
     AtApex,
-    /// A conic against a torus outside the ring convention.
-    Torus(geom_brep::TorusRefusal),
     /// A pose rung read in its zero band: a graze the class cannot call.
     ZeroBand,
     /// A pose rung read in its escalation gap.
@@ -6177,12 +6145,9 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
             rung: PoseRung::Apex,
             ..
         }) if !line => WhyReading::AtApex,
-        CrossWhy::Pose(PoseRefusal::Torus(torus)) if !line => WhyReading::Torus(torus),
         CrossWhy::Pose(refusal) if refusal.unsettled().is_some() => WhyReading::ZeroBand,
         CrossWhy::Pose(PoseRefusal::InBand { rung, diag }) => WhyReading::PoseGap(rung, diag),
-        CrossWhy::Pose(
-            PoseRefusal::Meter { .. } | PoseRefusal::Torus(_) | PoseRefusal::Unbuilt(_),
-        ) => WhyReading::Limit,
+        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::Unbuilt(_)) => WhyReading::Limit,
         // `fault()` caught it above.
         CrossWhy::Pose(PoseRefusal::Fault(what)) => WhyReading::Fault(what),
         CrossWhy::Method { fault, .. } => match fault.kind() {
@@ -6203,22 +6168,19 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
 
 /// **A window of `cross`'s answer that the face may hold, as the curved
 /// lane reads it** ([`read_why`], the lane's one reading): a fault fails
-/// loud; an apex reading is [`SpanVerdict::AtApex`]; a torus outside its
-/// ring convention is the face's ([`BooleanError::of_torus_refusal`]); a
-/// rung or a method's sign in the band's gap is the pair's escalation,
+/// loud; an apex reading is [`SpanVerdict::AtApex`]; a rung or a method's
+/// sign in the band's gap is the pair's escalation,
 /// located by `escalate` ([`crossing_decision`]); a graze, a tangency the
 /// method could not settle, and a limit keep the caller's frontier door
 /// ([`SpanVerdict::Unsettled`]).
 ///
 /// # Errors
 ///
-/// `escalate`'s, the torus convention's, and a fault's
-/// [`BooleanError::ClassificationInvariant`].
+/// `escalate`'s, and a fault's [`BooleanError::ClassificationInvariant`].
 fn crossing_refused<T: Decide>(
     why: geom_brep::curve_face::CrossWhy,
     carrier: &geom::Curve3<T>,
     surface: &geom::Surface<T>,
-    at: (Operand, FaceKey),
     escalate: &impl Fn(
         BooleanDecision,
         geom_core::Indeterminate,
@@ -6228,7 +6190,6 @@ fn crossing_refused<T: Decide>(
     match read_why(why, line) {
         WhyReading::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
         WhyReading::AtApex => Ok(SpanVerdict::AtApex),
-        WhyReading::Torus(torus) => Err(BooleanError::of_torus_refusal(torus, at)),
         WhyReading::PoseGap(rung, diag) => {
             escalate(crossing_decision(line, surface, Some(rung)), diag)
         }
@@ -6386,9 +6347,7 @@ pub(super) fn plane_refusal(
     }
     match why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag)),
-        CrossWhy::Pose(
-            PoseRefusal::Meter { .. } | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_),
-        ) => None,
+        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::Unbuilt(_)) => None,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             Some(BooleanError::ClassificationInvariant { what })
         }
@@ -6426,8 +6385,6 @@ enum CoveredPosture {
     /// A reading at a cone's apex, a limit, or a pair with no lane: the
     /// frontier.
     Frontier,
-    /// A conic against a torus outside the ring convention: the face's.
-    Torus(geom_brep::TorusRefusal),
     /// A fault: the kernel's, failing loud.
     Fault(&'static str),
 }
@@ -6550,12 +6507,6 @@ fn covered_posture<T: Decide>(
             if refusal.found.iter().any(crosses) {
                 return CoveredPosture::Sign(Sign::Negative);
             }
-            if let Some(torus) = readings.iter().find_map(|r| match r {
-                WhyReading::Torus(torus) => Some(*torus),
-                _ => None,
-            }) {
-                return CoveredPosture::Torus(torus);
-            }
             if readings
                 .iter()
                 .any(|r| matches!(r, WhyReading::AtApex | WhyReading::Limit))
@@ -6656,7 +6607,6 @@ pub(super) fn crossing_mapped<T: Decide>(
             refused.leading().why,
             carrier,
             surface,
-            (Operand::A, FaceKey::default()),
             &|decision, diag| Err(BooleanError::Escalated { decision, diag }),
         )
         .map(Err),
@@ -6713,7 +6663,7 @@ pub(super) fn cone_nappe<T: Decide>(
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, half_angle, nappe))),
+        Ok(nappe) => Ok(Some((axis, half_angle.get(), nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(NappeRefusal::Escalated(source)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::CONTAINMENT_UNNAMED,
@@ -10768,7 +10718,7 @@ mod line_root_lane_tests {
             escalated_as(
                 oblique_through_the_tube(rr, rm),
                 (-1.0, 1.0),
-                &torus_about_y(rr, rm),
+                &torus_about_y(rr, rm, geom_core::Tol::witness()),
                 band
             ),
             BooleanDecision::TorusRoots
@@ -10811,7 +10761,7 @@ mod line_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let line = geom::Line {
             origin: Point3::new(in_the_gap(band), -1.0, 0.0),
@@ -10917,7 +10867,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let rho = 1.0 + core::f64::consts::SQRT_2 * in_the_gap();
         assert_eq!(
@@ -10946,8 +10896,7 @@ mod review_5993_rows {
                 geom_core::Vec3::new(0.0, 1.0, 0.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.9,
+            ring: geom::RingTorus::fixture(1.0, 0.9, geom_core::Tol::witness()),
         }
     }
 
@@ -11055,8 +11004,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         junction_end_window(
             &JunctionEnd {
@@ -11109,7 +11057,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: (rho / (apex - h)).atan(),
+            half_angle: geom::HalfAngle::fixture((rho / (apex - h)).atan()),
         };
         let span = (0.0, 0.25);
         let window =
@@ -11250,8 +11198,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let q = JunctionEnd {
             carrier: &ruling,
@@ -11305,7 +11252,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 89.0_f64.to_radians(),
+            half_angle: geom::HalfAngle::fixture(89.0_f64.to_radians()),
         };
         let a = 89.0_f64.to_radians();
         let p = Point3::new(a.sin(), 0.0, a.cos());
@@ -11338,8 +11285,7 @@ mod junction_end_rows {
                     Vec3::new(0.0, 1.0, 0.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: major,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(major, 1.0, geom_core::Tol::witness()),
             };
             junction_end_window(
                 &JunctionEnd {
@@ -11389,8 +11335,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let spread = elbow(Sign::Negative).unwrap().unwrap().spread;
         let tight = 0.1 * spread;

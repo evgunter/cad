@@ -218,8 +218,6 @@ pub enum PoseRefusal {
     /// An arm the table has not built ([`Route::implemented`]), or one
     /// `cross` does not read yet ([`CONIC_OR_SPLINE_ON_A_SPLINE_FACE`]).
     Unbuilt(Route),
-    /// A torus outside the ring convention, read before any pose.
-    Torus(crate::TorusRefusal),
     /// A carrier or surface the arm does not read, or readings that
     /// contradict: a kernel fault.
     Fault(&'static str),
@@ -389,10 +387,9 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> bool;
 ///   residual `((ρ − R)² + h² − r²)/2r` is it times the positive
 ///   `(√(·) + r)/2r` for `r > 0`. Nothing in that reads `R > r`: a
 ///   spindle's zero set is the same `√(·) = r`, and its `g` the same.
-///   The cull runs past the ring convention all the same
-///   ([`crate::TorusRefusal::require`]), which the torus arm asks first:
-///   a tube radius at or below zero breaks the factor's sign, and the
-///   doors read no torus but a ring.
+///   The cull reads a ring all the same, which a torus holds
+///   ([`geom::RingTorus`]): a tube radius at or below zero would break
+///   the factor's sign.
 ///
 /// **Re-posed** (standing claim 1, `[simple.conditioned]`): `m` is read
 /// through the conic's points ([`Conic::point_at`]), the midpoint of two
@@ -456,18 +453,8 @@ pub(super) fn culled<T: Decide>(
                 (sin.powi(2) + cos.powi(2)).sqrt(),
             )
         }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | geom::Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        geom::Surface::Torus { frame, .. } | geom::Surface::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (h, rho) = split(frame.origin(), frame.axis_unit());
             (
                 ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius,
@@ -1199,7 +1186,7 @@ fn line<T: Decide>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle,
+                    half_angle.get(),
                 ),
                 band,
             )
@@ -1812,9 +1799,11 @@ fn conic_quadric<T: Decide>(
             },
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_harmonics(&conic, (apex, axis, half_angle));
+            let h = door::cone_harmonics(&conic, (apex, axis, half_angle.get()));
             let noise = door::cone_noise(&h);
-            if let Some(through) = conic_apex(span, &conic, (apex, axis, half_angle), &h, band)? {
+            if let Some(through) =
+                conic_apex(span, &conic, (apex, axis, half_angle.get()), &h, band)?
+            {
                 return Ok(through);
             }
             lane(span, on, &conic, surface, (&h, noise), Some(h.floor), band)
@@ -1883,7 +1872,10 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
                 frame, half_angle, ..
             },
         ) => {
-            let h = door::cone_harmonics(&conic, (frame.origin(), frame.axis_unit(), half_angle));
+            let h = door::cone_harmonics(
+                &conic,
+                (frame.origin(), frame.axis_unit(), half_angle.get()),
+            );
             Some(lane_noise(door::cone_noise(&h), hypot(h.c2, h.s2)))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
@@ -2258,23 +2250,16 @@ fn conic_torus<T: Decide>(
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use super::circle_torus as door;
-    let geom::Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = *surface
-    else {
+    let geom::Surface::Torus { frame, ring, .. } = *surface else {
         return Err(PoseRefusal::Fault(
             "the conic × torus arm was handed a surface that is not a torus",
         ));
     };
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
-    // The doors read only a ring, asked of the convention before any
-    // pose, the cull included: their harmonics take the witness, whose floor on `|F|` per
-    // metre and whose meridian bound lean on `R − r > 0`.
-    let ring = crate::TorusRefusal::require(major_radius, minor_radius, band)
-        .map_err(PoseRefusal::Torus)?;
+    let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
+    // The doors read only a ring: their harmonics take the witness the
+    // torus holds, whose floor on `|F|` per metre and whose meridian
+    // bound lean on `R − r > 0`.
     let conic = span.carrier().conic().ok_or(PoseRefusal::Fault(
         "the conic × torus arm was handed a carrier that is not a conic",
     ))?;
