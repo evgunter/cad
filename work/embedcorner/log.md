@@ -58,3 +58,13 @@ Rows, mine on this evidence:
 - **Dispatched**, each trace first, then fix, single FULL review re-assessed when the trace names the fix: `embedcorner/tangent-pair` (the tangent joint, with the hole's rider), cloud session `session_013QoYWX48cj7if2K74afdQY`; `embedcorner/drum-rounding` (the drum), cloud session `session_013QoYWX9XKEmeGowEUhu8wE`, told that a fix in the walk (`clearance.rs`, EMBEDWALK's) comes back to me before it is built. Briefs `briefs/tangent-pair.md`, `briefs/drum-rounding.md`, `briefs/trace-then-fix-common.md` (`d8bfec6f37`).
 
 Every P0 and P1 row of the slate is now closed, parked or dispatched.
+
+## 2026-12-02 13:55Z: reach-preamble's review, adjudicated (EMBEDCORNER orchestrator)
+
+The single FULL review of PR 8024 at `bc0b84677f` (`review/reach-preamble.md` on `embedcorner/review-reach-preamble`, `d86d721698`) **approves**: all eight claims hold, by inspection and by a base-against-head differential (injective's 256 rows; the tour walk byte-identical). No MAJOR. Sent to the implementer as its fix pass:
+
+- **MINOR-1, demonstrated (a class):** no row or walk body sees the corner readers' speed lever. Mutants scaling `leaves_line`'s speed by 2, 1e3 and 1e-3 (the last the unsound direction, a farther start accepted at `on_vertex`) all survive; only the periodicity mutant goes red. So the refactor's "no reading moves" rests on its argument, not its measurement. Taken: a row red under the unsound mutant if constructible, and the sibling levers (`graph_read`'s `lever`, `leaving`'s `speed`) swept by mutant, a row each or one issue file for the class.
+- **MINOR-2:** the separator vertex-list question gets its own row (`design: true`, P2), so it does not leave the tracker with the unit.
+- Style taken as code: the shadowed `reach` in `leaves_line`; one enclosure in `Presented::ball`; the affine-frame-has-no-copies invariant held by construction, not a doc; one home for "footprint narrower than a turn" (five spellings); one spelling of the plane chart frame if geom's surface allows, else a row; one site for the first-of-several-shared-vertices argument. The reentrant `OnceCell` in `jet_on`'s flat-spline arm is checked and filed (P3). Not taken: two notes.
+
+Delta to be read by me (mechanical apart from the new rows). The PR merges only after EMBED's PR 7974 lands, retargeted to main: it is based on `embed/stuck-typing`, which has not moved since 2026-12-01 15:26Z, and so is every unit this track has in flight. That is now the track's critical path.
