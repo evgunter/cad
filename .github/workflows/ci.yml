@@ -717,8 +717,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: filter
     if: needs.filter.outputs.run_mesh_budget == 'true'
-    # About 8 minutes when healthy, so a row that hangs fails the job here
-    # rather than at the runner's six-hour limit.
+    # A hung row fails the job here rather than at the runner's six hours.
     timeout-minutes: 45
     # The test job's profile env, as on the python job above.
     env:
@@ -740,10 +739,14 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+      # The `ci` profile leaves out the slow set, as the test job does: the
+      # nightly's `dev-budget` row runs the whole suite under this feature.
       - name: mesh --features budget
         run: |
           cargo clippy -p mesh --all-targets --features budget -- -D warnings
-          cargo test -p mesh --features budget
+          cargo nextest run -p mesh --features budget --profile ci
 
   step-import:
     name: step export fixtures (freecad)
