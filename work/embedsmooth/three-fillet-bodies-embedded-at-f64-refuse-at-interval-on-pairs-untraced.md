@@ -2,11 +2,12 @@
 id: three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced
 kind: issue
 title: Fillet bodies whose support planes now hold at their tangent joints refuse at Interval, and one at f64, on other pairs: a wall plane against a corner patch at a vertex alone, a strip against a patch across their meridian, two walls across a tangent seam, and one depth budget, none traced
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: M
 refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation]
+branch: embedsmooth/quarter-turn
 ---
 
 ## Finding
@@ -162,3 +163,14 @@ on both):
 
 `band_mixed_corner_reach::the_bracket_builds_at_the_witness_sizes_and_up_to_its_real_limit`
 at `f64` was not re-measured.
+
+## 2026-12-02: split (EMBEDSMOOTH orchestrator)
+
+The rounded octagon's `Interval` refusal moves to its own row,
+`a-cylinders-whole-turn-window-leaves-a-sliver-past-its-ruling-at-an-arcs-end-vertex`.
+This row keeps what refuses at `f64` as well: the four-arc barrel
+(`1v1 × 15v1` across `29v1`) and `holes_beside_a_corner_build_in_one_call_as_in_sequence`'s
+bodies (`1v1 × 33v1` across `69v1`, and `1v1 × 32v1` across `66v1`
+untraced), each a tangent seam whose curved face is presented over a
+whole quarter turn and never split across it, and the bracket at `f64`,
+not re-measured.
