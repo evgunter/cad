@@ -8605,6 +8605,39 @@ fn departure(
             || graph_of(x, y, near, qx, qy, band).is_some_and(|sep| apart(qx, qy, sep))
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        if std::env::var_os("TMP_SC_TRACE").is_some()
+            && matches!(x.surface, Surface::Sphere { .. })
+            && matches!(y.surface, Surface::Sphere { .. })
+            && (corner(&qxs) || corner(&qys))
+        {
+            let zero = |q: &Presented<'_>| match &q.zero {
+                Zero::Side(s, a) => format!("Side({s:?},{:?})", a.edges),
+                Zero::Curve(..) => "Curve".into(),
+                Zero::Point(..) => "Point".into(),
+                _ => "other".into(),
+            };
+            let (qx, qy) = (qxs[0], qys[0]);
+            let axis = |q: &Presented<'_>| match q.surface {
+                Surface::Sphere { frame, .. } => format!("{:?}", vmid(frame.axis()).to_array()),
+                _ => String::new(),
+            };
+            let mut seps = String::new();
+            for (psi, on) in planes_through(x, y, near, qx, qy) {
+                let a = sign_on(&psi, Some(&on), qx, Some(qy), arm, band);
+                let b = sign_on(&psi, Some(&on), qy, Some(qx), arm, band);
+                let n = match &psi {
+                    Psi::Linear { n, .. } => format!("plane n={:.3?}", vmid(*n).to_array()),
+                    _ => "other".into(),
+                };
+                seps.push_str(&format!(" [{n}: {a:?}/{b:?}]"));
+            }
+            eprintln!(
+                "TMP_SC certified-corner band={:.1e} | X cell u=({:.5},{:.5}) v=({:.5},{:.5}) R x=({:.5},{:.5}) y=({:.5},{:.5}) axis={} zero={} corner={} | Y cell u=({:.5},{:.5}) v=({:.5},{:.5}) R x=({:.5},{:.5}) y=({:.5},{:.5}) axis={} zero={} corner={} |{seps}",
+                band.zero(),
+                x.u.0, x.u.1, x.v.0, x.v.1, qx.x.0, qx.x.1, qx.y.0, qx.y.1, axis(qx), zero(qx), qx.corner,
+                y.u.0, y.u.1, y.v.0, y.v.1, qy.x.0, qy.x.1, qy.y.0, qy.y.1, axis(qy), zero(qy), qy.corner,
+            );
+        }
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
