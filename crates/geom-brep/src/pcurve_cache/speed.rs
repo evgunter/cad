@@ -45,7 +45,7 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
+use geom_core::spline::{KnotVector, SplineCoeffs};
 use geom_core::{Bounds, Vec2, Vec3};
 
 use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage, in_frame, radial_of};
@@ -379,27 +379,23 @@ pub(super) fn projected_speeds(
 /// ([`net_levers`]). On a span the curve lies in the hull of those
 /// controls, so each pair bounds the image on its span, and a net that
 /// winds round the chart's axis reads on each span the lever that span
-/// has.
+/// has. A span is overlapped where its closure meets `params`.
 fn net_stretches(
     net: &geom::NurbsCurve3<f64>,
-    params: (f64, f64),
+    (t0, t1): (f64, f64),
 ) -> Result<Vec<(f64, Levers)>, NoSpeedBound> {
     let (d0, d1) = net.domain();
-    if !(params.0 >= d0 && params.1 <= d1) {
+    if !(t0 >= d0 && t1 <= d1) {
         return Err(NoSpeedBound::OutsideDomain);
     }
-    let kv = net.knots_f64_interim();
-    let range = ParamRange::new(params.0, params.1).ok_or(NoSpeedBound::NotASpan)?;
-    let (first, last) = kv.span_range(range);
-    let speeds = net
+    let spans = net
         .map_scalar(Interval::point)
         .span_speed_upper_bounds()
         .ok_or(NoSpeedBound::NetUnbounded)?;
-    let stretches: Vec<(f64, Levers)> = speeds
-        .iter()
-        .filter(|(i, _)| (first.index()..=last.index()).contains(i))
-        .map(|&(i, sup)| {
-            let window = kv.span(i).ok_or(NoSpeedBound::NetUnbounded)?.window();
+    let stretches: Vec<(f64, Levers)> = spans
+        .into_iter()
+        .filter(|((a, b), _, _)| b.hi() >= t0 && a.lo() <= t1)
+        .map(|(_, window, sup)| {
             if sup.is_certified() && sup.hi().is_finite() {
                 Ok((sup.hi(), net_levers(&net.control()[window])))
             } else {

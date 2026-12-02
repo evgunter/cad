@@ -1323,17 +1323,21 @@ macro_rules! nurbs_curve {
             }
 
             /// A certified **upper** bound on `‖C′(t)‖` over each
-            /// nonempty knot span, in m/param, as `(span, bound)` in
-            /// ascending span order (`span` the knot index
-            /// [`geom_core::spline::Span::index`] names): the max over
-            /// that span's pieces ([`Self::speed_upper_bound`]'s) of
+            /// nonempty knot span, in m/param, in ascending span order:
+            /// the span's two ends (the held knots), the indices of the
+            /// `p + 1` controls whose hull holds the curve on it, and
+            /// the max over that span's pieces
+            /// ([`Self::speed_upper_bound`]'s) of
             /// [`geom_core::spline::QuotientPiece::sup_norm`]. A span's
             /// bound is at most the whole domain's, so a reader of one
             /// stretch is not charged a fast stretch elsewhere.
             /// Certified at `Interval`, the same expression in
             /// round-to-nearest at `f64`. `None` where the statement
             /// refuses, as [`Self::speed_upper_bound`] reads poison.
-            pub fn span_speed_upper_bounds(&self) -> Option<Vec<(usize, T)>> {
+            #[allow(clippy::type_complexity)]
+            pub fn span_speed_upper_bounds(
+                &self,
+            ) -> Option<Vec<((T, T), core::ops::RangeInclusive<usize>, T)>> {
                 let pieces = self.speed_pieces(self.is_rational())?;
                 let kv = self.knots.structure();
                 let spans: Vec<usize> = (kv.first_span()..=kv.last_span())
@@ -1343,6 +1347,8 @@ macro_rules! nurbs_curve {
                     return None;
                 }
                 let per = pieces.len() / spans.len();
+                let held = self.knots.values();
+                let p = self.degree();
                 spans
                     .iter()
                     .zip(pieces.chunks(per))
@@ -1351,7 +1357,7 @@ macro_rules! nurbs_curve {
                             .iter()
                             .map(spline::QuotientPiece::sup_norm)
                             .reduce(Real::max)
-                            .map(|sup| (i, sup))
+                            .map(|sup| ((held[i], held[i + 1]), i - p..=i, sup))
                     })
                     .collect()
             }
