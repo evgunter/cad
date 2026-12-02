@@ -41,3 +41,7 @@ The rows whose verdicts can turn on stuck-typing (lune, drum, thin face, bisecti
 - `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` (P0, M; the tangent case may be H), branch `embedcorner/converging-walls`, cloud session `session_013QoYWYL1NdveEAJRQhf4ma`. Tier: **dual**, a new presentation bounded by two graphs.
 
 Both stack on `embedcorner/reach-preamble` and know of each other (both change what `present_corner` and `beside_curve` read). Briefs `briefs/curve-corner.md` and `briefs/converging-walls.md` (`b937e5f785`).
+
+## 2026-12-02 10:51Z: reach-preamble is in review (EMBEDCORNER orchestrator)
+
+PR 8024 reported on head `bc0b84677f` (its kernel and app tests green; `lint` red, inherited from its base's `bit-identity-consumer.sh` finding, noted on EMBED's log; the mesh-budget job still running). One single FULL review dispatched on that frozen head, cloud session `session_013QoYWXmme7aDtYMRYDHH2a`, brief `briefs/review-reach-preamble.md` (`ceb89dfecd`): eight claims, chief among them that no reading moves on any surface that reaches the unified expressions. The PR reports one question rather than deciding it: whether the graph separator should list a shared edge's ends that its piece holds, which would certify more. Not weighed yet; it comes back with the review.
