@@ -76,3 +76,14 @@ may be the barrel's cause; that is not checked.
 Each traced to its cell and exit, then re-homed on the row that owns
 its cause or given one.
 
+
+## 2026-12-02: the rounded plate's whole refusal is the tangent-seam row's (EMBEDSMOOTH lane drum-remeasure)
+
+On main `985009a7b7` the whole rounded plate at `Interval` stops at
+`Budget(Pairs)`, wall plane `6v1` against fillet cylinder `22v1`
+across their ruling, the cylinder presented in the cell past the
+ruling as a `2.6e-14` rad rectangle: the exit traced on
+`the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam`
+(its 2026-12-02 section), where the three-arc disc's two walls across
+their seam take the same exit. The four-arc barrel was not
+re-measured.
