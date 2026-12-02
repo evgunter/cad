@@ -1360,12 +1360,24 @@ Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
 `[simple.conditioned]`), so it decides on the value channel and
 answers at every deciding scalar, a dual the meetings its base build
-finds; a crossing it finds is a proposal, read ON the surface and
-admitted only where the body stores it (`NurbsLane::admit_crossing`,
-DUAL-DESIGN DL5.2). The spline-face arm reads by enclosures. A
-searched meeting is a proposal and holds no `T`; a dual reads the arm's
-selection as its base does; storing a searched crossing at a dual is
-not yet built and refuses typed as such. A run of a spline span
+finds. The spline-face arm reads by enclosures. A meeting's place on
+the span is *solved* or *proposed* (`curve_face::Place`): a closed
+form's root is a `T`; a searched root (the ring composite's, a line's
+against a spline chart, a conic's bisected against a cylinder, a cone,
+a sphere or a torus) is a proposal and holds no `T`, only its candidate,
+the bracket the search closed on and its point, on the value channel
+(DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal
+(`Place::decide`, which returns a selection and no scalar) and a dual
+reads the arm's selection as its base does. A proposal becomes a stored
+`T` through one door, each scalar's own side of it
+(`curve_face::StoresCrossing`, `Place::stored`): where the scalar
+certifies, the candidate is admitted by its check, its point read ON
+the surface within the band's zero, a line's candidate against a chart
+first moved onto the chart inside its bracket; at a dual the base
+build's bits are kept and the tangent is the one the equation the root
+solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
+a line's crossing of a spline chart at a dual is not built and refuses
+typed as such (`StoreRefusal::NotBuilt`). A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose
@@ -1538,11 +1550,15 @@ span `Apart`, and one whose reach falls inside it is a window over that
 reach (`curve_face_pose_graze_reach`). On a cone, whose form `F` bounds
 the residual only through its floor, no class is decided on `F` in its
 zero band alone (`curve_face_pose_cone_on_surface`,
-`curve_face_pose_cone_graze`). `cross` answers the spline-face arm, and
-an unbuilt arm, with one window over the whole span, and the ring
-composite's refusal is one window over the whole span but at a span
-end: an end it reads in the band's gap is a window at that end, over
-the stretch on which its meeting may lie. Every other window is the arm's own
+`curve_face_pose_cone_graze`). `cross` answers an unbuilt arm, a conic
+or a spline span against a spline face among them
+(`PoseRefusal::Unbuilt`), with one window over the whole span. The ring
+composite's windows are its own: a piece it refused, widened by `Kε`,
+the walk reading on past it; the run before a knot where a pass within
+the band reaches the knot; the stretch about a crease a meeting lies
+within the band of; a touch's in-band run; and an end it reads in the
+band's gap, over the stretch on which its meeting may lie. A
+contradiction among its readings stops the walk. Every other window is the arm's own
 data, never a second reading: a graze rung in band (the belly, a line's
 discriminant on a wall or a sphere, a first harmonic's extreme, `Kappa`)
 is the graze's reach at `Kε` clipped to the span, a reach that

@@ -474,8 +474,7 @@ fn tangent_line(u: f64, off: f64) -> Curve3<f64> {
 /// radius 3 in the plane `z = ½`, tangent there from outside, read over
 /// its whole turn. The cluster about the touch is cut down to the
 /// tangency floor, far inside `δ`, and its ball stands clear of the edge,
-/// so the window is off the face at every `δ`, as `off_face`'s clusters
-/// read it.
+/// so the window is off the face at every `δ`.
 ///
 /// Mutants: the second-order bound dropped, or the halving stopped at a
 /// fixed depth of eight, red (the ball about the touch stays wider than

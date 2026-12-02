@@ -42,3 +42,11 @@ Signed: (GERM orchestrator)
 `composite_count` alone (the composite's rescues, measured on main), and
 retire when U4d reads the spline arm through `cross` and the face reading
 (`boolean::face_reading`).
+
+## 2026-12-02 — the residual doors are built; the chart door is what is left (U4d, PR 8019)
+
+`curve_face::StoresCrossing`'s dual side stores a spline span's crossing of a plane, cylinder, cone, sphere or torus with the base build's bits and the tangent `−(∂F/∂p)/F′` (rows: `curve_face::store_rows`, a spline across a rising plane and a growing cylinder at `Dual64`, against a closed form and finite differences; `boolean::reduce::curved_lane_spline_rows`, a dual sweep that splits a spline edge at the `f64` build's crossing). `classify::stored_crossing`'s carrier-kind check and `carrier_touch::off_face` are gone.
+
+Still not built: a **line's crossing of a spline chart** at a dual (`−J⁻¹·∂R/∂p` over the chart's cell), which refuses `StoreRefusal::NotBuilt { door: SplineFace, scalar: "dual" }`, and the conic and spline spans against a spline chart, which `cross` does not read at any scalar (`inside/cross-answers-a-spline-arm-with-a-whole-span-window`). This row settles with the first.
+
+Signed: (GERM U4d implementer)
