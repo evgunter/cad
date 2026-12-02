@@ -262,6 +262,7 @@ fn each_lens_caps_cover_is_its_zone() {
             continue;
         };
         caps += 1;
+        let radius = radius.get();
         let b = lens.face_cover(face, band).unwrap().aabb(0.0);
         let (lo, hi) = if frame.origin().y < RIM {
             (RIM, R1)

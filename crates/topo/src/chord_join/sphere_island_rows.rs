@@ -39,7 +39,7 @@ impl Sph {
     fn surface(&self) -> geom::Surface<f64> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(self.f.o, self.f.z, self.f.x),
-            radius: self.r,
+            radius: geom::Radius::fixture(self.r, geom_core::Tol::witness()),
         }
     }
     /// Stereographic image of `p` from the antipode of `+x`.

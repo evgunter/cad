@@ -486,7 +486,7 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
             lift(span.0),
             lift(span.1),
             &carrier.map_scalar(lift),
-            &wall.map_scalar(lift),
+            &wall.map_scalar(geom_core::lift::Stated(&lift)),
             band(),
             Some(FittedLane::<Interval>::certified()),
         )

@@ -356,7 +356,7 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
     Some(match *surface {
         S::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            (split(p - origin, axis).1 - radius).abs()
+            (split(p - origin, axis).1 - radius.get()).abs()
         }
         S::Cone {
             frame, half_angle, ..
@@ -376,7 +376,7 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
         }
         S::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         S::Torus {
             frame,

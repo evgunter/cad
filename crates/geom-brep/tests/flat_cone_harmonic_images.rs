@@ -209,7 +209,7 @@ fn a_ruling_on_a_narrow_cone_encloses_its_envelope_tightly() {
             let (line, t1) = ruling(alpha, span, 0.0);
             let ceiling = CEILING_ULPS * U * size(&line, t1);
             let line = line.map_scalar(Interval::from_f64);
-            let surface = cone(alpha).map_scalar(Interval::from_f64);
+            let surface = cone(alpha).map_scalar(geom_core::lift::Embed);
             let got = chart_pcurve(&line, &surface, band()).and_then(|image| {
                 PcurveCache::certify(
                     image,

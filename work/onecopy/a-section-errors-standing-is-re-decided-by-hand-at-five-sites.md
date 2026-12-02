@@ -42,3 +42,11 @@ Five sites still decide by hand which section refusal escalates, each over a dif
 - The census iterates a kind.
 - `route_pose`'s readers handle what it returns.
 - Measure which outcomes move.
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`RadiusEscalated`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.
