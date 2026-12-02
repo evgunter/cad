@@ -5179,6 +5179,22 @@ fn beside_curve(
                         d.push_str(&format!(" {:?}={carrier}/{img}/{sh}", e.key));
                     }
                 }
+                if let [e1, e2] = at_v.as_slice() {
+                    if let (Some(r1), Some(r2)) = (b.edges.get(*e1), b.edges.get(*e2)) {
+                        let cos = away_product(r1, r2, *v).and_then(|p| {
+                            let n1 = away_product(r1, r1, *v)?;
+                            let n2 = away_product(r2, r2, *v)?;
+                            Some(0.5 * (p.lo() + p.hi()) / (0.25 * (n1.lo() + n1.hi()) * (n2.lo() + n2.hi())).sqrt())
+                        });
+                        d.push_str(&format!(
+                            " oc={} ct={} lb={} cos={:.4}",
+                            one_conic(r1, r2),
+                            continues(r1, r2, *v) || continues(r2, r1, *v),
+                            lies_back(r1, r2, *v),
+                            cos.unwrap_or(f64::NAN)
+                        ));
+                    }
+                }
                 d.push(']');
             }
             tmp_meas::CORNER.with(|c| *c.borrow_mut() = d);
