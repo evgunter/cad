@@ -410,3 +410,105 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
         })
         .collect())
 }
+
+impl<T: Real> Pcurve<T> {
+    /// **The same image at another scalar**, every number crossed by
+    /// `lift` and every structure (an angle channel's winding, a held
+    /// line's axis, a NURBS image's or a projected image's knots and
+    /// branch centres, a wall's torus, a cone's nappe) kept: a row read at
+    /// the scalar its reader encloses at, as a carrier is
+    /// ([`geom::Curve3::map_scalar`]). The lift is sealed, so a reader
+    /// crossing a row through it is told of every value that does not
+    /// certify. Poison travels.
+    #[must_use]
+    pub fn map_scalar<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+        let f = |x: T| lift.of(x);
+        let p2 = |p: Point2<T>| Point2::new(f(p.x), f(p.y));
+        let v2 = |v: Vec2<T>| Vec2::new(f(v.x), f(v.y));
+        let channel = |c: super::Channel<T>| match c {
+            super::Channel::Angle { phase, winding } => super::Channel::Angle {
+                phase: f(phase),
+                winding,
+            },
+            super::Channel::Free { c, a, b, l } => super::Channel::Free {
+                c: f(c),
+                a: f(a),
+                b: f(b),
+                l: f(l),
+            },
+        };
+        let line = |l: super::ChartLine<T>| super::ChartLine {
+            axis: l.axis,
+            value: f(l.value),
+        };
+        match self {
+            Pcurve::Harmonic { u, v } => Pcurve::Harmonic {
+                u: channel(*u),
+                v: channel(*v),
+            },
+            Pcurve::Fitted(n) => Pcurve::Fitted(std::sync::Arc::new(n.map_scalar(f))),
+            Pcurve::General(n) => Pcurve::General(std::sync::Arc::new(n.map_scalar(f))),
+            Pcurve::IsoLine { line: l, at0, rate } => Pcurve::IsoLine {
+                line: line(*l),
+                at0: f(*at0),
+                rate: f(*rate),
+            },
+            Pcurve::IsoArc {
+                line: l,
+                g0,
+                gd,
+                t0,
+                angle,
+                breaks,
+                ends,
+            } => Pcurve::IsoArc {
+                line: line(*l),
+                g0: f(*g0),
+                gd: f(*gd),
+                t0: f(*t0),
+                angle: f(*angle),
+                breaks: breaks.clone(),
+                ends: ends.iter().map(|&e| f(e)).collect(),
+            },
+            Pcurve::Spiric {
+                major,
+                minor,
+                offset,
+                image,
+            } => Pcurve::Spiric {
+                major: f(*major),
+                minor: f(*minor),
+                offset: f(*offset),
+                image: match *image {
+                    SpiricImage::Cap { p0, pm, pa } => SpiricImage::Cap {
+                        p0: p2(p0),
+                        pm: v2(pm),
+                        pa: v2(pa),
+                    },
+                    SpiricImage::Wall {
+                        u0,
+                        v0,
+                        sense,
+                        torus,
+                    } => SpiricImage::Wall {
+                        u0: f(u0),
+                        v0: f(v0),
+                        sense: f(sense),
+                        torus,
+                    },
+                },
+            },
+            Pcurve::FocalSection(i) => Pcurve::FocalSection(FocalImage {
+                u0: f(i.u0),
+                t0: f(i.t0),
+                v0: f(i.v0),
+                va: f(i.va),
+                vb: f(i.vb),
+                vl: f(i.vl),
+                beta: f(i.beta),
+                sense: f(i.sense),
+            }),
+            Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.map_scalar(&f))),
+        }
+    }
+}

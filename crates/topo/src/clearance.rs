@@ -4370,50 +4370,59 @@ enum Row {
     /// ([`monotone_line`]): its two ends' chart points `[u, v]`, whose
     /// hull is the row's.
     Ends([[Interval; 2]; 2]),
-    /// A harmonic, wall or focal image, which may bulge past its ends: its
-    /// enclosure over its whole span, `[u, v]`, which holds it.
+    /// Any other image, which may bulge past its ends: its chart box over
+    /// its whole span, `[u, v]`, which holds it.
     Bulging([Interval; 2]),
 }
 
 /// **One row of a loop's lift as [`extent_of`] reads it**: a monotone
-/// coordinate line by its `ends`, its chart points at `t0` and `t1`; a
-/// harmonic, spiric wall or focal image by its enclosure over its whole span,
-/// its coefficients crossed by `lift`; `None` for any other image.
+/// coordinate line by its `ends`, its chart points at `t0` and `t1`; any
+/// other row by its chart box over its whole span
+/// ([`geom_brep::Pcurve::chart_box`], the row crossed by `lift` and read
+/// at the interval scalar, so the box holds the row for every member of
+/// its numbers and of `t0`, `t1`). `None` where the box does not
+/// certify.
 ///
 /// **A row that is no monotone line is never read by its ends.** Its
 /// extreme on an axis can lie between them: a harmonic channel's
-/// anywhere, and a focal image's slant at the section's far or near
-/// vertex wherever the arc runs through one, which an arc cut under a
-/// generic tilt does. An extent drawn too small is not a refusal that a
+/// anywhere, a focal image's slant at the section's far or near vertex
+/// wherever the arc runs through one, a projected or spline image's
+/// wherever it turns. An extent drawn too small is not a refusal that a
 /// smaller cell repairs: a cell that misses it reads the face as absent
 /// (in [`injective`], `sheets` answers `Sheets::Missed`, which
 /// `present_chart` reads as a vacuous cell; the enum is private to that
 /// module, so it is named here and not linked), so the part of the face
-/// it leaves out is never asked. The enclosure over the whole span holds every point of
-/// the row, so the hull it enters is a superset.
+/// it leaves out is never asked. The box over the whole span holds every
+/// point of the row, so the hull it enters is a superset.
 fn row_of<T: CertifiedBounds>(
     pcurve: &Pcurve<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
     lift: Lift<'_, T>,
 ) -> Option<Row> {
-    if !monotone_line(pcurve, lift) {
-        let t = Interval::from_bounds(t0.lo(), t1.hi());
-        return Some(Row::Bulging(curve_of(pcurve, lift)?.at(t)));
+    if monotone_line(pcurve, lift) {
+        return Some(Row::Ends(ends));
     }
-    Some(Row::Ends(ends))
+    let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+    let range = |lo: Interval, hi: Interval| {
+        let (lo, hi) = (lo.lo(), hi.hi());
+        (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
+    };
+    Some(Row::Bulging([
+        range(w.u_min, w.u_max)?,
+        range(w.v_min, w.v_max)?,
+    ]))
 }
 
 /// **The face's own extent in its chart** ([`Boundary::extent`]): the
 /// hull, on each axis, of the outer loop's lifted chain. A row that is a
-/// monotone coordinate line contributes its ends, which are its hull; a
-/// harmonic, wall or focal row its enclosure over its span, which holds
-/// it, so the extent is then a superset. A superset spanning a whole turn on an
-/// axis `periodic` marks is not taken: a reader would read it as a loop
-/// that wraps. On an axis that is not periodic no width means a wrap. Any
-/// other row, or an end or enclosure not certified, is `None` (`None`
-/// as an item: a row with no closed form), and no reader may take the
-/// face's extent as known.
+/// monotone coordinate line contributes its ends, which are its hull;
+/// any other row its chart box over its span, which holds it, so the
+/// extent is then a superset. A superset spanning a whole turn on an axis
+/// `periodic` marks is not taken: a reader would read it as a loop that
+/// wraps. On an axis that is not periodic no width means a wrap. A row
+/// whose box or end does not certify (`None` as an item) is `None`, and
+/// no reader may take the face's extent as known.
 fn extent_of(
     periodic: [bool; 2],
     rows: impl Iterator<Item = Option<Row>>,
@@ -5809,6 +5818,78 @@ mod extent_rows {
         assert!(
             extent_of([false, false], wide.into_iter()).is_some(),
             "a superset a turn wide on an axis that is not periodic is taken"
+        );
+    }
+
+    /// **A spline section's row gives its face an extent that holds it.**
+    /// A rational quadratic on the unit cylinder, its height bulging past
+    /// both ends, is stored as its projected image, which no closed form
+    /// reads; its row is read by its chart box over its span, so the face
+    /// has an extent, and the extent holds the image at 201 parameters.
+    /// Red if a projected row reads `None` (no extent) or is read by its
+    /// ends.
+    #[test]
+    fn a_spline_rows_extent_holds_its_projected_image() {
+        // The ellipse `(cos θ, sin θ, 0.5·cos θ)`, `θ ∈ [−α, α]`, as a
+        // rational quadratic: exactly on the cylinder, its height greatest
+        // at `θ = 0`.
+        let alpha = 1.1f64;
+        let at = |x: f64, y: f64| geom_core::Point3::new(x, y, 0.5 * x);
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            vec![
+                at(alpha.cos(), -alpha.sin()),
+                at(1.0 / alpha.cos(), 0.0),
+                at(alpha.cos(), alpha.sin()),
+            ],
+            vec![1.0, alpha.cos(), 1.0],
+        )
+        .unwrap();
+        let (t0, t1) = net.domain();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let surface = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let band = geom_core::predicate::Band::linear(geom_core::Tol::witness()).unwrap();
+        let p = geom_brep::chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
+        assert!(
+            matches!(p, Pcurve::Projected(_)),
+            "a spline's image is projected"
+        );
+        let end = |t: f64| {
+            let q = p.eval(t);
+            [q.x, q.y].map(|x| Interval::from_bounds(x, x))
+        };
+        let row = super::certified_lift(|lift| {
+            row_of(
+                &p,
+                (Interval::from_f64(t0), Interval::from_f64(t1)),
+                [end(t0), end(t1)],
+                lift,
+            )
+        })
+        .flatten();
+        assert!(matches!(row, Some(Row::Bulging(_))), "read by its box");
+        let [(u_lo, u_hi), (v_lo, v_hi)] =
+            extent_of(CYLINDER, [row].into_iter()).expect("an extent");
+        let top = (0..=200)
+            .map(|k| p.eval(t0 + (t1 - t0) * f64::from(k) / 200.0))
+            .inspect(|q| {
+                assert!(
+                    u_lo <= q.x && q.x <= u_hi && v_lo <= q.y && q.y <= v_hi,
+                    "the extent holds {q:?}: [{u_lo}, {u_hi}] × [{v_lo}, {v_hi}]"
+                );
+            })
+            .map(|q| q.y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            top > p.eval(t0).y.max(p.eval(t1).y) + 0.1,
+            "the height's extreme is between the ends: {top}"
         );
     }
 

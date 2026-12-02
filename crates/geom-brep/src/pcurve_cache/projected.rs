@@ -645,6 +645,64 @@ impl<T: Real> ProjectedImage<T> {
     }
 }
 
+impl<T: Real> ProjectedImage<T> {
+    /// [`Pcurve::map_scalar`]'s arm: every number through `f`, the
+    /// breaks, branch centres and nappe kept.
+    pub(super) fn map_scalar<U: Real>(&self, f: &impl Fn(T) -> U) -> ProjectedImage<U> {
+        let v3 = |v: Vec3<T>| Vec3::new(f(v.x), f(v.y), f(v.z));
+        ProjectedImage {
+            chart: match self.chart {
+                ProjectedChart::Plane => ProjectedChart::Plane,
+                ProjectedChart::Cylinder => ProjectedChart::Cylinder,
+                ProjectedChart::Cone { sin, cos, nappe } => ProjectedChart::Cone {
+                    sin: f(sin),
+                    cos: f(cos),
+                    nappe,
+                },
+                ProjectedChart::Sphere => ProjectedChart::Sphere,
+                ProjectedChart::Torus { major } => ProjectedChart::Torus { major: f(major) },
+            },
+            carrier: match &self.carrier {
+                FramedCarrier::Net(n) => FramedCarrier::Net(Arc::new(n.map_scalar(f))),
+                FramedCarrier::Conic {
+                    centre,
+                    a,
+                    b,
+                    origin,
+                    span,
+                } => FramedCarrier::Conic {
+                    centre: v3(*centre),
+                    a: v3(*a),
+                    b: v3(*b),
+                    origin: f(*origin),
+                    span: f(*span),
+                },
+                FramedCarrier::Line {
+                    point,
+                    dir,
+                    origin,
+                    span,
+                } => FramedCarrier::Line {
+                    point: v3(*point),
+                    dir: v3(*dir),
+                    origin: f(*origin),
+                    span: f(*span),
+                },
+            },
+            breaks: self.breaks.clone(),
+            azimuth: self.azimuth.clone(),
+            tube: self.tube.clone(),
+            u_off: f(self.u_off),
+            v_off: f(self.v_off),
+            v_sign: f(self.v_sign),
+            pole: self.pole.map(|p| PoleEnd {
+                at: f(p.at),
+                leaves: p.leaves,
+            }),
+        }
+    }
+}
+
 /// A chart-frame box of one piece: `x′`, `y′` the radial part rotated by
 /// `−θ_k` (and flipped through the cone's nappe), `z` the axial part.
 #[derive(Clone, Copy, Debug)]
