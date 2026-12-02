@@ -121,3 +121,48 @@ at depth 0. What moved: the off-axis snowman holds; the cone corners are now
 cone × plane; the partners' cylinder side is no longer the corner but
 `present_chart_in`'s reflex arm. A spiric wall continued onto its next arc
 now has instances: see row 2 (the torus side of `germ_plane_torus_spiric`).
+
+## 2. `curved-presentation-reads-plane-and-cylinder-images-only` — PARTIAL (1 holds, 12 SAME, 2 MOVED)
+
+Enumerated by name from the row's sections: the two cone cavities
+(2026-11-18), the spline-section group's named row, the seven plane/torus
+census instances (2026-11-22), the three plane/cone instances (2026-11-21),
+`every_loop_of_a_door_built_curved_face…` (2026-11-23 sighting), and the
+Villarceau unit row. The 24 cone/cone census tests were not re-run: the cone
+image they wanted landed and the row hands what is left of them to other
+rows (the three traced ones overlap row 1's cone set above). 15 witnesses
+(the spline group's 37 tests by its named row only); per witness
+`remeasure-main-b/row2.cls`, exits `row2.summ`. All f64.
+
+| witness | asks | exit |
+|---|---|---|
+| `sf2b_r2_probes::r2_a_conical_wedge_hollows…` | 12 E, 4 R | both-stuck, depth 0: cavity cap plane `6v1` × cone `9v1` across `17v1`; plane corner `Line`+`Nurbs` (shared), cone corner `Circle`(iso)+`Nurbs` (no image) — SAME |
+| `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows` | 2 E, 3 R | the same pair, edge and exit — SAME |
+| `mesh lift_probes::the_spline_section_bodies_read_lifts_that_close` | 4 E, 2 R | both-stuck, depth 0, cylinder × sphere: `Structural` at `unread` (shared `Nurbs` no reading reads) / at the unread corner (`Nurbs`+`Nurbs`, `Line`+`Nurbs`) — SAME |
+| `germ_plane_torus_spiric::the_donuts_spiric_poses…` | 67 E, 42 R | both-stuck, depth 0, both at the unread corner: plane `Line`+`Spiric` (no image); torus two `Spiric` `wall` arcs (one shared) — SAME |
+| `germ_plane_torus_spiric::the_fat_corner_bars_lens…` | 25 E, 240 R | the same, plane × plane too (`Line`+`Spiric` at an edge or a vertex alone) — SAME |
+| `germ_plane_torus_frame::a_nearest_tie…`, `germ_torus_doors::a_chord_across_the_hole…`, `mesh lift_probes::a_ring_sits…`, `lift_probes::every_loop_of_a_door_built…`, `reach_probes::a_torus_wall_holding_a_spiric_ring…`, `reach_probes::a_ring_stored_a_period_away…` | 7/3, 2/1, 59/3, 101/3, 19/12, 76/21 (E/R) | both-stuck at **depth 7–13**: plane `Structural` at the unread corner (`Line`+`Spiric`), torus `Structural` at **`leaves_graph`** — SAME on the plane's side |
+| `mesh reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause` | 81 E, 24 R | the cone `1v1` pair the row traced no longer refuses; refusals are torus `leaves_graph` × plane (spiric, depth 19–20) and the distance walk's `Budget(Depth)` — MOVED |
+| `a_ring_on_a_cone_face::a_box_edge_through_a_cone_wall…` | 90 E | HOLDS |
+| `mesh split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes` | 14 E, 3 R | both-stuck, depth 8: plane `Structural` at `present_curved`, cone at the unread corner (a shared `focal` arc and a ruling) — MOVED, to EMBEDCONE's `a-cones-section-arc-is-presented-as-a-curve-by-no-reading` |
+| `topo injective::focal_rows::a_focal_image_is_presented_as_a_curve_on_no_chart` (the Villarceau row, renamed) | – | passes: a focal image on a torus still has no form — SAME (pinned unread) |
+
+**Cause.** Still the row's: every refusal of the cone cavities, the spline
+group and the plane/torus set is a face whose edge's image no reading reads
+(`Nurbs`/`Projected` on the cone and plane, `Nurbs` on the cylinder and
+sphere, `Spiric` bounding a plane), almost all at **departure's both-stuck
+return**. Two things moved beside it: on a torus the spiric `wall` image is
+read, so the torus side now exits either at a corner of two `wall` arcs
+(row 1's "spiric continued onto its next arc", which now has instances) or
+at `leaves_graph` at depth 7–20; and the plane/cone instances no longer
+refuse on their cone pairs.
+
+## 3. `a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64` — HOLDS
+
+| witness | test | asks |
+|---|---|---|
+| `self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane` | pass (asserts `Holds` for wall × each vertex-alone face and the whole body, both scalars, on and off the grid; the ring at both scalars; both across an axis plane) | 16 f64 E, 7 Interval E |
+| `self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds` | pass (`Violated` at both scalars) | 4 f64 E, 2 Interval E |
+
+**Cause.** Both halves of the title hold on main as the row's 2026-11-24 and
+2026-11-30 sections say; nothing in either test reaches a refusal.

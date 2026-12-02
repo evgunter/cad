@@ -1,0 +1,48 @@
+a_ring_on_a_cone_face__a_box_edge_through_a_cone_wall_crosses_it_at_the_rings_corners | {'f:E': 90}
+germ_plane_torus_frame__a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name | {'f:E': 7, 'f:R': 3}
+    1x refuse/d9 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Spiric/unread/S Line/unread/o
+    1x refuse/d9 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Line/unread/o Spiric/unread/S
+    1x refuse/d7 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Line/unread/o Spiric/unread/S
+germ_plane_torus_spiric__the_donuts_spiric_poses_build_their_true_bodies | {'f:E': 67, 'f:R': 42}
+    10x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Plane:Structural@beside_curve Line/unread/S Spiric/unread/o ; Line/unread/S Spiric/unread/o
+    4x refuse/d0 BOTH-STUCK Torus:Structural@beside_curve x Plane:Structural@beside_curve Spiric/wall/S Spiric/wall/o ; Line/unread/o Spiric/unread/S
+    2x refuse/d0 BOTH-STUCK Torus:Structural@beside_curve x Plane:Structural@beside_curve Spiric/wall/S Spiric/wall/o ; Spiric/unread/S Line/unread/o
+    2x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@beside_curve Spiric/unread/S Spiric/unread/o ; Circle/iso/o Spiric/wall/S
+germ_plane_torus_spiric__the_fat_corner_bars_lens_is_the_true_body | {'f:E': 25, 'f:R': 240}
+    52x refuse/d0 BOTH-STUCK Torus:Structural@beside_curve x Plane:Structural@beside_curve Spiric/wall/o Spiric/wall/S ; Line/unread/o Spiric/unread/S
+    44x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Plane:Structural@beside_curve Line/unread/S Spiric/unread/o ; Line/unread/S Spiric/unread/o
+    36x refuse/d0 BOTH-STUCK Torus:Structural@beside_curve x Plane:Structural@beside_curve Spiric/wall/S Spiric/wall/o ; Spiric/unread/S Line/unread/o
+    24x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Plane:Structural@beside_curve Line/unread/o Spiric/unread/o ; Line/unread/o Spiric/unread/o
+germ_torus_doors__a_chord_across_the_hole_is_pierced_not_passed | {'f:E': 2, 'f:R': 1}
+    1x refuse/d12 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Spiric/unread/S Line/unread/o
+lift_probes__a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube | {'f:E': 59, 'f:R': 3}
+    1x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Spiric/unread/S Line/unread/o
+    1x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Line/unread/o Spiric/unread/S
+    1x refuse/d13 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Spiric/unread/S Line/unread/o
+lift_probes__every_loop_of_a_door_built_curved_face_has_a_lift_that_closes | {'f:E': 101, 'f:R': 3}
+    1x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Spiric/unread/S Line/unread/o
+    1x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Line/unread/o Spiric/unread/S
+    1x refuse/d13 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Spiric/unread/S Line/unread/o
+lift_probes__the_spline_section_bodies_read_lifts_that_close | {'f:E': 4, 'f:R': 2}
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@unread x Sphere:Structural@unread 
+    1x refuse/d0 BOTH-STUCK Cylinder:Structural@beside_curve x Sphere:Structural@beside_curve Line/iso/o Nurbs/unread/S ; Nurbs/unread/S Nurbs/unread/o
+reach_probes__a_ring_stored_a_period_away_meshes_where_the_door_moves_it | {'f:E': 76, 'f:R': 21}
+    14x refuse/d13 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Spiric/unread/S Line/unread/o
+    7x refuse/d13 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Line/unread/o Spiric/unread/S
+reach_probes__a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row | {'f:E': 19, 'f:R': 12}
+    4x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Spiric/unread/S Line/unread/o
+    4x refuse/d13 BOTH-STUCK Plane:Structural@beside_curve x Torus:Structural@leaves_graph Line/unread/o Spiric/unread/S
+    4x refuse/d13 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Spiric/unread/S Line/unread/o
+reach_probes__ringed_curved_faces_that_still_refuse_answer_by_cause | {'f:E': 81, 'f:R': 24}
+    9x distance/d40 -  
+    4x refuse/d20 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Spiric/unread/S Line/unread/o
+    4x refuse/d20 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@beside_curve Line/unread/o Spiric/unread/S
+    4x refuse/d19 BOTH-STUCK Torus:Structural@leaves_graph x Plane:Structural@unread 
+sf2b_r2_probes__r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges | {'f:E': 12, 'f:R': 4}
+    4x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve Line/unread/o Nurbs/unread/S ; Circle/iso/o Nurbs/unread/S
+shell7_seam_corner__a_three_quarter_turn_cone_frustum_hollows | {'f:E': 2, 'f:R': 3}
+    3x refuse/d0 BOTH-STUCK Plane:Structural@beside_curve x Cone:Structural@beside_curve Line/unread/o Nurbs/unread/S ; Circle/iso/o Nurbs/unread/S
+split_rulings__a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes | {'f:E': 14, 'f:R': 3}
+    2x refuse/d8 BOTH-STUCK Plane:Structural@present_curved x Cone:Structural@beside_curve Ellipse/focal/S Line/iso/o
+    1x refuse/d8 BOTH-STUCK Plane:Structural@present_curved x Cone:Structural@beside_curve Line/iso/o Ellipse/focal/S
+injective__focal_rows__a_focal_image_is_presented_as_a_curve_on_no_chart | {}
