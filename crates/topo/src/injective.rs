@@ -2953,8 +2953,10 @@ type ChartRect = ((f64, f64), (f64, f64));
 /// about the sphere's centre `c`, the circle's axis and its seam's part
 /// across it, each normalized. The vectors are enclosures of the exact
 /// unit frame the stored ones normalize to, so every reading in the pose
-/// holds for that exact chart of the sphere. `None` where either does not
-/// normalize.
+/// holds for that exact chart of the sphere: the frame is stated about
+/// the axis's enclosure held ([`geom_core::UnitVec3::held`],
+/// [`geom_core::RigidMotion::squared_about_stated`]). `None` where either
+/// does not normalize.
 fn pose_frame(
     c: Point3<Interval>,
     axis: Vec3<Interval>,
@@ -2966,9 +2968,9 @@ fn pose_frame(
     };
     let a = unit(axis)?;
     let x = unit(u_ref - a * u_ref.dot(a))?;
-    Some(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-        c, a, x,
-    )))
+    Some(geom::Frame::of_motion(
+        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::held(a), x),
+    ))
 }
 
 /// The sphere of `radius` about `frame`'s origin, charted in it.

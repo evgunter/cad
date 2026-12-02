@@ -1850,7 +1850,7 @@ pub fn corner_chart<T: Decide>(
     decided(f_x - k * f_x.dot(k), geom_core::OrthoAxis::V)?;
     // Both lengths are decided; the frame is the pole kept and the seam
     // squared to it, the same arithmetic the decided door mints by.
-    Ok(geom::Frame::of_motion(&RigidMotion::squared_about(
+    Ok(geom::Frame::of_motion(&RigidMotion::squared_about_stated(
         center, pole, f_x,
     )))
 }
