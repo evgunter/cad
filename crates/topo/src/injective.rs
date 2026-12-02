@@ -5957,6 +5957,9 @@ fn present_walls<'a>(
     let arrives = if e_start { -we.sigma } else { we.sigma };
     let leaves = if o_start { wo.sigma } else { -wo.sigma };
     if arrives != leaves {
+        if std::env::var_os("TMP_TWC").is_some() {
+            eprintln!("TMPTWC walls-cusp e_start={e_start} o_start={o_start} se={:?} so={:?} sig=({},{}) plus=({},{}) e={:?} o={:?}", (e0,e1),(o0,o1), we.sigma, wo.sigma, ue.plus, uo.plus, e.key, o.key);
+        }
         return Err(Unpresented::Structural);
     }
     let rising = arrives > 0.0;
@@ -6043,6 +6046,9 @@ fn present_walls<'a>(
     };
     let above = side(&we, ue);
     if above != side(&wo, uo) {
+        if std::env::var_os("TMP_TWC").is_some() {
+            eprintln!("TMPTWC walls-sides e_start={e_start} o_start={o_start} sig=({},{}) plus=({},{})", we.sigma, wo.sigma, ue.plus, uo.plus);
+        }
         return Err(Unpresented::Structural);
     }
     let zero = if shared {
@@ -7879,6 +7885,13 @@ fn graph_read(
                         }
                         Err(Unpresented::Local) => return None,
                         Err(e) => {
+                            if std::env::var_os("TMP_TWC").is_some() {
+                                eprintln!(
+                                    "TMPTWC graph-run column={column:?} leaves={:?} run={} onward={onward} d={:?} a=({a0},{a1}) near={:?} far={:?} is_wall={}",
+                                    l.leaves, th.corner.run, l.d, l.near, l.far,
+                                    matches!(p.chart, ChartCurve::Wall(_))
+                                );
+                            }
                             return (th.corner.run || l.leaves == Leaves::Reflex).then_some(Err(e));
                         }
                     }
