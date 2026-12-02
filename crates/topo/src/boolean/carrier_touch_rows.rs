@@ -909,8 +909,6 @@ fn lamina(corners: &[Point3<f64>]) -> (Body<f64>, crate::entity::FaceKey) {
     (body, face)
 }
 
-/// **An end at a reflex kink of the boundary charges the slack between
-
 /// The quadratic Bézier from the quarter sheet's top rim at azimuth `u`,
 /// leaving it upward along the wall and turning along the azimuth
 /// (`up`), or downward into the face and in off the wall: either way it
@@ -1027,8 +1025,8 @@ fn an_end_where_the_rim_is_split_reads_the_same() {
 /// placed once, `Out`, at slopes `1`, `10⁻²` and `10⁻⁴`. At `10⁻⁶`, `0`
 /// and `−10⁻⁴` the span runs within the band of the edge past where it
 /// turns away, so the curve-pair reading cannot part the start's stretch
-/// from the rest, and it escalates (`curve_pair_meet_stretch`): the pass's
-/// own refusal.
+/// from the rest, and it escalates (`curve_pair_meet_stretch`, and at
+/// `−10⁻⁴` `curve_pair_meet_window`): the pass's own refusal.
 #[test]
 fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     use geom::NurbsCurve3;
@@ -1075,7 +1073,7 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
             matches!(
                 got,
                 Err(crate::boolean::BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some("curve_pair_meet_stretch")
+                    if diag.predicate.is_some_and(|p| p.starts_with("curve_pair_meet_"))
             )
         };
         assert!(ok, "slope {alpha:e}: {read:?}");

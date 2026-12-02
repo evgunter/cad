@@ -37,17 +37,19 @@
 //! carrier, if at all, within `ℓ + |dist(m)|` of `m`'s foot on the
 //! carrier, and that radius, widened by `escalate`, is its ball's.
 //!
-//! # A span's ends
+//! # A span's ends, and the face's boundary
 //!
 //! A piece every point of which lies within the band of an end of the
 //! span is that end's meeting (`bool_touch_end_chord`), which the caller
 //! reads by its vertex, as the span's own placement reads a meeting at an
 //! end ([`geom_brep::curve_pair::Span::place_param`]: the chord decided
-//! zero). A span ending on the face's boundary keeps a cluster beside
-//! that end wherever it runs within the band of the carrier there, since
-//! no ball about a piece holding a point of the boundary is off the face:
-//! that end's meeting is to be read through the boundary pass
-//! (`[ev]` PR 7887; `work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`).
+//! zero). A cluster whose ball the face's boundary reaches, a span ending
+//! on the face's edge among them, is read by the stretch reading
+//! ([`super::stretch_reading`]): at its meetings with the boundary and
+//! between them, the stretch of an end's meeting the end's.
+//!
+//! The face reading's windows are read by this one localization too
+//! ([`super::face_reading::window_off_face`]).
 //!
 //! # Reading a ball against the face
 //!
@@ -88,10 +90,11 @@ use geom_core::ladder::{Answering, Climb, Rung, climb};
 /// than that is not localized.
 const CLUSTER_BUDGET: usize = 8;
 
-/// **Whether every meeting of the span `carrier(t0..t1)` with
+/// **Whether every meeting of the window `(t0, t1)` of `span` with
 /// `surface` is certified off `face`** (module docs), save one within the
-/// band of an end of the span, which is the end's. `false` keeps the
-/// caller's door.
+/// band of an end of the span, or in the stretch of an end's meeting with
+/// the face's boundary, which is the end's. `false` keeps the caller's
+/// door.
 ///
 /// # Errors
 ///

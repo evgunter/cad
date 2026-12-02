@@ -73,7 +73,7 @@ use geom_core::bisect::Step;
 use geom_core::{Band, Bounds, Decide, Margin, Sign};
 
 use super::BooleanError;
-use super::face_reading::{MedialDistance, ball_off_face, distance, reach};
+use super::face_reading::{MedialDistance, distance, reach};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
@@ -85,14 +85,55 @@ use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_alo
 /// next.
 const PLACEMENT_TRIES: usize = 8;
 
+/// **What a piece of a run is to the face** ([`read_run`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Side {
+    /// Inside the stretch of a meeting at a span end: the end's.
+    End,
+    /// Inside the stretch of a meeting of the span with the boundary
+    /// that is not an end's piece: that meeting's, on the face's edge.
+    Meeting,
+    /// Clear of the carrier past the band: no meeting.
+    Clear,
+    /// In a run placed `Out` of the face.
+    Out,
+    /// In a run placed `In` the face.
+    In,
+    /// In a run no placement read `In` or `Out`.
+    Unplaced,
+}
+
+/// **A run read against the face's trim** ([`read_run`]): its pieces,
+/// ascending, each with its [`Side`].
+pub(super) struct RunRead<T> {
+    pieces: Vec<((T, T), Side)>,
+}
+
+impl<T: Decide> RunRead<T> {
+    /// Whether the run holds no point of the face, save the stretches of
+    /// the meetings at the span's ends.
+    pub(super) fn off_face(&self) -> bool {
+        self.pieces
+            .iter()
+            .all(|(_, side)| matches!(side, Side::End | Side::Clear | Side::Out))
+    }
+
+    /// The side of the piece holding `t`, where one is decided to hold
+    /// it; `None` past the run.
+    pub(super) fn side_at(&self, t: T) -> Option<Side> {
+        self.pieces
+            .iter()
+            .find(|((a, b), _)| !before(t, *a) && !before(*b, t))
+            .map(|&(_, side)| side)
+    }
+}
+
 /// **Whether the run `window` of `span` holds no point of `face`, save
-/// the stretches of the meetings at the span's ends** (module docs).
+/// the stretches of the meetings at the span's ends** ([`read_run`]).
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] where a boundary member the pass cannot
-/// read reaches the run, its margin the pass's; a kernel fault of the
-/// pass's; a ball's or a placement's escalation; a stale face.
+/// [`read_run`]'s.
 pub(super) fn run_off_face<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -101,21 +142,46 @@ pub(super) fn run_off_face<T: Decide + Bounds>(
     window: (T, T),
     band: Band,
 ) -> Result<bool, BooleanError> {
+    Ok(read_run(y, face, surface, span, window, band)?.is_some_and(|run| run.off_face()))
+}
+
+/// **The run `window` of `span` read against `face`'s trim** (module
+/// docs), over its part on the span; `None` where a piece is not read
+/// down to the tangency floor, and on a carrier with no distance here.
+///
+/// # Errors
+///
+/// [`BooleanError::Escalated`] where a boundary member the pass cannot
+/// read reaches the run, its margin the pass's; a kernel fault of the
+/// pass's; a ball's escalation; a stale face.
+pub(super) fn read_run<T: Decide + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    span: &Span<'_, T>,
+    window: (T, T),
+    band: Band,
+) -> Result<Option<RunRead<T>>, BooleanError> {
     let Some(rho) = reach(surface) else {
-        return Ok(false);
+        return Ok(None);
     };
     let (zero, esc) = (band.zero(), band.escalate());
     if zero > 0.25 * esc {
-        return Ok(false);
+        return Ok(None);
+    }
+    let (t0, t1) = ascending(span.params());
+    let (lo, hi) = ascending(window);
+    let window = (later(lo, t0), earlier(hi, t1));
+    if !before(window.0, window.1) {
+        return Ok(Some(RunRead { pieces: Vec::new() }));
     }
     let Some(boundary) = crate::face_boundary::face_boundary(y, face)? else {
-        return Ok(false);
+        return Ok(None);
     };
     let (spans, lone) = (boundary.spans(), boundary.lone_points());
     let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
     let carrier = span.carrier();
     let speed = span.speeds().1.get();
-    let window = ascending(window);
     if let Some(u) = located.undecided_over(window, speed, band) {
         return unread(u.why);
     }
@@ -129,19 +195,24 @@ pub(super) fn run_off_face<T: Decide + Bounds>(
     let floor = geom_core::bisect::tangency_floor(parting, esc).hi();
     let half = T::from_f64(0.5);
     let escalate = T::from_f64(esc);
-    // The pieces of each run, in order; `broken` starts the next run.
-    let mut runs: Vec<Vec<(T, T)>> = Vec::new();
+    // Each piece in order, with its side or the run it joins; `broken`
+    // starts the next run.
+    let mut pieces: Vec<((T, T), Result<Side, usize>)> = Vec::new();
+    let mut runs = 0usize;
     let mut broken = true;
-    let roots = cut.pieces(window);
-    let walk = geom_core::bisect::bisect(roots, |(a, b)| {
+    let walk = geom_core::bisect::bisect(cut.pieces(window), |(a, b)| {
+        let mut settle = |side: Result<Side, usize>| {
+            pieces.push(((a, b), side));
+            Step::Settled
+        };
         if cut.ends_own((a, b)) {
             broken = true;
-            return Step::Settled;
+            return settle(Ok(Side::End));
         }
         let mid = (a + b) * half;
         let ell = geom_core::bisect::reach(span.speeds().1, (a, b));
-        let Some((dist, _, normal)) = distance(surface, carrier.eval(mid)) else {
-            return Step::Stop(Ok(false));
+        let Some((dist, foot, normal)) = distance(surface, carrier.eval(mid)) else {
+            return Step::Stop(Ok(()));
         };
         let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
             matches!(
@@ -152,7 +223,11 @@ pub(super) fn run_off_face<T: Decide + Bounds>(
         let (lo, hi) = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
         if let Ok(Sign::Positive) = decide("bool_stretch_piece_clear", Margin::of(lo), band) {
             broken = true;
-            return Step::Settled;
+            return settle(Ok(Side::Clear));
+        }
+        if cut.meeting_owns((a, b)) {
+            broken = true;
+            return settle(Ok(Side::Meeting));
         }
         let in_reach = match rho {
             MedialDistance::Bounded(rho) => matches!(
@@ -161,48 +236,59 @@ pub(super) fn run_off_face<T: Decide + Bounds>(
             ),
             MedialDistance::Unbounded => true,
         };
-        if in_reach && hi.hi() <= 0.5 * esc && cut.clear((a, b)) {
-            match runs.last_mut() {
-                Some(run) if !broken => run.push((a, b)),
-                _ => runs.push(vec![(a, b)]),
+        // Within half the escalation of the carrier and past the band
+        // from the boundary (module docs), or about a disc of the carrier
+        // no boundary member reaches: the face's side holds over it.
+        let joins = (in_reach && hi.hi() <= 0.5 * esc && cut.clear((a, b)))
+            || match super::face_reading::ball_clear_of_boundary(
+                y,
+                face,
+                foot,
+                ell + dist.abs() + escalate,
+                rho,
+                band,
+            ) {
+                Ok(clear) => clear,
+                Err(e) if e.refusal().is_ok() => false,
+                Err(e) => return Step::Stop(Err(e)),
+            };
+        if joins {
+            if broken {
+                runs += 1;
             }
             broken = false;
-            return Step::Settled;
-        }
-        let radius = ell + dist.abs() + escalate;
-        let foot = distance(surface, carrier.eval(mid)).map(|(_, foot, _)| foot);
-        match foot.map(|foot| ball_off_face(y, face, foot, radius, rho, band)) {
-            Some(Ok(true)) => {
-                broken = true;
-                return Step::Settled;
-            }
-            Some(Ok(false)) | None => {}
-            Some(Err(e)) if e.refusal().is_ok() => {}
-            Some(Err(e)) => return Step::Stop(Err(e)),
+            return settle(Err(runs - 1));
         }
         if ell.hi() > floor {
             return Step::Halve([(a, mid), (mid, b)]);
         }
-        Step::Stop(Ok(false))
+        Step::Stop(Ok(()))
     });
     match walk {
         Ok(None) => {}
-        Ok(Some(answer)) => return answer,
-        Err(_) => return Ok(false),
+        Ok(Some(Ok(()))) | Err(_) => return Ok(None),
+        Ok(Some(Err(e))) => return Err(e),
     }
-    // Every run off the face, an identity: the first the face may hold
-    // answers.
-    for run in runs {
-        if !run_placed_out(y, face, surface, carrier, run, band)? {
-            return Ok(false);
-        }
+    let mut sides = Vec::with_capacity(runs);
+    for run in 0..runs {
+        let members = pieces
+            .iter()
+            .filter(|(_, side)| *side == Err(run))
+            .map(|&(piece, _)| piece)
+            .collect();
+        sides.push(run_side(y, face, surface, carrier, members, band)?);
     }
-    Ok(true)
+    Ok(Some(RunRead {
+        pieces: pieces
+            .into_iter()
+            .map(|(piece, side)| (piece, side.unwrap_or_else(|run| sides[run])))
+            .collect(),
+    }))
 }
 
 /// A member the pass cannot read, reaching the run: the pair reading's
 /// own refusal where it has a margin, and otherwise held.
-fn unread(why: BoundaryRefusal) -> Result<bool, BooleanError> {
+fn unread<R>(why: BoundaryRefusal) -> Result<Option<R>, BooleanError> {
     match why {
         BoundaryRefusal::Met(MeetKind::Fault { what }) => {
             Err(BooleanError::ClassificationInvariant { what })
@@ -216,35 +302,41 @@ fn unread(why: BoundaryRefusal) -> Result<bool, BooleanError> {
                 diag,
             })
         }
-        BoundaryRefusal::Met(MeetKind::Unread(_)) => Ok(false),
+        BoundaryRefusal::Met(MeetKind::Unread(_)) => Ok(None),
     }
 }
 
 /// **A run placed once** (module docs): the foot of one of its pieces'
-/// middles placed by the face's placement, the longest piece first. `Out`
-/// is the run's; `In` holds it; a foot read on the trim or in band moves
-/// to the next piece.
-fn run_placed_out<T: Decide + Bounds>(
+/// middles placed by the face's placement, the longest piece first, `In`
+/// or `Out`; a foot read on the trim or in band moves to the next piece.
+///
+/// # Errors
+///
+/// A stale face.
+fn run_side<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     mut run: Vec<(T, T)>,
     band: Band,
-) -> Result<bool, BooleanError> {
+) -> Result<Side, BooleanError> {
     run.sort_by(|p, q| (q.1 - q.0).abs().hi().total_cmp(&(p.1 - p.0).abs().hi()));
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
         let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
-            return Ok(false);
+            return Ok(Side::Unplaced);
         };
         let held = crate::held::Held::constructed(foot, "the foot of a run within the band");
         match crate::contain::placement_on_carrier(y, face, held, band).map(|(at, _, _)| at) {
-            Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => return Ok(true),
-            Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => return Ok(false),
+            Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => return Ok(Side::Out),
+            Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => return Ok(Side::In),
+            Err(crate::contain::ContainError::StaleFace(face)) => {
+                crate::contain::driver_face_stale(face)
+            }
             Ok(_) | Err(_) => {}
         }
     }
-    Ok(false)
+    Ok(Side::Unplaced)
 }
 
 /// **The pass's meetings as the reading cuts the span by them**: each
@@ -345,6 +437,13 @@ impl<T: Decide + Bounds> Cut<T> {
             .any(|&(lo, hi)| !before(a, lo) && !before(hi, b))
     }
 
+    /// Whether the piece lies inside a meeting's `within`.
+    fn meeting_owns(&self, (a, b): (T, T)) -> bool {
+        self.within
+            .iter()
+            .any(|&(lo, hi)| !before(a, lo) && !before(hi, b))
+    }
+
     /// Whether the piece meets no meeting's `within` but at its ends.
     fn clear(&self, (a, b): (T, T)) -> bool {
         self.within
@@ -356,6 +455,16 @@ impl<T: Decide + Bounds> Cut<T> {
 /// A run's parameters, ascending.
 fn ascending<T: Decide>((a, b): (T, T)) -> (T, T) {
     if before(b, a) { (b, a) } else { (a, b) }
+}
+
+/// Of `s` and `t`, the one not proved after the other.
+fn earlier<T: Decide>(s: T, t: T) -> T {
+    if before(t, s) { t } else { s }
+}
+
+/// Of `s` and `t`, the one not proved before the other.
+fn later<T: Decide>(s: T, t: T) -> T {
+    if before(s, t) { t } else { s }
 }
 
 /// Whether `s` is proved before `t`.
