@@ -10939,12 +10939,22 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
+        let facts = std::sync::Arc::new(facts);
+        if std::env::var_os("TMP_GATE").is_some()
+            && let Ok(band) = linear_band(tol)
+        {
+            crate::clearance::tmp_gate(
+                &crate::Geometric::new(&body, facts.clone()),
+                band,
+                "validate",
+            );
+        }
         Ok(Self {
             body,
             records,
             bar,
             sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            facts,
             held: None,
         })
     }
@@ -10978,6 +10988,14 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             .map(|(certificate, facts)| (certificate.into_parts(), facts))
         })?;
         let band = linear_band(tol)?;
+        let facts = std::sync::Arc::new(facts);
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(
+                &crate::Geometric::new(&body, facts.clone()),
+                band,
+                "join",
+            );
+        }
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
@@ -11009,7 +11027,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 records,
                 bar,
                 sign: std::sync::Arc::new(sign),
-                facts: std::sync::Arc::new(facts),
+                facts,
                 held: None,
             },
             rows: recorded.rows,
