@@ -4723,10 +4723,12 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
         rod_less_a_tilted_slab(z).into_body(),
     );
     // How many certificates read a face through a corner, at each
-    // scalar.
+    // scalar. At `f64` three cells beside a corner, its vertex out of
+    // reach, are read by a wall with the arc beside it
+    // (`injective::beside_line`) before the walk comes to the corner.
     assert_eq!(
         (float.cornered, interval.cornered),
-        (16, 16),
+        (13, 16),
         "the corners are read through"
     );
 }

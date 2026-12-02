@@ -51,6 +51,11 @@ Measured on `embedcorner/converging-walls-measure`:
   corners (`7v1`, `14v1`) both in the cell; and the circle `6v1`
   (shared) with the short line `13v1` at `3v1`, the line `18v3` leaving
   `9v1`.
+- `mesh winding_rows::a_band_narrower_than_its_clearance_meshes_within_its_certificate`
+  (14 E, 3 R, the same before the unit): cylinder, the short ruling
+  `8v1` from the shared vertex `5v3`, where the shared ellipse `13v3`
+  meets it, to `8v1`, where the ellipse `11v1` leaves; the plane
+  `Of(Curve(past))`.
 - `split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half`
   (24 E, 4 R): a corner at the shared vertex `3v1` of the ellipse
   `18v1` and the parallel `6v1`, the shared ellipse `16v1` beside it;

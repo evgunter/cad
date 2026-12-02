@@ -76,3 +76,4 @@ A second seed on the next head: `CAD_FUZZ_SEED=0xccd85e4535544fc8`, the same pan
 A third, 2026-11-26 (PR 7801 at `d98cd3bf6`): `CAD_FUZZ_SEED=0xc8c4a2645bb07846`, the same panic (`HalfEdgeKey(4v1)`).
 
 - 2026-11-26 — **another seed, from HELDRECORDS' PR 7808** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0xa39f3a69499ffbda` and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395`. Not replayed on main by this lane.
+- 2026-12-02 — **two more seeds, from EMBEDCORNER's PR 8029** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): CI runs 46877876024 and 46882874740 drew `0x033cbf0602d5397b` (`HalfEdgeKey(4v1)`) and `0x5b5fe5900f02545f` (`HalfEdgeKey(3v1)`), both at `pcurves/site.rs:395`. Both replay identically in release (`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`) on the PR's base `embedcorner/reach-preamble` at `bc0b84677f`.
