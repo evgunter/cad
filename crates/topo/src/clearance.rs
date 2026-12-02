@@ -2371,6 +2371,7 @@ where
                         Outcome::Split {
                             arm: CertificateArm::Monotone,
                             shared: SharedCell::Face(x.face),
+                            unread: None,
                         }
                     }
                 } else if let Some((near, la, lb)) = &near {
@@ -2395,6 +2396,7 @@ where
                     Outcome::Cusp { shared } => Outcome::Split {
                         arm: CertificateArm::SecondOrder,
                         shared,
+                        unread: None,
                     },
                     other => other,
                 };
@@ -2417,7 +2419,11 @@ where
                     Outcome::Cusp { .. } => {
                         unreachable!("read as a split or a refusal above")
                     }
-                    Outcome::Split { arm, shared } => {
+                    Outcome::Split {
+                        arm,
+                        shared,
+                        unread,
+                    } => {
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
                         // other: three pairs, two splits' worth of
@@ -2432,7 +2438,7 @@ where
                             walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
                         } else {
                             walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric)
+                                split_by(pair, x, y, Axes::Metric, unread)
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -2615,8 +2621,9 @@ where
             open: split,
             ..task
         };
-        if let Err(stop) = walk.split(task, || split_by(pair, x, y, axes).map(|(lo, hi)| [lo, hi]))
-        {
+        if let Err(stop) = walk.split(task, || {
+            split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
+        }) {
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
@@ -4915,7 +4922,7 @@ fn split<T: Real>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
 ) -> Option<(CellPair, CellPair)> {
-    split_by(pair, x, y, Axes::Relative)
+    split_by(pair, x, y, Axes::Relative, None)
 }
 
 /// How a split chooses the axis it halves.
@@ -4968,66 +4975,63 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
     rv.total_cmp(&ru) == core::cmp::Ordering::Greater
 }
 
-/// [`split`], with the axis chosen by `axes`.
+/// How far a touching pair's split follows the side whose presentation
+/// failed ([`split_by`]): it halves that side while its cell's box is at
+/// least `1/LEAN` of the other's across, and the larger cell past that,
+/// so a failure no smaller cell of its own side clears never starves
+/// the other side of its halvings.
+const LEAN: f64 = 2.0;
+
+/// [`split`], with the axis chosen by `axes`, and the cell by `unread`:
+/// the side whose presentation failed where the other's held
+/// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
+/// cell bisects; else the cell with the larger enclosure.
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
+    unread: Option<Which>,
 ) -> Option<(CellPair, CellPair)> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
     // strictly-greater keeps the tie on the first cell.
-    let split_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
-    let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-    let axis_v = split_axis(cell, root, axes);
-    let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = geom::mid_param(lo, hi);
-    if !(lo < mid && mid < hi) {
-        return None;
-    }
-    let halves = |lo: f64, mid: f64, hi: f64| {
+    let larger_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
+    let leaned = unread.filter(|side| {
+        let (failed, other) = match side {
+            Which::First => (da, db),
+            Which::Second => (db, da),
+        };
+        failed * LEAN >= other
+    });
+    let halve = |split_b: bool| {
+        let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
+        let axis_v = split_axis(cell, root, axes);
+        let (lo, hi) = if axis_v { cell.v } else { cell.u };
+        let mid = geom::mid_param(lo, hi);
+        if !(lo < mid && mid < hi) {
+            return None;
+        }
         let on = |u, v| Cell::on(&root.surface, u, v);
-        if axis_v {
+        let (first, second) = if axis_v {
             (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
         } else {
             (on((lo, mid), cell.v), on((mid, hi), cell.v))
-        }
+        };
+        let depth = pair.depth + 1;
+        let of = |c: Cell| CellPair {
+            a: if split_b { pair.a } else { c },
+            b: if split_b { c } else { pair.b },
+            depth,
+            fresh: false,
+        };
+        Some((of(first), of(second)))
     };
-    let (first, second) = halves(lo, mid, hi);
-    let depth = pair.depth + 1;
-    Some(if split_b {
-        (
-            CellPair {
-                a: pair.a,
-                b: first,
-                depth,
-                fresh: false,
-            },
-            CellPair {
-                a: pair.a,
-                b: second,
-                depth,
-                fresh: false,
-            },
-        )
-    } else {
-        (
-            CellPair {
-                a: first,
-                b: pair.b,
-                depth,
-                fresh: false,
-            },
-            CellPair {
-                a: second,
-                b: pair.b,
-                depth,
-                fresh: false,
-            },
-        )
-    })
+    match leaned {
+        Some(side) => halve(side == Which::Second).or_else(|| halve(larger_b)),
+        None => halve(larger_b),
+    }
 }
 
 /// **A cell paired with itself, split**: the cell halved on its

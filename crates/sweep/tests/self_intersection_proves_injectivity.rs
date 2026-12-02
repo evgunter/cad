@@ -5760,6 +5760,83 @@ fn a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints() {
     );
 }
 
+/// **A hole a millimetre short of a fillet strip, filleted all round,
+/// is embedded where it stands and on non-dyadic coordinates.** The
+/// plate of `band_mixed_rim_shared_supports`'s holes beside a corner,
+/// its hole of radius `0.05` at `(0.849, 0.25)`: the top plane's trim
+/// circle about the hole passes `1e-3` from the line the plane shares
+/// with the outline's fillet cylinder, so a plane cell at that line
+/// still holds the arc, which the plane's presentation does not read,
+/// while the cylinder is presented. Red if the walk halves the presented
+/// cylinder as often as the plane: the plane then reaches the depth
+/// floor holding the arc and the pair refuses `Uncertified { Departure }`.
+///
+/// Held at `f64` at every ε, and at `Interval` at the default ε and
+/// finer; at `1e-6` the `Interval` legs reach the depth floor on the
+/// same pair. Turned about a generic axis, a hundred units out and
+/// mirrored, the body refuses on the plane against the hole's mouth
+/// torus at the trim circle's vertex, which is pinned here at that exit
+/// (`work/embedsmooth/a-holed-plate-turned-refuses-at-the-trim-circles-vertex-a-millimetre-from-the-strip.md`).
+#[test]
+fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
+    use crate::band_closed_mixed_chain_shapes::{every_edge, holed_plate};
+    use geom_core::{Affine3, Vec3};
+    use topo::clearance::Embedding;
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, interval: bool) {
+        let (_, plate) = holed_plate::<T>((0.849, 0.25), 0.05);
+        let what = format!("the plate holed at 0.849 at {scalar}");
+        let Some(body) = rounded(&what, &plate, &every_edge(&plate), 0.05) else {
+            return;
+        };
+        let turned = moved(&body, &generic_turn());
+        let out = moved(&turned, &Affine3::translation(Vec3::new(100.0, 0.0, 0.0)));
+        let off = moved(
+            &body,
+            &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
+        );
+        let held = !interval || tol().eps() <= geom_core::tolerance::DEFAULT_EPS;
+        for (pose, posed, rests) in [
+            ("as built", body.clone().into_body(), true),
+            ("non-dyadic", off.into_body(), true),
+            ("turned", turned.into_body(), false),
+            ("turned and 100 out", out.into_body(), false),
+            ("mirrored", mirrored_generically(&body), false),
+        ] {
+            let report = embedding(&posed);
+            println!("[split-arm] {what}, {pose}: {report:?}");
+            let refused = match &report.verdict {
+                Embedding::Embedded => None,
+                Embedding::Refused(
+                    EngineRefusal::Uncertified { a, b, .. } | EngineRefusal::Budget { a, b, .. },
+                ) => Some([kind(&posed, *a), kind(&posed, *b)]),
+                _ => panic!("{what}, {pose}: embedded or refused, got {report:?}"),
+            };
+            if rests && held {
+                assert_eq!(refused, None, "{what}, {pose}: embedded, got {report:?}");
+            } else if rests {
+                assert_eq!(
+                    refused,
+                    Some(["plane", "cylinder"]),
+                    "{what}, {pose}: the plane against the strip, got {report:?}"
+                );
+            } else {
+                assert!(
+                    matches!(
+                        report.verdict,
+                        Embedding::Refused(EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ) && refused == Some(["plane", "torus"]),
+                    "{what}, {pose}: the plane against the hole's mouth, got {report:?}"
+                );
+            }
+        }
+    }
+    row::<f64>("f64", false);
+    row::<Interval>("Interval", true);
+}
+
 /// The edges of `f`'s loops.
 fn edges_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<topo::EdgeKey> {
     body.face(f)

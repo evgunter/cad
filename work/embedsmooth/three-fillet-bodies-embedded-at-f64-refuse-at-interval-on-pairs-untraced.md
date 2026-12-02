@@ -295,3 +295,27 @@ What stays is the bracket at fillet 0.249 (`Budget(Pairs)` at `f64`,
 budget. Re-banded P1: a verb's output at a size 0.002 short of its
 crossing limit is breadth beyond the everyday shape, and nothing is
 measured to show it is the same mechanism as a P0 row here.
+
+## 2026-12-02: the bracket under the split that follows the failed face (EMBEDSMOOTH lane split-arm)
+
+Re-measured with `the-clearance-split-is-not-told-which-certificate-arm-failed`
+built (branch `embedsmooth/split-arm`), fillet 0.249, `f64`, default ε,
+`topo::clearance::embedded` at the default depth and 65,536 pairs,
+`discharged / splits`, against main's rule in the same binary. Still
+`Budget(Pairs)` in every pose; the pair named is where the budget ran
+out, so it moves.
+
+| pose | main | split-arm |
+|---|---|---|
+| as built | `3v1 × 26v1`, 44,627 / 65,211 | `47v1 × 62v1`, 45,126 / 65,211 |
+| turned / 100 out | `24v1 × 35v1`, 50,094 / 65,034 (50,073 out) | `20v3 × 39v11`, 50,100 / 65,034 |
+| non-dyadic | `3v1 × 26v1`, 44,361 / 65,211 | `47v1 × 62v1`, 45,020 / 65,211 |
+| mirrored | `17v5 × 61v23`, 50,449 / 65,006 | `7v5 × 47v1`, 49,387 / 65,006 |
+
+The split rule does not place it; it stays untraced past the budget.
+
+The quarter-turn section's `1v1 × 14v5` across `3v5` (the holes body
+turned, a hundred out, mirrored) is not the as-built pair re-keyed:
+`14v5` is a torus of the hole's mouth, and `3v5` the trim arc it shares
+with the top plane. Filed as
+`a-holed-plate-turned-refuses-at-the-trim-circles-vertex-a-millimetre-from-the-strip`.

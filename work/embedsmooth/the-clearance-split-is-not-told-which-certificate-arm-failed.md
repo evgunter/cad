@@ -39,3 +39,40 @@ to `1.2e-2` rad by `1.2e-3`. The trace is on
 ## 2026-12-02: claimed by EMBEDSMOOTH, banded P0 (EMBEDSMOOTH orchestrator)
 
 Moved from CLEAR (no orchestrator) by the claiming rule (`work/README.md`, Filing and ownership). The section above measured the first body this row refuses: `holes_beside_a_corner_build_in_one_call_as_in_sequence`'s hole at `(0.849, 0.25)` is a valid fillet body that refuses the embedding check at `f64` in all five poses, in both call orders, because `split_by` halves the cylinder as often as the plane whose cell still holds the trim arc it failed to present. A valid body refused at the everyday scalar is P0, and this row is what stands in its way (`work/README.md`, Priority: a blocker inherits the band of what waits on it). The fix is taken as the lane's option (a): the split halves the face whose presentation failed, which the outcome must then carry. It changes which cell is refined, never what certifies.
+
+## Built
+
+Branch `embedsmooth/split-arm` (EMBEDSMOOTH lane split-arm).
+
+- `injective::Outcome::Split` carries `unread: Option<Which>`, the side
+  whose cell answered `Unpresented::Local` while the other side was
+  presented (`departure`'s let-else). Every other split carries `None`:
+  both failed, a `Structural` failure (its doc: no smaller cell of that
+  side changes it), the separators failing on two presented faces, the
+  monotone arm, a cusp, a self pair with several edges near.
+- `clearance::split_by` halves the `unread` side while its cell's box is
+  at least half the other's across (`LEAN = 2`), and while that cell
+  bisects; otherwise the larger cell as before. `split_self` and the
+  distance lane are unchanged.
+- **The bound, measured** (default ε, `self_intersection_proves_injectivity`,
+  total splits against main's rule 614,082; one binary, the rule chosen
+  by a temporary switch): `LEAN` 1.25 → 614,426, 1.5 → 611,206,
+  2 → 613,917, 3 → 623,335, 4 → 632,413, 8 → 647,810, unbounded →
+  748,174 with two rows red (the cut cone's line corner and the notched
+  rod run out of budget: the starvation the bound is there for).
+  Following `Structural` failures as well cost +1.3% at 2. At 1.5 the
+  holes body's `f64` legs at `1e-6` still reach the floor; at 2 they
+  hold. So 2.
+- **The holes body** (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`):
+  as built and non-dyadic, `Embedded` at `f64` (7,976 / 7,833; main
+  `Uncertified`, 8,344 / 8,289) and at `Interval` (9,398 / 9,255; main
+  9,646 / 9,679 refused), and at `f64` at `1e-6` and `1e-12`. At `1e-6`
+  the `Interval` legs reach the depth floor on the same pair (`Budget`).
+  Turned, a hundred out and mirrored it refuses on main and here alike,
+  on a different pair: the plane against the hole's mouth torus at the
+  trim circle's vertex,
+  `a-holed-plate-turned-refuses-at-the-trim-circles-vertex-a-millimetre-from-the-strip`.
+- **The distance lane's choice is left as it is.** Its reading is the
+  separation of two boxes, a function of both cells with no side that
+  failed; halving the larger box is what shrinks that enclosure most,
+  which is already the split following what the reading needs.

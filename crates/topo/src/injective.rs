@@ -631,6 +631,12 @@ pub(crate) enum Outcome {
     Split {
         arm: CertificateArm,
         shared: SharedCell,
+        /// The side whose cell held more boundary than its presentation
+        /// reads ([`Unpresented::Local`]) where the other's was presented:
+        /// the cell the reading needs smaller. `None` where no one side's
+        /// failure stopped it, a [`Unpresented::Structural`] one included,
+        /// which no smaller cell of that side changes.
+        unread: Option<Which>,
     },
     /// No arm can hold at any depth: refused now, typed.
     Refuse(EngineRefusal),
@@ -724,6 +730,7 @@ pub(crate) fn certify_self(
         _ => Outcome::Split {
             arm: CertificateArm::Departure,
             shared: near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face)),
+            unread: None,
         },
     }
 }
@@ -8371,6 +8378,7 @@ fn departure(
     let split = Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
+        unread: None,
     };
     let (ex, ey) = (near.side(false), near.side(true));
     // A wall image is read against a plane's carrier only
@@ -8438,7 +8446,15 @@ fn departure(
         });
     }
     let (Ok(px), Ok(py)) = (&px, &py) else {
-        return split;
+        return Outcome::Split {
+            arm: CertificateArm::Departure,
+            shared,
+            unread: match (&px, &py) {
+                (Err(Unpresented::Local), Ok(_)) => Some(Which::First),
+                (Ok(_), Err(Unpresented::Local)) => Some(Which::Second),
+                _ => None,
+            },
+        };
     };
     let apart = |qx: &Presented<'_>, qy: &Presented<'_>, (psi, on): (Psi, On)| match (
         sign_on(&psi, Some(&on), qx, Some(qy), arm, band),
