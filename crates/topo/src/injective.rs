@@ -1788,6 +1788,25 @@ impl<'a> Presented<'a> {
         *self.cache.image.get_or_init(|| self.image(self.x, self.y))
     }
 
+    /// **The ball about the rectangle's middle point holding its image**:
+    /// on the chart [`chart_ball`]; in an affine frame the middle's chart
+    /// point, itself an enclosure, evaluated.
+    fn ball(&self) -> Ball {
+        let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
+        match self.map {
+            Map::Chart => chart_ball(self.surface, self.x, self.y),
+            Map::Affine { .. } => {
+                let (u, v) = self.chart(at(m(self.x)), at(m(self.y)));
+                Ball::holding(self.surface.eval(u, v), self.whole())
+            }
+        }
+    }
+
+    /// The reach's speeds along its axes ([`speeds`] of its jet).
+    fn speeds(&self) -> [f64; 2] {
+        speeds(self.jet())
+    }
+
     /// `(Φ_x, Φ_y, Φ_xy)` over the rectangle.
     fn jet(&self) -> (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>) {
         *self.cache.jet.get_or_init(|| self.jet_on(self.x, self.y))
@@ -3835,11 +3854,7 @@ fn poses_of<'f>(
             unplaced = true;
             continue;
         };
-        let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-        let ball = Ball::holding(
-            pose.surface.point_eval(m(x), m(y)),
-            pose.surface.rect_enclosure(x, y),
-        );
+        let ball = chart_ball(&pose.surface, x, y);
         let local = Local::of(&pose.boundary, ball, band);
         out.push(Posed {
             pose,
@@ -5698,12 +5713,7 @@ fn present_wall<'a>(
     let local = if x == piece.u && a == piece.v {
         piece.local.clone()
     } else {
-        let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-        let ball = Ball::holding(
-            piece.surface.point_eval(m(x), m(a)),
-            piece.surface.rect_enclosure(x, a),
-        );
-        Local::of(piece.boundary, ball, band)
+        Local::of(piece.boundary, chart_ball(piece.surface, x, a), band)
     };
     if !alone(
         piece,
@@ -5867,17 +5877,23 @@ struct Through {
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
-/// are near exactly one. Read with no shared edge near, it is the shared
-/// cell alone ([`corner_of`], [`graph_of`]); with shared edges near, the
-/// vertex [`departure`]'s last separator is built through. With two or
-/// more, none is chosen: reading at the first would be as sound (the
-/// argument at that separator's site names no one vertex), but nothing
-/// measured needs it and no row reads it.
+/// are near exactly one. With shared edges near, it is the vertex
+/// [`departure`]'s last separator is built through; with none, the
+/// shared cell alone ([`vertex_alone`]). With two or more, none is
+/// chosen: reading at the first would be as sound (the argument at that
+/// separator's site names no one vertex), but nothing measured needs it
+/// and no row reads it.
 fn one_shared_vertex(vertices: &[VertexKey]) -> Option<VertexKey> {
     match vertices {
         &[v] => Some(v),
         _ => None,
     }
+}
+
+/// **The vertex that is the shared cell alone**: no shared edge near, one
+/// shared vertex ([`corner_of`]'s `alone`, [`graph_of`]).
+fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<VertexKey> {
+    one_shared_vertex(near_vertices).filter(|_| near_edges.is_empty())
 }
 
 /// **The corner a cell's two walls make**: two open edges with one end
@@ -5935,9 +5951,7 @@ fn corner_of(
             alone: false,
             run: false,
         }),
-        (false, false)
-            if near_edges.is_empty() && one_shared_vertex(near_vertices) == Some(vertex) =>
-        {
+        (false, false) if vertex_alone(near_edges, near_vertices) == Some(vertex) => {
             // The arc read is the one of lower key, so the reading does not
             // depend on the order the walls come in.
             let (read, other) = if re.key <= rf.key { (e, f) } else { (f, e) };
@@ -6390,12 +6404,18 @@ fn shifted(x: [Interval; 2], k: [f64; 2]) -> [Interval; 2] {
     [x[0] + turns(k[0]), x[1] + turns(k[1])]
 }
 
-/// **The chart's speeds over the rectangle `u × v`**, `[|S_u|, |S_v|]`,
-/// upper bounds (`rect_jet`'s): what a chart length along each axis
-/// levers into metres.
-fn speeds(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> [f64; 2] {
-    let (ju, jv, _) = rect_jet(surface, u, v);
-    [ju.norm().hi(), jv.norm().hi()]
+/// **The speeds of a jet `(Φ_x, Φ_y, _)`**, `[|Φ_x|, |Φ_y|]`, upper
+/// bounds: what a length along each axis levers into metres.
+fn speeds((fx, fy, _): (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)) -> [f64; 2] {
+    [fx.norm().hi(), fy.norm().hi()]
+}
+
+/// **The ball about the chart rectangle `u × v`'s middle point holding
+/// its image**: a point's evaluation, so a spline chart reads its point
+/// door, and the rectangle's enclosure.
+fn chart_ball(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Ball {
+    let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
+    Ball::holding(surface.point_eval(m(u), m(v)), surface.rect_enclosure(u, v))
 }
 
 /// The hull of chart boxes `[u, v]`, per axis.
@@ -6433,7 +6453,9 @@ struct Leaving {
 /// `r`.** Another copy meets `R` only where the edge, a segment from the
 /// vertex, comes round by a turn to a range of `R` that holds the
 /// vertex's: its far end then lies in `R`, a vertex [`alone`] refuses.
-/// Defence for the readings; not load-bearing on them.
+/// Defence for the readings; not load-bearing on them. Each copy is read
+/// by its hull, which for a coordinate line is the segment itself, so
+/// halving it as [`copy_misses`] halves a curve would tell nothing more.
 fn no_other_copy(
     surface: &Surface<Interval>,
     [near, far]: [Point2<Interval>; 2],
@@ -6488,7 +6510,7 @@ fn leaving(
     let [near, far] = ends;
     let k = turns_to(periodic_axes(surface), [near.x, near.y], vertex);
     no_other_copy(surface, ends, k, r)?;
-    let speed = speeds(surface, r.0, r.1);
+    let speed = speeds(rect_jet(surface, r.0, r.1));
     let (near, far) = (shifted([near.x, near.y], k), shifted([far.x, far.y], k));
     if !on_vertex(near, vertex, speed, band) {
         return None;
@@ -6660,26 +6682,28 @@ fn present_line_corner<'a>(
     }) {
         return Err(Unpresented::Local);
     }
-    let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-    let ball = Ball::holding(surface.point_eval(m(x), m(y)), surface.rect_enclosure(x, y));
-    let local = Local::of(b, ball, band);
+    let reach = Presented {
+        surface,
+        map: Map::Chart,
+        x,
+        y,
+        zero: Zero::None,
+        corner: true,
+        cache: Cache::default(),
+    };
     // The line admits only the vertex: its far end in `R` would leave the
     // face free to come round it.
-    if !only(piece, &local, &[c.read, c.other], &[c.vertex]) {
+    if !reach_holds_only(piece, &reach, &[c.read, c.other], &[c.vertex], band) {
         return Err(Unpresented::Local);
     }
-    let from_start = o.ends[0] == c.vertex;
-    let speed = speeds(surface, x, y);
     leaves_line(
         c.vertex,
-        periodic_axes(surface),
+        &reach,
         &h,
         (span.0.lo(), span.1.hi()),
-        from_start,
+        o.ends[0] == c.vertex,
         (held, sigma),
         vertex,
-        (x, y),
-        speed,
         band,
     )?;
     Ok(Presentation::Of(Box::new(Presented {
@@ -6770,19 +6794,14 @@ fn present_plane_corner<'a>(
     if !reach_holds_only(piece, &reach, &[c.read, c.other], &[c.vertex], band) {
         return Err(Unpresented::Local);
     }
-    let zero = at(0.0);
-    let curve = in_frame(&h, p, lin);
-    let speed = |w: [Interval; 2]| (u_ref * w[0] + v_ref * w[1]).norm().hi();
     leaves_line(
         c.vertex,
-        [false; 2],
-        &ChartCurve::Harmonic(curve),
+        &reach,
+        &ChartCurve::Harmonic(in_frame(&h, p, lin)),
         (span.0.lo(), span.1.hi()),
         o.ends[0] == c.vertex,
         (Axis::V, 1.0),
-        [at(vx), zero],
-        (x, y),
-        [speed(a), speed(bv)],
+        [at(vx), at(0.0)],
         band,
     )?;
     Ok(Presentation::Of(Box::new(Presented {
@@ -6806,7 +6825,9 @@ fn present_plane_corner<'a>(
 /// harmonic chart curve), the charts that are regular everywhere and
 /// whose curved images are harmonic. `None` for any other corner: the
 /// vertex not shared alone, a wall on the shared cell, or edges or a
-/// surface of other kinds.
+/// surface of other kinds. Shared alone here is one shared vertex and
+/// neither wall near, not [`vertex_alone`]: a shared edge near that is no
+/// wall of the corner, a seam, does not stop it.
 fn vertex_corner(
     piece: &Piece<'_>,
     walls: &[usize],
@@ -6982,10 +7003,11 @@ fn present_vertex_corner<'a>(
         return Err(Unpresented::Local);
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
-    // The premise of the straight edge's copies (the doc above). No row
-    // reaches it alone: a cell a turn wide meets two copies of the face's
-    // extent and [`sheets`] refuses it first, and `R`'s footprint along a
-    // coordinate line's held axis is the hull of the cell and `V`.
+    // The premise of the straight edge's copies (the doc above), where
+    // [`no_other_copy`] scans the copies themselves. No row reaches it
+    // alone: a cell a turn wide meets two copies of the face's extent and
+    // [`sheets`] refuses it first, and `R`'s footprint along a coordinate
+    // line's held axis is the hull of the cell and `V`.
     if [Axis::U, Axis::V].into_iter().any(|axis| {
         let (lo, hi) = axis.of(footprint);
         periodic[axis.index()] && whole_turn(lo, hi)
@@ -7004,20 +7026,16 @@ fn present_vertex_corner<'a>(
         return Err(Unpresented::Local);
     }
     let curve = ChartCurve::Harmonic(in_frame(&h, shifted(vc, kc.map(|k| -k)), lin));
-    let (fx, fy, _) = reach.jet();
-    let speeds = [fx.norm().hi(), fy.norm().hi()];
     let zero = at(0.0);
     let leaves = |held: Axis| {
         leaves_line(
             v,
-            [false; 2],
+            &reach,
             &curve,
             (t0, t1),
             from_start,
             (held, 1.0),
             [zero, zero],
-            (x, y),
-            speeds,
             band,
         )
     };
@@ -7083,7 +7101,7 @@ fn in_frame(
 
 /// **Whether nothing in reach of a corner presentation's rectangle
 /// `reach` bounds the face but `edges`, its only vertices `vertices`**
-/// ([`only`], over the ball holding `reach`'s image).
+/// ([`only`], over [`Presented::ball`]).
 fn reach_holds_only(
     piece: &Piece<'_>,
     reach: &Presented<'_>,
@@ -7091,12 +7109,9 @@ fn reach_holds_only(
     vertices: &[VertexKey],
     band: Band,
 ) -> bool {
-    let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-    let (x, y) = (reach.x, reach.y);
-    let ball = Ball::holding(reach.image((m(x), m(x)), (m(y), m(y))), reach.whole());
     only(
         piece,
-        &Local::of(piece.boundary, ball, band),
+        &Local::of(piece.boundary, reach.ball(), band),
         edges,
         vertices,
     )
@@ -7104,27 +7119,34 @@ fn reach_holds_only(
 
 /// **The corner's other edge leaves the line toward the face's side and
 /// does not come back within `R`** ([`present_corner`]'s step 1, for a
-/// line): every piece of its chart curve `h`, on every copy by whole
-/// turns, that meets `R` is one of a run of consecutive pieces from the
+/// line), `R` the rectangle of `reach` and `h` the other edge's curve in
+/// `reach`'s frame: every piece of `h`, on every copy by whole turns,
+/// that meets `R` is one of a run of consecutive pieces from the
 /// vertex, on the copy through it, over each of which the curve's
 /// height above the line — zero at the vertex — strictly grows, decided
-/// at [`SELF_INTERSECTION_CORNER_DEPARTS`] off its rate on the held axis times the piece's
-/// width and `lever`. A piece that is not told is halved, [`LEAVES`]
-/// times at most. A reflex corner, decided at the vertex, is
-/// `Structural`; anything else not read, `Local`.
+/// at [`SELF_INTERSECTION_CORNER_DEPARTS`] off its rate on the held axis
+/// times the piece's width and `reach`'s speed on that axis. A piece
+/// that is not told is halved, [`LEAVES`] times at most. A reflex
+/// corner, decided at the vertex, is `Structural`; anything else not
+/// read, `Local`. Copies are by the chart's whole turns on the chart; an
+/// affine frame's axes carry none, its caller having read the curve's
+/// copies ([`present_vertex_corner`]) or the chart having none (a plane).
 #[allow(clippy::too_many_arguments)]
 fn leaves_line(
     corner: VertexKey,
-    periodic: [bool; 2],
+    reach: &Presented<'_>,
     h: &ChartCurve,
     (t0, t1): (f64, f64),
     from_start: bool,
     (held, sigma): (Axis, f64),
     vertex: [Interval; 2],
-    r: ((f64, f64), (f64, f64)),
-    speed: [f64; 2],
     band: Band,
 ) -> Result<(), Unpresented> {
+    let periodic = match reach.map {
+        Map::Chart => periodic_axes(reach.surface),
+        Map::Affine { .. } => [false; 2],
+    };
+    let (r, speed) = ((reach.x, reach.y), reach.speeds());
     let t_v = if from_start { t0 } else { t1 };
     let start = h.at(at(t_v));
     let k = turns_to(periodic, start, vertex);
@@ -7385,7 +7407,7 @@ fn graph_read(
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
-    let lever = speeds(surface, cell.0, cell.1)[column.index()];
+    let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
     let (run, rising) = monotone_run(p, run, (a0, a1), lever, band)?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
     // Step 2: `R`, and nothing in it but the curve.
@@ -7419,9 +7441,7 @@ fn graph_read(
         let local = if rb == (b0, b1) && cell == own {
             piece.local.clone()
         } else {
-            let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
-            let ball = Ball::holding(surface.point_eval(m(x), m(y)), surface.rect_enclosure(x, y));
-            Local::of(piece.boundary, ball, band)
+            Local::of(piece.boundary, chart_ball(surface, x, y), band)
         };
         alone(piece, ei, through.map(|th| th.corner.other), &local).then_some((x, y))
     };
@@ -9255,6 +9275,8 @@ fn planes_through(
         let lines = lines?;
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
+                // The first shared vertex, however many, not
+                // [`vertex_alone`]'s one: a zero at another is not held.
                 let v = *near.vertices.first()?;
                 let q = *b.vertices.get(&v)?;
                 let n = match (&px.zero, &py.zero) {
@@ -9448,8 +9470,10 @@ fn graph_of<'a>(
     py: &Presented<'_>,
     band: Band,
 ) -> Option<(Psi, On)> {
-    let alone = one_shared_vertex(&near.vertices).filter(|_| near.edges.is_empty());
+    let alone = vertex_alone(&near.edges, &near.vertices);
     let (e, vertices) = match (near.edges.as_slice(), alone) {
+        // Across a shared edge no end is listed: the piece is not argued
+        // to hold an end's parameter, as below it holds `V`'s.
         ([(i, _)], _) => (x.boundary.edges.get(*i)?, Vec::new()),
         (_, Some(v)) => {
             let past = |p: &Presented<'_>| match &p.zero {
