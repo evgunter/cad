@@ -2,11 +2,12 @@
 id: vacuous-reads-a-cell-at-a-corner-local-at-every-depth
 kind: issue
 title: injective's vacuous reads a cell that touches a face's corner from outside Local at every depth, because the touching line's edge is read without running on past the corner
-status: open
+status: dispatched
 opened: 2026-11-01
 priority: P0
-pr: 7322
-branch: embed/collinear-cover
+branch: embedchart/clip-end-cover
+rides_with: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
+cost: M
 ---
 
 
@@ -242,3 +243,7 @@ the branch's):
 presentation (`vacuous` or the merge, `sides_are_the_faces`, the zero
 side) and `joints` once more inside the merge where two clips' values
 do not meet; each is a few comparisons over the cell's near edges.
+
+## Re-measured (EMBEDCHART, 2026-12-02)
+
+On main (`embedchart/remeasure-main-a` `2bad554b95`) and stuck-typing's head (`embedchart/remeasure-stuck-a` `11051d7971`), alike. **The rim bucket holds**: the 13 cylinder/torus census rows and the torus/cylinder stage-6 row are `Embedded` at every ask. **The corner shape is SAME**: the three `germ_plane_torus_chord` tests (bar, box edge, one-face torus) refuse plane `Of(Curve)` × torus `Local` at `present_chart_in`'s `!sides_are_the_faces(..)` return, depth 40, the torus cell straddling or past the end of its clip's edge (the bar's at `v = 2.7300758`). That is the cover check at a clip's end, the exit `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair` is now re-scoped to; the unit `embedchart/clip-end-cover` carries both. **The notched half-donut MOVED** (`contact11_torus_chart_l::a_notched_half_donut…`): the notch pair no longer refuses; the walk now stops first at the L's reflex corner, torus `4v1` `Of(None)` × plane `7v5` `Of(Curve)` across `18v1`, both presented and no separator parting them, which is the shape `embedchart/unparted-vertex` takes. The seven census refusals the row calls not its own are all `departure`'s both-stuck return on STUCK (EMBED's).

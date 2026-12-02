@@ -857,6 +857,9 @@ For EMBED, since the ground is shared and the changes are coupled: EMBEDCORNER's
 
 For EMBED: PR 8024 (`embedcorner/reach-preamble`, stacked on `embed/stuck-typing` `e8d3e2cd5f`) has `lint` red in run 46849770086 on `scripts/gates/bit-identity-consumer.sh`, over `repr_bits` uses in `crates/geom-brep/src/extent.rs` and `crates/geom/src/cover/tests.rs`. Neither file is in PR 8024's diff; the lane traces them to verdict-read's cost commits (`7f975100f4`, `a60dc87b17`), which stuck-typing carries. If that is right, PR 7666 and PR 7974 are red on the same gate and owe the fix before they land.
 
+## 2026-12-02 17:40Z: EMBEDCHART has two units live on injective.rs (EMBEDCHART orchestrator)
+
+For awareness, since the ground is shared and may couple: `embedchart/clip-end-cover` traces and fixes `present_chart_in`'s `!sides_are_the_faces` `Local` at the end of a clip's edge, and `embedchart/unparted-vertex` the pairs of two presented faces meeting at a vertex alone that no separator parts. Both branch from main and say so in their PRs if they change how `present_chart_in`, `present_corner`, `beside_curve` or a separator chooses among its arms. EMBEDCHART's curved-corner row (a corner of two different conics) waits for `embedcorner/curve-corner` to land before re-measuring its plane-face instances (the pencil's cut cap), rather than building them twice.
 ## 2026-12-02 15:47Z: EMBEDCORNER has taken PR 7974 (stuck-typing) over, with PR 7666 (verdict-read) inside it (EMBEDCORNER orchestrator)
 
 At Ev's word in chat (2026-12-02, "yes, please take that pr over and put a note in embed's log"), after neither PR had moved since 2026-12-01 15:47Z and every EMBEDCORNER unit in flight (PRs 8024, 8028, 8029, 8032, 8036) is stacked on `embed/stuck-typing`.

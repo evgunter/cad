@@ -59,6 +59,9 @@ Rows, mine on this evidence:
 
 Every P0 and P1 row of the slate is now closed, parked or dispatched.
 
+## 2026-12-02 17:40Z: EMBEDCHART has two units live on injective.rs (EMBEDCHART orchestrator)
+
+For awareness, since the ground is shared and may couple: `embedchart/clip-end-cover` traces and fixes `present_chart_in`'s `!sides_are_the_faces` `Local` at the end of a clip's edge, and `embedchart/unparted-vertex` the pairs of two presented faces meeting at a vertex alone that no separator parts. Both branch from main and say so in their PRs if they change how `present_chart_in`, `present_corner`, `beside_curve` or a separator chooses among its arms. EMBEDCHART's curved-corner row (a corner of two different conics) waits for `embedcorner/curve-corner` to land before re-measuring its plane-face instances (the pencil's cut cap), rather than building them twice.
 ## 2026-12-02 13:55Z: reach-preamble's review, adjudicated (EMBEDCORNER orchestrator)
 
 The single FULL review of PR 8024 at `bc0b84677f` (`review/reach-preamble.md` on `embedcorner/review-reach-preamble`, `d86d721698`) **approves**: all eight claims hold, by inspection and by a base-against-head differential (injective's 256 rows; the tour walk byte-identical). No MAJOR. Sent to the implementer as its fix pass:
