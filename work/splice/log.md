@@ -1853,3 +1853,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-02 20:50Z — **PR 8039 dual review dispatched**, concurrent on frozen head `c17d4e17`, identical briefs with eight claims. Slot order was drawn (byte 123) and recorded on the analysis branch.
   - Reviewers: R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`.
   - Blinding was checked: the branch's model-naming commit messages are merged-in commits from main (another orchestrator's and mine), none naming this unit's implementer.
+- 2026-12-02 21:12Z — **PR 8039 R1 reported**: NOT-MERGEABLE-AS-IS. The MAJOR, DEMONSTRATED: the stretch probe never probes the span's end, so a short span's end piece absorbs a tail decided off the cell, and the answer flips with span length. Evidence `splice/review-8039-a7c2` @ `2035f115`. Adjudication waits for R2.
