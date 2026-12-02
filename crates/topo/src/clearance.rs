@@ -4518,10 +4518,10 @@ fn extent_of(
 ) -> Option<[(f64, f64); 2]> {
     let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
     let mut bulged = false;
-    let mut dbg_rows: Vec<String> = Vec::new();
+    let mut _dbg_rows: Vec<String> = Vec::new();
     for row in rows {
         let row = row?;
-        dbg_rows.push(match &row {
+        _dbg_rows.push(match &row {
             Row::Ends(e) => format!(
                 "Ends(u[{:.17e},{:.17e}]..[{:.17e},{:.17e}] v[{:.6e},{:.6e}]..[{:.6e},{:.6e}])",
                 e[0][0].lo(),
@@ -4557,19 +4557,7 @@ fn extent_of(
             }
         }
     }
-    if std::env::var_os("TMP_EXT").is_some() && {
-        let q = std::f64::consts::FRAC_PI_2;
-        let off = |x: f64| (x - (x / q).round() * q).abs();
-        off(hull[0].0) > 2e-14 || off(hull[0].1) > 2e-14
-    } {
-        eprintln!("[X] extent hull={hull:?} rows={:?}", dbg_rows);
-    }
-    if bulged
-        && hull
-            .iter()
-            .zip(periodic)
-            .any(|(&(lo, hi), p)| p && injective::whole_turn(lo, hi))
-    {
+    if bulged && injective::wraps(periodic, hull) {
         return None;
     }
     hull.iter().all(|h| h.0 <= h.1).then_some(hull)
