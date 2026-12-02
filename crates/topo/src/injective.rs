@@ -6182,6 +6182,13 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         match (s, curve) {
             (Surface::Cylinder { .. }, Some(c @ ChartCurve::Harmonic(_)))
             | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => Some(Reading::Line(c)),
+            // MEASUREMENT ONLY (trace-curved probe): a spline carrier's image.
+            (Surface::Cylinder { .. } | Surface::Cone { .. }, None) => {
+                let [u] = o.uses.as_slice() else {
+                    return None;
+                };
+                CarrierImage::of_chart(s, o, u).map(|c| Reading::Line(ChartCurve::Carrier(c)))
+            }
             (Surface::Torus { .. }, Some(c @ ChartCurve::Wall(_))) if parallel(e) => {
                 Some(Reading::Line(c))
             }
