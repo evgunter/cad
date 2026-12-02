@@ -46,22 +46,25 @@ fn surface(
     match kind {
         Kind::Sphere => geom::Surface::Sphere {
             frame,
-            radius: draw(0.3, 3.0),
+            radius: geom::Radius::fixture(draw(0.3, 3.0), geom_core::Tol::witness()),
         },
         Kind::Wall => geom::Surface::Cylinder {
             frame,
-            radius: draw(0.3, 3.0),
+            radius: geom::Radius::fixture(draw(0.3, 3.0), geom_core::Tol::witness()),
         },
         Kind::Cone => geom::Surface::Cone {
             frame,
-            half_angle: draw(0.2, 1.3),
+            half_angle: geom::HalfAngle::fixture(draw(0.2, 1.3)),
         },
         Kind::Torus => {
             let big = draw(1.2, 3.0);
             geom::Surface::Torus {
                 frame,
-                major_radius: big,
-                minor_radius: draw(0.15, big - 0.3),
+                ring: geom::RingTorus::fixture(
+                    big,
+                    draw(0.15, big - 0.3),
+                    geom_core::Tol::witness(),
+                ),
             }
         }
     }
@@ -182,11 +185,11 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
     for s in [
         geom::Surface::Sphere {
             frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         geom::Surface::Cylinder {
             frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     ] {
         let got = pose(&span, &s, band());
@@ -223,7 +226,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
     }
     let sphere = geom::Surface::Sphere {
         frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let ring =
         |radius: f64| Curve3::circle(Point3::origin(), Vec3::unit_z(), radius, Vec3::unit_x());
@@ -341,7 +344,7 @@ fn a_large_circle_grazing_a_wall_within_the_escalation_is_not_culled() {
     for (cx, cz, axis, u_ref, radius, r) in draws {
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let ring = Curve3::circle(
             Point3::new(cx, 0.0, cz),
@@ -406,7 +409,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let r = rng.log_uniform(0.3, 450.0);
                 let s = geom::Surface::Sphere {
                     frame: frame(o, axis),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 (s, o + u * (r + a + gap), axis)
             }
@@ -414,7 +417,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let r = rng.log_uniform(0.3, 450.0);
                 let s = geom::Surface::Cylinder {
                     frame: frame(o, axis),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 (
                     s,
@@ -426,7 +429,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let alpha = rng.range(0.2, 1.3);
                 let s = geom::Surface::Cone {
                     frame: frame(o, axis),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 };
                 // Along a generator, a distance past the circle's radius
                 // from the apex, then off it outward in the meridian
@@ -441,8 +444,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let small = big * rng.range(0.05, 0.9);
                 let s = geom::Surface::Torus {
                     frame: frame(o, axis),
-                    major_radius: big,
-                    minor_radius: small,
+                    ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                 };
                 // Outward from the tube circle at `o + u·R`, in the
                 // meridian plane, away from the axis.

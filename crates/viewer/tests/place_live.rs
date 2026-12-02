@@ -210,7 +210,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     session.pump();
     let doc = session.committed_doc();
     assert!(
-        viewer::world::is_drawn(doc, second),
+        viewer::world::is_drawn(doc, &session.run_standing(), second),
         "the second copy is drawn"
     );
     let (landed, ev) = session.landed_pair().expect("landed");

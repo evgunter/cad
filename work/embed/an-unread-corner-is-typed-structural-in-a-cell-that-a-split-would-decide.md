@@ -2,11 +2,13 @@
 id: an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide
 kind: issue
 title: An unread corner is typed Structural in a cell that a split would decide: a pair both of whose parts are stuck is refused before the walk splits
-status: dispatched
+status: closed
 opened: 2026-12-01
+closed: 2026-12-02
 priority: P0
 cost: M
 branch: embed/stuck-typing
+pr: 7974
 ---
 
 
@@ -265,3 +267,19 @@ stands at main's PR 7120.
 **What is left of this row:** the refusal's named cell
 (`the-both-stuck-refusal-names-the-pairs-first-near-edge-not-the-vertex-it-is-stuck-at`),
 and the one-stuck-one-`Local` walk, on its own row.
+
+## Closed (2026-12-02)
+
+Landed by PR 7974, which carries verdict-read (PR 7666) inside it.
+`Unpresented::Structural` names where a part is stuck (`Stuck`: its
+vertices, an edge of its boundary, the whole face), and `departure`
+refuses a pair of stuck parts without a split only where they are stuck
+at a common point both cells hold (`stuck_together`); any other such
+pair is split as an unstuck pair is. `beside_curve` asks each corner as
+the pair near its vertex alone asks it. On main the lune's `Interval`
+hollow holds in every placement, and the tipped-base row pins no `Holds`
+on its lifted base. The landing also carries PR 8036's `bisector` (it
+keeps the bisecting part at a small dihedral), without which main's
+zero-side heading (PR 8027) split verdict-read's seam fold at the
+default ε. The refusal's named cell and the one-stuck-one-`Local` walk
+stay on their own rows.

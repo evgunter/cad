@@ -67,3 +67,22 @@ metres: a `Miss` or a `NoInterior` that stands as a decided gap
 between the segment and the tube past `Kε` (for example the residual's
 extreme over the span, read as a length), with the count-0 sign algebra
 kept for counting only.
+
+## 2026-12-01 — a glued coaxial circle leans on S′ too (TANG, `tang/circle-locus-arm`)
+
+The glue door now glues a coaxial pair tangent along the circle its
+pose reading certifies, a torus against a sphere, a cylinder or a plane
+among them, and the no-crossings section pass answers such a pair
+without its section's R-tan. That answer needs S′ beside the circle.
+Measured: a sleeve sector whose inner wall is the donut's outer
+equator's coaxial tangent, moved `0.2ε` and `0.5ε` off coaxial, and the
+D-pin poses of `torus_touch_off_faces::a_parallel_touch_off_its_exact_pose_refuses`,
+built every op with the walls' face–face record and no edge–face record
+of the sector's end ruling, which stands within the band of the torus.
+So the glue door glues no circle whose torus face has a straight edge
+(or any edge that is not a circle) of the other operand within reach of
+its core (`boolean/glue.rs`, `decided_glue`, `curve_beside_a_torus`),
+and those poses refuse typed as on main. When this row lands, the guard
+can admit lines; an ellipse or a spline is still held by
+`tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant`'s
+finding.

@@ -390,6 +390,13 @@ pub struct ViewerApp {
     /// between two faces of the same feature leaves the set equal and
     /// correctly rebuilds nothing.
     scene_focus: BTreeSet<u32>,
+    /// The failure-site patches the scene on screen was built with
+    /// (`marks::site`): a scene is a function of these too.
+    scene_site: BTreeSet<u32>,
+    /// **Where every failure's site is lit, this frame** (`marks::site`):
+    /// computed once, in [`ViewerApp::sync_scene`], and handed to the
+    /// scene, the edge lane, the hover and the failed rows.
+    site: marks::SiteMark,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
     scene_placing: Option<crate::display::PreviewedPlacement>,
@@ -1033,6 +1040,8 @@ impl ViewerApp {
             scene_key: None,
             scene_display: None,
             scene_focus: BTreeSet::new(),
+            scene_site: BTreeSet::new(),
+            site: marks::SiteMark::default(),
             scene_placing: None,
             scene_fault: None,
             projection_fault: None,
@@ -1136,6 +1145,9 @@ impl ViewerApp {
         let withdrawn = self.session.take_landed_withdrawals();
         self.notices
             .extend(withdrawn.iter().flat_map(frame::withdrawal_notices));
+        let unrestored = self.session.take_landed_layout();
+        self.notices
+            .extend(unrestored.iter().flat_map(frame::layout_notices));
         self.survive_tools();
         // **The budget picks the δ a document opens at**, once, before
         // anything is built at the δ in force — so the un-budgeted
@@ -1234,6 +1246,7 @@ impl ViewerApp {
         let display_revision = self.session.display().revision();
         let placing = self.placement_preview();
         let Some(index) = self.picks.index() else {
+            self.site = marks::SiteMark::default();
             return;
         };
         let marks::PanelFocus { lit: focus, note } = marks::panel_focus(
@@ -1243,17 +1256,25 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
+        // Where each failure stands, lit on the parts carrying the
+        // bodies it reads: a function of the landed pair, which the index
+        // draws, taken once for the frame.
+        let view = self.session.display_view().placing(placing.clone());
+        self.site = self
+            .session
+            .landed_pair()
+            .map(|(doc, run)| marks::site(index, doc, run, &view))
+            .unwrap_or_default();
+        let site = self.site.faces.clone();
         if !rebuilt
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
+            && self.scene_site == site
             && self.scene_placing == placing
         {
             return;
         }
-        match index.scene_focused(
-            &self.session.display_view().placing(placing.clone()),
-            &focus,
-        ) {
+        match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
                 // leaves the empty picture on screen with no key, so
@@ -1266,6 +1287,7 @@ impl ViewerApp {
                 self.scene_key = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
+                self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.revision = self.revision.wrapping_add(1);
@@ -1296,6 +1318,7 @@ impl ViewerApp {
                 // focus change retries it, and an unchanged frame does not.
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
+                self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
             }
@@ -1354,6 +1377,7 @@ impl ViewerApp {
         self.scene_key = None;
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
+        self.scene_site = BTreeSet::new();
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -2542,12 +2566,23 @@ impl eframe::App for ViewerApp {
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
         // The editor draws on the profile's own plane
-        // ([`sketch::profile_plane`]).
+        // ([`sketch::profile_plane`]), carried as the committed drawing
+        // of the node it edits is ([`DisplayView::outline_map`]), so
+        // opening the edit of a moved profile leaves it where it was.
         let (tol, delta) = (self.session.tol(), self.delta.get());
+        let edited_plane = sketch::carried_plane(
+            sketch::profile_plane(),
+            self.drafts.profile_edit.as_ref().and_then(|edit| {
+                display.outline_map(
+                    sketch::edited_frame(self.session.committed_doc(), edit.node),
+                    None,
+                )
+            }),
+        );
         let (edit_preview, edit_built) = held
             .as_ref()
             .filter(|_| self.profile_drawn.edit)
-            .map(|held| sketch::drawn(sketch::profile_plane(), &held.loops, tol, delta))
+            .map(|held| sketch::drawn(edited_plane, &held.loops, tol, delta))
             .map_or((None, None), |(preview, built)| {
                 (Some(preview), Some(built))
             });
@@ -2639,6 +2674,7 @@ impl eframe::App for ViewerApp {
                     notation: &mut notation,
                     drafts: &mut self.drafts,
                     display: &display,
+                    site: &self.site,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -2812,6 +2848,9 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) drafts: &'a mut Drafts,
     /// The display snapshot this frame draws and picks under.
     pub(crate) display: &'a DisplayView,
+    /// Where every failure's site is lit this frame
+    /// ([`ViewerApp::sync_scene`], `marks::site`).
+    pub(crate) site: &'a marks::SiteMark,
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the tree's and the Properties
     /// pane's checkboxes read.
@@ -5789,27 +5828,88 @@ mod properties_pane_tests {
         );
     }
 
-    /// [`two_instances`] with a copy of the first placed into the world,
-    /// which reads it as a body: the first instance is one the default
-    /// picture leaves out.
-    fn an_undrawn_instance() -> (crate::session::DocSession, RecipeNodeId) {
-        use pncad::document::{BodyRead, Node, Operand, VarId};
-        let (session, [a, _]) = two_instances();
-        let tol = session.tol();
-        let mut doc = session.committed_doc().clone();
+    /// **Two instances of a part that resolves, the first placed into
+    /// the world by a placement that builds**, opened from a workspace:
+    /// the first instance is one the default picture leaves out. The part
+    /// has to resolve: an instance of one that does not has no value, so
+    /// its placement has none either, and the instance is a stand-in,
+    /// drawn.
+    fn an_undrawn_instance() -> (crate::session::DocSession, RecipeNodeId, FixtureDir) {
+        use crate::test_support::{inserted, placed, square_profile};
+        use pncad::document::{DocRef, DocumentId, Node, Operand, ProfileDoc, VarId};
+        let tol = pncad::tolerance::witness();
+        let dir = std::env::temp_dir().join(format!(
+            "viewer-undrawn-instance-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).expect("clear the fixture directory");
+        }
+        std::fs::create_dir_all(&dir).expect("create the fixture directory");
+        let mut ws = pncad::workspace::Workspace::open(&dir).expect("the workspace opens");
+        let (part, profile) = square_profile(
+            &ProfileDoc::empty(DocumentId::derive("shown-part"), tol),
+            0.02,
+            tol,
+        );
+        let (part, body) = inserted(
+            &part,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
+        let (part, _) = placed(&part, body, tol);
+        ws.create(&part, tol).expect("the part stores");
+        let part = DocRef {
+            id: part.id(),
+            pin: ws.current_pin(part.id(), tol).expect("the part's pin"),
+        };
+        let mut doc = ProfileDoc::empty(DocumentId::derive("shown-asm"), tol);
+        let stand = || pncad::document::stand().bundle();
+        let a = crate::test_support::insert_into(
+            &mut doc,
+            Node::instantiate_part(part, Operand::Var(VarId::WORLD), stand()),
+            tol,
+        );
+        crate::test_support::insert_into(
+            &mut doc,
+            Node::instantiate_part(part, Operand::Var(VarId::WORLD), stand()),
+            tol,
+        );
         crate::test_support::insert_into(
             &mut doc,
             Node::place(
-                BodyRead::plain(Operand::from(a)),
+                pncad::document::BodyRead::plain(Operand::from(a)),
                 Operand::Var(VarId::WORLD),
-                pncad::document::stand().bundle(),
+                stand(),
             ),
             tol,
         );
-        let mut session = crate::session::DocSession::inline(doc, tol);
+        let path = ws.create(&doc, tol).expect("the assembly stores");
+        let mut session = crate::session::DocSession::inline(
+            pncad::document::Doc::empty_derived("shown-boot", tol),
+            tol,
+        );
+        let opened = session.perform(SessionOp::Open(path));
+        assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
         session.pump();
         assert!(!session.toggles().body_on(a), "the premise: a reads off");
-        (session, a)
+        (session, a, FixtureDir(dir))
+    }
+
+    /// **A fixture's directory, removed when the row is done with it**:
+    /// the opened session resolves its parts from it for as long as the
+    /// row runs.
+    struct FixtureDir(std::path::PathBuf);
+
+    impl Drop for FixtureDir {
+        fn drop(&mut self) {
+            // A directory left behind is litter, not a failure of the row.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     /// **The tree's checkbox on an instance the default leaves out reads
@@ -5818,7 +5918,7 @@ mod properties_pane_tests {
     /// which holds nothing.
     #[test]
     fn the_tree_checkbox_of_an_undrawn_instance_shows_it() {
-        let (session, a) = an_undrawn_instance();
+        let (session, a, _dir) = an_undrawn_instance();
         let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
         let at = pane.each("shown");
         pane.click_at(at[0]);
@@ -5834,7 +5934,7 @@ mod properties_pane_tests {
     /// selected undrawn instance, a click shows it.
     #[test]
     fn the_properties_checkbox_of_an_undrawn_instance_shows_it() {
-        let (session, a) = an_undrawn_instance();
+        let (session, a, _dir) = an_undrawn_instance();
         let mut pane = Driven::with_seams(vec![SessionOp::Select(Selection::Node(a))], |app| {
             app.session = session
         });
@@ -8616,8 +8716,13 @@ mod properties_pane_tests {
         /// The re-point `onto` offers, accepted; `land` pumps.
         fn repoint_onto(&mut self, onto: RecipeNodeId, land: bool) {
             let doc = self.app.session.committed_doc();
-            let offer =
-                crate::world::repoint_offer(doc, onto, self.app.session.tol()).expect("an offer");
+            let offer = crate::world::repoint_offer(
+                doc,
+                &self.app.session.run_standing(),
+                onto,
+                self.app.session.tol(),
+            )
+            .expect("an offer");
             self.app.perform_batch(vec![SessionOp::RepointPlacements {
                 source: offer.rows[0].source,
                 onto: onto.into(),

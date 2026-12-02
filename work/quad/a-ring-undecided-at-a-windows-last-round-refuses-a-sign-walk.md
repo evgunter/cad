@@ -63,3 +63,21 @@ undecided. The one-round windows are now `walk_set`'s
 (`props/spiric.rs:841`). The fix's shape now reads: a `LaneEnd`
 for a window that ends undecided on its rings with rounds left, which
 `walk_set` resumes.
+
+## Under the question budget (`quad/widest-first`, PR 7884)
+
+`Run::ringed` now refines an undecided ring past a window's last round
+while the next round fits the call's budget, and `topo`'s walk hands
+each whole-face window its round's cost plus an equal share of what the
+batch left (`batch_reads`). Round 0 is still the gap: the reading
+(`FaceRead::Zero`) asks `RoundWindow::at(0)`, whose budget is 0, so a
+ring undecided at round 0 escalates there whatever the question has
+left, as on main. Measured on the witness row
+`props::quad::rotational::tests::a_ring_undecided_at_the_first_converged_round_refines_on`
+(its three rings, radius 3e-5 at 0.2 and 0.95, 2e-5 at 0.95):
+`RoundWindow::at(0)` escalates `props_ring_winding` on all three
+(288 units run), and `RoundWindow::at(0).within(4096)` decides each past
+round 0: at round 1 at ε 1e-9 (864 units, `Accepted(Refinable)`), at
+round 2 at 1e-6 (2016 units). The row now pins both. A fix
+lets the reading spend past round 0 on a ring, against the question's
+budget, which the reading is measured before it knows.

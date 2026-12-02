@@ -326,7 +326,7 @@ fn pick_face_agrees_with_an_independent_brute_force_nearest_hit() {
 /// **The seam question**: a ray aimed exactly at a box CORNER — the
 /// point three faces share — must be ANSWERED FOR, not fall between
 /// them. Closed triangle boundaries are what makes that true; the
-/// three incident faces are one certified tie, so the door refuses
+/// three incident faces are one tie, so the door refuses
 /// with all three, each placing the hit at the corner itself, and it
 /// refuses the same way every time.
 #[test]

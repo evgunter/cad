@@ -39,11 +39,11 @@ fn certify_over(
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let sphere = Surface::Sphere {
         frame: frame(ball),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let bore = Surface::Cylinder {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     certify_pair(sphere, bore, carrier, window)
 }
@@ -108,11 +108,11 @@ fn a_witness_displaced_along_the_normal_reads_the_separation_not_the_sum() {
     let p = carrier.eval(1.0);
     let sphere = Surface::Sphere {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let bore = Surface::Cylinder {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (r1, r2) = (
         geom_brep::implicit_residual(&sphere, p),
@@ -146,8 +146,7 @@ fn a_separation_past_eps_between_samples_refuses_at_the_touch() {
     let half = 0.5 * phi;
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let top = Point3::new(0.0, 0.0, 0.2);
     let tilted = Surface::Plane {
@@ -217,13 +216,12 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
     let ring = |h: f64, radius: f64| Curve3::circle(Point3::new(0.0, 0.0, h), z, radius, x);
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let alpha = 0.5f64;
     let cone = Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (h, slant) = (0.7, g / alpha.cos());
     let rows: [(&str, Surface<f64>, Curve3<f64>, f64); 7] = [
@@ -232,7 +230,7 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
             "cylinder",
             Surface::Cylinder {
                 frame: frame(Point3::origin()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             ring(0.0, 1.0 + g),
             0.0,
@@ -241,7 +239,7 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
             "sphere",
             Surface::Sphere {
                 frame: frame(Point3::origin()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             ring(0.0, 1.0 + g),
             0.0,
@@ -299,12 +297,11 @@ fn ball_in_the_hole(
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let sphere = Surface::Sphere {
         frame: frame(ball),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     certify_pair(sphere, torus, carrier, window)
 }

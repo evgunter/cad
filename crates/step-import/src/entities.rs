@@ -538,6 +538,20 @@ impl<'a> Resolver<'a> {
         self.budget.positive_length(id, what, length)
     }
 
+    /// A cylinder's or a sphere's radius as the file states it: its
+    /// surface's witness, minted at the file's band
+    /// ([`interpret::FileBand::radius`]).
+    fn root_radius(
+        &self,
+        id: u64,
+        value: &Value,
+        expected: &'static str,
+        what: &'static str,
+    ) -> Result<geom::Radius<f64>, StepImportError> {
+        let length = self.as_length(id, value, expected)?;
+        self.budget.radius(id, what, length)
+    }
+
     /// `CARTESIAN_POINT('', (x, y, z))` → kernel point, exact.
     fn point(&self, from: u64, id: u64) -> Result<Point3<f64>, StepImportError> {
         let args = self.simple(from, id, "CARTESIAN_POINT")?;
@@ -727,7 +741,7 @@ impl<'a> Resolver<'a> {
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 Ok(Surface::Cylinder {
                     frame: carrier_frame,
-                    radius: self.root_length(id, radius, expected, CYLINDER_RADIUS)?,
+                    radius: self.root_radius(id, radius, expected, CYLINDER_RADIUS)?,
                 })
             }
             "CONICAL_SURFACE" => {
@@ -764,11 +778,6 @@ impl<'a> Resolver<'a> {
                 };
                 let radius = self.as_length(id, radius, expected)?;
                 let half_angle = self.as_angle(id, semi_angle, expected)?;
-                // The kernel's stated convention: the half-angle lies
-                // strictly inside (0, pi/2) - 0 degenerates to a line,
-                // pi/2 to a plane, and neither is a cone. Checked here
-                // rather than trusted, since the derivation below
-                // divides by its tangent.
                 if !(radius.is_finite() && radius >= 0.0) {
                     return Err(self.budget.refused(
                         id,
@@ -779,16 +788,12 @@ impl<'a> Resolver<'a> {
                         },
                     ));
                 }
-                if !(half_angle > 0.0 && half_angle < std::f64::consts::FRAC_PI_2) {
-                    return Err(self.budget.refused(
-                        id,
-                        interpret::Refusal::InvalidRoot {
-                            what: "a cone's half-angle, which must lie strictly inside (0, π/2)",
-                            value: half_angle,
-                            unit: "rad",
-                        },
-                    ));
-                }
+                // Minted before the derivation below divides by its
+                // tangent.
+                let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
+                    self.budget
+                        .refused(id, interpret::Refusal::HalfAngle { refusal })
+                })?;
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 let apex = if radius == 0.0 {
@@ -811,7 +816,7 @@ impl<'a> Resolver<'a> {
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 Ok(Surface::Sphere {
                     frame: carrier_frame,
-                    radius: self.root_length(id, radius, expected, SPHERE_RADIUS)?,
+                    radius: self.root_radius(id, radius, expected, SPHERE_RADIUS)?,
                 })
             }
             // Both radii are roots no construction takes unless
@@ -820,23 +825,24 @@ impl<'a> Resolver<'a> {
             // three are refused here, at the record, before any
             // certification reads them; `R − r` reads as a length at the
             // file's band like any other, so a tube the band cannot tell
-            // from the axis is no ring either. `topo::validate`'s tier-3
-            // check 1 (`DegenerateTorus`) holds the same convention at
-            // rest, for `sweep::revolve` and every other door.
+            // from the axis is no ring either. The surface holds the ring
+            // minted here (`geom::RingTorus`), and no reader decides it
+            // again.
             "TOROIDAL_SURFACE" => {
                 let expected = "TOROIDAL_SURFACE(name, #placement, major, minor)";
                 let [_, placement, major, minor] = args.as_slice() else {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
-                let major_radius = self.root_length(id, major, expected, TORUS_MAJOR_RADIUS)?;
-                let minor_radius = self.root_length(id, minor, expected, TORUS_MINOR_RADIUS)?;
-                self.budget
-                    .positive_length(id, TORUS_RING, major_radius - minor_radius)?;
+                let major_radius = self.as_length(id, major, expected)?;
+                let minor_radius = self.as_length(id, minor, expected)?;
                 Ok(Surface::Torus {
                     frame: carrier_frame,
-                    major_radius,
-                    minor_radius,
+                    ring: self.budget.ring(
+                        id,
+                        [TORUS_MAJOR_RADIUS, TORUS_MINOR_RADIUS, TORUS_RING],
+                        (major_radius, minor_radius),
+                    )?,
                 })
             }
             "QUASI_UNIFORM_SURFACE" => {
@@ -1790,14 +1796,14 @@ impl<'a> Resolver<'a> {
                        refuses rather than guessing a splitting",
             });
         };
-        let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
+        let (center, axis) = (frame.origin(), frame.axis_unit());
         // The file's one statement about this closed face's boundary
         // must lie on its surface, read at the file's band.
         let p = self.vertex(id, vertex_id)?;
         self.budget.agree_at(
             vertex_id,
             interpret::STEP_VERTEX_LOOP_ON_SPHERE,
-            (p - center).norm() - radius,
+            (p - center).norm() - radius.get(),
         )?;
 
         // The kernel's own ball: a vertex at each pole (v = ±π/2) and
@@ -1812,7 +1818,7 @@ impl<'a> Resolver<'a> {
                 origin: center,
                 dir: axis,
             },
-            radius,
+            radius.get(),
         );
         let (north, south) = (
             signed_zero::plus_zero_point(north),
@@ -1824,9 +1830,9 @@ impl<'a> Resolver<'a> {
         let meridian = self.mint_id();
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
-            radius,
-            axis.get(),
-            u_ref,
+            radius.get(),
+            axis,
+            frame.u_ref_unit(),
         ));
         let (t0, t1) = geometry::endpoint_params(meridian, &carrier, north, south, false)?;
         edges.insert(

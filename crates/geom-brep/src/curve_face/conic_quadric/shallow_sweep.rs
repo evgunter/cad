@@ -57,7 +57,7 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
         let t = n.cross(unit(|lo, hi| rng.range(lo, hi))).normalize();
         let s = geom::Surface::Sphere {
             frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         (s, o + n * r, n, t)
     } else {
@@ -69,7 +69,7 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
         let g = rng.range(0.0, TAU);
         let s = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, e1),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let on = o + radial * r + axis * rng.range(-2.0, 2.0);
         (
@@ -166,7 +166,7 @@ fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
             );
             geom::Surface::Sphere {
                 frame: geom::Frame::new(lift_p(center), lift_v(axis), lift_v(u_ref)),
-                radius: at(radius),
+                radius: geom::Radius::fixture(at(radius.get()), geom_core::Tol::witness()),
             }
         }
         geom::Surface::Cylinder {
@@ -180,7 +180,7 @@ fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
             );
             geom::Surface::Cylinder {
                 frame: geom::Frame::new(lift_p(origin), lift_v(axis), lift_v(u_ref)),
-                radius: at(radius),
+                radius: geom::Radius::fixture(at(radius.get()), geom_core::Tol::witness()),
             }
         }
         _ => panic!("the sweep draws spheres and walls"),

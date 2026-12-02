@@ -1454,6 +1454,10 @@ BOUND_AS = {
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`
     # with `measure_refusal == "unmet"` and the `stop`.
     "Unmet": "MassMeasurement.met",
+    # What a measurement may spend crosses as `Settle.within`'s float, a
+    # multiple of the surface's reading: `Budget::readings` is the one
+    # public form, so Python spells the multiple and not the type.
+    "Budget": "Settle.within",
     # The façade's lattice-backed loop door and the document layer's
     # node constructor answer the same question — a closed outline from
     # a coordinate table — one rung apart, which is the mapping rule's
@@ -1747,6 +1751,18 @@ FAMILIES: dict[str, str] = {
         "door that folds each `Doc.apply` result with the document it "
         "produced, a `pncad.pyi` entry on `Maintenance` for it, and one "
         "Python row asserting the net of a cascade whose rows cancel."
+    ),
+    # A node failure's site arrived with its door (VGEOM's
+    # `a-node-failure-carries-its-site-as-stable-names`): where a
+    # refusal stands, in its operands' names, and which of a combine's
+    # runs refused. The Python `EvaluationError` carries neither;
+    # `work/vgeom/python-binds-no-node-failure-site` carries the finding.
+    "B-SITE": (
+        "`NodeErrorKind::site` and `Site::at` on `EvaluationError`: the "
+        "cited entities, each a stable name with its operand's read and "
+        "place or said unnamed with why, and the judged pair or box "
+        "read's member. Closing it needs a Python shape for a site entry "
+        "and one test row per `NotNamed` reason."
     ),
 }
 
@@ -2520,6 +2536,13 @@ NOT_BOUND = {
     # `StrandedSelection` a selection's, `StrandedAppearance` the
     # appearance store's), so the carrier is never a separate value.
     "NameCarrier": SHAPE,
+    "Site": f"{GAP}: B-SITE where a node failure stands, and which combine run refused",
+    "SiteEntry": f"{GAP}: B-SITE one entity a node failure cites",
+    "SiteName": f"{GAP}: B-SITE a cited entity's stable name, or why it has none",
+    "SiteOperand": f"{GAP}: B-SITE the operand a cited entity lies in",
+    "NotNamed": f"{GAP}: B-SITE why a cited entity has no name",
+    "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
+    "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2609,6 +2632,12 @@ NOT_BOUND = {
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
     "NodeResult": SHAPE,
+    # A family of members that is no one value (`NodeResult::Members`),
+    # and a member's view of its family (`NodeValue::family`): Python
+    # reads a family through its members (`Value.members`), never as a
+    # result shape of its own.
+    "FamilyResult": SHAPE,
+    "Whole": SHAPE,
     # The display-unit CODE a `FreeVar` carries. A one-byte index into
     # the unit table has no Python spelling and should not get one: a
     # notation reaches Python as its SYMBOL, which is what
@@ -2835,6 +2864,9 @@ NOT_BOUND = {
     # door.
     "ContactFinding": INTERIOR,
     "ContactRefusal": INTERIOR,
+    # `ContactRefusal::NotCertifiable`'s reaches (PR 7124): the same
+    # payload, behind the same door.
+    "ContactReach": INTERIOR,
     # THE PROFILE REFUSALS' PAYLOAD VOCABULARY, curated at the prelude
     # so a prelude-carried `ProfileError`, `CornerReason` or
     # `PathError` is matchable THROUGH the prelude rather than only
@@ -3242,6 +3274,9 @@ NOT_BOUND = {
     # `Value.body` and its pieces as the bodies it holds, and the
     # census through `run_checks`.
     "Carry": INTERIOR,
+    # How a value's body's records cite at that value: `Carry`'s own
+    # field, interior with it.
+    "Citing": INTERIOR,
     "run_checks_on": INTERIOR,
     # The registry with the coincidence door split off to run at rest,
     # for a frame that redraws on every edit: Python's `run_checks` is
@@ -3273,6 +3308,9 @@ NOT_BOUND = {
     # produces carries it; cargo's own release defaults are what strip
     # it. Either way it is not a Python door.
     "gathers_on_this_thread": INTERIOR,
+    # The evaluator's debug witness beside it: how many families of
+    # split halves this thread gathered, read by the Rust rows alone.
+    "halves_gathered_on_this_thread": INTERIOR,
     # --- gap: the SWEEP half of G2, still banked -------------------
     # The tube half closed at LIB-TUBE; `sweep_body` did not, and the
     # reason is not "no binding was written" — `wire_sweep` refuses
@@ -4008,6 +4046,7 @@ MEMBERS_BOUND_AS = {
     "ProductError::ProductInvalid": "ProductError.variant",
     "ProductError::ContactLineage": "ProductError.variant",
     "ProductError::Frame": "ProductError.variant",
+    "ProductError::ReadRefused": "ProductError.variant",
     "ReadbackError::Dangling": "ReadbackError.variant",
     "ReadbackError::NoCanonicalFrame": "ReadbackError.variant",
     "ReadbackError::NoCarrier": "ReadbackError.variant",
@@ -4487,6 +4526,10 @@ MEMBERS_NOT_BOUND = {
     # them where a door refuses over them, `ExportError` with
     # `variant == "unplaced_below"`, its `parts` naming each.
     "Evaluation::epoch": INTERIOR,
+    # The records each part's run built (the symbolic scalar's session),
+    # which ride the evaluation for the gather and the drive; a Python
+    # caller reads a part's value, never its scope's record.
+    "Evaluation::parts_sym": INTERIOR,
     "Evaluation::appearance": SHAPE,
     # The one recipe node kind with no Python constructor, and it is not
     # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,

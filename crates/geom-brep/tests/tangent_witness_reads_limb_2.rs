@@ -31,8 +31,7 @@ fn torus() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     }
 }
 
@@ -45,7 +44,7 @@ fn meridian(lift: f64) -> (Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.2,
+        radius: geom::Radius::fixture(0.2, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
@@ -80,7 +79,7 @@ fn equator() -> (Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.2,
+        radius: geom::Radius::fixture(1.2, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         Point3::origin(),
@@ -177,8 +176,7 @@ fn a_small_toruss_lever_is_decided_as_a_length() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 9.0 * s,
-        minor_radius: s,
+        ring: geom::RingTorus::fixture(9.0 * s, s, geom_core::Tol::witness()),
     };
     let top = Surface::Plane {
         frame: frame(

@@ -104,15 +104,8 @@ fn seam_on_chart(reverse_v: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo:
     let mut body = offset_square_prism();
     let (edge, flat, bowed, he_bowed) = flat_bowed_seam(&body);
     let bowed = if reverse_v {
-        // `reversed_v` is the door that says what this costs: it is the
-        // same point set only on a mirror-symmetric `knots_v`, and the
-        // refusal that would otherwise be silent lands here, payload
-        // and all.
         let flipped = match body.get_surface(bowed) {
-            Ok(Surface::Nurbs(n)) => Surface::Nurbs(Arc::new(
-                n.reversed_v()
-                    .expect("mirror-symmetric v knots: the reversal is the same point set"),
-            )),
+            Ok(Surface::Nurbs(n)) => Surface::Nurbs(Arc::new(n.reversed_v())),
             other => panic!("the bowed wall is a described chart: {other:?}"),
         };
         let (fk, _) = body

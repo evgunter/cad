@@ -875,9 +875,10 @@ impl RowSpace {
 ///   iso lane.
 ///
 /// **The chart's own domain, not the unit square (#327).** Every
-/// boundary above is the payload's KNOT domain end. A chart the kernel
-/// BUILT is normalized to `[0, 1]²`, so this reads the same values it
-/// always did; a chart the kernel IMPORTED carries the file's
+/// boundary above is the payload's KNOT domain end. On a chart whose
+/// domain is `[0, 1]²` this reads `0` and `1`, and no chart need be on
+/// it: a reversed one (`NurbsSurface::reversed_u`) is on
+/// `[−hi, −lo]`, and a chart the kernel IMPORTED carries the file's
 /// parameterization — dm1's cylinder wall is `u ∈ [0, 3√3]` — where
 /// `u = 1` is an interior column and every pick against it silently
 /// answers about the wrong locus.
@@ -1389,9 +1390,9 @@ pub(super) fn chart_u_arm<T: Real>(chart: DescribedChart<'_, T>) -> SupSpeed<T> 
 /// * a NURBS chart NOT closed in `u` answers `None`: no shift offered,
 ///   no wrapped closure accepted.
 ///
-/// A kernel-built chart is normalized to `[0, 1]²`, so a closed-in-u
-/// one answers `Some(1.0)`, and a gap can shift by a whole chart period
-/// there. The joint's own chart-space gap still certifies the shifted
+/// A closed-in-u chart on `[0, 1]²` answers `Some(1.0)`, and a gap can shift by a whole chart
+/// period there; a reversed or an imported chart answers its own
+/// domain's length. The joint's own chart-space gap still certifies the shifted
 /// entry (`spline_gap_closes`).
 ///
 /// On a spline chart the shift is offered only when the net-level
@@ -1664,8 +1665,9 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
     // Which `v` is an angle is the chart's answer; the arm is its radius.
     surface.angle_periods()?.1?;
     match *surface {
-        Surface::Sphere { radius, .. } => Some(radius),
-        Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
+        Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
+            let (_, minor_radius) = surface.revolved_radii();
             Some(minor_radius)
         }
         // The second channel is not an ANGLE on these charts, so no

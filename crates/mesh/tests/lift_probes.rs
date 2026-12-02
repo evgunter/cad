@@ -314,20 +314,19 @@ fn unminted_witnesses() -> Vec<Named> {
 fn one_circle_cuts() -> Vec<Named> {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let up = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z_axis(), x_axis()),
@@ -482,7 +481,7 @@ fn seamless_pipe() -> Body<f64> {
     ));
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let tilted = Surface::Plane {
         frame: geom::Frame::new(roof, n, major),
@@ -501,7 +500,7 @@ fn seamless_pipe() -> Body<f64> {
 fn seamless_frustum() -> Body<f64> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let caps = [level(1.0, false), level(2.0, true)];
     seamless_band(cone, rim(1.0, 1.0), rim_down(2.0, 2.0), caps, None)
@@ -513,8 +512,7 @@ fn seamless_torus_band() -> Body<f64> {
     let (major, minor) = (2.0, 0.5);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let (z, r) = (minor * FRAC_PI_4.sin(), major + minor * FRAC_PI_4.cos());
     let meridian = Curve3::circle(
@@ -1257,7 +1255,7 @@ fn the_spline_section_bodies_read_lifts_that_close() {
 /// The variant names of what `topo::finish` finds on `body`, sorted and
 /// deduplicated; empty where it finishes.
 fn findings(body: &Body<f64>) -> Vec<String> {
-    let mut out: Vec<String> = match topo::finish(body.clone(), tol()) {
+    let mut out: Vec<String> = match topo::finish(topo::Built::of(body.clone()), tol()) {
         Ok(_) => Vec::new(),
         Err(not) => not
             .as_slice()

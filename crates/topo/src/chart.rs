@@ -267,7 +267,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         })
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
@@ -324,7 +324,7 @@ mod tests {
     fn radial_is_the_distance_from_the_axis() {
         let c = z_chart(|origin, axis, u_ref| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, u_ref),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         });
         for z in [-10.0, 0.0, 7.5] {
             let d = c.radial(Point3::new(3.0, 4.0, z));
@@ -341,7 +341,7 @@ mod tests {
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
         let c = z_chart(|apex, axis, u_ref| Surface::Cone {
             frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));
@@ -356,12 +356,11 @@ mod tests {
     fn a_rim_reads_the_v_of_its_points() {
         let sphere = z_chart(|center, axis, u_ref| Surface::Sphere {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         });
         let torus = z_chart(|center, axis, u_ref| Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         });
         for (chart, center, radius, on) in [
             (
@@ -393,7 +392,7 @@ mod tests {
     fn the_two_axes_take_the_levers_their_charts_state() {
         let sphere = z_chart(|center, axis, u_ref| Surface::Sphere {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius: 3.0,
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         });
         assert!((sphere.v_lever() - 3.0).abs() < 1e-15);
         assert!((sphere.radial(Point3::new(3.0, 0.0, 0.0)) - 3.0).abs() < 1e-15);

@@ -156,7 +156,7 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
 /// window, a line's segment, a conic's arc), which holds every point the
 /// trim does. `None` where no cover is read.
 fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
-    let carrier = spec.carrier.map_scalar(Interval::point);
+    let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
     let window = geom::cover::ParamWindow::new(Interval::point(spec.t0), Interval::point(spec.t1));
     carrier.cover_over(window).ok()
 }

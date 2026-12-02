@@ -415,21 +415,21 @@ pyo3::create_exception!(
      A MISS is not this. The ray hitting no offered triangle is \
      `None`, typed, and an error is never flattened into it — so \
      catching this class never means \"nothing was there\".\n\n\
-     Three arms are the standing ladder, spelled exactly as \
+     Four arms are the standing ladder, spelled exactly as \
      `ReadbackError` spells it (`node_not_evaluated`, `node_failed`, \
-     `node_poisoned`): a mesh displayed for a node this evaluation did \
+     `node_poisoned`, `node_members`): a mesh displayed for a node this evaluation did \
      not produce cannot belong to it. `unnamed` is a KERNEL BUG \
      report — the node evaluated and the entity has no name in its \
      table — and it carries the entity's `kind` and `body`, never its \
      arena key.\n\n\
-     `ambiguous` is the certified tie BETWEEN FACES, and it is the \
-     one to read twice: the ray met several faces the arithmetic \
-     cannot order — a cube's shared edge, a corner, a face met \
-     edge-on in front of a transversal one — and the door names them \
+     `ambiguous` is the tie BETWEEN FACES, and it is the one to read \
+     twice: the ray met several faces the run's band does not order — \
+     each crossing within K·ε of another's face, as at a cube's shared \
+     edge, a corner, or two coincident faces — and the door names them \
      all rather than choosing on a rule you did not ask for. `hits` \
      is the list of `PickHit`, one per tied face, each of them TRUE \
      and complete. Several triangles of ONE face are not this: they \
-     are one answer, with the hull of their intervals.\n\n\
+     are one answer, at the least `t` among them.\n\n\
      `NodePick.patch_names` answers with instances of this class IN A \
      SLOT rather than raising: one naming-emission bug must not cost a \
      consumer the names of every other patch it is drawing. It and \

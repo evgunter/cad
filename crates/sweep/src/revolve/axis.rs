@@ -125,33 +125,15 @@ impl<T: Decide> AxisFrame<T> {
     ) -> Result<Self, RevolveError> {
         let dir = Self::sketch_direction(axis, band)?;
         let motion = plane.frame();
-        // The plane's frame turned onto the sketch radial `ê_r = (d.y,
-        // 0 − d.x)` ([`radial_of`]'s spelling, over the authored axis) has
-        // `u` the placed radial and `v` its left normal, the placed axis;
-        // the azimuthal frame keeps `u`, takes `w` that axis and `v = −w`
-        // of the plane, so `w = u × v` is the placed axis.
-        let Some(azimuth) = motion
-            .spun_toward(radial_of(axis.dir))
-            .with_signed_axes((0, false), (2, true))
-        else {
-            unreachable!("u and w are two axes")
-        };
-        Ok(Self::placed(
-            motion,
-            axis,
-            dir,
-            motion.turn(dir),
-            |origin3, _| geom::Frame::of_motion(&azimuth.with_origin(origin3)),
-        ))
+        Ok(Self::placed(motion, axis, dir, Some(motion.turn(dir))))
     }
 
-    /// [`Self::build`] over a placement the caller assembled, with the
-    /// placed axis witness the caller already holds: `turn_axis` must
-    /// be the placement's linear part applied to the sketch axis's
-    /// decided direction. The tube door's sketch frame has its axis
-    /// along sketch `ŷ`, so that image is its placement's second
-    /// column, which is the spine-axis witness it built the placement
-    /// from.
+    /// [`Self::build`] over a placement the caller assembled. The
+    /// placed axis is the azimuthal frame's own `w`, the placement's
+    /// column the sketch axis's radial turns it onto, so no caller
+    /// states it: the tube door's sketch frame has its axis along
+    /// sketch `ŷ`, and that `w` is its placement's second column, the
+    /// spine axis it built the placement from.
     ///
     /// # Errors
     ///
@@ -159,13 +141,10 @@ impl<T: Decide> AxisFrame<T> {
     pub(super) fn build_on(
         motion: RigidMotion<T>,
         axis: &RevolveAxis<T>,
-        turn_axis: UnitVec3<T>,
         band: Band,
     ) -> Result<Self, RevolveError> {
         let dir = Self::sketch_direction(axis, band)?;
-        Ok(Self::placed(motion, axis, dir, turn_axis, |origin3, u3| {
-            geom::Frame::new(origin3, turn_axis.get(), u3)
-        }))
+        Ok(Self::placed(motion, axis, dir, None))
     }
 
     /// The sketch axis's direction, decided (the questions are
@@ -180,29 +159,39 @@ impl<T: Decide> AxisFrame<T> {
         })
     }
 
-    /// The frame from its decided parts.
-    /// `azimuth` mints the shared azimuthal frame from the placed axis
-    /// origin and radial `u3`.
+    /// The frame from its decided parts, its shared azimuthal frame the
+    /// placement turned onto the sketch radial, so both doors place it
+    /// one way. The placed axis is `turn_axis` where the caller turned
+    /// the decided direction itself ([`Self::build`]), else the
+    /// azimuthal frame's `w`.
     fn placed(
         motion: RigidMotion<T>,
         axis: &RevolveAxis<T>,
         dir: UnitVec3<T>,
-        turn_axis: UnitVec3<T>,
-        azimuth: impl FnOnce(Point3<T>, Vec3<T>) -> geom::Frame<T>,
+        turn_axis: Option<UnitVec3<T>>,
     ) -> Self {
         let place = motion.to_affine();
         let dir_sk = Vec2::new(dir.get().x, dir.get().y);
-        let e_r = radial_of(dir_sk);
         let origin3 = place.transform_point(Point3::new(axis.origin.x, axis.origin.y, T::zero()));
-        let u3 = place.linear * Vec3::new(e_r.x, e_r.y, T::zero());
+        // The placement turned onto the sketch radial `ê_r = (d.y,
+        // 0 − d.x)` ([`radial_of`]'s spelling, over the authored axis) has
+        // `u` the placed radial and `v` its left normal, the placed axis;
+        // the azimuthal frame keeps `u`, takes `w` that axis and `v = −w`
+        // of the plane, so `w = u × v` is the placed axis.
+        let Some(azimuth) = motion
+            .spun_toward(radial_of(axis.dir))
+            .with_signed_axes((0, false), (2, true))
+        else {
+            unreachable!("u and w are two axes")
+        };
         Self {
             origin_sk: axis.origin,
             dir_sk,
             place,
             motion,
-            azimuth: azimuth(origin3, u3),
+            azimuth: geom::Frame::of_motion(&azimuth.with_origin(origin3)),
             origin3,
-            axis: turn_axis,
+            axis: turn_axis.unwrap_or_else(|| azimuth.w()),
             reflected: false,
         }
     }
@@ -414,9 +403,12 @@ impl<T: Decide> RadialReach<T> {
 pub(super) struct VertexClass<T: Real> {
     /// Definitely on the axis (pole/apex/shared-cap class).
     pub(super) pinned: bool,
-    /// The raw radial coordinate (definitely positive when not
-    /// `pinned`; kept for carrier radii).
+    /// The raw radial coordinate (kept for carrier radii).
     pub(super) r: T,
+    /// The radial coordinate as a cylinder wall's radius: the witness
+    /// its classification minted where it decided `r` positive, or the
+    /// verdict that pinned the vertex.
+    pub(super) radius: Result<geom::Radius<T>, geom_core::Decided>,
 }
 
 /// A segment's wall class in swept order: `OnAxis` (no wall), or the
@@ -468,32 +460,33 @@ pub(super) enum WallKind<T: Real> {
     },
     /// Line ∥ axis: a cylinder.
     Cylinder {
-        /// Radius = the start vertex's radial coordinate.
-        radius: T,
+        /// Radius = the start vertex's radial coordinate, decided
+        /// positive where the vertex was classified.
+        radius: geom::Radius<T>,
     },
     /// Oblique line: a cone.
     Cone {
         /// The generator line's axis crossing, sketch coordinates.
         apex_sk: Point2<T>,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: T,
+        half_angle: geom::HalfAngle<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles).
     Sphere {
         /// The carrier center (on the axis), sketch coordinates.
         center_sk: Point2<T>,
-        /// The carrier radius.
-        radius: T,
+        /// The carrier radius, decided positive where the wall was
+        /// classified.
+        radius: geom::Radius<T>,
     },
     /// Arc centered off the axis on a circle clear of it: a ring torus.
     Torus {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Major radius `R` = the center's radial coordinate.
-        major: T,
-        /// Minor radius `r` = the carrier radius (`R > r` classified).
-        minor: T,
+        /// `R` = the center's radial coordinate over `r` = the carrier
+        /// radius, decided a ring where the wall was classified.
+        ring: geom::RingTorus<T>,
     },
     /// Arc centered off the axis on a circle that reaches it: one sheet
     /// of a spindle or horn torus.
@@ -517,6 +510,13 @@ pub(super) struct LoopClasses<T: Real> {
     pub(super) walls: Vec<WallClass<T>>,
 }
 
+/// **The premise a vertex's radius stands on**, as the revolve names it
+/// where the radius witness finds the distance no finite length: a
+/// validated profile's coordinates square without leaving the format,
+/// and the axis is finite, so a vertex's distance from it is finite.
+const VERTEX_RADIUS_IS_A_LENGTH: &str = "a profile vertex's distance from the axis, decided \
+     positive, was no finite length where its wall's radius is minted";
+
 /// Classifies one swept loop: per-vertex radial classes, per-segment
 /// wall classes, and the arc-interior half-plane checks (file docs).
 /// Error indices are canonical (carried by the swept segments).
@@ -531,23 +531,51 @@ pub(super) fn classify_loop<T: Decide>(
     let mut verts = Vec::with_capacity(n);
     for s in segs {
         let r = frame.r(s.a);
-        let pinned = match decide("axis_vertex_radius", Margin::of(r), band).map_err(|source| {
-            RevolveError::SliverRadius {
-                loop_index,
-                vertex_index: s.canonical_vertex,
-                source,
+        // The vertex's class is the radius witness's mint, under the
+        // vertex's own row: a radial coordinate decided positive is the
+        // radius of the cylinder a line through it parallel to the axis
+        // sweeps, and is decided once.
+        let radius = match geom::Radius::of(
+            r,
+            geom_core::SizeRole::Computed,
+            geom::RadiusMint::RevolveVertex.site(),
+            band,
+        ) {
+            Ok(radius) => Ok(radius),
+            Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { verdict, .. })) => {
+                match verdict {
+                    Err(source) => {
+                        return Err(RevolveError::SliverRadius {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                            source,
+                        });
+                    }
+                    Ok(decided) if decided.sign == Sign::Negative => {
+                        return Err(RevolveError::VertexCrossesAxis {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                        });
+                    }
+                    Ok(decided) => Err(decided),
+                }
             }
-        })? {
-            Sign::Zero => true,
-            Sign::Positive => false,
-            Sign::Negative => {
-                return Err(RevolveError::VertexCrossesAxis {
+            // A validated profile's coordinates square without leaving
+            // the format (its length gates), and the axis is finite, so
+            // a distance between them is a finite length.
+            Err(geom::NotARadius::Unbounded(_)) => {
+                return Err(RevolveError::WallInvariant {
                     loop_index,
-                    vertex_index: s.canonical_vertex,
+                    segment_index: s.canonical_segment,
+                    detail: VERTEX_RADIUS_IS_A_LENGTH,
                 });
             }
         };
-        verts.push(VertexClass { pinned, r });
+        verts.push(VertexClass {
+            pinned: radius.is_err(),
+            r,
+            radius,
+        });
     }
     let mut walls = Vec::with_capacity(n);
     for (j, s) in segs.iter().enumerate() {
@@ -643,8 +671,21 @@ pub(super) fn classify_segment<T: Decide>(
             // the canonical axial direction, the plane annulus the
             // canonical radial one.
             if matches!(sr, Sign::Zero) {
+                // A pinned start whose line runs parallel to the axis
+                // (a band whose escalation edge lies within twice its
+                // zero) has a radius the band read zero.
+                let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
+                        geom::RadiusMint::RevolveVertex.site().row(),
+                        decided,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )),
+                })?;
                 return Ok(WallClass::Wall {
-                    kind: WallKind::Cylinder { radius: va.r },
+                    kind: WallKind::Cylinder { radius },
                     sense: !matches!(canonical(sz), Sign::Negative),
                 });
             }
@@ -663,7 +704,14 @@ pub(super) fn classify_segment<T: Decide>(
             // zero of r along the chord (r is linear on a line).
             let sstar = (T::zero() - va.r) / dr;
             let apex_sk = s.a + (s.b - s.a) * sstar;
-            let half_angle = (dr.abs() / dz.abs()).atan();
+            let half_angle =
+                geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
+                    RevolveError::WallHalfAngle {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        refusal,
+                    }
+                })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Cone {
                     apex_sk,
@@ -703,6 +751,12 @@ pub(super) fn classify_segment<T: Decide>(
                 if !matches!(interior()?, Sign::Positive) {
                     return Err(crosses());
                 }
+                let radius =
+                    geom::Radius::new(radius, band).map_err(|_| RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+                    })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
                         center_sk: centre,
@@ -717,11 +771,17 @@ pub(super) fn classify_segment<T: Decide>(
             // the side of the axis the arc lies on, with `R = rc`.
             let reach = classify(ClearanceDecision::ArcReach, Margin::of(rc - radius))?;
             if matches!(reach, Sign::Positive) {
+                let ring = geom::RingTorus::new(rc, radius, band).map_err(|_| {
+                    RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RING_PAST_THE_BAND,
+                    }
+                })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Torus {
                         center_sk: centre,
-                        major: rc,
-                        minor: radius,
+                        ring,
                     },
                     sense,
                 });

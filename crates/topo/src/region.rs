@@ -28,7 +28,7 @@
 //! off the surface.
 
 use geom_brep::curve_pair::on_surface::{
-    Charted, MeetRefusal, Met, NoSuchFamily, OnSurface, Read, Shape, SurfaceCurve,
+    Charted, FamilyRefusal, MeetRefusal, Met, OnSurface, Read, Shape, SurfaceCurve,
 };
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
@@ -354,7 +354,7 @@ impl<T: Decide> QueryFoot<T> {
 /// A reading in band, a component in band, or a touch sets the path
 /// aside; a limit of the ring composite's blocks it on the edge
 /// ([`RayFault::Blocked`]). No landing is read off a refusal.
-pub(crate) fn landings<T: Decide, D: Legs<T>>(
+pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
     leg: &Leg<T, D::Course>,
@@ -449,8 +449,12 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
         }
         let (t, sideless) = match m.on_edge {
             OnSpan::Inside { t } => (t, false),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
+            // An end's meeting, by its chord or by a run on the leg's
+            // plane, which is no face: a landing at the vertex.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                geom_brep::curve_pair::SpanEnd::Start => (edge.t0, true),
+                geom_brep::curve_pair::SpanEnd::Stop => (edge.t1, true),
+            },
         };
         out.push((m.point, t, sideless));
     }
@@ -499,11 +503,22 @@ fn on_section(section: Sign) -> Result<bool, Fault> {
 
 /// **A leg's curve on the door's surface**: the arm builds it from the
 /// surface record and a foot's chart coordinates, and a door asks only
-/// for the families its surface has.
-pub(crate) fn built<T: Decide>(curve: Result<SurfaceCurve<T>, NoSuchFamily>) -> SurfaceCurve<T> {
+/// for the families its surface has. A circle family's member through a
+/// point on its own axis (a cone's apex, a sphere's pole) is a point, so
+/// that path gives no ray (`Unread`); one the band leaves open is in band
+/// about this path alone.
+pub(crate) fn built<T: Decide>(
+    curve: Result<SurfaceCurve<T>, FamilyRefusal>,
+) -> Result<SurfaceCurve<T>, Fault> {
     match curve {
-        Ok(curve) => curve,
-        Err(refused) => {
+        Ok(curve) => Ok(curve),
+        // A point circle, or one with no plane (a normal with no
+        // direction, a seam not finite): the path gives no ray.
+        Err(FamilyRefusal::PointCircle { .. } | FamilyRefusal::NoFrame { .. }) => {
+            Err(RayFault::Unread)
+        }
+        Err(FamilyRefusal::Escalated { diag, .. }) => Err(in_band(diag)),
+        Err(FamilyRefusal::NoSuchFamily(refused)) => {
             unreachable!("a region door builds only its surface's families: {refused:?}")
         }
     }
@@ -913,7 +928,14 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
         first_forward: bool,
         then_forward: bool,
         band: Band,
-    ) -> Result<(Self::Course, End<T>, impl FnOnce() -> Leg<T, Self::Course>), Fault>;
+    ) -> Result<
+        (
+            Self::Course,
+            End<T>,
+            impl FnOnce() -> Result<Leg<T, Self::Course>, Fault>,
+        ),
+        Fault,
+    >;
 }
 
 /// **The path walk** ([`ray_walk::walk`]): `p`'s parallel forward and
@@ -925,7 +947,7 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
 ///
 /// [`RegionRefusal::RayExhausted`] where no path settled, or the first
 /// in-band one's refusal.
-pub(crate) fn walk<T: Decide, D: Paths<T>>(
+pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     door: &D,
     p: QueryFoot<T>,
     band: Band,
@@ -950,7 +972,7 @@ pub(crate) fn walk<T: Decide, D: Paths<T>>(
 }
 
 /// One path from `p`: whether `p` is in the face.
-pub(crate) fn read_path<T: Decide, D: Paths<T>>(
+pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
     door: &D,
     p: QueryFoot<T>,
     path: Path<T>,
@@ -978,7 +1000,7 @@ pub(crate) fn read_path<T: Decide, D: Paths<T>>(
             // nothing, and its crossings are ordered among themselves by
             // their places along it.
             if !offer(door, &first, &mut crossings, band)? {
-                offer(door, &then(), &mut crossings, band)?;
+                offer(door, &then()?, &mut crossings, band)?;
             }
             side(door, crossings, band)
         }
@@ -986,7 +1008,7 @@ pub(crate) fn read_path<T: Decide, D: Paths<T>>(
 }
 
 /// A path of the one leg `leg`: whether its start is in the face.
-pub(crate) fn read_leg<T: Decide, D: Legs<T>>(
+pub(crate) fn read_leg<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
     band: Band,
@@ -1010,7 +1032,7 @@ fn side<T: Decide, D: Legs<T>>(
 /// edge by edge, at its place along the leg ([`Leg::place`]). Each edge's landings are all read
 /// ([`landings`]) before any of them is placed. Whether one was
 /// offered.
-fn offer<T: Decide, D: Legs<T>>(
+fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
     crossings: &mut Crossings<T, Hit<T>>,
@@ -1346,14 +1368,17 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, -1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        Line::on(built(SurfaceCurve::ruling(
-            &Charted::record(Default::default(), &cylinder),
-            Point2::new(0.0, 0.0),
-            true,
-            true,
-        )))
+        Line::on(
+            built(SurfaceCurve::ruling(
+                &Charted::record(Default::default(), &cylinder),
+                Point2::new(0.0, 0.0),
+                true,
+                true,
+            ))
+            .unwrap(),
+        )
     }
 
     /// The segment `[x0, x1]` of the `x` axis.
@@ -1371,13 +1396,16 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        Round::on(built(SurfaceCurve::parallel(
-            &Charted::record(Default::default(), &cylinder),
-            Point2::new(0.0, 0.0),
-            true,
-        )))
+        Round::on(
+            built(SurfaceCurve::parallel(
+                &Charted::record(Default::default(), &cylinder),
+                Point2::new(0.0, 0.0),
+                true,
+            ))
+            .unwrap(),
+        )
     }
 
     /// The arc of [`unit_round`]'s circle over `[t0, t1]`.

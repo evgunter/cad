@@ -154,11 +154,15 @@ fn extent_along<T: Real>(
     conic.extent_along(window, origin, n)
 }
 
-/// The carrier with every scalar entered as the [`Interval`] of its
-/// bracket. A conic's second reference direction is crossed after the
+/// The conic carrier with every scalar entered as the [`Interval`] of
+/// its bracket; `None` for another kind. A conic's second reference direction is crossed after the
 /// lift, so its rounding is the interval's and not `T`'s.
-fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Curve3<Interval> {
-    carrier.map_scalar(lift)
+fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>> {
+    Some(match carrier {
+        Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), lift)),
+        Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), lift)),
+        _ => return None,
+    })
 }
 
 /// **A circle or ellipse arc's extent along a direction**: the
@@ -201,8 +205,7 @@ pub fn conic_arc_extent_along_bracketed<T: Bounds>(
     origin: Point3<T>,
     n: Vec3<T>,
 ) -> Option<(f64, f64)> {
-    carrier.conic()?;
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let conic = lifted.conic()?;
     let origin = Point3::new(lift(origin.x), lift(origin.y), lift(origin.z));
     let n = Vec3::new(lift(n.x), lift(n.y), lift(n.z));
@@ -279,7 +282,7 @@ pub fn circle_arc_aabb<T: Bounds>(
     let Curve3::Circle(_) = carrier else {
         return None;
     };
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let Curve3::Circle(conic) = &lifted else {
         return None;
     };
@@ -305,7 +308,7 @@ pub fn ellipse_arc_aabb<T: Bounds>(
     let Curve3::Ellipse(_) = carrier else {
         return None;
     };
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let Curve3::Ellipse(conic) = &lifted else {
         return None;
     };
@@ -335,13 +338,14 @@ pub fn spiric_arc_aabb<T: Bounds>(
 ) -> Option<Aabb> {
     let Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = *carrier
     else {
         return None;
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let (f_lo, f_hi) = crate::curves::spiric_f_range(major_radius, minor_radius, offset);
     let (m, base, tip) = (

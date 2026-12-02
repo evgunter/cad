@@ -24,7 +24,7 @@ fn unit_sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -300,7 +300,7 @@ fn a_cone_rim_holds_its_apex_on_one_side() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -353,7 +353,7 @@ fn the_cap_reads_alike_at_interval() {
             vlift(Vec3::new(0.0, 0.0, 1.0)),
             vlift(Vec3::new(1.0, 0.0, 0.0)),
         ),
-        radius: i(1.0),
+        radius: geom::Radius::fixture(i(1.0), geom_core::Tol::witness()),
     };
     let z = 0.5_f64;
     let rim = Curve3::circle(
@@ -419,7 +419,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     }
 }
 

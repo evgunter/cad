@@ -336,8 +336,7 @@ fn what_no_reading_explains_stays_the_gates() {
     let spiric = EdgeCurveSpec {
         carrier: geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         },
         ..arc()
@@ -363,7 +362,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::unit_x(),
         ),
-        half_angle: 0.5_f64.atan(),
+        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
     };
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [
@@ -398,8 +397,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
 fn a_torus_square_to_its_axis_is_read_square() {
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (origin, normal, u_ref, want) in [
         (

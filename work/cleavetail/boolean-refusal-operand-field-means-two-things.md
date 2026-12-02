@@ -84,3 +84,19 @@ face door (the boolean batteries move no line into these arms). Their
 operand rests on reading the code, not on a check.
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Evidence (2026-11-30, VGEOM `vgeom/boolean-site`)
+
+`BooleanError::site()` (`crates/topo/src/boolean/site.rs`) reads
+`CurvedBooleanUnsupported`'s `operand` as the face's, as its doc says,
+so a raise site that passed the edge's would light the wrong body.
+Read on main at `367e93de3`: `reduce.rs` `curved_face_arm` no longer
+raises it (its refusals are `CurvedPierceUnsupported`,
+`CurvedPierceEscalated` and `CrossingAtConeApex`, whose `operand` is
+the edge's by their docs); the two raises left in `reduce.rs`
+(`spline_face`, `spline_interior`) pass `x_is.other()` with a face of
+`y`. The other raise sites (`join.rs`, `ops.rs`, `fan.rs`,
+`sectors.rs`, `vtxfac.rs`, `recl.rs`) pass an operand named for the
+face's own side (`on_side`, `pierced_op`, `a_op` with `a.face`, ...).
+By reading, the split this row measured is gone; no check pins those
+sites.
