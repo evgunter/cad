@@ -1,0 +1,3 @@
+test injective::presentation_rows::the_runs_other_edge_is_read_advancing_away_from_the_vertex ... FAILED
+test result: FAILED. 264 passed; 1 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.35s
+error: test failed, to rerun pass `-p topo --lib`

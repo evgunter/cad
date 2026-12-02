@@ -1,0 +1,9 @@
+test injective::presentation_rows::a_cone_cell_about_the_wedge_planes_second_ruling_is_parted_at_the_apex ... FAILED
+test injective::presentation_rows::a_plane_wedge_at_a_spheres_pole_is_parted_by_the_heading_plane ... FAILED
+test injective::presentation_rows::a_side_grazing_its_cell_heads_off_the_side_not_along_the_chord ... FAILED
+test injective::presentation_rows::a_wall_and_a_corner_at_a_vertex_mid_line_certify_under_the_lines_plane ... FAILED
+test injective::presentation_rows::the_graph_runs_on_along_a_runs_other_edge ... FAILED
+test injective::presentation_rows::the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone ... FAILED
+test injective::presentation_rows::the_plane_through_a_sides_line_is_normal_to_it_and_on_it ... FAILED
+test result: FAILED. 258 passed; 7 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.34s
+error: test failed, to rerun pass `-p topo --lib`

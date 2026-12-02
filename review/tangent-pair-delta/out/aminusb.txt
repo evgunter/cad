@@ -1,0 +1,4 @@
+test injective::margin_reach_rows::a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike ... FAILED
+test injective::presentation_rows::the_bisector_parts_two_headings_at_any_dihedral ... FAILED
+test result: FAILED. 263 passed; 2 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.31s
+error: test failed, to rerun pass `-p topo --lib`

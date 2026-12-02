@@ -1,0 +1,5 @@
+test injective::presentation_rows::a_runs_other_edge_is_no_graph_where_it_turns_back_or_leaves_square ... FAILED
+test injective::presentation_rows::the_graph_does_not_run_on_along_an_edge_that_turns_back_along_t ... FAILED
+test injective::presentation_rows::the_runs_other_edge_is_read_advancing_away_from_the_vertex ... FAILED
+test result: FAILED. 262 passed; 3 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.28s
+error: test failed, to rerun pass `-p topo --lib`

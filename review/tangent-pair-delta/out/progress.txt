@@ -1,0 +1,12 @@
+base done: test result: ok. 265 passed; 0 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.30s
+chord done: error: test failed, to rerun pass `-p topo --lib`
+negheading done: error: test failed, to rerun pass `-p topo --lib`
+aminusb done: error: test failed, to rerun pass `-p topo --lib`
+always done: error: test failed, to rerun pass `-p topo --lib`
+alwaysown done: test result: ok. 265 passed; 0 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.26s
+nodir done: error: test failed, to rerun pass `-p topo --lib`
+runlength done: error: test failed, to rerun pass `-p topo --lib`
+ownlength done: error: test failed, to rerun pass `-p topo --lib`
+ownlength9 done: test result: ok. 265 passed; 0 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.20s
+acrossflip done: error: test failed, to rerun pass `-p topo --lib`
+ALLDONE

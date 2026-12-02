@@ -1,0 +1,3 @@
+test injective::presentation_rows::the_graphs_own_edge_is_read_by_its_sign_over_a_piece_shorter_than_the_band ... FAILED
+test result: FAILED. 264 passed; 1 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.28s
+error: test failed, to rerun pass `-p topo --lib`

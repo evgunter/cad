@@ -1,0 +1,18 @@
+test injective::margin_rows::a_departure_is_levered_at_its_arm_never_at_its_rectangle ... FAILED
+test injective::posed_rows::a_cone_crossing_a_posed_sphere_face_past_its_circle_is_not_certified ... FAILED
+test injective::presentation_rows::a_chart_side_run_on_past_its_edges_end_answers_nothing_under_the_graph ... FAILED
+test injective::presentation_rows::a_corner_side_past_its_vertex_is_zero_under_the_graph_only_within_its_piece ... FAILED
+test injective::presentation_rows::a_crossing_quadrant_tangent_to_the_conic_at_a_vertex_alone_is_not_parted ... FAILED
+test injective::presentation_rows::a_curve_past_the_shared_cell_reads_only_where_admitted ... FAILED
+test injective::presentation_rows::a_plane_wedge_at_a_spheres_pole_is_parted_by_the_heading_plane ... FAILED
+test injective::presentation_rows::a_rim_folded_on_itself_is_a_cusp_and_across_it_certifies ... FAILED
+test injective::presentation_rows::a_side_grazing_its_cell_heads_off_the_side_not_along_the_chord ... FAILED
+test injective::presentation_rows::a_side_on_a_meridian_reads_a_plane_through_it_off_its_closed_form ... FAILED
+test injective::presentation_rows::the_graph_runs_on_along_a_runs_other_edge ... FAILED
+test injective::presentation_rows::the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone ... FAILED
+test injective::presentation_rows::the_graph_through_a_vertex_alone_parts_a_corner_off_the_disc_and_not_one_across_it ... FAILED
+test injective::presentation_rows::the_wedge_plane_turns_each_corner_axis_into_its_rectangle ... FAILED
+test injective::presentation_rows::two_faces_leaving_a_line_the_same_way_are_signed_on_one_side_of_every_plane ... FAILED
+test injective::presentation_rows::two_walls_glued_across_a_circle_of_two_arcs_certify_beside_its_joint ... FAILED
+test result: FAILED. 249 passed; 16 failed; 0 ignored; 0 measured; 3291 filtered out; finished in 2.26s
+error: test failed, to rerun pass `-p topo --lib`
