@@ -343,14 +343,16 @@ pub(super) fn projected_speeds(
     // The largest over the stretches of one stretch's speed over its own
     // lever: each stretch's bound holds on that stretch.
     let over = |lever: fn(Levers, &ProjectedChart<f64>) -> f64| {
-        stretches.iter().try_fold(0.0_f64, |worst, &(speed, levers)| {
-            let lever = lever(levers, image.chart());
-            if lever > 0.0 {
-                Ok(worst.max((Interval::point(speed) / Interval::point(lever)).hi()))
-            } else {
-                Err(NoSpeedBound::ThroughSingularSet)
-            }
-        })
+        stretches
+            .iter()
+            .try_fold(0.0_f64, |worst, &(speed, levers)| {
+                let lever = lever(levers, image.chart());
+                if lever > 0.0 {
+                    Ok(worst.max((Interval::point(speed) / Interval::point(lever)).hi()))
+                } else {
+                    Err(NoSpeedBound::ThroughSingularSet)
+                }
+            })
     };
     let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.0));
     let rho = |l: Levers, _: &ProjectedChart<f64>| l.rho;
@@ -477,7 +479,9 @@ impl Levers {
                 centre: c, a, b, ..
             } => conic_levers(*c, *a, *b, params),
             FramedCarrier::Line { point, dir, .. } => line_levers(*point, *dir, params),
-            FramedCarrier::Net(_) => unreachable!("a net's levers are read per span (`net_stretches`)"),
+            FramedCarrier::Net(_) => {
+                unreachable!("a net's levers are read per span (`net_stretches`)")
+            }
         }
     }
 

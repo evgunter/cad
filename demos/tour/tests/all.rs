@@ -48,8 +48,6 @@ mod scene_body_delta;
 mod skinned;
 #[path = "snowman.rs"]
 mod snowman;
-#[path = "pst_probe.rs"]
-mod pst_probe;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]

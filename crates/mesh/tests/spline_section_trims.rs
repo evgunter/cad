@@ -74,7 +74,11 @@ fn a_ball_centred_inside_a_cylinder_wall_meshes() {
         return;
     }
     let at = Affine3::translation(Vec3::new(0.35, 0.0, 0.1));
-    every_op_meshes("the ball inside", &cylinder(), &posed("the ball", ball(0.3), at));
+    every_op_meshes(
+        "the ball inside",
+        &cylinder(),
+        &posed("the ball", ball(0.3), at),
+    );
 }
 
 /// **The ball outside the wall**: centre `(0.7, 0.1, −0.2)`, radius 0.3.
@@ -84,7 +88,11 @@ fn a_ball_centred_outside_a_cylinder_wall_meshes() {
         return;
     }
     let at = Affine3::translation(Vec3::new(0.7, 0.1, -0.2));
-    every_op_meshes("the ball outside", &cylinder(), &posed("the ball", ball(0.3), at));
+    every_op_meshes(
+        "the ball outside",
+        &cylinder(),
+        &posed("the ball", ball(0.3), at),
+    );
 }
 
 /// **The ball with its chart turned**: radius 0.25 about
@@ -98,12 +106,12 @@ fn a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis() {
         return;
     }
     let pose = Affine3::translation(Vec3::new(0.3, -0.35, 0.4))
-        * Affine3::rotation_about_axis(
-            Point3::origin(),
-            Vec3::new(1.0, 2.0, 3.0).normalize(),
-            0.9,
-        );
-    every_op_meshes("the turned ball", &cylinder(), &posed("the ball", ball(0.25), pose));
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.9);
+    every_op_meshes(
+        "the turned ball",
+        &cylinder(),
+        &posed("the ball", ball(0.25), pose),
+    );
 }
 
 /// A rod of radius 0.1 along `z` through the ball of radius 0.3, its
@@ -153,7 +161,11 @@ fn a_cone_against_a_tilted_rod_meshes() {
     let cone = finished("the cone", crate::common::cone(), tol());
     let pose = Affine3::translation(Vec3::new(0.35, 0.4, 0.1))
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 1.3);
-    every_op_meshes("the cone and the rod", &cone, &posed("the rod", rod(0.15, -2.0, 4.0), pose));
+    every_op_meshes(
+        "the cone and the rod",
+        &cone,
+        &posed("the rod", rod(0.15, -2.0, 4.0), pose),
+    );
 }
 
 /// **A cone against a ball on its flank meshes**: both the cone face and
@@ -166,5 +178,9 @@ fn a_cone_against_a_ball_on_its_flank_meshes() {
     }
     let cone = finished("the cone", crate::common::cone(), tol());
     let at = Affine3::translation(Vec3::new(0.5, 0.5, 0.1));
-    every_op_meshes("the cone and the ball", &cone, &posed("the ball", ball(0.3), at));
+    every_op_meshes(
+        "the cone and the ball",
+        &cone,
+        &posed("the ball", ball(0.3), at),
+    );
 }

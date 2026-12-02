@@ -1013,12 +1013,7 @@ fn a_sphere_face_bounded_by_a_spline_section_meshes() {
         }
         let bounded = section_images_are_bounded_near_their_speed(op, body);
         assert!(bounded > 0, "{op}: a sphere face's section image was read");
-        assert_at_every(
-            op,
-            body,
-            &[2e-2, 5e-3, 1e-3, 2e-4],
-            &Got::Meshed,
-        );
+        assert_at_every(op, body, &[2e-2, 5e-3, 1e-3, 2e-4], &Got::Meshed);
     }
 }
 

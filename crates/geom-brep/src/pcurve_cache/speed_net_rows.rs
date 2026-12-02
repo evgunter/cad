@@ -89,7 +89,13 @@ fn charts() -> [(&'static str, ProjectedChart<f64>, (bool, bool)); 4] {
 /// `n` steps, an angle's differences read in `(−π, π]`. Never above the
 /// true sup (the mean value theorem).
 fn sampled(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: u32, angles: (bool, bool)) -> (f64, f64) {
-    let wrap = |d: f64, angle: bool| if angle { (d + PI).rem_euclid(TAU) - PI } else { d };
+    let wrap = |d: f64, angle: bool| {
+        if angle {
+            (d + PI).rem_euclid(TAU) - PI
+        } else {
+            d
+        }
+    };
     let h = (t1 - t0) / f64::from(n);
     let mut prev = image.eval(t0);
     let (mut su, mut sv) = (0.0f64, 0.0f64);
@@ -182,7 +188,11 @@ fn a_nets_bound_dominates_its_image_on_every_span() {
         let n = 12 + g.below(85);
         let (tilt, turn) = (g.range(0.0, 1.2), g.range(0.0, TAU));
         let e1 = Vec3::new(turn.cos(), turn.sin(), 0.0);
-        let e2 = Vec3::new(-turn.sin() * tilt.cos(), turn.cos() * tilt.cos(), tilt.sin());
+        let e2 = Vec3::new(
+            -turn.sin() * tilt.cos(),
+            turn.cos() * tilt.cos(),
+            tilt.sin(),
+        );
         let r = g.range(0.4, 1.5);
         let near = g.log_uniform(1e-3, 0.5);
         // The ring's centre `r − near` from the axis along `e1`: it

@@ -497,8 +497,9 @@ enum Reads {
     /// this reader).
     Iso(crate::curved::Rectangle),
     /// The trimmed lane's analytic arms read the stored row: a rim's, a
-    /// meridian's or a ruling's harmonic image, a tilted circle's projected
-    /// one, a section conic's focal-section one, a spiric's. On a chart
+    /// meridian's or a ruling's harmonic image, a tilted circle's or a
+    /// spline section's projected one, a section conic's focal-section one,
+    /// a spiric's. On a chart
     /// with singular rows an image through one has no speed bound
     /// (`SphereTrimShape { ThroughPole }`), and on the sphere each edge
     /// is held to the arm's per-edge budget
@@ -634,30 +635,6 @@ impl FaceLattice {
                 (cache, joints)
             }
         };
-        if crate::pst_probe::mode() != crate::pst_probe::Mode::Off
-            && let Some(probe) = geom_brep::pcurve_cache::speed_probe::probe(cache.pcurve(), (t0, t1))
-            && let Ok(lever) = cache.pcurve().speed_bound(t0, t1)
-        {
-            let (hu, hv) = self.steps;
-            let both = (lever.0.min(probe.window.1.0), lever.1.min(probe.window.1.1));
-            let count = |s: (f64, f64)| {
-                (s.0 * (t1 - t0) / hu).ceil().max((s.1 * (t1 - t0) / hv).ceil())
-            };
-            crate::pst_probe::note(format!(
-                "EDGE {ek:?} {fk:?} {} sampled=({:.4e},{:.4e}) lever=({:.4e},{:.4e}) both=({:.4e},{:.4e}) chords: sampled={} lever={} both={}",
-                probe.chart, probe.sampled.0, probe.sampled.1, lever.0, lever.1, both.0, both.1,
-                count(probe.sampled), count(lever), count(both)
-            ));
-            match crate::pst_probe::mode() {
-                crate::pst_probe::Mode::Sampled => {
-                    return Ok(Ask { speeds: probe.sampled, joints });
-                }
-                crate::pst_probe::Mode::Adaptive => {
-                    return Ok(Ask { speeds: both, joints });
-                }
-                _ => {}
-            }
-        }
         let speeds = cache
             .pcurve()
             .speed_bound(t0, t1)
@@ -1015,7 +992,10 @@ pub(crate) mod tests {
         );
         match chart_image(&image, EdgeKey::default()) {
             Err(TessellateError::UnsupportedCurve { note, .. }) => {
-                assert!(note.contains("the projected image of a line carrier"), "{note}");
+                assert!(
+                    note.contains("the projected image of a line carrier"),
+                    "{note}"
+                );
             }
             other => panic!("a line carrier's projected row was admitted: {other:?}"),
         }

@@ -295,11 +295,11 @@ use pncad::document::{
 };
 use pncad::geom::{Curve3, Surface};
 use pncad::geom_core::{Point3, Tol, Vec3};
+use pncad::prelude::SurfaceKind;
 use pncad::prelude::query;
 use pncad::prelude::{
     CapEnd, EntityKind, MeridianEnd, NamePat, SegPat, SegTag, Selector, StableName,
 };
-use pncad::prelude::{SurfaceKind, SurfaceKindSet};
 use pncad::profile::ArcSweep;
 use pncad::select::{
     ProfileEdgeRef, ProfilePieces, ProfileVertexRef, band, band_rim, edge_name, face_carrier_kind,
@@ -3048,12 +3048,4 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             SceneBody::plain("teapothandle", [0.58, 0.64, 0.72], handle).named(&ev, r.handle),
         ],
     }]
-}
-
-/// STAGE-1 MEASUREMENT. Does not ship: the joined pot's body.
-#[doc(hidden)]
-#[must_use]
-pub fn pst_potted(tol: Tol) -> Body<f64> {
-    let (r, ev) = evaluated(tol);
-    body_at(&ev, r.handle_union, tol)
 }
