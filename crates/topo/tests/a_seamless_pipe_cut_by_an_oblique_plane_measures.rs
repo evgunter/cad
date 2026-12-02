@@ -480,7 +480,7 @@ struct Witness {
 /// closest pair of its cells' on-face stations, evaluated afresh, is
 /// decided at distance zero; otherwise none is offered, so a
 /// coincidence refuses rather than reads `Violated`.
-fn injectivity<T: Decide + Bounds + CertifiedBounds>(
+fn injectivity<T: geom_brep::ScalarLanes + Bounds + CertifiedBounds>(
     body: &Body<T>,
     faces: Option<Vec<topo::FaceKey>>,
     witnessed: bool,

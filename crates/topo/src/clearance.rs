@@ -1455,7 +1455,10 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// ([`coincidence`]) and offered when both its ends are placed on
     /// their faces. It is a candidate like any station: the verifier
     /// decides it.
-    pub fn on_face_stations(self) -> (Stations, Stations) {
+    pub fn on_face_stations(self) -> (Stations, Stations)
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if let Some((_, a, b)) = self.meeting {
             return (a, b);
         }
@@ -1480,7 +1483,10 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
         index: usize,
         w: &Window<'_, T>,
         (u, v): (f64, f64),
-    ) -> bool {
+    ) -> bool
+    where
+        T: geom_brep::ScalarLanes,
+    {
         match w.region {
             Region::Whole => w.u.0 <= u && u <= w.u.1 && w.v.0 <= v && v <= w.v.1,
             Region::Trimmed => matches!(
@@ -1496,7 +1502,7 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
 /// The `(u, v)` stations of one cell, each in its face's stored chart.
 pub type Stations = Vec<(f64, f64)>;
 
-fn admitted<T: Decide + CertifiedBounds>(
+fn admitted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     region: &mut RegionMemo,
     side_b: bool,
     index: usize,
@@ -1607,7 +1613,7 @@ impl Sweep {
         verify: F,
     ) -> BoundReport<W>
     where
-        T: Decide + CertifiedBounds,
+        T: geom_brep::ScalarLanes + CertifiedBounds,
         F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
     {
         // Two sides of one body are in one frame: the same-body arms read
@@ -2276,7 +2282,7 @@ impl Bucket {
 
 impl<T, W, F> Question<T> for Bound<'_, W, F>
 where
-    T: Decide + CertifiedBounds,
+    T: geom_brep::ScalarLanes + CertifiedBounds,
     F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
 {
     fn pair(
@@ -3143,7 +3149,7 @@ impl MinSeparation {
 /// naming no face, and an enclosure that did not evaluate. Never a
 /// width, and never a budget: a budget is what the bracket's width is
 /// FOR.
-pub fn min_separation<T: Decide + CertifiedBounds>(
+pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Side<'_, T>,
     b: &Side<'_, T>,
     same_body: bool,
@@ -3354,7 +3360,7 @@ impl Bracket {
     }
 
     /// Whether either cell of a pair is decided outside its face.
-    fn outside<T: Decide + CertifiedBounds>(
+    fn outside<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         (i, x, a): (usize, &Window<'_, T>, Cell),
         (j, y, b): (usize, &Window<'_, T>, Cell),
@@ -3377,7 +3383,7 @@ impl Bracket {
     /// the band of the faces, enclosed over the whole parameter box, and
     /// it bounds the faces' minimum from above up to the band at every
     /// parameter point.
-    fn witness<T: Decide + CertifiedBounds>(
+    fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         (i, x, a): (usize, &Window<'_, T>, Cell),
         (j, y, b): (usize, &Window<'_, T>, Cell),
@@ -3405,7 +3411,7 @@ impl Bracket {
     }
 }
 
-impl<T: Decide + CertifiedBounds> Question<T> for Bracket {
+impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
     fn pair(
         &mut self,
         walk: &mut Walk,
@@ -3579,7 +3585,7 @@ impl RegionMemo {
         }
     }
 
-    fn ask<T: Decide + CertifiedBounds>(
+    fn ask<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
         index: usize,
@@ -3629,7 +3635,7 @@ impl RegionMemo {
 
     /// Where the face's point door places the station `(u, v)` of
     /// window `index` ([`station_region`]).
-    fn station<T: Decide + CertifiedBounds>(
+    fn station<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
         index: usize,
@@ -4701,7 +4707,7 @@ fn separated_by_support<T: Real>(
 /// margin. It is the caller's, which holds the certification bound
 /// this function does not name, and the unit row passes one that
 /// refuses.
-fn parted_in_depth<T: Decide>(
+fn parted_in_depth<T: geom_brep::ScalarLanes>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     c: Interval,
@@ -5046,7 +5052,7 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
     face_stations: fn(Candidate<'_, '_, T>) -> (Stations, Stations),
 }
 
-impl<T: geom_core::Certifies + CertifiedBounds> ClearanceLane<T> {
+impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> ClearanceLane<T> {
     /// The certified engine: the whole inventory of this door, and the
     /// only constructor there is.
     #[must_use]
@@ -5072,11 +5078,17 @@ impl<T: geom_core::Certifies + CertifiedBounds> ClearanceLane<T> {
         wb: &Windows<'_, T>,
         same_body: bool,
         verify: &mut dyn FnMut(Candidate<'_, '_, T>) -> Result<(), String>,
-    ) -> BoundReport<()> {
+    ) -> BoundReport<()>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         sweep.run(wa, wb, same_body, verify)
     }
 
-    fn stations_of(candidate: Candidate<'_, '_, T>) -> (Stations, Stations) {
+    fn stations_of(candidate: Candidate<'_, '_, T>) -> (Stations, Stations)
+    where
+        T: geom_brep::ScalarLanes,
+    {
         candidate.on_face_stations()
     }
 }
@@ -5319,7 +5331,7 @@ pub struct EmbeddingReport {
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided at the strict site, where a separation in the band
 /// is a coincidence.
-pub fn embedded<T: geom_core::Certifies + CertifiedBounds>(
+pub fn embedded<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     side: &Side<'_, T>,
     band: Band,
     budgets: Budgets,
@@ -5396,8 +5408,9 @@ mod wiring_rows {
 
     /// `Ok(())` when every field holds its door; otherwise the name of
     /// the first field that does not.
-    fn holds_the_certified_clearance_lane<T: geom_core::Certifies + geom_core::CertifiedBounds>()
-    -> Result<(), &'static str> {
+    fn holds_the_certified_clearance_lane<
+        T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
+    >() -> Result<(), &'static str> {
         let lane = ClearanceLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.windows,

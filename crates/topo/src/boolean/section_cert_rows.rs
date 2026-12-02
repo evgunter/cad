@@ -2598,19 +2598,6 @@ fn an_l_shaped_torus_face_reads_its_notch_not_its_hull() {
 /// tube, a near-horn one and a wide one.
 const RINGS: [(f64, f64); 4] = [(2.0, 0.5), (10.0, 0.1), (1.0, 0.9), (100.0, 1.0)];
 
-/// Whether a parallel leg on `ring`'s outer equator resolves its
-/// crossing of a meridian edge at this run's band: the root is a
-/// parameter of the leg, and the first-harmonic door charges a root's
-/// angle arithmetic `SHORT_CHAIN_ULPS` half-ulps of a turn at the
-/// leg's radius `R + r`; a slack past the band's zero refuses it
-/// (`Unsettled::Meter`). On the wide ring at ε `1e-12` it does not, and a
-/// point whose every path must cross a meridian edge on a parallel leg
-/// refuses as the region walk no path of which settled
-/// (`PointInSolidError::RegionRayExhausted`), never answers.
-fn parallel_leg_resolves(ring: (f64, f64)) -> bool {
-    geom_core::rounding_charge(TAU) * (ring.0 + ring.1) < band().zero()
-}
-
 /// The chart rectangle `[0, π/2] × [−π/4, π/4]` less a `du × dv` notch
 /// cut from its top-right corner (`corner`, an L) or from the middle of
 /// its top side (a U), and the notch's centre.
@@ -2656,11 +2643,9 @@ fn notched_chart(du: f64, dv: f64, corner: bool) -> (Vec<(f64, f64)>, (f64, f64)
 /// `s` by `π/8` each way.
 #[test]
 fn a_small_notch_in_a_torus_face_reads_out_at_every_size() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "a_small_notch_in_a_torus_face_reads_out_at_every_size",
         || {
             let eps = Tol::witness().eps();
@@ -2696,17 +2681,12 @@ fn a_small_notch_in_a_torus_face_reads_out_at_every_size() {
 }
 
 /// **The rectangle still trims on every ring**: `In` at its centre, and
-/// `Out` a tenth of a radian past its major window. That point lies on no
-/// meridian or parallel of the rectangle's span, so every path from it
-/// crosses a meridian edge on a parallel leg; where the leg's radius puts
-/// that root past the band ([`parallel_leg_resolves`]) it refuses typed.
+/// `Out` a tenth of a radian past its major window, at every ε.
 #[test]
 fn a_torus_rectangle_trims_on_every_ring() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "a_torus_rectangle_trims_on_every_ring",
         || {
             let a = PI / 4.0;
@@ -2718,24 +2698,11 @@ fn a_torus_rectangle_trims_on_every_ring() {
                     Some(FaceContainment::In),
                     "ring {ring:?}: the centre"
                 );
-                let past = door(&body, face, torus_at(ring, (2.0 * a + 0.1, 0.0)));
-                if parallel_leg_resolves(ring) {
-                    assert_eq!(
-                        past.unwrap(),
-                        Some(FaceContainment::Out),
-                        "ring {ring:?}: past the window"
-                    );
-                } else {
-                    assert!(
-                        matches!(
-                            past,
-                            Err(crate::ContainError::Curved(
-                                crate::PointInSolidError::RegionRayExhausted { .. }
-                            ))
-                        ),
-                        "ring {ring:?}: past the window: {past:?}"
-                    );
-                }
+                assert_eq!(
+                    door(&body, face, torus_at(ring, (2.0 * a + 0.1, 0.0))).unwrap(),
+                    Some(FaceContainment::Out),
+                    "ring {ring:?}: past the window"
+                );
             }
         },
     );
@@ -2893,11 +2860,9 @@ fn a_small_notch_in_a_cone_face_reads_out_at_every_size() {
 /// the other way.
 #[test]
 fn the_smallest_notch_never_reads_in() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "the_smallest_notch_never_reads_in",
         || {
             let tol = Tol::witness();
