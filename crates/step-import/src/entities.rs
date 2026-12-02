@@ -834,9 +834,9 @@ impl<'a> Resolver<'a> {
             // three are refused here, at the record, before any
             // certification reads them; `R − r` reads as a length at the
             // file's band like any other, so a tube the band cannot tell
-            // from the axis is no ring either. `topo::validate`'s tier-3
-            // check 1 (`DegenerateTorus`) holds the same convention at
-            // rest, for `sweep::revolve` and every other door.
+            // from the axis is no ring either. The surface holds the ring
+            // minted here (`geom::RingTorus`), and no reader decides it
+            // again.
             "TOROIDAL_SURFACE" => {
                 let expected = "TOROIDAL_SURFACE(name, #placement, major, minor)";
                 let [_, placement, major, minor] = args.as_slice() else {

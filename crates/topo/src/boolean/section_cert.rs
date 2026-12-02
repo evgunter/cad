@@ -243,8 +243,9 @@
 //!   lane's endpoint treatment: its endpoints are recorded or
 //!   certified `Out`, and its interior is evidenced through the
 //!   neighbour faces as a coplanar line's is.
-//! - **The ring torus**, `R > r > 0` (`geom::require_ring_torus`): the
-//!   component counts of the torus arms need genus 1.
+//! - **The ring torus**, `R > r > 0`, which a torus holds
+//!   ([`geom::RingTorus`]): the component counts of the torus arms need
+//!   genus 1.
 //! - **Event vertices lie on `Σ` within the band**, the posture every
 //!   contact record takes.
 //! - **Witness points are within rounding of `Σ`** on `f64` — of their

@@ -1461,8 +1461,7 @@ impl<T: Decide> HeldRead<T> {
 /// # Errors
 ///
 /// The arm's [`SectionError`]: a pose question in
-/// the band ([`SectionError::Escalated`]); a torus outside its ring
-/// convention ([`SectionError::DegenerateTorus`]), two tori decided one
+/// the band ([`SectionError::Escalated`]); two tori decided one
 /// ([`SectionError::CoincidentSurfaces`]), a closed-form count refused
 /// ([`SectionError::Pinched`], [`SectionError::Unordered`]); a pair with
 /// no bounded side asked with no `region` ([`SectionError::NoRegion`]);

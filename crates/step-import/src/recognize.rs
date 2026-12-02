@@ -2136,7 +2136,7 @@ mod review_probes {
     fn a_torus_whose_tube_is_in_the_files_band_is_posed_by_no_door() {
         let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
         let tube = |minor: f64, major: f64| {
-            let half = 0.5;
+            let half = 0.5_f64;
             let profile = [
                 (major + minor, 0.0),
                 (major + minor, minor * half.tan()),

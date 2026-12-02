@@ -369,10 +369,9 @@ pub fn pose<T: Decide>(
 ///   residual `((ρ − R)² + h² − r²)/2r` is it times the positive
 ///   `(√(·) + r)/2r` for `r > 0`. Nothing in that reads `R > r`: a
 ///   spindle's zero set is the same `√(·) = r`, and its `g` the same.
-///   The cull runs past the ring convention all the same
-///   ([`crate::TorusRefusal::require`]), which the torus arm asks first:
-///   a tube radius at or below zero breaks the factor's sign, and the
-///   doors read no torus but a ring.
+///   The cull reads a ring all the same, which a torus holds
+///   ([`geom::RingTorus`]): a tube radius at or below zero would break
+///   the factor's sign.
 ///
 /// **Re-posed** (standing claim 1, `[simple.conditioned]`): `m` is read
 /// through the conic's points ([`Conic::point_at`]), the midpoint of two

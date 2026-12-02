@@ -704,9 +704,9 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 
 /// **The radii regime that is not a torus.** Issue 1011's torus half
 /// asks for both radii regimes if both are mintable through public
-/// doors. Only the ring is a torus: `Surface::Torus` carries the ring convention
-/// `R > r`, and `topo::validate`'s tier-3 check reports `DegenerateTorus`
-/// on any face carrying one at rest — so the containment arm is written
+/// doors. Only the ring is a torus: `Surface::Torus` holds a ring
+/// decided `R > r > 0` where it is minted (`geom::RingTorus`) — so the
+/// containment arm is written
 /// for ring tori and premises `R > r` where it needs it (the residual's
 /// `ρ ≥ R − r > 0`). An arc whose circle reaches the axis sweeps one
 /// sheet of a spindle torus, a kind of its own (`Surface::Spindle`).

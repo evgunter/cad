@@ -5563,10 +5563,7 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// [`BooleanError::ClassificationInvariant`] where two chords read the
 /// loop's regions on opposite sides: they flank one crossing, so that is
 /// a kernel defect; and where a chord's point reads definitely off the
-/// surface of the region it bounds. [`BooleanError::DegenerateTorus`]
-/// where the region is a torus decided outside the ring convention, the
-/// operand's invalid input ([`BooleanError::of_aborted_normal`]).
-/// [`BooleanError::JoinDesync`] where
+/// surface of the region it bounds. [`BooleanError::JoinDesync`] where
 /// the chord's edge, curve or region no longer resolves. And the walk's
 /// and [`holding_face_normal`]'s own.
 fn seam_germ_side<T: Decide>(
