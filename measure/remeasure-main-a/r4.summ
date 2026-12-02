@@ -1,0 +1,222 @@
+# gate asks per test (scalar, verdict)
+    144 a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip f64 Embedded
+     64 a_closed_conic_in_the_partners_face::a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch f64 Embedded
+     16 a_closed_conic_in_the_partners_face::a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch f64 Refused
+      4 a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends f64 Crosses
+     84 a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends f64 Embedded
+      8 a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends f64 Refused
+      4 a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so f64 Embedded
+    104 a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip f64 Embedded
+     24 a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip f64 Refused
+     12 a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes f64 Crosses
+     88 a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes f64 Embedded
+     12 a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes f64 Refused
+     24 a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose f64 Crosses
+    344 a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose f64 Embedded
+     48 a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose f64 Refused
+     27 a_minted_vertex_on_a_curved_face::a_wedge_on_the_ruling_answers_every_op_in_both_slots f64 Embedded
+     13 a_minted_vertex_on_a_curved_face::two_wedges_sharing_the_tangent_plane_face_answer_every_op f64 Embedded
+      1 a_minted_vertex_on_a_curved_face::two_wedges_sharing_the_tangent_plane_face_answer_every_op f64 Refused
+      5 a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face f64 Embedded
+      4 a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face f64 Refused
+      4 a_ruling_lying_on_a_wall::a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting f64 Crosses
+     49 a_ruling_lying_on_a_wall::a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting f64 Embedded
+      4 a_ruling_lying_on_a_wall::a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting f64 Refused
+     66 a_ruling_lying_on_a_wall::a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders f64 Embedded
+     18 a_ruling_lying_on_a_wall::a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders f64 Refused
+     13 a_ruling_lying_on_a_wall::a_ruling_across_an_ellipse_builds_every_op_but_its_slit f64 Embedded
+      4 a_ruling_lying_on_a_wall::a_ruling_across_an_ellipse_builds_every_op_but_its_slit f64 Refused
+     23 a_ruling_lying_on_a_wall::two_slanted_bottoms_crossing_on_one_wall_build_every_op f64 Embedded
+      8 a_ruling_lying_on_a_wall::two_slanted_bottoms_crossing_on_one_wall_build_every_op f64 Refused
+     30 axis_lap::an_axis_lap_builds_every_op_as_its_planar_twin_does f64 Embedded
+      4 axis_lap::an_axis_lap_builds_every_op_as_its_planar_twin_does f64 Refused
+     16 axis_lap::laps_off_the_rulings_build_at_the_analytic_volume f64 Embedded
+      4 axis_lap::laps_off_the_rulings_build_at_the_analytic_volume f64 Refused
+     12 band_closed_mixed_chain_shapes::a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole Interval Embedded
+      2 band_closed_mixed_chain_shapes::a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole Interval Refused
+     16 band_closed_mixed_chain_shapes::a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole f64 Embedded
+      4 band_closed_mixed_chain_shapes::a_lattice_drawn_rounded_plate_fillets_whole Interval Embedded
+      4 band_closed_mixed_chain_shapes::a_lattice_drawn_rounded_plate_fillets_whole Interval Refused
+     10 band_closed_mixed_chain_shapes::a_lattice_drawn_rounded_plate_fillets_whole f64 Embedded
+      8 band_closed_mixed_chain_shapes::turned_and_moved_rounded_rectangles_chamfer_whole Interval Embedded
+      8 band_closed_mixed_chain_shapes::turned_and_moved_rounded_rectangles_chamfer_whole Interval Refused
+     20 band_closed_mixed_chain_shapes::turned_and_moved_rounded_rectangles_chamfer_whole f64 Embedded
+     14 band_open_mixed_chain_shapes::a_compound_corner_of_two_arcs_builds f64 Embedded
+     12 band_open_mixed_chain_shapes::a_compound_corner_of_two_arcs_builds f64 Refused
+     15 band_open_mixed_chain_shapes::a_hole_over_a_wide_arcs_band_refuses_and_one_clear_of_it_builds f64 Embedded
+      5 band_open_mixed_chain_shapes::a_short_link_to_an_oblique_cut_off_builds f64 Embedded
+      4 band_open_mixed_chain_shapes::a_turned_l_plates_run_builds_at_interval Interval Refused
+     10 band_open_mixed_chain_shapes::an_open_mixed_run_ending_at_a_corner_patch_builds f64 Embedded
+      9 band_open_mixed_chain_shapes::an_open_mixed_run_ending_at_a_turn_builds f64 Embedded
+      7 band_open_mixed_chain_shapes::an_open_mixed_runs_naming_does_not_depend_on_the_request_order f64 Embedded
+      4 band_open_mixed_chain_shapes::an_s_run_of_a_convex_and_a_reflex_arc_builds Interval Embedded
+     20 band_open_mixed_chain_shapes::an_s_run_of_a_convex_and_a_reflex_arc_builds f64 Embedded
+     13 band_open_mixed_chain_shapes::arcs_flanking_a_short_flat_in_an_open_run_build f64 Embedded
+     20 band_open_mixed_chain_shapes::arcs_of_a_half_turn_or_more_build f64 Embedded
+      3 band_open_mixed_chain_shapes::the_filleted_l_plate_is_the_rolling_balls_body f64 Embedded
+      9 band_open_mixed_chain_shapes::the_top_and_bottom_runs_on_one_curved_mate_build f64 Embedded
+      2 band_open_mixed_chain_shapes::two_arcs_in_one_run_build Interval Embedded
+      2 band_open_mixed_chain_shapes::two_arcs_in_one_run_build Interval Refused
+     30 band_open_mixed_chain_shapes::two_arcs_in_one_run_build f64 Embedded
+     10 band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own f64 Embedded
+      2 band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own f64 Refused
+     45 band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens f64 Embedded
+      6 band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens f64 Refused
+     12 band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar Interval Embedded
+      6 band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar Interval Refused
+      9 band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar f64 Embedded
+   1084 band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms f64 Embedded
+     50 band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms f64 Refused
+      6 band_turn_overrun_fillet_model::the_interval_overrun_arc_runs_the_f64_way Interval Embedded
+      2 band_turn_overrun_fillet_model::the_interval_overrun_arc_runs_the_f64_way Interval Refused
+     12 band_turn_overrun_fillet_model::the_interval_overrun_arc_runs_the_f64_way f64 Embedded
+     67 band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness f64 Embedded
+      4 band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness f64 Refused
+     16 edges_lying_in_a_face_part_wherever_they_lie::a_keel_along_a_cylinder_floors_ruling_refuses_only_its_slit f64 Embedded
+      2 edges_lying_in_a_face_part_wherever_they_lie::a_keel_along_a_cylinder_floors_ruling_refuses_only_its_slit f64 Refused
+     28 edges_lying_in_a_face_part_wherever_they_lie::an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit f64 Embedded
+      2 edges_lying_in_a_face_part_wherever_they_lie::an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit f64 Refused
+     31 emit_union_seam_rank::crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_member_order f64 Embedded
+     22 emit_union_seam_rank::crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_member_order f64 Refused
+     39 emit_union_seam_rank::crossings_of_one_open_arc_name_apart_by_sense_in_every_member_order f64 Embedded
+     14 emit_union_seam_rank::crossings_of_one_open_arc_name_apart_by_sense_in_every_member_order f64 Refused
+     23 emit_union_seam_rank::crossings_of_seams_with_no_start_name_apart_by_sense_in_every_member_order f64 Embedded
+     30 emit_union_seam_rank::crossings_of_seams_with_no_start_name_apart_by_sense_in_every_member_order f64 Refused
+     14 face_face_touch::a_bridged_rod_standing_off_the_plate_discovers_nothing f64 Embedded
+      1 full_turn_wall::a_near_full_revolves_gap_is_out_at_both_doors f64 Embedded
+      2 review_m2_pr5::survives_angle_full_range_boundary_rows f64 Embedded
+      2 s58_iso_rectangle::cross_the_649_fixture_imports_and_measures_exactly f64 Embedded
+      3 s58_iso_rectangle::merge_coplanar_faces_no_longer_turns_an_exact_body_into_a_wrong_one f64 Embedded
+      2 s58_iso_rectangle::tee_the_one_sided_variant_imports_and_measures_exactly f64 Embedded
+      6 verbs_1031b_arcwind::the_boolean_on_the_cup_builds_and_balances f64 Embedded
+      1 verbs_1031b_arcwind::the_boolean_on_the_cup_builds_and_balances f64 Refused
+      2 verbs_rim_r1_probes::a_near_full_period_open_arc_decides_its_sign_at_the_honest_lever f64 Embedded
+      9 wedge_through_a_full_turn_collar::a_wedge_across_both_walls_of_a_full_turn_collar_builds f64 Embedded
+    275 wedge_through_a_full_turn_collar::every_wedge_through_a_full_turn_collar_builds_under_every_boolean f64 Embedded
+     18 wedge_through_a_full_turn_collar::every_wedge_through_a_full_turn_collar_builds_under_every_boolean f64 Refused
+
+# refusal exits (count, test, site, depth, departure's return, faces' presentations, near edges/vertices)
+   4 a_boss_over_two_holes_tangent_outside_with_no_vertex_at_eith :: budget d40 split:unparted | Cylinder 2v1 Of(None) | Cylinder 6v1 Of(None) | e0 v1
+   4 a_boss_over_two_holes_tangent_outside_with_no_vertex_at_eith :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Cylinder 10v5 Of(None) | e0 v1
+   4 a_boss_over_two_holes_tangent_outside_with_no_vertex_at_eith :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Cylinder 13v1 Of(None) | e0 v1
+   4 a_boss_over_two_holes_tangent_outside_with_no_vertex_at_eith :: budget d40 split:unparted | Cylinder 8v1 Of(None) | Cylinder 14v1 Of(None) | e0 v1
+  10 a_compound_corner_of_two_arcs_builds :: budget d40 split:unpresented | Plane 1v1 Structural@4855[beside_curve] | Torus 16v1 Of(Side) | e1 v0
+   2 a_compound_corner_of_two_arcs_builds :: budget d40 split:unpresented | Plane 1v1 Structural@4855[beside_curve] | Torus 16v1 Of(Side) | e1 v1
+   2 a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_h :: budget d40 split:unparted | Cylinder 2v3 Of(None) | Cylinder 4v1 Of(None) | e0 v1
+   2 a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_h :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Cylinder 4v5 Of(None) | e0 v1
+   2 a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_h :: budget d40 split:unparted | Cylinder 3v1 Of(Point) | Cylinder 16v1 Of(Point) | e0 v1
+   2 a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_h :: budget d40 split:unparted | Cylinder 3v1 Of(Point) | Cylinder 6v3 Of(Point) | e0 v1
+   2 a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_h :: budget d40 split:unparted | Cylinder 3v5 Of(Point) | Cylinder 10v1 Of(Point) | e0 v1
+   2 a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_h :: budget d40 split:unparted | Cylinder 4v1 Of(None) | Cylinder 7v3 Of(None) | e0 v1
+   8 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 2v3 Of(None) | Cylinder 4v1 Of(None) | e0 v1
+   4 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 2v3 Of(None) | Cylinder 5v1 Of(None) | e0 v1
+   4 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Cylinder 11v3 Of(None) | e0 v1
+   8 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Cylinder 12v3 Of(None) | e0 v1
+   4 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 3v1 Of(Point) | Cylinder 15v1 Of(Point) | e0 v1
+   4 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 3v1 Of(Point) | Cylinder 8v5 Of(Point) | e0 v1
+   8 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 4v1 Of(None) | Cylinder 7v3 Of(None) | e0 v1
+   4 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: budget d40 split:unparted | Cylinder 7v1 Of(Point) | Cylinder 10v3 Of(Point) | e0 v1
+   4 a_cylinder_through_a_hole_tangent_to_its_wall_by_pose :: distance d40
+   2 a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_i :: budget d40 split:unpresented | Plane 2v1 Pair(Point,Side) | Cylinder 9v1 Local@4864[beside_curve] | e1 v1
+   3 a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Plane 9v1 Pair(Point,Point) | e0 v1
+   1 a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face :: budget d40 split:unpresented | Cylinder 1v3 Local@2876[present_chart_in] | Cylinder 3v1 Of(Past) | e1 v1
+   1 a_keel_along_a_cylinder_floors_ruling_refuses_only_its_slit :: budget d40 split:unparted | Cylinder 1v3 Of(None) | Plane 7v5 Pair(Point,Point) | e0 v1
+   1 a_keel_along_a_cylinder_floors_ruling_refuses_only_its_slit :: budget d40 split:unparted | Cylinder 4v1 Of(None) | Plane 11v1 Pair(Point,Point) | e0 v1
+   8 a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_whe :: budget d40 split:unparted | Cylinder 3v1 Of(Point) | Cylinder 5v3 Of(Point) | e0 v1
+   2 a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole :: budget d40 split:unparted | Plane 1v1 Of(Side) | Cylinder 26v1 Of(Side) | e1 v0
+   2 a_lattice_drawn_rounded_plate_fillets_whole :: budget d40 split:unparted | Plane 1v1 Of(Curve(run)) | Cylinder 27v1 Of(Side) | e1 v1
+   2 a_lattice_drawn_rounded_plate_fillets_whole :: budget d40 split:unparted | Plane 1v1 Of(Side) | Cylinder 33v1 Of(Side) | e1 v0
+   2 a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parti :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Plane 6v3 Pair(Point,Point) | e0 v1
+   2 a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parti :: budget d40 split:unparted | Plane 3v1 Pair(Point,Point) | Cylinder 6v3 Of(None) | e0 v1
+   1 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Plane 6v5 Of(Point) | e0 v1
+   6 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Plane 8v1 Of(Point) | e0 v1
+   2 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: budget d40 split:unparted | Cylinder 4v1 Of(Curve(past)) | Plane 10v1 Of(Point) | e0 v1
+   1 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: budget d40 split:unparted | Cylinder 4v1 Of(Curve(past)) | Plane 12v1 Of(Point) | e0 v1
+   1 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: budget d40 split:unpresented | Cylinder 2v3 Of(Point) | Plane 5v3 Structural@4855[beside_curve] | e0 v1
+   1 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: budget d40 split:unpresented | Cylinder 4v1 Of(Point) | Plane 5v3 Structural@4855[beside_curve] | e0 v1
+   2 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: refuse d0 BOTH-STUCK | Plane 2v1 Structural@4855[beside_curve] | Cylinder 9v1 Structural@4855[beside_curve] | e0 v2
+   1 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: refuse d15 BOTH-STUCK | Cylinder 1v3 Of(Curve(past)) | Cylinder 7v1 Of(Curve(past)) | e1 v0
+   1 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: refuse d15 BOTH-STUCK | Cylinder 3v13 Of(Curve(past)) | Cylinder 4v1 Of(Curve(past)) | e1 v0
+   2 a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders :: refuse d5 BOTH-STUCK | Cylinder 4v1 Of(Curve(past)) | Plane 11v1 Structural@4855[beside_curve] | e0 v1
+   2 a_ruling_across_an_ellipse_builds_every_op_but_its_slit :: refuse d0 BOTH-STUCK | Cylinder 3v3 Structural@4855[beside_curve] | Plane 7v3 Structural@4855[beside_curve] | e2 v3
+   2 a_ruling_across_an_ellipse_builds_every_op_but_its_slit :: refuse d0 BOTH-STUCK | Plane 5v9 Structural@4855[beside_curve] | Cylinder 7v1 Structural@4855[beside_curve] | e2 v3
+   2 a_turned_l_plates_run_builds_at_interval :: budget d40 split:unparted | Plane 3v1 Pair(Point,Side) | Cylinder 4v1 Of(None) | e1 v1
+   2 a_turned_l_plates_run_builds_at_interval :: distance d40
+   1 an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its :: budget d40 split:unparted | Cone 5v1 Of(Point) | Sphere 7v5 Of(None) | e0 v1
+   1 an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its :: budget d40 split:unparted | Sphere 3v1 Of(None) | Cone 10v1 Of(Point) | e0 v1
+   2 an_axis_lap_builds_every_op_as_its_planar_twin_does :: budget d40 split:unpresented | Cylinder 3v1 Of(Through) | Plane 5v3 Structural@4855[beside_curve] | e0 v1
+   2 an_axis_lap_builds_every_op_as_its_planar_twin_does :: budget d40 split:unpresented | Cylinder 4v1 Of(Through) | Plane 8v3 Structural@4855[beside_curve] | e0 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Cylinder 1v3 Of(None) | Plane 7v1 Structural@4855[beside_curve] | e1 v1
+   7 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Cylinder 7v3 Local@2876[present_chart_in] | Cylinder 8v3 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Cylinder 8v3 Local@2876[present_chart_in] | Plane 9v3 Of(Curve(past)) | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 12v1 Structural@4855[beside_curve] | Cylinder 24v5 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 1v1 Structural@4855[beside_curve] | Cylinder 24v5 Local@2876[present_chart_in] | e1 v1
+   7 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 2v1 Structural@4855[beside_curve] | Cylinder 9v1 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 2v3 Structural@4855[beside_curve] | Cylinder 10v3 Of(None) | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 3v9 Structural@4855[beside_curve] | Cylinder 8v3 Of(None) | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 7v1 Structural@4855[beside_curve] | Cylinder 18v1 Of(None) | e1 v1
+   1 crossings_of_an_arc_cut_twice_name_apart_by_sense_in_every_m :: budget d40 split:unpresented | Plane 7v3 Structural@4855[beside_curve] | Cylinder 18v1 Of(None) | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 12v1 Structural@4855[beside_curve] | Cylinder 14v3 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 12v11 Structural@4855[beside_curve] | Cylinder 13v5 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 12v7 Structural@4855[beside_curve] | Cylinder 17v5 Of(None) | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 1v1 Structural@4855[beside_curve] | Cylinder 19v3 Of(None) | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 1v1 Structural@4855[beside_curve] | Cylinder 3v17 Of(None) | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 1v1 Structural@4855[beside_curve] | Cylinder 4v3 Of(None) | e1 v1
+   7 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 2v1 Structural@4855[beside_curve] | Cylinder 3v3 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_one_open_arc_name_apart_by_sense_in_every_membe :: budget d40 split:unpresented | Plane 8v5 Structural@4855[beside_curve] | Cylinder 9v17 Of(None) | e1 v1
+   8 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Cylinder 1v3 Local@2876[present_chart_in] | Plane 2v1 Of(Curve(past)) | e1 v1
+   1 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Cylinder 1v3 Of(None) | Plane 7v1 Structural@4855[beside_curve] | e1 v1
+   2 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Cylinder 4v1 Of(Side) | Cylinder 8v5 Local@2876[present_chart_in] | e1 v1
+   7 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Cylinder 7v3 Local@2876[present_chart_in] | Cylinder 8v3 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Cylinder 8v3 Local@2876[present_chart_in] | Plane 9v3 Of(Curve(past)) | e1 v1
+   1 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Plane 2v1 Of(Curve(past)) | Cylinder 17v17 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Plane 2v1 Of(Curve(past)) | Cylinder 18v5 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Plane 2v1 Of(Curve(past)) | Cylinder 19v5 Local@2876[present_chart_in] | e1 v1
+   7 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Plane 2v1 Structural@4855[beside_curve] | Cylinder 9v1 Local@2876[present_chart_in] | e1 v1
+   1 crossings_of_seams_with_no_start_name_apart_by_sense_in_ever :: budget d40 split:unpresented | Plane 3v3 Of(Curve(past)) | Cylinder 19v5 Local@2876[present_chart_in] | e1 v1
+   2 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 1v11 Local@2876[present_chart_in] | Plane 12v1 Pair(Point,Side) | e1 v1
+   2 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 1v11 Local@2876[present_chart_in] | Plane 7v7 Pair(Point,Side) | e1 v1
+   1 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 3v1 Local@2876[present_chart_in] | Plane 10v1 Pair(Side,Point) | e1 v1
+   1 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 3v1 Local@2876[present_chart_in] | Plane 11v1 Pair(Point,Side) | e1 v1
+   4 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 3v1 Local@2876[present_chart_in] | Plane 7v5 Pair(Point,Side) | e1 v1
+   1 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 3v1 Local@2876[present_chart_in] | Plane 9v3 Pair(Point,Side) | e1 v1
+   2 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 5v1 Local@2876[present_chart_in] | Plane 8v5 Pair(Point,Side) | e1 v1
+   1 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 5v1 Local@2876[present_chart_in] | Plane 8v7 Pair(Side,Point) | e1 v1
+   1 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Cylinder 8v3 Local@2876[present_chart_in] | Plane 13v1 Pair(Side,Point) | e1 v1
+   2 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Plane 1v13 Pair(Side,Point) | Cylinder 2v7 Local@2876[present_chart_in] | e1 v1
+   1 every_wedge_through_a_full_turn_collar_builds_under_every_bo :: budget d40 split:unpresented | Plane 2v7 Pair(Side,Point) | Cylinder 3v1 Local@2876[present_chart_in] | e1 v1
+   2 laps_off_the_rulings_build_at_the_analytic_volume :: budget d40 split:unpresented | Cylinder 3v1 Local@2876[present_chart_in] | Plane 8v3 Of(Curve(past)) | e1 v1
+   2 laps_off_the_rulings_build_at_the_analytic_volume :: budget d40 split:unpresented | Cylinder 4v1 Local@2876[present_chart_in] | Plane 7v5 Of(Curve(past)) | e1 v1
+  12 short_arcs_at_a_crescents_tip :: refuse d0 BOTH-STUCK | Plane 1v1 Structural@4855[beside_curve] | Plane 13v1 Structural@4855[beside_curve] | e0 v2
+  12 short_arcs_at_a_crescents_tip :: refuse d0 BOTH-STUCK | Plane 5v3 Structural@4855[beside_curve] | Plane 6v1 Structural@4855[beside_curve] | e0 v2
+   1 the_boolean_on_the_cup_builds_and_balances :: budget d40 split:unpresented | Cylinder 16v5 Local@2876[present_chart_in] | Plane 27v7 Pair(Side,Point) | e1 v1
+   1 the_interval_overrun_arc_runs_the_f64_way :: budget d40 split:unparted | Plane 5v1 Pair(Point,Side) | Cylinder 9v1 Of(None) | e1 v1
+   1 the_interval_overrun_arc_runs_the_f64_way :: budget d40 split:unparted | Plane 6v1 Of(Side) | Cylinder 12v1 Of(Side) | e1 v1
+   4 the_model_reads_the_box_corner_by_hand_and_every_witness :: budget d40 split:unpresented | Plane 2v1 Local@4864[beside_curve] | Cylinder 9v1 Of(Side) | e1 v0
+   2 the_needle_builds_then_refuses_at_the_turn_as_it_flattens :: budget d40 split:unpresented | Cylinder 3v3 Of(Side) | Plane 7v1 Local@5838[present_corner] | e1 v0
+   4 the_needle_builds_then_refuses_at_the_turn_as_it_flattens :: distance d40
+   2 the_overrun_carves_at_the_certified_scalar :: budget d40 split:unparted | Plane 17v3 Of(Side) | Cylinder 18v11 Of(Side) | e1 v0
+   2 the_overrun_carves_at_the_certified_scalar :: budget d40 split:unparted | Plane 5v1 Pair(Point,Side) | Cylinder 9v1 Of(None) | e1 v1
+   2 the_overrun_carves_at_the_certified_scalar :: budget d40 split:unparted | Plane 6v1 Of(Side) | Cylinder 12v1 Of(Side) | e1 v1
+   2 the_sweep_builds_every_convex_overrun_at_the_probes_closed_f :: budget d40 split:unparted | Cylinder 4v3 Of(Side) | Plane 7v1 Of(Curve(run)) | e1 v0
+   2 the_sweep_builds_every_convex_overrun_at_the_probes_closed_f :: budget d40 split:unpresented | Cylinder 2v3 Local@7101[graph] | Plane 10v1 Local@7101[graph] | e1 v0
+   2 the_sweep_builds_every_convex_overrun_at_the_probes_closed_f :: budget d40 split:unpresented | Cylinder 3v3 Local@4864[beside_curve] | Plane 7v1 Of(Side) | e1 v0
+   6 the_sweep_builds_every_convex_overrun_at_the_probes_closed_f :: budget d40 split:unpresented | Cylinder 4v3 Local@4864[beside_curve] | Plane 7v1 Of(Side) | e1 v0
+   2 the_sweep_builds_every_convex_overrun_at_the_probes_closed_f :: budget d40 split:unpresented | Cylinder 5v3 Local@7101[graph] | Plane 7v1 Local@7101[graph] | e1 v0
+  36 the_sweep_builds_every_convex_overrun_at_the_probes_closed_f :: distance d40
+   6 turned_and_moved_rounded_rectangles_chamfer_whole :: budget d40 split:unparted | Cylinder 3v1 Of(None) | Plane 10v1 Pair(Side,Point) | e1 v1
+   2 turned_and_moved_rounded_rectangles_chamfer_whole :: distance d40
+   2 two_arcs_in_one_run_build :: budget d38 split:unparted | Plane 5v1 Of(Side) | Cylinder 18v1 Of(Side) | e1 v0
+   1 two_slanted_bottoms_crossing_on_one_wall_build_every_op :: refuse d0 BOTH-STUCK | Cylinder 3v3 Structural@4855[beside_curve] | Plane 9v3 Structural@4855[beside_curve] | e1 v2
+   1 two_slanted_bottoms_crossing_on_one_wall_build_every_op :: refuse d0 BOTH-STUCK | Plane 3v5 Structural@4855[beside_curve] | Cylinder 7v1 Structural@4855[beside_curve] | e1 v2
+   3 two_slanted_bottoms_crossing_on_one_wall_build_every_op :: refuse d6 BOTH-STUCK | Cylinder 2v3 Structural@4855[beside_curve] | Cylinder 4v1 Of(Curve(past)) | e1 v1
+   3 two_slanted_bottoms_crossing_on_one_wall_build_every_op :: refuse d6 BOTH-STUCK | Cylinder 4v1 Of(Curve(past)) | Cylinder 6v5 Structural@4855[beside_curve] | e1 v1
+   1 two_wedges_sharing_the_tangent_plane_face_answer_every_op :: refuse d10 split:unpresented | Plane 5v1 Local@4326[present_plane] | Cylinder 10v3 Of(Side) | e1 v0
+
+# test results
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3464 filtered out; finished in 10.64s
+EXIT 0 secs 11
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 0.29s
+EXIT 0 secs 0
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 4143 filtered out; finished in 316.32s
+EXIT 0 secs 317

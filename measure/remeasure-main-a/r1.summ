@@ -1,0 +1,50 @@
+# gate asks per test (scalar, verdict)
+      4 coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls f64 Embedded
+    641 corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes f64 Embedded
+    641 display_budget::a_bodys_count_has_stopped_falling_by_its_own_extent f64 Embedded
+    641 display_budget::no_probe_out_tessellates_the_picture_it_sizes f64 Embedded
+    641 display_budget::the_budget_commits_the_delta_it_always_has f64 Embedded
+    697 docm5_subject::the_registry_wrapper_and_its_door_agree_on_every_corpus_document f64 Embedded
+    585 edit_placement_corpus_bits::every_corpus_placement_places_its_body_by_the_pinned_bits f64 Embedded
+    896 intent_s2_c_world::the_migrated_world_is_the_pre_c_product f64 Embedded
+    585 lib_g16_corpus_name_digests::every_corpus_documents_name_tables_are_golden f64 Embedded
+   1032 m10_di_dual_corpus::a_bumped_parameter_at_dual64_recomputes_exactly_its_cone f64 Embedded
+   1032 m10_di_dual_corpus::every_document_evaluates_at_dual64_with_the_f64_value_channel f64 Embedded
+   1032 m10_di_dual_corpus::same_seed_replay_at_dual64_reuses_everything f64 Embedded
+   1065 m10_di_dual_corpus::the_gather_opens_at_dual64_and_the_witness_set_is_pinned f64 Embedded
+    453 m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes Interval Embedded
+      1 m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes Interval Refused
+    723 m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes f64 Embedded
+    585 m10_p_fence::the_corpus_geometry_is_bit_identical_with_ids_masked f64 Embedded
+   1032 m10_p_lift::the_f64_lane_is_the_second_pass_bit_for_bit f64 Embedded
+   1032 m4_pr6_roundtrip::save_load_replay_identity f64 Embedded
+    585 m4_pr8_corpus::every_document_evaluates_green f64 Embedded
+    590 m4_pr8_corpus::exact_mass_pins_hold f64 Embedded
+    950 m4_pr8_corpus::incremental_recompute_reuses_the_cone_complement f64 Embedded
+    589 name_words_corpus::every_corpus_name_reads_apart_and_forwards_within_the_refusal_budget f64 Embedded
+    597 names_verbatim_edge_evaluator::every_node_publishes_the_heads_its_verbatim_edge_requires f64 Embedded
+    597 names_verbatim_edge_evaluator::the_corpus_samples_every_node_kind_with_rows f64 Embedded
+   1098 perf12_census_bvh_diff::corpus_rows_bit_equal_superset_and_ordered f64 Embedded
+    585 perf2_name_keying_differential::every_corpus_documents_names_read_back_and_its_persisted_text_is_pinned f64 Embedded
+   1032 r1_dual_probes::r1_dual_value_channel_matches_f64_including_carriers f64 Embedded
+   1032 r2_m10_di_probes::deep_value_channel_identity_f64_vs_dual64_including_carrier_arenas f64 Embedded
+
+# refusals
+TMPREFUSE test=m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes site=refuse depth=10 r=Uncertified { a: FaceKey(24v1), b: FaceKey(26v3), shared: Edge(EdgeKey(39v3)), arm: SecondOrder } :: exit=split:unparted x=Cylinder:FaceKey(24v1) Of(Side) x(6.28318530717957, 6.283185307179587) y(0.39375000000000004, 0.45000000000000007) u(5.497787143782139, 6.283185307179587) v(0.39375000000000004, 0.45000000000000007) | y=Sphere:FaceKey(26v3) Of(Corner) x(-2e-323, 1.570796326794902) y(-4.44089209850063e-15, 1.5707963267948968) u(-5e-324, 1.5707963267948968) v(0.0, 1.5707963267948968) near_e=1 near_v=1 not_one_conic=0
+TMPGATE test=m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes door=validate Interval solid=SolidKey(1v1) faces=28 {"Ok(Cy": 12, "Ok(Pl": 6, "Ok(Sp": 9, "Ok(To": 1} verdict=Refused(Uncertified { a: FaceKey(24v1), b: FaceKey(26v3), shared: Edge(EdgeKey(39v3)), arm: SecondOrder }) receipt=CellReceipt { candidates: 127, discharged: 2710, violated: 0, within: 0, refused: 1, splits: 4326, outside: 193, certified: 382, by_kind: 28, abandoned: 1742 } ms=1129
+
+# the bushing test's four asks
+solid=SolidKey(1v1) faces=8 {"Ok(Cy": 4, "Ok(Pl": 4} verdict=Embedded receipt=CellReceipt { candidates: 23, discharged: 23, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 8, by_kind: 8, abandoned: 0 } ms=2
+solid=SolidKey(1v1) faces=10 {"Ok(Cy": 6, "Ok(Pl": 4} verdict=Embedded receipt=CellReceipt { candidates: 29, discharged: 29, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 10, by_kind: 10, abandoned: 0 } ms=4
+solid=SolidKey(1v1) faces=8 {"Ok(Cy": 4, "Ok(Pl": 4} verdict=Embedded receipt=CellReceipt { candidates: 23, discharged: 23, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 8, by_kind: 8, abandoned: 0 } ms=3
+solid=SolidKey(1v1) faces=10 {"Ok(Cy": 6, "Ok(Pl": 4} verdict=Embedded receipt=CellReceipt { candidates: 29, discharged: 29, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 10, by_kind: 10, abandoned: 0 } ms=4
+
+# test results
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3466 filtered out; finished in 3.55s
+EXIT 0 secs 4
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 3446 filtered out; finished in 231.81s
+EXIT 0 secs 232
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1164 filtered out; finished in 34.38s
+EXIT 0 secs 35
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 3465 filtered out; finished in 38.85s
+EXIT 0 secs 39
