@@ -1874,3 +1874,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **The quadric Lane arm is kept, by the brief's own escape clause.** Dropping it turns five rows red at 1e-12 that are green on main (four topo `boxes::tests` rows and sweep's `session_box_reach`). Each is `KernelLimit` on a cylinder's circular edge. The m10/sym counts returned to the pre-fix-pass values and were re-measured.
   - **The rest is taken:** the M2t-killing row, the GERM-filed doc-link red, the kissing-tori acceptance traced, and S1–S8.
 - 2026-12-02 22:10Z — **State sync for PR 7923:** closed `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice`. The model-comparison row is the last commit.
+- 2026-12-02 22:15Z — **PR 7923 merged** (`0d7d0166`, head `bd6a9754`; the model-comparison row is its last commit). The implementer session is archived. `germ/a-villarceau-circle-lying-on-a-torus-is-unsettled` is settled by it, if still open: check it at the next state sync.
