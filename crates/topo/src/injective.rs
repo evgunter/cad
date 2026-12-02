@@ -2755,6 +2755,14 @@ fn present_chart_in<'a>(
         return if vacuous(b, piece.surface, cell, &outside, posed) {
             Ok(Presentation::Vacuous)
         } else {
+            if tmp_on() && std::env::var_os("TMP_VAC").is_some() {
+                let dump: Vec<_> = outside
+                    .iter()
+                    .map(|&(s, l, e)| (s, l.lo(), e, edge_ranges(b, &[e], s.axis()).map(|r| r.iter().map(|i| (i.lo(), i.hi())).collect::<Vec<_>>())))
+                    .collect();
+                let nr: Vec<_> = beside.iter().map(|&(s, l, e, _)| (s, l.lo(), e, edge_ranges(b, &[e], s.axis()).map(|r| r.iter().map(|i| (i.lo(), i.hi())).collect::<Vec<_>>()))).collect();
+                tmp_meas::CE.with(|n| n.borrow_mut().push_str(&format!("\n  VAC face={:?} cell u{:?} v{:?} outside={dump:?} beside(non-reaching)={nr:?}", piece.face, piece.u, piece.v)));
+            }
             Err(tmp_lo(line!()))
         };
     }
