@@ -43,20 +43,17 @@
 //! - a two-arc lune's hollow holds, its cavity's sphere read beside its
 //!   caps' circles in the caps' poses, turned six ways, moved at random,
 //!   and hollowed after a turn; balls crossing or touching its posed
-//!   sphere read `Violated` and balls clear of it hold; with its seam off
-//!   the equator it refuses across the seam.
+//!   sphere read `Violated` and balls clear of it hold; with its seam on
+//!   the equator or off it, it holds across the seam at both scalars.
 //!
 //! Every row builds its body twice, by the same generic builders: at
 //! `f64`, whose verdict and receipt the row pins, and at `Interval`, the
 //! certifying scalar the shell gate and the document door ask at, which
 //! must read the same verdict class ([`same_class`]) — `Holds`,
-//! `Violated`, or the same refusal arm. The exception is a body the
-//! `Interval` build does not reach: the lune's hollow, whose shell
-//! refuses at `Interval`, so its rows read `f64` alone, and
-//! [`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`] pins
-//! the refusal. The body that reaches a sphere's pose at both scalars is
-//! the lens of two spheres
-//! ([`a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses`]).
+//! `Violated`, or the same refusal arm. The exception is the lune's
+//! hollow, whose rows read `f64` alone from when its shell refused at
+//! `Interval`; it is built at both scalars now, and
+//! [`a_lunes_hollow_holds_across_its_seam_in_five_poses`] asks both.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
@@ -1377,72 +1374,72 @@ fn a_two_arc_lune_holds_at_both_scalars() {
     }
 }
 
-/// **The two-arc lune's hollow is built at `f64` only: at `Interval`
-/// its shell refuses**, at its own certificate, `CavityUncertified` at
-/// `Departure`. That is why the hollow's rows read `f64` alone, against
-/// the module's rule (`work/embedcorner/a-lunes-cavity-refuses-its-shell-at-interval.md`).
-/// Red the day the hollow is built at `Interval`: its rows then read
-/// both scalars.
+/// **The lune's hollow holds across its seam at both scalars, in five
+/// poses**: [`two_arc_lune`] split at the latitudes 0, 0.4 and −0.3,
+/// then hollowed by 0.05. Off the equator the seam is a small circle, a
+/// parallel of the stored chart and a meridian of neither cap's pose; at
+/// each end it meets a cavity cap's circle, a parallel of that cap's
+/// pose alone, at about a right angle. The stored chart reads such a
+/// corner by the seam's parallel, the cap's circle read off its carrier
+/// by the chart's own inverse and decided to leave the parallel onto the
+/// face's side; where the two caps' circles meet, each cap's pose reads
+/// the other's circle so. Asked as built (its radius 0.3, shell 0.05
+/// and latitudes already off the dyadic grid), turned about a generic
+/// axis, a hundred units out, mirrored across a generic plane and moved
+/// by a non-dyadic offset ([`lune_hollow_holds_in_five_poses`]). Red off
+/// the equator if the seam's corner is read by no chart: the cavity's
+/// two sphere halves then refuse `Departure` across the seam. Red at
+/// `Interval` on the equator if the caps' corner is read by no chart:
+/// the shell's own certificate then refuses the cavity,
+/// `CavityUncertified` at `Departure`, a cap against a cavity sphere
+/// half.
 #[test]
-fn a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval() {
-    let solid = two_arc_lune::<Interval>(0.0, None);
-    let got = topo::shell(
-        &sweep::test_support::finished("the lune", solid, tol()),
-        Interval::from_f64(0.05),
-        tol(),
-    );
-    assert!(
-        matches!(
-            got,
-            Err(topo::ShellError::CavityUncertified {
-                refusal: EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                }
-            })
-        ),
-        "the Interval shell refuses at Departure: {:?}",
-        got.err()
-    );
+fn a_lunes_hollow_holds_across_its_seam_in_five_poses() {
+    for phi in [0.0, 0.4, -0.3] {
+        lune_hollow_holds_in_five_poses::<f64>(phi);
+        lune_hollow_holds_in_five_poses::<Interval>(phi);
+    }
 }
 
-/// **The lune's hollow with its seam off the equator refuses across the
-/// seam**: [`two_arc_lune`] split at the latitudes 0.4 and −0.3, then
-/// hollowed by 0.05. The seam is a small circle, a parallel of the
-/// stored chart and a meridian of neither cap's pose; where it meets a
-/// cavity cap's circle, a parallel of that cap's pose alone, no chart
-/// reads the corner, and the cavity's two sphere halves refuse
-/// `Departure` across the seam. Measured: about 2,700 splits and 9 cells
-/// refused, 3 s, at either latitude. `f64` alone, as
-/// [`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`] says.
-/// Red if the corner is read (the row then holds and is to be re-pinned)
-/// or the refusal moves to another arm or off the seam.
-#[test]
-fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
-    for phi in [0.4, -0.3] {
-        let hollow = two_arc_lune::<f64>(phi, Some(0.05));
-        let seams: Vec<topo::EdgeKey> = hollow
-            .edges()
-            .filter(|&(ek, _)| {
-                topo::edge_faces(&hollow, ek)
-                    .iter()
-                    .all(|&f| matches!(hollow.face_surface(f), Ok(Surface::Sphere { .. })))
-            })
-            .map(|(ek, _)| ek)
-            .collect();
-        let report = injective(&hollow, None, BUDGET);
-        assert!(
-            matches!(
-                report.verdict,
-                BoundVerdict::Refused(EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    shared: SharedCell::Edge(e),
-                    ..
-                }) if seams.contains(&e)
+/// [`two_arc_lune`] split at `phi` and hollowed by 0.05 holds as built,
+/// turned about a generic axis, a hundred units out, moved by a
+/// non-dyadic offset and mirrored across a generic plane.
+fn lune_hollow_holds_in_five_poses<T: Scalar>(phi: f64) {
+    use geom_core::{Affine3, Vec3};
+    let scalar = core::any::type_name::<T>();
+    let hollow = two_arc_lune::<T>(phi, Some(0.05));
+    let home = sweep::test_support::finished("the hollow", hollow.clone(), tol());
+    let moves = [
+        (
+            "turned about a generic axis",
+            Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(0.48, -0.6, 0.64),
+                1.0,
             ),
-            "split at {phi}: Departure across a seam of two sphere halves: {:?}",
-            report.verdict
-        );
+        ),
+        (
+            "a hundred units out",
+            Affine3::translation(Vec3::new(100.0, -60.0, 80.0)),
+        ),
+        (
+            "moved off the dyadic grid",
+            Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0)),
+        ),
+    ];
+    let mut bodies = vec![("as built", hollow.clone())];
+    bodies.extend(
+        moves
+            .iter()
+            .map(|(pose, m)| (*pose, moved(&home, m).into_body())),
+    );
+    bodies.push((
+        "mirrored across a generic plane",
+        mirrored_generically(&hollow),
+    ));
+    for (pose, body) in bodies {
+        let report = injective(&body, None, BUDGET);
+        assert_holds(&format!("split at {phi}, {pose}, {scalar}"), &report, &body);
     }
 }
 
