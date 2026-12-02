@@ -4519,14 +4519,12 @@ impl Focal {
 /// of the rate on one axis, and both are read here off the carrier.
 ///
 /// **Which copy of the azimuth.** Each parameter range `t` reads its
-/// azimuth from a reference direction `m`, the carrier's at the middle
-/// of `t`: `α = α(m) + atan2(m × p, m · p)`, which holds for every `p`
-/// off the axis whatever `m` is, so the enclosure holds one copy of each
-/// point's azimuth, and on a range short enough that `m · p > 0` it is
-/// as tight as the box. `α(m)` is placed within a half turn of `near`,
-/// so the ranges near the corner's vertex read the copy the vertex is
-/// read on. [`leaves_line`] scans every copy by whole turns, so no
-/// reading depends on which copy a range is read on.
+/// azimuth about the middle of its box ([`geom::Azimuth::about_middle`]),
+/// which holds one copy of each point's azimuth, moved by whole turns to
+/// within half a turn of `near`, so the ranges near the corner's vertex
+/// read the copy the vertex is read on. [`leaves_line`] scans every copy
+/// by whole turns, so no reading depends on which copy a range is read
+/// on.
 ///
 /// **The latitude is the principal one**, `(−π/2, π/2)`: a reading on a
 /// rectangle of the chart's other sheet across a pole finds no point of
@@ -4553,24 +4551,19 @@ impl OnSphere {
         )
     }
 
-    /// The image on `axis` over the parameters `t`, enclosed; unbounded
-    /// where the reference direction is no direction.
+    /// The image on `axis` over the parameters `t`, enclosed: each angle
+    /// read about its box's middle ([`geom::Azimuth::about_middle`]),
+    /// the azimuth then moved by whole turns nearest `near`. Unbounded
+    /// where the box reaches the axis or is wider than a half-plane.
     fn on(&self, axis: Axis, t: Interval) -> Interval {
         let ([x, y, z], _) = self.jet(t);
-        match axis {
-            Axis::U => {
-                let ([mx, my, _], _) = self.jet(at(geom::mid_param(t.lo(), t.hi())));
-                let (mx, my) = (mid(mx), mid(my));
-                if !(mx.is_finite() && my.is_finite()) || (mx == 0.0 && my == 0.0) {
-                    return whole_line();
-                }
-                let (mx, my) = (at(mx), at(my));
-                let from = my.atan2(mx);
-                let from = from + turns(turns_toward(from, self.near));
-                from + (mx * y - my * x).atan2(mx * x + my * y)
-            }
-            Axis::V => z.atan2((x.powi(2) + y.powi(2)).sqrt()),
-        }
+        let read = match axis {
+            Axis::U => geom::Azimuth::of(y, x)
+                .about_middle()
+                .map(|u| u + turns(turns_toward(u, self.near))),
+            Axis::V => geom::Azimuth::of(z, (x.powi(2) + y.powi(2)).sqrt()).about_middle(),
+        };
+        read.unwrap_or_else(whole_line)
     }
 
     /// Its derivative on `axis` over `t`, enclosed: `(x·y′ − y·x′)/ρ²`
@@ -4607,8 +4600,8 @@ fn sphere_image(surface: &Surface<Interval>, rim: &Rim, t_near: f64) -> Option<C
         near: 0.0,
     };
     let ([x, y, _], _) = out.jet(at(t_near));
-    out.near = mid(y).atan2(mid(x));
-    out.near.is_finite().then_some(ChartCurve::Sphere(out))
+    out.near = mid(geom::Azimuth::of(y, x).about_middle()?);
+    Some(ChartCurve::Sphere(out))
 }
 
 /// **A curve `c + a·cos t + b·sin t` in space**: a face's boundary image
@@ -23957,10 +23950,9 @@ mod posed_rows {
     /// carrier's chart point, read by the chart's own inverse, lies in
     /// the range's enclosure, the azimuth by some whole turn; and the
     /// rate on each axis, the chart point's derivative along the carrier,
-    /// lies in the range's rate. Red if the azimuth is read off the
-    /// reference direction alone, which narrows a range to a point, if the
-    /// latitude is read off another sheet, or if a rate's sign or form is
-    /// wrong.
+    /// lies in the range's rate. Red if a range's azimuth is read narrower
+    /// than its box (its middle's alone), if the latitude is read off
+    /// another sheet, or if a rate's sign or form is wrong.
     #[test]
     fn a_spheres_circle_image_encloses_its_chart_points_and_rates() {
         let n = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
