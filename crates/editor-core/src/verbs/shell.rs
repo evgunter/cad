@@ -438,6 +438,7 @@ fn fold_offset_error<T: Real>(
         },
         // The realized minor at its largest is the end that reaches the
         // major.
+        O::RadiusBeyondRange { kind, refusal } => O::RadiusBeyondRange { kind, refusal },
         O::TorusRing { realized_minor } => O::TorusRing {
             realized_minor: end(realized_minor, Supremum),
         },

@@ -3509,7 +3509,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
         .into();
     }
@@ -4478,7 +4478,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         body.faces
             .get_mut(rep)
@@ -4556,7 +4556,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -4904,7 +4904,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         set(bad, sphere(f64::NAN));
         set(good, sphere(0.0));

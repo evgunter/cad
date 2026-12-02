@@ -151,9 +151,13 @@ impl<T: Real> ChartInverse<T> {
         })?;
         let arm = match *surface {
             Surface::Plane { .. } => ChartArm::Plane,
-            Surface::Cylinder { radius, .. } => ChartArm::Cylinder { radius },
+            Surface::Cylinder { radius, .. } => ChartArm::Cylinder {
+                radius: radius.get(),
+            },
             Surface::Cone { half_angle, .. } => ChartArm::Cone { half_angle },
-            Surface::Sphere { radius, .. } => ChartArm::Sphere { radius },
+            Surface::Sphere { radius, .. } => ChartArm::Sphere {
+                radius: radius.get(),
+            },
             Surface::Torus {
                 major_radius,
                 minor_radius,
@@ -464,7 +468,7 @@ impl<T: Decide> Surface<T> {
             }
             Self::Cylinder { frame, radius, .. } => {
                 let (q, r) = about(frame.origin(), frame.axis_unit());
-                r.map(|r| q + r * radius)
+                r.map(|r| q + r * radius.get())
             }
             Self::Cone {
                 frame, half_angle, ..
@@ -479,7 +483,7 @@ impl<T: Decide> Surface<T> {
             }
             Self::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                along(p - center).map(|d| center + d * radius)
+                along(p - center).map(|d| center + d * radius.get())
             }
             Self::Torus {
                 frame,
@@ -522,7 +526,7 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: crate::Frame::new(o, axis, u_ref),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, axis, u_ref),
@@ -530,7 +534,7 @@ mod tests {
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, axis, u_ref),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: crate::Frame::new(o, axis, u_ref),
@@ -763,7 +767,7 @@ mod tests {
         let surfaces = [
             Surface::Cylinder {
                 frame: crate::Frame::new(o, z, x),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, z, x),
@@ -771,7 +775,7 @@ mod tests {
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, z, x),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: crate::Frame::new(o, z, x),
@@ -872,7 +876,7 @@ mod tests {
             (
                 Surface::Cylinder {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    radius: iv(0.7),
+                    radius: crate::Radius::fixture(iv(0.7), geom_core::Tol::witness()),
                 },
                 on_axis,
                 "the cylinder's axis",
@@ -896,7 +900,7 @@ mod tests {
             (
                 Surface::Sphere {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    radius: iv(0.7),
+                    radius: crate::Radius::fixture(iv(0.7), geom_core::Tol::witness()),
                 },
                 o,
                 "the sphere's centre",
@@ -922,7 +926,7 @@ mod tests {
             (
                 Surface::Cylinder {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    radius: iv(0.7),
+                    radius: crate::Radius::fixture(iv(0.7), geom_core::Tol::witness()),
                 },
                 o + axis * -0.8,
                 "the cylinder's axis, below its origin",

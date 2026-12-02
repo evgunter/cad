@@ -107,7 +107,10 @@
 //! its cylinder's, the sphere's sagitta against its plane's, the torus's
 //! core sagitta against its cylinder's) — but a candidate that cannot is
 //! that neighbour's to answer, which is tried first, so it proposes
-//! nothing rather than refusing: the typed ambiguity stays the cylinder's.
+//! nothing rather than refusing. A cylinder or a sphere candidate whose
+//! radius the file's band does not read positive is no surface the band
+//! can pose ([`geom::Radius`]), so its estimator declines at that radius:
+//! the same class, under its own kind.
 
 use geom::{NurbsSurface, Surface};
 use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
@@ -202,33 +205,48 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         };
     }
     let curved: [(PromotedKind, Estimator); 3] = [
-        (PromotedKind::Cone, estimate_cone),
+        (PromotedKind::Cone, |patch, file| {
+            Ok(estimate_cone(patch, file))
+        }),
         (PromotedKind::Sphere, estimate_sphere),
-        (PromotedKind::Torus, estimate_torus),
+        (PromotedKind::Torus, |patch, file| {
+            Ok(estimate_torus(patch, file))
+        }),
     ];
+    // The first declining, in the kind order, is the answer where no
+    // kind certifies.
+    let mut declined = cylinder
+        .err()
+        .map(|margin| (PromotedKind::Cylinder, margin));
     for (kind, estimate) in curved {
-        if let Some((surface, residual)) =
-            estimate(patch, file).and_then(|candidate| certify_curved(patch, candidate, file))
-        {
-            return Recognition::Promoted {
-                surface,
-                residual,
-                kind,
-            };
+        match estimate(patch, file) {
+            Ok(candidate) => {
+                if let Some((surface, residual)) =
+                    candidate.and_then(|candidate| certify_curved(patch, candidate, file))
+                {
+                    return Recognition::Promoted {
+                        surface,
+                        residual,
+                        kind,
+                    };
+                }
+            }
+            Err(margin) => declined = declined.or(Some((kind, margin))),
         }
     }
-    match cylinder {
-        Err(margin) => Recognition::IllConditioned {
-            kind: PromotedKind::Cylinder,
-            margin,
-        },
-        Ok(_) => Recognition::StaysNurbs,
+    match declined {
+        Some((kind, margin)) => Recognition::IllConditioned { kind, margin },
+        None => Recognition::StaysNurbs,
     }
 }
 
 /// A curved kind's estimator: the candidate it proposes at the file's
 /// band, if any.
-type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Option<Surface<f64>>;
+///
+/// `Err(margin)` is the estimator declining at the band, as the
+/// cylinder's is: the sphere's, at a radius the file's band does not
+/// read positive.
+type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Result<Option<Surface<f64>>, f64>;
 
 /// The curved-kind certificate (module docs): `candidate` and its
 /// certified residual where [`geom_brep::patch_distance_sup`] reads Zero at the
@@ -486,6 +504,14 @@ fn try_cylinder(
         STEP_RECOGNIZED_REVOLUTION_FRAME,
     ) else {
         return Ok(None);
+    };
+    // A radius the file's band does not read positive is no cylinder
+    // the band can pose: the estimator declines at it, as it does at a
+    // sagitta the band reads Zero.
+    let radius = match file.derived_radius(radius) {
+        Ok(radius) => radius,
+        Err(geom::NotARadius::NotPositive(_)) => return Err(radius),
+        Err(geom::NotARadius::Unbounded(_)) => return Ok(None),
     };
     let cylinder = Surface::Cylinder { frame, radius };
     // Orientation: the cylinder chart's normal is radially outward by
@@ -795,7 +821,21 @@ pub(crate) fn heal_collapsed_sides(
 /// own pole), else along `∂S/∂u` at the midpoint, which puts the
 /// midpoint on the equator and the poles a quarter turn off it; the seam
 /// at the patch's start in the parameter that runs around that axis.
-fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, radius)) = sphere_pose(patch, file) else {
+        return Ok(None);
+    };
+    // A radius the file's band does not read positive is no sphere the
+    // band can pose: the estimator declines at it.
+    match file.derived_radius(radius) {
+        Ok(radius) => Ok(Some(Surface::Sphere { frame, radius })),
+        Err(geom::NotARadius::NotPositive(_)) => Err(radius),
+        Err(geom::NotARadius::Unbounded(_)) => Ok(None),
+    }
+}
+
+/// [`estimate_sphere`]'s frame and radius, before the radius is minted.
+fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64)> {
     let s = curvature_at(patch, 0.5, 0.5)?;
     let mean = 0.5 * (s.larger + s.smaller);
     if !(mean.is_finite() && mean != 0.0) {
@@ -844,11 +884,8 @@ fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<
     };
     let axis = plus_zero(axis);
     let u_ref = plus_zero(radial_of(seam, center, axis)?);
-    if !(radius.is_finite() && radius > 0.0) {
-        return None;
-    }
     let frame = decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?;
-    Some(Surface::Sphere { frame, radius })
+    Some((frame, radius))
 }
 
 /// The torus candidate (module docs): the larger principal curvature's
@@ -1447,7 +1484,7 @@ mod review_probes {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1567,6 +1604,19 @@ mod review_probes {
         NurbsSurface::new(ku, kv, control, weights).unwrap()
     }
 
+    /// The file band of zero edge `eps_in` whose escalation edge stays
+    /// under one metre, so [`unit_full_cylinder`]'s radius reads positive
+    /// at it and the cylinder is a surface the band can pose: a budget
+    /// that coarse leaves no room for the default K.
+    fn unit_readable(eps_in: f64) -> FileBand {
+        let file = FileBand::with_run(eps_in, 0.0, 1.005).unwrap();
+        assert!(
+            file.band().escalate() < 1.0,
+            "the unit radius is past the band"
+        );
+        file
+    }
+
     /// **P9 — the cylinder arm executes at every budget an exact
     /// cylinder meets**, on [`unit_full_cylinder`]: a coarse one, where the
     /// plane certificate still refuses so the selection reaches the
@@ -1581,10 +1631,10 @@ mod review_probes {
             assert!((rho - 1.0).abs() < 1e-14, "exact locus: rho = {rho}");
         }
         assert!(
-            try_plane(&patch, crate::interpret::FileBand::test(0.9)).is_none(),
+            try_plane(&patch, unit_readable(0.9)).is_none(),
             "the plane certificate must refuse, so the selection reaches try_cylinder"
         );
-        match recognize(&patch, crate::interpret::FileBand::test(0.9)) {
+        match recognize(&patch, unit_readable(0.9)) {
             Recognition::Promoted {
                 surface,
                 residual,
@@ -1595,7 +1645,7 @@ mod review_probes {
                 match surface {
                     Surface::Cylinder { frame, radius, .. } => {
                         let axis = frame.axis();
-                        assert!((radius - 1.0).abs() < 1e-12, "radius {radius}");
+                        assert!((radius.get() - 1.0).abs() < 1e-12, "radius {radius:?}");
                         assert!(axis.dot(Vec3::new(0.0, 0.0, 1.0)).abs() > 1.0 - 1e-12);
                     }
                     other => panic!("the cylinder arm promotes to a cylinder: {other:?}"),
@@ -1612,6 +1662,105 @@ mod review_probes {
         }
     }
 
+    /// **A radius in the file's band is posed by no door of the import.**
+    /// The file's band here is `(1e-4, 1e-3)` over a run of ε 1e-9, and
+    /// the radius 5e-4 lies inside it, far past the run's own band.
+    /// Stated, it refuses as a length the band does not read; derived by
+    /// the cylinder estimator from an exact patch of that radius, the
+    /// estimator declines at it, so the patch is promoted to no cylinder
+    /// whose sign a reader at the file's band would have to decide. A
+    /// hundred times the radius, both doors pose the surface.
+    #[test]
+    fn a_radius_in_the_files_band_is_posed_by_no_door() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let scaled = |r: f64| {
+            unit_full_cylinder(1.0).map_points_indexed(|_, p| {
+                let o = Point3::origin();
+                o + (p - o) * r
+            })
+        };
+        let in_band = 5e-4;
+        match file.radius(7, "a cylinder's radius", in_band) {
+            Err(crate::StepImportError::Interpretation {
+                id: 7,
+                refusal: crate::InterpretationRefusal::LengthUnread { length, .. },
+                ..
+            }) => assert_eq!(length, in_band),
+            other => panic!("stated in the band: {other:?}"),
+        }
+        match try_cylinder(&scaled(in_band), file) {
+            Err(margin) => assert!((margin - in_band).abs() < 1e-15, "declined at {margin:e}"),
+            Ok(other) => panic!("derived in the band: {other:?}"),
+        }
+        assert!(
+            matches!(
+                recognize(&scaled(in_band), file),
+                Recognition::IllConditioned {
+                    kind: PromotedKind::Cylinder,
+                    ..
+                }
+            ),
+            "and no later kind poses the patch"
+        );
+        let apart = 5e-2;
+        let log = geom_core::k_stats::Bracket::open();
+        assert_eq!(
+            file.radius(7, "a cylinder's radius", apart).unwrap().get(),
+            apart
+        );
+        let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+        assert_eq!(
+            rows,
+            ["surface_radius_positive"],
+            "a stated radius is one decision, the mint's"
+        );
+        match recognize(&scaled(apart), file) {
+            Recognition::Promoted {
+                surface: Surface::Cylinder { radius, .. },
+                ..
+            } => assert!((radius.get() - apart).abs() < 1e-14, "{radius:?}"),
+            other => panic!("derived past the band: {other:?}"),
+        }
+    }
+
+    /// **A spline patch that is no cylinder, whose cylinder estimate
+    /// falls in the file's band, refuses nothing.** The exact patch of
+    /// radius 5e-4 with one control point lifted 3e-4 along the axis is
+    /// off every cylinder by more than the band's zero edge, so it is a
+    /// spline face and not a promotion that failed. Its three-sample
+    /// estimate still has a radius in the band; the estimator declines
+    /// at it, no kind is promoted, and the reading is the non-promoting
+    /// one the caller keeps as the file's NURBS surface
+    /// ([`Recognition::IllConditioned`], which refuses only a face that
+    /// could not be imported without the promotion). The radius decision
+    /// alone never refuses the file: the estimate is a candidate, not a
+    /// statement of the file's.
+    #[test]
+    fn a_spline_patch_whose_estimate_falls_in_the_band_stays_nurbs() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let (r, lift) = (5e-4, 3e-4);
+        let patch = unit_full_cylinder(1.0).map_points_indexed(|i, p| {
+            let o = Point3::origin();
+            let q = o + (p - o) * r;
+            if i == 5 {
+                q + Vec3::new(0.0, 0.0, lift)
+            } else {
+                q
+            }
+        });
+        match try_cylinder(&patch, file) {
+            Err(margin) => assert!((margin - r).abs() < 1e-6, "declined at {margin:e}"),
+            Ok(other) => panic!("the estimate's radius is in the band: {other:?}"),
+        }
+        assert!(
+            matches!(
+                recognize(&patch, file),
+                Recognition::IllConditioned { .. } | Recognition::StaysNurbs
+            ),
+            "no kind is promoted, and nothing refuses"
+        );
+    }
+
     /// **P10 — the `Plane > Cylinder` order decides a patch that
     /// certifies as BOTH.** At ε_in = 0.99 m the same
     /// [`unit_full_cylinder`] certifies as a plane (0.969) and as a
@@ -1626,20 +1775,17 @@ mod review_probes {
     fn p10_a_double_certifying_patch_selects_plane() {
         let patch = unit_full_cylinder(1.0);
         let eps_in = 0.99;
-        let Some((_, plane_residual)) = try_plane(&patch, crate::interpret::FileBand::test(eps_in))
-        else {
+        let Some((_, plane_residual)) = try_plane(&patch, unit_readable(eps_in)) else {
             panic!("the plane certificate must hold at this budget")
         };
-        let Ok(Some((_, cylinder_residual))) =
-            try_cylinder(&patch, crate::interpret::FileBand::test(eps_in))
-        else {
+        let Ok(Some((_, cylinder_residual))) = try_cylinder(&patch, unit_readable(eps_in)) else {
             panic!("the cylinder certificate must hold at this budget")
         };
         assert!(
             plane_residual <= eps_in && cylinder_residual <= eps_in,
             "both readings are correct at the budget: {plane_residual} / {cylinder_residual}"
         );
-        match recognize(&patch, crate::interpret::FileBand::test(eps_in)) {
+        match recognize(&patch, unit_readable(eps_in)) {
             Recognition::Promoted { kind, residual, .. } => {
                 assert_eq!(kind, PromotedKind::Plane);
                 assert_eq!(residual.to_bits(), plane_residual.to_bits());
@@ -1736,7 +1882,7 @@ mod review_probes {
             match surface {
                 Surface::Sphere { frame, radius, .. } => {
                     let (center, axis) = (frame.origin(), frame.axis());
-                    assert!((radius - 2.0).abs() < 1e-12, "radius {radius}");
+                    assert!((radius.get() - 2.0).abs() < 1e-12, "radius {radius:?}");
                     assert!(
                         (center - Point3::origin()).norm() < 1e-12,
                         "centre {center:?}"
@@ -1950,10 +2096,13 @@ mod review_probes {
             )
         };
         assert!(
-            estimate_sphere(&cap(1e6), band).is_none(),
+            matches!(estimate_sphere(&cap(1e6), band), Ok(None)),
             "a sphere indistinguishable from its plane"
         );
-        assert!(estimate_sphere(&cap(10.0), band).is_some(), "a sphere");
+        assert!(
+            matches!(estimate_sphere(&cap(10.0), band), Ok(Some(_))),
+            "a sphere"
+        );
     }
 
     /// **P16 — a cone promotes wherever it is, however shallow, at any

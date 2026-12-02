@@ -178,8 +178,8 @@ pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 pub use refusal_routes::{
-    BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectionRadius,
-    SectorRung, SelfCheck, Settling, SphereQuestion, TorusConvention, WallRung,
+    BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
+    Settling, SphereQuestion, TorusConvention, WallRung,
 };
 pub(crate) mod sectors;
 mod shell_witness;
@@ -331,6 +331,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // The coincidences these names decide.
         "bool_vertex_face_side" => Coincide::VertexOnFace.subject(),
         reduce::factored_crossing::FACTORED_PLANE_SIDE => Coincide::VertexOnCurvedFace.subject(),
+        reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
+        reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         "bool_held_carrier_datum" => {
@@ -339,10 +341,14 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "curve_face_pose_plane_offset" | "curve_face_pose_plane_parallel" => {
             Coincide::EdgeOnPlane.subject()
         }
-        "bool_line_face_carrier_offset" | slit::RIDER_ON_CURVED => {
-            Coincide::EdgeOnCurvedFace.subject()
+        // A straight edge's pose rung against a plane or a cylinder wall:
+        // whether it runs along the plane, or along the wall's axis, and at
+        // what offset.
+        "curve_face_pose_axis_parallel" | "curve_face_pose_axis_offset" => {
+            "whether a straight edge of one solid runs along a face of the other, flat or a \
+             cylinder wall's axis"
         }
-        slit::RIDER_ON_PLANE => Coincide::EdgeOnPlane.subject(),
+        slit::RIDER_ON_CURVED => Coincide::EdgeOnCurvedFace.subject(),
         "bool_sector_within"
         | "bool_fan_side"
         | "bool_fan_nappe"
@@ -2441,6 +2447,29 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         self.one_sided
             .get(&(tagged(o1, f1), tagged(o2, f2)))
             .copied()
+    }
+
+    /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
+    /// as a carrier: every point where the two faces' carriers meet, each
+    /// carrier in one closed side of the other ([`Self::cover`]), so an
+    /// edge on one meets the other exactly where it meets this curve. A
+    /// line today (a plane and a cylinder, or two parallel cylinders,
+    /// meet along their tangent ruling alone). Exactly, not within the
+    /// band: the carriers part to second order beside the curve, so a
+    /// residual the band reads zero holds over a strip about it, which a
+    /// reader of this curve leaves to the band's own readings. `None`
+    /// where the pair was not glued tangent along a curve the glue
+    /// certified.
+    pub(in crate::boolean) fn tangent_locus(
+        &self,
+        o1: Operand,
+        f1: FaceKey,
+        o2: Operand,
+        f2: FaceKey,
+    ) -> Option<geom::Curve3<T>> {
+        Self::key(o1, f1, o2, f2)
+            .and_then(|k| self.verified.lines.get(&k))
+            .map(|&line| geom::Curve3::Line(line))
     }
 
     /// The rim the (operand-tagged) pair was glued on as a junction, if
@@ -6636,7 +6665,7 @@ impl std::error::Error for BooleanError {}
 /// use geom_core::Tol;
 /// use topo::{AtRestBody, Body, BooleanOp, boolean_reduce};
 ///
-/// let body = topo::finish(Body::<f64>::new(), Tol::witness()).unwrap();
+/// let body = topo::finish(topo::Built::of(Body::<f64>::new()), Tol::witness()).unwrap();
 /// let _ = boolean_reduce(BooleanOp::Union, &body, &body, Tol::witness());
 /// ```
 ///
@@ -6661,7 +6690,7 @@ impl std::error::Error for BooleanError {}
 /// use geom_core::Tol;
 /// use topo::{AtRestBody, Body, BooleanOp, boolean_reduce};
 ///
-/// let body = topo::finish(Body::<f64>::new(), Tol::witness()).unwrap();
+/// let body = topo::finish(topo::Built::of(Body::<f64>::new()), Tol::witness()).unwrap();
 /// let _ = boolean_reduce(BooleanOp::Union, &body, &body, Tol::witness());
 /// ```
 ///
@@ -8845,7 +8874,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     return Ok(DistinctGlue::Junction(junction));
                 }
                 (
-                    geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref),
+                    rim.circle(),
                     T::zero(),
                     // The rim's whole turn, its circle's period, read where
                     // rim_wedge reads it.
@@ -9097,7 +9126,7 @@ fn rim_routing<T: Decide>(
     rim: crate::rim_wedge::Rim<T>,
     band: Band,
 ) -> RimRead {
-    let circle = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
+    let circle = rim.circle();
     let whole = (T::zero(), geom::conic_period::<T>().length());
     let reach = crate::wedge_reach(a, [fa; 2], &circle, whole)
         .max(crate::wedge_reach(b, [fb; 2], &circle, whole));
@@ -10017,11 +10046,11 @@ mod tests {
         let cyl =
             |o: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>| Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
         let ball = |c: Point3<f64>, radius: f64| Surface::Sphere {
             frame: geom::Frame::new(c, z, x),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let torus = |c: Point3<f64>| Surface::Torus {
             frame: geom::Frame::new(c, z, x),
@@ -10916,7 +10945,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(

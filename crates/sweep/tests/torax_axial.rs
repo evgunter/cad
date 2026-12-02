@@ -166,10 +166,10 @@ fn residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, normal) = (frame.origin(), frame.axis());
             normal.dot(p - origin)
         }
-        Surface::Cylinder { radius, .. } => rho - *radius,
+        Surface::Cylinder { radius, .. } => rho - radius.get(),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            p.distance(center) - *radius
+            p.distance(center) - radius.get()
         }
         Surface::Torus {
             frame,

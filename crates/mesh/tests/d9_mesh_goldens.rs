@@ -51,7 +51,14 @@
 //!   bounded by rims and rulings, with a ring on the second; the lane lays
 //!   no rows on a cylinder, so these and the tilted halves are its
 //!   boundary-point triangulations, and their digests at the three ε are
-//!   that triangulation's bytes, which no ε moves.
+//!   that triangulation's bytes, which no ε moves. `notched_wall` moved
+//!   by PR 7543 (`oneround/conic-pair-readers`: the plane door's roots
+//!   on a circle held at its centre are the crest ± the half-chord read
+//!   from the extreme that crossed the less, `Height::roots`, where they
+//!   were `acos(−d₀/R)` about the crest; equal in ℝ), from
+//!   `0xd6d3_dbb7_1e3f_5f8f` and `0xe61d_4386_75ed_2af5`: the same 28 and
+//!   72 positions and the same triangles, 4 and 10 rim points moved by at
+//!   most 3.3e-16 m.
 //! - trimmed on NURBS: `loft_prism` (walls of degree 1×2) and
 //!   `swept_elbow` (1×3), the described-NURBS lane with its
 //!   hull-derived certificate and its cert-driven refinement;

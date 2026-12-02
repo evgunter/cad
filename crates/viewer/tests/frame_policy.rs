@@ -359,12 +359,13 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
         AdmissionFault::NotDrawn { .. } => 3,
         AdmissionFault::InTheWorld { .. } => 4,
         AdmissionFault::NotEvaluated { .. } => 5,
-        AdmissionFault::InNoSpace { .. } => 6,
+        AdmissionFault::DrawnOnAFrame { .. } => 6,
         AdmissionFault::DrawnInSpaces(_) => 7,
         AdmissionFault::NoSpace { .. } => 8,
-        AdmissionFault::MovedSpace { .. } => 9,
-        AdmissionFault::NoSuchSpace { .. } => 10,
-        AdmissionFault::NotShown { .. } => 11,
+        AdmissionFault::Stranded { .. } => 9,
+        AdmissionFault::MovedSpace { .. } => 10,
+        AdmissionFault::NoSuchSpace { .. } => 11,
+        AdmissionFault::NotShown { .. } => 12,
     }
 }
 
@@ -398,8 +399,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NotEvaluated {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
         },
-        AdmissionFault::InNoSpace {
+        AdmissionFault::DrawnOnAFrame {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            into: Some(Box::new(spoken_space(25))),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
@@ -407,6 +409,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         }),
         AdmissionFault::NoSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+        },
+        AdmissionFault::Stranded {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
         },
         AdmissionFault::MovedSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
@@ -2008,8 +2013,6 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         node: index.parts().first().expect("a part").node(),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let refusal = pickindex::PickError::HitTest(pncad::select::HitTestError::Ambiguous {
@@ -2138,9 +2141,8 @@ fn the_agreement_check_compares_faces_and_ignores_answers_nobody_asked_for() {
     assert_eq!(report.from_ray, vec![face.clone()]);
     assert!(report.to_string().contains("disagree"));
 
-    // **A certified tie the id pass chose inside is NOT a
-    // disagreement.** The kernel said these two faces cannot be
-    // ordered; the rasterizer picking one of them is depth rounding,
+    // **A tie the id pass chose inside is NOT a disagreement.** The
+    // kernel said the band does not order these two faces; the rasterizer picking one of them is depth rounding,
     // not a contradiction. A name from OUTSIDE the tie still is one,
     // and the sentence says the ray path was tied.
     let others: Vec<_> = index
@@ -2245,7 +2247,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
 
     // A cursor ON a drawn edge of the plate: the priority rule answers
     // with the edge, and the GPU would answer with the patch behind it.
-    let (cursor, edge) = index
+    let (edge, faces) = index
         .edges_in(common::copy_of(session.committed_doc(), extrude), 0)
         .iter()
         .find_map(|&id| {
@@ -2262,23 +2264,27 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
             let ndc = camera.project(mid, aspect).ok()??;
             let cursor = pane.cursor_of([ndc[0], ndc[1]])?;
             let hovered = index.hovered_at(eval, &camera, pane, cursor).ok()?;
+            // An edge with a face under its cursor: at a silhouette the
+            // ray through the edge's own midpoint can pass just outside
+            // the body, as its rounding puts it, and then no face is
+            // under it — the edge is hovered all the same (an outline is
+            // in the contest), and the comparison below has no face to
+            // read.
+            let faces = index
+                .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
+                .ok()?;
             match hovered {
-                Some(Hovered::Edge(edge)) => Some((cursor, edge)),
+                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((edge, faces)),
                 _ => None,
             }
         })
-        .expect("some drawn edge of the plate is hoverable from its own midpoint");
+        .expect("some drawn edge of the plate is hoverable from its own midpoint, over a face");
 
     // One face under an ordinary edge cursor, the two faces the edge
     // divides where the cursor is on their shared pixels — the ray
     // path's whole answer either way, which is what the id buffer's
     // cross-check is compared against.
-    let faces = index
-        .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
-        .expect("the cursor un-projects");
-    let face = faces
-        .first()
-        .expect("an edge is only reachable where its body is, so a face is under it too");
+    let face = faces.first().expect("the edge was chosen over a face");
     let id = *index
         .ids_of_target(face)
         .first()
@@ -3746,8 +3752,6 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         node: RecipeNodeId::new(0, tagged(3)),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let cases = [

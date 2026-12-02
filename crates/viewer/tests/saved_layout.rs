@@ -15,9 +15,9 @@ use crate::common;
 use common::asm;
 use pncad::document::{Doc, DocumentId, Frame, RecipeNodeId, VarId, content_pin, save};
 use pncad::geom_core::Tol;
-use viewer::display::Unheld;
+use viewer::display::{FrameKey, Unheld};
 use viewer::frame::outcome_notices;
-use viewer::layout::{self, Layout, LayoutFault, LayoutReport, Skipped};
+use viewer::layout::{self, Layout, LayoutFault, LayoutReport, SavedKey, Skipped};
 use viewer::session::{DocSession, OpOutcome, SessionOp};
 
 /// A session over a new empty document saved into `bench`'s directory,
@@ -214,9 +214,9 @@ fn a_frame_for_a_missing_space_is_dropped_and_reported() {
     let two_said = parsed
         .frames
         .iter()
-        .find(|saved| saved.space == two)
+        .find(|saved| saved.key.frame_key() == two.into())
         .expect("the second space's frame")
-        .space_said
+        .said
         .clone();
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
     session.pump();
@@ -230,7 +230,7 @@ fn a_frame_for_a_missing_space_is_dropped_and_reported() {
     let [dropped] = opened.layout.dropped.as_slice() else {
         panic!("one frame dropped: {:?}", opened.layout);
     };
-    assert_eq!((dropped.space, &dropped.why), (two, &Unheld::Gone));
+    assert_eq!((dropped.key, &dropped.why), (two.into(), &Unheld::Gone));
     let notices = said(&opened);
     assert!(
         notices.iter().any(|text| text.contains(&two_said)),
@@ -423,13 +423,17 @@ fn a_layout_is_read_by_the_preferences_posture() {
     let second = layout
         .frames
         .iter()
-        .position(|saved| saved.space == two)
+        .position(|saved| saved.key.frame_key() == two.into())
         .expect("the second space's frame");
     let cases: [(&str, String); 5] = [
         ("a stray key", format!("extra = 1\n{text}")),
         (
             "a frame on the world",
-            spoil(&|l| l.frames[second].space = VarId::WORLD),
+            spoil(&|l| {
+                if let SavedKey::Space { space, .. } = &mut l.frames[second].key {
+                    *space = VarId::WORLD;
+                }
+            }),
         ),
         (
             "a mirror",
@@ -497,3 +501,116 @@ fn a_layout_is_read_by_the_preferences_posture() {
         assert_eq!(said(&opened).len(), 1, "{why}: said");
     }
 }
+
+/// **A free profile's frame is saved with no witness and reopens where
+/// it was moved; a saved one the opened document no longer holds is
+/// dropped and said** (IDENTITY DI5: a node id names one authored node
+/// across history, so the node is its own witness).
+///
+/// *Breaks if* a save keeps no profile frame, an open does not restore
+/// it, or a frame for a deleted profile is restored or dropped silently.
+#[test]
+fn a_free_profiles_frame_reopens_where_it_was_moved() {
+    let tol = Tol::witness();
+    let bench = asm::bench("saved-layout-profile", tol);
+    let (mut session, path) = authored(&bench, "profile", tol);
+    let profile = session
+        .perform(SessionOp::AddProfile {
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+        })
+        .made
+        .expect("a profile");
+    let extruded = session.perform(SessionOp::AddExtrude {
+        profile,
+        distance: viewer::test_support::len(0.01),
+    });
+    assert!(extruded.refusal.is_none(), "{:?}", extruded.refusal);
+    session.pump();
+    let moved = Frame::translation([0.0, 0.05, 0.0]);
+    free_move(&mut session, profile, moved);
+    let key = FrameKey::Profile(profile);
+    assert_eq!(saved(&mut session, &path).layout, LayoutReport::default());
+    let text = layout_text(&path);
+    let (parsed, skipped) = Layout::parse(&text).expect("parses");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(
+        parsed
+            .frames
+            .iter()
+            .map(|saved| &saved.key)
+            .collect::<Vec<_>>(),
+        vec![&SavedKey::Profile(profile)],
+        "one frame, keyed by the profile, with no witness: {text}"
+    );
+
+    let (mut reopened, opened) = open_fresh(&path, tol);
+    assert_eq!(opened.layout, LayoutReport::default(), "nothing dropped");
+    assert_eq!(
+        reopened.display().free_move_of(key).copied(),
+        Some(moved),
+        "the profile reopens where it was moved"
+    );
+
+    let profile_said = parsed.frames[0].said.clone();
+    let deleted = reopened.perform(SessionOp::DeleteNode { node: profile });
+    assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+    saved(&mut reopened, &path);
+    std::fs::write(layout::path_of(&path), &text).expect("the stale layout is put back");
+    let (gone, opened) = open_fresh(&path, tol);
+    assert!(gone.display().free_move_of(key).is_none());
+    let [dropped] = opened.layout.dropped.as_slice() else {
+        panic!("one frame dropped: {:?}", opened.layout);
+    };
+    assert_eq!((dropped.key, &dropped.why), (key, &Unheld::Gone));
+    assert!(
+        said(&opened)
+            .iter()
+            .any(|text| text.contains(&profile_said) && text.contains("no such profile")),
+        "said by the profile's saved name, {profile_said:?}: {:?}",
+        said(&opened)
+    );
+}
+
+/// **A space's saved frame reads and writes as it always has**: the text
+/// a layout held before frames could be keyed by a profile parses to a
+/// space-keyed frame and is written back byte for byte; a space's frame
+/// that also carries a profile's key is not read.
+#[test]
+fn a_space_frames_text_is_the_one_it_always_was() {
+    let text = PINNED_LAYOUT;
+    let (layout, skipped) = Layout::parse(text).expect("parses");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let [saved] = layout.frames.as_slice() else {
+        panic!("one frame: {layout:?}");
+    };
+    assert!(
+        matches!(&saved.key, SavedKey::Space { witness_said, .. } if witness_said == "box (N2)"),
+        "{saved:?}"
+    );
+    assert_eq!(saved.said, "the space of box (N2)");
+    assert_eq!(layout.to_text(), text, "written back as it was read");
+
+    let stray = text.replace(
+        "witness_said = ",
+        "profile_said = \"a profile\"\nwitness_said = ",
+    );
+    let (layout, skipped) = Layout::parse(&stray).expect("parses");
+    assert!(layout.frames.is_empty(), "{layout:?}");
+    assert!(
+        matches!(&skipped[..], [Skipped::Frame { index: 0, why }] if why.contains("profile_said")),
+        "{skipped:?}"
+    );
+}
+
+/// The text one space's frame was saved as before a frame could be keyed
+/// by a profile.
+const PINNED_LAYOUT: &str = r#"document = "5d50d07843f04b8e9be749c23e800c89"
+
+[[frame]]
+columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+space = "1:3fa9c1d2a0b1c3d4"
+space_said = "the space of box (N2)"
+translation = [0.0, 0.0, 0.05]
+witness = "2:1b2c3d4e5f607182"
+witness_said = "box (N2)"
+"#;

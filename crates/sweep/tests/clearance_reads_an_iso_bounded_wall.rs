@@ -359,7 +359,7 @@ fn a_wall_cell_enclosure_narrows_as_it_halves() {
         .body
         .face_surface(outer)
         .unwrap()
-        .map_scalar(I::from_certified);
+        .map_scalar(geom_core::lift::Stated(I::from_certified));
     let Surface::Nurbs(net) = &surface else {
         panic!("the wall is a NURBS face");
     };

@@ -315,11 +315,19 @@ mod test_support_impl;
 // separates it from `fixtures`.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_meeting;
 // The n-ary union's holdings read back for a row, and the rejoin
 // oracle, shared with sweep's rows over curved members.
@@ -1748,10 +1756,9 @@ pub use finish::finishes_on_this_thread;
 pub use finish::{
     AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
     FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
-    finish, finish_assembled, session_box_at, take,
+    finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
-pub use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
 pub use pieces::PieceSortError;

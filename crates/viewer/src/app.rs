@@ -390,6 +390,13 @@ pub struct ViewerApp {
     /// between two faces of the same feature leaves the set equal and
     /// correctly rebuilds nothing.
     scene_focus: BTreeSet<u32>,
+    /// The failure-site patches the scene on screen was built with
+    /// (`marks::site`): a scene is a function of these too.
+    scene_site: BTreeSet<u32>,
+    /// **Where every failure's site is lit, this frame** (`marks::site`):
+    /// computed once, in [`ViewerApp::sync_scene`], and handed to the
+    /// scene, the edge lane, the hover and the failed rows.
+    site: marks::SiteMark,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
     scene_placing: Option<crate::display::PreviewedPlacement>,
@@ -1033,6 +1040,8 @@ impl ViewerApp {
             scene_key: None,
             scene_display: None,
             scene_focus: BTreeSet::new(),
+            scene_site: BTreeSet::new(),
+            site: marks::SiteMark::default(),
             scene_placing: None,
             scene_fault: None,
             projection_fault: None,
@@ -1237,6 +1246,7 @@ impl ViewerApp {
         let display_revision = self.session.display().revision();
         let placing = self.placement_preview();
         let Some(index) = self.picks.index() else {
+            self.site = marks::SiteMark::default();
             return;
         };
         let marks::PanelFocus { lit: focus, note } = marks::panel_focus(
@@ -1246,17 +1256,25 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
+        // Where each failure stands, lit on the parts carrying the
+        // bodies it reads: a function of the landed pair, which the index
+        // draws, taken once for the frame.
+        let view = self.session.display_view().placing(placing.clone());
+        self.site = self
+            .session
+            .landed_pair()
+            .map(|(doc, run)| marks::site(index, doc, run, &view))
+            .unwrap_or_default();
+        let site = self.site.faces.clone();
         if !rebuilt
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
+            && self.scene_site == site
             && self.scene_placing == placing
         {
             return;
         }
-        match index.scene_focused(
-            &self.session.display_view().placing(placing.clone()),
-            &focus,
-        ) {
+        match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
                 // leaves the empty picture on screen with no key, so
@@ -1269,6 +1287,7 @@ impl ViewerApp {
                 self.scene_key = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
+                self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.revision = self.revision.wrapping_add(1);
@@ -1299,6 +1318,7 @@ impl ViewerApp {
                 // focus change retries it, and an unchanged frame does not.
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
+                self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
             }
@@ -1357,6 +1377,7 @@ impl ViewerApp {
         self.scene_key = None;
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
+        self.scene_site = BTreeSet::new();
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -2545,12 +2566,23 @@ impl eframe::App for ViewerApp {
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
         // The editor draws on the profile's own plane
-        // ([`sketch::profile_plane`]).
+        // ([`sketch::profile_plane`]), carried as the committed drawing
+        // of the node it edits is ([`DisplayView::outline_map`]), so
+        // opening the edit of a moved profile leaves it where it was.
         let (tol, delta) = (self.session.tol(), self.delta.get());
+        let edited_plane = sketch::carried_plane(
+            sketch::profile_plane(),
+            self.drafts.profile_edit.as_ref().and_then(|edit| {
+                display.outline_map(
+                    sketch::edited_frame(self.session.committed_doc(), edit.node),
+                    None,
+                )
+            }),
+        );
         let (edit_preview, edit_built) = held
             .as_ref()
             .filter(|_| self.profile_drawn.edit)
-            .map(|held| sketch::drawn(sketch::profile_plane(), &held.loops, tol, delta))
+            .map(|held| sketch::drawn(edited_plane, &held.loops, tol, delta))
             .map_or((None, None), |(preview, built)| {
                 (Some(preview), Some(built))
             });
@@ -2642,6 +2674,7 @@ impl eframe::App for ViewerApp {
                     notation: &mut notation,
                     drafts: &mut self.drafts,
                     display: &display,
+                    site: &self.site,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -2815,6 +2848,9 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) drafts: &'a mut Drafts,
     /// The display snapshot this frame draws and picks under.
     pub(crate) display: &'a DisplayView,
+    /// Where every failure's site is lit this frame
+    /// ([`ViewerApp::sync_scene`], `marks::site`).
+    pub(crate) site: &'a marks::SiteMark,
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the tree's and the Properties
     /// pane's checkboxes read.

@@ -85,11 +85,16 @@ crates/topo/src/boolean/node.rs 3
 crates/topo/src/boolean/overlap.rs 1
 # recl: recl_edges classifies every mention pair: NOT A SEARCH.
 crates/topo/src/boolean/recl.rs 3
-# reduce: arc_chain_reaches' walk (1): NOT A SEARCH; spline_interior (2)
-# and spline_wall_event (1), which crossing is the event: WHICH.
-# (first_unsupported_pair's two box reads left with main's operand gate,
-# e4516384d5; wall_crossing's went to face_reading with its meetings.)
-crates/topo/src/boolean/reduce.rs 4
+# reduce: arc_chain_reaches' walk (1): NOT A SEARCH; spline_interior (2),
+# spline_wall_event (1) and the planar lane's spline roots (1, each placed
+# by face_reading::place_meeting until the first the face holds), which
+# crossing is the event: WHICH. settled_on_locus in settle_deferred's
+# fragment walk (1; the sweep's call sits in no loop the counter reads):
+# the fragment's own event, which every later step of the pair needs: NOT
+# A SEARCH. (first_unsupported_pair's two box reads left with main's
+# operand gate, e4516384d5; wall_crossing's went to face_reading with its
+# meetings.)
+crates/topo/src/boolean/reduce.rs 6
 # rim_wedge: departures's two cover reads: WHICH, the first piece whose
 # covers settle the kind (EdgeKindUnread, Mixed, NoEdge) answers, and
 # pieces can answer different kinds (QML T4; the site says so); reach's

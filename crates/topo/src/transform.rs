@@ -1137,7 +1137,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, a, u_ref),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
                 -1.0,
             ),
@@ -1153,7 +1153,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, a, u_ref),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
                 -1.0,
             ),

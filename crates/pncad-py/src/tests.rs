@@ -691,7 +691,7 @@ fn picking_refusal_tags_are_stable() {
         "evaluation_of_another_document"
     );
 
-    // The certified tie between faces, under the word the name-level
+    // The tie between faces, under the word the name-level
     // interrogation already answers with for "this denotes more than
     // one thing".
     assert_eq!(
@@ -2199,7 +2199,7 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
             error: BlendError::NonpositiveSize { size: -1.0 },
-            edge: None,
+            site: Box::default(),
         }),
         ("chamfer", Some("nonpositive_size"))
     );
@@ -3212,6 +3212,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
         BlendDecision::TurnOverrunChord,
         BlendDecision::TurnFeet,
         BlendDecision::MitreSection,
+        BlendDecision::CarrierFrame,
     ] {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
@@ -4462,7 +4463,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chain_not_connected",
             "chain_not_g1",
             "chamfer_arm_unsupported",
+            "computed_size",
             "convexity_sign_flip",
+            "corner_ring",
             "escalated",
             "face_clearance",
             "face_clearance_uncertified",
@@ -4994,6 +4997,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "sliver_join",
             "sliver_rim",
             "smooth_join_refuted",
+            "wall_invariant",
         ],
         delegates: &[],
     },
@@ -5809,6 +5813,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_axis",
             "vertex_crosses_axis",
             "void_insertion",
+            "wall_invariant",
+            "wall_radius",
         ],
         delegates: &[],
     },
@@ -6798,6 +6804,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact, as `circle_circle`.
     ("vertex_on_ring_edge", 2),
     ("vertex_vertex", 4),
+    // One fact at the two sweeps: a wall whose mint contradicted the
+    // profile's validation.
+    ("wall_invariant", 2),
     ("wrong_kind", 2),
 ];
 

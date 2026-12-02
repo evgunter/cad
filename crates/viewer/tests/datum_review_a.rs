@@ -71,9 +71,10 @@ fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]
     let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
         panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
     };
-    let pncad::document::ValuePayload::Datum(frame) = &value.payload else {
+    let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a frame")
     };
+    let frame = held.frame();
     let o = frame.origin();
     let z = frame.w().get();
     ([o.x, o.y, o.z], [z.x, z.y, z.z])
@@ -409,7 +410,6 @@ fn a_datum_in_a_copied_space_is_drawn_with_the_copy() {
 /// Design: "a mate may read a datum at all-zero values". A datum mated
 /// on another datum at zero, through each kind, at each sense, lands.
 #[test]
-#[ignore = "work/formwords/a-datum-mated-on-a-datum-at-zero-levers-its-pole-over-nothing.md"]
 fn a_datum_mates_on_a_datum_at_zero_by_every_kind() {
     let tol = Tol::witness();
     let mut failed = Vec::new();
@@ -437,6 +437,46 @@ fn a_datum_mates_on_a_datum_at_zero_by_every_kind() {
                 failed.push(format!("{kind:?} flip {flip}: {:?}", tool.pending()));
             }
         }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// New plane on a part's bottom face, the part at its space's origin: a
+/// datum plane-mated flush on the copy's start cap (`z = 0`), with no
+/// offset, lands at each sense. Its own fold carries nothing, so it
+/// decides its pole over the session box alone (`[placement.datums]`).
+#[test]
+fn a_datum_flush_on_a_cap_through_its_spaces_origin_lands_at_each_sense() {
+    let tol = Tol::witness();
+    let mut failed = Vec::new();
+    for flip in [false, true] {
+        let (doc, block, _) = viewer::test_support::boss_on_block("review-a-flush", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
+        let doc = session.doc();
+        let copy = copy_of(doc, block);
+        let mut tool = MateTool::edit(doc, datum).expect("opens");
+        tool.add_mate(VarKind::Plane);
+        assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
+        tool.set_sense(0, flip);
+        session.pump();
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let Some(op) = tool.offer(doc, ev, tol, |op| session.bundle_door(op)) else {
+            failed.push(format!("flip {flip}: {:?}", tool.pending()));
+            continue;
+        };
+        let outcome = session.perform(op);
+        assert!(
+            outcome.refusal.is_none(),
+            "flip {flip}: {:?}",
+            outcome.refusal
+        );
+        session.pump();
+        let (o, z) = datum_frame(&session, datum);
+        assert!(
+            o.iter().all(|c| c.abs() < 1e-12) && (z[2].abs() - 1.0).abs() < 1e-12,
+            "flip {flip}: the datum stands on the cap, at the origin along ±z: {o:?} {z:?}"
+        );
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }

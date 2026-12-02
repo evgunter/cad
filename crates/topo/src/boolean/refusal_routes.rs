@@ -43,11 +43,10 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
+pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
-use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
-pub use geom_brep::{SectionRadius, TorusConvention};
 
 /// The proximity lever as a literal, for `concat!`: the move a
 /// coincidence every verdict of which passes names.
@@ -152,9 +151,6 @@ pub enum BooleanDecision {
     /// Whether a length to measure an angle over is positive, at a gate
     /// that meters a reading by it.
     LeverArm(LeverArm),
-    /// Whether a section operand's radius is positive, the arm's guard
-    /// before it classifies any pose.
-    Radius(SectionRadius),
     /// Where a straight edge crosses a cylinder wall: a rung of the line
     /// × wall quadratic.
     WallRoots(WallRung),
@@ -1269,15 +1265,12 @@ impl BooleanDecision {
         }
     }
 
-    /// The decision a conic root lane's escalation came from: a
-    /// crossing decision as the fault routes it, and otherwise a
-    /// coincidence between the plane and the conic, with what the door
-    /// read of the declaration ahead of it.
-    pub(crate) fn of_conic_root(fault: ConicRootFault, read: DeclarationRead) -> Self {
-        fault.decision().map_or(
-            Self::Coincidence(Coincide::EdgeOnPlane, read),
-            Self::Crossing,
-        )
+    /// The decision the planar lane escalates a curved edge's coincidence
+    /// with a face's plane on (a pose rung read in band against the plane:
+    /// its plane parallel to the face's at an offset in band, its belly
+    /// grazing it), with what the door read of the declaration ahead of it.
+    pub(crate) const fn of_plane_coincidence(read: DeclarationRead) -> Self {
+        Self::Coincidence(Coincide::EdgeOnPlane, read)
     }
 
     /// The decision a lever-armed reading escalated on at `gate`: its arm
@@ -1319,7 +1312,6 @@ impl BooleanDecision {
                 "which way a ring that the cut of a coincident face closes winds"
             }
             Self::LeverArm(gate) => gate.subject(),
-            Self::Radius(radius) => radius.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
                 "whether an edge runs parallel to a cylinder's axis"
             }
@@ -1474,14 +1466,6 @@ impl BooleanDecision {
             // is a size a smaller tolerance decides positive
             // (`geom_brep::enters`'s arm gate carries its margin).
             Self::LeverArm(gate) => gate.ending(),
-            Self::Radius(SectionRadius::Cylinder) => Ending::Sized(SectionRadius::Cylinder.sized()),
-            // The cylinder's guard asks first, and a cylinder meeting a
-            // coaxial sphere is the narrower, so an in-band sphere radius
-            // here belongs to a pair that does not meet, which the frame
-            // refuses at every smaller tolerance.
-            Self::Radius(SectionRadius::Sphere) => {
-                Ending::Lever(SectionRadius::Sphere.sized().lever)
-            }
             // The margin is the edge's drift off its distance from the
             // axis over its own length. A positive one has roots to find;
             // a zero one is a constant residual, which every edge-sweep
@@ -1886,9 +1870,6 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
                 }
-                BooleanDecisionKind::Radius => {
-                    SectionRadius::iter().map(BooleanDecision::Radius).collect()
-                }
                 BooleanDecisionKind::WallRoots => {
                     WallRung::iter().map(BooleanDecision::WallRoots).collect()
                 }
@@ -2176,19 +2157,6 @@ pub(in crate::boolean) mod tests {
                     "Recourse: move the geometry so that edge's faces clearly run farther and none \
                      curves tightly there",
                     SizedPass::Positive,
-                ),
-            ),
-            BooleanDecision::Radius(SectionRadius::Cylinder) => (
-                "whether a cylinder's radius is positive",
-                Ending::Sized(
-                    "Recourse: make the cylinder's radius clearly larger than the tolerance",
-                    SizedPass::Positive,
-                ),
-            ),
-            BooleanDecision::Radius(SectionRadius::Sphere) => (
-                "whether a sphere's radius is positive",
-                Ending::Lever(
-                    "Recourse: make the sphere's radius clearly larger than the tolerance",
                 ),
             ),
             BooleanDecision::WallRoots(WallRung::AxisParallel) => (
@@ -2811,18 +2779,36 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn an_ellipse_carrier_escalation_is_routed_by_door() {
         let b = band();
-        let rows = [(
-            "ellipse_minor_positive",
-            "whether the curve's minor semi-axis is positive",
-        )];
-        for (predicate, subject) in rows {
+        // A size's escalation, and the frame mint's (its normal's or
+        // seam's length undecided in band), take the one route.
+        let size = |diag| geom::EllipseInvalid::Escalated(diag);
+        let frame = |diag| {
+            geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Escalated(diag),
+            })
+        };
+        type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
+        let rows: [(&str, &str, Carrier); 2] = [
+            (
+                "ellipse_minor_positive",
+                "whether the curve's minor semi-axis is positive",
+                size,
+            ),
+            (
+                "ellipse_frame",
+                "whether the ellipse's frame has a basis",
+                frame,
+            ),
+        ];
+        for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
                 predicate: Some(predicate),
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
                 face: crate::entity::FaceKey::default(),
-                source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)),
+                source: geom_brep::SectionError::Carrier(carrier(diag)),
             };
             let split = crate::SplitError::Join(join()).render(geom_brep::recourse::Reading::Build);
             let boolean = BooleanError::from(join()).render(geom_brep::recourse::Reading::Build);
@@ -2849,8 +2835,8 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// **The conic root lane ends alike at the split and the Boolean**,
-    /// rung by rung, through the one routing ([`ConicRootFault::decision`]):
+    /// **The planar lane ends alike at the split and the Boolean**, rung
+    /// by rung, through its one map ([`crate::boolean::reduce::plane_refused`]):
     /// a crossing rung renders the same sentence at both doors, its
     /// subject and its decision's ending; a rung that asks whether the
     /// plane coincides with the conic states its own subject at the split,
@@ -2870,36 +2856,42 @@ pub(in crate::boolean) mod tests {
         );
         let faults = [
             (
-                ConicRootFault::PlaneParallel(diag),
                 pose(PoseRung::PlaneParallel),
                 "whether a curved edge's plane is parallel to the plane that cuts it",
+                false,
             ),
             (
-                ConicRootFault::BellyGraze(diag),
                 pose(PoseRung::BellyGraze),
                 "whether a plane cuts a curved edge, grazes it or misses it",
+                false,
             ),
             (
-                ConicRootFault::CrossingInterior(diag),
                 method(MeetFault::Escalated(diag)),
                 "whether a crossing lands strictly inside its edge",
+                true,
             ),
             (
-                ConicRootFault::RootOrder(diag),
                 method(MeetFault::Touch(diag)),
                 "which of two crossings on an edge comes first",
+                true,
             ),
         ];
-        for (fault, why, subject) in faults {
+        for (why, subject, crossing) in faults {
+            let fault = why;
             let split = SplitReduceError::CrossingEscalated {
                 edge: EdgeKey::default(),
                 fault: why,
             }
             .render(geom_brep::recourse::Reading::Build);
-            let boolean = BooleanError::Escalated {
-                decision: BooleanDecision::of_conic_root(fault, DeclarationRead::Moot),
-                diag,
-            }
+            let boolean = crate::boolean::reduce::plane_refused::<f64>(
+                why,
+                |diag| BooleanError::Escalated {
+                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                    diag,
+                },
+                || panic!("{why:?}: a plane window with a margin reads as the frontier"),
+            )
+            .expect_err("the map refuses every window")
             .render(geom_brep::recourse::Reading::Build);
             for text in [&split, &boolean] {
                 let problems = short_of_the_guard(text, &[]);
@@ -2909,9 +2901,9 @@ pub(in crate::boolean) mod tests {
                 split.starts_with(&format!("{subject} is undecided: {}. ", diag.payload())),
                 "{fault:?}: {split}"
             );
-            match fault.decision() {
-                Some(_) => assert_eq!(split, boolean, "{fault:?}"),
-                None => {
+            match crossing {
+                true => assert_eq!(split, boolean, "{fault:?}"),
+                false => {
                     assert!(
                         split.ends_with(&format!("Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE))
                             && !split.contains("declare"),

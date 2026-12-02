@@ -40,7 +40,7 @@ impl<T: Real> Surface<T> {
                 Err(refuse(Unknown::Unbounded))
             }
             Surface::Sphere { frame, radius } => {
-                Cover::sphere(frame, *radius).ok_or_else(|| refuse(Unknown::NonFinite))
+                Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
             }
             Surface::Torus {
                 frame,

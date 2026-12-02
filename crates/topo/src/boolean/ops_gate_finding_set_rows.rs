@@ -116,7 +116,10 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
     let caps: Vec<crate::FaceKey> = base
         .faces()
         .map(|(f, _)| f)
-        .filter(|&f| matches!(base.face_surface(f), Ok(crate::Surface::Plane { .. })))
+        .filter(|&f| {
+            base.face(f)
+                .is_some_and(|face| matches!(face.surface(), Ok(crate::Surface::Plane { .. })))
+        })
         .collect();
     let [bottom, top] = caps[..] else {
         panic!("the drum has two caps: {caps:?}");

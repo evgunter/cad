@@ -107,7 +107,14 @@ impl Frame {
         let (origin, axis, e1, kind) = match *surface {
             Surface::Cylinder { frame, radius } => {
                 let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (origin, axis, u_ref, Kind::Cylinder { radius })
+                (
+                    origin,
+                    axis,
+                    u_ref,
+                    Kind::Cylinder {
+                        radius: radius.get(),
+                    },
+                )
             }
             Surface::Cone { frame, half_angle } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -115,7 +122,14 @@ impl Frame {
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (center, axis, u_ref, Kind::Sphere { radius })
+                (
+                    center,
+                    axis,
+                    u_ref,
+                    Kind::Sphere {
+                        radius: radius.get(),
+                    },
+                )
             }
             // A spindle sheet's chart is the torus's with `R` signed.
             Surface::Torus {

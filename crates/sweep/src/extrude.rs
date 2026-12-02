@@ -107,7 +107,7 @@ use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, WedgeRefusal};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Tol,
-    Vec3,
+    UnitVec3Error, Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -115,7 +115,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
 use crate::swept::{
-    CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit2, Unit3, cap_plane, decide,
+    CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit3, cap_plane, decide,
     face_surface_key, placed_segment_spec, sketch_chord, sketch_direction,
 };
 
@@ -433,6 +433,22 @@ pub enum ExtrudeError {
         /// The rim's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
+    /// **A wall's premise did not hold**: a step read something of the
+    /// validated profile that its validation had decided otherwise. An
+    /// arc's wall is a cylinder whose radius witness
+    /// ([`geom::Radius::new`]) is minted on the run's band, the band the
+    /// profile's own gate decided that radius positive on
+    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// limit of the input. Carries no recourse: there is nothing the
+    /// caller can change.
+    WallInvariant {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The premise that did not hold.
+        detail: &'static str,
+    },
     /// Two neighbouring stations of a strut's or a cap rim's whole wedge
     /// disagree ([`geom_brep::WedgeVerdict::Mixed`]): a corner beside a
     /// smooth join or two corners of opposite turn bracket a point in the
@@ -535,6 +551,16 @@ impl ExtrudeError {
                 );
                 swept::sliver_text(f, &rim, *escalation)
             }
+            Self::WallInvariant {
+                loop_index,
+                segment_index,
+                detail,
+            } => write!(
+                f,
+                "{detail} (profile loop {loop_index}, segment {segment_index}): the extrude \
+                 contradicted the profile's validation (a kernel bug); nothing about the \
+                 profile needs changing"
+            ),
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the join {edge:?}, {mixed}. {}",
@@ -676,23 +702,11 @@ impl<T: Real> Course<T> {
             Self::Vector { dir, .. } => dir,
         }
     }
-
-    /// The outward normal of the plane a line swept along this course
-    /// lies in, its swept direction `d` (a unit sketch direction) placed
-    /// by `place`: `d × dir`, which is outward for a material-left loop.
-    /// Along the normal that is the frame turning `d`'s right normal
-    /// `(d.y, −d.x)`, negated when the sweep runs against it; along a
-    /// vector, the cross product normalized.
-    fn wall_normal(self, place: Placing<T>, d: Unit2<T>) -> Unit3<T> {
-        match self {
-            Self::Normal { reversed } => {
-                let right = d.right();
-                place.direction(if reversed { right.reversed() } else { right })
-            }
-            Self::Vector { dir, .. } => place.direction(d).cross_normalized(dir),
-        }
-    }
 }
+
+/// The name a vector wall's frame is decided under: its normal
+/// `along × dir`, whose length the obliquity gate leaves near one.
+pub(crate) const EXTRUSION_WALL_FRAME: &str = "extrusion_wall_frame";
 
 /// The extrusion: its vector, the vector's length, and its course. A
 /// depth extrusion's length is its depth, decided positive and swept
@@ -936,7 +950,14 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut bases = Vec::with_capacity(runs.len());
     let (seed, bottom_face, anchor) = if profile::is_full_turn(outer) {
         let seed = body.mvfs(qs[0] + ctx.sweep.w, true)?;
-        let turn = sweep_full_turn(&mut body, ctx, &outer[0], seed.r#loop, qs[0], bottom_cap)?;
+        let turn = sweep_full_turn(
+            &mut body,
+            ctx,
+            (0, &outer[0]),
+            seed.r#loop,
+            qs[0],
+            bottom_cap,
+        )?;
         bases.push(LoopBase {
             hes: vec![turn.near_in_wall],
         });
@@ -999,7 +1020,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 bottom_face,
                 ctx.tol,
                 |b, ring, disc| {
-                    let turn = sweep_full_turn(b, ctx, &segs[0], ring, hq[0], disc)?;
+                    let turn = sweep_full_turn(b, ctx, (li, &segs[0]), ring, hq[0], disc)?;
                     Ok::<_, ExtrudeError>((turn, ()))
                 },
             )?;
@@ -1158,7 +1179,7 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
         n,
         |j| struts[j].he_minus,
         |body, j, faces| {
-            let surface = side_surface(body, ctx, segs, joins, faces, j, qs);
+            let surface = side_surface(body, ctx, segs, joins, faces, (loop_index, j), qs)?;
             let top = placed_segment_spec(&segs[j], ctx.top_place, qs[j] + w, ctx.tol);
             Ok::<_, ExtrudeError>(Some((top, surface)))
         },
@@ -1228,7 +1249,7 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     ctx: SweepContext<T>,
-    seg: &WallSeg<T>,
+    (loop_index, seg): (usize, &WallSeg<T>),
     r#loop: topo::LoopKey,
     q: Point3<T>,
     near_cap: FaceSurface<T>,
@@ -1239,9 +1260,9 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
         core::slice::from_ref(seg),
         &[swept::Join::Corner],
         &[None],
-        0,
+        (loop_index, 0),
         &[q],
-    );
+    )?;
     let far = q + ctx.sweep.w;
     let strut = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
@@ -1300,7 +1321,7 @@ struct LoopSwept {
 /// The surface spec of the wall over collapsed segment `j`, from the
 /// loop's [`swept::Join`]s and the walls minted so far (`faces`, in
 /// segment order). A line is one wall on a fresh plane through its
-/// start vertex: its normal the course's ([`Course::wall_normal`]),
+/// start vertex: its normal `d × dir` for the swept direction `d`,
 /// outward for a material-left loop, its chart along the swept
 /// segment's direction. An arc is one wall on a fresh cylinder
 /// (turn-signed axis, crate docs) whose `u_ref` is the frame turning
@@ -1310,22 +1331,29 @@ struct LoopSwept {
 /// segment's [`WallSeg::wall_sense`]: a concave arc's wall has its
 /// material outside the carrier cylinder, against the outward-radial
 /// chart normal.
-fn side_surface<T: Real>(
+///
+/// # Errors
+///
+/// A vector wall's frame that does not mint: its normal
+/// `along × dir` under [`EXTRUSION_WALL_FRAME`], which the obliquity
+/// gate leaves unit, as [`ExtrudeError::ExtrusionEscalated`] in band and
+/// [`ExtrudeError::DegenerateExtrusion`] otherwise.
+fn side_surface<T: Decide>(
     body: &Body<T>,
     ctx: SweepContext<T>,
     segs: &[WallSeg<T>],
     joins: &[swept::Join],
     faces: &[Option<FaceKey>],
-    j: usize,
+    (loop_index, j): (usize, usize),
     qs: &[Point3<T>],
-) -> FaceSurface<T> {
+) -> Result<FaceSurface<T>, ExtrudeError> {
     let place: Placing<T> = ctx.place.into();
     let sweep = ctx.sweep;
     let course = sweep.course;
     let sense = segs[j].wall_sense;
     if let Some(f) = swept::shared_wall(joins, faces, j) {
         let key = face_surface_key(body, f);
-        return FaceSurface::Shared { key, sense };
+        return Ok(FaceSurface::Shared { key, sense });
     }
     let surface = match segs[j].chord.kind.get() {
         // A line wall's origin is the middle of the wall, from the
@@ -1338,10 +1366,10 @@ fn side_surface<T: Real>(
         // Along the normal the wall's frame is the sketch frame turned
         // onto the segment's direction ([`Placing::frame_toward`]), its
         // axes re-chosen among their own so the normal is the right
-        // normal the course signs ([`Course::wall_normal`]): rigid by
-        // construction, so nothing is re-squared. Along a vector the
-        // normal is a cross product normalized, which no frame's axis
-        // is, and the wall is squared from its two directions.
+        // normal the course signs: rigid by construction, so nothing is
+        // re-squared. Along a vector the normal is a cross product, which
+        // no frame's axis is, and the wall's frame is minted from it and
+        // the direction, its length decided.
         SegmentKind::Line { .. } => {
             let (d, length) = sketch_chord(&segs[j]);
             let along = place.direction(d);
@@ -1369,9 +1397,20 @@ fn side_surface<T: Real>(
                     };
                     geom::Frame::of_motion(&wall.with_origin(origin))
                 }
-                Course::Vector { .. } => {
-                    geom::Frame::new(origin, course.wall_normal(place, d).get(), along.get())
-                }
+                Course::Vector { dir, .. } => RigidMotion::from_axis_and_reference(
+                    origin,
+                    along.get().cross(dir.get()),
+                    along.get(),
+                    EXTRUSION_WALL_FRAME,
+                    ctx.band,
+                )
+                .map(|m| geom::Frame::of_motion(&m))
+                .map_err(|e| match e.error {
+                    UnitVec3Error::Escalated(source) => ExtrudeError::ExtrusionEscalated { source },
+                    UnitVec3Error::Degenerate
+                    | UnitVec3Error::NonFiniteLength
+                    | UnitVec3Error::UnderflowedLength => ExtrudeError::DegenerateExtrusion,
+                })?,
             };
             Surface::Plane { frame }
         }
@@ -1396,13 +1435,22 @@ fn side_surface<T: Real>(
             } else {
                 turned
             };
+            // The wall comes to exist here: its radius is the arc's,
+            // which the profile's gate decided positive on this band.
+            let radius = geom::Radius::new(arc.radius, ctx.band).map_err(|_| {
+                ExtrudeError::WallInvariant {
+                    loop_index,
+                    segment_index: segs[j].chord.canonical_segment,
+                    detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+                }
+            })?;
             Surface::Cylinder {
                 frame: geom::Frame::of_motion(&turned.with_origin(c_world)),
-                radius: arc.radius,
+                radius,
             }
         }
     };
-    FaceSurface::New { surface, sense }
+    Ok(FaceSurface::New { surface, sense })
 }
 
 /// Re-describes one cap–wall rim by its whole wedge

@@ -975,6 +975,35 @@ pub fn session_box_at<T: geom_core::Decide>(
     }
 }
 
+/// **Whether points that stand for geometry which is no body lie in the
+/// session box** — a drawn outline the viewer moves, say — by the one
+/// decision a body is asked ([`session_box_at`]'s box family): their
+/// largest `|coordinate|`, plus `slack`, the caller's bound on how far
+/// the geometry between them stands past them (a chord's sagitta), read
+/// as a reach bounded from above.
+///
+/// # Errors
+///
+/// [`NotFinished`] holding [`ValidationError::OutsideSessionBox`], or
+/// the band's finding.
+pub fn points_in_session_box(
+    points: impl IntoIterator<Item = geom_core::Point3<f64>>,
+    slack: f64,
+    tol: Tol,
+) -> Result<(), NotFinished> {
+    let band = geom_core::Band::linear(tol)
+        .map_err(|error| NotFinished::new(vec![ValidationError::Band { error }]))?;
+    // A NaN coordinate reads as past the box, never as no reach.
+    let reach = points
+        .into_iter()
+        .flat_map(|p| [p.x, p.y, p.z])
+        .map(|c| if c.is_nan() { f64::INFINITY } else { c.abs() })
+        .fold(0.0, f64::max)
+        + slack;
+    crate::session_box::reach_in_session_box(reach, band)
+        .map_err(|finding| NotFinished::new(vec![finding]))
+}
+
 /// **`body` under `iso`**, the reflection's reversal included and its
 /// rows dropped ([`crate::mirror`]): the data map behind every `moved`
 /// door. A reflected image's rows are derived again by the door that

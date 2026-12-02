@@ -103,3 +103,5 @@ Left open: PR 7397 decides the policy.
   - **On CI:** 1.104 s on PR 7553's hosted run.
   - **Locally,** medians of eight interleaved runs: 2.67 s on main `a7522805e0` and 2.70 s on the PR. That is within noise, so the row sits at the bar on main (about 1.09 s there).
   - **What the PR does:** it moves the row to the slow set with that measurement.
+
+**Another sighting (ONEROUND, 2026-12-01).** `sweep::all a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form` straddles the 1.0 s bar by runner: 1.200 s alone (1.200, 1.201, 1.207) on PR 8000's kernel job 142645085062 and 1.201 s on PR 7985's, against 0.875 s on job 142581564625 of the same morning. It reds the fast-set time check of PRs whose diff does not reach it (PR 8000 changes one line of `.config/nextest.toml`).

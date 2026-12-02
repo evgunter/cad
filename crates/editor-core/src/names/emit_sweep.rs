@@ -975,7 +975,7 @@ mod tests {
                     (origin.y - y).abs() < 1e-12
                 }
                 (Wall::Cylinder(r), Surface::Cylinder { radius, .. }) => {
-                    (*radius - r).abs() < 1e-12
+                    (radius.get() - r).abs() < 1e-12
                 }
                 (Wall::Cone, Surface::Cone { .. }) => true,
                 _ => false,

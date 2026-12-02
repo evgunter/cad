@@ -219,6 +219,8 @@ mod a_tangent_joint_on_near_concentric_carriers;
 mod a_thin_cap_keeps_its_digits;
 #[path = "a_torus_off_its_ring_reads_as_at_rest.rs"]
 mod a_torus_off_its_ring_reads_as_at_rest;
+#[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
+mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
 #[path = "a_vertex_on_a_grazing_plane.rs"]
@@ -598,6 +600,8 @@ mod blend_band_reach_oracle;
 mod blend_band_reach_rows;
 #[path = "blend_bore_two_rims.rs"]
 mod blend_bore_two_rims;
+#[path = "blend_carrier_frames_refuse.rs"]
+mod blend_carrier_frames_refuse;
 #[path = "blend_dual_tangent.rs"]
 mod blend_dual_tangent;
 #[path = "blend_margin_payload_interval.rs"]

@@ -83,14 +83,10 @@ use pncad::select::{
     HitTestError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, Ray,
     UnnamedEntity, pick_face,
 };
-// The kernel's certified order over hit intervals, which the
-// cross-group merge below applies to the groups' own answers. A DIRECT
-// edge rather than a new re-export on the façade's root — the ruling
-// `pncad`'s own crate docs state for a type the façade does not carry,
-// and the same one this crate's `bvh` and `Rgba8` edges cite. Spelling
-// the rule again here instead would be the second copy of the door
-// that `TSpan::survivors` and `answer_of` exist to prevent.
-use editor_core::resolve::{Answer, FaceAnswer, TSpan, answer_of, ray_segment_point, ray_triangle};
+// The kernel's band order over the front and a mark beside it: a
+// DIRECT edge rather than a re-export on the façade's root, the ruling
+// `pncad`'s own crate docs state for a door the façade does not carry.
+use editor_core::resolve::{Mark, mark_in_front, pick_front};
 
 use crate::camera::{Camera, CameraError};
 use crate::display::DisplayView;
@@ -1142,9 +1138,9 @@ struct Outline {
     /// Whether the outline is a datum's square ([`PickedKind::Datum`])
     /// rather than a profile's.
     datum: bool,
-    /// The space whose picture it is drawn in
-    /// ([`crate::sketch::CommittedProfile::space`]).
-    space: Option<VarId>,
+    /// The picture it is drawn in
+    /// ([`crate::sketch::CommittedProfile::frame`]).
+    frame: crate::display::FrameKey,
     /// The copy carrying it there
     /// ([`crate::sketch::CommittedProfile::copy`]).
     copy: Option<RecipeNodeId>,
@@ -1161,7 +1157,7 @@ impl Outline {
             node: profile.node,
             loops,
             datum: profile.datum,
-            space: profile.space,
+            frame: profile.frame,
             copy: profile.copy,
         }
     }
@@ -1710,6 +1706,21 @@ impl PickIndex {
         display: &DisplayView,
         focus: &BTreeSet<u32>,
     ) -> Result<SceneMesh, SceneError> {
+        self.scene_marked(display, focus, &BTreeSet::new())
+    }
+
+    /// [`PickIndex::scene_focused`], marking the patches in `site` — a
+    /// failure's site on the bodies it reads (see [`crate::marks::site`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`PickIndex::scene_for`].
+    pub fn scene_marked(
+        &self,
+        display: &DisplayView,
+        focus: &BTreeSet<u32>,
+        site: &BTreeSet<u32>,
+    ) -> Result<SceneMesh, SceneError> {
         let mut parts: Vec<ScenePart<'_>> = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
             // The part's own window, looked up rather than recounted:
@@ -1738,7 +1749,7 @@ impl PickIndex {
             // a body it no longer has.
             return Ok(SceneMesh::nothing(self.key.delta()));
         }
-        SceneMesh::build_parts_focused(&parts, self.key.delta(), focus)
+        SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
     }
 
     /// The nearest face a ray meets, as a stable name.
@@ -1760,124 +1771,39 @@ impl PickIndex {
         self.pick_for(eval, ray, &DisplayView::none())
     }
 
-    /// The nearest face a ray meets **under a display view**: hidden
-    /// bodies are not offered at all (a hidden part is out of the
-    /// pick index exactly as it is out of the picture), and a
-    /// free-moved body is picked WHERE IT IS DRAWN — the ray is
-    /// carried into that space's display-local space through the
-    /// probe frame's inverse, so the picture and the pick answer stay
-    /// one tessellation even while the display displaces it.
-    ///
-    /// **The merge across groups is the kernel's own order**, not a
-    /// comparison of rounded parameters: a group's answer is in front
-    /// of another's only when the whole of its certified interval is
-    /// ([`TSpan::precedes`]), and groups whose intervals overlap are
-    /// the same certified tie the kernel refuses inside one call —
-    /// so this refuses too, with every tied group's hit
-    /// ([`HitTestError::Ambiguous`]). Group order (the unmoved batch
-    /// first, then moved bodies in node order) is the order the
-    /// refusal LISTS them in and decides nothing.
-    ///
-    /// **A group's own refusal does not end the call.** A group that
-    /// cannot order ITS faces has said nothing about another group's,
-    /// and every hit it carries is true — so its tied faces join the
-    /// candidate set and the merge runs over the union. Otherwise a
-    /// tie inside the unmoved batch would shadow a moved body in
-    /// front of it, and the answer would depend on which batch the
-    /// caller's display view happened to split the scene into rather
-    /// than on the geometry.
-    ///
-    /// **Every group's parameters are the caller's ray's.** A moved
-    /// body is picked by that ray carried through its map's inverse,
-    /// and an affine map carries a ray's parameter with it (the carried
-    /// ray at `t` is the caller's at `t`, mapped), so its span needs no
-    /// conversion, rigid map or not, and its point is read off the
-    /// caller's ray at `t`, as `pick_face` reads every hit's. The
-    /// certificate is the carried ray's, which is the caller's to
-    /// within the map's rounding:
-    /// `work/vgeom/a-moved-copys-pick-span-crosses-its-frame-unconverted.md`.
+    /// The face in front along a ray **under a display view**: hidden
+    /// bodies are not offered at all (a hidden part is out of the pick
+    /// index exactly as it is out of the picture), and every part is
+    /// offered as the picture draws it ([`PickIndex::drawn_targets`]),
+    /// so a free-moved body is picked WHERE IT IS DRAWN and the picture
+    /// and the pick answer stay one tessellation. The one ordering rule
+    /// is the kernel's, over every drawn part in one call
+    /// (`pick_face`); a tie between faces is its refusal.
     ///
     /// # Errors
     ///
     /// [`HitTestError`], verbatim from `pick_face` — the pairing arm
-    /// ([`PickIndex::pick`]) included, and refused for the whole call
-    /// before either batch is offered — plus the cross-group
-    /// [`HitTestError::Ambiguous`] this function raises itself.
+    /// ([`PickIndex::pick`]) included.
     pub fn pick_for(
         &self,
         eval: &Evaluation<f64>,
         ray: &Ray,
         display: &DisplayView,
     ) -> Result<Option<PickHit>, HitTestError> {
-        let visible = |part: &&NodePick| !display.hides(part.node(), part.body());
-        // The unmoved parts, one batch per space: the kernel orders
-        // faces within one space only (A9, A11 (2)), and each space is
-        // drawn where the display puts it — today a shown space's
-        // origin at the world's — so the merge below orders the batches
-        // as drawn, which is display, not logic.
-        let mut unmoved: BTreeMap<Option<VarId>, Vec<PickTarget<'_>>> = BTreeMap::new();
-        // A part drawn under a display map (its space's frame, or the
-        // placement editor's preview) is its own group, picked by the
-        // ray carried back through that map. A part's own
-        // frame is the kernel's door's to read ([`pick_face`] reads the
-        // ray into each target's frame), so copies in one space are one
-        // batch the kernel orders.
-        let mut mapped: Vec<&NodePick> = Vec::new();
-        for part in self.parts.iter().filter(visible) {
-            match display_mapped(display, part) {
-                None => {
-                    let space = self.spaces.get(&part.node()).copied();
-                    unmoved.entry(space).or_default().push(part.target());
-                }
-                Some(_) => mapped.push(part),
-            }
-        }
-        // Every group's whole answer, in group order: the unmoved
-        // batches, the world's first, then the moved bodies. A
-        // group that refuses contributes its tied faces rather than
-        // ending the call.
-        let mut candidates: Vec<PickHit> = Vec::new();
-        for targets in unmoved.values() {
-            candidates.extend(group_answer(pick_face(eval, targets, ray))?);
-        }
-        for part in mapped {
-            let targets = [part.target()];
-            let local = drawn_ray(display, part, ray);
-            for hit in group_answer(pick_face(eval, &targets, &local))? {
-                candidates.push(PickHit {
-                    point: ray.origin + ray.dir * hit.t,
-                    ..hit
-                });
-            }
-        }
-        // Across groups, in the parts' order — the order the picture
-        // draws them in — so a tie between bodies of two spaces lists
-        // them as a tie inside one space does.
-        candidates.sort_by_key(|hit| {
-            self.parts
-                .iter()
-                .position(|part| part.node() == hit.node && part.body() == hit.body)
-        });
-        // The kernel's own rule over the whole candidate set, through
-        // the kernel's own callable: the survivors of `precedes`,
-        // grouped by face, then one answer or the refusal.
-        let pairs: Vec<(TSpan, (RecipeNodeId, u32, StableName))> = candidates
+        pick_face(eval, &self.drawn_targets(display), ray)
+    }
+
+    /// **Every part `display` shows, as the picture draws it**: the
+    /// part's target under the display map the view puts its node under
+    /// (a space's free-move frame, the placement editor's draft;
+    /// [`DisplayView::display_map`]), in the parts' order — the order
+    /// the picture draws them in, and the order a tie LISTS them in.
+    fn drawn_targets(&self, display: &DisplayView) -> Vec<PickTarget<'_>> {
+        self.parts
             .iter()
-            .map(|hit| (hit.span(), (hit.node, hit.body, hit.name.clone())))
-            .collect();
-        let at = |face: &FaceAnswer<(RecipeNodeId, u32, StableName)>| PickHit {
-            t: face.span.t,
-            t_lo: face.span.t_lo,
-            t_hi: face.span.t_hi,
-            ..candidates[face.member].clone()
-        };
-        match answer_of(&pairs) {
-            Answer::Miss => Ok(None),
-            Answer::One(face) => Ok(Some(at(&face))),
-            Answer::Ambiguous(faces) => Err(HitTestError::Ambiguous {
-                hits: faces.iter().map(at).collect(),
-            }),
-        }
+            .filter(|part| !display.hides(part.node(), part.body()))
+            .map(|part| drawn_target(display, part))
+            .collect()
     }
 
     /// The face selection a ray denotes, or `None` for a miss.
@@ -2130,7 +2056,7 @@ impl PickIndex {
     ///
     /// The cursor's ray picks a face first, and that answer SEEDS the
     /// search: only the edges of the bodies the cursor is actually over
-    /// are measured — one body ordinarily, and every body a certified
+    /// are measured — one body ordinarily, and every body a
     /// tie names, in the tie's order. That is cheap (those bodies'
     /// polylines, not the document's) and it is what makes the answer
     /// an edge OF the surface under the cursor rather than of whatever
@@ -2157,20 +2083,13 @@ impl PickIndex {
     /// re-picked against everything drawn, and a candidate the surface
     /// hides is rejected rather than selected through the solid.
     ///
-    /// **Hidden is the kernel's order, not a margin.** The chord's own
-    /// crossing of that ray is an interval: the hull of the certified
-    /// spans of its incident triangles' crossings ([`ray_triangle`]),
-    /// and always the span of the chord point the ray passes nearest
-    /// ([`ray_segment_point`]), which is the whole of it at a
-    /// silhouette, where the ray passes outside both incident
-    /// triangles. The chord is hidden exactly when the front set holds
-    /// a span that certainly precedes that interval
-    /// ([`TSpan::survivors`] drops it); overlap is visible. The incident
-    /// triangles are what keep a visible edge visible at grazing
-    /// incidence: the ray through a pixel misses the chord by its own
-    /// rounding, and divided by the cosine to an incident face that
-    /// offset is unbounded, but the front hit it produces IS that
-    /// face's crossing, which the chord's own interval contains.
+    /// **Hidden is the kernel's band order, not a margin.** The chord
+    /// point the probe ray passes nearest is offered to the kernel
+    /// beside every drawn face's crossing (`mark_in_front`), and the
+    /// edge is hidden exactly when the band orders a face in front of
+    /// it. The point lies on the chord's own triangles — and at an end,
+    /// on that end's whole fan — so its own faces never hide it, at any
+    /// grazing angle.
     ///
     /// Determinism: the candidates within the radius are ordered by
     /// `(pixel distance, body's place in the seed, boundary position,
@@ -2182,7 +2101,7 @@ impl PickIndex {
     /// candidates tie it refuses, and an edge is what a cursor on a
     /// shared edge means anyway (below).
     ///
-    /// **A certified tie between faces does not refuse here.** The
+    /// **A tie between faces does not refuse here.** The
     /// seed is the front set ([`PickIndex::front_of`]), and the cursors
     /// where the face pick ties are exactly the cursors an edge is
     /// aimed with — a shared edge's own pixels, or the coincident faces
@@ -2193,7 +2112,7 @@ impl PickIndex {
     ///
     /// [`PickError`]: the camera's refusal for a cursor the viewport
     /// cannot un-project, or the hit-test service's — less the
-    /// certified tie.
+    /// tie.
     pub fn edge_at_for(
         &self,
         eval: &Evaluation<f64>,
@@ -2219,7 +2138,7 @@ impl PickIndex {
 
     /// **The faces under a cursor**, whichever entity the priority rule
     /// would answer with — the ray path's own answer, un-narrowed:
-    /// empty for a miss, one face ordinarily, and the whole certified
+    /// empty for a miss, one face ordinarily, and the whole
     /// TIE where the kernel refuses to name one of them.
     ///
     /// The door the GPU id buffer's cross-check reads
@@ -2239,7 +2158,7 @@ impl PickIndex {
     ///
     /// # Errors
     ///
-    /// As [`PickIndex::edge_at_for`], less the certified tie.
+    /// As [`PickIndex::edge_at_for`], less the tie.
     pub fn faces_under_cursor(
         &self,
         eval: &Evaluation<f64>,
@@ -2260,28 +2179,25 @@ impl PickIndex {
             .collect())
     }
 
-    /// **What is in front on `ray`**: the survivors of the kernel's
-    /// certified order over everything drawn — empty for a miss, one
-    /// hit when the door names one face, and every hit of the
-    /// certified tie when it names several.
+    /// **What is in front on `ray`**: the kernel's front over everything
+    /// drawn (`pick_front`) — empty for a miss, one hit when it names
+    /// one face, and every tied face when it names several.
     ///
     /// A tie is not a refusal here, because the question is not which
-    /// face the ray met. Every survivor is a true crossing that no
-    /// other crossing precedes, so the set is what the occlusion probe
-    /// orders a chord against and what names the bodies the edge
-    /// search is over. Only a caller whose own answer IS a face
-    /// refuses on a set of several ([`PickIndex::hovered_for`]).
+    /// face the ray met: the set is what names the bodies the edge
+    /// search is over. Only a caller whose own answer IS a face refuses
+    /// on a set of several ([`PickIndex::hovered_for`]).
     ///
     /// # Errors
     ///
-    /// [`HitTestError`] from `pick_face`, less the tie.
+    /// [`HitTestError`] from `pick_front`.
     fn front_of(
         &self,
         eval: &Evaluation<f64>,
         ray: &Ray,
         display: &DisplayView,
     ) -> Result<Vec<PickHit>, HitTestError> {
-        group_answer(self.pick_for(eval, ray, display))
+        pick_front(eval, &self.drawn_targets(display), ray)
     }
 
     /// The ray path's answer for a cursor: the un-projection and the
@@ -2345,7 +2261,7 @@ impl PickIndex {
     /// cursor means — and so a tool that needs one kind narrows the
     /// rule ([`PickKinds`]) instead of re-deciding it.
     ///
-    /// **This is where the certified tie costs an answer**, and only
+    /// **This is where the tie costs an answer**, and only
     /// after the priority rule has run: an edge within the radius is
     /// what the cursor means whether or not the faces behind it tie,
     /// and the refusal is raised only for the cursor whose answer
@@ -2650,31 +2566,19 @@ impl PickIndex {
                 .map_err(|error| PickError::Projection { node, body, error })?;
             let [a, b] = candidate.ends;
             let (s, point) = ray_segment_closest(&ray, a, b);
-            // A body edge's own crossing is widened by its incident
-            // triangles' (`own_crossing`); an outline has none, and a
-            // profile drawn on a face ties with that face by its own
-            // point's span alone. A chord point the kernel cannot give
-            // a parameter has nothing to be ordered by, and is not
-            // offered — as a chord point with no pixel is not.
-            let own = match line {
-                Line::Edge(rank) => own_crossing(&ray, bodies[rank], &candidate, s, display),
-                Line::Outline(_) => ray_segment_point(&ray, candidate.ends, s),
+            // The chord point, offered to the kernel's band order beside
+            // every drawn face: a body edge's in its part's own
+            // coordinates (`chord_mark`), an outline's where the picture
+            // draws it. A point lies on its own faces, and a profile
+            // drawn on a face lies on that face, to within rounding, so
+            // neither is hidden by it.
+            let mark = match line {
+                Line::Edge(rank) => chord_mark(bodies[rank], &candidate, s, display),
+                Line::Outline(_) => Mark { on: None, point },
             };
-            let Some(own) = own else {
-                continue;
-            };
-            // Each front span is one face's: the hull of that face's
-            // tied crossings, as the door answers it, a moved copy's
-            // included (`PickIndex::pick_for`).
-            let mut spans: Vec<TSpan> = self
-                .front_of(eval, &ray, display)
-                .map_err(PickError::HitTest)?
-                .iter()
-                .map(PickHit::span)
-                .collect();
-            let own_at = spans.len();
-            spans.push(own);
-            if !TSpan::survivors(&spans).contains(&own_at) {
+            let shown = mark_in_front(eval, &self.drawn_targets(display), &ray, &mark)
+                .map_err(PickError::HitTest)?;
+            if !shown {
                 continue;
             }
             return Ok(Some(match line {
@@ -2761,7 +2665,7 @@ impl PickIndex {
                     }
                     _ => display.outline(
                         outline.node,
-                        outline.space,
+                        outline.frame,
                         outline.copy,
                         &outline.loops,
                     )?,
@@ -2912,67 +2816,16 @@ impl EdgePick {
     }
 }
 
-/// **One group's whole answer as a list**: the one hit, the empty
-/// miss, or the faces it refused with.
-///
-/// A refusal is an ANSWER about the ray — every hit in it is true —
-/// and a group that cannot order its own faces has said nothing about
-/// another group's, so the tie travels to the cross-group merge
-/// instead of ending the call there
-/// ([`PickIndex::pick_for`]), and is the front set
-/// ([`PickIndex::front_of`]). Every other refusal is about the
-/// TARGETS, not the geometry, and propagates.
-fn group_answer(
-    answer: Result<Option<PickHit>, HitTestError>,
-) -> Result<Vec<PickHit>, HitTestError> {
-    match answer {
-        Ok(hit) => Ok(hit.into_iter().collect()),
-        Err(HitTestError::Ambiguous { hits }) => Ok(hits),
-        Err(other) => Err(other),
-    }
-}
-
-/// **The chord's own crossing of `ray`**, as an interval: the hull of
-/// the span of the chord point `a + (b − a)·s`
-/// ([`ray_segment_point`]) and the certified spans of every crossing
-/// `ray` makes with the triangles that point may lie on
-/// ([`ray_triangle`]).
-///
-/// **Read in the part's own frame** (`[placement.frame]`): on the ray
-/// the part's faces in front were certified on ([`faces_ray`]), against
-/// the mesh's own corners. A face in
-/// front that IS one of the chord's triangles is then the same
-/// crossing, bit for bit, so an edge is never hidden by its own face;
-/// read in the world instead, a crossing placed through the maps and
-/// one carried back through them differ by the carry's rounding, which
-/// a posed or moved copy's certificate does not hold. The parameter is
-/// the caller's: an affine map carries it.
-///
-/// **Which triangles.** A point inside the chord lies on the chord's
-/// own triangles
-/// ([`ChordFaces::on_chord`](editor_core::resolve::ChordFaces::on_chord));
-/// a chord END lies on its whole fan
-/// ([`ChordFaces::at_point`](editor_core::resolve::ChordFaces::at_point)).
-/// The fan of an end is taken when the probe pixel IS that end's own
-/// pixel — the pixel walk clamps a cursor past the end onto it exactly
-/// ([`Candidate::along`]) — or when the chord point is the end itself
-/// (`s` clamped there). The pixel is the decision because it holds at
-/// the end whatever `s`'s rounding did: a ray through a vertex's pixel
-/// misses the vertex by its own rounding, `s` is then `0` or `1` give
-/// or take that rounding, and an exact test on `s` alone sends that ray
-/// to the chord's own triangles while the triangle it crosses is
-/// another of the fan's. Away from both ends the fan is not taken, so
-/// the interval does not reach crossings of faces the chord does not
-/// bound.
-///
-/// `None` when the chord point has no finite parameter.
-fn own_crossing(
-    ray: &Ray,
-    part: &NodePick,
+/// **A drawn chord's point as a [`Mark`]**: `a + (b − a)·s` over the
+/// chord's two mesh positions, in its part's own coordinates, offered
+/// under the map the picture draws the part with — so its own faces,
+/// which share those positions, read it on their own triangles.
+fn chord_mark<'a>(
+    part: &'a NodePick,
     candidate: &Candidate,
     s: f64,
     display: &DisplayView,
-) -> Option<TSpan> {
+) -> Mark<'a> {
     let mesh = part.mesh();
     let ends = mesh
         .boundaries
@@ -2984,53 +2837,29 @@ fn own_crossing(
         })
         .and_then(|pair| {
             let at = |index: u32| mesh.positions.get(index as usize).copied();
-            Some((pair[0], pair[1], [at(pair[0])?, at(pair[1])?]))
+            Some([at(pair[0])?, at(pair[1])?])
         });
-    let Some((from, to, ends)) = ends else {
+    let Some([a, b]) = ends else {
         // [`best_segment`] offers only a segment whose two chord points
         // both projected, and the walk projects a point only off its
         // own boundary's index into the mesh's positions.
         unreachable!("a candidate's chord is two points of its own boundary");
     };
-    let ray = &faces_ray(display, part, ray);
-    let own = ray_segment_point(ray, ends, s)?;
-    let corner = |index: u32| mesh.positions.get(index as usize).copied();
-    let at_start = candidate.along == 0.0 || s == 0.0;
-    let at_end = candidate.along == 1.0 || s == 1.0;
-    let chords = part.chords();
-    let triangles: Vec<&[[u32; 3]]> = if at_start || at_end {
-        [(at_start, from), (at_end, to)]
-            .into_iter()
-            .filter(|&(near, _)| near)
-            .map(|(_, end)| chords.at_point(end))
-            .collect()
-    } else {
-        vec![chords.on_chord([from, to])]
-    };
-    Some(
-        triangles
-            .into_iter()
-            .flatten()
-            .filter_map(|&[i, j, k]| Some([corner(i)?, corner(j)?, corner(k)?]))
-            .filter_map(|tri| ray_triangle(ray, &tri))
-            .fold(own, |hull, span| hull.hull(&span)),
-    )
+    Mark {
+        on: Some(drawn_target(display, part)),
+        point: a + (b - a) * s,
+    }
 }
 
 /// The best drawn edge segment a cursor found so far: how near it
 /// came in pixels, which segment it was (the tie-break's coordinates),
-/// the pixel to re-pick through for the occlusion check, where along
-/// the projected segment that pixel is, and the segment's world
-/// endpoints.
+/// the pixel to re-pick through for the occlusion check, and the
+/// segment's endpoints where the picture draws them.
 struct Candidate {
     distance: f64,
     boundary: usize,
     segment: usize,
     pixel: [f64; 2],
-    /// The pixel's parameter along the projected segment, clamped to
-    /// `[0, 1]`: exactly `0` or `1` when the cursor is past an end, so
-    /// [`own_crossing`] knows the probe ray is through that end.
-    along: f64,
     ends: [Point3<f64>; 2],
 }
 
@@ -3143,34 +2972,10 @@ pub(crate) fn witness_leg(
     })
 }
 
-/// **The ray `part` is picked by**: `ray` carried back through the
-/// display map its node is drawn under ([`display_mapped`]), or `ray`
-/// itself. An affine map carries a ray's parameter with it, so a
-/// crossing at `t` on this ray is at `t` on `ray`.
-fn drawn_ray(display: &DisplayView, part: &NodePick, ray: &Ray) -> Ray {
-    display_mapped(display, part).map_or(*ray, |map| {
-        let inverse = map.inverse();
-        Ray {
-            origin: inverse.transform_point(ray.origin),
-            dir: inverse.transform_vec(ray.dir),
-        }
-    })
-}
-
-/// **The ray `part`'s faces are certified on**: the ray it is picked by
-/// ([`drawn_ray`], what [`PickIndex::pick_for`] hands the kernel) read
-/// into its body's frame as the kernel reads it
-/// ([`PickTarget::ray_in_frame`]) — so a crossing of its mesh read here
-/// is the kernel's own, bit for bit.
-fn faces_ray(display: &DisplayView, part: &NodePick, ray: &Ray) -> Ray {
-    part.target().ray_in_frame(&drawn_ray(display, part, ray))
-}
-
-/// **The display map a part's node is drawn under**, if the display
-/// view puts it under one ([`DisplayView::display_map`]): a display
-/// map, not the model's.
-fn display_mapped(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
-    display.display_map(part.node())
+/// **`part`'s pick target as the picture draws it**: under the display
+/// map its node is drawn under ([`DisplayView::display_map`]), if any.
+fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a> {
+    part.target().drawn(display.display_map(part.node()))
 }
 
 /// The part's frame in its space, `None` where its body is in its
@@ -3184,7 +2989,9 @@ fn in_space_of(part: &NodePick) -> Option<Affine3<f64>> {
 /// where it is in them already. The parts drawn and the placement
 /// editor's preview of a copy both read a frame through it, so the
 /// carry between them compares like with like.
-fn composed_map<'a>(value: impl Into<pncad::document::Composing<'a, f64>>) -> Option<Affine3<f64>> {
+pub(crate) fn composed_map<'a>(
+    value: impl Into<pncad::document::Composing<'a, f64>>,
+) -> Option<Affine3<f64>> {
     pncad::document::in_space(value).map(|map| map.to_affine())
 }
 
@@ -3273,7 +3080,7 @@ fn best_segment(
         let (Some((a, pixel_a)), Some((b, pixel_b))) = (pair[0], pair[1]) else {
             continue;
         };
-        let (distance, closest, along) = segment_distance_px(cursor, pixel_a, pixel_b);
+        let (distance, closest) = segment_distance_px(cursor, pixel_a, pixel_b);
         if distance > EDGE_PICK_RADIUS_PX || distance.is_nan() {
             continue;
         }
@@ -3285,7 +3092,6 @@ fn best_segment(
                 boundary,
                 segment,
                 pixel: closest,
-                along,
                 ends: [a, b],
             });
         }
@@ -3293,9 +3099,8 @@ fn best_segment(
     best
 }
 
-/// How far `cursor` is from the segment `a`–`b` in pixels, the point
-/// of the segment it is that far from, and that point's parameter
-/// along the segment.
+/// How far `cursor` is from the segment `a`–`b` in pixels, and the
+/// point of the segment it is that far from.
 ///
 /// **The answer is not always a measurement, and no input has to be
 /// one for that to happen.** `length2` is a sum of squares, so it
@@ -3306,7 +3111,7 @@ fn best_segment(
 /// scaled by `ViewportSize`, which nothing bounds above. The caller
 /// admits on the answer rather than on the inputs for exactly that
 /// reason ([`best_segment`]).
-fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2], f64) {
+fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length2 = dx.powi(2) + dy.powi(2);
     // A segment whose endpoints project to one pixel is a point.
@@ -3317,16 +3122,15 @@ fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64
     };
     let closest = [a[0] + dx * t, a[1] + dy * t];
     let distance = ((cursor[0] - closest[0]).powi(2) + (cursor[1] - closest[1]).powi(2)).sqrt();
-    (distance, closest, t)
+    (distance, closest)
 }
 
 /// The point of the segment `a`–`b` nearest `ray`, as its parameter
 /// `s` along the segment and as the point `a + (b − a)·s` itself.
 ///
 /// What it answers is a POSITION ([`EdgePick::point`]) and the `s` the
-/// occlusion probe hands to [`ray_segment_point`] ([`own_crossing`]);
-/// the depth that decides occlusion is the kernel's, not a parameter
-/// computed here.
+/// occlusion probe's mark is read at ([`chord_mark`]); whether it is
+/// hidden is the kernel's verdict, not a depth computed here.
 ///
 /// The ray comes from the pixel the segment's own projection is
 /// nearest, so the two very nearly meet; what this answers is where.
@@ -4202,92 +4006,5 @@ mod tests {
                 "the window's id is the map's id"
             );
         }
-    }
-
-    /// **A probe through a chord's END reaches that end's whole fan**,
-    /// at both ends, whatever `s` came to.
-    ///
-    /// For every drawn chord of the plate that starts or ends at a point
-    /// carrying a triangle the chord does not bound, a ray is built to
-    /// cross that triangle just before the end and then pass the chord
-    /// a millionth of its length inside it — so `s` is strictly inside
-    /// `(0, 1)` and only the pixel clause ([`Candidate::along`] at `0`
-    /// or `1`, the clamp a cursor past that end gets) can say the probe
-    /// is at the end. The chord's own crossing must reach that fan
-    /// crossing: it is the face the ray met at the end's pixel, and an
-    /// interval that stopped at the chord's own pair would be preceded
-    /// by it and call the edge hidden.
-    #[test]
-    fn a_probe_through_a_chord_end_reaches_the_ends_whole_fan() {
-        let (_, index, copy) = crate::test_support::plate_indexed(pncad::geom_core::Tol::witness());
-        let part = index
-            .parts()
-            .iter()
-            .find(|part| part.node() == copy)
-            .expect("the plate is drawn");
-        let (mesh, chords) = (part.mesh(), part.chords());
-        let at = |index: u32| mesh.positions[index as usize];
-        let mut reached = [0usize; 2];
-        for (boundary, polyline) in mesh.boundaries.iter().enumerate() {
-            let last = polyline.points.len() - 2;
-            for (end, segment, along) in [(0, 0, 0.0), (1, last, 1.0)] {
-                let pair = [polyline.points[segment], polyline.points[segment + 1]];
-                let ends = pair.map(at);
-                let own_pair = chords.on_chord(pair);
-                let Some(fan) = chords
-                    .at_point(pair[end])
-                    .iter()
-                    .find(|tri| !own_pair.contains(tri))
-                else {
-                    continue;
-                };
-                let tri = fan.map(at);
-                let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-                let normal = normal * (1.0 / normal.norm());
-                let vertex = ends[end];
-                let centroid = Point3::new(
-                    (tri[0].x + tri[1].x + tri[2].x) / 3.0,
-                    (tri[0].y + tri[1].y + tri[2].y) / 3.0,
-                    (tri[0].z + tri[1].z + tri[2].z) / 3.0,
-                );
-                let on_fan = vertex + (centroid - vertex) * 1.0e-6;
-                let inside = vertex + (ends[1 - end] - vertex) * 1.0e-6 + normal * 1.0e-9;
-                let dir = inside - on_fan;
-                let ray = Ray {
-                    origin: on_fan - dir * 1.0e3,
-                    dir,
-                };
-                let Some(fan_span) = ray_triangle(&ray, &tri) else {
-                    continue;
-                };
-                let (s, _) = ray_segment_closest(&ray, ends[0], ends[1]);
-                assert!(
-                    s > 0.0 && s < 1.0,
-                    "the premise: the chord point is inside chord {segment} of boundary \
-                     {boundary}, s = {s:e}"
-                );
-                let candidate = Candidate {
-                    distance: 0.0,
-                    boundary,
-                    segment,
-                    pixel: [0.0, 0.0],
-                    along,
-                    ends,
-                };
-                let own = own_crossing(&ray, part, &candidate, s, &DisplayView::none())
-                    .expect("a finite chord point");
-                assert!(
-                    !fan_span.precedes(&own),
-                    "boundary {boundary}'s chord {segment}, {}: the fan crossing {fan_span:?} \
-                     precedes the chord's own {own:?}",
-                    ["at its start (s -> 0)", "at its end (s -> 1)"][end]
-                );
-                reached[end] += 1;
-            }
-        }
-        assert!(
-            reached[0] > 0 && reached[1] > 0,
-            "the rows reached {reached:?} (start, end) fans: a side with none measured nothing"
-        );
     }
 }
