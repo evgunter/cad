@@ -168,3 +168,45 @@ row's cause to price on these witnesses.
 whole body in every pose (it pinned the `Interval` refusal when the row
 was filed), and it passes. The row's second body (the block reaching to
 `x = 2`) is no test and was not built.
+
+## 5. `a-lunes-cavity-refuses-its-shell-at-interval` — SAME, at `departure`'s both-stuck return
+
+| witness | result |
+|---|---|
+| `self_intersection_proves_injectivity::a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval` | pass (the shell still refuses `CavityUncertified { Uncertified { Departure } }` at `Interval`) |
+| `…::a_two_arc_lune_holds_at_both_scalars` | pass; door 3 E |
+
+The refused cell: plane cap `1v1` × sphere `3v1` across edge `3v1`, one
+vertex near, at **depth 5**, `Uncertified { Departure }` raised by
+**`departure`'s both-stuck return** (both parts `Structural`, no split):
+the plane `Structural` at `beside_curve`'s unread-corner arm, with two
+`continues` asks in that cell finding the two rims not `one_conic`; the
+sphere `Structural` at `present_posed`'s unread corner
+(`set.unread_corner`).
+
+**Cause.** The row's trace holds as far as it went: the cap's corner is
+unread in that cell, and `one_conic` is what `continues` fails on there
+(counted, not traced per rim). What the row did not say is how it exits:
+both parts stuck, refused before any split — EMBED's both-stuck return,
+which its log of 2026-12-01 reports this hollow stops refusing at when
+the return is replaced by a split.
+
+## 6. `a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth` — MOVED
+
+| witness | result |
+|---|---|
+| `self_intersection_proves_injectivity::a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle` | pass (still `Budget`, `refused > 0`) |
+
+The refusal: disc `1v3` × half-annulus `2v1`, **`Budget(Depth)` at depth 40
+from the walk's distance split** (`Bound::pair` in `clearance.rs`, past its
+touching branch), not from `departure`: cells `u ∈ (−0.35, −0.3493)` on the
+disc and `u ∈ (−0.35068, −0.35000000000000003)` on the half-annulus, either
+side of the half-circle `u = −0.35`. `departure` is never asked: no shared
+cell is near in the two cells' locals (`Near::of` empty), and the distance
+test cannot part two faces that touch there.
+
+**Cause.** The geometry is the row's (the half-annulus's cell side lies a
+rounding off the half-circle it does not hold), but the exit is not: on
+main the pair never reaches a presentation, so it is not `graph_read`'s
+`Local` at step 1. Inferred from the printed cells, not traced: the
+half-annulus cell's local boundary lacks `6v3`, so the pair is not near.
