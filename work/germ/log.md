@@ -2440,3 +2440,4 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
 - 2026-12-02 07:15 — **U4d `the spline arms through cross`, spec'd before the draw:** letter H, tier dual.
   - The fork was answered by Ev: the spline arms' lane (`9bfa0f7faa8`, fork log row 306).
   - Depends on U4b (merged) and on U4c, now merged. The C5 sentence on the dual is owed by U4d.
+- 2026-12-02 07:20 — **U4d dispatched:** Fable, byte 131. Session `session_01BJC3B3dWmhsqP4421ESjnM`, branch `germ/u4d-spline-arms`. The U4a–c lane session is archived.
