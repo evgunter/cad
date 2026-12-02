@@ -1653,6 +1653,12 @@ pub(crate) fn tmp_env(k: &str) -> bool {
 
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     let want = if tmp_env("TMP_M3") { want } else { (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1)) };
+    let want = if tmp_env("TMP_M9") && periodic {
+        let f = few_ulps(TURN) - few_ulps(0.0);
+        (want.0 + f, want.1 - f)
+    } else {
+        want
+    };
     let want = if tmp_env("TMP_M8") { (want.0 + 1e-9 * (want.1 - want.0), want.1 - 1e-9 * (want.1 - want.0)) } else { want };
     if want.0 >= want.1 {
         return true;
