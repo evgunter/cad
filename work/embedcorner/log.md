@@ -18,3 +18,26 @@ First dispatch is the plan's first step: re-measure the P0 slate, the unbanded r
 
 - **Re-measure**, brief `briefs/remeasure.md` on `embedcorner/briefs` (`5c9463905c`): nine rows (the six P0, the unbanded thin-face row, and the two P1 rows that are findings), each witness asked through EMBED's census door (`TMP_GATE`, ported from `embed/both-stuck-probe`) and given one status: holds, same, moved, partial. Two lanes, one per tree, neither seeing the other's: MAIN here as a subagent (`embedcorner/remeasure-main`), STUCK (PR 7974's head `e8d3e2cd5f`, as it stands on its landing-branch base) in cloud session `session_013QoYWY3JnxEtD1dFL1nFGH` (`embedcorner/remeasure-stuck`).
 - **`the-corner-presentations-each-spell-their-reach-preamble`** (P1, M) is dispatched now rather than after the re-measure, since it needs no measurement and the P0 fixes that follow touch the same three corner presentations: they should land on one spelling, not three. Tier: **single FULL review** (a refactor of three corner readers, where a unification that is not exact changes what a reading reads). Stacked on `embed/stuck-typing`, whose PR rewrites the same functions and lands first (sequencing, mine: the alternative, branching from main, buys a guaranteed conflict in every corner presentation the day PR 7974 lands). Brief `briefs/reach-preamble.md` (`d1b739cd5b`); cloud session `session_013QoYWXdmgyA1TGeNM2CvwT`, branch `embedcorner/reach-preamble`.
+
+## 2026-12-02 10:30Z: the slate on main, and two P0 units out (EMBEDCORNER orchestrator)
+
+MAIN's re-measure reported (`embedcorner/remeasure-main` `1cafa94f30`, `measure/remeasure-main.md`; release, 1 h 30 min of which 70 min building). Per row:
+
+- tangent line-and-arc corner: **partial**, 32 of 42 hold; the row's cause (`leaves_line` refusing at the tangent vertex) is the exit of none. Two refuse at `f64` (the compound corner, which is the two-curve row's; a rounded pocket with both faces presented and no separator parting them at depth 40), eight only at `Interval`, all both faces presented and unparted at depth 37–40.
+- converging walls: **same**, 10 of 12 at `beside_curve`'s last arm; one moved to `departure`'s both-stuck return, one to a cylinder `Local` in `present_chart_in`.
+- vertex-alone quadrant: **holds**, 4 of 4. Closed.
+- corner of two curves: **same**, plane `Structural` at the unread-corner arm against a presented torus (not the both-stuck return).
+- lune's cavity: **same** at the shell, and its exit is `departure`'s both-stuck return (plane and sphere both `Structural`, depth 5): stuck-typing's ground first.
+- drum's rounding: **moved**, to `Budget(Depth)` in the walk's distance split (`Bound::pair`, `clearance.rs`), not `departure`; untraced past that.
+- thin face (unbanded): **partial**, 10 of 11 hold; the eleventh is a plane and a cylinder at a vertex they share alone, both `Of(Point)`, unparted.
+- two plane faces on one line at a vertex: **holds**. Closed.
+- line edge's bisecting plane: **moved**; the thin rectangle is still there, but of 2,840 planes offered at unparted splits none shows the row's signature.
+
+The rows whose verdicts can turn on stuck-typing (lune, drum, thin face, bisecting plane, and the tangent corner's ten) wait for STUCK's measurement before they are re-scoped, closed or cut into units.
+
+**Dispatched now, on main's evidence alone** (neither row's exit is the both-stuck return):
+
+- `a-corner-of-two-curves-is-read-as-no-run` (P0, M), branch `embedcorner/curve-corner`, a subagent here. Tier: **dual** (two Opus during the outage), because its first reading (PR 7320's `curve_onward`) was unsound in a way no suite row caught.
+- `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` (P0, M; the tangent case may be H), branch `embedcorner/converging-walls`, cloud session `session_013QoYWYL1NdveEAJRQhf4ma`. Tier: **dual**, a new presentation bounded by two graphs.
+
+Both stack on `embedcorner/reach-preamble` and know of each other (both change what `present_corner` and `beside_curve` read). Briefs `briefs/curve-corner.md` and `briefs/converging-walls.md` (`b937e5f785`).
