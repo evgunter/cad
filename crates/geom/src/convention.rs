@@ -63,19 +63,17 @@ pub struct SquareFrame<T: Real> {
     pub width: T,
 }
 
-/// Which end of a datum's convention a margin measures — the refusal's
-/// way of saying TOO SMALL (a radius of zero, a cone closed to a line)
-/// from TOO LARGE (a cone opened to a plane).
+/// Which end of a datum's convention a margin measures. Every margin
+/// the representability doors return bounds a datum below (a radius of
+/// zero); a cone's half-angle, the one datum bounded above too, is held
+/// inside both ends by its type ([`crate::HalfAngle`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 // Every value, for `topo`'s samples (this crate's `test-support`
 // feature, test builds only).
 #[cfg_attr(feature = "test-support", derive(strum::EnumIter))]
 pub enum ConventionEnd {
-    /// The quantity must lie above this end (`radius > 0`,
-    /// `half_angle > 0`).
+    /// The quantity must lie above this end (`radius > 0`).
     Lower,
-    /// The quantity must lie below this end (`half_angle < π/2`).
-    Upper,
 }
 
 /// A value convention's margin at its lower end: the datum itself,

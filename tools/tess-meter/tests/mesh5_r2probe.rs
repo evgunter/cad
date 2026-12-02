@@ -142,7 +142,7 @@ fn cone_patch_report(body: &Body<f64>, mesh: &mesh::Mesh) -> (usize, f64) {
                         + (a - Point3::origin()) * li
                         + (b - Point3::origin()) * lj
                         + (c - Point3::origin()) * lk;
-                    max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle, p));
+                    max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle.get(), p));
                 }
             }
         }

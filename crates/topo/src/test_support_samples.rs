@@ -1749,7 +1749,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     kind,
                     datum,
-                    end: geom::ConventionEnd::Upper,
+                    end: geom::ConventionEnd::Lower,
                     verdict,
                 },
             ));
@@ -1788,7 +1788,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     edge,
                     kind,
                     datum,
-                    end: geom::ConventionEnd::Upper,
+                    end: geom::ConventionEnd::Lower,
                     verdict,
                 },
             ));

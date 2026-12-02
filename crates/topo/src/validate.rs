@@ -1282,8 +1282,7 @@ pub enum ValidationError {
     },
     /// Tier 3: a face's analytic surface stores a finite datum outside
     /// its variant's convention — a cylinder or sphere radius, or a
-    /// torus tube radius, that is not definitely positive, a cone
-    /// half-angle not definitely inside `(0, π/2)`
+    /// torus tube radius, that is not definitely positive
     /// ([`geom::Surface::representability_margins`], the one place in
     /// code the at-rest bounds are computed). A surface's frame has no
     /// margin: it is a [`geom::Frame`], rigid by its type.
@@ -1291,7 +1290,7 @@ pub enum ValidationError {
     /// **Refused on representability, the torus ring convention's
     /// reason**: such a datum describes no 2-manifold a face can bound
     /// — a radius of zero is a line or a point, not a small cylinder or
-    /// sphere; a half-angle of `0` or `π/2` is a line or a plane. That
+    /// sphere. That
     /// `geom` evaluates it as "well-defined garbage" is `geom`'s
     /// contract with its callers, not a statement that the face is
     /// valid.
@@ -3384,7 +3383,6 @@ fn convention_breach(field: &'static str, end: geom::ConventionEnd) -> String {
         with_article(&datum_words(field)),
         match end {
             geom::ConventionEnd::Lower => "at or below",
-            geom::ConventionEnd::Upper => "at or above",
         }
     )
 }
@@ -7670,8 +7668,9 @@ pub(crate) fn tier3_local_checks_marked<
     // poison first.
     //
     // An analytic surface is implemented only inside its datum
-    // conventions — a radius that is positive, a cone half-angle inside
-    // `(0, π/2)`, and D3's ring convention `R > r > 0` for a torus,
+    // conventions — a radius that is positive, and D3's ring
+    // convention `R > r > 0` for a torus (a cone's half-angle is inside
+    // `(0, π/2)` by its type, [`geom::HalfAngle`]),
     // whose horn or spindle configuration puts a singular point on the
     // axis that no chart in the tree represents. The check lives HERE,
     // at rest, because that is the one place every door that can mint a
@@ -12253,14 +12252,15 @@ mod tests {
     /// and handed to the same door. The rows a scalar-shaped
     /// degradation would red: the zero normal (`[0,0]/[0,0]` is the
     /// empty interval, poison), a NaN datum (NaI at the interval
-    /// scalar), the cone one ulp inside and exactly at `π/2` (where
-    /// `Interval::pi()` is an enclosure, not a point), and a finite
-    /// normal whose norm overflows at `f64` — a direction, refused at
-    /// neither scalar.
+    /// scalar), and a finite normal whose norm overflows at `f64` — a
+    /// direction, refused at neither scalar. A cone one ulp inside
+    /// either end of its range draws no finding at either scalar: its
+    /// half-angle is held by its type ([`geom::HalfAngle`]), and check 1
+    /// reads no margin and no poison on it.
     #[test]
     fn check_1_analytic_verdicts_agree_at_f64_and_interval() {
+        use geom::SurfaceDatum as D;
         use geom::SurfaceKind as K;
-        use geom::{ConventionEnd, SurfaceDatum as D};
         use geom_core::{Interval, Vec3};
         let face = FaceKey::default();
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -12308,55 +12308,17 @@ mod tests {
                 vec![],
             ),
             (
-                "cone at pi/2",
-                cone(half_pi),
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind: K::Cone,
-                    datum: D::HalfAngle,
-                    end: ConventionEnd::Upper,
-                }],
-            ),
-            (
                 "cone one ulp below pi/2",
                 cone(f64::from_bits(half_pi.to_bits() - 1)),
                 vec![],
             ),
-            (
-                "cone at 0",
-                cone(0.0),
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind: K::Cone,
-                    datum: D::HalfAngle,
-                    end: ConventionEnd::Lower,
-                }],
-            ),
+            ("cone one ulp above 0", cone(f64::from_bits(1)), vec![]),
         ];
         for (name, surface, expected) in rows {
             let at_f64 = surface_datum_errors(face, &surface, band);
             let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
             let at_interval = surface_datum_errors(face, &lifted, band);
             assert_eq!(at_f64, expected, "{name}, at f64");
-            // `FRAC_PI_2` rounds below π/2, so the cone it builds is
-            // inside the convention: at f64 its margin rounds to zero and
-            // reads outside, and over its rounding the bracket straddles
-            // zero and reads undecided (ONEHOME fork 259), never outside.
-            if name == "cone at pi/2" {
-                assert!(
-                    matches!(
-                        at_interval.as_slice(),
-                        [ValidationError::SurfaceDatumUndecided {
-                            kind: K::Cone,
-                            datum: D::HalfAngle,
-                            end: ConventionEnd::Upper,
-                            ..
-                        }]
-                    ),
-                    "{name}, at Interval: {at_interval:?}"
-                );
-                continue;
-            }
             assert_eq!(at_interval, expected, "{name}, at Interval");
         }
     }

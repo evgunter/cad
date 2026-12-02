@@ -447,7 +447,7 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// escalations.
 #[test]
 fn check_1_names_the_analytic_datum_that_describes_no_locus() {
-    use geom::ConventionEnd::{Lower, Upper};
+    use geom::ConventionEnd::Lower;
     use geom::SurfaceDatum as D;
     use geom::SurfaceKind as K;
     enum Verdict {
@@ -479,13 +479,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cone, NaN half-angle",
-            cone(f64::NAN),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Poisoned,
-        ),
-        (
             "plane, infinite origin",
             plane(Point3::new(0.0, f64::INFINITY, 0.0), Vec3::unit_z()),
             K::Plane,
@@ -500,27 +493,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             K::Plane,
             D::URef,
             Verdict::Poisoned,
-        ),
-        (
-            "cone, zero half-angle",
-            cone(0.0),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cone, half-angle pi/2",
-            cone(core::f64::consts::FRAC_PI_2),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Upper),
-        ),
-        (
-            "cone, half-angle past pi/2",
-            cone(2.0),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Upper),
         ),
         (
             "torus, zero tube",

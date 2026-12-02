@@ -281,3 +281,221 @@ impl<T: Real> HalfAngle<T> {
             .map(|x| HalfAngle::new(x).expect("a lift takes a half-angle to a half-angle"))
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{HalfAngle, HalfAngleRefusal as R, RIGHT};
+    use geom_core::k_stats::Bracket;
+    use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::{Bounds, Dual64, Interval, Real, SizeRole};
+
+    fn below(x: f64) -> f64 {
+        f64::from_bits(x.to_bits() - 1)
+    }
+
+    fn above(x: f64) -> f64 {
+        f64::from_bits(x.to_bits() + 1)
+    }
+
+    /// Which refusal, without its payload.
+    fn class(got: Result<HalfAngle<impl Real>, R>) -> &'static str {
+        match got {
+            Ok(_) => "held",
+            Err(R::Zero { .. }) => "zero",
+            Err(R::Negative { .. }) => "negative",
+            Err(R::Right { .. }) => "right",
+            Err(R::PastRight { .. }) => "past right",
+            Err(R::NaN) => "nan",
+            Err(R::Unbounded { .. }) => "unbounded",
+        }
+    }
+
+    /// **The mint's table at `f64`**: each end refuses as itself, one
+    /// ulp inside either end is held bit for bit, and what is outside
+    /// the range, NaN and `±∞` refuse, each as what it is.
+    ///
+    /// Mutants: the upper read against π in place of [`RIGHT`] (a
+    /// quarter turn and `2.0` mint); the lower read admitting zero
+    /// (`±0` mint); either end read with a tolerance (the ulp-inside
+    /// rows refuse).
+    #[test]
+    fn the_mint_refuses_what_no_half_angle_is() {
+        let read = |x: f64| class(HalfAngle::given(x));
+        assert_eq!(read(0.0), "zero");
+        assert_eq!(read(-0.0), "zero");
+        assert_eq!(read(-f64::from_bits(1)), "negative");
+        assert_eq!(read(-1.0), "negative");
+        assert_eq!(read(RIGHT), "right");
+        assert_eq!(read(above(RIGHT)), "past right");
+        assert_eq!(read(2.0), "past right");
+        assert_eq!(read(core::f64::consts::PI), "past right");
+        assert_eq!(read(f64::MAX), "past right");
+        assert_eq!(read(f64::NAN), "nan");
+        assert_eq!(read(f64::INFINITY), "unbounded");
+        assert_eq!(read(f64::NEG_INFINITY), "unbounded");
+        for held in [
+            f64::from_bits(1),
+            f64::MIN_POSITIVE,
+            core::f64::consts::FRAC_PI_6,
+            below(RIGHT),
+        ] {
+            let angle = HalfAngle::given(held).expect("inside the range");
+            assert_eq!(angle.get().to_bits(), held.to_bits(), "{held:e}");
+        }
+    }
+
+    /// **The mint's table at `Interval`**: an enclosure is admitted
+    /// where it is not wholly outside the range. One that straddles an
+    /// end is a half-angle; one that only touches an end from outside,
+    /// or lies beyond it, is not; one reaching `∞` is unbounded.
+    ///
+    /// Mutant: an end read at the enclosure's far side (`lo > 0`, or
+    /// `hi < RIGHT`) refuses the straddles.
+    #[test]
+    fn the_mint_reads_an_enclosure_whole() {
+        let iv = Interval::from_bounds;
+        let read = |lo: f64, hi: f64| class(HalfAngle::new(iv(lo, hi)));
+        assert_eq!(read(0.25, 0.75), "held");
+        assert_eq!(read(-1.0, 0.25), "held", "a straddle of zero");
+        assert_eq!(read(1.0, 2.0), "held", "a straddle of a quarter turn");
+        assert_eq!(read(-1.0, 4.0), "held", "a straddle of both ends");
+        assert_eq!(read(0.0, f64::from_bits(1)), "held");
+        assert_eq!(read(below(RIGHT), RIGHT), "held");
+        assert_eq!(read(0.0, 0.0), "zero");
+        assert_eq!(read(-1.0, 0.0), "zero", "reaching zero from below");
+        assert_eq!(read(-2.0, -1.0), "negative");
+        assert_eq!(read(RIGHT, RIGHT), "right");
+        assert_eq!(
+            read(RIGHT, 2.0),
+            "right",
+            "reaching a quarter turn from above"
+        );
+        assert_eq!(read(above(RIGHT), 2.0), "past right");
+        assert_eq!(read(0.5, f64::INFINITY), "unbounded");
+        assert_eq!(class(HalfAngle::new(Interval::from_f64(f64::NAN))), "nan");
+        let held = HalfAngle::new(iv(0.25, 0.75)).unwrap();
+        assert_eq!((held.get().lo(), held.get().hi()), (0.25, 0.75));
+    }
+
+    /// **The two scalars refuse the same points**: every `f64` the table
+    /// names reads the same at `f64`, embedded at `Interval`, and as a
+    /// constant jet, so a lift of a half-angle is one.
+    #[test]
+    fn a_point_reads_the_same_at_every_scalar() {
+        for x in [
+            -1.0,
+            -0.0,
+            0.0,
+            f64::from_bits(1),
+            0.5,
+            below(RIGHT),
+            RIGHT,
+            above(RIGHT),
+            2.0,
+        ] {
+            let at_f64 = class(HalfAngle::new(x));
+            assert_eq!(
+                class(HalfAngle::new(Interval::from_f64(x))),
+                at_f64,
+                "{x:e}"
+            );
+            assert_eq!(class(HalfAngle::new(Dual64::constant(x))), at_f64, "{x:e}");
+        }
+    }
+
+    /// **A refusal tells the angle in its role, and the mint decides
+    /// nothing on a band**: a given angle exactly as received, a
+    /// computed one on the grid, and no verdict logged either way.
+    #[test]
+    fn a_refusal_tells_its_angle_and_the_mint_logs_no_decision() {
+        let log = Bracket::open();
+        let given = HalfAngle::of(2.0_f64, SizeRole::Given);
+        let computed = HalfAngle::of(2.0_f64, SizeRole::Computed);
+        let held = HalfAngle::new(0.5_f64);
+        let recorded = log.finish();
+        assert!(held.is_ok());
+        assert!(
+            recorded.verdicts.is_empty() && recorded.escalations.is_empty(),
+            "the mint is no band decision: {recorded:?}"
+        );
+        let (Err(R::PastRight { angle: g }), Err(R::PastRight { angle: c })) = (given, computed)
+        else {
+            panic!("two radians is past a quarter turn");
+        };
+        assert_eq!(g.as_given(), Some(2.0));
+        assert_eq!(c.as_given(), None);
+        assert_eq!(
+            R::PastRight { angle: g }.to_string(),
+            "half-angle 2 rad is past a quarter turn"
+        );
+        assert_eq!(
+            HalfAngle::given(0.0_f64).unwrap_err().to_string(),
+            "half-angle 0 rad is not positive"
+        );
+    }
+
+    /// **A half-angle renders as its number**: a cone's `Debug` holds
+    /// `half_angle: 0.5` and names no wrapper, at `f64` and at
+    /// `Interval` alike, so no digest, memo key or payload that reads a
+    /// surface by its `Debug` moves.
+    #[test]
+    fn a_half_angle_renders_as_its_number() {
+        let cone = crate::Surface::Cone {
+            frame: crate::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            half_angle: HalfAngle::fixture(0.5),
+        };
+        let text = format!("{cone:?}");
+        assert!(text.contains("half_angle: 0.5 }"), "{text}");
+        assert!(!text.contains("HalfAngle("), "{text}");
+        let wide = HalfAngle::fixture(Interval::from_bounds(0.25, 0.75));
+        assert_eq!(
+            format!("{wide:?}"),
+            format!("{:?}", Interval::from_bounds(0.25, 0.75))
+        );
+    }
+
+    /// **A sealed lift carries the half-angle**: the same number at the
+    /// other scalar, and a cone's lift keeps it. A fallible lift
+    /// answers where the value has one point.
+    ///
+    /// Mutant: `HalfAngle::lifted` minting another number than the
+    /// lift's image moves the angle.
+    #[test]
+    fn a_lift_carries_the_half_angle() {
+        let a = HalfAngle::fixture(below(RIGHT));
+        let at_interval: HalfAngle<Interval> = a.lifted(&Embed);
+        let at_dual: HalfAngle<Dual64> = a.lifted(&Stated(Dual64::constant));
+        let certified: HalfAngle<Interval> = a.lifted(&Certified);
+        let x = below(RIGHT);
+        assert_eq!((at_interval.get().lo(), at_interval.get().hi()), (x, x));
+        assert_eq!((at_dual.get().value, at_dual.get().deriv), (x, 0.0));
+        assert_eq!((certified.get().lo(), certified.get().hi()), (x, x));
+        assert_eq!(
+            at_interval.try_lifted(&CertifiedPoint).map(HalfAngle::get),
+            Some(x)
+        );
+        let wide = HalfAngle::new(Interval::from_bounds(0.25, 0.75)).unwrap();
+        assert!(
+            wide.try_lifted(&CertifiedPoint).is_none(),
+            "a widened half-angle has no one point"
+        );
+        let cone = crate::Surface::Cone {
+            frame: crate::Frame::new(
+                geom_core::Point3::new(1.0, 2.0, 3.0),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            half_angle: a,
+        };
+        let lifted: crate::Surface<Interval> = cone.map_scalar(Embed);
+        let crate::Surface::Cone { half_angle, .. } = lifted else {
+            panic!("a cone lifts to a cone");
+        };
+        assert_eq!(half_angle.get().lo().to_bits(), x.to_bits());
+    }
+}

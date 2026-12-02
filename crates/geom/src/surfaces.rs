@@ -68,7 +68,7 @@ use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Point3, Real, Vec3};
 
-use crate::convention::{ConventionEnd, RepresentabilityMargin};
+use crate::convention::RepresentabilityMargin;
 use crate::curves::Line;
 use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
