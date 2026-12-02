@@ -1,0 +1,212 @@
+//! **A torus face's corners of its wall images, against the plane that
+//! cut them** (`work/embedchart/a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner.md`):
+//! two bodies whose torus faces meet a plane cap along a spiric, at a
+//! corner the torus reads as one run of its edges.
+//!
+//! - **The pierced ring**: the ring torus `(2, 0.5)` about `y` and a bar
+//!   along `z` through its hole, both ends inside the tube, united. The
+//!   bar's side planes cut the inner face in spiric arcs that meet the
+//!   parallels splitting the torus at a reflex angle on the face's side.
+//! - **The quadrant ring**: the same torus less the half-spaces
+//!   `x < 1.2` and `z < 1.2`. The two cut planes' spirics meet on each
+//!   torus face, a corner of two wall images of different spirics.
+//!
+//! The torus side of every such pair is read now; the plane's is not: a
+//! plane face bounded by a spiric has no chart image of it
+//! (`work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`,
+//! under design). So each body refuses the door, `Departure` on a plane
+//! cap against a torus face, in each of the program's five poses (as
+//! built, turned about a generic axis, a hundred units out, on
+//! non-dyadic coordinates, mirrored across a generic plane) at both
+//! scalars, and is never read to cross. These rows are re-pinned when
+//! the plane's image lands.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::Surface;
+use geom_core::{
+    Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
+};
+use profile::{Profile, SketchPlane};
+use sweep::test_support::{brick, finished, taken};
+use sweep::{Revolution, RevolveAxis, revolve};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, Side,
+};
+use topo::{AtRestBody, Body};
+
+/// The default whole-query budget the document door runs at.
+const BUDGET: usize = 65_536;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The scalars a row builds its body at.
+trait Scalar:
+    Decide
+    + Bounds
+    + CertifiedBounds
+    + topo::CertifiedPolicy
+    + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+{
+}
+impl<
+    T: Decide
+        + Bounds
+        + CertifiedBounds
+        + topo::CertifiedPolicy
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+> Scalar for T
+{
+}
+
+/// The ring torus `(2, 0.5)` about `y`, one full revolve of its tube's
+/// circle.
+fn ring<T: Scalar>() -> AtRestBody<T> {
+    let lp = profile::test_support::bulge_loop(vec![
+        (Point2::new(2.5, 0.0).map(T::from_f64), T::one()),
+        (Point2::new(1.5, 0.0).map(T::from_f64), T::one()),
+    ]);
+    let profile = Profile::new(SketchPlane::<T>::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let a = crate::revolve_common::axis_y();
+    let axis = RevolveAxis {
+        origin: a.origin.map(T::from_f64),
+        dir: a.dir.map(T::from_f64),
+    };
+    let ring = revolve(&profile, axis, Revolution::Full, tol())
+        .unwrap()
+        .body;
+    taken::<T>(ring, tol()).expect("the torus is a finished body")
+}
+
+/// A box, at rest.
+fn boxed<T: Scalar>(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<T> {
+    finished("the box", brick::<T>(x, y, z, tol()), tol())
+}
+
+/// The body a boolean built.
+fn built<T: Scalar + Real>(r: Result<topo::BooleanResult<T>, topo::BooleanError>) -> AtRestBody<T> {
+    match r {
+        Ok(topo::BooleanResult::Body(b)) => b.body,
+        other => panic!("the op builds: {other:?}"),
+    }
+}
+
+/// [`ring`] and a bar along `z` through its hole, united.
+fn pierced<T: Scalar + Real>() -> AtRestBody<T> {
+    let bar = boxed::<T>((-0.1, 0.1), (-0.1, 0.1), (-2.0, 2.0));
+    built(topo::union(&ring::<T>(), &bar, tol()))
+}
+
+/// [`ring`] less the half-spaces `x < 1.2` and `z < 1.2`.
+fn quadrant<T: Scalar + Real>() -> AtRestBody<T> {
+    let x = boxed::<T>((-10.0, 1.2), (-10.0, 10.0), (-10.0, 10.0));
+    let z = boxed::<T>((-10.0, 10.0), (-10.0, 10.0), (-10.0, 1.2));
+    let cut = built(topo::subtract(&ring::<T>(), &x, tol()));
+    built(topo::subtract(&cut, &z, tol()))
+}
+
+/// `b` moved rigidly by `m`, stated at `f64`.
+fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
+    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
+}
+
+/// `b` mirrored across a generic plane, its image's rows completed.
+fn mirrored<T: Scalar>(b: &AtRestBody<T>) -> Body<T> {
+    let across = topo::Reflection::across(
+        Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
+        Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
+        tol(),
+    )
+    .unwrap();
+    topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
+        .expect("the mirror image's rows complete")
+}
+
+/// `body` in the five poses.
+fn poses<T: Scalar + Real>(body: &AtRestBody<T>) -> Vec<(&'static str, Body<T>)> {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+        0.7,
+    );
+    vec![
+        ("as built", body.clone().into_body()),
+        (
+            "turned about a generic axis",
+            moved(body, &turn).into_body(),
+        ),
+        (
+            "a hundred units out",
+            moved(body, &Affine3::translation(Vec3::new(60.0, -80.0, 0.0))).into_body(),
+        ),
+        (
+            "on non-dyadic coordinates",
+            moved(body, &Affine3::translation(Vec3::new(0.1, 0.2, 0.3))).into_body(),
+        ),
+        ("mirrored across a generic plane", mirrored(body)),
+    ]
+}
+
+/// The kind of `body`'s surface on face `f`.
+fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
+    match body.face_surface(f) {
+        Ok(Surface::Plane { .. }) => "plane",
+        Ok(Surface::Torus { .. }) => "torus",
+        _ => "other",
+    }
+}
+
+/// **`body` refuses the door on a plane cap against a torus face**,
+/// `Departure`: never embedded, never read to cross.
+fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
+    let side = Side {
+        body,
+        faces: body.faces().map(|(k, _)| k).collect(),
+    };
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: BUDGET,
+    };
+    let verdict =
+        topo::clearance::embedded(&side, geom_core::Band::linear(tol()).unwrap(), budgets).verdict;
+    let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
+        panic!("{what}: refuses uncertified: {verdict:?}")
+    };
+    assert_eq!(arm, CertificateArm::Departure, "{what}");
+    let mut kinds = [kind(body, a), kind(body, b)];
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        ["plane", "torus"],
+        "{what}: a plane cap against a torus face"
+    );
+}
+
+/// **The pierced ring refuses on a plane cap against its torus, in every
+/// pose at both scalars.**
+#[test]
+fn the_pierced_ring_waits_on_its_caps_plane() {
+    for (pose, body) in poses(&pierced::<f64>()) {
+        waits_on_the_plane(&format!("the pierced ring {pose} at f64"), &body);
+    }
+    for (pose, body) in poses(&pierced::<Interval>()) {
+        waits_on_the_plane(&format!("the pierced ring {pose} at Interval"), &body);
+    }
+}
+
+/// **The quadrant ring refuses on a plane cap against its torus, in every
+/// pose at both scalars.**
+#[test]
+fn the_quadrant_ring_waits_on_its_caps_plane() {
+    for (pose, body) in poses(&quadrant::<f64>()) {
+        waits_on_the_plane(&format!("the quadrant ring {pose} at f64"), &body);
+    }
+    for (pose, body) in poses(&quadrant::<Interval>()) {
+        waits_on_the_plane(&format!("the quadrant ring {pose} at Interval"), &body);
+    }
+}

@@ -5988,7 +5988,8 @@ fn present_walls<'a>(
     let (tf_e, tf_o) = (held(&we, ke[1], e_far), held(&wo, ko[1], o_far));
     // Each edge's far end lies past the columns: its parameter there is
     // strictly short of the far end's. At `V`'s end the columns stop at
-    // `V`'s own column, so nothing is asked there.
+    // `V`'s own column, so nothing is asked there. Defence: a far end in
+    // the columns is a vertex in `R`, which [`only`] refuses below.
     let short = |t: Interval, start: bool, (lo, hi): (f64, f64)| {
         if start { t.hi() < hi } else { lo < t.lo() }
     };
@@ -21258,11 +21259,9 @@ mod presentation_rows {
             (vertex(4), on_ring(g(1.0) + 0.005, 0.9)),
             (vertex(5), on_ring(g(1.0) + 0.005, 1.1)),
         ]);
-        let wide = Local {
-            edges: vec![0, 1, 2],
-            vertices: vec![vertex(1)],
-        };
-        let got = on_wall(&s, &crossed, &wide, (&[0], &[vertex(1)]), corner);
+        // The cell's own walls are the corner's; the meridian is in reach
+        // of the rectangle only.
+        let got = on_wall(&s, &crossed, &local, (&[0], &[vertex(1)]), corner);
         assert_eq!(run_on(&got), None, "a meridian across the rectangle");
         let long = two(second_rim(2, [3, 1], (-5.8, 1.0), true), -5.8);
         let up = ((g(1.3) - 0.02, g(1.3) - 0.01), (1.25, 1.35));
@@ -21291,6 +21290,18 @@ mod presentation_rows {
         assert!(
             matches!(got, Err(Unpresented::Structural)),
             "a cusp in v: {:?}",
+            got.as_ref().err()
+        );
+        // The same cusp with the loop naming both arcs alike: the face's
+        // side agrees, and only the advance through the vertex is read.
+        let alike = walls_corner(
+            second_rim(2, [1, 3], (1.0, 1.6), true),
+            on_ring(mid(u), mid(v)),
+        );
+        let got = on_wall(&s, &alike, &local, (&[0], &[vertex(1)]), cell);
+        assert!(
+            matches!(got, Err(Unpresented::Structural)),
+            "a cusp in v the loop names alike: {:?}",
             got.as_ref().err()
         );
         let [u, v] = second_spiric().1.at(iv0(0.4));
