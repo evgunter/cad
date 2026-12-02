@@ -870,14 +870,10 @@ impl SectionError {
     }
 }
 
-/// Every arm carries its own recourse, so the door that reads one
-/// (`_at`) ends none of them.
+/// Every arm carries its own recourse, so its text is the same at every
+/// door that reads it.
 impl SectionError {
-    fn write(
-        &self,
-        f: &mut core::fmt::Formatter<'_>,
-        _at: Option<crate::recourse::ReadAt>,
-    ) -> core::fmt::Result {
+    fn write(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::WrongLane { expected } => write!(
                 f,
@@ -951,7 +947,18 @@ impl SectionError {
     }
 }
 
-crate::ended_by_write!(SectionError);
+impl core::fmt::Display for SectionError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.write(f)
+    }
+}
+
+/// Every arm ends itself, so no door adds an ending.
+impl crate::recourse::Ended for SectionError {
+    fn ended(&self, _door: crate::recourse::ReadAt) -> String {
+        self.to_string()
+    }
+}
 
 impl std::error::Error for SectionError {}
 

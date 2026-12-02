@@ -661,8 +661,9 @@ pub(crate) enum Outcome {
 ///
 /// # Errors
 ///
-/// A spindle sheet whose datums the band does not decide a sheet's. A free-form carrier, which no kind
-/// makes injective: its own pairs go to the monotone arm.
+/// A spindle sheet whose datums the band does not decide a sheet's. A
+/// free-form carrier, which no kind makes injective: its own pairs go to
+/// the monotone arm.
 pub(crate) fn by_kind(
     face: FaceKey,
     surface: &Surface<Interval>,

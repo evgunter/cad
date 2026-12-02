@@ -105,66 +105,6 @@ pub enum NotARingTorus {
     Unbounded(SizeRefusal),
 }
 
-impl NotARingTorus {
-    /// **The refusal as a producer carries it** ([`RingRefusal`]): the
-    /// band's escalation ([`NotARing::escalation`]), or the size mint's
-    /// refusal.
-    #[must_use]
-    pub fn refusal(self, band: Band) -> RingRefusal {
-        match self {
-            Self::NotARing(not) => RingRefusal::Band(not.escalation(band)),
-            Self::Unbounded(refusal) => RingRefusal::Size(refusal),
-        }
-    }
-}
-
-/// **Why a producer could not state a torus**: its radii refused at the
-/// ring's mint ([`NotARingTorus::refusal`]).
-#[derive(Clone, Debug, PartialEq)]
-pub enum RingRefusal {
-    /// The run's band did not decide the ring: a half in the band, not a
-    /// number, or decided zero or negative.
-    Band(Indeterminate),
-    /// Decided a ring, and a radius is no finite length.
-    Size(SizeRefusal),
-}
-
-impl RingRefusal {
-    /// **The refusal's sentence about `whose` radii**, ending in its
-    /// recourse: an undecided half as the question the band left open
-    /// ([`Indeterminate::undecided`]), with the tolerance that decides
-    /// it where the margin gives one.
-    #[must_use]
-    pub fn told(&self, whose: impl core::fmt::Display) -> String {
-        match self {
-            Self::Band(source) => source
-                .undecided(
-                    format_args!(
-                        "whether {whose} is a ring torus (a positive tube inside a larger major \
-                         radius)"
-                    ),
-                    source.ending(
-                        "make the tube and the gap between the radii clearly larger than the \
-                         tolerance",
-                    ),
-                )
-                .to_string(),
-            Self::Size(refusal) => format!(
-                "{whose} has a radius that is no size: {refusal}. Recourse: supply finite radii"
-            ),
-        }
-    }
-
-    /// The band's escalation, where the refusal is one.
-    #[must_use]
-    pub const fn escalation(&self) -> Option<&Indeterminate> {
-        match self {
-            Self::Band(source) => Some(source),
-            Self::Size(_) => None,
-        }
-    }
-}
-
 impl core::fmt::Display for NotARingTorus {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -444,7 +384,7 @@ impl<T: Real> RingTorus<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{NotARing, NotARingTorus, RingRefusal, RingTorus};
+    use super::{NotARing, NotARingTorus, RingTorus};
     use crate::rows::{RING_ROW, RadiusMint};
     use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
@@ -681,58 +621,28 @@ mod tests {
         ));
     }
 
-    /// **A refused mint tells whose radii, once, ending in its lever**:
-    /// a half in the band is the question the band left open, with the
-    /// tolerance its margin offers; a decided half is the gate's
-    /// rejection of it; an unbounded radius asks for finite radii.
+    /// **A refused mint names its half and that half's row**: a half in
+    /// the band, and a half decided non-positive, each escalates under the
+    /// row it was decided under ([`NotARing::escalation`]).
     #[test]
-    fn a_refused_mint_tells_its_torus_and_its_lever() {
+    fn a_refused_mint_names_its_half_and_row() {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        for (what, major, minor) in [("tube", 2.0, mid), ("ring", 0.5 + mid, 0.5)] {
-            let refusal = RingTorus::given(major, minor, b)
-                .expect_err("a half in the band refuses")
-                .refusal(b);
-            assert!(refusal.escalation().is_some(), "{what}");
-            let text = refusal.told("an offset torus");
-            assert_eq!(
-                test_utils::refusal::recourse_markers(&text),
-                1,
-                "{what}: {text}"
-            );
-            assert!(
-                test_utils::refusal::subjectless_escalations(&text).is_empty()
-                    && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
-                "{what}: {text}"
-            );
-            assert!(
-                text.starts_with(
-                    "whether an offset torus is a ring torus (a positive tube inside a larger \
-                     major radius) is undecided: "
-                ) && text.contains(
-                    "Recourse: make the tube and the gap between the radii clearly larger than \
-                     the tolerance"
-                ),
-                "{what}: {text}"
-            );
+        let tube = RadiusMint::TorusTube.site().row();
+        for (what, major, minor, row) in [
+            ("tube in band", 2.0, mid, tube),
+            ("ring in band", 0.5 + mid, 0.5, RING_ROW),
+            ("spindle", 0.5, 0.75, RING_ROW),
+        ] {
+            let Err(NotARingTorus::NotARing(not)) = RingTorus::given(major, minor, b) else {
+                panic!("{what} refuses at a half");
+            };
+            assert_eq!(not.escalation(b).predicate, Some(row), "{what}");
         }
-        let decided = RingTorus::given(0.5, 0.75, b)
-            .expect_err("a spindle refuses")
-            .refusal(b);
-        let RingRefusal::Band(diag) = &decided else {
-            panic!("a decided half is the band's rejection: {decided:?}");
-        };
-        assert_eq!(diag.predicate, Some(RING_ROW));
-        let unbounded = RingTorus::given(f64::INFINITY, 0.5, b)
-            .expect_err("R = ∞")
-            .refusal(b);
-        assert!(unbounded.escalation().is_none());
-        let text = unbounded.told("a torus");
-        assert!(
-            text.starts_with("a torus has a radius that is no size: ")
-                && text.ends_with("Recourse: supply finite radii"),
-            "{text}"
-        );
+        assert!(matches!(
+            RingTorus::given(f64::INFINITY, 0.5, b),
+            Err(NotARingTorus::Unbounded(_))
+        ));
     }
 
     /// **A ring renders as its two numbers**: a torus's `Debug` holds

@@ -199,9 +199,9 @@ pub use projection_policy::{
 };
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NotARingTorus,
-    NurbsSurface, OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingRefusal,
-    RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular,
-    Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
-    SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow,
-    meridian_side, ring_torus, sheet_apex, sheet_distance, spindle_sheet,
+    NurbsSurface, OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide,
+    SheetApex, SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData,
+    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
+    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
+    ring_torus, sheet_apex, sheet_distance, spindle_sheet,
 };

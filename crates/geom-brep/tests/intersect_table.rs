@@ -270,7 +270,7 @@ fn plane_cylinder_parallel_trio() {
     let SectionError::Escalated(_) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    let msg = err.render(geom_brep::recourse::Reading::Build);
+    let msg = geom_brep::recourse::Ended::ended(&err, geom_brep::recourse::Reading::Build.into());
     assert_eq!(msg.matches(geom_core::COINCIDENCE_RECOURSE).count(), 1);
     assert!(msg.contains("ill-conditioned at this tolerance"), "{msg}");
 }
@@ -513,7 +513,7 @@ fn parallel_equal_cylinders_trio() {
     // the shared recourse exactly once.
     let err = cylinder_cylinder_section(&c1, &mk(0.0), &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(matches!(err, SectionError::CoincidentSurfaces), "{err:?}");
-    let msg = err.render(geom_brep::recourse::Reading::Build);
+    let msg = geom_brep::recourse::Ended::ended(&err, geom_brep::recourse::Reading::Build.into());
     assert_eq!(
         msg.matches(geom_core::COINCIDENCE_RECOURSE).count(),
         1,

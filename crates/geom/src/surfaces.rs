@@ -77,7 +77,7 @@ pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescript
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
-pub use ring::{NotARing, NotARingTorus, RingRefusal, RingTorus};
+pub use ring::{NotARing, NotARingTorus, RingTorus};
 
 /// An analytic surface — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the
