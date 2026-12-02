@@ -85,6 +85,127 @@ pub enum MeetingKind<T> {
     },
 }
 
+/// **Which meeting a joined end holds**, for a reader that reads its one
+/// root at its own place ([`own_place`]).
+#[derive(Clone, Copy, Debug)]
+pub enum JoinedKind<T> {
+    /// A crossing.
+    Cross,
+    /// A `Tangent` pose's touch, with its in-band arc and its reach at
+    /// the band's escalation ([`super::pose::Touch`]).
+    Touch {
+        /// The in-band arc.
+        arc: (T, T),
+        /// The reach.
+        reach: (T, T),
+    },
+    /// A touch found beside refused windows. A refusal carries no pose,
+    /// so the touch's reach is not known: past the span, it is read over
+    /// the whole span.
+    TouchBesideARefusal {
+        /// The in-band arc.
+        arc: (T, T),
+    },
+}
+
+impl<T: Real> JoinedKind<T> {
+    /// The kind of a meeting of `kind`, `pose` its answer's where the
+    /// answer has one ([`Crossings::pose`]; a [`CrossRefusal`] has none).
+    pub fn of(kind: MeetingKind<T>, pose: Option<&Pose<T>>) -> Self {
+        match (kind, pose) {
+            (MeetingKind::Cross, _) => Self::Cross,
+            (MeetingKind::Touch { arc }, Some(Pose::Tangent(touch))) => Self::Touch {
+                arc,
+                reach: touch.reach,
+            },
+            (MeetingKind::Touch { arc }, _) => Self::TouchBesideARefusal { arc },
+        }
+    }
+}
+
+/// **A joined end's root, read at its own place** ([`own_place`]).
+#[derive(Clone, Debug)]
+pub enum OwnPlace<T> {
+    /// Strictly inside the span at `t`, past the band from both ends by
+    /// its chord: a meeting there.
+    Inside {
+        /// Its parameter.
+        t: T,
+    },
+    /// Past the span: no meeting of the span's.
+    Past,
+    /// Not placed: the stretches of the span on which the meeting may
+    /// lie, ascending, and why, as [`cross()`](super::cross())'s refusal
+    /// would name a window. A reader of a face's trim reads them off the
+    /// face or refuses; one with no trim refuses.
+    Window(Vec<(T, T)>, MeetFault),
+    /// The run joins several roots, and carries no one of them
+    /// ([`OnSpan::Joined`]'s `root`): not read.
+    Several,
+}
+
+/// **The run's one root, read at its own place on the span: the reading
+/// it has with no run** ([`Span::place_param`]), for a reader that cannot
+/// take a joined end ([`OnSpan::Joined`], `root` its field) as its
+/// vertex's. The one home of that reading: what [`place`] answers a root
+/// no run joins to an end, and the pose a touch past the span.
+///
+/// - Inside the span, past the band from both ends: a meeting there.
+/// - Past the span: none for a crossing. A touch reaches into the span
+///   along its reach at the band's escalation, and that stretch is a
+///   tangency window; where the reach is not known
+///   ([`JoinedKind::TouchBesideARefusal`]), the whole span is.
+/// - Its chord to an end in the band's gap: a window of the band's
+///   escalation about the root ([`super::escalation_reach`]), with a
+///   touch's in-band arc where it is one, held to the span, on that
+///   chord's escalation.
+///
+/// A window that misses the span holds no meeting of it
+/// ([`OwnPlace::Past`]).
+///
+/// # Panics
+///
+/// Where the root's chord puts it at an end: a run joins only a root its
+/// chord puts at none ([`Span::place_root`]).
+pub fn own_place<T: Decide>(
+    span: &Span<'_, T>,
+    root: Option<T>,
+    kind: JoinedKind<T>,
+    band: Band,
+) -> OwnPlace<T> {
+    use crate::curve_pair::Place;
+    let Some(t) = root else {
+        return OwnPlace::Several;
+    };
+    let window = |stretch: (T, T), fault| match super::on_span(span, stretch, band) {
+        held if held.is_empty() => OwnPlace::Past,
+        held => OwnPlace::Window(held, fault),
+    };
+    let tangency = MeetFault::Unsettled(Unsettled::Tangency);
+    let about = {
+        let reach = super::escalation_reach(span, band);
+        (t - reach, t + reach)
+    };
+    match (span.place_param(t, band), kind) {
+        (Ok(Place::Inside), _) => OwnPlace::Inside { t },
+        (Ok(Place::Past), JoinedKind::Cross) => OwnPlace::Past,
+        (Ok(Place::Past), JoinedKind::Touch { reach, .. }) => window(reach, tangency),
+        (Ok(Place::Past), JoinedKind::TouchBesideARefusal { .. }) => {
+            OwnPlace::Window(vec![super::ascending(span.params())], tangency)
+        }
+        (Ok(Place::End(end)), _) => {
+            unreachable!("a root joined to an end by its run reads at {end:?} by its chord")
+        }
+        (Err(diag), JoinedKind::Cross) => window(about, MeetFault::Escalated(diag)),
+        (Err(diag), JoinedKind::Touch { arc, .. } | JoinedKind::TouchBesideARefusal { arc }) => {
+            window(
+                (about.0.min(arc.0), about.1.max(arc.1)),
+                MeetFault::Escalated(diag),
+            )
+        }
+    }
+}
+
 /// **One meeting of a span with a surface.**
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: Real> {

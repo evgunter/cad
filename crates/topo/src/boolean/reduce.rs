@@ -5599,18 +5599,18 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
                     // where the face's boundary is clear of the run, and
                     // otherwise its one root at its own place.
                     OnSpan::Joined { run, root, .. } => {
-                        use super::face_reading::{JoinedKind, JoinedRead, joined_on_face};
+                        use super::face_reading::{JoinedRead, joined_on_face};
                         let span = geom_brep::curve_pair::Span::new(carrier, params);
-                        // The composite reads no pose, so a touch has no
-                        // reach to read off the face.
-                        let kind = match m.kind {
-                            geom_brep::curve_face::MeetingKind::Cross => JoinedKind::Cross,
-                            geom_brep::curve_face::MeetingKind::Touch { .. } => {
-                                JoinedKind::Touch { reach: None }
-                            }
+                        // The ring composite answers crossings alone
+                        // (`geom_brep::curve_face::composite`).
+                        let geom_brep::curve_face::MeetingKind::Cross = m.kind else {
+                            return Err(BooleanError::ClassificationInvariant {
+                                what: "the ring composite answered a touch",
+                            });
                         };
+                        let kind = geom_brep::curve_face::JoinedKind::Cross;
                         match joined_on_face(y, face, surface, &span, (run, root), kind, band)? {
-                            JoinedRead::Vertex | JoinedRead::Past => continue,
+                            JoinedRead::Vertex | JoinedRead::Past | JoinedRead::OffFace => continue,
                             JoinedRead::Inside { t } => t,
                             JoinedRead::Refused(why) => {
                                 return Ok(Counted::Refused(match why.diag() {
@@ -6443,29 +6443,29 @@ fn covered_posture<T: Decide>(
     };
     // A meeting the end rule gives an end by its run: this posture has no
     // trim to read the run in, so it reads the run's one root at its own
-    // place on the span, as with no run. A crossing strictly inside is a
-    // crossing; a crossing past the span is no meeting; a touch, and a
-    // root whose chord to the end is in the band's gap, is a meeting in
-    // band, as its window was. A run that joins several roots is the
-    // frontier.
+    // place on the span, as with no run
+    // (`geom_brep::curve_face::own_place`). A crossing strictly inside is
+    // a crossing; a root past the span is no meeting; a touch inside, and
+    // a window, is a meeting in band, as it was. A run that joins several
+    // roots is the frontier.
     enum Joined {
         Crosses,
         InBand,
         Past,
         Frontier,
     }
+    let pose = answer.as_ref().ok().map(|found| found.pose);
     let joined = |m: &Meeting<T>| {
-        use geom_brep::curve_pair::Place;
+        use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
         let OnSpan::Joined { root, .. } = m.on_span else {
             return None;
         };
-        let Some(t) = root else {
-            return Some(Joined::Frontier);
-        };
-        Some(match (m.kind, span.place_param(t, band)) {
-            (MeetingKind::Cross, Ok(Place::Inside)) => Joined::Crosses,
-            (MeetingKind::Cross, Ok(Place::Past)) => Joined::Past,
-            _ => Joined::InBand,
+        let kind = JoinedKind::of(m.kind, pose.as_ref());
+        Some(match (own_place(span, root, kind, band), kind) {
+            (OwnPlace::Inside { .. }, JoinedKind::Cross) => Joined::Crosses,
+            (OwnPlace::Inside { .. } | OwnPlace::Window(..), _) => Joined::InBand,
+            (OwnPlace::Past, _) => Joined::Past,
+            (OwnPlace::Several, _) => Joined::Frontier,
         })
     };
     let crosses = |m: &Meeting<T>| inside(m) || matches!(joined(m), Some(Joined::Crosses));
@@ -11675,6 +11675,98 @@ mod end_rule_rows {
             matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - 50.0 * zero).abs() < zero),
             "{got:?}"
         );
+    }
+
+    /// **A joined root in its end's gap is read over the window it had
+    /// with no run**: the line heads up the meridian, away from the cap,
+    /// from a start `18.75ε` above the rim, off the face, and crossed the
+    /// sphere `5ε` before that start, at slopes that leave the start
+    /// `0.05ε`, `0.5ε` and `0.9ε` off the sphere. The run joins the root
+    /// to the start, the rim is within the guard's ball, and the root's
+    /// chord to the start is in the band's gap: it reads as a window of
+    /// the band's escalation about the root, held to the span, which
+    /// lies off the face. No meeting of the face's. Red where the window
+    /// read is the run, which lies past the span's start: its ball
+    /// reaches the rim, and the reading escalates on the chord.
+    #[test]
+    fn a_joined_root_in_its_ends_gap_is_read_over_its_own_window() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let phi = f64::asin(0.5) + 18.75 * zero;
+        let at = Point3::new(phi.cos(), 0.0, phi.sin());
+        let (up, inward) = (
+            Vec3::new(-phi.sin(), 0.0, phi.cos()),
+            Vec3::new(-phi.cos(), 0.0, -phi.sin()),
+        );
+        for off in [0.05, 0.5, 0.9] {
+            let sin: f64 = off / 5.0;
+            let got = read(at, up * f64::sqrt(1.0 - sin * sin) + inward * sin, -5.0);
+            assert!(
+                matches!(got, Ok(SpanVerdict::OffFace)),
+                "the start {off}ε off the sphere: {got:?}"
+            );
+        }
+    }
+
+    /// **The spline count reads a joined end through the trim**
+    /// ([`super::composite_count`]): a brick's top face, and a cubic that
+    /// leaves `0.5ε` above its plane and crosses it `20K·ε` along, then
+    /// dives into the brick. Started well inside the face, the crossing
+    /// is the start's and no crossing is counted. Started `18K·ε` outside
+    /// the face's edge at `x = 0`, the edge cuts the run, and the
+    /// crossing is counted at its own place, `2K·ε` inside the edge. Red
+    /// where the count passes every end meeting by: the second counts
+    /// none, and the crossing is lost.
+    #[test]
+    fn the_spline_count_reads_a_joined_end_through_the_trim() {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let along = 20.0 * k * zero;
+        let slope = 0.5 * zero / along;
+        let count = |x0: f64| {
+            let knots =
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+            let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+                .into_iter()
+                .zip(heights)
+                .map(|(x, h)| Point3::new(x0 + x, 0.5, 1.0 + h))
+                .collect();
+            let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+            let counted = super::composite_count(
+                (
+                    &crate::Body::<f64>::new(),
+                    crate::boolean::Operand::A,
+                    crate::entity::EdgeKey::default(),
+                ),
+                (&body, top, &plane),
+                (&carrier, Some(&net), net.domain()),
+                crate::boolean::EdgeCarrierSite::PlanarCrossing,
+                band,
+                |diag| BooleanError::Escalated {
+                    decision: crate::boolean::BooleanDecision::Crossing(
+                        geom_brep::edge_crossing::CrossingDecision::OnEdge,
+                    ),
+                    diag,
+                },
+            );
+            match counted {
+                Ok(super::Counted::Crossings(ts)) => ts,
+                Ok(super::Counted::OffFace) => panic!("from {x0}: read off the face"),
+                Ok(super::Counted::Refused(e)) => panic!("from {x0}: refused: {e:?}"),
+                Err(e) => panic!("from {x0}: {e:?}"),
+            }
+        };
+        let inside = count(0.3);
+        assert!(inside.is_empty(), "started inside the face: {inside:?}");
+        let across = count(-18.0 * k * zero);
+        assert_eq!(across.len(), 1, "started outside the edge: {across:?}");
     }
 
     /// **The guard's ball holds the whole run, on a plane face too**: a

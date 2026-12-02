@@ -380,7 +380,7 @@ fn plane_reads<T: Decide>(
                 }
                 Vec::new()
             }
-            Ok(Crossings { meetings, .. }) => {
+            Ok(Crossings { pose, meetings }) => {
                 let mut inside = Vec::with_capacity(meetings.len());
                 for m in meetings {
                     match m.on_span {
@@ -392,20 +392,22 @@ fn plane_reads<T: Decide>(
                         // read holds each end to its own vertex's
                         // distance (`ends`), not to the run, so it reads
                         // the run's one root at its own place on the
-                        // span, as with no run: inside past the band from
-                        // the end it is a crossing, past the span none,
-                        // and its chord in the band's gap refuses as that
-                        // window did.
+                        // span, as with no run
+                        // (`geom_brep::curve_face::own_place`).
                         OnSpan::Joined { root, .. } => {
-                            use geom_brep::curve_pair::{MeetFault, Place};
-                            let fault = match root.map(|t| (t, span.place_param(t, band))) {
-                                Some((t, Ok(Place::Inside))) => {
+                            use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
+                            use geom_brep::curve_pair::MeetFault;
+                            let kind = JoinedKind::of(m.kind, Some(&pose));
+                            let fault = match own_place(&span, root, kind, band) {
+                                OwnPlace::Inside { t } => {
                                     inside.push(t);
                                     continue;
                                 }
-                                Some((_, Ok(Place::Past | Place::End(_)))) => continue,
-                                Some((_, Err(diag))) => MeetFault::Escalated(diag),
-                                None => MeetFault::Unsupported {
+                                OwnPlace::Past => continue,
+                                // The plane is no face whose trim could
+                                // set a window aside.
+                                OwnPlace::Window(_, fault) => fault,
+                                OwnPlace::Several => MeetFault::Unsupported {
                                     pose: "several roots joined to an edge's end by a run on a \
                                            bisector plane",
                                 },
