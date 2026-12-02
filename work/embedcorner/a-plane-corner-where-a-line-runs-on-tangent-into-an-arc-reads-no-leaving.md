@@ -1,11 +1,12 @@
 ---
 id: a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving
 kind: issue
-title: A plane face's corner where a line runs on tangent into an arc reads no leaving: the arc's rise over the line is zero at the vertex, so leaves_line spends its halvings and refuses
-status: open
+title: At a plane face's corner where a line runs on tangent into an arc, both faces are presented and no separator parts them: one f64 and eight Interval pairs (once: leaves_line read no leaving there)
+status: dispatched
 opened: 2026-11-21
 priority: P0
 cost: M
+branch: embedcorner/tangent-pair
 ---
 
 
@@ -101,3 +102,32 @@ else of the 42 moved.
 **Not read:** the same joint on a curved chart (`present_line_corner`,
 a cylinder's ruling and a curve tangent to it).
 
+
+## Re-measured (2026-12-02): the row's cause is gone; ten pairs both presented and unparted remain
+
+Through the census door, the row's 42 plane × cylinder tests, on main
+`cff2be1fe6` (`embedcorner/remeasure-main`, `measure/remeasure-main.md`)
+and on EMBED's stuck-typing head `e8d3e2cd5f`
+(`embedcorner/remeasure-stuck`, `measure/remeasure-stuck.md`). Every test
+passes; the door's verdicts:
+
+- **32 of 42 hold on main, 31 on stuck-typing's tree.** `leaves_line`
+  refusing at the tangent vertex is the exit of none: the plane is never
+  `Local` there.
+- **One is the corner of two curves** (`a_compound_corner_of_two_arcs_builds`):
+  `a-corner-of-two-curves-is-read-as-no-run`'s exit, in flight there.
+- **One at `f64`**: `every_edge_of_a_rounded_pocket…` (`editor-core`),
+  the plane presented by the one-run reading (`Of(Curve(run))`), the
+  cylinder by its side (`Of(Side)`), at the vertex, depth 40, and no
+  separator parts them.
+- **Eight on main (nine on stuck-typing's tree) only at `Interval`**, all
+  with both faces presented and unparted at depth 37–40, in three
+  shapes: at the vertex with the plane read as the run; at the vertex
+  with the plane read as two corner pieces (`Pair`); along the line edge
+  with both faces `Of(Side)`. Three also have a `Budget(Pairs)` exit and
+  two the distance walk's `Budget(Depth)`.
+
+What is left of the row is therefore no longer a missing reading but a
+pair of presented parts that no separator signs: the planes that part
+two wedges (`planes_through`) and the graph separator, at a tangent
+line-and-arc joint. Untraced past the refusing pair.

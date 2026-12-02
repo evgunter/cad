@@ -1092,6 +1092,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 s.face,
                 s.reached_bounds(),
                 s.arm,
+                declared.tangent_locus(piercing, s.face, pierced_op, contact.face),
                 read,
                 band,
             )?;

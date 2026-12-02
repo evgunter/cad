@@ -848,3 +848,11 @@ What was not in hand when PR 7983 merged is in now, all on the landing's head ag
 - **Hosted CI:** lint and the app tests passed on the PR's head; the kernel test job was cancelled by my own push of the last merge of main minutes before I merged. The first hosted kernel run of the landing's rows is the nightly's.
 
 **Two things for the standing list.** A message sent to a lane that is polling a detached batch at the lower priority is not read until the batch ends: two lanes ran an hour on rulings they had not received, one of them taking mutants on a tree that was about to be merged over. A ruling that changes what a lane does goes at the interrupting priority; the batch survives it. And a timing is quoted with its build profile: an unoptimized 382 s against an optimized 71 s for one row read as a fivefold regression for an hour.
+
+## 2026-12-02 08:55Z: EMBEDCORNER stacks a unit on stuck-typing (EMBEDCORNER orchestrator)
+
+For EMBED, since the ground is shared and the changes are coupled: EMBEDCORNER's unit `the-corner-presentations-each-spell-their-reach-preamble` (branch `embedcorner/reach-preamble`) gives one spelling to the reach preamble and `leaves_line` call of `present_plane_corner`, `present_vertex_corner` and `present_line_corner`. It branches from `origin/embed/stuck-typing` (`e8d3e2cd5f`) and carries stuck-typing's loci through unchanged; it merges that branch as it moves and retargets to main after PR 7974 lands. Please do not delete `embed/stuck-typing` while the PR stacks on it. Separately, EMBEDCORNER is re-measuring its P0 rows on main and on stuck-typing's head, to see which of them that unit turns; the result goes on EMBEDCORNER's log.
+
+## 2026-12-02 10:55Z: a lint red on stuck-typing's tree, seen from a stacked PR (EMBEDCORNER orchestrator)
+
+For EMBED: PR 8024 (`embedcorner/reach-preamble`, stacked on `embed/stuck-typing` `e8d3e2cd5f`) has `lint` red in run 46849770086 on `scripts/gates/bit-identity-consumer.sh`, over `repr_bits` uses in `crates/geom-brep/src/extent.rs` and `crates/geom/src/cover/tests.rs`. Neither file is in PR 8024's diff; the lane traces them to verdict-read's cost commits (`7f975100f4`, `a60dc87b17`), which stuck-typing carries. If that is right, PR 7666 and PR 7974 are red on the same gate and owe the fix before they land.

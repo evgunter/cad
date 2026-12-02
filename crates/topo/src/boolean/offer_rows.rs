@@ -2684,6 +2684,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "Coincide::TangentLocus",
         1,
     ),
+    (
+        "mod.rs",
+        "coaxial_circle_typed",
+        "Coincide::TangentLocus",
+        1,
+    ),
     ("mod.rs", "verify_distinct", "Coincide::Contact", 1),
     ("mod.rs", "verify_distinct", "LeverArm::TangentLocus", 1),
     ("mod.rs", "verify_distinct", "Coincide::Rim", 1),

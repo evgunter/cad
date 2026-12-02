@@ -2655,6 +2655,17 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
     }
     let s_a = a_body.proven_face(sa.face).expect_described().clone();
     let s_b = b_body.proven_face(sb.face).expect_described().clone();
+    // A tangency glued along a coaxial circle: the germ's direction is
+    // the circle's tangent at the vertex, which this door does not read
+    // yet. The circle is a locus the glue certified, so the germ is
+    // refused, typed, not an invariant broken
+    // (`work/tang/a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses.md`).
+    if declared
+        .tangent_locus(super::Operand::A, sa.face, super::Operand::B, sb.face)
+        .is_some_and(|locus| locus.as_line().is_none())
+    {
+        return Err(BooleanError::TangencyUnsupported);
+    }
     let reach = declared.reach_of(super::Operand::A, sa.face, super::Operand::B, sb.face)?;
     let d = match geom_brep::tangent_locus(&s_a, &s_b, reach, band) {
         Ok(geom_brep::TangentLocus::Line {
