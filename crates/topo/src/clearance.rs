@@ -451,6 +451,26 @@ impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
             .collect::<Result<_, _>>()?;
         Ok(Windows { of })
     }
+
+    /// **`faces` of a body read into windows that carry tier 3's facts
+    /// on it**: what the strict question over one body subdivides
+    /// ([`embedded`] builds its own this way). Windows read off a bare
+    /// side carry none, and a touching pair of them refuses typed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::windows`].
+    pub fn windows_of(
+        of: &crate::Geometric<'b, T>,
+        faces: Vec<FaceKey>,
+        which: Which,
+    ) -> Result<Windows<'b, T>, EngineRefusal> {
+        let side = Self {
+            body: of.body(),
+            faces,
+        };
+        Ok(side.windows(which)?.reading(of.facts()))
+    }
 }
 
 /// **Which side of a clearance question** a face of a refusal is on:
@@ -486,6 +506,32 @@ impl Which {
 #[derive(Debug, Clone)]
 pub struct Windows<'b, T: Real> {
     of: Vec<Window<'b, T>>,
+}
+
+impl<T: CertifiedBounds> Windows<'_, T> {
+    /// These windows with tier 3's facts on each face's boundary
+    /// ([`injective::Facts::of`]), each kept length crossed once, here
+    /// ([`geom_core::Lever::certified`]).
+    ///
+    /// `kept` must be the facts of the body these windows were read off.
+    /// Nothing in the types ties the two; what holds it is that this is
+    /// private and has two callers: [`Side::windows_of`] builds its side
+    /// from the [`crate::Geometric`]'s own body, and the lane's
+    /// [`ClearanceLaneOf::reading`] takes the windows and the verdict
+    /// from a caller that read both off one body. A face the facts do
+    /// not hold reads no run and no class, and a pair on it is not
+    /// certified.
+    fn reading(mut self, kept: &crate::Tier3Facts<T>) -> Self {
+        for w in &mut self.of {
+            w.boundary.facts = Some(injective::Facts::of(
+                kept,
+                w.face,
+                &w.boundary.edges,
+                &w.boundary.vertices,
+            ));
+        }
+        self
+    }
 }
 
 /// A face's window rectangle, `(face, u, v)` ([`Windows::rects`]).
@@ -628,6 +674,19 @@ pub enum EngineRefusal {
         /// The vertex of the face's body the chart collapses to.
         vertex: VertexKey,
     },
+    /// **A sign the question proved across a creased edge is the other
+    /// turn than tier 3's verdict holds there.** The question reads the
+    /// turn from the verdict and decides none, so the two disagreeing is
+    /// a defect in one of the readings, never a property of the body a
+    /// tolerance moves.
+    TurnContradicted {
+        /// The face the pair's first cell is of.
+        a: FaceKey,
+        /// The second's.
+        b: FaceKey,
+        /// The shared edge.
+        edge: EdgeKey,
+    },
     /// A cell pair the interval pass classified as a definite violation
     /// of a lower bound, or as within an upper one, whose witness the
     /// caller's verifier did not confirm. The engine
@@ -699,6 +758,7 @@ impl EngineRefusal {
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
+            Self::TurnContradicted { a, b, edge } => format!("first={a:?} second={b:?} {edge:?}"),
             Self::EmptyScope { side } => side.name().to_owned(),
         }
     }
@@ -716,6 +776,7 @@ impl EngineRefusal {
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
             Self::CollapsedChart { .. } => "collapsed_chart",
+            Self::TurnContradicted { .. } => "turn_contradicted",
         }
     }
 
@@ -821,6 +882,17 @@ impl EngineRefusal {
                      of its points and past it at others, so the box does not decide it; a \
                      narrower box can",
                     separation.0, separation.1
+                )
+            }
+            Self::TurnContradicted { a, b, edge } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " leave their shared edge {edge:?} the other way than the body's own \
+                     validity check read there, which is a defect in one of the two readings"
                 )
             }
             Self::EmptyScope { side } => {
@@ -4455,12 +4527,7 @@ fn extent_of(
             }
         }
     }
-    if bulged
-        && hull
-            .iter()
-            .zip(periodic)
-            .any(|(&(lo, hi), p)| p && injective::whole_turn(lo, hi))
-    {
+    if bulged && injective::wraps(periodic, hull) {
         return None;
     }
     hull.iter().all(|h| h.0 <= h.1).then_some(hull)
@@ -5041,9 +5108,21 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
     ) -> BoundReport<()>,
     /// [`Candidate::on_face_stations`].
     face_stations: fn(Candidate<'_, '_, T>) -> (Stations, Stations),
+    /// Windows with tier 3's facts crossed onto each face's boundary
+    /// ([`Windows::reading`]).
+    verdict_facts: for<'b> fn(Windows<'b, T>, &crate::Tier3Facts<T>) -> Windows<'b, T>,
+    /// Tier 3's local battery, run over a bare body now
+    /// ([`crate::geometric`]).
+    battery: for<'b> fn(
+        &'b Body<T>,
+        geom_core::Tol,
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished>,
 }
 
-impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> ClearanceLane<T> {
+impl<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+> ClearanceLane<T>
+{
     /// The certified engine: the whole inventory of this door, and the
     /// only constructor there is.
     #[must_use]
@@ -5052,7 +5131,20 @@ impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> Clearan
             windows: Self::windows_of,
             bound_sweep: Self::sweep_of,
             face_stations: Self::stations_of,
+            verdict_facts: Self::facts_of,
+            battery: Self::battery_of,
         }
+    }
+
+    fn battery_of(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+    ) -> Result<crate::Geometric<'_, T>, crate::NotFinished> {
+        crate::geometric(body, tol).map_err(crate::NotFinished::new)
+    }
+
+    fn facts_of<'b>(windows: Windows<'b, T>, kept: &crate::Tier3Facts<T>) -> Windows<'b, T> {
+        windows.reading(kept)
     }
 
     fn windows_of<'b>(
@@ -5120,6 +5212,20 @@ impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> Clearan
 ///     fn on_face_stations(self, _c: Candidate<'_, '_, f64>) -> (Stations, Stations) {
 ///         unimplemented!()
 ///     }
+///     fn reading<'b>(
+///         self,
+///         _windows: Windows<'b, f64>,
+///         _of: &topo::Geometric<'b, f64>,
+///     ) -> Result<Windows<'b, f64>, topo::NotFinished> {
+///         unimplemented!()
+///     }
+///     fn battery<'b>(
+///         self,
+///         _body: &'b topo::Body<f64>,
+///         _tol: geom_core::Tol,
+///     ) -> Result<topo::Geometric<'b, f64>, topo::NotFinished> {
+///         unimplemented!()
+///     }
 /// }
 /// ```
 pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
@@ -5154,6 +5260,26 @@ pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + S
 
     /// A candidate's stations on its two faces.
     fn on_face_stations(self, candidate: Candidate<'_, '_, T>) -> (Stations, Stations);
+
+    /// **`bare`, windows read off `of`'s body, carrying tier 3's facts
+    /// on it**: what the strict question over one body subdivides. A
+    /// touching pair of windows that carry none refuses typed.
+    fn reading<'b>(self, bare: Windows<'b, T>, of: &crate::Geometric<'b, T>) -> Windows<'b, T>;
+
+    /// **The verdict [`Self::reading`] takes, for a caller that holds
+    /// `body` bare**: tier 3's local battery, run over it now
+    /// ([`crate::geometric`]). Each call runs the battery whole; a
+    /// caller with several sets of windows on one body runs it once and
+    /// hands each the one verdict.
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where it refuses `body`.
+    fn battery<'b>(
+        self,
+        body: &'b Body<T>,
+        tol: geom_core::Tol,
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished>;
 }
 
 impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
@@ -5220,6 +5346,18 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
     fn on_face_stations(self, candidate: Candidate<'_, '_, T>) -> (Stations, Stations) {
         (self.face_stations)(candidate)
     }
+
+    fn reading<'b>(self, bare: Windows<'b, T>, of: &crate::Geometric<'b, T>) -> Windows<'b, T> {
+        (self.verdict_facts)(bare, of.facts())
+    }
+
+    fn battery<'b>(
+        self,
+        body: &'b Body<T>,
+        tol: geom_core::Tol,
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished> {
+        (self.battery)(body, tol)
+    }
 }
 
 impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
@@ -5252,6 +5390,22 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
     }
 
     fn on_face_stations(self, _candidate: Candidate<'_, '_, T>) -> (Stations, Stations) {
+        match self {}
+    }
+
+    fn reading<'b>(
+        self,
+        _windows: Windows<'b, T>,
+        _of: &crate::Geometric<'b, T>,
+    ) -> Windows<'b, T> {
+        match self {}
+    }
+
+    fn battery<'b>(
+        self,
+        _body: &'b Body<T>,
+        _tol: geom_core::Tol,
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished> {
         match self {}
     }
 }
@@ -5322,14 +5476,31 @@ pub struct EmbeddingReport {
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided at the strict site, where a separation in the band
 /// is a coincidence.
-pub fn embedded<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
-    side: &Side<'_, T>,
+///
+/// **`band` beside a verdict decided at a tolerance.** Nothing ties the
+/// two: `of`'s facts carry no tolerance. Its runs are lengths, but an
+/// edge's class is check 4's reading against the verdict's band (a seam
+/// at one tolerance can read a crease at a tighter one the body also
+/// passes at), and a singular vertex is check 6's incidence at it. So a
+/// caller that asks at a band other than the verdict's tolerance's has
+/// its separators barred or admitted as that tolerance classed the
+/// edges; `band` is the question's own, the one every departure is held
+/// against.
+pub fn embedded<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
-    let windows = match lane.windows(side, Which::First) {
-        Ok(windows) => windows,
+    let side = Side {
+        body: of.body(),
+        faces,
+    };
+    let windows = match lane.windows(&side, Which::First) {
+        Ok(windows) => lane.reading(windows, of),
         Err(refusal) => {
             return EmbeddingReport {
                 verdict: Embedding::Refused(refusal),
@@ -5400,7 +5571,10 @@ mod wiring_rows {
     /// `Ok(())` when every field holds its door; otherwise the name of
     /// the first field that does not.
     fn holds_the_certified_clearance_lane<
-        T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
+        T: geom_core::Certifies
+            + geom_core::CertifiedBounds
+            + crate::props::AtRestPolicy
+            + geom_brep::ScalarLanes,
     >() -> Result<(), &'static str> {
         let lane = ClearanceLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
@@ -5420,6 +5594,27 @@ mod wiring_rows {
             ClearanceLane::<T>::stations_of as fn(_) -> _,
         ) {
             return Err("face_stations is not `Candidate::on_face_stations`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.verdict_facts,
+            ClearanceLane::<T>::facts_of
+                as for<'b> fn(
+                    super::Windows<'b, T>,
+                    &crate::Tier3Facts<T>,
+                ) -> super::Windows<'b, T>,
+        ) {
+            return Err("facts is not `Windows::reading`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.battery,
+            ClearanceLane::<T>::battery_of
+                as for<'b> fn(
+                    &'b crate::Body<T>,
+                    geom_core::Tol,
+                )
+                    -> Result<crate::Geometric<'b, T>, crate::NotFinished>,
+        ) {
+            return Err("battery is not `geometric`");
         }
         Ok(())
     }
@@ -5504,12 +5699,10 @@ mod wiring_rows {
         let tol = geom_core::Tol::witness();
         let cube: crate::Body<T> =
             crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let side = super::Side {
-            body: &cube,
-            faces: cube.faces().map(|(k, _)| k).collect(),
-        };
+        let geometric = crate::geometric(&cube, tol).expect("a brick passes tier 3");
         let report = super::embedded(
-            &side,
+            &geometric,
+            cube.faces().map(|(k, _)| k).collect(),
             geom_core::Band::linear(tol).expect("the witness tolerance has a band"),
             super::Budgets {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
