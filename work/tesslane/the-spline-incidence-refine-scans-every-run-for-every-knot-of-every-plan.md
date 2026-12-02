@@ -2,12 +2,13 @@
 id: the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan
 kind: unit
 title: refined() looks each knot up by a scan of the runs, for every knot of every insertion plan: cubic in a section net's knots, the hot loop of main's slowdown since PR 7801
-status: dispatched
+status: review
 opened: 2026-12-02
 priority: P0
 cost: M
 refs: [main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours]
 branch: tesslane/spline-incidence-refine-cost
+pr: 8040
 ---
 
 
