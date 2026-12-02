@@ -1720,3 +1720,15 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Letter M; tier single FULL review.** The reason: it changes how three readers in two crates (`wall_crossing`, `curve_face::cross::place`, `Span::place_param`/`held_end`) place a root near a span end, and a wrong reading drops or invents a meeting.
   - Branch `splice/one-end-rule`. The implementer is drawn after this commit.
   - Lane `session_01VyvYnMJhcSCnTgGtp2dVfd`, dispatched 16:45Z.
+- 2026-12-02 14:20Z — **PR 7920 fix pass 2 accepted** (head `fbf72402`, CI run 46892602087; kernel red only on main's three filed rows). This was the orchestrator's read.
+  - **The six regressing cells:** they now read main's window. There is a row at three slopes.
+  - **A touch at a gap chord:** it reads the window's hull with its arc.
+  - **One home:** `curve_face::own_place` is the fallback's one home.
+  - **Typed cases:** `JoinedKind` names its cases.
+  - **`composite_count`:** it has a direct row, and fails loud on a touch.
+  - **Mutants:** six are red.
+  - **Filed:** P3 `own-place-panics-on-a-root-its-chord-puts-at-an-end`. A public door `unreachable!`s on a re-read chord; it should take `place_root`'s reading instead.
+- 2026-12-02 14:20Z — **State sync for PR 7920:**
+  - closed `one-end-rule-for-every-lane`;
+  - un-parked `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door`, now P0 and dispatchable;
+  - the model-comparison row rides as the last commit.
