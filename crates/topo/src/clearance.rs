@@ -132,7 +132,7 @@ use std::ops::ControlFlow;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::{Channel, Pcurve, SpiricImage, WallTorus};
+use geom_brep::{Channel, Pcurve};
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
 use geom_core::{
@@ -4271,7 +4271,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         (
                             [end(t0), end(t1)],
                             iso_of(&row.pcurve, lift),
-                            curve_of(&row.pcurve, lift),
+                            row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
                 }
@@ -4296,7 +4296,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     Use {
                         plus: e.record().he_plus == *he,
                         image: found.map(|(image, ..)| *image),
-                        curve: found.and_then(|(.., c)| *c),
+                        curve: found.and_then(|(.., c)| c.clone()).and_then(|(row, span)| {
+                            injective::ChartCurve::of(row, span, ends[0] == ends[1])
+                        }),
                         iso: found
                             .and_then(|(_, iso, ..)| *iso)
                             .map(|(held, at, angle)| Iso {
@@ -4354,7 +4356,8 @@ pub(crate) fn chart_use(
         Use {
             plus,
             image: Some([end(t0), end(t1)]),
-            curve: curve_of(pcurve, lift),
+            curve: row_at_interval(pcurve, (t0, t1), lift)
+                .and_then(|(row, span)| injective::ChartCurve::of(row, span, closed)),
             iso: iso_of(pcurve, lift).map(|(held, at, angle)| Iso {
                 held,
                 at,
@@ -4484,108 +4487,28 @@ fn monotone_line<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> bool {
 type IsoImage = (Axis, Interval, bool);
 
 /// A half-edge's chart image as the boundary lifts it: its two end
-/// points, the coordinate line it is, and its closed form on the curve's
-/// parameter where it has one (harmonic, spiric wall or focal).
+/// points, the coordinate line it is, and the row itself at the interval
+/// scalar with its span where it is no iso image ([`row_at_interval`]).
 type Image = (
     [Point2<Interval>; 2],
     Option<IsoImage>,
-    Option<injective::ChartCurve>,
+    Option<(Pcurve<Interval>, (f64, f64))>,
 );
 
-/// **A chart image's closed form on its curve's parameter, crossed by
-/// `lift`** ([`injective::ChartCurve`]): a harmonic row, a spiric's wall
-/// image, or a focal section's image whose numbers make its azimuth
-/// monotone ([`injective::Focal::of`]); `None` for every other image.
-fn curve_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<injective::ChartCurve> {
-    use injective::ChartCurve;
-    if let Pcurve::FocalSection(f) = *p {
-        let image = geom_brep::FocalImage {
-            u0: lift.of(f.u0),
-            t0: lift.of(f.t0),
-            v0: lift.of(f.v0),
-            va: lift.of(f.va),
-            vb: lift.of(f.vb),
-            vl: lift.of(f.vl),
-            beta: lift.of(f.beta),
-            sense: lift.of(f.sense),
-        };
-        return injective::Focal::of(&image).map(ChartCurve::Focal);
-    }
-    harmonic_of(p, lift)
-        .map(ChartCurve::Harmonic)
-        .or_else(|| wall_of(p, lift).map(ChartCurve::Wall))
-}
-
-/// **A harmonic chart image's coefficients, crossed by `lift`**
-/// ([`injective::Harmonic`]); `None` for every other variant.
-///
-/// An angle channel's rate is its winding count, read off the count:
-/// the rate is a ratio of two equal periods
-/// ([`geom_brep::pcurve_cache::angle_rate`]), which an interval scalar
-/// encloses wider than the integer it is.
-fn harmonic_of<T: CertifiedBounds>(
+/// **A row crossed by `lift` to the interval scalar, with its span**
+/// `(t0, t1)` read as `(t0.lo, t1.hi)`: what the certificate reads a
+/// curved edge's chart curve off ([`injective::ChartCurve`]). `None` for
+/// an iso image, which the certificate reads as the line it is
+/// ([`iso_of`]).
+fn row_at_interval<T: CertifiedBounds>(
     p: &Pcurve<T>,
+    (t0, t1): (Interval, Interval),
     lift: Lift<'_, T>,
-) -> Option<injective::Harmonic> {
-    let Pcurve::Harmonic { u, v } = *p else {
-        return None;
-    };
-    let channel = |ch: Channel<T>| match ch {
-        Channel::Angle { phase, winding } => {
-            let zero = Interval::from_f64(0.0);
-            [
-                lift.of(phase),
-                zero,
-                zero,
-                Interval::from_f64(f64::from(winding)),
-            ]
-        }
-        Channel::Free { c, a, b, l } => [c, a, b, l].map(|x| lift.of(x)),
-    };
-    let ([cu, au, bu, lu], [cv, av, bv, lv]) = (channel(u), channel(v));
-    Some(injective::Harmonic {
-        p0: [cu, cv],
-        pa: [au, av],
-        pb: [bu, bv],
-        pl: [lu, lv],
-    })
-}
-
-/// **A spiric's wall image, crossed by `lift`** ([`injective::Wall`]); `None` for
-/// every other image, and for a wall whose `sense` does not lift to
-/// exactly `±1`, which every minted image's does.
-fn wall_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<injective::Wall> {
-    let Pcurve::Spiric {
-        major,
-        minor,
-        offset,
-        image:
-            SpiricImage::Wall {
-                u0,
-                v0,
-                sense,
-                torus,
-            },
-    } = *p
-    else {
-        return None;
-    };
-    let sigma = [1.0, -1.0]
-        .into_iter()
-        .find(|&s| injective::exactly(lift.of(sense), s))?;
-    let mu = match torus {
-        WallTorus::Own => 1.0,
-        WallTorus::Mirror => -1.0,
-    };
-    Some(injective::Wall {
-        u0: lift.of(u0),
-        v0: lift.of(v0),
-        sigma,
-        kappa: sigma * mu,
-        major: lift.of(major),
-        minor: lift.of(minor),
-        offset: lift.of(offset),
-    })
+) -> Option<(Pcurve<Interval>, (f64, f64))> {
+    match p {
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
+        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+    }
 }
 
 /// **A chart image that is a coordinate line, by variant**: which
@@ -5836,7 +5759,8 @@ mod extent_rows {
         let alpha = 1.1f64;
         let at = |x: f64, y: f64| geom_core::Point3::new(x, y, 0.5 * x);
         let net = geom::NurbsCurve3::new(
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("a clamped quadratic"),
             vec![
                 at(alpha.cos(), -alpha.sin()),
                 at(1.0 / alpha.cos(), 0.0),
@@ -5844,7 +5768,7 @@ mod extent_rows {
             ],
             vec![1.0, alpha.cos(), 1.0],
         )
-        .unwrap();
+        .expect("a rational quadratic");
         let (t0, t1) = net.domain();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let surface = geom::Surface::Cylinder {
@@ -5855,8 +5779,9 @@ mod extent_rows {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let band = geom_core::predicate::Band::linear(geom_core::Tol::witness()).unwrap();
-        let p = geom_brep::chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
+        let band = geom_core::predicate::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let p = geom_brep::chart_pcurve_over(&carrier, t0, t1, &surface, band)
+            .expect("the ellipse lies on the cylinder");
         assert!(
             matches!(p, Pcurve::Projected(_)),
             "a spline's image is projected"
@@ -5910,18 +5835,25 @@ mod extent_rows {
     }
 
     /// **A wall row's lift is the pcurve's own image**
-    /// ([`super::wall_of`]): its chart point encloses the pcurve's at
-    /// each parameter, wound either way on either torus, and a sense
-    /// that is no unit sign is not lifted. Red if the azimuth's sign
+    /// ([`super::row_at_interval`], read as the certificate's chart curve):
+    /// its chart point encloses the pcurve's at each parameter, wound
+    /// either way on either torus, and a sense that is no unit sign is
+    /// not read. Red if the lift moves the row, or the azimuth's sign
     /// forgets the torus's.
     #[test]
     fn a_wall_rows_lift_is_its_pcurves_image() {
         use geom_brep::WallTorus::{Mirror, Own};
+        let curve = |p: &Pcurve<f64>| {
+            super::certified_lift(|lift| {
+                super::row_at_interval(p, (Interval::from_f64(-2.0), Interval::from_f64(3.0)), lift)
+            })
+            .flatten()
+            .and_then(|(row, span)| crate::injective::ChartCurve::of(row, span, false))
+        };
         for (sense, torus) in [(1.0, Own), (-1.0, Own), (1.0, Mirror), (-1.0, Mirror)] {
             let p = wall(sense, torus);
-            let w = super::certified_lift(|lift| super::wall_of(&p, lift))
-                .flatten()
-                .expect("a wall image");
+            let w = curve(&p).expect("a wall image");
+            assert!(w.wall().is_some(), "{sense} {torus:?}: read as a wall");
             for k in 0..8 {
                 let t = -2.0 + 0.6 * f64::from(k);
                 let q = p.eval(t);
@@ -5932,12 +5864,7 @@ mod extent_rows {
                 );
             }
         }
-        assert!(
-            super::certified_lift(|lift| super::wall_of(&wall(0.5, Own), lift))
-                .flatten()
-                .is_none(),
-            "no unit sign"
-        );
+        assert!(curve(&wall(0.5, Own)).is_none(), "no unit sign");
     }
 
     /// **A wall row's extent holds its bulge**: over `t ∈ [−1, 1]` its
@@ -5972,7 +5899,7 @@ mod extent_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod winding_rate {
-    use super::harmonic_of;
+    use super::row_at_interval;
     use crate::injective;
     use geom_brep::{Channel, Pcurve};
     use geom_core::Real;
@@ -5997,9 +5924,17 @@ mod winding_rate {
                     l: zero,
                 },
             };
-            let h = super::certified_lift(|lift| harmonic_of(&image, lift))
-                .flatten()
-                .expect("a harmonic image");
+            let h = super::certified_lift(|lift| {
+                row_at_interval(
+                    &image,
+                    (Interval::from_f64(0.0), Interval::from_f64(1.0)),
+                    lift,
+                )
+            })
+            .flatten()
+            .and_then(|(row, span)| injective::ChartCurve::of(row, span, false))
+            .and_then(|c| c.harmonic())
+            .expect("a harmonic image");
             assert!(
                 injective::exactly(h.pl[0], f64::from(winding)),
                 "winding {winding}: rate {:?}",
