@@ -1045,7 +1045,17 @@ fn perp(v: Vec3<f64>, t: Vec3<f64>) -> Vec3<f64> {
 /// the headings' along-`t` parts. Only a separator: [`sign_on`] decides
 /// both faces' signs against it.
 fn bisector(hx: Vec3<f64>, hy: Vec3<f64>, t: Vec3<f64>) -> Option<Vec3<f64>> {
-    unit(unit(perp(hx, t))? - unit(perp(hy, t))?)
+    let (a, b) = (unit(perp(hx, t))?, unit(perp(hy, t))?);
+    let (apart, sum) = (a - b, a + b);
+    if apart.norm() >= sum.norm() {
+        return unit(apart);
+    }
+    let m = t.cross(sum);
+    match m.dot(a).partial_cmp(&0.0)? {
+        core::cmp::Ordering::Greater => unit(m),
+        core::cmp::Ordering::Less => unit(-m),
+        core::cmp::Ordering::Equal => None,
+    }
 }
 
 fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> {
@@ -26320,16 +26330,7 @@ mod margin_reach_rows {
     /// seam.
     #[test]
     fn a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike() {
-        // Pinned red at 1e-12: under a seam the plane through the edge
-        // splits the fold above the band there
-        // (`work/embed/the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12`).
-        test_utils::pinned_red::row(
-            geom_core::Tol::witness().eps(),
-            &[1e-12],
-            "the fold under a seam",
-            &["Some(Seam) above the band", "Split"],
-            a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row,
-        );
+        a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row();
     }
 
     /// The row [`a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`]
