@@ -2494,3 +2494,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The fork-log row was filled in its second commit, with the labels revealed (A = Fable, B = Opus). `[ev]` is off the title, the body records the ruling, and the PR is merged as `cff2be1fe6`.
   - The U4d lane builds to the merged spec. The dual lift goes in U4d, with the Dual64 finite-difference row, closing the bisected-tangent issue.
   - The `cad-ev` and `cad-issue` worktrees are removed.
+- 2026-12-02 09:00 — **S3b frozen:** PR 8015 @ `47353d2f43`.
+  - Six claims, each with its mutants red (run before a merge of main).
+  - Census: 17 production torus constructions (6 mint, 11 carry); every spiric carries.
+  - 17 deviations, among them: CornerRing becomes an invariant; the revolve WallInvariant; a non-finite placement is a poison ball; U4c merged in.
+  - The slow set did not complete (debug build too slow, opt build OOM-killed). Ruled: the hosted per-PR selection plus the nightly cover it; no nightly dispatch.
+  - **Dual review dispatched.** Slot order by byte 124: R1 Opus, R2 Fable. One brief (`germ-s3b-review/brief.md`), with the S3a import hazard named.
