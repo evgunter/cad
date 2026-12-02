@@ -82,3 +82,7 @@ PR 8032 reported on head `d62a42548c`. The trace settled the two re-measures' di
 Tier: still **single FULL** (the fix changes one presentation's run choice, not a new presentation or separator). Reviewer dispatched on the frozen head, cloud session `session_013QoYWVAu7K6YPWV5N4MczU`, brief `briefs/review-drum-rounding.md` (`a5d767a55d`), chief claim that a cell off the curve is never presented on the wrong side through the gap.
 
 CI: the mesh-budget job does not finish on this stack's PRs (the base's ran 4 h 47 m before it was cancelled). That is GREEN's `main-red-the-mesh-budget-job-runs-six-hours`, already filed; this track treats the job as not gating and merges on kernel, app and the lane's own runs.
+
+## 2026-12-02 15:47Z: taking PR 7974 over, at Ev's word (EMBEDCORNER orchestrator)
+
+Ev, in chat: "yes, please take that pr over and put a note in embed's log". PR 7974 (stuck-typing, with PR 7666 verdict-read inside it) is this track's critical path: every unit in flight stacks on it. Its landing is a merge lane's (`session_013QoYWV6KmTMfA5PoUiry6w`, `briefs/land-stuck-typing.md`, `a7f005b988`): verdict-read's tip and main merged in, the gate's checks and the 1 s bar re-taken, hosted CI on the pushed head. The note is on EMBED's log. Verdict-read's cost pass is accepted on its own evidence (no value moved over 1.5 million compared runs; no fast-set row at the 1 s bar in the merge lane's table at the time); the landing re-takes that table on today's main.
