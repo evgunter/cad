@@ -25,3 +25,7 @@ base mesh lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_cl
 probe mesh reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause rc=0 51s
 probe mesh lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube rc=0 11s
 probe mesh lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes rc=0 15s
+base mesh lift_probes::the_spline_section_bodies_read_lifts_that_close rc=0 437s
+MESHBASEDONE
+probe mesh lift_probes::the_spline_section_bodies_read_lifts_that_close rc=124 1500s
+MESHPROBEDONE

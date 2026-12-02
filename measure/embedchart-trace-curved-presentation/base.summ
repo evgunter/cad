@@ -24,7 +24,9 @@
 == base.lift_probes__every_loop_of_a_door_built_curved_face_has_a_lift_that_closes.log {('f64', 'E'): 101, ('f64', 'R'): 3}
      2  refuse/d10-14 BOTH-STUCK Plane:Structural@5119 x Torus:Structural@6609 | Line/unread/o+Spiric/unread/S | REFLEX(Spiric/wall,Circle/iso-v(parallel)])
      1  refuse/d10-14 BOTH-STUCK Torus:Structural@6609 x Plane:Structural@5119 | REFLEX(Spiric/wall,Circle/iso-v(parallel)]) | Line/unread/o+Spiric/unread/S
-== base.lift_probes__the_spline_section_bodies_read_lifts_that_close.log {('f64', 'E'): 4}
+== base.lift_probes__the_spline_section_bodies_read_lifts_that_close.log {('f64', 'E'): 4, ('f64', 'R'): 2}
+     1  refuse/d0 BOTH-STUCK Cylinder:Structural@1939 x Sphere:Structural@1939 |  | 
+     1  refuse/d0 BOTH-STUCK Cylinder:Structural@5119 x Sphere:Structural@5119 | Line/iso/o+Nurbs/unread/S | Nurbs/unread/S+Nurbs/unread/o
 == base.reach_probes__a_ring_stored_a_period_away_meshes_where_the_door_moves_it.log {('f64', 'E'): 76, ('f64', 'R'): 21}
     21  refuse/d10-14 BOTH-STUCK Torus:Structural@6609 x Plane:Structural@5119 | REFLEX(Spiric/wall,Circle/iso-v(parallel)]) | Line/unread/o+Spiric/unread/S
 == base.reach_probes__a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row.log {('f64', 'E'): 19, ('f64', 'R'): 12}

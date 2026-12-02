@@ -288,3 +288,19 @@ re-derives in `injective.rs` what `geom_brep` knows, which PCERT's
 `a-chart-images-rate-and-enclosure-are-each-spelled-twice…` (P1) already
 counts against. No ratified clause was found in the way; the coupling is
 that row and EMBEDCORNER's fence (S's corner readings are a plane face's).
+
+Under the probe (`TMP_CVP`), the spline row's first four asks hold as on
+main; the fifth (∪, the one that refuses at depth 0 on main) **did not
+finish in 1,500 s** at opt 1 (killed by the run's timeout; main's whole
+test takes 437 s). The depth-0 refusal is gone, and in its place a walk
+that neither certifies nor refuses in that time. **Inconclusive.** The
+likeliest reading is that the closed ring's join (no `wind` in the
+probe) and the sphere's two-arc corner (no `continues`) leave a cell at
+the vertex `Local` at every depth, so the pair splits until the pair
+budget. Not traced further.
+
+## Branch
+
+Probes: `MEASUREMENT ONLY` commits `2d4d26f954` (the trace), `8dd0b96946`
+(the probe reading), `62c1804992` (its line arm), and the `TMP_CVS` commit
+after it. Never to be merged.

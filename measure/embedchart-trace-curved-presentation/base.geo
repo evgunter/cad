@@ -20,6 +20,8 @@
       1 TMPGEO FaceKey(4v1)xFaceKey(8v5) ball 9.457e-2/9.439e-2 centres 6.971e-2 apart, normals cos -0.043274 xc(0.0500,0.3000,1.5619) verts ["VertexKey(18v1)@(0.0500,0.2500,1.5662)"] edges [EdgeKey(21v3)]
       1 TMPGEO FaceKey(3v1)xFaceKey(5v5) ball 9.439e-2/1.193e-1 centres 1.364e-1 apart, normals cos 0.043274 xc(0.0765,0.2357,1.5572) verts ["VertexKey(6v1)@(0.0500,0.2500,1.5662)"] edges [EdgeKey(6v7)]
       1 TMPGEO FaceKey(2v5)xFaceKey(3v1) ball 9.457e-2/9.439e-2 centres 6.971e-2 apart, normals cos -0.043274 xc(0.0500,0.3000,1.5619) verts ["VertexKey(6v1)@(0.0500,0.2500,1.5662)"] edges [EdgeKey(6v7)]
+      1 TMPGEO FaceKey(4v1)xFaceKey(8v5) ball 1.158e0/7.348e-1 centres 7.000e-1 apart, normals cos 1.000000 xc(-0.5000,-0.0000,-0.0000) verts ["VertexKey(6v1)@(0.5000,0.0000,0.3000)"] edges [EdgeKey(13v1)]
+      1 TMPGEO FaceKey(3v1)xFaceKey(5v3) ball 1.500e0/7.348e-1 centres 7.000e-1 apart, normals cos 1.000000 xc(-0.5000,-0.0000,0.0000) verts ["VertexKey(7v1)@(0.5000,0.0000,-0.3000)", "VertexKey(8v1)@(0.5000,0.0000,0.3000)"] edges [EdgeKey(11v1)]
       7 TMPGEO FaceKey(8v5)xFaceKey(14v5) ball 1.097e-1/9.457e-2 centres 7.950e-2 apart, normals cos -0.054524 xc(0.9287,0.2357,1.2522) verts ["VertexKey(17v1)@(0.9707,0.2500,1.2301)"] edges [EdgeKey(27v3)]
       7 TMPGEO FaceKey(3v1)xFaceKey(9v1) ball 1.097e-1/1.193e-1 centres 1.425e-1 apart, normals cos 0.054524 xc(0.9287,0.2357,1.2522) verts ["VertexKey(3v3)@(0.9707,0.2500,1.2301)"] edges [EdgeKey(10v5)]
       7 TMPGEO FaceKey(3v1)xFaceKey(14v1) ball 1.097e-1/9.457e-2 centres 7.950e-2 apart, normals cos -0.054524 xc(0.9287,0.2357,1.2522) verts ["VertexKey(3v3)@(0.9707,0.2500,1.2301)"] edges [EdgeKey(10v5)]
