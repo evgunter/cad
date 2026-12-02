@@ -464,15 +464,12 @@ fn torus_pair_witnessed<T: Decide>(
 /// Where `c` is not a torus.
 fn torus_distance<T: Decide>(c: &CarrierDesc<T>, p: Point3<T>) -> T {
     let CarrierDesc::Torus {
-        center,
-        axis,
-        major_radius,
-        minor_radius,
-        ..
+        center, axis, ring, ..
     } = *c
     else {
         unreachable!("a torus distance reads a torus")
     };
+    let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (z, rho) = geom::Line {
         origin: center,
         dir: axis,

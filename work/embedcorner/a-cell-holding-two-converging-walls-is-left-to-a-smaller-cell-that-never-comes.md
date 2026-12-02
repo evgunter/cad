@@ -2,11 +2,12 @@
 id: a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes
 kind: issue
 title: beside_curve's last arm reads Local where a cell holds two walls (two curves, or a curve and a line) that converge at a point, tangent or at a corner with a third edge, so no smaller cell holds one alone
-status: dispatched
+status: review
 opened: 2026-11-21
 priority: P0
 cost: M
 branch: embedcorner/converging-walls
+pr: 8029
 ---
 
 

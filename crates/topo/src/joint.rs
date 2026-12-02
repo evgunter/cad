@@ -465,8 +465,7 @@ mod tests {
         );
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         assert_eq!(
             moved(up, &torus),

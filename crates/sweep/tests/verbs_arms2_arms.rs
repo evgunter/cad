@@ -98,7 +98,7 @@ fn cone(apex_y: f64, half_angle: f64) -> Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -411,11 +411,12 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 Some((o, k)),
                 Surface::Torus {
                     frame: torus_frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     ..
                 },
             ) => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (tc, axis) = (torus_frame.origin(), torus_frame.axis());
                 let d = center - o;
                 let along = k * d.dot(k);
@@ -540,15 +541,11 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
         let (
             Surface::Torus {
                 frame: torus_frame_2,
-                major_radius: m0,
-                minor_radius: n0,
-                ..
+                ring: ring_0,
             },
             Surface::Torus {
                 frame: torus_frame,
-                major_radius: m1,
-                minor_radius: n1,
-                ..
+                ring,
             },
         ) = (old.surface.clone(), new.surface.clone())
         else {
@@ -557,6 +554,8 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
         let c0 = torus_frame_2.origin();
         let c1 = torus_frame.origin();
         assert!((c0 - c1).norm() < 1e-12, "sphere_sense = {sphere_sense}");
+        let (m0, n0) = (ring_0.major_radius(), ring_0.minor_radius());
+        let (m1, n1) = (ring.major_radius(), ring.minor_radius());
         assert!((m0 - m1).abs() < 1e-12, "sphere_sense = {sphere_sense}");
         assert!((n0 - n1).abs() < 1e-12, "sphere_sense = {sphere_sense}");
         for (o, w) in [(&old.trim_a, &new.trim_a), (&old.trim_b, &new.trim_b)] {

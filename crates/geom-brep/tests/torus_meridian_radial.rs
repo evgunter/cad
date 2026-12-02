@@ -2,7 +2,8 @@
 //! every torus consumer refuses it under the decision that finds that
 //! out, `props_meridian_radial`.
 //!
-//! The torus's major radius sits inside the zero band, so a meridian
+//! The sheet's major radius sits inside the zero band (a spindle
+//! sheet's: a torus holds a ring, `geom::RingTorus`), so a meridian
 //! centred on (or a tenth of the zero band off) the axis passes
 //! `props_meridian_fit`; what is left to say no is the anchor
 //! meridian's chart frame, whose radial decides to zero length. The
@@ -24,14 +25,22 @@ use geom_core::{Point3, Vec3};
 /// one-edge loop on its meridian in the `xz` plane centred at
 /// `(off, 0, 0)` — on the major circle, so the meridian fits.
 fn fixture(off: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
-    fixture_about(Vec3::unit_z(), off)
+    let (_, edges) = fixture_about(Vec3::unit_z(), off);
+    // A major radius in the zero band is no ring (`geom::RingTorus`):
+    // the surface whose meridian is centred on its axis is a spindle
+    // sheet's, `R` at or near zero against `r = 1`.
+    let sheet = Surface::Spindle {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        major_radius: off,
+        minor_radius: 1.0,
+    };
+    (sheet, edges)
 }
 
 fn fixture_about(axis: Vec3<f64>, off: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
-        major_radius: off,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(off.max(2.0), 1.0, geom_core::Tol::witness()),
     };
     let meridian = Curve3::circle(
         Point3::new(off, 0.0, 0.0),
@@ -103,7 +112,7 @@ fn a_meridian_in_band_of_the_torus_axis_escalates_its_radial() {
 /// `props_circle_axis_class`, before any radial is read.
 #[test]
 fn a_torus_without_an_axis_refuses_where_its_poisoned_axis_is_first_read() {
-    let (torus, outer) = fixture_about(Vec3::new(0.0, 0.0, 0.0), 1.0);
+    let (torus, outer) = fixture_about(Vec3::new(0.0, 0.0, 0.0), 2.0);
     match require_iso_rectangle(&torus, &outer, band()).err() {
         Some(PropsError::Escalated { cause, .. }) => {
             assert_eq!(

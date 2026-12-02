@@ -48,7 +48,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 fn cone() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -56,8 +56,7 @@ fn cone() -> geom::Surface<f64> {
 fn torus() -> geom::Surface<f64> {
     geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.7,
+        ring: geom::RingTorus::fixture(2.0, 0.7, geom_core::Tol::witness()),
     }
 }
 
@@ -488,7 +487,7 @@ fn a_touchs_arc_holds_the_in_band_arc() {
 fn cone_of(alpha: f64) -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 

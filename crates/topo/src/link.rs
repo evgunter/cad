@@ -671,11 +671,10 @@ pub enum TouchUnread {
     /// A face's outward normal at the touch point refuses the whole
     /// reading, carrying the abort's row
     /// ([`crate::face_normal::NormalAtError::standing`]): the point read
-    /// off the face's surface, the kernel's fault, or a torus outside the
-    /// ring convention, an invalid input. An abort.
+    /// off the face's surface, or the kernel's fault. An abort.
     ///
     /// Not iterated (it carries no default row): the samples list its
-    /// rows ([`crate::face_normal::NORMAL_INVALID_INPUTS`]).
+    /// one row, `NormalAbort::KernelFault`.
     #[cfg_attr(any(test, feature = "test-support"), strum(disabled))]
     NormalFault(crate::face_normal::NormalAbort),
     /// The topology around the touch did not read. The census runs only
