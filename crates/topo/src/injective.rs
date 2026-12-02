@@ -8686,24 +8686,39 @@ fn anchor(x: &Piece<'_>, near: &Near) -> Option<Point3<Interval>> {
     Some(carrier.eval(span.0))
 }
 
-/// The heuristic direction a presented face leaves `q` in: toward its
-/// rectangle's middle, or, across a curved side, toward the middle of
-/// the rectangle's far side, which the face's side reaches. Chooses a
+/// The heuristic direction a presented face leaves `q` in. Across a zero
+/// side, the middle of the chart's derivative across that side over the
+/// rectangle, turned toward the rectangle: what [`sign_on`] reads the
+/// face's departure by, and defined on a rectangle with no width across
+/// the side, whose middle lies on the side. Across a curved side, toward
+/// the middle of the rectangle's far side, which the face's side
+/// reaches; otherwise toward the rectangle's middle. Chooses a
 /// separator; decides nothing.
 fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
     let mut x = geom::mid_param(p.x.0, p.x.1);
     let mut y = geom::mid_param(p.y.0, p.y.1);
-    if let &Zero::Curve(s, _) = &p.zero {
-        let far = match s {
-            Side::XLo => Side::XHi,
-            Side::XHi => Side::XLo,
-            Side::YLo => Side::YHi,
-            Side::YHi => Side::YLo,
-        };
-        match s.axis() {
-            Axis::U => x = p.bound(far),
-            Axis::V => y = p.bound(far),
+    match &p.zero {
+        &(Zero::Side(s, _) | Zero::Past(s, _) | Zero::Through(s, _, _)) => {
+            let (fx, fy, _) = p.jet();
+            let across = match s.axis() {
+                Axis::U => fx,
+                Axis::V => fy,
+            };
+            return unit(vmid(across) * s.into());
         }
+        &Zero::Curve(s, _) => {
+            let far = match s {
+                Side::XLo => Side::XHi,
+                Side::XHi => Side::XLo,
+                Side::YLo => Side::YHi,
+                Side::YHi => Side::YLo,
+            };
+            match s.axis() {
+                Axis::U => x = p.bound(far),
+                Axis::V => y = p.bound(far),
+            }
+        }
+        Zero::None | Zero::Corner(..) | Zero::Point(..) => {}
     }
     unit(pmid(p.image((x, x), (y, y))) - q)
 }

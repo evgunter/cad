@@ -31,3 +31,21 @@ The side a face leaves an edge on is a fact about the face at the edge, not abou
 
 - Reproducer: `sweep parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region` with the at-rest gate asking (the census harness on `origin/embed/gate-measure`).
 - Checked: the headings, the chosen plane and both planes' signs, printed, on five tests. Not checked: whether any test certifies wrongly (none can by this route), and whether other heading-built separators (`planes_through`'s vertex arm, the wedge plane) take a rounding the same way.
+
+## 2026-12-02: the heading across a zero side is now read off the chart (EMBEDSMOOTH lane sliver-heading)
+
+EMBEDSMOOTH's `embedsmooth/sliver-heading` changes the reading this row
+names. `injective::heading`, for a face presented with a zero side
+(`Zero::Side`, `Zero::Past`, `Zero::Through`), is the middle of the
+chart's derivative across that side over the rectangle, turned toward
+the rectangle, not the direction to the rectangle's middle: the first
+of the two readings "What a fix needs" names (the face's inward
+departure at the edge). Both `planes_through`'s line-edge plane and
+`graph_of` read it. Its witnesses are EMBEDSMOOTH's (a cylinder cell a
+rounding wide past a ruling it shares tangentially with a plane or
+another cylinder; `the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam`,
+`## Built`). This row's reproducer,
+`parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region`
+with the gate asking, was not re-measured, and a face presented by a
+curve, a corner or no zero still heads for its rectangle's middle; the
+row stays EMBEDCORNER's to re-measure and close.

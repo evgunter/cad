@@ -316,3 +316,59 @@ acts on one of the two places this row's 2026-11-17 trace named:
 rounded plate refuses here on main (`6v1 × 22v1`, the table), and its
 four-arc barrel's two walls across their tangent seam is the disc's
 shape; the barrel was not re-measured.
+
+## Built (EMBEDSMOOTH lane sliver-heading, 2026-12-02)
+
+The reading of a sliver, the second of the two places above.
+`injective::heading`, across a zero side (`Zero::Side`, `Zero::Past`,
+`Zero::Through`), is the middle of the chart's derivative across that
+side over the rectangle (the presentation's cached jet), turned toward
+the rectangle: the quantity `sign_on` decides the face's departure by.
+On a rectangle with no width across the side it is the face's inward
+tangent off the edge, where the middle-aimed heading was the edge's own
+direction. It feeds both readers, `planes_through` (`about`, and the
+vertex-alone heading plane) and `graph_of`. One rule, not a sliver
+special case: on a rectangle with width it is near the old heading's
+across part, which is why no receipt below moved by more than a few
+pairs where the old reading already held. A curved side, a corner and
+no zero keep the middle-aimed heading. `clearance::window_of` is
+untouched; the sliver cell is still presented, and now read.
+
+Measured at the default ε, the verdict door asked directly (temporary
+hook, removed), `discharged / splits`, main `985009a7b7` (the table
+above) against this branch:
+
+| witness | main at `Interval` | here at `Interval` |
+|---|---|---|
+| three-arc disc, as built | `Uncertified` `3v1 × 5v1`, 14,027 / 22,621 | Holds, 871 / 855 |
+| turned | Holds, 1,911 / 1,890 | Holds, 1,157 / 1,136 |
+| a hundred units out | `Uncertified` `3v1 × 5v1`, 15,459 / 21,165 | Holds, 879 / 863 |
+| mirrored | Holds, 11,046 / 11,025 | Holds, 1,151 / 1,130 |
+| filleted drum | Holds, 393 / 382 | Holds, 393 / 382 |
+| rounded plate, whole (`a_support_face_c1_through_a_vertex_at_interval`) | `Budget(Pairs)` `6v1 × 22v1`, 47,932 / 65,420 | Embedded, 2,472 / 2,356 |
+| inset corner, whole | Embedded, 909 / 861 | Embedded, 909 / 861 |
+| rounded plate all round, r = 0.05 | `Budget(Pairs)` `5v1 × 29v1` | Embedded, 4,652 / 4,536 |
+| r = 0.14 | `Uncertified` `1v1 × 27v1` | Embedded, 2,370 / 2,234 |
+| lattice plate, r = 0.05 | `Uncertified` `1v1 × 33v1` | Embedded, 4,718 / 4,602 |
+| r = 0.14 | `Uncertified` `1v1 × 27v1` | Embedded, 2,398 / 2,262 |
+| L-plate, r = 0.1 | Embedded, 583 / 539 | Embedded, 583 / 539 |
+| r = 0.14 | `Uncertified` `1v1 × 15v1` | Embedded, 491 / 446 |
+| two arcs, `(0.3, 0.5)`, r = 0.1 | `Budget(Pairs)` `5v1 × 18v1` | Embedded, 1,356 / 1,306 |
+
+At `f64` every witness keeps its verdict on main (receipts within a few pairs). The disc's row asks all four
+poses at both scalars and asserts the hold; the rounded plate's whole
+pin asserts `Embedded`. The census witnesses (plates, L-plate, two
+arcs) go through the blend's door, which the at-rest gate does not ask
+on main, so they are measured here and not pinned.
+
+**What still refuses through the same window, not through this
+reading**: the rounded octagon of `arcs_flanking_a_short_flat_fillet_whole`
+at `Interval`, `Uncertified` wall cylinder `3v1` against band `18v1`
+across `49v1` (11,778 / 11,792; `f64` Embedded). The cylinder's cell is
+`u ∈ (2π − 4.7e-14, 2π)`, the cell past its ruling at the turn's end,
+the same sliver; but the shared cell there is the arc `49v1` and its end
+vertex, not the ruling, so the sliver is presented with no zero
+(`Zero::None`) and its sign is read by value, which straddles at the
+vertex. No heading reaches it; the window would. Recorded on
+`three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced`,
+which lists that test.

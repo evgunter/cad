@@ -87,3 +87,78 @@ ruling as a `2.6e-14` rad rectangle: the exit traced on
 (its 2026-12-02 section), where the three-arc disc's two walls across
 their seam take the same exit. The four-arc barrel was not
 re-measured.
+
+## 2026-12-02: re-measured with a zero side's heading read off the chart's derivative (EMBEDSMOOTH lane sliver-heading)
+
+Branch `embedsmooth/sliver-heading` against main `985009a7b7`, default
+ε, the verdict door asked directly of each body the blend built
+(temporary hook, removed), `discharged / splits`. What the branch
+changes is on
+`the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam`
+(its `## Built`).
+
+**Closed by it** (main → here, at `Interval`; every `f64` twin Embedded
+on both):
+
+- the rounded plate, whole: `Budget(Pairs)` `6v1 × 22v1` → Embedded,
+  2,472 / 2,356 (pinned so);
+- the inset corner, whole: Embedded on main already, 909 / 861;
+- `arcs_flanking_a_short_flat_fillet_whole`, `2 × 1.2, R 0.45`:
+  `Budget(Pairs)` `6v1 × 22v1`, 47,279 / 65,368 → Embedded, 2,922 / 2,754;
+  `2 × 1, R 0.45`: `Uncertified` `1v1 × 30v1` across `60v1`, 33,453 /
+  46,589 → Embedded, 2,853 / 2,685;
+- `a_rounded_plate_with_a_round_hole_fillets_every_edge_in_one_call`:
+  `Budget(Pairs)` `1v1 × 33v1`, 48,472 / 65,409 → Embedded, 6,292 / 6,165;
+- `rectangular_holes_ending_at_a_corners_window_build_at_pappus`, its
+  seven `Interval` bodies: `Budget(Pairs)` (`2v1 × 26v1` six times,
+  `1v1 × 34v1` once, about 47,400 / 65,400 each) → all Embedded,
+  4,729 / 4,593 to 4,966 / 4,818;
+- `a_cross_drilled_plates_top_rim_fillets_with_the_bore_on_its_mates`:
+  `Budget(Pairs)` `6v1 × 24v1`, 45,542 / 65,453 → Embedded, 3,018 / 2,935;
+- `holes_beside_a_corner_build_in_one_call_as_in_sequence`, three of its
+  four `Interval` bodies: `Budget(Pairs)` (`1v1 × 37v1` twice,
+  `1v1 × 33v1`) → Embedded, 5,442 / 5,309, 5,446 / 5,309,
+  7,114 / 6,971.
+
+**Still refusing, traced to the exit** (temporary print at
+`departure`'s split, removed):
+
+- **The rounded octagon** (`arcs_flanking_a_short_flat_fillet_whole`,
+  `Interval` only; `f64` Embedded, 6,334 / 6,092). Main: `Uncertified`
+  `1v1 × 52v1` across `114v1`, 13,316 / 13,454; here: `Uncertified`
+  wall cylinder `3v1` against band `18v1` across `49v1`, 11,778 /
+  11,792. In all 206 unparted visits of that pair the cylinder's cell
+  is `u ∈ (6.28318530717954005, 6.28318530717958712)`, 4.7e-14 rad, the
+  cell past its ruling at the end of its whole-turn window
+  (`clearance::window_of`), presented with no zero (`Zero::None`):
+  the shared cell there is the arc `49v1` and the vertex it ends at on
+  that ruling, not the ruling. The band is presented by `Side(YLo)` on
+  `49v1` or a corner point. The arc's own plane reads the band
+  `Negative` and the cylinder's sliver by value, which straddles at the
+  vertex; the graph separator decides neither or only the band. The
+  tangent-seam row's mechanism (a cell past a ruling holding only its
+  enclosure) presented another way; no heading reaches a `Zero::None`
+  reading, and a window narrowed to the face's pcurve span would remove
+  the cell.
+- **The four-arc barrel**, `r = 0.05`: refuses at `f64` too, on main
+  and here (main 4,961 / 4,962 at `f64`, 6,695 / 6,880 at `Interval`),
+  `Uncertified` top plane `1v1` against band `15v1` across `29v1`,
+  where this row's table had cylinder against cylinder. Both scalars:
+  in each of the 20 unparted visits the plane is presented by a
+  `Curve(XHi)` and the band by `Side(YHi)` on `29v1` over its whole
+  quarter tube, `v ∈ (0, π/2)`, never split across it; the circle's own
+  plane decides neither face, the graph separator only the plane.
+  Not a sliver; not this mechanism.
+- **`holes_beside_a_corner_build_in_one_call_as_in_sequence`'s fourth
+  body**: main `Budget(Pairs)` `10v1 × 37v1` at `Interval`; here
+  `Uncertified` top plane `1v1` against fillet cylinder `33v1` across
+  `69v1` (9,646 / 9,679), the pair its `f64` twin refuses on, on main
+  and here (8,344 / 8,289); one more `f64` body of the test refuses
+  `1v1 × 32v1` across `66v1` on both (untraced). In each unparted visit of `1v1 × 33v1` the
+  cylinder's rectangle is its whole quarter turn,
+  `u ∈ (3π/4, 5π/4)`, never split in `u`, its side on `69v1`; the
+  plane through the line and the graph both read the plane `Positive`
+  and the cylinder nothing. Not a sliver; not this mechanism.
+
+`band_mixed_corner_reach::the_bracket_builds_at_the_witness_sizes_and_up_to_its_real_limit`
+at `f64` was not re-measured.
