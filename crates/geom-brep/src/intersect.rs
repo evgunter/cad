@@ -2950,7 +2950,7 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 /// the spiric regime here, with the tilt beside them), and every
 /// consumer of [`SectionError::RoutesToGeneralRung`] refuses, so no count
 /// is served off this lane. A tangency reader, which acts on the tangent
-/// circle, takes them as structural (`plane_torus_tangency`).
+/// circle, takes them as structural (`plane_torus_tangent_circle`).
 ///
 /// The form is `atan2`-free and branch-cut-free by construction, so the
 /// `Interval` lane takes it unchanged: there is no lane fork here.
@@ -2970,21 +2970,36 @@ pub fn plane_torus_section<T: Decide>(
     plane_torus_read(plane, torus, extent, band, ClassRead::Lane)
 }
 
-/// [`plane_torus_section`] for a tangency reader, which acts on its
-/// [`PlaneTorusSection::TangentCircle`]: whether the section is a circle
-/// at all decides that tangency, so steps 2 and 3 are structural there
-/// and refuse in band.
+/// **The tangent circle of a plane normal to a torus's axis touching its
+/// tube** ([`PlaneTorusSection::TangentCircle`]), with the cap gap's Zero
+/// margin that decided it; `None` for any other plane. A tangency reader
+/// acts on the circle, so whether the section is one at all decides that
+/// tangency: the axis rows are structural here and refuse in band. An
+/// axis lying in the plane cuts meridians or ovals, never a parallel, so
+/// that section is not read.
 ///
 /// # Errors
 ///
-/// As [`plane_torus_section`], with an axis row in band escalating.
-pub(crate) fn plane_torus_tangency<T: Decide>(
+/// The ring guard, and an axis row or the cap gap in band.
+pub(crate) fn plane_torus_tangent_circle<T: Decide>(
     plane: &impl SectionPlane<T>,
     torus: &Surface<T>,
     extent: geom_core::Lever<T>,
     band: Band,
-) -> Result<PlaneTorusSection<T>, SectionError> {
-    plane_torus_read(plane, torus, extent, band, ClassRead::Structural)
+) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
+    let parts = plane_torus_parts(plane, torus, band)?;
+    let (n, a) = (parts.site.1, parts.frame.axis());
+    let class = ClassRead::Structural;
+    if class
+        .shown("pt_axis_in_plane", Margin::levered(a.dot(n), extent), band)
+        .map_err(SectionError::Escalated)?
+    {
+        return Ok(None);
+    }
+    Ok(match axis_normal_reported(&parts, band, class)? {
+        Some((PlaneTorusSection::TangentCircle(circle), Some(margin))) => Some((circle, margin)),
+        _ => None,
+    })
 }
 
 /// How a consumer takes a class row's answer (D3, `[verdicts.consumers]`).
@@ -3160,6 +3175,20 @@ fn axis_normal<T: Decide>(
     band: Band,
     class: ClassRead,
 ) -> Result<Option<PlaneTorusSection<T>>, SectionError> {
+    axis_normal_reported(parts, band, class).map(|read| read.map(|(section, _)| section))
+}
+
+/// An axis-normal section with the cap gap's margin where it read `Zero`
+/// ([`axis_normal_reported`]).
+type ReportedSection<T> = (PlaneTorusSection<T>, Option<MarginDiag>);
+
+/// [`axis_normal`], with the margin the cap gap was decided on where it
+/// read `Zero`.
+fn axis_normal_reported<T: Decide>(
+    parts: &PlaneTorus<T>,
+    band: Band,
+    class: ClassRead,
+) -> Result<Option<ReportedSection<T>>, SectionError> {
     let ((q, n), [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
     let (c, a) = (frame.origin(), frame.axis());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
@@ -3178,15 +3207,15 @@ fn axis_normal<T: Decide>(
     // beside it.
     let h = n.dot(q - c) / a.dot(n);
     let center = c + a * h;
-    Ok(Some(
-        match decide_across(
-            ["pt_cap_gap", "pt_cap_gap_floor"],
-            r - h.abs(),
-            tilt.value(),
-            band,
-        )
-        .map_err(SectionError::Escalated)?
-        {
+    let (cap, margin) = decide_across_reported(
+        ["pt_cap_gap", "pt_cap_gap_floor"],
+        r - h.abs(),
+        tilt.value(),
+        band,
+    )
+    .map_err(SectionError::Escalated)?;
+    Ok(Some((
+        match cap {
             Sign::Positive => {
                 // The interval-square tripwire does not bite: both
                 // factors are definitely positive after the trilean
@@ -3207,12 +3236,15 @@ fn axis_normal<T: Decide>(
             ))),
             Sign::Negative => PlaneTorusSection::Empty,
         },
-    ))
+        // The circle's margin is the cap gap's alone: the axis-normal
+        // tilt enters it only as the slack the gap is decided across.
+        (cap == Sign::Zero).then_some(margin),
+    )))
 }
 
 /// **A plane against a torus, read on the axis-normal reading alone**
 /// ([`plane_torus_section`]'s step 3, its rows structural as a tangency
-/// reader takes them, `plane_torus_tangency`): `Ok(None)` where the
+/// reader takes them, `plane_torus_tangent_circle`): `Ok(None)` where the
 /// plane's tilt off the axis-normal is decided definite, and otherwise
 /// the axis-normal section: two concentric circles, the tangent circle
 /// of a plane on the tube's top or bottom, or nothing. The section
