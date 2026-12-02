@@ -22913,6 +22913,98 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (embedcorner/review-tangent-pair; never merged):
+    /// `graph_run`'s sign read against the shapes claim 1 names.
+    #[test]
+    fn review_probe_graph_run_sign_falsifiers() {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let xd = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let yd = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let rim = |c: Curve3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
+            stated: None,
+            key: edge(10),
+            arc: Some((c, (iv0(span.0), iv0(span.1)))),
+            ends: ends.map(vertex),
+            uses: Vec::new(),
+        };
+        let run = |r: Rim, image: Point3<Interval>| {
+            let b = Boundary {
+                edges: vec![r],
+                ..Boundary::default()
+            };
+            let end = RunEnd {
+                edge: edge(10),
+                vertex: vertex(1),
+                at: 1.0,
+                start: false,
+            };
+            graph_run((0.98, 1.0), &b, end, image, (yd, xd))
+        };
+        let bx = |x: (f64, f64), y: (f64, f64)| {
+            Point3::new(
+                Interval::from_bounds(x.0, x.1),
+                Interval::from_bounds(y.0, y.1),
+                iv0(0.0),
+            )
+        };
+        let pi = core::f64::consts::PI;
+        // (a) advances then returns within the cell: the unit circle from
+        // (1, 0) over the top to (-1, 0); the cell holds all of it.
+        let over = rim(Curve3::circle(origin(), z, iv0(1.0), xd), (0.0, pi), [1, 2]);
+        let r_a = run(over.clone(), bx((-1.1, 1.1), (-0.1, 1.1)));
+        eprintln!("(a) turns back in the cell: {r_a:?}");
+        assert!(r_a.is_none(), "(a) a run that turns back is no graph");
+        // (a') the same arc, the cell holding only its rising part.
+        let r_a2 = run(over, bx((0.5, 1.1), (-0.1, 0.8)));
+        eprintln!("(a') rising part only: {r_a2:?}");
+        // (b) a right-angled corner: the arc leaves the vertex along x
+        // (square to t), centre (1, 1); vertex at θ = fl(π), where the
+        // stored arc's advance is -sin(fl π) = -1.2e-16.
+        let corner = rim(
+            Curve3::circle(Point3::new(iv0(1.0), iv0(1.0), iv0(0.0)), z, iv0(1.0), yd),
+            (pi, pi + 1.0),
+            [1, 2],
+        );
+        let r_b = run(corner, bx((0.98, 1.02), (-0.02, 0.02)));
+        eprintln!("(b) square corner at fl(pi): {r_b:?}");
+        assert!(r_b.is_none(), "(b) advance zero at the vertex decides nothing");
+        // (b') the same corner, vertex at θ = 0 with x-direction -y.
+        let corner0 = rim(
+            Curve3::circle(
+                Point3::new(iv0(1.0), iv0(1.0), iv0(0.0)),
+                z,
+                iv0(1.0),
+                Vec3::new(iv0(0.0), iv0(-1.0), iv0(0.0)),
+            ),
+            (0.0, 1.0),
+            [1, 2],
+        );
+        let r_b2 = run(corner0, bx((0.98, 1.02), (-0.02, 0.02)));
+        eprintln!("(b') square corner at 0: {r_b2:?}");
+        assert!(r_b2.is_none(), "(b') advance zero at the vertex decides nothing");
+        // (c) Interval scalar: a radius a hair wide, tangent run (liveness)
+        // and the turning-back arc (soundness).
+        let wide = Interval::from_bounds(1.0 - 1e-9, 1.0 + 1e-9);
+        let r_c = run(
+            rim(Curve3::circle(origin(), z, wide, xd), (0.0, pi / 2.0), [1, 2]),
+            bx((0.98, 1.02), (-0.02, 0.02)),
+        );
+        eprintln!("(c) wide tangent run: {r_c:?}");
+        let r_c2 = run(
+            rim(Curve3::circle(origin(), z, wide, xd), (0.0, pi), [1, 2]),
+            bx((-1.1, 1.1), (-0.1, 1.1)),
+        );
+        eprintln!("(c') wide turning-back: {r_c2:?}");
+        assert!(r_c2.is_none());
+        // (d) the vertex-only reach: the cell touches the arc at (1, 0) to
+        // 1e-12; the sign reads it and the slope is the tangent's.
+        let r_d = run(
+            rim(Curve3::circle(origin(), z, iv0(1.0), xd), (0.0, pi / 2.0), [1, 2]),
+            bx((0.98, 1.0 + 1e-15), (-0.02, 1e-12)),
+        );
+        eprintln!("(d) vertex-only reach: {r_d:?}");
+    }
+
     /// **A side that grazes its cell heads off the side, not along the
     /// chord.** The wall of
     /// [`the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone`]
