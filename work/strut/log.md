@@ -215,3 +215,4 @@ ratified text, so the orchestrator adopted them rather than opening an
   - **MAJOR (demonstrated by mutants):** the new row sees two of five readers.
   - **The branch conflicts with main.**
   The fix pass is with the implementer's arm, holding back only the recourse text.
+- 2026-12-02 — The reversal unit is PR 7918 (Fable implementer, resumed on its arm after the limit and the container restart). Lint and app are green; its kernel reds are main's tracked reds. It filed `main-red-cert5-offgrid-rational-volume-pads-over-their-ceiling` on STRUT; that ground is GREEN/CIW's, so the row moves at merge. The single FULL review is dispatched on the drawn arm.
