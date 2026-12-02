@@ -1128,7 +1128,11 @@ BOUNDS_ALLOWLIST=(
   # declared over `Certifies`, so the two that were a sole
   # `CertifiedBounds` name it; the block's one read is the seed's bracket
   # midpoint, as before, and neither decides anything.
-  'crates/geom-brep/src/certify.rs 6 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826)'
+  # certify.rs 6 -> 7: the storing door's admitting side at a `Sym`
+  # (`StoresCrossing for Sym<T>`), which names the lane's bound to call
+  # `NurbsLane::admit_stored`; that function reads the candidate's bracket
+  # midpoint inside the lane's own block and adds no bound.
+  'crates/geom-brep/src/certify.rs 7 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound'
   # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
   # scalars' edge door bodies their policies run, at the certifying
   # doors' own bound, and nothing else in the file.

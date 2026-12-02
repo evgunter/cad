@@ -48,7 +48,7 @@ fn read_cross(carrier: &Curve3<f64>, span: (f64, f64), s: &Surface<f64>) -> Read
             } else if got
                 .meetings
                 .iter()
-                .any(|m| matches!(m.on_span, OnSpan::Inside { .. }))
+                .any(|m| matches!(m.on_span, OnSpan::Inside))
             {
                 Read::Event
             } else {

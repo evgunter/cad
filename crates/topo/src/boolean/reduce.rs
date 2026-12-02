@@ -6437,12 +6437,8 @@ fn covered_posture<T: geom_core::Real>(
     line: bool,
 ) -> CoveredPosture {
     use geom_brep::curve_face::{Crossings, Meeting, MeetingKind, OnSpan, Pose};
-    let crosses = |m: &Meeting<T>| {
-        matches!(
-            (m.on_span, m.kind),
-            (OnSpan::Inside { .. }, MeetingKind::Cross)
-        )
-    };
+    let crosses =
+        |m: &Meeting<T>| matches!((m.on_span, m.kind), (OnSpan::Inside, MeetingKind::Cross));
     match answer {
         Ok(Crossings {
             pose: Pose::Apart, ..

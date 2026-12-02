@@ -2949,6 +2949,64 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
     }
 
+    /// **The storing door's admitting side**
+    /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
+    /// proposal's candidate (its bracket's middle; at an enclosure scalar
+    /// one number for the whole family) entered in `T`, and its check run
+    /// there. Against an analytic face the check is the surface's residual
+    /// at the carrier's point, decided within the band's zero; against a
+    /// spline chart, the point's distance from its foot on the chart.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::curve_face::StoreRefusal`], as its variants say.
+    pub(crate) fn admit_stored(
+        found: &crate::curve_face::Proposal<T>,
+        span: &crate::curve_pair::Span<'_, T>,
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Result<T, crate::curve_face::StoreRefusal> {
+        use crate::curve_face::{Door, StoreRefusal};
+        use geom_core::solved::decide_admit;
+        let iterate = found.iterate();
+        let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
+        let carrier = span.carrier();
+        let on_residual = |row| {
+            decide_admit(row, candidate, band, |at: T| {
+                (
+                    geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at))),
+                    (),
+                )
+            })
+            .map(|(t, ())| t)
+            .map_err(StoreRefusal::Unadmitted)
+        };
+        match found.door() {
+            // The composite's own row for its root's point; a conic's
+            // bisected root has the table's.
+            Door::SplineComposite => on_residual("spline_composite_root_on"),
+            Door::ConicQuadric | Door::ConicTorus => on_residual("curve_face_stored_root_on"),
+            Door::SplineFace => {
+                let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
+                let lane = Self::certified();
+                let row = "curve_face_stored_chart_root_on";
+                let (t, foot) = decide_admit(row, candidate, band, |at: T| {
+                    match lane.surface_foot(chart, carrier.eval(at)) {
+                        Ok(foot) => (geom_core::Margin::of(foot.distance), true),
+                        Err(_) => (geom_core::Margin::of(T::zero()), false),
+                    }
+                })
+                .map_err(StoreRefusal::Unadmitted)?;
+                foot.then_some(t).ok_or(StoreRefusal::NoFoot)
+            }
+            Door::PlaneCrossing
+            | Door::LineRoots
+            | Door::SpiricPlane
+            | Door::Spiric
+            | Door::Sheet => Err(StoreRefusal::Desync),
+        }
+    }
+
     /// The curve × face table's spline-face arm: the walk
     /// ([`crate::curve_face::spline_face::isolate`]), in certification
     /// arithmetic on a NURBS carrier's ruled sheet
@@ -3183,6 +3241,22 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
         seed: T,
     ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
         (self.foot)(carrier, point, seed)
+    }
+}
+
+/// The storing door's admitting side at a `Sym`, where an admitted value
+/// is an opaque unknown and claims nothing (DL5.2).
+impl<T> crate::curve_face::StoresCrossing for geom_core::Sym<T>
+where
+    Self: geom_core::Certifies + geom_core::CertifiedBounds,
+{
+    fn store(
+        found: &crate::curve_face::Proposal<Self>,
+        span: &crate::curve_pair::Span<'_, Self>,
+        surface: &Surface<Self>,
+        band: Band,
+    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+        NurbsLane::<Self>::admit_stored(found, span, surface, band)
     }
 }
 

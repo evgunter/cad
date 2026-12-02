@@ -23,8 +23,8 @@
 //!   dual, whose tangent is `−J⁻¹·∂R/∂p` over the chart's cell.
 
 use geom::Surface;
-use geom_core::solved::{Unadmitted, decide_admit};
-use geom_core::{Band, CertifiedBounds, Certifies, Decide, Dual, Interval, Margin, Point3, Sym};
+use geom_core::solved::Unadmitted;
+use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 
 use super::{Door, Place, Proposal};
 use crate::curve_pair::Span;
@@ -71,7 +71,7 @@ impl StoreRefusal {
     }
 }
 
-mod sealed {
+pub(crate) mod sealed {
     pub trait Sealed {}
 }
 
@@ -116,51 +116,6 @@ impl<T: StoresCrossing> Place<T> {
     }
 }
 
-/// The admitting side: the candidate entered in `T` and its check run
-/// there.
-fn admit<T: Certifies + CertifiedBounds>(
-    found: &Proposal<T>,
-    span: &Span<'_, T>,
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<T, StoreRefusal> {
-    let iterate = found.iterate();
-    let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
-    let carrier = span.carrier();
-    let on_residual = |row| {
-        decide_admit(row, candidate, band, |at: T| {
-            (
-                Margin::of(crate::implicit_residual(surface, carrier.eval(at))),
-                (),
-            )
-        })
-        .map(|(t, ())| t)
-        .map_err(StoreRefusal::Unadmitted)
-    };
-    match found.door() {
-        // The composite's own row for its root's point; a conic's bisected
-        // root has the table's.
-        Door::SplineComposite => on_residual("spline_composite_root_on"),
-        Door::ConicQuadric | Door::ConicTorus => on_residual("curve_face_stored_root_on"),
-        Door::SplineFace => {
-            let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
-            let lane = crate::NurbsLane::<T>::certified();
-            let row = "curve_face_stored_chart_root_on";
-            let (t, foot) = decide_admit(row, candidate, band, |at: T| {
-                match lane.surface_foot(chart, carrier.eval(at)) {
-                    Ok(foot) => (Margin::of(foot.distance), true),
-                    Err(_) => (Margin::of(T::zero()), false),
-                }
-            })
-            .map_err(StoreRefusal::Unadmitted)?;
-            foot.then_some(t).ok_or(StoreRefusal::NoFoot)
-        }
-        Door::PlaneCrossing | Door::LineRoots | Door::SpiricPlane | Door::Spiric | Door::Sheet => {
-            Err(StoreRefusal::Desync)
-        }
-    }
-}
-
 macro_rules! admits {
     ($($scalar:ty),*) => {$(
         impl sealed::Sealed for $scalar {}
@@ -171,7 +126,7 @@ macro_rules! admits {
                 surface: &Surface<Self>,
                 band: Band,
             ) -> Result<Self, StoreRefusal> {
-                admit(found, span, surface, band)
+                crate::NurbsLane::<Self>::admit_stored(found, span, surface, band)
             }
         }
     )*};
@@ -182,20 +137,6 @@ admits!(f64, Interval);
 admits!(geom_core::Probe);
 
 impl<T> sealed::Sealed for Sym<T> {}
-
-impl<T> StoresCrossing for Sym<T>
-where
-    Self: Certifies + CertifiedBounds,
-{
-    fn store(
-        found: &Proposal<Self>,
-        span: &Span<'_, Self>,
-        surface: &Surface<Self>,
-        band: Band,
-    ) -> Result<Self, StoreRefusal> {
-        admit(found, span, surface, band)
-    }
-}
 
 impl<B> sealed::Sealed for Dual<B> {}
 
@@ -224,7 +165,7 @@ where
             }
             door @ Door::SplineFace => Err(StoreRefusal::NotBuilt {
                 door,
-                scalar: core::any::type_name::<Self>(),
+                scalar: <Self as geom_core::Real>::NAME,
             }),
             Door::PlaneCrossing
             | Door::LineRoots

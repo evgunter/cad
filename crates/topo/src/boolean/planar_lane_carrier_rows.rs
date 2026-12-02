@@ -343,9 +343,7 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
     let (b, _) = brick_face((0.2, 1.8), (0.5, 3.5), Vec3::new(0.0, -1.0, 0.0));
     let declared = cover_all(&a, &b, CoverSide::Off(geom_core::Sign::Positive));
     match sweep_declared(&a, &b, &declared) {
-        Err(
-            BooleanError::Escalated { .. } | BooleanError::SplineCrossingUnsettled { edge: _, .. },
-        ) => {}
+        Err(BooleanError::Escalated { .. } | BooleanError::SplineCrossingUnsettled { .. }) => {}
         other => panic!("the spline {edge:?} touches the face: {other:?}"),
     }
 }

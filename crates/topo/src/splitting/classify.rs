@@ -464,6 +464,10 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
         })
 }
 
+/// [`edge_roots`]'s answer: each meeting strictly inside the span at its
+/// place, and whether a meeting sits at an end.
+type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
+
 /// **An edge's meetings with the split plane** ([`insert_crossings`]):
 /// `None` where the carrier lies in the plane or is apart from it; else
 /// the parameters strictly inside the span, ascending, and whether a
@@ -478,7 +482,7 @@ fn edge_roots<T: Decide>(
     surface: &geom::Surface<T>,
     recorded: bool,
     band: Band,
-) -> Result<Option<(Vec<geom_brep::curve_face::Place<T>>, bool)>, CrossWhy> {
+) -> Result<Option<EdgeRoots<T>>, CrossWhy> {
     let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
         let mut roots = Vec::new();
         let mut at_end = at_end;

@@ -952,17 +952,19 @@ fn subdivision<T: Decide>(
             // Re-read once, not a minimum (`scripts/gates/argmin-folds.tsv`,
             // recompute): the root off its line is closed again on the
             // moved piece, and no two candidates are compared.
-            let mut bracket = (reported(lo), reported(hi));
             let mut root = nearer((lo, hi));
+            let mut bracket = (reported(lo), reported(hi));
             if !on(root) {
                 // Moved by the turn it is reported at, which is `2π` only to
                 // rounding, the root stands on a line read with rounding of
                 // its own: the bracket is closed again on the piece moved
                 // by that turn, on the scalars the root is reported at.
                 let turn = lo - reported(lo);
+                root = nearer(close(l - turn, r - turn));
+                // The moved piece's bracket, closed again for the proposal
+                // (this arm is the rare one).
                 let moved = close(l - turn, r - turn);
                 bracket = (reported(moved.0), reported(moved.1));
-                root = nearer(moved);
                 match decide(rows.side(), Margin::of(residual(root)), band) {
                     Ok(Sign::Zero) => {}
                     Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),

@@ -577,7 +577,7 @@ fn admissible_candidates_of_one_shallow_crossing_place_three_ways() {
     };
     let (inside, refused) = at(root);
     assert!(
-        matches!(inside[..], [(t, OnSpan::Inside { .. })] if t == root) && refused == 0,
+        matches!(inside[..], [(t, OnSpan::Inside)] if t == root) && refused == 0,
         "a candidate past the escalation from the end is inside: {inside:?}"
     );
     let (none, refused) = at(1.0 - 5e-9);

@@ -203,9 +203,12 @@ fn a_spline_crossing_of_a_growing_cylinder_is_stored_with_its_own_tangent() {
     read.check("a spline across a cylinder", 1.0 / grad.dot(tangent));
 }
 
+/// A point of a curve and its derivative there.
+type Jet = (Point3<f64>, Vec3<f64>);
+
 /// A circle of radius `1.3` about `c`, in the plane spanned by `u` and
 /// `v`, leaning out of every plane the fixtures' axes name.
-fn leaning_circle() -> (Curve3<f64>, impl Fn(f64) -> (Point3<f64>, Vec3<f64>)) {
+fn leaning_circle() -> (Curve3<f64>, impl Fn(f64) -> Jet) {
     let c = Point3::new(0.4, 0.1, 0.2);
     let axis = Vec3::new(0.3, -0.5, 1.0);
     let axis = axis / axis.norm();
@@ -344,7 +347,7 @@ fn a_lines_crossing_of_a_spline_chart_at_a_dual_refuses_as_not_built() {
         Err(StoreRefusal::NotBuilt {
             door: super::Door::SplineFace,
             scalar,
-        }) => assert!(scalar.contains("Dual"), "the scalar is named: {scalar}"),
+        }) => assert_eq!(scalar, "dual", "the scalar is named"),
         other => panic!("the dual side of the chart door is not built: {other:?}"),
     }
 }
