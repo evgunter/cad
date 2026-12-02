@@ -819,36 +819,45 @@ fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
 
 /// **An edge beside or across the circle answers typed or at its closed
 /// form, and never faults**: an edge that is not the glued faces' own
-/// standing `d` from a glued circle, or crossing it, every op, both
-/// orders, at rest and turned. The poses:
+/// standing off a glued circle, or crossing it, every op, both orders,
+/// at rest and turned ([`answers`]). The poses:
 ///
-/// - the torus `R = 2, r = 0.5` at `z = 0.5` on its plate holed by a rod
-///   tilted 30°, the hole's rim an ellipse `d` inside the touch circle
-///   (across it where `d < 0`), at its major vertex (the major axis
-///   radial) and at its minor vertex (the major axis along the circle's
-///   tangent);
-/// - the unit ball in its equal bore through a block whose top is tilted
-///   15°, the bore's rim in it an ellipse whose lowest point stands `d`
-///   above the ball's equator (below it where `d < 0`);
-/// - the ball in its bore, the block notched `[−3, −0.95] × [−w, w]`
-///   through, `w` 0.2 and 0.5: the notch's rulings cross the equator;
-/// - the torus on its plate holed upright, radius 0.3, the hole's centre
-///   0.15 inside and outside the touch circle, so its rim crosses it.
+/// 0. and 1. the torus `R = 2, r = 0.5` at `z = 0.5` on its plate holed
+///    by a rod tilted 30°, the hole's rim an ellipse `d` inside the touch
+///    circle (across it where `d < 0`), at its major vertex and at its
+///    minor vertex;
+/// 2. the unit ball in its equal bore through a block whose top is
+///    tilted 15°, the bore's rim an ellipse `d` above the equator (below
+///    it where `d < 0`);
+/// 3. the ball in its bore, the block notched `[−3, −0.95] × [−w, w]`
+///    through, `w` 0.2 and 0.5;
+/// 4. the torus on its plate holed upright, radius 0.3, the hole's
+///    centre 0.15 inside and outside the touch circle;
+/// 5. to 7., a cut standing `s = √(2k·zero)` off the circle, `k` ∈
+///    {0.1, 0.6, 3, 30, 1000}, inside the second-order strip and out of
+///    it: the ball's bore notched `[−3, −0.95] × [−0.3, 0.3]` from `s`
+///    above the equator; the torus under the ball `r = 2` notched from
+///    `s` above their circle; the torus's plate pocketed from `s` outside
+///    its circle.
 ///
 /// `d` ∈ {0, ±1e−6, 1e−5, ±1e−4, −1e−3, ±1e−2, −0.3}. The glue door
 /// glues no circle such an edge reaches (`glue::decided_glue`), so the
-/// pair is met as on main. Each refusal is a refusal, never a kernel
-/// fault ([`topo::BooleanError::refusal`] is not `Aborts`). Each body is
-/// at its closed form (`every_op_both_orders`' oracle, against the
-/// operands' volumes), tier 3 and 3′ valid on its records: a union the
-/// two solids, its every record across them; a difference its operand, a
-/// common part empty, with no record
+/// pair is met as on main and refuses typed. Each pose's answer is
+/// pinned, so a later decline of a cell that builds is red: the cells
+/// that build are the ones out of reach, an ellipse 1e−2 off (two
+/// records on the torus's plate, four in the ball's bore) and a cut
+/// `k = 1000` off on the bore and the plate. On the torus under the
+/// ball, the torus clause holds every cell
 /// (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
-fn beside_the_circle(pose: usize) {
+fn variants(pose: usize) -> Vec<(String, Body<f64>, Body<f64>)> {
     let ds = [
         0.0, 1e-6, -1e-6, 1e-5, 1e-4, -1e-4, -1e-3, 1e-2, -1e-2, -0.3,
     ];
-    let variants: Vec<(String, Body<f64>, Body<f64>)> = match pose {
+    // `s = √(2k·zero)`: the strip a tangency parts within, by `k`.
+    let zero = geom_core::Band::linear(tol()).expect("the band").zero();
+    let ks = [0.1, 0.6, 3.0, 30.0, 1000.0];
+    let notch_floor = |k: f64| (2.0 * k * zero).sqrt();
+    match pose {
         0 | 1 => ds
             .iter()
             .map(|&d| {
@@ -879,7 +888,7 @@ fn beside_the_circle(pose: usize) {
                 )
             })
             .collect(),
-        _ => [-0.15, 0.15]
+        4 => [-0.15, 0.15]
             .into_iter()
             .map(|off| {
                 let rod = moved(
@@ -895,86 +904,188 @@ fn beside_the_circle(pose: usize) {
                 )
             })
             .collect(),
-    };
+        5 => ks
+            .iter()
+            .map(|&k| {
+                (
+                    format!("the ball in a bore notched from s above its equator, k {k}"),
+                    ball(1.0, 0.0),
+                    less(
+                        extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0),
+                        extruded(
+                            vec![rectangle((-3.0, -0.95), (-0.3, 0.3))],
+                            notch_floor(k),
+                            3.0,
+                        ),
+                    ),
+                )
+            })
+            .collect(),
+        6 => ks
+            .iter()
+            .map(|&k| {
+                // The ball `r = 2` about `(0, 0, 1.5)` meets the torus
+                // `R = 2, r = 0.5` along the circle of radius 1.6 at
+                // `z = 0.3`; the notch's floor stands `s` above it.
+                (
+                    format!("the ball on a torus notched from s above the circle, k {k}"),
+                    ball(2.0, 1.5),
+                    less(
+                        torus(2.0, 0.5, 0.0),
+                        extruded(
+                            vec![rectangle((1.0, 3.0), (-0.3, 0.3))],
+                            0.3 + notch_floor(k),
+                            3.0,
+                        ),
+                    ),
+                )
+            })
+            .collect(),
+        _ => ks
+            .iter()
+            .map(|&k| {
+                (
+                    format!("the torus on a plate pocketed from s outside the circle, k {k}"),
+                    torus(2.0, 0.5, 0.5),
+                    less(
+                        extruded(vec![square(3.0)], -1.0, 0.0),
+                        extruded(
+                            vec![rectangle((2.0 + notch_floor(k), 2.6), (-0.3, 0.3))],
+                            -0.5,
+                            1.0,
+                        ),
+                    ),
+                )
+            })
+            .collect(),
+    }
+}
+
+/// What every op on `a` and `b` answers, in both orders: `None` where
+/// each refuses, every refusal a refusal and never a kernel fault
+/// ([`topo::BooleanError::refusal`] is not `Aborts`); `Some(n)` where
+/// each builds at its closed form (`every_op_both_orders`' oracle,
+/// against the operands' volumes), tier 3 and 3′ valid on its records: a
+/// union the two solids carrying `n` records, its every record across
+/// them and one face–face record at least; a difference its operand, a
+/// common part empty, with no record. A pose some of whose ops build and
+/// some refuse is red.
+fn answers(name: &str, a: &Body<f64>, b: &Body<f64>, turned: bool) -> Option<usize> {
+    let name = format!("{name}{}", if turned { ", turned" } else { "" });
+    let a = at_rest("A", a.clone(), turned);
+    let b = at_rest("B", b.clone(), turned);
+    let va = topo::test_support::pinned_volume("A", &a, tol()).volume;
+    let vb = topo::test_support::pinned_volume("B", &b, tol()).volume;
+    let mut built: Vec<(&str, Option<usize>)> = Vec::new();
+    let mut refused: Vec<&str> = Vec::new();
+    for (op, got, want) in every_op_both_orders(&a, &b, (va, vb, 0.0), tol()) {
+        let label = format!("{name}, {op}");
+        let r = match got {
+            Err(e) => {
+                assert!(
+                    e.refusal().is_ok(),
+                    "{label}: a refusal, not a kernel fault: {e:?}"
+                );
+                refused.push(op);
+                continue;
+            }
+            Ok(BooleanResult::Empty) => {
+                assert_eq!(want, 0.0, "{label}: empty");
+                built.push((op, None));
+                continue;
+            }
+            Ok(BooleanResult::Body(r)) => r,
+        };
+        let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+        assert!(
+            (v - want).abs() < 1e-9 * want,
+            "{label}: volume {v}, want {want}"
+        );
+        assert_eq!(
+            topo::validate_geometric(&r.body, tol()),
+            Ok(()),
+            "{label}: tier 3"
+        );
+        let verdict = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
+        assert!(
+            verdict
+                .as_ref()
+                .err()
+                .is_none_or(|errs| only_the_census_frontier(&r.body, errs)),
+            "{label}: 3′ on its records: {verdict:?}"
+        );
+        if !op.contains('∪') {
+            assert_eq!(r.kind, BooleanResultKind::OperandA, "{label}");
+            assert!(r.contacts().is_empty(), "{label}: no record");
+            built.push((op, None));
+            continue;
+        }
+        assert_eq!(r.kind, BooleanResultKind::Assembly, "{label}");
+        assert_eq!(r.body.solids().count(), 2, "{label}: two solids");
+        let solid_of_face = |f| r.body.solid_of_face(f);
+        let solid_of_edge = |e| {
+            let edge = r.body.get_edge(e).expect("a recorded edge is live");
+            r.body
+                .face_of_half_edge(edge.he_plus)
+                .and_then(solid_of_face)
+        };
+        let solid_of_vertex = |v| {
+            r.body
+                .edges_of_vertex(v)
+                .and_then(|edges| edges.first().copied())
+                .and_then(solid_of_edge)
+        };
+        let mut faces = 0;
+        for kind in r.contacts().kinds() {
+            let (x, y) = match kind {
+                ContactKind::FaceFace(x, y) => {
+                    faces += 1;
+                    (solid_of_face(x), solid_of_face(y))
+                }
+                ContactKind::EdgeFace(e, f) => (solid_of_edge(e), solid_of_face(f)),
+                ContactKind::EdgeEdge(e, g) => (solid_of_edge(e), solid_of_edge(g)),
+                ContactKind::VertexFace(v, f) => (solid_of_vertex(v), solid_of_face(f)),
+                other => panic!("{label}: an unexpected record {other:?}"),
+            };
+            assert!(
+                x.is_some() && y.is_some() && x != y,
+                "{label}: {kind:?} across the two solids"
+            );
+        }
+        assert!(faces > 0, "{label}: the circle's face–face record");
+        built.push((op, Some(r.contacts().kinds().count())));
+    }
+    assert!(
+        built.is_empty() || refused.is_empty(),
+        "{name}: some ops build ({built:?}) and some refuse ({refused:?})"
+    );
+    let records: Vec<usize> = built.iter().filter_map(|&(_, n)| n).collect();
+    assert!(
+        records.windows(2).all(|w| w[0] == w[1]),
+        "{name}: the union's records differ by order: {records:?}"
+    );
+    records.first().copied()
+}
+
+/// [`answers`] for each of `pose`'s variants ([`variants`]), at rest and
+/// turned, against `want`, one per variant.
+fn beside_the_circle(pose: usize, want: &[Option<usize>]) {
+    let variants = variants(pose);
+    let print = std::env::var_os("CAD_PROBE_PRINT").is_some();
+    assert!(
+        print || variants.len() == want.len(),
+        "one answer per variant"
+    );
     for turned in [false, true] {
-        for (name, a, b) in &variants {
-            let name = format!("{name}{}", if turned { ", turned" } else { "" });
-            let a = at_rest("A", a.clone(), turned);
-            let b = at_rest("B", b.clone(), turned);
-            let va = topo::test_support::pinned_volume("A", &a, tol()).volume;
-            let vb = topo::test_support::pinned_volume("B", &b, tol()).volume;
-            for (op, got, want) in every_op_both_orders(&a, &b, (va, vb, 0.0), tol()) {
-                let label = format!("{name}, {op}");
-                let r = match got {
-                    Err(e) => {
-                        assert!(
-                            e.refusal().is_ok(),
-                            "{label}: a refusal, not a kernel fault: {e:?}"
-                        );
-                        continue;
-                    }
-                    Ok(BooleanResult::Empty) => {
-                        assert_eq!(want, 0.0, "{label}: empty");
-                        continue;
-                    }
-                    Ok(BooleanResult::Body(r)) => r,
-                };
-                let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
-                assert!(
-                    (v - want).abs() < 1e-9 * want,
-                    "{label}: volume {v}, want {want}"
-                );
+        for (i, (name, a, b)) in variants.iter().enumerate() {
+            let got = answers(name, a, b, turned);
+            if print {
+                eprintln!("PROBE pose {pose} [{i}] {name}, turned {turned}: {got:?}");
+            } else {
                 assert_eq!(
-                    topo::validate_geometric(&r.body, tol()),
-                    Ok(()),
-                    "{label}: tier 3"
+                    got, want[i],
+                    "{name}, turned {turned}: what every op answers"
                 );
-                let verdict = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
-                assert!(
-                    verdict
-                        .as_ref()
-                        .err()
-                        .is_none_or(|errs| only_the_census_frontier(&r.body, errs)),
-                    "{label}: 3′ on its records: {verdict:?}"
-                );
-                if !op.contains('∪') {
-                    assert_eq!(r.kind, BooleanResultKind::OperandA, "{label}");
-                    assert!(r.contacts().is_empty(), "{label}: no record");
-                    continue;
-                }
-                assert_eq!(r.kind, BooleanResultKind::Assembly, "{label}");
-                assert_eq!(r.body.solids().count(), 2, "{label}: two solids");
-                let solid_of_face = |f| r.body.solid_of_face(f);
-                let solid_of_edge = |e| {
-                    let edge = r.body.get_edge(e).expect("a recorded edge is live");
-                    r.body
-                        .face_of_half_edge(edge.he_plus)
-                        .and_then(solid_of_face)
-                };
-                let solid_of_vertex = |v| {
-                    r.body
-                        .edges_of_vertex(v)
-                        .and_then(|edges| edges.first().copied())
-                        .and_then(solid_of_edge)
-                };
-                let mut faces = 0;
-                for kind in r.contacts().kinds() {
-                    let (x, y) = match kind {
-                        ContactKind::FaceFace(x, y) => {
-                            faces += 1;
-                            (solid_of_face(x), solid_of_face(y))
-                        }
-                        ContactKind::EdgeFace(e, f) => (solid_of_edge(e), solid_of_face(f)),
-                        ContactKind::EdgeEdge(e, g) => (solid_of_edge(e), solid_of_edge(g)),
-                        ContactKind::VertexFace(v, f) => (solid_of_vertex(v), solid_of_face(f)),
-                        other => panic!("{label}: an unexpected record {other:?}"),
-                    };
-                    assert!(
-                        x.is_some() && y.is_some() && x != y,
-                        "{label}: {kind:?} across the two solids"
-                    );
-                }
-                assert!(faces > 0, "{label}: the circle's face–face record");
             }
         }
     }
@@ -983,29 +1094,78 @@ fn beside_the_circle(pose: usize) {
 /// [`beside_the_circle`] at the hole's major vertex.
 #[test]
 fn an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(0);
+    beside_the_circle(
+        0,
+        &[
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(2),
+            None,
+            None,
+        ],
+    );
 }
 
 /// [`beside_the_circle`] at the hole's minor vertex.
 #[test]
 fn an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(1);
+    beside_the_circle(1, &[None; 10]);
 }
 
 /// [`beside_the_circle`] beside the ball's equator.
 #[test]
 fn an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(2);
+    beside_the_circle(
+        2,
+        &[
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(4),
+            None,
+            None,
+        ],
+    );
 }
 
 /// [`beside_the_circle`] with the bore notched across the ball's equator.
 #[test]
 fn a_notch_across_the_balls_equator_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(3);
+    beside_the_circle(3, &[None, None]);
 }
 
 /// [`beside_the_circle`] with an upright hole across the torus's circle.
 #[test]
 fn an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form() {
-    beside_the_circle(4);
+    beside_the_circle(4, &[None, None]);
+}
+
+/// [`beside_the_circle`]: the ball's bore notched from `s` above the
+/// equator, `s = √(2k·zero)`.
+#[test]
+fn a_notch_above_the_balls_equator_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(5, &[None, None, None, None, Some(4)]);
+}
+
+/// [`beside_the_circle`]: the torus under the ball notched from `s` above
+/// their circle.
+#[test]
+fn a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(6, &[None; 5]);
+}
+
+/// [`beside_the_circle`]: the torus's plate pocketed from `s` outside its
+/// circle.
+#[test]
+fn a_pocket_beside_the_torus_on_a_plate_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(7, &[None, None, None, None, Some(2)]);
 }

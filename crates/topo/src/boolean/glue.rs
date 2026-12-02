@@ -140,6 +140,43 @@ impl GlueCensus {
 /// itself comes back where none is added, and an owned copy where one
 /// is.
 ///
+/// **Where a coaxial circle is glued.** A glued circle answers its pair
+/// without the pair's section, and its one-sided cover vouches for every
+/// edge of either face. So the door leaves the circle unglued, and the
+/// pair is met as main meets it, where either of these holds (a cover,
+/// a core or a radius that does not read counts as holding):
+///
+/// - **The crossing clause.** An edge of either operand stands within
+///   reach of the circle and is neither a rim riding the circle
+///   ([`crate::rim_wedge::rides`]) nor an edge whose every face the
+///   circle does not cut (a face on the glued face's carrier, or one
+///   ending on the circle, with a boundary edge riding it). The reach is
+///   the larger of the sweep's pad and the second-order strip
+///   `2√(2ρm) + m`, `m` twice the band's escalation threshold, `ρ` the
+///   radius the carriers part at across the circle, read from above
+///   ([`geom_brep::CoaxialTangent::parting`]): the two carriers stand
+///   within `m` of one another out to `√(2ρm)` from the circle, as the
+///   point-touch door's disc (`point_touch`). The edge's distance is its
+///   cover's lower bound against the circle. An edge of a face that cuts
+///   the glued face's trim across or beside the circle leaves a touch
+///   the census cannot confirm.
+/// - **The torus clause.** A torus face of the pair has an edge of the
+///   other operand that is not a circle within the face's reach of its
+///   core, padded. The strip does not subsume it: it reads the whole
+///   tube, where the line × torus root door misses silently within the
+///   band (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`)
+///   and the crossing layer faults on an ellipse
+///   (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+///   It assumes every circle edge is met by the circle × torus doors,
+///   which read a circle within the band of a torus to a typed answer;
+///   that is measured, not argued
+///   (`work/tang/the-torus-clause-exempts-every-circle-edge-unargued.md`).
+///
+/// A fold step's given verdicts come back as given, save a given circle
+/// the guard holds at the step, which is dropped: the accumulation can
+/// hold an earlier member's edge that the judgement giving the circle
+/// never read.
+///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
@@ -150,9 +187,6 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     decls: &'d Glue<T>,
     band: Band,
 ) -> Result<Cow<'d, Glue<T>>, BooleanError> {
-    if decls.verdicts == super::Verdicts::Given {
-        return Ok(Cow::Borrowed(decls));
-    }
     let declared = |fa, fb| decls.pairs.iter().any(|d| d.a == fa && d.b == fb);
     // Each pair is read over its two faces first: which pairs are one
     // carrier is what says which faces the glue decides.
@@ -160,27 +194,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     // a one-carrier pair once its census is read.
     let mut found: Vec<Option<GluedPair<T>>> = Vec::new();
     let mut ones = Vec::new();
-    // **Where a coaxial circle is glued.** A glued circle answers its pair
-    // without the pair's section, and its one-sided cover vouches for
-    // every edge of either face. The census confirms the result's touch
-    // only where no edge but the glued faces' own meets the circle, so the
-    // pair is left unglued, met as main meets it, where either clause
-    // below holds (a cover or a core that does not read holds it too):
-    //
-    // - an edge of either operand stands within the sweep's pad of the
-    //   circle (by its cover's lower bound) and is neither a rim riding
-    //   the circle ([`crate::rim_wedge::rides`]) nor an edge whose every
-    //   face the circle does not cut: a face on the glued face's carrier
-    //   (a seam of the glued carrier), or one ending on the circle (a
-    //   boundary edge riding it). An edge of a face that cuts the glued
-    //   face's trim across the circle leaves a touch record ending on it,
-    //   which the census escalates;
-    // - a torus face of the pair has an edge of the other operand that is
-    //   not a circle within the face's reach of its core, padded: the
-    //   line × torus root door misses silently there
-    //   (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`),
-    //   and the crossing layer faults on an ellipse
-    //   (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+    // The circle guard, both clauses (doc above).
     let pad = boxes::sweep_pad(band);
     let riding = |curve: &geom_brep::EdgeCurve<T>, rim: crate::rim_wedge::Rim<T>| {
         crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band) == Ok(true)
@@ -208,7 +222,12 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })
     };
-    let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>| {
+    let m = 2.0 * band.escalate();
+    let reach = |parting: Option<T>| match parting.map(|rho| rho.hi()) {
+        Some(rho) if rho.is_finite() && rho >= 0.0 => (2.0 * (2.0 * rho * m).sqrt() + m).max(pad),
+        _ => f64::INFINITY,
+    };
+    let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
         let circle = geom::cover::Around::Circle(geom::cover::Core {
             axis: geom::Line {
                 origin: rim.center,
@@ -220,7 +239,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             body.edges().any(|(e, _)| {
                 crate::cover::edge_cover(body, e)
                     .ok()
-                    .is_none_or(|cover| cover.range_about(&circle).0.lo() <= pad)
+                    .is_none_or(|cover| cover.range_about(&circle).0.lo() <= reach)
                     && !own(body, e, glued, rim)
             })
         })
@@ -255,12 +274,42 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     let unglued = |fa: FaceKey, fb: FaceKey, glue: &super::DistinctGlue<T>| match glue {
         super::DistinctGlue::Tangent(t) => match t.curve {
             Some(crate::rim_wedge::Locus::Rim(rim)) => {
-                crossed(fa, fb, rim) || curve_beside_a_torus(fa, fb)
+                crossed(fa, fb, rim, reach(t.parting)) || curve_beside_a_torus(fa, fb)
             }
             _ => false,
         },
         super::DistinctGlue::Junction(_) => false,
     };
+    // A fold step's given circle is read under the same guard: the
+    // accumulation may hold an earlier member's edge the judgement that
+    // gave the circle never saw. The radius is the pair's own reading
+    // again; one that does not read is unbounded.
+    if decls.verdicts == super::Verdicts::Given {
+        let guarded = |d: &GluedPair<T>| match d.given() {
+            Some(super::GivenDecision::Tangent {
+                locus: Some(crate::rim_wedge::Locus::Rim(rim)),
+                ..
+            }) => {
+                let (sa, sb) = (
+                    a.proven_face(d.a).expect_described().clone(),
+                    b.proven_face(d.b).expect_described().clone(),
+                );
+                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), band)
+                    .ok()
+                    .and_then(Result::ok)
+                    .flatten()
+                    .and_then(|(_, _, parting)| parting);
+                crossed(d.a, d.b, rim, reach(parting)) || curve_beside_a_torus(d.a, d.b)
+            }
+            _ => false,
+        };
+        if !decls.pairs.iter().any(&guarded) {
+            return Ok(Cow::Borrowed(decls));
+        }
+        let mut kept = decls.clone();
+        kept.pairs.retain(|d| !guarded(d));
+        return Ok(Cow::Owned(kept));
+    }
     for (fa, fb) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
             continue;

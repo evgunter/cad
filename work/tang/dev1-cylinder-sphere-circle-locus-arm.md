@@ -123,7 +123,8 @@ Steps 2–4 for the coaxial circle (`tang/circle-locus-arm`):
   it, the at-rest reader confirms a face–face record along it, and the
   no-crossings pass answers the pair. The glue door (`glue::decided_glue`)
   does not glue the circle in two cases. One is an edge of either operand
-  within the sweep's pad of the circle that is neither a rim riding it
+  within reach of the circle (the larger of the sweep's pad and the
+  second-order strip `2√(2ρm) + m`, PR 7987's review 3) that is neither a rim riding it
   nor between faces the circle does not cut (on the glued carrier, or
   ending on the circle): an edge of a face cutting the glued face's trim
   across the circle leaves a touch record ending on it, which the census

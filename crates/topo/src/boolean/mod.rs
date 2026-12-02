@@ -8492,6 +8492,10 @@ pub(crate) struct Tangency<T: Real> {
     /// Where both faces' extents along the locus meet (a circle's whole
     /// turn); none along a rim.
     pub(crate) overlap: Option<(T, T)>,
+    /// The radius a coaxial circle's carriers part at across it, read
+    /// from above ([`geom_brep::CoaxialTangent::parting`]); none along a
+    /// line or a rim.
+    pub(in crate::boolean) parting: Option<T>,
 }
 
 /// What [`GluedPairs`] keeps of a glued rim junction: its carriers'
@@ -8685,7 +8689,7 @@ fn coaxial_pair_at_rest<T: Decide>(
         reach: crate::contact::ContactReach::Unread,
     };
     match coaxial_circle((body, fa, sa), (body, fb, sb), band).map_err(|_| unread)? {
-        Ok(Some((circle, _))) => Ok(RestTangent::Locus {
+        Ok(Some((circle, ..))) => Ok(RestTangent::Locus {
             carrier: geom::Curve3::Circle(circle),
             overlap: crate::rim_wedge::Locus::<T>::period(),
         }),
@@ -8857,6 +8861,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     let (sb, sense_b) = glued_face(b, fb, Operand::B).map_err(Refused)?;
     let kinds = (sa.kind(), sb.kind());
     // 1. The witness locus.
+    let mut parting = None;
     let (carrier, t0, t1, rimmed, located, overlap) =
         match tangent_line((a, fa, &sa), (b, fb, &sb), band).map_err(Refused)? {
             Ok(line) => {
@@ -8893,12 +8898,13 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     None => {
                         // No rim both faces end on: the pair's section reading
                         // certifies a coaxial tangency's circle, read over its
-                        // whole turn. Whether the door glues it also reads the
-                        // edges that reach it (`glue::decided_glue`).
+                        // whole turn. Whether the door glues it is its guard's
+                        // (`glue::decided_glue`).
                         let tangent = coaxial_circle_typed((a, fa, &sa), (b, fb, &sb), read, band)
                             .map_err(Refused)?
                             .ok_or(Unsupported)?;
                         let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
+                        parting = tangent.2;
                         (
                             geom::Curve3::Circle(tangent.0),
                             t0,
@@ -9018,12 +9024,15 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         margin,
         curve,
         overlap,
+        parting,
     }))
 }
 
-/// A coaxial tangency's circle and the margins that decided it, where
-/// the pose reading gives one ([`coaxial_circle`]).
-type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag)>;
+/// A coaxial tangency's circle, the margins that decided it and the
+/// radius its carriers part at across it
+/// ([`geom_brep::CoaxialTangent::parting`]), where the pose reading gives
+/// one ([`coaxial_circle`]).
+type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
 
 /// **The coaxial circle two faces' carriers are tangent along**
 /// ([`geom_brep::coaxial_tangent`], read at the pair's consumed extent),
@@ -9034,7 +9043,7 @@ type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag)>;
 ///
 /// The outer [`BooleanError`] where a face's extent cannot be read; the
 /// inner [`geom_brep::SectionError`], the pose reading's refusal.
-fn coaxial_circle<T: Decide>(
+pub(in crate::boolean) fn coaxial_circle<T: Decide>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
@@ -9047,7 +9056,8 @@ fn coaxial_circle<T: Decide>(
             Ok(Some(geom_brep::CoaxialTangent {
                 circle: geom::Curve3::Circle(circle),
                 margin,
-            })) => Ok(Some((circle, margin))),
+                parting,
+            })) => Ok(Some((circle, margin, parting))),
             Ok(Some(_)) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "a coaxial tangency's locus is not a circle",

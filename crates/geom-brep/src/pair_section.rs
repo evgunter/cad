@@ -1807,9 +1807,11 @@ pub fn coaxial_tangent<T: Decide>(
     band: Band,
 ) -> Result<Option<CoaxialTangent<T>>, SectionError> {
     let of = |circle: Option<Curve3<T>>, margin: Option<MarginDiag>| {
-        circle
-            .zip(margin)
-            .map(|(circle, margin)| CoaxialTangent { circle, margin })
+        circle.zip(margin).map(|(circle, margin)| CoaxialTangent {
+            parting: parting(a, b),
+            circle,
+            margin,
+        })
     };
     match coaxial_arm(a.kind(), b.kind()) {
         Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
@@ -1839,10 +1841,39 @@ pub fn coaxial_tangent<T: Decide>(
             } else {
                 (b, a)
             };
-            crate::intersect::plane_torus_tangent_circle(plane, torus, extent, band)
-                .map(|t| t.map(|(circle, margin)| CoaxialTangent { circle, margin }))
+            crate::intersect::plane_torus_tangent_circle(plane, torus, extent, band).map(|t| {
+                t.map(|(circle, margin)| CoaxialTangent {
+                    parting: parting(a, b),
+                    circle,
+                    margin,
+                })
+            })
         }
         None => Ok(None),
+    }
+}
+
+/// **The radius two coaxial carriers part at across their tangent
+/// circle**, read from above: the relative curvature radius in the
+/// meridian half-plane, where each carrier's profile is a circle (a
+/// sphere's, a torus's tube) or a line (a plane, a cylinder's ruling). With one
+/// curved profile it is that profile's radius; with two (a sphere and a
+/// torus) it is `r₁r₂ / |r₁ − r₂|`, the internal kiss's, which is never
+/// less than the external kiss's `r₁r₂ / (r₁ + r₂)`, so the bound holds
+/// without reading which. Two carriers part from the circle by
+/// `s² / (2ρ)` at a distance `s` across it, so an edge within the strip
+/// `√(2ρ·m)` of the circle stands within `m` of the other carrier.
+/// `None` where neither profile is curved, so they do not part.
+fn parting<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Option<T> {
+    let meridian = |s: &Surface<T>| match s {
+        Surface::Sphere { radius, .. } => Some(*radius),
+        Surface::Torus { minor_radius, .. } => Some(*minor_radius),
+        _ => None,
+    };
+    match (meridian(a), meridian(b)) {
+        (Some(r), None) | (None, Some(r)) => Some(r.abs()),
+        (Some(r1), Some(r2)) => Some((r1 * r2).abs() / (r1.abs() - r2.abs()).abs()),
+        (None, None) => None,
     }
 }
 
@@ -1882,6 +1913,11 @@ pub struct CoaxialTangent<T: Real> {
     pub circle: Curve3<T>,
     /// The margins that decided the pair coaxial and tangent, jointly.
     pub margin: MarginDiag,
+    /// The radius the two carriers part at across the circle, read from
+    /// above ([`parting`]): an edge within `√(2ρ·m)` of the circle stands
+    /// within `m` of the other carrier; `None` where the profiles do
+    /// not part, which bounds nothing.
+    pub parting: Option<T>,
 }
 
 /// [`coaxial_tangent`]'s circle alone.
