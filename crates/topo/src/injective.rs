@@ -15424,6 +15424,109 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (drum-rounding): every cell a disk's rim passes beside,
+    /// at gaps from a rounding to 0.1 on either side, at every azimuth, of
+    /// two sizes, under all four (plus, sense): a presented curved side is
+    /// the face's side of the rim.
+    #[test]
+    fn review_probe_a_cell_beside_the_rim_is_read_on_the_faces_side() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let r = 0.7_f64;
+        let (mut presented, mut wrong, mut total, mut far) = (0, 0, 0, 0);
+        for (plus, sense) in [(true, true), (false, true), (true, false), (false, false)] {
+            let b = disk(r, x, plus, sense);
+            let inside = plus == sense;
+            for k in 0..97 {
+                let th = f64::from(k) * core::f64::consts::TAU / 97.0 + 0.013;
+                for &h in &[0.01_f64, 7.0e-4] {
+                    for &d in &[1e-15, 1e-9, 1e-4, 3.4e-4, 2e-3, 0.02, 0.1] {
+                        for out in [true, false] {
+                            // the cell's nearest point to the circle at
+                            // distance `d` off it, along the radius.
+                            let rho = if out { r + d + h / 2.0 } else { r - d - h / 2.0 };
+                            let (cx, cy) = (rho * th.cos(), rho * th.sin());
+                            // a square cell whose inner/outer side is at
+                            // least `d` off the circle (corner-safe for a box).
+                            let half = h / 2.0;
+                            let u = (cx - half, cx + half);
+                            let v = (cy - half, cy + half);
+                            // skip cells the circle actually crosses
+                            let dist = |px: f64, py: f64| px.hypot(py) - r;
+                            let corners = [(u.0, v.0), (u.0, v.1), (u.1, v.0), (u.1, v.1)];
+                            let s: Vec<f64> = corners.iter().map(|&(a, c)| dist(a, c)).collect();
+                            if s.iter().any(|&q| (q > 0.0) != out) {
+                                continue;
+                            }
+                            total += 1;
+                            let Some(side) = zero_on_disk(&b, u, v) else { continue };
+                            presented += 1;
+                            if d >= 0.02 { far += 1; }
+                            let face_lo = match side.axis() {
+                                Axis::U => (cx > 0.0) != inside,
+                                Axis::V => (cy > 0.0) != inside,
+                            };
+                            let expected = Side::of(side.axis(), face_lo);
+                            if side != expected {
+                                wrong += 1;
+                                eprintln!("WRONG plus={plus} sense={sense} th={th:.4} h={h} d={d} out={out}: {side:?} want {expected:?}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("PROBE side: total {total} presented {presented} (gap>=0.02: {far}) wrong {wrong}");
+        assert_eq!(wrong, 0);
+    }
+
+    /// REVIEW PROBE: the disk's centre cell, the rim a tie away above and
+    /// below over either column axis.
+    #[test]
+    fn review_probe_the_centre_cell_ties() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        for (plus, sense) in [(true, true), (true, false)] {
+            let b = disk(0.7, x, plus, sense);
+            for c in [(-0.02, 0.02), (-0.02, 0.0199), (0.3, 0.31)] {
+                eprintln!(
+                    "PROBE centre plus={plus} sense={sense} cell {c:?}: {:?} side {:?}",
+                    on_disk(&b, c, c),
+                    zero_on_disk(&b, c, c)
+                );
+                if let Some(side) = zero_on_disk(&b, c, c) {
+                    // inside: the face is toward the cell from whichever
+                    // run was read; outside: away from it.
+                    let inside = plus == sense;
+                    let mid = (c.0 + c.1) / 2.0;
+                    let _ = mid;
+                    eprintln!("  inside={inside}");
+                }
+            }
+        }
+    }
+
+    /// REVIEW PROBE: the mirror of the gap row, the cell inside the disk
+    /// and a line in the gap between it and the rim; and a line just past
+    /// the rim, outside `R`.
+    #[test]
+    fn review_probe_inside_cell_with_an_edge_in_and_past_the_gap() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let (u, v) = ((0.655, 0.695), (-0.02, 0.02));
+        let alone = on_disk(&disk(0.7, x, true, true), u, v);
+        eprintln!("PROBE inside alone: {alone:?}");
+        for (what, from, to) in [
+            ("in the gap", (0.6985, 0.019), (0.6985, 0.04)),
+            ("past the rim", (0.7015, 0.0), (0.7015, 0.04)),
+            ("past the rim, far", (0.75, 0.0), (0.75, 0.04)),
+        ] {
+            let mut b = disk(0.7, x, true, true);
+            b.edges.push(segment(30, [5, 6], from, to));
+            let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+            b.vertices.insert(vertex(5), p(from));
+            b.vertices.insert(vertex(6), p(to));
+            eprintln!("PROBE inside, a line {what}: {:?}", on_disk(&b.with_runs(), u, v));
+        }
+    }
+
     /// A line edge of a face on [`floor`], from `from` to `to`, run
     /// forward.
     fn segment(n: u64, ends: [u64; 2], from: (f64, f64), to: (f64, f64)) -> Rim {
