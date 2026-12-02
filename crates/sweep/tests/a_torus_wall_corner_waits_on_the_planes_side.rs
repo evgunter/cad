@@ -18,13 +18,13 @@
 //! by a spiric has no chart image of it
 //! (`work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`,
 //! under design). So each body refuses the door, `Departure` on a pair
-//! holding a torus face, in each of the program's five poses (as built,
-//! turned about a generic axis, a hundred units out, on non-dyadic
-//! coordinates, mirrored across a generic plane) at both scalars, and is
-//! never read to cross. The door names the first pair it refuses; which
-//! pair that is depends on how deep each is split, so the row names the
-//! torus, not the partner. These rows are re-pinned when the plane's
-//! image lands.
+//! holding a plane face bounded by a spiric, in each of the program's
+//! five poses (as built, turned about a generic axis, a hundred units
+//! out, on non-dyadic coordinates, mirrored across a generic plane) at
+//! both scalars, and is never read to cross. The door names the first
+//! pair it refuses: the pierced ring's cap against its torus, the lens's
+//! end square against its side, two planes each holding a spiric arc.
+//! These rows are re-pinned when the plane's image lands.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -168,8 +168,9 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
     }
 }
 
-/// **`body` refuses the door on a pair holding a torus face**,
-/// `Departure`: never embedded, never read to cross.
+/// **`body` refuses the door on a pair holding a plane face**, which a
+/// spiric bounds in both bodies, `Departure`: never embedded, never read
+/// to cross.
 fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
     let side = Side {
         body,
@@ -188,13 +189,13 @@ fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
     let kinds = [kind(body, a), kind(body, b)];
     println!("[torus-wall-corner] {what}: refuses {kinds:?}");
     assert!(
-        kinds.contains(&"torus"),
-        "{what}: the refused pair holds a torus face: {kinds:?}"
+        kinds.contains(&"plane"),
+        "{what}: the refused pair holds a plane face: {kinds:?}"
     );
 }
 
-/// **The pierced ring refuses on a pair holding its torus, in every pose
-/// at both scalars.**
+/// **The pierced ring refuses on a pair holding a cap's plane, in every
+/// pose at both scalars.**
 #[test]
 fn the_pierced_ring_waits_on_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
@@ -205,8 +206,8 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
     }
 }
 
-/// **The lens refuses on a pair holding its torus, in every pose at both
-/// scalars.**
+/// **The lens refuses on a pair holding a plane face, in every pose at
+/// both scalars.**
 #[test]
 fn the_lens_waits_on_its_caps_plane() {
     for (pose, body) in poses(&lens::<f64>()) {
