@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 57] = [
+pub(super) const SITES: [&str; 58] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -58,6 +58,7 @@ pub(super) const SITES: [&str; 57] = [
     "spline-cut-uncharged",
     "spline-on-cut-short",
     "spline-shown-unread",
+    "spline-refine-neighbour-run",
     "sampled-line-incidence",
     "arc-rim-weight-unpaid",
     "arc-rim-span-unpaid",
@@ -257,6 +258,13 @@ pub(super) fn spline_on_cut_short() -> bool {
 /// bound at the certificate doors (its rows are `spline_door_rows`).
 pub(super) fn spline_shown_unread() -> bool {
     on("spline-shown-unread")
+}
+
+/// `spline_incidence::Held::at`: a knot's held value read from the run
+/// after its own (its row is
+/// `a_refined_row_is_the_scanned_rows_bit_for_bit`).
+pub(super) fn spline_refine_neighbour_run() -> bool {
+    on("spline-refine-neighbour-run")
 }
 
 /// The cylinder arm's ruling reading folded again: an in-band reading
