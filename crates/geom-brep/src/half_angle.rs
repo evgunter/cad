@@ -686,6 +686,7 @@ pub fn certified_subdivision_past<T: Decide>(
 ) -> Result<ReadPast<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
         roots: walk.roots,
+        brackets: walk.brackets,
         refused: walk.refused,
     })
 }
@@ -731,6 +732,9 @@ pub fn half_angle_roots_past<T: Decide>(
 pub struct ReadPast<T> {
     /// The roots.
     pub roots: Vec<T>,
+    /// Each root's bracket: the two adjacent scalars the bisection closed
+    /// on about the residual's sign change, the root one of them.
+    pub brackets: Vec<(T, T)>,
     /// The windows.
     pub refused: Vec<((T, T), RootRefusal)>,
 }
@@ -738,6 +742,7 @@ pub struct ReadPast<T> {
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
 struct Walk<T> {
     roots: Vec<T>,
+    brackets: Vec<(T, T)>,
     touches: Vec<Touch<T>>,
     refused: Vec<((T, T), RootRefusal)>,
 }
@@ -910,6 +915,7 @@ fn subdivision<T: Decide>(
     let mid = geom::mid_param(t0, t1);
     let reported = |t: T| geom_core::period::Period::angle().near(t, mid);
     let mut roots: Vec<T> = Vec::new();
+    let mut brackets: Vec<(T, T)> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
     let mut visit = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
         let half = (r - l) / two;
@@ -946,6 +952,7 @@ fn subdivision<T: Decide>(
             // Re-read once, not a minimum (`scripts/gates/argmin-folds.tsv`,
             // recompute): the root off its line is closed again on the
             // moved piece, and no two candidates are compared.
+            let mut bracket = (reported(lo), reported(hi));
             let mut root = nearer((lo, hi));
             if !on(root) {
                 // Moved by the turn it is reported at, which is `2π` only to
@@ -953,7 +960,9 @@ fn subdivision<T: Decide>(
                 // its own: the bracket is closed again on the piece moved
                 // by that turn, on the scalars the root is reported at.
                 let turn = lo - reported(lo);
-                root = nearer(close(l - turn, r - turn));
+                let moved = close(l - turn, r - turn);
+                bracket = (reported(moved.0), reported(moved.1));
+                root = nearer(moved);
                 match decide(rows.side(), Margin::of(residual(root)), band) {
                     Ok(Sign::Zero) => {}
                     Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
@@ -994,6 +1003,7 @@ fn subdivision<T: Decide>(
                 }
             }
             roots.push(root);
+            brackets.push(bracket);
             return Step::Settled;
         }
         if let Some(touch) = touch
@@ -1085,6 +1095,7 @@ fn subdivision<T: Decide>(
         // degree are not read.
         return Ok(Walk {
             roots,
+            brackets,
             touches,
             refused,
         });
@@ -1100,6 +1111,7 @@ fn subdivision<T: Decide>(
     }
     Ok(Walk {
         roots,
+        brackets,
         touches,
         refused,
     })

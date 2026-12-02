@@ -371,6 +371,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
                 Walked {
                     roots: Vec::new(),
+                    brackets: Vec::new(),
                     windows: refused
                         .roots
                         .iter()

@@ -311,7 +311,7 @@ mod tests {
             .meetings
             .iter()
             .map(|m| match m.on_span {
-                crate::curve_face::OnSpan::Inside { t } => t,
+                crate::curve_face::OnSpan::Inside => m.place.value(),
                 crate::curve_face::OnSpan::End(end) => panic!("{label}: a root at {end:?}"),
             })
             .collect();
@@ -510,11 +510,11 @@ mod tests {
             ));
         }
         for (m, w) in got.meetings.iter().zip(want) {
-            let height = (m.point - origin).dot(normal.normalize());
+            let height = (m.place.point() - origin).dot(normal.normalize());
             if height.abs() > band().zero() {
                 return Err(format!("a meeting {height} off the plane"));
             }
-            let off = (m.point - at(*w)).norm();
+            let off = (m.place.point() - at(*w)).norm();
             if off > 100.0 * band().escalate() {
                 return Err(format!(
                     "a meeting {off} along the oval from the oracle's at {w}"

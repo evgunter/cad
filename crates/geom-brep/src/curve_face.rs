@@ -709,8 +709,12 @@ pub fn cross<T: Decide>(
     cross::cross(span, surface, band)
 }
 
-pub use cross::{CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan};
+pub use cross::{
+    CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnChart, OnSpan, Place, Proposal,
+    Selection,
+};
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
+pub use store::{StoreRefusal, StoresCrossing};
 
 pub mod circle_roots;
 pub mod circle_torus;
@@ -745,6 +749,7 @@ mod review_rows;
 mod rows;
 pub mod spiric_plane;
 pub mod spline_face;
+mod store;
 #[cfg(test)]
 mod window_fuzz;
 #[cfg(test)]

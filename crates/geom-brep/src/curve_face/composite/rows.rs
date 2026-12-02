@@ -57,7 +57,7 @@ fn read(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> Result<Vec<f64>, Meet
             .meetings
             .iter()
             .filter_map(|m| match m.on_span {
-                OnSpan::Inside { t } => Some(t),
+                OnSpan::Inside => Some(m.place.value()),
                 OnSpan::End(_) => None,
             })
             .collect()),
@@ -286,17 +286,17 @@ fn a_cubic_leaves_a_sphere_through_the_door() {
             .unwrap()
             .meetings
             .into_iter()
-            .map(|m| m.on_span)
+            .map(|m| (m.on_span, m.place.value()))
             .collect::<Vec<_>>()
     };
     let whole = read((0.0, 1.0));
     assert!(
-        matches!(whole[..], [OnSpan::Inside { t }] if (net.eval(t).x - 0.5).abs() < 1e-9),
+        matches!(whole[..], [(OnSpan::Inside, t)] if (net.eval(t).x - 0.5).abs() < 1e-9),
         "{whole:?}"
     );
     assert!(read((0.0, 0.25)).is_empty());
     assert!(
-        matches!(read((0.5, 1.0))[..], [OnSpan::End(SpanEnd::Start)]),
+        matches!(read((0.5, 1.0))[..], [(OnSpan::End(SpanEnd::Start), _)]),
         "the span's start on the sphere is its meeting at that end"
     );
 }

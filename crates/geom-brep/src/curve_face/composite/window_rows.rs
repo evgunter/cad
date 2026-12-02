@@ -177,7 +177,7 @@ fn inside(meetings: &[crate::curve_face::Meeting<f64>]) -> Vec<f64> {
     meetings
         .iter()
         .filter_map(|m| match m.on_span {
-            OnSpan::Inside { t } => Some(t),
+            OnSpan::Inside => Some(m.place.value()),
             OnSpan::End(_) => None,
         })
         .collect()

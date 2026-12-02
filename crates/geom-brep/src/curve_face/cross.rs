@@ -17,22 +17,195 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
-use crate::curve_pair::{MeetFault, Place, Span, SpanEnd};
+use crate::curve_pair::{MeetFault, Place as Standing, Span, SpanEnd};
 use crate::roots::{RootRefusal, Unsettled};
 
-/// **Where a meeting sits on the span**: strictly inside it, at its
-/// parameter, or at one of its ends. A root placed by its parameter has
-/// no on-carrier reading past the span, so there is no `Past`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum OnSpan<T> {
+/// **How the span reads a meeting**: strictly inside it, or at one of
+/// its ends. A root placed by its parameter has no on-carrier reading
+/// past the span, so there is no `Past`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnSpan {
     /// Strictly inside the span.
-    Inside {
+    Inside,
+    /// Within the band of an end's point.
+    End(SpanEnd),
+}
+
+/// **Where a meeting's root is on the carrier**: solved, or proposed.
+///
+/// A root in closed form (the plane crossing, a line's quadratic and
+/// quartic, a conic's first-harmonic core, the pose's touch) is *solved*:
+/// it is a `T`, and at a dual it carries the crossing's own tangent. A
+/// root a search found (a spline arm's, or a conic's bisected on the
+/// general lane) is *proposed* ([`Proposal`]): it holds no `T`.
+#[derive(Clone, Copy, Debug)]
+pub enum Place<T: Real> {
+    /// A root in closed form.
+    Solved {
         /// The carrier's parameter, within half a turn of the span's
         /// middle on a conic.
         t: T,
+        /// The carrier's point there.
+        point: Point3<T>,
     },
-    /// Within the band of an end's point.
-    End(SpanEnd),
+    /// A root a search found.
+    Proposed(Proposal<T>),
+}
+
+/// **A root a search found** (DUAL-DESIGN DL5.2): the candidate, the
+/// bracket the search closed on and the carrier's point at the candidate,
+/// each on the value channel ([`Real::Value`]). It holds no `T`: a reader
+/// that decides reads it there, or through [`Place::decide`], and a
+/// reader that stores a crossing gets its `T` through the one door
+/// ([`super::StoresCrossing`]).
+///
+/// What it means at each scalar: at `f64` the candidate is an end, or
+/// the middle, of a bracket about a sign change of the residual; at
+/// `Interval`, one candidate for the whole family; at a dual, the base
+/// build's candidate and bracket, bit for bit, with no tangent.
+///
+/// Storing one without the door does not compile, at any scalar:
+///
+/// ```compile_fail,E0308
+/// use geom_brep::curve_face::Proposal;
+/// fn stored<T: geom_core::Decide>(found: &Proposal<T>) -> T {
+///     found.candidate()
+/// }
+/// ```
+///
+/// nor does carrying the place out of a decision:
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Place;
+/// fn stored<T: geom_core::Decide>(place: &Place<T>) -> T {
+///     place.decide(|t, _| t)
+/// }
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct Proposal<T: Real> {
+    /// The search's iterate as it was computed at `T`: its value is the
+    /// candidate, and at a dual its tangent is the bracket's, which no
+    /// reader is handed.
+    t: T,
+    bracket: (T, T),
+    point: Point3<T>,
+    door: Door,
+    rect: Option<[f64; 4]>,
+}
+
+/// A point without its tangent.
+fn value_point<T: Real>(p: Point3<T>) -> Point3<T::Value> {
+    Point3::new(
+        p.x.without_tangent(),
+        p.y.without_tangent(),
+        p.z.without_tangent(),
+    )
+}
+
+impl<T: Real> Proposal<T> {
+    /// The candidate, on the value channel.
+    #[must_use]
+    pub fn candidate(&self) -> T::Value {
+        self.t.without_tangent()
+    }
+
+    /// The bracket the search closed on, ascending, on the value channel:
+    /// it holds the candidate, and the residual's sign change where the
+    /// search bisected one.
+    #[must_use]
+    pub fn bracket(&self) -> (T::Value, T::Value) {
+        (
+            self.bracket.0.without_tangent(),
+            self.bracket.1.without_tangent(),
+        )
+    }
+
+    /// The carrier's point at the candidate, on the value channel.
+    #[must_use]
+    pub fn point(&self) -> Point3<T::Value> {
+        value_point(self.point)
+    }
+
+    /// The door whose search found it.
+    #[must_use]
+    pub const fn door(&self) -> Door {
+        self.door
+    }
+
+    /// The chart rectangle `[u0, u1, v0, v1]` that holds it, against a
+    /// spline chart.
+    #[must_use]
+    pub const fn rect(&self) -> Option<[f64; 4]> {
+        self.rect
+    }
+
+    /// The search's iterate at `T`, for the storing door and the
+    /// placement alone.
+    pub(super) const fn iterate(&self) -> T {
+        self.t
+    }
+}
+
+/// **A reading that selects and holds no scalar of the build**
+/// (DUAL-DESIGN DL5.3): a side, a sign, a count, a placement, a refusal.
+/// It is what a decision on a proposed place returns
+/// ([`Place::decide`]). Implement it only for a type that can hold no
+/// `T`: a `T` returned through it would be a proposal stored without its
+/// door.
+pub trait Selection {}
+
+impl Selection for () {}
+impl Selection for bool {}
+impl Selection for usize {}
+impl Selection for Sign {}
+impl Selection for SpanEnd {}
+impl Selection for OnSpan {}
+impl Selection for Indeterminate {}
+impl<S: Selection> Selection for Option<S> {}
+impl<S: Selection> Selection for Vec<S> {}
+impl<S: Selection, E> Selection for Result<S, E> {}
+impl<A: Selection, B: Selection> Selection for (A, B) {}
+impl<A: Selection, B: Selection, C: Selection> Selection for (A, B, C) {}
+
+impl<T: Real> Place<T> {
+    /// The parameter and point of a solved place; `None` for a proposal.
+    #[must_use]
+    pub const fn solved(&self) -> Option<(T, Point3<T>)> {
+        match *self {
+            Self::Solved { t, point } => Some((t, point)),
+            Self::Proposed(_) => None,
+        }
+    }
+
+    /// The parameter on the value channel: the root's, or the candidate.
+    #[must_use]
+    pub fn value(&self) -> T::Value {
+        match self {
+            Self::Solved { t, .. } => t.without_tangent(),
+            Self::Proposed(found) => found.candidate(),
+        }
+    }
+
+    /// The carrier's point there, on the value channel.
+    #[must_use]
+    pub fn point(&self) -> Point3<T::Value> {
+        match self {
+            Self::Solved { point, .. } => value_point(*point),
+            Self::Proposed(found) => found.point(),
+        }
+    }
+
+    /// **A decision on the place**: `read` is handed the parameter and
+    /// the carrier's point, and answers a [`Selection`] and nothing else.
+    /// A decision reads the value channel alone, so a proposal's are
+    /// handed as the search computed them, and nothing of them leaves:
+    /// the return type holds no `T`.
+    pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R) -> R {
+        match *self {
+            Self::Solved { t, point } => read(t, point),
+            Self::Proposed(found) => read(found.t, found.point),
+        }
+    }
 }
 
 /// **What a meeting is** ([`Meeting`]).
@@ -52,37 +225,35 @@ pub enum MeetingKind<T> {
 /// **One meeting of a span with a surface.**
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: Real> {
-    /// The carrier's point at the meeting.
-    pub point: Point3<T>,
-    /// Where it sits on the span.
-    pub on_span: OnSpan<T>,
+    /// Where its root is on the carrier.
+    pub place: Place<T>,
+    /// How the span reads it.
+    pub on_span: OnSpan,
     /// A crossing or a touch.
     pub kind: MeetingKind<T>,
     /// Where a spline chart's cells hold it: `None` on an analytic
     /// surface.
-    pub chart: Option<OnChart<T>>,
+    pub chart: Option<OnChart>,
+}
+
+impl<T: Real> Meeting<T> {
+    /// Its place, where the span reads it strictly inside.
+    #[must_use]
+    pub fn inside(&self) -> Option<&Place<T>> {
+        matches!(self.on_span, OnSpan::Inside).then_some(&self.place)
+    }
 }
 
 /// **Where a meeting with a spline chart is held** ([`Meeting::chart`]):
-/// a chart rectangle that holds it and no other meeting, the side the
-/// span passes the chart's orientation at it, and the stretch of the
-/// span that holds it.
+/// a chart rectangle that holds it and no other meeting, and the side the
+/// span passes the chart's orientation at it. The stretch of the span
+/// that holds it is its place's bracket ([`Proposal::bracket`]).
 #[derive(Clone, Copy, Debug)]
-pub struct OnChart<T> {
+pub struct OnChart {
     /// The rectangle, `[u0, u1, v0, v1]`.
     pub rect: [f64; 4],
     /// The sign of the span's direction against `S_u × S_v` there.
     pub incidence: Sign,
-    /// The span's parameters the rectangle's cell spans along it, which
-    /// hold the meeting's: its parameter on the span is their middle.
-    ///
-    /// That middle is a bracket's, not a root's: at a dual its tangent is
-    /// the bracket's ends', not the crossing's motion with the geometry.
-    /// It may be decided on (ordered, placed against the span's ends, a
-    /// midpoint between two crossings taken as a run's stop, as
-    /// `topo::boolean::trace`'s `ray_crossings_to` does with a closed
-    /// form's); a reader that wants the crossing's tangent solves for it.
-    pub along: (T, T),
 }
 
 /// **The crossing reading's answer** ([`super::cross()`]): the pose, and
@@ -189,22 +360,39 @@ impl<T: Real> CrossRefusal<T> {
 #[derive(Clone, Debug)]
 pub(super) struct Walked<T> {
     pub(super) roots: Vec<T>,
+    /// Each root's bracket where a search found the roots, in their
+    /// order; empty where they are closed forms.
+    pub(super) brackets: Vec<(T, T)>,
     pub(super) windows: Vec<((T, T), MeetFault)>,
 }
 
 impl<T: Decide> Walked<T> {
-    /// Roots, every one read.
+    /// Closed-form roots, every one read.
     pub(super) const fn found(roots: Vec<T>) -> Self {
         Self {
             roots,
+            brackets: Vec::new(),
             windows: Vec::new(),
         }
+    }
+
+    /// No root yet of a search: its roots are pushed each with its
+    /// bracket ([`Self::propose`]).
+    pub(super) const fn searched() -> Self {
+        Self::found(Vec::new())
+    }
+
+    /// A search's root and the bracket it closed on.
+    pub(super) fn propose(&mut self, t: T, bracket: (T, T)) {
+        self.roots.push(t);
+        self.brackets.push(bracket);
     }
 
     /// Nothing local: one window over the whole span `params`.
     pub(super) fn whole(params: (T, T), fault: MeetFault) -> Self {
         Self {
             roots: Vec::new(),
+            brackets: Vec::new(),
             windows: vec![(super::ascending(params), fault)],
         }
     }
@@ -240,6 +428,7 @@ impl<T: Decide> Walked<T> {
         match found {
             Ok(walk) => Ok(Self {
                 roots: walk.roots,
+                brackets: walk.brackets,
                 windows: walk
                     .refused
                     .into_iter()
@@ -310,7 +499,7 @@ pub fn cross<T: Decide>(
         Pose::Tangent(touch) => {
             let placed = place(span, &[touch.at], band);
             let past = placed.meetings.is_empty() && placed.refused.is_empty();
-            let (meetings, mut windows) = placed.read(door, Some(touch));
+            let (meetings, mut windows) = placed.read(door, Some(touch), &[]);
             if past {
                 // A touch past the span is not `Apart` only where its reach
                 // at `Kε` covers part of the span (`pose`'s `reaches`,
@@ -375,7 +564,7 @@ pub fn cross<T: Decide>(
             why: CrossWhy::Method { door, fault },
         })
         .collect::<Vec<_>>();
-    let (meetings, placed) = place(span, &walked.roots, band).read(door, None);
+    let (meetings, placed) = place(span, &walked.roots, band).read(door, None, &walked.brackets);
     finish(
         span,
         pose,
@@ -417,15 +606,15 @@ fn line_patch_method<T: Decide>(
         .iter()
         .map(|c| (c.advance.0 + c.advance.1) / two)
         .collect();
-    let charts: Vec<OnChart<T>> = found
+    let brackets: Vec<(T, T)> = found.iter().map(|c| c.advance).collect();
+    let charts: Vec<OnChart> = found
         .iter()
         .map(|c| OnChart {
             rect: c.rect,
             incidence: c.incidence,
-            along: c.advance,
         })
         .collect();
-    let (meetings, placed) = place(span, &roots, band).read_charted(door, None, &charts);
+    let (meetings, placed) = place(span, &roots, band).read_charted(door, None, &brackets, &charts);
     let windows = unread
         .into_iter()
         .map(|u| Undecided {
@@ -582,7 +771,7 @@ type Read<T> = (Vec<(Meeting<T>, T)>, Vec<Undecided<T, CrossWhy>>);
 /// **The roots placed on the span** ([`place`]): the meetings, ascending,
 /// and the roots it could not place, each with its window.
 pub(super) struct Placed<T: Real> {
-    pub(super) meetings: Vec<(T, OnSpan<T>)>,
+    pub(super) meetings: Vec<(T, OnSpan)>,
     pub(super) refused: Vec<((T, T), PlaceWhy<T>)>,
     points: Vec<Point3<T>>,
     /// Each meeting's root, by its index among the roots placed.
@@ -591,14 +780,22 @@ pub(super) struct Placed<T: Real> {
 
 impl<T: Decide> Placed<T> {
     /// The meetings, each a crossing or the pose's touch with its
-    /// parameter, and the windows, each the method's.
-    fn read(self, door: Door, touch: Option<Touch<T>>) -> Read<T> {
-        self.read_charted(door, touch, &[])
+    /// parameter, and the windows, each the method's. `brackets` is each
+    /// root's bracket where a search found the roots (by the root's index
+    /// among the roots placed), and empty where they are closed forms.
+    fn read(self, door: Door, touch: Option<Touch<T>>, brackets: &[(T, T)]) -> Read<T> {
+        self.read_charted(door, touch, brackets, &[])
     }
 
     /// [`Self::read`], each meeting held where `charts` (each root's,
     /// by its index among the roots placed) says a spline chart holds it.
-    fn read_charted(self, door: Door, touch: Option<Touch<T>>, charts: &[OnChart<T>]) -> Read<T> {
+    fn read_charted(
+        self,
+        door: Door,
+        touch: Option<Touch<T>>,
+        brackets: &[(T, T)],
+        charts: &[OnChart],
+    ) -> Read<T> {
         let kind = touch.map_or(MeetingKind::Cross, |t| MeetingKind::Touch { arc: t.arc });
         let meetings = self
             .meetings
@@ -606,12 +803,23 @@ impl<T: Decide> Placed<T> {
             .zip(self.points)
             .zip(self.roots)
             .map(|(((t, on_span), point), root)| {
+                let chart = charts.get(root).copied();
+                let place = match brackets.get(root) {
+                    Some(&bracket) => Place::Proposed(Proposal {
+                        t,
+                        bracket: super::ascending(bracket),
+                        point,
+                        door,
+                        rect: chart.map(|c| c.rect),
+                    }),
+                    None => Place::Solved { t, point },
+                };
                 (
                     Meeting {
-                        point,
+                        place,
                         on_span,
                         kind,
-                        chart: charts.get(root).copied(),
+                        chart,
                     },
                     t,
                 )
@@ -655,7 +863,7 @@ pub(super) fn place<T: Decide>(span: &Span<'_, T>, roots: &[T], band: Band) -> P
     let mid = geom::mid_param(t0, t1);
     let periodic = carrier.conic().is_some();
     let reach = super::escalation_reach(span, band);
-    let mut inside: Vec<(T, OnSpan<T>, Point3<T>, usize)> = Vec::new();
+    let mut inside: Vec<(T, OnSpan, Point3<T>, usize)> = Vec::new();
     let mut refused = Vec::new();
     for (index, &root) in roots.iter().enumerate() {
         let t = if periodic {
@@ -664,15 +872,15 @@ pub(super) fn place<T: Decide>(span: &Span<'_, T>, roots: &[T], band: Band) -> P
             root
         };
         match span.place_param(t, band) {
-            Ok(Place::Inside) => inside.push((t, OnSpan::Inside { t }, carrier.eval(t), index)),
-            Ok(Place::End(end)) => inside.push((t, OnSpan::End(end), carrier.eval(t), index)),
-            Ok(Place::Past) => {}
+            Ok(Standing::Inside) => inside.push((t, OnSpan::Inside, carrier.eval(t), index)),
+            Ok(Standing::End(end)) => inside.push((t, OnSpan::End(end), carrier.eval(t), index)),
+            Ok(Standing::Past) => {}
             Err(diag) => refused.push(((t - reach, t + reach), PlaceWhy::End(diag))),
         }
     }
     // Insertion by decided order: a pair the band cannot part is a
     // window over both.
-    let mut ordered: Vec<(T, OnSpan<T>, Point3<T>, usize)> = Vec::with_capacity(inside.len());
+    let mut ordered: Vec<(T, OnSpan, Point3<T>, usize)> = Vec::with_capacity(inside.len());
     'next: for item in inside {
         let mut at = ordered.len();
         while at > 0 {

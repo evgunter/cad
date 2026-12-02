@@ -349,7 +349,7 @@ pub fn cross_reading(
             let mut roots: Vec<f64> = meetings
                 .iter()
                 .map(|m| match m.on_span {
-                    OnSpan::Inside { t } => t,
+                    OnSpan::Inside => m.place.value(),
                     OnSpan::End(SpanEnd::Start) => span.0,
                     OnSpan::End(SpanEnd::Stop) => span.1,
                 })

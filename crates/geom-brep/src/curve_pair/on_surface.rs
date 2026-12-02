@@ -49,6 +49,7 @@ use geom_core::{
 
 use crate::curve_face::{CrossRefusal, Meeting, OnSpan, Pose};
 use crate::curve_pair::Place;
+use crate::curve_pair::SpanEnd;
 
 use crate::keys::SurfaceKey;
 
@@ -1031,6 +1032,20 @@ pub enum AcrossRefusal<T: Real> {
     AgainstTheTable,
 }
 
+/// **Where a meeting sits on the edge's span** ([`CoMeeting::on_edge`]):
+/// strictly inside it, at the edge's parameter, or at one of its ends.
+/// The parameter is a closed form on every edge the table reads here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OnEdge<T> {
+    /// Strictly inside the span.
+    Inside {
+        /// The edge's parameter, within half a turn of the span's middle.
+        t: T,
+    },
+    /// Within the band of an end's point.
+    End(SpanEnd),
+}
+
 /// **A meeting of an edge and a curve on one surface**
 /// ([`OnSurface::meet`]): on both curves' own sections of their planes,
 /// placed on the edge's span.
@@ -1040,7 +1055,7 @@ pub struct CoMeeting<T: Real> {
     pub point: Point3<T>,
     /// Its place on the edge's span: inside at the edge's parameter, or
     /// at an end.
-    pub on_edge: OnSpan<T>,
+    pub on_edge: OnEdge<T>,
     /// `false` where the section reading could not tell the curve from
     /// another of its plane's at the point (a point both share: the axis,
     /// where a chart's angle has no direction). Such a meeting may be
@@ -1286,9 +1301,15 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
             let mut out = Vec::new();
             for m in meetings {
+                // The table reads a curve across a plane here by a closed
+                // form on every pair (a line, a conic or a spiric against a
+                // plane): a root is solved.
+                let Some((t, point)) = m.place.solved() else {
+                    unreachable!("a plane crossing of a line, a conic or a spiric is a closed form")
+                };
                 let own = match read {
-                    Read::EdgeOverLeg => curve.section_of(m.point, row, band),
-                    Read::LegOverEdge => self.section().of_its_own(m.point, row, band),
+                    Read::EdgeOverLeg => curve.section_of(point, row, band),
+                    Read::LegOverEdge => self.section().of_its_own(point, row, band),
                 };
                 let sided = match own.map_err(MeetRefusal::Section)? {
                     Sign::Positive => true,
@@ -1296,14 +1317,17 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     Sign::Zero => false,
                 };
                 let on_edge = match read {
-                    Read::EdgeOverLeg => m.on_span,
-                    Read::LegOverEdge => match self.place(m.point, band)? {
+                    Read::EdgeOverLeg => match m.on_span {
+                        OnSpan::Inside => OnEdge::Inside { t },
+                        OnSpan::End(end) => OnEdge::End(end),
+                    },
+                    Read::LegOverEdge => match self.place(point, band)? {
                         Some(on_edge) => on_edge,
                         None => continue,
                     },
                 };
                 out.push(CoMeeting {
-                    point: m.point,
+                    point,
                     on_edge,
                     sided,
                 });
@@ -1334,7 +1358,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// own reading ([`Curve3::param_near`]), read against the span by its
     /// own reading
     /// ([`super::Span::place_param`]); `None` past it.
-    fn place(&self, y: Point3<T>, band: Band) -> Result<Option<OnSpan<T>>, MeetRefusal<T>> {
+    fn place(&self, y: Point3<T>, band: Band) -> Result<Option<OnEdge<T>>, MeetRefusal<T>> {
         let (t0, t1) = self.span;
         let mid = geom::mid_param(t0, t1);
         let Some(t) = self.carrier.param_near(y, mid) else {
@@ -1347,8 +1371,8 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 .place_param(t, band)
                 .map_err(MeetRefusal::Place)?
             {
-                Place::Inside => Some(OnSpan::Inside { t }),
-                Place::End(end) => Some(OnSpan::End(end)),
+                Place::Inside => Some(OnEdge::Inside { t }),
+                Place::End(end) => Some(OnEdge::End(end)),
                 Place::Past => None,
             },
         )
@@ -1684,7 +1708,10 @@ mod tests {
         assert_eq!(roots.len(), 2);
         let mut sides: Vec<(f64, Sign)> = roots
             .iter()
-            .map(|m| (m.point.x, meridian.section_of(m.point, ROW, b()).unwrap()))
+            .map(|m| {
+                let p = m.place.point();
+                (p.x, meridian.section_of(p, ROW, b()).unwrap())
+            })
             .collect();
         sides.sort_by(|a, b| a.0.total_cmp(&b.0));
         assert!((sides[0].0 + 6.5).abs() < 1e-12 && (sides[1].0 - 6.5).abs() < 1e-12);
@@ -1760,7 +1787,7 @@ mod tests {
         assert_eq!(meets.len(), 1, "{label}: {meets:?}");
         let m = meets[0];
         assert!(
-            matches!(m.on_edge, crate::curve_face::OnSpan::Inside { .. }),
+            matches!(m.on_edge, super::OnEdge::Inside { .. }),
             "{label}: {m:?}"
         );
         assert!(
@@ -1888,12 +1915,15 @@ mod tests {
         else {
             unreachable!("a circle through the line crosses its plane")
         };
-        let mut xs: Vec<f64> = roots.iter().map(|m| m.point.x).collect();
+        let mut xs: Vec<f64> = roots.iter().map(|m| m.place.point().x).collect();
         xs.sort_by(f64::total_cmp);
         assert_eq!(xs.len(), 2);
         assert!((xs[0] + 0.75f64.sqrt()).abs() < 1e-12 && (xs[1] - 0.75f64.sqrt()).abs() < 1e-12);
         for m in &roots {
-            assert_eq!(line.section_of(m.point, ROW, b()).unwrap(), Sign::Positive);
+            assert_eq!(
+                line.section_of(m.place.point(), ROW, b()).unwrap(),
+                Sign::Positive
+            );
         }
         let clear = circle(2.0);
         let apart = OnSurface::edge(key(), &clear, (-PI, PI))

@@ -979,8 +979,9 @@ fn near_run<T: Decide>(piece: &Piece<T>, at_start: bool, read: &impl Fn(T) -> Re
 /// carrier has no tangent), then ON the surface. A crossing must read
 /// ON; an end reads ON (a root at the end), off (no meeting), or in the
 /// band's gap (a window at the end). A crossing or a touch that does not
-/// read is a window over its bracket, which holds it. The roots are
-/// placed against the span's ends and each other by the table
+/// read is a window over its bracket, which holds it. Each root is the
+/// walk's proposal, with its bracket (an end's is the end itself); they
+/// are placed against the span's ends and each other by the table
 /// ([`Walked`]'s reader).
 fn settle<T: Decide>(
     net: &NurbsCurve3<T>,
@@ -999,7 +1000,7 @@ fn settle<T: Decide>(
         })
         .map(|u| net.eval(u))
         .collect();
-    let mut walked = Walked::found(Vec::new());
+    let mut walked = Walked::searched();
     'meetings: for meeting in meetings {
         let (t, held) = match meeting {
             Meeting::Crossing(t, bracket) | Meeting::Touch(t, bracket, _) => (t, bracket),
@@ -1026,7 +1027,7 @@ fn settle<T: Decide>(
             continue;
         }
         match (decide(ROOT_ON, on, band), &meeting) {
-            (Ok(Sign::Zero), _) => walked.roots.push(t),
+            (Ok(Sign::Zero), _) => walked.propose(t, held),
             (Ok(_), Meeting::End(_)) => {}
             (Ok(_), _) => walked.windows.push((
                 held,

@@ -3095,7 +3095,7 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
         let pierce = under(f.p - through * 2.0, f.tan, through);
         assert!(
             matches!(&pierce, Ok(CoSurface::Roots(r)) if r.len() == 1
-                && (r[0].point - f.p).norm() <= band().escalate()),
+                && (r[0].place.point() - f.p).norm() <= band().escalate()),
             "a = {a:e}, piercing at 30°: {pierce:?}"
         );
     }
