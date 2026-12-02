@@ -12,6 +12,8 @@
 //! - a closed rim on one support pair across its period cuts carves as
 //!   one band.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use geom_core::{Point2, Point3, Tol};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
