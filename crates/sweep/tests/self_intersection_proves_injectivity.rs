@@ -9030,3 +9030,19 @@ fn tmp_node_classes() {
         }
     }
 }
+
+/// MEASUREMENT ONLY: the cross's operands alone at Interval, and the ∪'s refusing faces.
+#[test]
+fn tmp_node_operands() {
+    use geom_core::{Affine3, Vec3};
+    let a = round_rod::<Interval>(1.0, 4.0, 0.4);
+    let b = moved(&round_rod::<Interval>(1.0, 4.0, 0.4), &Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), core::f64::consts::FRAC_PI_2));
+    for (what, body) in [("A", a.clone()), ("B", b.clone())] {
+        let body = body.into_body();
+        println!("TMPNODE {what} alone at Interval: {:?}", injective(&body, None, BUDGET).verdict);
+    }
+    let u = built(topo::union(&a, &b, tol())).into_body();
+    for (k, _) in u.faces() {
+        println!("TMPNODE ∪ face {k:?}: {:?}", surface(&u, k));
+    }
+}
