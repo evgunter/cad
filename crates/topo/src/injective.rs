@@ -4511,7 +4511,9 @@ impl Focal {
 /// ```
 ///
 /// the azimuth `α` on any branch and `v` on its principal one, the
-/// latitude. A circle on the sphere that is neither a parallel nor a
+/// latitude. The frame's axes are orthonormal by its type, so the
+/// coefficients' dot products with them enclose the chart-frame ones. A
+/// circle on the sphere that is neither a parallel nor a
 /// meridian has no closed-form image (`geom_brep::Pcurve::Projected`);
 /// [`leaves_line`] asks only an enclosure of each point's chart point and
 /// of the rate on one axis, and both are read here off the carrier.
