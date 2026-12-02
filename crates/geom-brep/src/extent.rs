@@ -538,12 +538,9 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             Some(k) => k.speed_hi(),
             None => unreachable!("a circle or an ellipse is a conic"),
         },
-        Curve3::Spiric {
-            major_radius,
-            minor_radius,
-            offset,
-            ..
-        } => {
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
@@ -706,7 +703,10 @@ fn extent_inf<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             chord.max(fold(radius))
         }
         Curve3::Ellipse(e) => chord.max(fold(e.speed_lo())).max(pairs()),
-        Curve3::Spiric { minor_radius, .. } => chord.max(fold(*minor_radius)).max(pairs()),
+        Curve3::Spiric { ring, .. } => {
+            let minor_radius = ring.minor_radius();
+            chord.max(fold(minor_radius)).max(pairs())
+        }
         Curve3::Nurbs(_) | Curve3::Periodic(_) => chord.max(pairs()),
     }
 }
@@ -795,12 +795,9 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             });
             chord.max((two * e.speed_hi() * fold).min(pieces))
         }
-        Curve3::Spiric {
-            major_radius,
-            minor_radius,
-            offset,
-            ..
-        } => {
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (big, r, d) = (major_radius.abs(), minor_radius.abs(), *offset);
             let g = |x: T| ((big + x).powi(2) - d.powi(2)).sqrt();
             let (inner, outer) = (g(-r), g(r));
@@ -1982,8 +1979,7 @@ mod tests {
         let pivot = Point3::new(0.4, -0.3, 0.25);
         let spiric = Curve3::Spiric {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, Vec3::new(1.0, 0.0, 0.0)),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 0.7,
         };
         let tau = core::f64::consts::TAU;
@@ -2111,8 +2107,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let ball = ExtentBall::of_cover(&torus.cover().unwrap());
         for (pivot, want) in [((1.0, 2.0, 3.0), 2.5), ((1.0, 2.0, 7.0), 6.5)] {
@@ -2671,8 +2666,7 @@ mod tests {
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
             v(1.0, 0.0, 0.0),
-            2.0,
-            0.5,
+            geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             0.3,
             band(),
         )
@@ -2721,8 +2715,7 @@ mod tests {
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
             v(1.0, 0.0, 0.0),
-            2.0,
-            0.5,
+            geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             0.3,
             band(),
         )
@@ -2789,7 +2782,7 @@ mod tests {
             // At `Interval`, one boxed station a carrier (the reference
             // costs milliseconds a station there), and a point station
             // more on the ellipses held at their centres.
-            let lifted = carrier.map_scalar(Interval::from_f64);
+            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let pads: &[f64] = if index < 3 { &[1e-3, 0.0] } else { &[1e-3] };
             for (k, &pad) in pads.iter().enumerate() {
@@ -2844,7 +2837,7 @@ mod tests {
                 .iter()
                 .map(|(c, (t0, t1))| {
                     (
-                        c.map_scalar(Interval::from_f64),
+                        c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
                         (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                     )
                 })

@@ -286,8 +286,7 @@ pub(super) fn band_chart<T: Decide>(
         (
             &Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             },
             _,
@@ -300,8 +299,7 @@ pub(super) fn band_chart<T: Decide>(
                     torus_frame.axis_unit(),
                     center - c.eval(geom::mid_param(t0, t1)),
                 )?,
-                major_radius,
-                minor_radius,
+                ring,
             }
         }
         (

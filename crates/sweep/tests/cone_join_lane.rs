@@ -154,7 +154,7 @@ fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
             let (a2, x2) = (cone_frame.origin(), cone_frame.axis());
             (apex - a2).norm() < 1e-12
                 && (axis - x2).norm() < 1e-12
-                && (half_angle - h2).abs() < 1e-12
+                && (half_angle.get() - h2.get()).abs() < 1e-12
         }
         _ => false,
     }

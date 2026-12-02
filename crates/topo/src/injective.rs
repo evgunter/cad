@@ -191,10 +191,6 @@ pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
 /// symmetric part of the projected chart's Jacobian, each column scaled
 /// by the rectangle's span on its axis, metres.
 pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone";
-/// The funnel rows of a torus's ring condition
-/// ([`geom::RingTorus::of_at`]): its minor radius, then its major radius
-/// less its minor radius, metres.
-pub(crate) const RING_TORUS: geom::RingSites = geom::RingReader::SelfIntersection.sites();
 
 // ------------------------------------------------- the lifted boundary
 
@@ -361,8 +357,8 @@ pub(crate) struct Rim {
     /// circles' frames one up to the signs of their axes, two ellipses
     /// one the other's exact restatement) name one exact conic, which
     /// their lifts, enclosures of it a rounding wide, cannot show as one
-    /// value ([`one_conic`]). `None` on a body held as enclosures,
-    /// and for null scaffolding.
+    /// value ([`one_conic`]). `None` on a body held as enclosures, for
+    /// a carrier that is no conic, and for null scaffolding.
     pub(crate) stated: Option<Curve3<f64>>,
     /// The vertices at the curve's start and end.
     pub(crate) ends: [VertexKey; 2],
@@ -840,7 +836,7 @@ pub(crate) enum Outcome {
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
 /// parameter domain covers its carrier at most once, which the face's
-/// validation owns. A torus is, where `R > r`.
+/// validation owns. A torus is: it holds a ring ([`geom::RingTorus`]).
 ///
 /// **A spindle sheet is, where its datums are a sheet's**
 /// ([`geom::spindle_sheet`]: `−r < R ≤ r`, `R ≠ 0`, so `r > 0`). Off its
@@ -858,12 +854,9 @@ pub(crate) enum Outcome {
 ///
 /// # Errors
 ///
-/// The torus that is not decided a ring, carrying the convention's
-/// refusal ([`geom_brep::TorusRefusal`]): a half decided outside it, or
-/// a half the band cannot decide, which escalates as its own margin and
-/// is never read as the definite miss. A spindle sheet whose datums the
-/// band does not decide a sheet's. A free-form carrier, which no kind
-/// makes injective: its own pairs go to the monotone arm.
+/// A spindle sheet whose datums the band does not decide a sheet's. A
+/// free-form carrier, which no kind makes injective: its own pairs go to
+/// the monotone arm.
 pub(crate) fn by_kind(
     face: FaceKey,
     surface: &Surface<Interval>,
@@ -873,18 +866,8 @@ pub(crate) fn by_kind(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone { .. }
-        | Surface::Sphere { .. } => Ok(()),
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => geom_brep::TorusRefusal::require_at(*major_radius, *minor_radius, RING_TORUS, band)
-            .map(|_| ())
-            .map_err(|refusal| EngineRefusal::TorusNotRing {
-                face,
-                side: Which::First,
-                refusal: Box::new(refusal),
-            }),
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => Ok(()),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -5729,14 +5712,11 @@ struct WallImage {
 impl WallImage {
     /// The image of `w` on `surface`, a torus; `None` on anything else.
     fn of(surface: &Surface<Interval>, w: Wall) -> Option<Self> {
-        let Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } = *surface
-        else {
+        let Surface::Torus { frame, ring } = *surface else {
             return None;
         };
+        let major_radius = ring.major_radius();
+        let minor_radius = ring.minor_radius();
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         let v_ref = axis.cross(u_ref);
         let (su, cu) = w.u0.sin_cos();
@@ -8329,17 +8309,14 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     match (surface, held) {
         (
             &(Surface::Torus {
-                frame: torus_frame,
-                major_radius,
-                minor_radius,
+                frame: torus_frame, ..
             }
             | Surface::Spindle {
-                frame: torus_frame,
-                major_radius,
-                minor_radius,
+                frame: torus_frame, ..
             }),
             Axis::U,
         ) => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let radial = torus_frame.radial(b);
             Some(Trig {
@@ -8350,17 +8327,14 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         }
         (
             &(Surface::Torus {
-                frame: torus_frame,
-                major_radius,
-                minor_radius,
+                frame: torus_frame, ..
             }
             | Surface::Spindle {
-                frame: torus_frame,
-                major_radius,
-                minor_radius,
+                frame: torus_frame, ..
             }),
             Axis::V,
         ) => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let (s, c) = b.sin_cos();
             Some(ring(
@@ -9980,62 +9954,37 @@ mod rows {
     }
 }
 
-/// **`by_kind` keeps the torus convention's verdict** (D3,
-/// escalate-never-guess): a torus whose ring half falls in the band is
-/// refused as that half undecided, never as a torus decided not a ring,
-/// and one whose tube is wider than its ring as the half decided.
+/// **`by_kind` reads a spindle sheet's range**: a ring torus is
+/// injective by construction (its surface holds a
+/// [`geom::RingTorus`]), so only the sheet's datums are asked.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod by_kind_rows {
     use super::{EngineRefusal, by_kind};
     use geom::Surface;
-    use geom_brep::{TorusConvention, TorusStanding};
     use geom_core::interval::Interval;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    fn torus(major: f64) -> Surface<Interval> {
+    /// **A torus is injective by its kind, and decides nothing of its
+    /// ring**: it holds one (`geom::RingTorus`), so the arm classifies no
+    /// margin of its ring half `R − r` under any row
+    /// (`geom_core::k_stats::margin_watch`, bit for bit: a re-decision
+    /// spelled otherwise escapes it).
+    #[test]
+    fn a_torus_is_injective_by_its_kind_and_decides_no_ring() {
+        let band = Band::linear(Tol::witness()).unwrap();
         let p = |x: f64| Interval::from_bounds(x, x);
-        Surface::Torus {
+        let torus = Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(p(0.0), p(0.0), p(0.0)),
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            major_radius: p(major),
-            minor_radius: p(1.0),
-        }
-    }
-
-    #[test]
-    fn a_torus_the_band_cannot_decide_a_ring_escalates_its_half() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let face = crate::FaceKey::default();
-        let verdict = |major: f64| match by_kind(face, &torus(major), band) {
-            Err(EngineRefusal::TorusNotRing { refusal, .. }) => {
-                assert_eq!(refusal.convention, TorusConvention::Ring, "{major}");
-                refusal.standing()
-            }
-            other => panic!("{major}: a torus not decided a ring: {other:?}"),
+            ring: geom::RingTorus::fixture_at(2.0, 0.5, Tol::witness()),
         };
-        let in_band = verdict(1.0 + 0.5 * (band.zero() + band.escalate()));
-        assert!(
-            matches!(
-                in_band,
-                TorusStanding::Ranked(geom_core::Indeterminate { predicate, .. })
-                    if predicate == Some(geom::RingReader::SelfIntersection.sites().ring())
-            ),
-            "a ring half in band escalates as its own margin, under the engine's own row: \
-             {in_band:?}"
-        );
-        assert!(
-            matches!(verdict(0.5), TorusStanding::InvalidInput(_)),
-            "a tube wider than its ring is decided outside the convention"
-        );
-        assert_eq!(
-            by_kind(face, &torus(2.0), band),
-            Ok(()),
-            "a ring is injective"
-        );
+        let watch = geom_core::k_stats::margin_watch::watch(&[2.0 - 0.5]);
+        assert_eq!(by_kind(crate::FaceKey::default(), &torus, band), Ok(()));
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
     /// **A spindle sheet is injective where its datums are a sheet's**:
@@ -10047,18 +9996,15 @@ mod by_kind_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let face = crate::FaceKey::default();
         let sheet = |major: f64| {
-            let Surface::Torus {
-                frame,
-                minor_radius,
-                ..
-            } = torus(major)
-            else {
-                unreachable!("the row's torus")
-            };
+            let p = |x: f64| Interval::from_bounds(x, x);
             Surface::Spindle {
-                frame,
-                major_radius: Interval::from_bounds(major, major),
-                minor_radius,
+                frame: geom::Frame::new(
+                    Point3::new(p(0.0), p(0.0), p(0.0)),
+                    Vec3::new(p(0.0), p(0.0), p(1.0)),
+                    Vec3::new(p(1.0), p(0.0), p(0.0)),
+                ),
+                major_radius: p(major),
+                minor_radius: p(1.0),
             }
         };
         for major in [-0.5, 0.4, 1.0] {
@@ -10708,7 +10654,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let up = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(1.0));
         let b = Boundary {
@@ -10868,7 +10814,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let vertices = BTreeMap::from([
             (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
@@ -10945,7 +10891,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
             sense: true,
@@ -10996,7 +10942,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         for z in [1.0, -1.0] {
             let b = Boundary {
@@ -11628,7 +11574,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
             sense: true,
@@ -12137,7 +12083,7 @@ mod presentation_rows {
                 "cone",
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: iv0(0.5),
+                    half_angle: geom::HalfAngle::fixture(iv0(0.5)),
                 },
                 [false, true],
             ),
@@ -12153,8 +12099,7 @@ mod presentation_rows {
                 "torus",
                 Surface::Torus {
                     frame: frame(),
-                    major_radius: iv0(2.0),
-                    minor_radius: iv0(0.5),
+                    ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
                 },
                 [true, true],
             ),
@@ -12766,7 +12711,7 @@ mod presentation_rows {
                 v3([alpha.cos(), alpha.sin(), 0.0]),
                 v3([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            half_angle: iv0(alpha),
+            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
         };
         let read = |class, v: (f64, f64), swap: bool| {
             let (plane, b) = sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2));
@@ -17690,7 +17635,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         }
     }
 
@@ -20249,7 +20194,7 @@ mod presentation_rows {
             let c = Curve3::Circle(geom::Circle::new(f, 1.0));
             Rim {
                 key: edge(1),
-                arc: Some((c.map_scalar(Interval::from_f64), (iv0(0.0), iv0(1.0)))),
+                arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
                 stated: stated.then_some(c),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
@@ -20299,7 +20244,7 @@ mod presentation_rows {
             stated: Some(Curve3::Circle(geom::Circle::new(frame(o, u, -v, -w), 2.0))),
             arc: Some((
                 Curve3::Circle(geom::Circle::new(frame(o, u, -v, -w), 2.0))
-                    .map_scalar(Interval::from_f64),
+                    .map_scalar(geom_core::lift::Embed),
                 (iv0(0.0), iv0(1.0)),
             )),
             ..b.clone()
@@ -20374,7 +20319,10 @@ mod presentation_rows {
         let c = Curve3::Ellipse(e);
         Rim {
             key: edge(1),
-            arc: Some((c.map_scalar(Interval::from_f64), (iv0(span.0), iv0(span.1)))),
+            arc: Some((
+                c.map_scalar(geom_core::lift::Embed),
+                (iv0(span.0), iv0(span.1)),
+            )),
             stated: Some(c),
             ends: ends.map(vertex),
             uses: vec![Use {
@@ -20933,8 +20881,7 @@ mod presentation_rows {
     fn ring(major: f64) -> Surface<Interval> {
         Surface::Torus {
             frame: geom::Frame::new(origin(), ez(), ex()),
-            major_radius: iv0(major),
-            minor_radius: iv0(0.5),
+            ring: geom::RingTorus::fixture(iv0(major), iv0(0.5), geom_core::Tol::witness()),
         }
     }
 
@@ -20949,8 +20896,7 @@ mod presentation_rows {
     fn spiric() -> Curve3<Interval> {
         Curve3::Spiric {
             frame: geom::Frame::new(origin(), ez(), ex()),
-            major_radius: iv0(2.0),
-            minor_radius: iv0(0.5),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
             offset: iv0(OFF),
         }
     }
@@ -21256,8 +21202,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.6), iv0(0.8)),
                 ex(),
             ),
-            major_radius: iv0(2.03),
-            minor_radius: iv0(0.47),
+            ring: geom::RingTorus::fixture(iv0(2.03), iv0(0.47), geom_core::Tol::witness()),
         };
         for (sigma, kappa) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
             let w = Wall {
@@ -21639,8 +21584,7 @@ mod presentation_rows {
             };
             Surface::Torus {
                 frame: geom::Frame::new(center, ez(), ex()),
-                major_radius: iv0(2.0),
-                minor_radius: iv0(0.5),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
             }
         }
 
@@ -21651,8 +21595,7 @@ mod presentation_rows {
             };
             Curve3::Spiric {
                 frame: geom::Frame::new(origin(), axis, ex()),
-                major_radius: iv0(2.0),
-                minor_radius: iv0(0.5),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
                 offset: iv0(OFF),
             }
         }
@@ -22286,8 +22229,7 @@ mod presentation_rows {
         );
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 + rho)), ez(), ex()),
-            major_radius: iv0(1.0),
-            minor_radius: iv0(rho),
+            ring: geom::RingTorus::fixture(iv0(1.0), iv0(rho), geom_core::Tol::witness()),
         };
         let on_torus = |u: f64, v: f64| {
             let r = 1.0 + rho * v.cos();
@@ -23098,7 +23040,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -23246,7 +23188,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let p0 = Point3::new(iv0(s2), iv0(0.0), iv0(s2));
         let mut seam = rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0));
@@ -23359,7 +23301,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(if recone { -1.0 } else { 1.0 })),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(core::f64::consts::FRAC_PI_4),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -24410,7 +24352,7 @@ mod posed_rows {
         let t_top = (1.0 - 2.0 * A * A).sqrt().atan2(A);
         let s = Surface::Cone {
             frame: geom::Frame::new(pt(c, 0.0, 0.0), v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
-            half_angle: iv0(alpha),
+            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
         };
         let on = |u: f64, v: f64| {
             let r = v * alpha.sin();
@@ -26136,7 +26078,7 @@ mod margin_reach_rows {
                 va([alpha.cos(), alpha.sin(), 0.0]),
                 va([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            half_angle: iv0(alpha),
+            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
         };
         // A third vertex of the cone's face, off the floor, a unit along
         // its ruling at a quarter turn.
@@ -26994,7 +26936,7 @@ mod focal_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: iv0(ALPHA),
+            half_angle: geom::HalfAngle::fixture(iv0(ALPHA)),
         }
     }
 
@@ -27974,8 +27916,7 @@ mod focal_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            major_radius: iv0(2.0),
-            minor_radius: iv0(0.5),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
         };
         let image = FocalImage {
             va: 0.0,

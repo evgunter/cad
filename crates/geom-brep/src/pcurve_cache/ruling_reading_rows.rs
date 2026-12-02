@@ -54,7 +54,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     }
 }
 
@@ -84,7 +84,7 @@ fn cone_at(phi: f64, sigma: f64, h: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) 
 fn lift(carrier: &Curve3<f64>, surface: &Surface<f64>) -> (Curve3<Interval>, Surface<Interval>) {
     let f = Interval::from_f64;
     (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     )
 }

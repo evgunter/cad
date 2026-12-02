@@ -147,10 +147,12 @@ pub(crate) struct Core<T: Real> {
 
 impl<T: Real> Core<T> {
     /// The core of radius `R` of the torus placed at `frame`, on that
-    /// frame: its axes are unit and square already.
-    pub(crate) fn of(frame: &geom::Frame<T>, radius: T) -> Self {
+    /// frame: its axes are unit and square already. `R` is a size (a
+    /// ring's, [`geom::RingTorus::major`]), so the circle's finite-length
+    /// premise holds by type.
+    pub(crate) fn of(frame: &geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
         Self {
-            circle: geom::Circle::new(*frame, radius),
+            circle: geom::Circle::new(*frame, radius.get()),
         }
     }
 
@@ -802,7 +804,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            2.0,
+            geom_core::Size::new(2.0).unwrap(),
         );
         let sweep = Sweep {
             core,

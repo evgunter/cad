@@ -195,7 +195,7 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
@@ -312,8 +312,7 @@ fn torus_plus_domain_and_the_rectangle_both_measure() {
     let (rr, r0) = (0.020f64, 0.005f64);
     let s = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: rr,
-        minor_radius: r0,
+        ring: geom::RingTorus::fixture(rr, r0, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
@@ -555,7 +554,7 @@ fn a_rim_free_cone_refuses_at_both_doors() {
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let mer = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
@@ -726,8 +725,7 @@ fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
     let (rr, r0) = (0.020f64, 0.005f64);
     let s = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: rr,
-        minor_radius: r0,
+        ring: geom::RingTorus::fixture(rr, r0, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(

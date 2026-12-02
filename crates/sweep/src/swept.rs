@@ -1655,6 +1655,15 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
 pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
      arc_radius gate decided past the band, was not decided positive where its wall is minted";
 
+/// **The premise a revolved arc's ring stands on**, where the torus's
+/// ring witness refuses: the profile's `arc_radius` gate decided the
+/// tube positive, and the revolve's `axis_arc_reach` the ring half
+/// `R − r`, each on the run's band, so the same two margins read on the
+/// same band are positive.
+pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose tube the profile's \
+     arc_radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
+     not decided a ring where its wall is minted";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

@@ -650,9 +650,9 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence(None).ends_with(ending),
+                why.sentence().ends_with(ending),
                 "{why:?}: {}",
-                why.sentence(None)
+                why.sentence()
             );
         }
     }
@@ -1112,8 +1112,7 @@ mod tests {
                             Vec3::unit_z(),
                             Vec3::unit_x(),
                         ),
-                        major_radius: 2.0,
-                        minor_radius: r,
+                        ring: geom::RingTorus::fixture(2.0, r, geom_core::Tol::witness()),
                         offset: d,
                     },
                     (-3.0, 0.3),

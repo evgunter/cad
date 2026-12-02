@@ -616,11 +616,10 @@ pub fn conic_size_read<T: Real>(x: T) -> T {
 /// **A conic's size as it may be stored**: `x` itself, where it is a
 /// finite length that is not definitely negative.
 ///
-/// `−x` decides above zero ([`Real::select_le_zero`] picks its second
-/// candidate) exactly where `x` is negative at every point it carries;
-/// an enclosure across zero hulls both candidates, so the second read,
-/// with the poison first, tells a decided negative from a straddle,
-/// which is representable. At `f64` it is `x < 0`.
+/// `x` is negative exactly where `−x` reads above zero at every point
+/// it carries ([`geom_core::size::le_zero`] is `Some(false)`); a
+/// straddle of zero is undecided there, and representable. At `f64` it
+/// is `x < 0`.
 ///
 /// # Panics
 ///
@@ -628,10 +627,7 @@ pub fn conic_size_read<T: Real>(x: T) -> T {
 /// negative, naming `door` and `name`. Only kernel code constructs a
 /// conic; a door taking a caller's size decides it first.
 fn stored_size<T: Real>(x: T, door: &str, name: &str) -> T {
-    let poison = T::from_f64(f64::NAN);
-    let minus = T::zero() - x;
-    let negative = minus.select_le_zero(T::zero(), poison).is_poison()
-        && !minus.select_le_zero(poison, T::zero()).is_poison();
+    let negative = geom_core::size::le_zero(T::zero() - x) == Some(false);
     assert!(
         x.is_bounded() && !negative,
         "{door}: {name} {x:?} is not a finite non-negative length \

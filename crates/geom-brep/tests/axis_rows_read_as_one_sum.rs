@@ -326,7 +326,7 @@ fn the_witness_reads_the_internal_gap_and_the_tilt_as_one_sum() {
 fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, SectionError> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: (R / 0.9).atan(),
+        half_angle: geom::HalfAngle::fixture((R / 0.9).atan()),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -375,8 +375,7 @@ fn cone_cylinder_decides_the_offset_and_the_tilt_as_one_sum() {
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 4.0 * R,
+        ring: geom::RingTorus::fixture(1.0, 4.0 * R, geom_core::Tol::witness()),
     }
 }
 
@@ -568,7 +567,7 @@ fn plane_cone_decides_the_apex_gap_and_the_discriminant_as_one_sum() {
     let alpha: f64 = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let at = |gap: f64, lean: f64| {
         let beta = core::f64::consts::FRAC_PI_2 - alpha + lean;

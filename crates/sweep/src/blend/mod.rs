@@ -1915,17 +1915,6 @@ pub enum BlendError {
         /// given, every other as computed.
         refusal: geom_core::SizeRefusal,
     },
-    /// **A mixed corner's torus is not a ring on the run's band**: its
-    /// ring (`R = r + r` over tube `r`) decided under the convention's
-    /// own rows ([`geom::RingTorus::of`]) not `Positive`, which is the
-    /// request's size undecided against the tolerance. A limit whose
-    /// lever is the size.
-    CornerRing {
-        /// The corner.
-        vertex: VertexKey,
-        /// The refusing half's escalation ([`geom::NotARing::escalation`]).
-        source: Indeterminate,
-    },
     /// **Frontier** (D2 addendum row 2): a property of the requested
     /// CHAIN puts it outside the built door.
     ///
@@ -2206,7 +2195,6 @@ impl BlendError {
             | Self::Escalated { .. }
             | Self::NonpositiveSize { .. }
             | Self::SizeBeyondRange { .. }
-            | Self::CornerRing { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
             | Self::RingClearance { .. }
@@ -2423,12 +2411,6 @@ impl BlendError {
                 "{} is not a size the band can be built from: {refusal}. Recourse: supply \
                  another radius or setback",
                 size.name()
-            ),
-            Self::CornerRing { source, .. } => write!(
-                f,
-                "the mixed corner's torus is not a ring at this tolerance ({}). Recourse: \
-                 supply a radius or setback the tolerance decides positive",
-                source.margin
             ),
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
@@ -2730,7 +2712,6 @@ mod recourse_tests {
             // A limit whose own Display ends on its lever, the size.
             BlendError::SizeBeyondRange { .. } => Recourse::None,
             BlendError::ComputedSize { .. } => Recourse::None,
-            BlendError::CornerRing { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
             BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
@@ -2873,15 +2854,6 @@ mod recourse_tests {
                 at: EntityId::Edge(EdgeKey::default()),
                 size: super::arms::ArmSize::Trim,
                 refusal: geom_core::Size::new(f64::INFINITY).expect_err("an infinite size refuses"),
-            },
-            BlendError::CornerRing {
-                vertex: VertexKey::default(),
-                source: geom::require_ring_torus(
-                    2e-12,
-                    1e-12,
-                    Band::linear(geom_core::Tol::witness()).expect("the witness band"),
-                )
-                .expect_err("a ring inside the band refuses"),
             },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),

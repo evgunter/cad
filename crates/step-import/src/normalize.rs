@@ -239,11 +239,9 @@ fn mint_band(
             let (origin, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
             (axis, u_ref, origin, None)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
             (
                 axis,
@@ -781,7 +779,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, -1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    half_angle: std::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
                 },
             )]),
             band_seams: Default::default(),

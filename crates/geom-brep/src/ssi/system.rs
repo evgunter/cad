@@ -602,8 +602,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.8,
+            ring: geom::RingTorus::fixture(1.0, 0.8, geom_core::Tol::witness()),
         };
         let alpha = std::f64::consts::FRAC_PI_6;
         let cone = Surface::Cone {
@@ -612,7 +611,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -964,8 +963,7 @@ mod tests {
                     tilt,
                     tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
                 ),
-                major_radius: 0.8,
-                minor_radius: 0.3,
+                ring: geom::RingTorus::fixture(0.8, 0.3, geom_core::Tol::witness()),
             },
         ];
         let x = [0.41, 0.57];

@@ -2857,9 +2857,9 @@ fn extract_face_uv<T: Decide + Bounds>(
 /// `r` at every latitude. Nothing about them is certified here and
 /// nothing about them moves.
 ///
-/// The rest are genuine bounds and every one of them is gated by the
-/// `chart_region_arm_inf` row before it is used, so a collapsed arm
-/// refuses `ArmUnbounded` and an in-band one escalates:
+/// The rest are genuine bounds, and every one but the torus's is gated
+/// by the `chart_region_arm_inf` row before it is used, so a collapsed
+/// arm refuses `ArmUnbounded` and an in-band one escalates:
 ///
 /// - **Sphere** `(r·inf|cos v|, r)`. The chart is orthogonal, so the
 ///   per-axis infs ARE the metric bound. `cos` is even and decreasing
@@ -2868,9 +2868,11 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   which is the pole honestly having no azimuth extent. The polar
 ///   arm is exactly `r` at every latitude.
 /// - **Torus** `(R − r, r)`. `|R + r·cos v| ≥ R − r` everywhere, so
-///   this one needs no window at all; a degenerate ring (`R ≤ r`)
-///   refuses. The window would sharpen it and is deliberately not
-///   used — a window-free bound cannot be wrong about a branch.
+///   this one needs no window at all, and both halves are the ring the
+///   torus holds, decided positive past the band where it was minted
+///   ([`geom::RingTorus`]), so no gate decides them again. The window
+///   would sharpen it and is deliberately not used — a window-free
+///   bound cannot be wrong about a branch.
 /// - **Cone** `(v_inf·sin α, 1)` with `v_inf` the window's smallest
 ///   `|v|`, which is zero exactly when the window straddles the apex.
 ///   The cone's `v` is a length along the ruling, so its arm is 1.
@@ -2919,13 +2921,11 @@ fn certified_arms<T: Decide + Bounds>(
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => (
-            gate(major_radius - minor_radius, "torus")?,
-            gate(minor_radius, "torus")?,
+        // The ring's two halves, decided positive past the band where
+        // the torus was minted ([`geom::RingTorus`]): no gate asks again.
+        Surface::Torus { ring, .. } => (
+            ring.major_radius() - ring.minor_radius(),
+            ring.minor_radius(),
         ),
         // `R + r·cos v` at the window's largest `|v|`, as the sphere's
         // latitude arm, on the range `[0, π]` where `cos` is monotone;
@@ -5816,7 +5816,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         }
     }
 
@@ -5827,8 +5827,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     }
 
@@ -5947,16 +5946,27 @@ mod inf_arms {
         ));
     }
 
-    /// A ring torus certifies `R − r`; a degenerate one refuses.
+    /// A ring torus certifies `R − r`, the ring it holds
+    /// (`geom::RingTorus`), and classifies no margin of that half under
+    /// any row (`geom_core::k_stats::margin_watch`, bit for bit: a
+    /// re-decision spelled otherwise escapes it); a horn, a sheet's data,
+    /// refuses where its window reaches the cusp.
     #[test]
     fn a_ring_torus_certifies_and_a_degenerate_one_refuses() {
+        let watch = geom_core::k_stats::margin_watch::watch(&[5.0 - 1.0]);
         let (arm_u, arm_v) =
             arm_values(certified_arms(&torus(5.0, 1.0), -3.0, 3.0, band())).unwrap();
+        assert_eq!(watch.finish(), [], "the ring half decided again");
         assert_eq!(arm_u, 4.0);
         assert_eq!(arm_v, 1.0);
+        let horn = Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            major_radius: 1.0,
+            minor_radius: 1.0,
+        };
         assert!(matches!(
-            arm_values(certified_arms(&torus(1.0, 1.0), -3.0, 3.0, band())),
-            Err(ChartRegionError::ArmUnbounded { chart: "torus" })
+            arm_values(certified_arms(&horn, -3.5, 3.5, band())),
+            Err(ChartRegionError::ArmUnbounded { chart: "spindle" })
         ));
     }
 
