@@ -1642,10 +1642,10 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 /// **Whether some of `ranges` reaches into the span `want`**, each moved
 /// by whole turns where the axis is periodic: an edge that meets the span
 /// only at its end, or not at all, reaches none of it. The span's ends
-/// are taken [`few_ulps`] in, as [`covered`] takes them, since a range
-/// placed by whole turns is rounded outward: an ε concession, since an
-/// edge that truly runs that little into the cell reads as not reaching
-/// it. A span no wider than that is reached by every range.
+/// are taken [`few_ulps`] in, as [`covered`] takes them, a range placed
+/// by whole turns being rounded outward. **That is an ε concession**:
+/// an edge that truly runs that little into the cell reads as not
+/// reaching it. A span no wider than that is reached by every range.
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
     if want.0 >= want.1 {
@@ -2173,8 +2173,10 @@ fn placed(
 }
 
 /// **Whether a cell every near line puts on its non-face side holds
-/// none of the face.** No near line crosses the cell and every other
-/// edge is clear of its ball, so the cell holds no boundary: it is
+/// none of the face.** No near line crosses the cell, a line on whose
+/// face side it lies meets it only at its edges' ends ([`meets`]), and
+/// every other edge is clear of its ball, so the cell holds no boundary
+/// in its interior: it is
 /// wholly in the face or wholly out. It is out where one of the lines
 /// TOUCHES it — the cell's points beside the line are then on its
 /// non-face side — along an edge that covers the cell's whole side, so
@@ -2591,8 +2593,9 @@ fn whole_space() -> Vec3<Interval> {
 ///   does not present.
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
-///   puts it on its non-face side and one of them touches it along an
-///   edge that covers its side ([`vacuous`]), or it lies on a cone's
+///   whose edges reach it ([`meets`]) puts it on its non-face side and
+///   one of them touches it along an edge that covers its side
+///   ([`vacuous`]), or it lies on a cone's
 ///   other nappe: each a cell that lies off the face. A rectangle
 ///   however thin beside a shared line is presented and read.
 /// - A face whose lines or nappe contradict its extent ([`face_extent`])
@@ -2664,8 +2667,9 @@ fn present_chart_in<'a>(
     let (mut x, mut y) = (within(Axis::U), within(Axis::V));
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
-    // Whether some near line has the cell on its face side: then no
-    // line it lies outside of can say the cell holds none of the face.
+    // Whether some near line whose edges reach the cell has it on its
+    // face side: then no line it lies outside of can say the cell holds
+    // none of the face.
     let mut inside = false;
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
     for &ei in &piece.local.edges {
