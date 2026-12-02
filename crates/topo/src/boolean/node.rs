@@ -6,7 +6,8 @@
 //! ([`super::vtxfac::mint_node`]) before the join matches any germ. Where
 //! the node lies inside a face of an operand, with no edge of it to mark
 //! the crossing, that wall takes a ring vertex there. Where an edge of an
-//! operand's wall passes through it (a seam), the sweep has split the
+//! operand's wall passes through it (a seam, or the rim a cap ends the
+//! wall at), the sweep has split the
 //! edge at the node and tagged the vertex ([`NodeTag`]): this pass claims
 //! every tagged vertex, which the vertex-on-face and vertex-pair passes
 //! then skip, and mints the node at it. The node's germs are minted from the arc ends the
@@ -746,7 +747,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let wall = |axis| geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, Vec3::new(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (
             [(o, (a1 - a2).normalize()), (o, (a1 + a2).normalize())],
@@ -842,7 +843,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let wall = |axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, axis.orthonormal_basis().0.normalize()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let axis_of = |s: &geom::Surface<f64>| match s {
             geom::Surface::Cylinder { frame, .. } => {

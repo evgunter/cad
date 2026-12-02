@@ -157,7 +157,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(Interval::from_certified);
+    let surface = surface.map_scalar(geom_core::lift::Certified);
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
@@ -511,6 +511,32 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     )
 }
 
+/// **A face's knot-span cells at `rounds`** ([`quad::CellsRun`]): a
+/// described spline face on the rectangle lane, about `centre`; `None`
+/// for every other face, which its lane reads as one cell
+/// ([`cut_face_rounds`]).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    _sense: bool,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    _tol: Tol,
+    rounds: quad::CellRounds<'_>,
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<quad::CellsRun>, PropsError> {
+    let Some(payload) = surface.spline_chart() else {
+        return Ok(None);
+    };
+    let [(outer, hes)] = loops else {
+        return Err(PropsError::QuadratureUnsupported {
+            what: "a ring on a described spline face — the patch lanes read one loop",
+        });
+    };
+    nurbs_face_cells(body, payload, (outer, hes), band, rounds, centre)
+}
+
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
 #[allow(clippy::too_many_arguments)]
 fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
@@ -571,7 +597,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             (
                 origin,
                 quad::RotationalChartQ::Cylinder {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                 },
             )
         }
@@ -580,7 +606,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             (
                 center,
                 quad::RotationalChartQ::Sphere {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                     outward: sense,
                 },
             )
@@ -1116,6 +1142,99 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     {
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
     }
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    let net = patch.net(payload)?;
+    let out = quad::nurbs_patch_face_rounds::<T>(
+        &net,
+        patch.rect.corners(),
+        patch.perimeter,
+        patch.boundary_defect,
+        band,
+        window,
+        accept,
+    )?;
+    // The winding carries the S10 orientation into the flux; the area
+    // is unsigned. It applies at whichever round the window ended: the
+    // turn is a property of the traversal, not of the refinement.
+    Ok(out.map_bounds(|b| FaceCutBounds {
+        flux: patch.turn.signed(b.flux),
+        area: b.area,
+    }))
+}
+
+/// [`nurbs_face`]'s knot-span cells at `rounds` ([`quad::CellsRun`]),
+/// for a face on the rectangle lane; `None` for one its general pcurves
+/// route to the trimmed lane, which reads a face as one cell.
+fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    (outer, hes): (&[LoopEdge<T>], &[HalfEdgeKey]),
+    band: Band,
+    rounds: quad::CellRounds<'_>,
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<quad::CellsRun>, PropsError> {
+    if hes
+        .iter()
+        .filter_map(|he| body.pcurve(*he))
+        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
+    {
+        return Ok(None);
+    }
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    let net = patch.net(payload)?;
+    let mut out = quad::nurbs_patch_face_cells::<T>(
+        &net,
+        patch.rect.corners(),
+        patch.perimeter,
+        patch.boundary_defect,
+        band,
+        rounds,
+    )?;
+    // The winding carries the S10 orientation into every cell's flux and
+    // the face's rest, as into the whole face's ([`nurbs_face`]).
+    for cell in out.cells.iter_mut().flatten() {
+        cell.flux = patch.turn.signed(cell.flux);
+    }
+    out.rest = patch.turn.signed(out.rest);
+    Ok(Some(out))
+}
+
+/// **A face on the rectangle lane, as the lane reads it**: its control
+/// net about the walk's centre, its trim rectangle and the way its loop
+/// walks it, its boundary's metric length and the defect its stored
+/// pcurves leave against the rectangle.
+struct RectanglePatch {
+    control: Vec<[Interval; 3]>,
+    rect: ChartRect,
+    turn: Turn,
+    perimeter: f64,
+    boundary_defect: f64,
+}
+
+impl RectanglePatch {
+    /// The patch net the rectangle lane reads: `payload`'s knots and
+    /// weights over this control net.
+    fn net<'p, T: Decide>(
+        &'p self,
+        payload: &'p geom::NurbsSurface<T>,
+    ) -> Result<PatchNet<'p>, PropsError> {
+        PatchNet::new(
+            payload.knots_u_f64_interim(),
+            payload.knots_v_f64_interim(),
+            &self.control,
+            payload.weights_f64_interim(),
+        )
+    }
+}
+
+/// [`RectanglePatch`] of a face whose half-edges carry iso pcurves.
+fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    outer: &[LoopEdge<T>],
+    hes: &[HalfEdgeKey],
+    centre: Option<Point3<Interval>>,
+) -> Result<RectanglePatch, PropsError> {
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
     let mut boundary_defect = 0.0f64;
     let mut perimeter = 0.0f64;
@@ -1215,31 +1334,13 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
             .collect(),
         centre,
     );
-    let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
-        &control,
-        payload.weights_f64_interim(),
-    )?;
-    let out = quad::nurbs_patch_face_rounds::<T>(
-        &net,
-        rect.corners(),
+    Ok(RectanglePatch {
+        control,
+        rect,
+        turn,
         perimeter,
         boundary_defect,
-        band,
-        window,
-        accept,
-    )?;
-    // The winding carries the S10 orientation into the flux; the area
-    // is unsigned. It applies at whichever round the window ended: the
-    // turn is a property of the traversal, not of the refinement.
-    Ok(out.map_bounds(|b| FaceCutBounds {
-        flux: match turn {
-            Turn::CounterClockwise => b.flux,
-            Turn::Clockwise => -b.flux,
-        },
-        area: b.area,
-    }))
+    })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -1263,6 +1364,16 @@ impl ChartRect {
 enum Turn {
     CounterClockwise,
     Clockwise,
+}
+
+impl Turn {
+    /// A chart-normal flux under the loop's winding: the S10 orientation.
+    fn signed(self, flux: Interval) -> Interval {
+        match self {
+            Self::CounterClockwise => flux,
+            Self::Clockwise => -flux,
+        }
+    }
 }
 
 /// The way a piece runs along its line: with its moving channel or
@@ -2609,7 +2720,9 @@ mod tests {
                     band,
                     &hook,
                     tol,
-                    RoundWindow::SCHEDULE,
+                    crate::props::FaceRead::Window(RoundWindow::schedule(
+                        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    )),
                     &refs,
                     Some(crate::test_support::pinned_len(tol)),
                 )
@@ -3335,7 +3448,9 @@ mod tests {
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,
-                geom_brep::props::quad::RoundWindow::SCHEDULE,
+                geom_brep::props::quad::RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                ),
                 None,
                 None,
             );

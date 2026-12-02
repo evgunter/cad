@@ -112,7 +112,7 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
 fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<Probe>>) {
     let surface = Surface::Sphere {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: Probe(scale),
+        radius: geom::Radius::fixture(Probe(scale), geom_core::Tol::witness()),
     };
     let (va, vb) = (0.2_f64, 0.8_f64);
     let vm = va + vm_frac * (vb - va);

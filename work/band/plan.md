@@ -17,7 +17,6 @@ to CARVEREST (`work/band/log.md`).
 | P2 | `a-concave-fill-and-a-whole-shell-inside-a-bands-region` | H | step 4 of the band-feature rule: whole shells inside the region, and the seal |
 | P2 | `a-rim-split-at-its-carriers-anti-seam-refuses-at-interval` | M | a foot at a curved rim's anti-seam reads the whole turn at Interval |
 | P2 | `a-knife-edge-plane-blend-divides-by-one-plus-the-normals-dot` | M | `plane_plane_blend` divides by `1 + n_a·n_b`, which cancels at a knife-edge wedge |
-| P2 | `blend-arms-perp-unit-is-an-undecided-gram-schmidt` | E | `perp_unit` is a hand Gram-Schmidt on an undecided normalize |
 | P2 | `plane-sphere-blend-spine-radius-by-differences-of-squares` | E | `plane_sphere_blend` takes two radii as differences of squares |
 | P3 | `blend-rim-and-seam-walks-read-a-ring-by-an-unproven-cycle-walk` | E | the rim split and wall seam take a ring's members from an unproven walk |
 | P3 | `unclaimed-half-edge-read-as-a-minus-half-in-band` | E | a half-edge its edge does not claim is read as the minus half |

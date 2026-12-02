@@ -1269,20 +1269,32 @@ fn a_puck_and_its_rounding_ring_build_as_a_seam() {
     }
 }
 
-/// **A rod in a bore refuses at the crossing layer at all but two
-/// turns.** A rod of radius 0.5 seated in the bore of radius 1 of a
-/// revolved tube, touching along a ruling, at thirty turns of the
-/// touching ruling: pinned per outcome, and each union that builds is
-/// the tube and the rod, tier 3 clean. The two that build are the turns
-/// where a seam lies on the touching ruling (the tube's and the rod's at
-/// turn 0, the rod's at turn 15): the seam splits the other's rim circle
-/// where it touches, and nothing splits it at the other turns. Its covered ends
-/// lie on the certified side, so this row holds with or without the
-/// cover's side gate; the gate is carried by the unit row
+/// **A rod in a bore answers by the turn of its touching ruling.** A rod
+/// of radius 0.5 seated in the bore of radius 1 of a revolved tube,
+/// touching along a ruling, at thirty turns of that ruling.
+///
+/// - At turns 0 and 15 a seam lies on the ruling (the tube's and the
+///   rod's at turn 0, the rod's at turn 15). It splits the other's rim
+///   circle where it touches, and the union builds on the seam's
+///   records.
+/// - Elsewhere no vertex lies on the ruling, and the crossing layer
+///   reads the rims' touches off the line the glue decided. At turns 16
+///   to 29 every op answers at its closed form: the union is the two
+///   solids carrying the walls' face–face record and an edge–face record
+///   of each rim, each difference returns its operand, the common part
+///   is empty.
+/// - At turns 1 to 14 the union refuses `CurvedPierceUnsupported`: the
+///   bore's rim is split on the line in the rod's half-face read first,
+///   and the fragment's end then meets its sibling half-face's frontier
+///   (`work/tang/a-rim-split-on-a-glued-line-meets-its-sibling-half-faces-frontier-by-face-order.md`).
+///
+/// Every union that builds is the tube and the rod, tier 3 clean. Its
+/// covered ends lie on the certified side, so this row holds with or
+/// without the cover's side gate; the gate is carried by the unit row
 /// `a_cover_admits_an_off_point_only_on_its_certified_side`, which is
 /// the only place a certificate's wrong side is reachable.
 #[test]
-fn a_rod_in_a_bore_refuses_at_the_crossing_layer() {
+fn a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling() {
     let tol = Tol::witness();
     let tube = revolved_about_y(
         vec![
@@ -1300,7 +1312,10 @@ fn a_rod_in_a_bore_refuses_at_the_crossing_layer() {
         topo::transform_rigid(&tube, &geom_core::test_support::rigid(&turn, tol)).unwrap(),
         tol,
     );
-    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let (vtube, vrod) = (6.0 * PI, PI / 4.0);
+    let volume = |r: &topo::BooleanBody<f64>| {
+        topo::test_support::pinned_volume("the measured body", &r.body, tol).volume
+    };
     for k in 0..30 {
         let th = f64::from(k) * core::f64::consts::TAU / 30.0;
         let at = Affine3::translation(Vec3::new(0.5 * th.cos(), 0.5 * th.sin(), 0.0));
@@ -1313,32 +1328,67 @@ fn a_rod_in_a_bore_refuses_at_the_crossing_layer() {
             .unwrap(),
             tol,
         );
-        let key = match topo::union(&tube, &rod, tol) {
-            Ok(BooleanResult::Body(r)) => {
-                assert_eq!(
-                    topo::validate_geometric(&r.body, tol),
-                    Ok(()),
-                    "turn {k}: tier 3"
-                );
-                let v = topo::test_support::pinned_volume("the measured body", &r.body, tol).volume;
-                let want = 6.0 * PI + PI / 4.0;
-                assert!((v - want).abs() < 1e-9, "turn {k}: volume {v} vs {want}");
-                "built".to_owned()
-            }
-            Ok(BooleanResult::Empty) => panic!("turn {k}: empty"),
-            Err(e) => format!("{:?}", e.kind()),
+        let union = topo::union(&tube, &rod, tol);
+        if (1..=14).contains(&k) {
+            assert!(
+                matches!(union, Err(BooleanError::CurvedPierceUnsupported { .. })),
+                "turn {k}: the sibling half-face's frontier, got {:?}",
+                union.map(|_| ())
+            );
+            continue;
+        }
+        let Ok(BooleanResult::Body(r)) = union else {
+            panic!("turn {k}: a body, got {:?}", union.map(|_| ()));
         };
-        *kinds.entry(key).or_default() += 1;
+        assert_eq!(
+            topo::validate_geometric(&r.body, tol),
+            Ok(()),
+            "turn {k}: tier 3"
+        );
+        let v = volume(&r);
+        assert!((v - vtube - vrod).abs() < 1e-9, "turn {k}: volume {v}");
+        if k == 0 || k == 15 {
+            continue;
+        }
+        let kinds: Vec<_> = r.contacts().kinds().collect();
+        let ff = kinds
+            .iter()
+            .filter(|c| matches!(c, topo::ContactKind::FaceFace(..)))
+            .count();
+        let ef = kinds
+            .iter()
+            .filter(|c| matches!(c, topo::ContactKind::EdgeFace(..)))
+            .count();
+        assert_eq!(
+            (ff, ef, kinds.len()),
+            (1, 2, 3),
+            "turn {k}: the walls' face–face record and each rim's edge–face record, got {kinds:?}"
+        );
+        for (op, got, want) in [
+            ("tube ∖ rod", topo::subtract(&tube, &rod, tol), vtube),
+            ("rod ∖ tube", topo::subtract(&rod, &tube, tol), vrod),
+        ] {
+            let Ok(BooleanResult::Body(d)) = got else {
+                panic!("turn {k}, {op}: a body, got {:?}", got.map(|_| ()));
+            };
+            assert_eq!(d.kind, topo::BooleanResultKind::OperandA, "turn {k}, {op}");
+            let v = volume(&d);
+            assert!(
+                (v - want).abs() < 1e-9,
+                "turn {k}, {op}: volume {v} vs {want}"
+            );
+        }
+        for (op, got) in [
+            ("tube ∩ rod", topo::intersect(&tube, &rod, tol)),
+            ("rod ∩ tube", topo::intersect(&rod, &tube, tol)),
+        ] {
+            assert!(
+                matches!(got, Ok(BooleanResult::Empty)),
+                "turn {k}, {op}: empty, got {:?}",
+                got.map(|_| ())
+            );
+        }
     }
-    assert_eq!(
-        kinds,
-        [
-            ("CurvedPierceUnsupported".to_owned(), 28),
-            ("built".to_owned(), 2)
-        ]
-        .into_iter()
-        .collect(),
-    );
 }
 
 #[test]
@@ -1480,7 +1530,7 @@ fn built(label: &str, r: Result<BooleanResult<f64>, BooleanError>) -> Built {
     };
     let b = &bb.body;
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-    topo::validate_pseudomanifold(b, &bb.contacts, tol)
+    topo::validate_pseudomanifold(b, bb.contacts(), tol)
         .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
     let band = geom_core::Band::linear(tol).unwrap();
     assert_eq!(
@@ -1488,7 +1538,7 @@ fn built(label: &str, r: Result<BooleanResult<f64>, BooleanError>) -> Built {
         vec![],
         "{label}: maximal edges"
     );
-    let c = &bb.contacts;
+    let c = bb.contacts();
     (
         topo::test_support::pinned_volume("the measured body", b, tol).volume,
         census(b),
@@ -2008,7 +2058,7 @@ fn narrow_review_dome_battery() {
                                 builds += 1;
                                 let t2 = topo::validate_closed(&bb.body).is_ok();
                                 let t3p =
-                                    topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+                                    topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
                                         .is_ok();
                                 let cert =
                                     topo::validate_geometric_certificate(&bb.body, tol).is_ok();
@@ -2137,7 +2187,7 @@ fn narrow_review_corner_on_ball_battery() {
                         builds += 1;
                         let t2 = topo::validate_closed(&bb.body).is_ok();
                         let t3p =
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol).is_ok();
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).is_ok();
                         let cert = topo::validate_geometric_certificate(&bb.body, tol).is_ok();
                         let t3 = topo::validate_geometric(&bb.body, tol).is_ok();
                         let v = topo::mass_properties(

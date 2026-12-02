@@ -195,11 +195,11 @@ mod rows {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
@@ -264,7 +264,7 @@ mod rows {
     fn one_point_off_reads_the_piece_off() {
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let variety = Variety::of(&cyl, ROW_RING, band()).unwrap().unwrap();
         let (on, off) = (Point3::new(1.0, 0.0, 0.5), Point3::new(2.0, 0.0, 0.5));

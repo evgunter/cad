@@ -47,8 +47,7 @@ crates/topo/src/census.rs wedges_overlap 2 pin a_pair_whose_wedge_does_not_read_
 # first-refusal ladder refuses there. paths_rung is read on the rung
 # itself: through read_paths, the agreeing ladder over the outer
 # references answers from another reference past it.
-crates/topo/src/chord_join.rs path_ring_side 1 pin a_path_escalating_by_a_corner_hands_re_homing_to_the_next
-crates/topo/src/chord_join.rs paths_rung 1 pin a_path_in_band_hands_the_rung_to_the_next_path
+crates/topo/src/chord_join.rs climb_paths 1 pin a_path_in_band_hands_the_rung_to_the_next_path
 crates/topo/src/link.rs place 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 # face_nappe_reading: no input reaches past a kept rung (min <= max).
 crates/topo/src/offset_nappe.rs face_nappe_reading 1 proof min-le-max

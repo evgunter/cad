@@ -656,20 +656,6 @@ pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegmen
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Unit2<T: Real>(Vec2<T>);
 
-impl<T: Real> Unit2<T> {
-    /// The right normal `(d.y, −d.x)`: a quarter turn of a unit
-    /// direction, unit with it. For a material-left loop it points out
-    /// of the region.
-    pub(crate) fn right(self) -> Self {
-        Self(Vec2::new(self.0.y, T::zero() - self.0.x))
-    }
-
-    /// The opposite direction.
-    pub(crate) fn reversed(self) -> Self {
-        Self(-self.0)
-    }
-}
-
 /// **A unit world direction the sweep holds by construction**: a
 /// [`Unit2`] or a station axis carried by a rigid frame
 /// ([`Placing::direction`], or an axis of [`Placing::frame`]), a
@@ -711,11 +697,6 @@ impl<T: Real> Unit3<T> {
     pub(crate) fn reversed(self) -> Self {
         Self(-self.0)
     }
-
-    /// `self × other`, normalized: the vector arm's wall normal.
-    pub(crate) fn cross_normalized(self, other: Self) -> Self {
-        Self::normalized(self.get().cross(other.get()))
-    }
 }
 
 /// **The sketch direction a placed copy of the segment carries**, in
@@ -737,9 +718,9 @@ pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> Unit2<T> {
 
 /// **The sketch vector a line's frame is turned onto**
 /// ([`Placing::frame_toward`], which normalizes it once): the chord
-/// `b − a`. Its right normal `(y, 0 − x)` is spelled as
-/// [`Unit2::right`] spells it, so a frame turned onto it holds that
-/// normal placed bit for bit ([`sketch_right_vector`]). An arc's frame
+/// `b − a`. Its right normal `(y, 0 − x)` is spelled once, by
+/// [`sketch_right_vector`], so a frame turned onto it holds that
+/// normal placed bit for bit. An arc's frame
 /// is turned onto its recorded radial ([`Placing::frame_onto`],
 /// [`sketch_direction`]) and reads no chord.
 pub(crate) fn sketch_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T> {
@@ -747,7 +728,7 @@ pub(crate) fn sketch_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T> {
 }
 
 /// The right normal of [`sketch_vector`], `(y, 0 − x)`: normalized, it is
-/// [`Unit2::right`] of the normalized sketch vector, component for
+/// the right normal of the normalized sketch vector, component for
 /// component (negation and division commute exactly, and `0 − x` over
 /// `n` is `0 − x/n`, signed zeros included).
 pub(crate) fn sketch_right_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T> {
@@ -1667,6 +1648,13 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
+/// **The premise a swept arc's wall stands on**, as a sweep names it
+/// where the wall's radius witness refuses: the profile's `arc_radius`
+/// gate decided the arc's radius positive on the run's band, so the
+/// same radius read on the same band is positive.
+pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
+     arc_radius gate decided past the band, was not decided positive where its wall is minted";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -2327,7 +2315,7 @@ pub(crate) mod must_carry_fixtures {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.25,
+            radius: geom::Radius::fixture(0.25, geom_core::Tol::witness()),
         };
         in_band_at(&plane, &cylinder, &z_axis(), in_band())
     }

@@ -37,6 +37,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("stable_azimuth_as"),
     NameCarrier::Call("off_as"),
     NameCarrier::Call("tube_half_as"),
+    // The blend's spine-regularity token, decided under its caller's row.
+    NameCarrier::Call("regular_as"),
     NameCarrier::Call("read_as"),
     // `geom_core::k_stats::straddle`, the straddle door: it records under
     // the name it is handed as `decide*` does, so its literal is a name,
@@ -66,8 +68,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("curves.rs: ahead: site", CALLERS_CRATE),
     ("curves.rs: spiric_regime: sites.off_axis()", ROW_FIELD),
     ("curves.rs: spiric_regime: sites.two_ovals()", ROW_FIELD),
+    ("surfaces/radius.rs: decided_positive: site", ROW_FIELD),
     ("surfaces.rs: of_at: sites.ring()", CARRIER_CALL),
     ("surfaces.rs: of_at: sites.tube()", ROW_FIELD),
+    ("surfaces.rs: regular_as: site", FORWARDS),
     ("surfaces.rs: ring_half_as: name", FORWARDS),
     (
         "surfaces.rs: ring_torus: RingReader::Convention.sites().ring()",

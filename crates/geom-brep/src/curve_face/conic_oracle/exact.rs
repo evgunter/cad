@@ -316,13 +316,18 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
     let (anchor, form) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (center, Form::Sphere { r: Dd::of(radius) })
+            (
+                center,
+                Form::Sphere {
+                    r: Dd::of(radius.get()),
+                },
+            )
         }
         geom::Surface::Cylinder { frame, radius, .. } => (
             frame.origin(),
             Form::Wall {
                 axis: polar(&frame)[2],
-                r: Dd::of(radius),
+                r: Dd::of(radius.get()),
             },
         ),
         geom::Surface::Torus {

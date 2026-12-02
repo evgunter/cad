@@ -449,7 +449,7 @@ pub(crate) fn carrier_of<'b, T: Decide>(
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        radius: *radius,
+                        radius: radius.get(),
                         reach,
                         round,
                     }

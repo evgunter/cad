@@ -917,7 +917,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let outer = sphere_half_band(&sphere);
         let band = Band::linear(Tol::witness()).unwrap();
@@ -978,7 +978,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1232,7 +1232,7 @@ mod tests {
                 Vec3::new(x(0.0), x(0.0), x(1.0)),
                 Vec3::new(x(1.0), x(0.0), x(0.0)),
             ),
-            radius: x(1.0),
+            radius: geom::Radius::fixture(x(1.0), geom_core::Tol::witness()),
         }
     }
 
