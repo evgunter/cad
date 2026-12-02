@@ -363,14 +363,16 @@ fn a_short_span_far_from_a_touch_is_apart() {
     );
 }
 
-/// **A touch just past the span whose reach falls inside it is a
-/// window, never nothing**: a unit hoop poking `0.5e-9` through a plane
-/// at `θ = 0`, read over `(2e-5, 1)`, has a true root at `3.16e-5`,
-/// inside the span; a line just inside a wall the same way. `cross`
-/// answers no meeting it cannot place, but a window over the touch's
-/// reach into the span.
+/// **A touch just past the span whose reach falls inside it is the
+/// span's end's meeting, never nothing**: a unit hoop poking `0.5e-9`
+/// through a plane at `θ = 0`, read over `(2e-5, 1)`, has a true root at
+/// `3.16e-5`, inside the span; a line just inside a wall the same way.
+/// The span's start lies in the touch's in-band arc, so the run from the
+/// touch to the start is decided on the surface throughout and the touch
+/// is the start's by the span's end rule, carrying its arc: the stretch
+/// of it inside the span, past the true root, is the reader's to read.
 #[test]
-fn a_touch_reaching_into_the_span_is_a_window() {
+fn a_touch_reaching_into_the_span_is_its_ends_meeting() {
     let hoop = Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_z());
     let poke = geom::Surface::Plane {
         frame: geom::Frame::new(
@@ -385,15 +387,23 @@ fn a_touch_reaching_into_the_span_is_a_window() {
         ("line", Span::new(&l, (1.0 + 2e-5, 2.0)), wall(1.0)),
     ] {
         let got = cross(&span, &s, band());
-        let Err(refusal) = &got else {
-            panic!("{label}: a window, got {got:?}");
-        };
+        let start = span.params().0;
         assert!(
-            refusal.found.is_empty()
-                && refusal.windows.len() == 1
-                && refusal.windows[0].window.0 <= span.params().0 + 1e-12
-                && refusal.windows[0].window.1 >= span.params().0 + 3.2e-5,
-            "{label}: the touch's reach into the span, got {got:?}"
+            matches!(
+                &got,
+                Ok(found) if matches!(
+                    found.meetings[..],
+                    [super::Meeting {
+                        on_span: super::OnSpan::Joined {
+                            end: crate::curve_pair::SpanEnd::Start,
+                            ..
+                        },
+                        kind: super::MeetingKind::Touch { arc },
+                        ..
+                    }] if arc.0 <= start && arc.1 >= start + 3.2e-5 - 2e-5
+                )
+            ),
+            "{label}: the start's meeting, its arc past the true root, got {got:?}"
         );
     }
 }
@@ -656,7 +666,7 @@ fn a_villarceau_circle_is_degenerate_to_the_old_entry() {
 fn a_pair_the_band_cannot_part_is_one_window() {
     let l = line([0.0; 3], [1.0, 0.0, 0.0]);
     let span = Span::new(&l, (0.0, 1.0));
-    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], band());
+    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &|_| false, band());
     assert!(
         placed.meetings.is_empty() && placed.refused.len() == 1,
         "{:?} {:?}",
