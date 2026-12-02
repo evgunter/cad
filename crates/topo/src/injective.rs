@@ -2092,7 +2092,7 @@ fn unread(edge: usize, near_edges: &[usize]) -> Unpresented {
     if near_edges.contains(&edge) {
         st(line!(), Stuck::Edge(edge))
     } else {
-        Unpresented::Local
+        lc(line!())
     }
 }
 
@@ -5160,7 +5160,7 @@ fn beside_curve(
     }) {
         Some(&i) => unread(i, near_edges),
         None if curved.is_empty() => unread(first, near_edges),
-        None => Unpresented::Local,
+        None => lc(line!()),
     }
 }
 
@@ -8651,6 +8651,15 @@ thread_local! {
     static TMP_SPLIT: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
+thread_local! { static TMP_LC: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+
+/// MEASUREMENT ONLY: a `Local` at an instrumented site, its line
+/// remembered (`beside_curve`'s last arm, `unread`'s far edge).
+fn lc(line: u32) -> Unpresented {
+    TMP_LC.with(|c| c.set(line));
+    Unpresented::Local
+}
+
 /// MEASUREMENT ONLY: a `Structural`, its site's line remembered.
 fn st(line: u32, at: Stuck) -> Unpresented {
     TMP_ST.with(|c| c.set(line));
@@ -8706,7 +8715,8 @@ fn tmp_pk(p: &Result<Presentation<'_>, Unpresented>, site: u32) -> String {
             })
             .collect::<Vec<_>>()
             .join("+"),
-        Err(Unpresented::Structural(at)) => format!("Structural({at:?})@{site}"),
+        Err(Unpresented::Structural(at)) => format!("Structural({at:?})@{}", site % 100_000),
+        Err(Unpresented::Local) => format!("Local@{}", site / 100_000),
         Err(e) => format!("{e:?}"),
     }
 }
@@ -8758,10 +8768,11 @@ fn departure_inner(
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     TMP_ST.with(|c| c.set(0));
+    TMP_LC.with(|c| c.set(0));
     let px = present(x, &ex, &near.vertices, band, &sx);
-    let lx = TMP_ST.with(|c| c.replace(0));
+    let lx = TMP_ST.with(|c| c.replace(0)) + 100_000 * TMP_LC.with(|c| c.replace(0));
     let py = present(y, &ey, &near.vertices, band, &sy);
-    let ly = TMP_ST.with(std::cell::Cell::get);
+    let ly = TMP_ST.with(std::cell::Cell::get) + 100_000 * TMP_LC.with(std::cell::Cell::get);
     TMP_PAIR.with(|c| {
         *c.borrow_mut() = format!(
             "{}({:?}) u{:?} v{:?} => {} || {}({:?}) u{:?} v{:?} => {} | near e{:?}/{:?} v{:?}",
