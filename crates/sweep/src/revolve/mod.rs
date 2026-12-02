@@ -653,8 +653,16 @@ pub enum RevolveError {
     /// ([`geom::HalfAngle::new`]): the wall's line is so far off the
     /// axis's direction, though the band reads it oblique, that its
     /// angle to the axis rounds to a quarter turn (a rise along the axis
-    /// under one part in 10¹⁶ of its radial run), or so near it that the
-    /// angle rounds to zero.
+    /// under one part in 10¹⁶ of its radial run): the refusal is
+    /// `Right`.
+    ///
+    /// The mint's other refusals are reached by no profile. The angle is
+    /// `atan(|Δr|/|Δz|)` of two finite deltas, so it is no NaN and
+    /// bounded; and the band read `Δr` clear of its zero, so the quotient
+    /// is at least that zero over the largest finite `Δz`, a positive
+    /// number (a subnormal at worst) for any zero above ~1e-15 m, and
+    /// its arctangent does not round to zero. They are listed in
+    /// `work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`.
     WallHalfAngle {
         /// Canonical index of the loop.
         loop_index: usize,

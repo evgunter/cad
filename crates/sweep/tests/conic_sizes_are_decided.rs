@@ -279,9 +279,11 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 /// coaxial, feet an eighth turn off the axis); the bare record refuses
 /// at the post-battery mint, typed, as computed.
 ///
-/// Mutant: the frustum arm of `ArmRecord::mint` minting through
-/// `HalfAngle::fixture` panics here; one that skips the mint does not
-/// compile (the surface holds the type).
+/// Mutant (M12): the frustum arm of `ArmRecord::mint` clamping its
+/// angle into the range before the mint holds a cone at both poses, and
+/// both reads fail. (A mint through `HalfAngle::fixture` panics here
+/// instead; one that skips the mint does not compile, the surface
+/// holding the type.)
 #[test]
 fn a_frustum_along_or_across_its_axis_is_no_cone() {
     use sweep::blend::arms::{Meridian, Unminted, chamfer_frustum};

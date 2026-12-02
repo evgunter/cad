@@ -51,8 +51,28 @@ in-band twins. What `α = 2.0` is refused as now is pinned at the mint:
 geom `surfaces::half_angle::tests::the_mint_refuses_what_no_half_angle_is`
 (`PastRight`).
 
+## The producers' refusal arms no input reaches but `Right`
+
+Two producers map the whole of `HalfAngle::new`'s refusal into one
+typed error, and only its `Right` half is reached; the `Zero` (and
+`Negative`, `NaN`, `Unbounded`) halves are listed here with the guards'
+negative arms rather than typed as invariants:
+
+- revolve's `RevolveError::WallHalfAngle`
+  (`crates/sweep/src/revolve/axis.rs`, `classify_segment`'s oblique
+  line): the angle is `atan(|Δr|/|Δz|)` of two finite deltas, `Δr`
+  read clear of the band's zero, so the quotient is a positive `f64`
+  (a subnormal at worst) and its arctangent never rounds to zero. The
+  variant's doc says so. Its row pins `Right`.
+- step-import's `estimate_cone` (`crates/step-import/src/recognize.rs`):
+  `cone_pose` has already refused a slope that is not finite and
+  positive, so the mint can refuse `Right` alone, and that one is
+  reached by no patch either
+  (`work/germ/the-recognizers-quarter-turn-cone-decline-has-no-reaching-patch.md`).
+
 ## Owed
 
 Whoever answers the lever question, or S7's sweep of second places,
 deletes the negative arms and their sentences, or says why an arm no
-input reaches should stay.
+input reaches should stay; and types the producers' unreached halves as
+the invariants they are, or says why one keeps its typed error.
