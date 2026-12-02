@@ -63,3 +63,37 @@ refuse exit with both faces presented and no separator parting them
 (`Of(Curve(run))`) or as two corner pieces (`Pair`), or along the line edge
 alone with both faces `Of(Side)`; nine of the ten only at `Interval`. The
 compound corner is row 4's.
+
+## 2. `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` — SAME (10 of 12), 2 MOVED
+
+Enumerated: the row's seven traced tests and its fourth untraced one by
+name; `reach_split_gate_window`, `split_section_rings` and `winding_rows`
+by the census rows of those modules in the cylinder buckets (one, two and
+one test: the row counts 11, so one of `split_section_rings`'s two may not
+be its own; both measured). All pass; every one refuses at the gate. Line
+4864 is `beside_curve`'s last arm (`None => Unpresented::Local`), 4855 its
+unread-corner arm. All at `f64` (no witness asks at `Interval`).
+
+| witness | gate asks | exits |
+|---|---|---|
+| `tang_circle_cylinder::parallel_cylinders_that_pierce_build_at_the_closed_form` | 56 E, 30 R | 14 of 15 distinct refusals elsewhere: cylinder `Local` at `present_chart_in` against plane `Structural` at `beside_curve`'s unread-corner arm or `Of(Curve(past))`; plane `Local` at `graph`; one plane `Local@beside_curve`'s last arm. All depth 40, `split:unpresented` — **MOVED** |
+| `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_builds_in_every_op` | 13 E, 4 R | plane `7v5` × cyl `10v1`, both `Local` at the last arm, 2 near edges, depth 40 |
+| `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal` | 17 E, 64 R | last arm on the cylinder (against plane last arm or `through_of`), depth 40; also **both-stuck returns at depth 0** (both `Structural` at the unread-corner arm, 2 near edges, 2–3 vertices) and cyl `Local` at `sharing` against plane `Of(Point)` at a vertex alone |
+| `bisector_lane_stubs::a_wall_stored_far_off_its_faces_builds_at_the_closed_form` | 22 E, 8 R | cyl `8v3` `Local` at the last arm, partner cyl `Of(Side)`, depth 40 |
+| `band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms` | 1084 E, 50 R | last arm on the cylinder vs plane `Of(Side)` (4 asks); `graph` `Local` on both (2); unparted `Of(Side)`/`Of(Curve(run))` (1); the rest the distance walk's `Budget(Depth)` |
+| `band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own` | 10 E, 2 R | plane `Pair(Point,Side)` × cyl `Local` at the last arm, depth 40 |
+| `band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness` | 67 E, 4 R | plane `Local` at the last arm × cyl `Of(Side)`, depth 40 |
+| `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal` | 3 E, 8 R | both `Local` at the last arm (edge + 2 vertices), depth 40; cyl `Local` at `sharing` vs plane `Of(Point)` at a vertex alone |
+| `reach_split_gate_window::a_cut_clear_of_the_faces_window_splits` | 637 E, 53 R | last arm on plane and/or cylinder against each other or a torus `Of(Side)`, depth 40; **both-stuck returns at depth 0** (both at the unread-corner arm); the distance walk's `Budget(Depth)` |
+| `split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half` | 24 E, 4 R | both `Local` at the last arm, depth 40 |
+| `split_section_rings::a_split_across_a_ringed_wall_mints_each_segment_on_one_curve` | 5 E, 4 R | only the **both-stuck return at depth 0**: cyl × plane both `Structural` at `beside_curve`'s unread-corner arm, 2 near edges, 3 vertices — **MOVED** |
+| `mesh winding_rows::a_band_narrower_than_its_clearance_meshes_within_its_certificate` | 14 E, 3 R | plane `Of(Curve(past))` × cyl `Local` at the last arm, depth 40 |
+
+**Cause.** `beside_curve`'s last arm is still where ten of the twelve
+refuse, at depth 40 with no split helping, so the row's cause stands as
+the exit; whether each refusing cell holds two converging walls was not
+re-printed. Three of them, and the ringed wall alone, also refuse at
+`departure`'s **both-stuck return** at depth 0, both faces `Structural`
+at `beside_curve`'s unread-corner arm: candidates for EMBED's
+stuck-typing unit rather than this row. The tangent-circle cylinders
+now refuse mostly at `present_chart_in` and the unread-corner arm.
