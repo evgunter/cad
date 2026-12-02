@@ -231,3 +231,4 @@ ratified text, so the orchestrator adopted them rather than opening an
     - 5 step-import rows (the split-sphere file now merges; the seam-region rows are untraced);
     - a door-built torus lens that refuses at the revolve's finish, because the continuation ladder reads two distinct tori undecided via a sampled witness.
   - **Second fix pass:** a structural torus–torus rung (axis, centre, radii, decided with margins, as the plane rung is); the fixtures by subject; the import rows traced, not papered over; then the unmeasured slow set.
+- 2026-12-02 — PR 8034 merged on the orchestrator's read, fixing the main red PR 7918 caused. Sweep reaches `reversal_contract` through a helper module declared in `all.rs`, the pattern `geom/tests/exact_q` uses. The guard is unchanged and the contract keeps one home in `geom/tests`. When PR 7924 merges, it will hit an add/add conflict on the main-red row; keep the closed version.
