@@ -330,7 +330,10 @@ impl<T: Decide> CellOf<'_, T> {
     /// The cell's link, read in its body's own coordinates: at the
     /// vertex, or at the edge's middle (`at`, where the reader is in the
     /// body's own frame).
-    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread> {
+    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         match self {
             Self::Vertex(seat, v) => Link::at_point(seat.body(), *v, band),
             Self::Edge(seat, e) if seat.motion().is_none() => {
@@ -389,7 +392,7 @@ fn plane_of<T: Decide>(
 /// entity (a face's surface, a vertex's point) is not that: it panics in
 /// topo's door (`Body::face_surface`, `topo::readback::vertex_point`;
 /// D2 row 4).
-pub(crate) fn carrier_of<'b, T: Decide>(
+pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
     seat: Seat<'b, T>,
     ent: EntityRef,
     band: Band,
@@ -537,7 +540,7 @@ pub(crate) enum PrimitiveRefusal {
 
 /// **The v1 primitive evaluator.** One closed form per row of the
 /// module's table; every other pair refuses.
-pub(crate) fn primitive<T: Decide, R>(
+pub(crate) fn primitive<T: geom_brep::ScalarLanes, R>(
     prim: &MeasurePrimitive<R>,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
@@ -706,7 +709,7 @@ fn reference<T: Decide>(c: &Carrier<'_, T>) -> (Point3<T>, T) {
 ///
 /// Crate-visible because the mate solve's lever reads the same bound
 /// for a part body's faces (`mate::reach`).
-pub(crate) fn reach_of<T: Decide>(
+pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     k: topo::entity::FaceKey,
     origin: Point3<T>,
@@ -939,7 +942,7 @@ fn angle<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> Result<T, Primiti
 ///
 /// An edge reads as its segment, so its gap is its lowest point's: zero
 /// where it lies on the other cell's material without entering it.
-fn gap<T: Decide>(
+fn gap<T: geom_brep::ScalarLanes>(
     outer: &Carrier<'_, T>,
     inner: &Carrier<'_, T>,
     band: Band,
@@ -1146,7 +1149,7 @@ pub(crate) fn pose<T: Decide>(
 /// bounding an overlap, or a holding `Gap = 0` over a row's two cells,
 /// could exist: the measure such an assertion reads, by the one
 /// definition of it.
-pub(crate) fn gap_value<T: Decide>(
+pub(crate) fn gap_value<T: geom_brep::ScalarLanes>(
     outer: &Carrier<'_, T>,
     inner: &Carrier<'_, T>,
     band: Band,
@@ -1157,7 +1160,7 @@ pub(crate) fn gap_value<T: Decide>(
 /// **The `Gap` or the `Distance` of `a` and `b`, as the measure reports
 /// it** (finite, or refused): what the quieting rule asks whether a
 /// holding `= 0` over a row could exist over.
-pub(crate) fn value_of<T: Decide>(
+pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
     verb: crate::measure::MeasureVerb,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
@@ -1259,7 +1262,7 @@ impl<'c, 'b, T: Decide> Cell<'c, 'b, T> {
 /// and an edge by [`topo::Link::lowest_on`]. A reading in band refuses
 /// escalated, carrying the reading; a link that does not read refuses
 /// typed, naming why as the reading cell's class.
-fn link_reads<T: Decide>(
+fn link_reads<T: geom_brep::ScalarLanes>(
     reading: Cell<'_, '_, T>,
     read: Cell<'_, '_, T>,
     band: Band,

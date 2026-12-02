@@ -3687,7 +3687,7 @@ pub(super) fn pierce_germ_dir<T: Decide>(
 /// [`BooleanError::ApexSection`] where the table and the walk disagree
 /// on the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).
-fn pierce_apex_germ<T: Decide>(
+fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     (piercing_body, operand): (&Body<T>, Operand),
     (vertex, s, apex): (VertexKey, &BoolSector<T>, &crate::sector_face::ConeApex<T>),
     (p, n_pierced): (geom_core::Point3<T>, OutwardNormal<T>),

@@ -856,15 +856,10 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     println!(
         "\n-- the fairy lantern (Calochortus pulchellus): a plant, at the kernel's frontier --"
     );
-    match lily::stem_frontier(tol) {
-        None => {
-            for stop in lily::stops(tol) {
-                visit(&stop);
-            }
-            lily::wall_probes::<f64>(tol);
-        }
-        Some(frontier) => println!("   {frontier}"),
+    for stop in lily::stops(tol) {
+        visit(&stop);
     }
+    lily::wall_probes::<f64>(tol);
 
     println!(
         "\n-- the same bud, rounded (VERBS-ARMS-2: three CURVED support pairs in one \
