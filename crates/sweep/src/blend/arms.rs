@@ -348,6 +348,33 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     })
 }
 
+/// **A mixed corner's torus's ring**: `R = r + r` over the tube `r`, the
+/// ball's radius, decided a ring on the run's band
+/// ([`geom::RingTorus::of_sizes`], the tube under the convention's tube
+/// row). Its tube is the ball's radius and its ring half `(r + r) − r`
+/// is that radius again, exactly, so it is minted on the premise
+/// [`ball_radius`] mints on, and a refusal is that premise broken:
+/// [`RING_PAST_THE_BAND`].
+pub(crate) fn corner_ring<T: geom_core::Decide>(
+    major: geom_core::Size<T>,
+    tube: geom_core::Size<T>,
+    at: topo::EntityId,
+    band: geom_core::Band,
+) -> Result<geom::RingTorus<T>, super::BlendError> {
+    geom::RingTorus::of_sizes(major, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
+        |_| super::BlendError::SurgeryInvariant {
+            at,
+            detail: RING_PAST_THE_BAND,
+        },
+    )
+}
+
+/// **The premise a mixed corner's ring's mint stands on**: its tube and
+/// its ring half are both the request's size, which predicate 1 decided
+/// past the run's band before any arm was built ([`BALL_PAST_THE_BAND`]'s
+/// premise).
+pub(crate) const RING_PAST_THE_BAND: &str = "a corner torus's ring, whose tube and ring half are      the request's size the size gate decided past the band, was not decided a ring where its      surface is minted";
+
 /// **The premise every ball's mint stands on**: predicate 1 decides the
 /// request's size past the run's band before any arm is built, so the
 /// same size read on the same band where its surface comes to exist is
@@ -434,10 +461,9 @@ impl<T: Real> ArmRecord<T> {
             (BandRecord::Torus { frame, spine, tube }, Some(token))
                 if token.certifies(spine, tube.get(), band) =>
             {
-                let ring = geom::RingTorus::of_regular_spine(token);
                 Surface::Torus {
                     frame,
-                    ring: S3B_RING(ring.major_radius(), ring.minor_radius()),
+                    ring: geom::RingTorus::of_regular_spine(token),
                 }
             }
             (BandRecord::Torus { .. }, _) | (_, Some(_)) => return Err(Unminted::Unregulated),

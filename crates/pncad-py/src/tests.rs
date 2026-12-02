@@ -4464,7 +4464,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chamfer_arm_unsupported",
             "computed_size",
             "convexity_sign_flip",
-            "corner_ring",
             "escalated",
             "face_clearance",
             "face_clearance_uncertified",

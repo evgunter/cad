@@ -209,9 +209,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
             Ok(estimate_cone(patch, file))
         }),
         (PromotedKind::Sphere, estimate_sphere),
-        (PromotedKind::Torus, |patch, file| {
-            Ok(estimate_torus(patch, file))
-        }),
+        (PromotedKind::Torus, estimate_torus),
     ];
     // The first declining, in the kind order, is the answer where no
     // kind certifies.
@@ -893,7 +891,25 @@ fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame
 /// exact circumcircle solve gives the centre, the axis (the samples'
 /// winding) and `R`; `r` is the mean radius of curvature. A ring torus
 /// only: `R > r > 0`.
-fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, major_radius, minor_radius)) = torus_pose(patch, file) else {
+        return Ok(None);
+    };
+    // A ring the file's band does not read is no torus the band can
+    // pose: the estimator declines at the half it does not decide, as
+    // the cylinder's and the sphere's do at their radius.
+    match file.derived_ring(major_radius, minor_radius) {
+        Ok(ring) => Ok(Some(Surface::Torus { frame, ring })),
+        Err(geom::NotARingTorus::NotARing(geom::NotARing::Tube { .. })) => Err(minor_radius),
+        Err(geom::NotARingTorus::NotARing(geom::NotARing::Ring { .. })) => {
+            Err(major_radius - minor_radius)
+        }
+        Err(geom::NotARingTorus::Unbounded(_)) => Ok(None),
+    }
+}
+
+/// [`estimate_torus`]'s frame and radii, before the ring is minted.
+fn torus_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s = [
         curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?,
         curvature_at(patch, DIAGONAL[1], DIAGONAL[1])?,
@@ -927,10 +943,11 @@ fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f
     let center = plus_zero_point(center);
     let axis = plus_zero(axis);
     let u_ref = plus_zero(seam_reference(patch, center, axis)?);
-    Some(Surface::Torus {
-        frame: decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
-        ring: S3B_RING(major_radius, minor_radius),
-    })
+    Some((
+        decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        major_radius,
+        minor_radius,
+    ))
 }
 
 /// The fixed sample grid the torus refinement reads: 5 × 5 points at the
@@ -2081,10 +2098,13 @@ mod review_probes {
             revolved_by(&profile, &arc_w(1.0), 2, 1.0 / major)
         };
         assert!(
-            estimate_torus(&tube(1e6), band).is_none(),
+            matches!(estimate_torus(&tube(1e6), band), Ok(None)),
             "a torus whose core runs straight over the patch"
         );
-        assert!(estimate_torus(&tube(10.0), band).is_some(), "a torus");
+        assert!(
+            matches!(estimate_torus(&tube(10.0), band), Ok(Some(_))),
+            "a torus"
+        );
         let cap = |radius: f64| {
             revolved_by(
                 &arc(radius, 1.0 / radius),

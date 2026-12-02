@@ -352,16 +352,11 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
             point((r1.get() - r2.get()).abs(), false)
         }
-        (
-            &Surface::Torus {
-                ring: S3B_RING(big1, r1),
-                ..
-            },
-            &Surface::Torus {
-                ring,
-                ..
-            },
-        ) => { let big2 = ring.major_radius(); let r2 = ring.minor_radius(); point((big1 - big2).abs() + (r1 - r2).abs(), true) },
+        (&Surface::Torus { ring: a, .. }, &Surface::Torus { ring: b, .. }) => point(
+            (a.major_radius() - b.major_radius()).abs()
+                + (a.minor_radius() - b.minor_radius()).abs(),
+            true,
+        ),
         _ => return None,
     })
 }

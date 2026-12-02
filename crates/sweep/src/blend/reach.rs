@@ -643,7 +643,7 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             ..
         } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
             let (rho, z) = sheet_of(s.axis_line()?, x);
-            Some(((rho - *major_radius).powi(2) + z.powi(2)).sqrt() - *minor_radius)
+            Some(((rho - major_radius).powi(2) + z.powi(2)).sqrt() - minor_radius)
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
@@ -697,9 +697,9 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             ring,
             ..
         } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); SheetFn::Circle {
-            p: *major_radius,
+            p: major_radius,
             q: T::zero(),
-            r: *minor_radius,
+            r: minor_radius,
             sigma: one,
         } },
         _ => return None,
@@ -798,12 +798,12 @@ fn sheet_fn<T: Decide + Bounds>(
             let (rho, z) = off_axis(center);
             (
                 SheetFn::Circle {
-                    p: *major_radius,
+                    p: major_radius,
                     q: z,
-                    r: *minor_radius,
+                    r: minor_radius,
                     sigma: one,
                 },
-                rho + tilt(axis) * *major_radius,
+                rho + tilt(axis) * major_radius,
             )
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,

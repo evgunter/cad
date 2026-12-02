@@ -1585,7 +1585,6 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
         BlendError::ComputedSize { .. } => "computed_size",
-        BlendError::CornerRing { .. } => "corner_ring",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",

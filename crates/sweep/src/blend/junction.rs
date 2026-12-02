@@ -290,7 +290,7 @@ pub(super) fn band_chart<T: Decide>(
                 ..
             },
             _,
-        ) => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+        ) => { 
             let center = torus_frame.origin();
             let (c, (t0, t1)) = stored_piece(body, l.edge)?;
             Surface::Torus {

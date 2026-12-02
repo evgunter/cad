@@ -843,13 +843,15 @@ impl<'a> Resolver<'a> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
-                let major_radius = self.root_length(id, major, expected, TORUS_MAJOR_RADIUS)?;
-                let minor_radius = self.root_length(id, minor, expected, TORUS_MINOR_RADIUS)?;
-                self.budget
-                    .positive_length(id, TORUS_RING, major_radius - minor_radius)?;
+                let major_radius = self.as_length(id, major, expected)?;
+                let minor_radius = self.as_length(id, minor, expected)?;
                 Ok(Surface::Torus {
                     frame: carrier_frame,
-                    ring: S3B_RING(major_radius, minor_radius),
+                    ring: self.budget.ring(
+                        id,
+                        [TORUS_MAJOR_RADIUS, TORUS_MINOR_RADIUS, TORUS_RING],
+                        (major_radius, minor_radius),
+                    )?,
                 })
             }
             "QUASI_UNIFORM_SURFACE" => {
