@@ -834,6 +834,35 @@ fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
     less(block, extruded(vec![circle(1.0)], -3.0, 12.0))
 }
 
+/// The offsets a cut stands off a glued circle at: `s = √(2k·zero)` for
+/// `k` from inside the band's second-order strip to past it, and `s` at a
+/// half, one and two of the pair's parting radius `rho`, the glue door's
+/// reach.
+fn offsets(rho: f64) -> Vec<(String, f64)> {
+    let zero = geom_core::Band::linear(tol()).expect("the band").zero();
+    [0.1, 0.6, 3.0, 30.0, 50.0, 80.0, 120.0, 300.0, 1000.0]
+        .into_iter()
+        .map(|k| (format!("k {k}"), (2.0 * k * zero).sqrt()))
+        .chain([0.5, 1.0, 2.0].map(|f| (format!("s {f}ρ"), f * rho)))
+        .collect()
+}
+
+/// The ball's equal bore through the block `[−2, 2]² × [−2, 4]`, notched
+/// `[−3, −0.95] × [−0.3, 0.3]` from `s` above the ball's equator up.
+fn notched_bore(s: f64) -> Body<f64> {
+    less(block_with_a_bore(), notch(s))
+}
+
+/// The block `[−2, 2]² × [−2, 4]` bored by the unit ball's equal bore.
+fn block_with_a_bore() -> Body<f64> {
+    extruded(vec![square(2.0), circle(1.0)], -2.0, 4.0)
+}
+
+/// The notch `[−3, −0.95] × [−0.3, 0.3]` from `s` up to 5.
+fn notch(s: f64) -> Body<f64> {
+    extruded(vec![rectangle((-3.0, -0.95), (-0.3, 0.3))], s, 5.0)
+}
+
 /// **An edge beside or across the circle answers typed or at its closed
 /// form, and never faults**: an edge that is not the glued faces' own
 /// standing off a glued circle, or crossing it, every op, both orders,
@@ -866,36 +895,6 @@ fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
 /// the circle refuses, at every ε, and the cells that build are the cuts
 /// past it: `2ρ` on the bore and the plate, and from `ρ/2` on the torus
 /// under the ball, where the notch clears the tube.
-
-/// The offsets a cut stands off a glued circle at: `s = √(2k·zero)` for
-/// `k` from inside the band's second-order strip to past it, and `s` at a
-/// half, one and two of the pair's parting radius `rho`, the glue door's
-/// reach.
-fn offsets(rho: f64) -> Vec<(String, f64)> {
-    let zero = geom_core::Band::linear(tol()).expect("the band").zero();
-    [0.1, 0.6, 3.0, 30.0, 50.0, 80.0, 120.0, 300.0, 1000.0]
-        .into_iter()
-        .map(|k| (format!("k {k}"), (2.0 * k * zero).sqrt()))
-        .chain([0.5, 1.0, 2.0].map(|f| (format!("s {f}ρ"), f * rho)))
-        .collect()
-}
-
-/// The ball's equal bore through the block `[−2, 2]² × [−2, 4]`, notched
-/// `[−3, −0.95] × [−0.3, 0.3]` from `s` above the ball's equator up.
-fn notched_bore(s: f64) -> Body<f64> {
-    less(block_with_a_bore(), notch(s))
-}
-
-/// The block `[−2, 2]² × [−2, 4]` bored by the unit ball's equal bore.
-fn block_with_a_bore() -> Body<f64> {
-    extruded(vec![square(2.0), circle(1.0)], -2.0, 4.0)
-}
-
-/// The notch `[−3, −0.95] × [−0.3, 0.3]` from `s` up to 5.
-fn notch(s: f64) -> Body<f64> {
-    extruded(vec![rectangle((-3.0, -0.95), (-0.3, 0.3))], s, 5.0)
-}
-
 fn variants(pose: usize) -> Vec<(String, Body<f64>, Body<f64>)> {
     let ds = [
         0.0, 1e-6, -1e-6, 1e-5, 1e-4, -1e-4, -1e-3, 1e-2, -1e-2, -0.3,
@@ -1097,7 +1096,7 @@ fn answers(name: &str, a: &Body<f64>, b: &Body<f64>, turned: bool) -> Option<usi
 }
 
 /// The entry of `[default, 1e-6, 1e-12]` for the run's ε.
-fn per_eps<'a>([at_default, at_1e_6, at_1e_12]: [&'a [usize]; 3]) -> &'a [usize] {
+fn per_eps([at_default, at_1e_6, at_1e_12]: [&[usize]; 3]) -> &[usize] {
     match Tol::witness().eps() {
         eps if eps > 1e-12 && eps < 1e-6 => at_default,
         eps if eps >= 1e-6 => at_1e_6,
