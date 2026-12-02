@@ -80,11 +80,12 @@
 //!   surface is minted**: the field is a [`Radius`], a size decided
 //!   positive on the run's band, so no reader of the surface decides
 //!   its sign again (DESIGN `[sizes]`).
+//!   **A cone's half-angle is exact**: the field is a [`HalfAngle`],
+//!   strictly inside `(0, π/2)` by its one mint, with no band.
 //!   **At rest, `topo`'s tier-3 check 1 certifies what moves a
 //!   locus a datum can lever**: no direction may be the zero vector,
 //!   and each scalar datum lies inside its convention (a radius above
-//!   zero, which a cylinder's or a sphere's holds by its type, and a
-//!   cone's half-angle inside `(0, π/2)`)
+//!   zero, which a cylinder's or a sphere's holds by its type)
 //!   ([`Surface::representability_margins`],
 //!   [`Curve3::representability_margins`]). It reads no frame: the
 //!   `axis`/`u_ref` frame of a cylinder, cone, sphere, torus, circle,
