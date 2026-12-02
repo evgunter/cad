@@ -911,13 +911,15 @@ fn tessellate_impl(
     // the memo answered: what each face splits where it joins the mesh,
     // below.
     let splitting = {
-        let faces: Vec<(FaceKey, Vec<[Option<u32>; 3]>)> = work
+        let faces: Vec<(FaceKey, bool, Vec<[Option<u32>; 3]>)> = work
             .iter()
             .filter_map(|w| {
                 let placement = w.place.as_ref().ok()?;
                 let mut corners = Vec::new();
                 placement.corners(|t| corners.push(t));
-                Some((w.face, corners))
+                // A plane's split moves no point (`crate::join::census`).
+                let curved = !matches!(face_surface(body, w.face), Ok(Surface::Plane { .. }));
+                Some((w.face, curved, corners))
             })
             .collect();
         let mut carried = Vec::new();

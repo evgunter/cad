@@ -21,9 +21,9 @@
 //!   function of its face and δ, these included.
 //! - **The census is the join's** ([`census`]): on shared ids, before any
 //!   patch is placed. A face splits a side it has inside where the side is
-//!   used past twice per chord carrying it, and where its face and the
-//!   face across both lay a triangle all of whose corners are points they
-//!   share. A face whose boundary chord carries the side keeps it. Nothing
+//!   used past twice per chord carrying it, and, on a curved face, where
+//!   both its ends are points the face shares with one face across. A
+//!   face whose boundary chord carries the side keeps it. Nothing
 //!   is meshed again, no patch is chosen and nothing reads storage order.
 //! - **The split is the face's** ([`split`]): at the foot on its own
 //!   surface of the side's straight midpoint, a pure function of the face,
@@ -143,18 +143,27 @@ impl Book {
 /// - **the side is overused** ([`overused`]): some patches use it past
 ///   twice per chord carrying it, which joined is an edge of four
 ///   triangles; or
-/// - **the pair trigger**: the side is a side of one of the face's
-///   triangles all of whose corners are chord points the face F shares
-///   with one face G (an end of a chord segment of an edge whose two faces
-///   are F and G), and G has such a triangle toward F. Then F and G both
-///   lay, over some region, only points they share, and their patches
-///   can cover it with the same points (a cap thinner than δ against its
-///   plane). It reads nothing of G but shared ids and the corners of its
-///   patch's triangles, and no ε.
+/// - **the side is held by one face**: the face F is curved, and both of
+///   the side's ends are chord points F shares with one face G (each an
+///   end of a chord segment of an edge whose two faces are F and G). Such
+///   a side joins two points of one seam of F against G across F's
+///   interior, and over the region it spans F lays nothing nearer G's
+///   surface than the chord: where F is thinner than δ against G (a cap
+///   against its plane, a sliver between two faces), its patch can lie
+///   on G's or under it, enclosing nothing. The split puts the side's
+///   foot on F's surface into the side. It reads nothing of G but which
+///   chord points it shares, and no ε.
 ///
-/// `faces` are the patches' faces with each triangle's corners as shared
-/// ids (`None` for a point of the patch's own); `chords` each chord
-/// segment's side with the two faces of the edge carrying it.
+/// A plane is exempt: its split point is the side's straight midpoint,
+/// in its triangle's plane, so a split there moves no point of the mesh
+/// and adds only triangles. A side with one end on a chord point F shares
+/// with another face K is not held by one face, and is not split (a cap
+/// clipped by a third face keeps its sides across that face's chord).
+///
+/// `faces` are the patches' faces, whether each is curved, and each
+/// triangle's corners as shared ids (`None` for a point of the patch's
+/// own); `chords` each chord segment's side with the two faces of the
+/// edge carrying it.
 ///
 /// # Errors
 ///
@@ -170,7 +179,7 @@ impl Book {
 /// one whose triangulation cannot be joined, rather than reaching
 /// `tessellate::joined`'s check, which reports a lane's own bug.
 pub(crate) fn census(
-    faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
+    faces: &[(FaceKey, bool, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
 ) -> Result<HashMap<FaceKey, Vec<Side>>, TessellateError> {
     let mut carried: HashMap<Side, (usize, Vec<FaceKey>)> = HashMap::new();
@@ -193,24 +202,13 @@ pub(crate) fn census(
         }
     }
     let held = |s: &Side, fk: FaceKey| carried.get(s).is_some_and(|c| c.1.contains(&fk));
-    // Each face's uses of each side, and the pair trigger's triangles: per
-    // (F, G), F's triangles whose corners are all F–G chord points.
+    // Each face's uses of each side.
     let mut own: HashMap<FaceKey, HashMap<Side, usize>> = HashMap::new();
-    let mut paired: HashMap<(FaceKey, FaceKey), Vec<[u32; 3]>> = HashMap::new();
-    for (fk, triangles) in faces {
+    for (fk, _, triangles) in faces {
         let uses = own.entry(*fk).or_default();
         for &t in triangles {
             for s in shared_sides(t) {
                 *uses.entry(s).or_default() += 1;
-            }
-            let [Some(a), Some(b), Some(c)] = t else {
-                continue;
-            };
-            for &(f, g) in across.get(&a).map_or(&[][..], Vec::as_slice) {
-                let toward = |id: u32| across.get(&id).is_some_and(|p| p.contains(&(f, g)));
-                if f == *fk && toward(b) && toward(c) {
-                    paired.entry((f, g)).or_default().push([a, b, c]);
-                }
             }
         }
     }
@@ -256,15 +254,23 @@ pub(crate) fn census(
             }
         }
     }
-    for ((f, g), triangles) in &paired {
-        if !paired.contains_key(&(*g, *f)) {
+    // Held by one face: on a curved face, an inside side whose two ends
+    // are chord points it shares with one face across.
+    let toward = |id: u32, f: FaceKey, g: FaceKey| across.get(&id).is_some_and(|p| p.contains(&(f, g)));
+    for (fk, curved, _) in faces {
+        if !curved {
             continue;
         }
-        for &t in triangles {
-            for s in shared_sides(t.map(Some)) {
-                if inside(*f, &s) {
-                    split.entry(*f).or_default().push(s);
-                }
+        let Some(uses) = own.get(fk) else { continue };
+        for s in uses.keys() {
+            if !inside(*fk, s) {
+                continue;
+            }
+            let one = across.get(&s.0).is_some_and(|pairs| {
+                pairs.iter().any(|&(f, g)| f == *fk && toward(s.1, f, g))
+            });
+            if one {
+                split.entry(*fk).or_default().push(*s);
             }
         }
     }
@@ -353,7 +359,11 @@ pub(crate) fn split(
     let mut pieces = vec![false; triangles.len()];
     for &(a, b) in sides {
         // The side's two triangles, as the census counted them: one scan
-        // of the patch per side, which a patch's few splits keep small.
+        // of the patch per side (and `cut` scans it again), so sides times
+        // triangles. Measured, not guarded: on the crossing rods at δ 0.1,
+        // the fixture the split adds most to, the census and the split
+        // together take 1.1 % of the meshing call (an unoptimized build,
+        // 512 triangles), so the scan is not indexed.
         let on: Vec<usize> = (0..triangles.len())
             .filter(|&i| crate::walk::sides(triangles[i]).contains(&(a, b)))
             .collect();
@@ -535,6 +545,14 @@ fn held(
 ///   its foot is a quarter turn or more round the tube from either end. The
 ///   ends of a cone face's side lie on one nappe (a face bounds one nappe,
 ///   `geom::Surface::Cone`), and so does the foot of their midpoint.
+/// - **The face's region.** Nothing places the foot inside the face's
+///   region: the side is inside the patch, and the foot is within its
+///   sag of the side, but a trim that comes nearer the side than that (a
+///   notch beside it) leaves the foot outside. The pieces are then read
+///   as every piece is ([`held`]): one wound against the face refuses
+///   `FoldedTriangle`, one off the surface past δ the certificate's
+///   refusal; a piece that does neither is meshed, over the trim, and no
+///   check of the join reads that.
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -923,12 +941,13 @@ mod tests {
         // Each triangle as its corners; `None` a point of the patch's own.
         let on = |a: u32, b: u32| [Some(a), Some(b), None];
         let faces = vec![
-            (f, vec![on(2, 1), on(1, 2)]),
+            (f, true, vec![on(2, 1), on(1, 2)]),
             (
                 g,
+                true,
                 vec![on(1, 2), on(2, 1), on(5, 7), on(7, 5), on(8, 9), on(9, 8)],
             ),
-            (h, vec![on(5, 7), on(7, 5)]),
+            (h, true, vec![on(5, 7), on(7, 5)]),
         ];
         let split = census(&faces, &[(side(2, 1), [f, f])]).unwrap();
         assert_eq!(
@@ -944,15 +963,18 @@ mod tests {
         assert_eq!(split.get(&f), None, "f keeps its boundary chord");
     }
 
-    /// **The pair trigger.** Faces `f` and `g` meet along one edge whose
-    /// chord runs 0–1–2–3–0 round a loop, the cap's circle, and each lays
-    /// two triangles on those four points alone, on different diagonals:
-    /// no side is used past its chords, and each splits its own diagonal.
-    /// Where `g` lays a point of its own in every triangle, it has no
-    /// triangle toward `f`, and neither splits; nor does a face whose
-    /// triangle's corners are chord points it shares with two faces.
+    /// **A curved face splits a side held by one face.** Faces `f` and `g`
+    /// meet along one edge whose chord runs 0–1–2–3–0 round a loop, the
+    /// cap's circle, and each lays two triangles on those four points
+    /// alone, on different diagonals: no side is used past its chords, and
+    /// each curved face splits its own diagonal, whose ends it shares with
+    /// the other alone. A plane keeps its diagonal (its split would move
+    /// nothing). `f` splits whatever `g` lays: with `g` laying a point of
+    /// its own in every triangle, `f` still splits. A side with an end on
+    /// a chord point shared with a third face `k` is not held by one face,
+    /// and nobody splits it.
     #[test]
-    fn the_pair_trigger_splits_where_both_faces_lay_only_shared_points() {
+    fn a_curved_face_splits_a_side_held_by_one_face() {
         let body = sweep::test_support::cube::<f64>(1.0, Tol::witness());
         let keys: Vec<_> = body.faces().map(|(k, _)| k).collect();
         let (f, g, k) = (keys[0], keys[1], keys[2]);
@@ -960,40 +982,43 @@ mod tests {
         let chords: Vec<_> = ring.iter().map(|&s| (s, [f, g])).collect();
         let t = |a, b, c| [Some(a), Some(b), Some(c)];
         let faces = vec![
-            (f, vec![t(0, 1, 2), t(0, 2, 3)]),
-            (g, vec![t(1, 0, 3), t(1, 3, 2)]),
+            (f, true, vec![t(0, 1, 2), t(0, 2, 3)]),
+            (g, true, vec![t(1, 0, 3), t(1, 3, 2)]),
+        ];
+        let split = census(&faces, &chords).unwrap();
+        assert_eq!(split.get(&f), Some(&vec![side(0, 2)]), "f splits its diagonal");
+        assert_eq!(split.get(&g), Some(&vec![side(1, 3)]), "g splits its diagonal");
+        let faces = vec![
+            (f, true, vec![t(0, 1, 2), t(0, 2, 3)]),
+            (g, false, vec![t(1, 0, 3), t(1, 3, 2)]),
+        ];
+        let split = census(&faces, &chords).unwrap();
+        assert_eq!(split.get(&f), Some(&vec![side(0, 2)]), "f splits beside a plane");
+        assert_eq!(split.get(&g), None, "a plane keeps its diagonal");
+        let own = |a, b| [Some(a), Some(b), None];
+        let faces = vec![
+            (f, true, vec![t(0, 1, 2), t(0, 2, 3)]),
+            (g, true, vec![own(1, 0), own(2, 1), own(3, 2), own(0, 3)]),
         ];
         let split = census(&faces, &chords).unwrap();
         assert_eq!(
             split.get(&f),
             Some(&vec![side(0, 2)]),
-            "f splits its diagonal"
+            "g lays points of its own: f splits all the same"
         );
-        assert_eq!(
-            split.get(&g),
-            Some(&vec![side(1, 3)]),
-            "g splits its diagonal"
-        );
-        let own = |a, b| [Some(a), Some(b), None];
-        let faces = vec![
-            (f, vec![t(0, 1, 2), t(0, 2, 3)]),
-            (g, vec![own(1, 0), own(2, 1), own(3, 2), own(0, 3)]),
-        ];
-        assert!(
-            census(&faces, &chords).unwrap().is_empty(),
-            "g lays a point of its own: no trigger"
-        );
-        // Point 3 shared with `k` only: `f`'s triangles reach two faces.
+        assert_eq!(split.get(&g), None, "g has no side inside");
+        // Points 2 and 3 shared with `k` as well: `f`'s diagonal (1, 3)
+        // has an end on `k`'s chord alone.
         let chords = vec![
             (side(0, 1), [f, g]),
             (side(1, 2), [f, g]),
             (side(2, 3), [f, k]),
             (side(3, 0), [f, k]),
         ];
-        let faces = vec![(f, vec![t(0, 1, 3), t(1, 2, 3)]), (g, vec![t(1, 0, 2)])];
+        let faces = vec![(f, true, vec![t(0, 1, 3), t(1, 2, 3)])];
         assert!(
             census(&faces, &chords).unwrap().is_empty(),
-            "corners shared with two faces: no trigger"
+            "a side whose ends reach two faces: not held by one, not split"
         );
     }
 

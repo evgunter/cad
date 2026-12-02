@@ -315,6 +315,12 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// bytes are that branch's measured on the merge.
 /// PR 7543's conic readers moved them again
 /// ([`a_section_tilted_within_the_band_meshes_to_its_pinned_bytes`]).
+/// PR 7573 moved them once more: the trimmed lane's shared-side insert,
+/// retired there, put one point on the ball's sphere (4204 positions;
+/// with it switched off main refused the face `FoldedTriangle`), and
+/// the sphere now meshes without it (4203, 4368 sphere triangles for
+/// 4370); the join splits nothing on this body, nor does the foot move
+/// anything (the bytes are the same with either switched off).
 #[test]
 fn a_body_that_meshes_records_mains_k_stream() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -352,7 +358,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x64f4_4265_6ecd_b1f0,
+            0xc758_47c1_c88c_2f10,
         ),
         (
             "pipe cut on a tilt",
