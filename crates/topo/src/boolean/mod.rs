@@ -217,8 +217,10 @@ use crate::merge_faces::MergeCoplanarError;
 #[cfg(feature = "sweep-testing")]
 use crate::sweep_trace::SweepPairs;
 use crate::validate::ValidationError;
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+use geom_brep::CoincidenceMeasure;
 use geom_brep::ladder::{Answering, Evidence, Rung, climb_evidence};
-use geom_brep::{CarrierDesc, CarrierRelation, CoincidenceMeasure, ConsumedExtent, PlaneRung};
+use geom_brep::{CarrierDesc, CarrierRelation, ConsumedExtent, PlaneRung};
 
 pub use crate::contain::{
     ArcEndGaps, CONTAINMENT_RAISED, ContainDecision, ContainError, FaceContainment, contfp,
@@ -1979,6 +1981,7 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
 /// [`BooleanError::PoisonedCarrierDatum`] where a datum it compares is
 /// not finite. Every door of the Boolean that reads a
 /// [`CoincidenceMeasure`] takes poison through here.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 pub(crate) fn readable_coincidence(
     coincidence: CoincidenceMeasure,
     pair: [(Operand, FaceKey); 2],
@@ -5105,6 +5108,7 @@ impl BooleanError {
     /// An escalation of a plane-identity `rung` between neighbours of one
     /// operand, routed to the decision the rung asks there
     /// ([`BooleanDecision::of_plane_rung`]).
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn plane_identity(rung: PlaneRung, diag: Indeterminate) -> Self {
         Self::Escalated {
             decision: BooleanDecision::of_plane_rung(rung),

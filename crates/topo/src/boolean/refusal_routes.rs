@@ -1253,6 +1253,7 @@ impl BooleanDecision {
     /// refuses on it): both rungs ask the maximal-faces question. A norm
     /// read definitely negative is poisoned input, which no move of the
     /// parts reads.
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
             PlaneRung::Norm => Self::SelfCheck(SelfCheck::Normals),
