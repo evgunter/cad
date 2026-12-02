@@ -1646,13 +1646,25 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 /// by whole turns being rounded outward. **That is an ε concession**:
 /// an edge that truly runs that little into the cell reads as not
 /// reaching it. A span no wider than that is reached by every range.
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_env(k: &str) -> bool {
+    std::env::var_os(k).is_some()
+}
+
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
+    let want = if tmp_env("TMP_M3") { want } else { (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1)) };
+    let want = if tmp_env("TMP_M8") { (want.0 + 1e-9 * (want.1 - want.0), want.1 - 1e-9 * (want.1 - want.0)) } else { want };
     if want.0 >= want.1 {
         return true;
     }
     let near = geom::mid_param(want.0, want.1);
     let into = |r: Interval| r.lo() < want.1 && want.0 < r.hi();
+    if tmp_env("TMP_M4") {
+        return ranges.iter().any(|&r| into(r));
+    }
+    if tmp_env("TMP_M7") {
+        return ranges.iter().any(|&r| into(r) || (periodic && into(wrap(r, near))));
+    }
     ranges.iter().any(|&r| {
         if into(r) || !periodic {
             return into(r);
@@ -2750,8 +2762,17 @@ fn present_chart_in<'a>(
             .filter(|&&(s, ..)| s == side)
             .map(|&(_, _, e, _)| e)
             .collect();
-        let reaches = line_ranges(b, lines, &same, held, Some(ei))
-            .is_none_or(|r| meets(along.of((x, y)), &r, lines.periodic[along.index()]));
+        let rr = line_ranges(b, lines, &same, held, Some(ei));
+        let pa = lines.periodic[along.index()];
+        let reaches = if tmp_env("TMP_OLD") {
+            true
+        } else if tmp_env("TMP_M2") {
+            rr.is_none_or(|r| covered(along.of((x, y)), &r, pa))
+        } else if tmp_env("TMP_M6") {
+            rr.is_some_and(|r| meets(along.of((x, y)), &r, pa))
+        } else {
+            rr.is_none_or(|r| meets(along.of((x, y)), &r, pa))
+        };
         if !reaches {
             continue;
         }
@@ -10860,6 +10881,79 @@ mod presentation_rows {
                     && y == (1.2, 1.5)),
                 "{turn} round: the cell presents the lobe's corner: {read:?}"
             );
+        }
+    }
+
+    /// REVIEW-B PROBE: the lobe's edges stored `k` turns off the cell's
+    /// sheet; the cell must never read empty.
+    #[test]
+    fn review_b_lobe_stored_turns_off_the_cell() {
+        let s = cylinder();
+        for k in [-2.0, -1.0, 1.0, 2.0] {
+            let sh = k * TURN;
+            let mut b = notched_rectangle();
+            b.extent = Some([(0.5, 2.5), (-0.5, 2.5)]);
+            b.edges.extend([
+                rim(5, [5, 6], Axis::V, 1.2, (1.0 + sh, 1.2), (1.75 + sh, 1.2)),
+                rim(6, [6, 7], Axis::U, 1.75 + sh, (1.75 + sh, 1.2), (1.75 + sh, 2.0)),
+            ]);
+            for turn in [0.0, TURN, -TURN] {
+                let (u, v) = turned(((1.5, 2.0), (1.0, 1.5)), turn);
+                let read = chart(&s, &b, &[2, 4, 5], u, v);
+                eprintln!("PROBE k={k} turn={turn}: {read:?}");
+                assert_ne!(read, Read::Vacuous, "k={k} turn={turn}");
+            }
+        }
+    }
+
+    /// REVIEW-B PROBE: the lobe's corner `d` inside the cell's low `v`
+    /// side and `d` inside its high `u` side (the corner just inside the
+    /// cell's corner), for `d` around `few_ulps`.
+    #[test]
+    fn review_b_lobe_corner_just_inside_the_cells_corner() {
+        let s = cylinder();
+        for m in [0.25, 0.5, 1.0, 2.0, 4.0, 16.0, 1e3, 1e6] {
+            for turn in [0.0, TURN] {
+                let (u, v) = turned(((1.5, 2.0), (1.0, 1.5)), turn);
+                let du = m * super::few_ulps(u.1);
+                let dv = m * super::few_ulps(v.0);
+                let (cu, cv) = (2.0 - du, 1.0 + dv);
+                let mut b = notched_rectangle();
+                b.extent = Some([(0.5, 2.5), (-0.5, 2.5)]);
+                // The lobe's corner at (cu, cv): its v edge from u = 1.0,
+                // its u edge up to v = 2.0, as the M2 row's.
+                b.edges.extend([
+                    rim(5, [5, 6], Axis::V, cv, (1.0, cv), (cu, cv)),
+                    rim(6, [6, 7], Axis::U, cu, (cu, cv), (cu, 2.0)),
+                ]);
+                let read = chart(&s, &b, &[2, 4, 5], u, v);
+                eprintln!("PROBE m={m} turn={turn} corner=({cu},{cv}): {read:?}");
+                if m > 2.0 {
+                    assert_ne!(read, Read::Vacuous, "m={m} turn={turn}");
+                }
+            }
+        }
+    }
+
+    /// REVIEW-B PROBE: claim 1, a clip whose edge enters the cell by
+    /// less than few_ulps is dropped; the rectangle must still hold the
+    /// face's part of the cell. The rectangle's right edge u = 2, the
+    /// cell straddling it, its v span starting `d` below the top edge's
+    /// v = 1.
+    #[test]
+    fn review_b_a_dropped_clip_leaves_a_superset() {
+        let s = cylinder();
+        let b = notched_rectangle();
+        for m in [0.5, 2.0, 1e3] {
+            let d = m * super::few_ulps(1.0);
+            let (u, v) = ((1.5, 2.5), (1.0 - d, 1.5));
+            let read = chart(&s, &b, &[1, 2], u, v);
+            eprintln!("PROBE clip m={m}: {read:?}");
+            match read {
+                Read::Of(x, y) => assert!(x.0 <= 1.5 && x.1 >= 2.0 && y.0 <= 1.0 - d, "{x:?} {y:?}"),
+                Read::Vacuous => panic!("m={m}: a cell holding a sliver {d} deep reads empty"),
+                _ => {}
+            }
         }
     }
 
