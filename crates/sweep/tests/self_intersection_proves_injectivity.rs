@@ -1380,7 +1380,7 @@ fn a_two_arc_lune_holds_at_both_scalars() {
 /// **The two-arc lune's hollow is built at `f64` only: at `Interval`
 /// its shell refuses**, at its own certificate, `CavityUncertified` at
 /// `Departure`. That is why the hollow's rows read `f64` alone, against
-/// the module's rule (`work/embed/a-lunes-cavity-refuses-its-shell-at-interval.md`).
+/// the module's rule (`work/embedcorner/a-lunes-cavity-refuses-its-shell-at-interval.md`).
 /// Red the day the hollow is built at `Interval`: its rows then read
 /// both scalars.
 #[test]
@@ -3919,15 +3919,15 @@ fn envelope_at_the_tightest_eps(refusal: &str) -> bool {
 /// edges are joined only where their stored ends agree, or if two rows
 /// are one line only where their values agree (the mirrored pose).
 ///
-/// **At `Interval` the body refuses off the joints, and is pinned
-/// there**: two of the wall's cylinders against each other across the
-/// edge they share, `Uncertified` on the departure arm (untraced). The
-/// top plane against the band holds there: the band's window is its own
-/// chart rectangle, so no cell past its end reaches their tangent circle
-/// (`work/embed/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
-/// It is asked of the body as built; the other poses' twins are built
-/// and not asked. At ε = 1e-12
-/// the twin's pcurve envelope escalates
+/// **At `Interval` it holds in the same four poses.** The wall's
+/// cylinders are walked over their whole turn, so where a joint sits at
+/// a dyadic fraction of it (`0` as built) the cell just past the joint
+/// holds the wall as its ruling's enclosure alone, a rectangle with no
+/// width across its zero side. Red if that rectangle's heading is read
+/// toward its middle, which lies on the edge: the plane through the
+/// ruling is then oriented by rounding, and the walls refuse across it
+/// as built and a hundred units out.
+/// At ε = 1e-12 the twin's pcurve envelope escalates
 /// ([`envelope_at_the_tightest_eps`]) and that half is skipped, said.
 #[test]
 fn a_three_arc_discs_filleted_rim_holds_across_its_joints() {
@@ -3938,28 +3938,10 @@ fn a_three_arc_discs_filleted_rim_holds_across_its_joints() {
         assert_holds(&what, &report, &body);
         println!("[joint] {what}: {:?}", report.receipt);
         match posed_arc_disc::<Interval>(pose) {
-            Ok(twin) if matches!(pose, Pose::AsBuilt) => {
+            Ok(twin) => {
                 let report = injective(&twin, None, BUDGET);
-                let BoundVerdict::Refused(EngineRefusal::Uncertified {
-                    a,
-                    b,
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
-                }) = report.verdict
-                else {
-                    panic!(
-                        "{what} at Interval refuses at its tangent seam: {:?} {:?}",
-                        report.verdict, report.receipt
-                    )
-                };
-                let kinds = [kind(&twin, a), kind(&twin, b)];
-                assert_eq!(
-                    kinds,
-                    ["cylinder", "cylinder"],
-                    "two of the wall's cylinders"
-                );
+                assert_holds(&format!("{what} at Interval"), &report, &twin);
             }
-            Ok(_) => {}
             Err(refusal) if envelope_at_the_tightest_eps(&refusal) => {
                 println!("SKIPPED: {what} at Interval, its twin unbuilt: {refusal}");
             }
@@ -4235,7 +4217,7 @@ fn a_two_arc_spheres_cavity_holds_across_its_poles() {
 /// **The drum the cavity above is cut from holds**: a full revolve, its
 /// wall one band and its caps whole discs, so it has no half-annulus
 /// cells beside a half-circle for the walk to run out of depth on, the
-/// case `work/embed/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`
+/// case `work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`
 /// is about (its witness is the radius-0.7 drum below, whose half-circles
 /// are drawn by hand). Red if the drum refuses.
 #[test]
@@ -4249,7 +4231,7 @@ fn the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle() {
 /// **A drum whose splits fall a rounding off its half-circle runs out of
 /// depth**: the same drum at radius 0.7, whose half-annulus cells beside
 /// the disc's half-circle are read by no presentation
-/// (`work/embed/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
+/// (`work/embedcorner/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
 /// Red when it holds, and that row's reading has landed.
 #[test]
 fn a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle() {
@@ -5805,13 +5787,15 @@ fn edges_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<topo::EdgeKey> {
 /// tangent arc. Red if a patch's window is the whole tube again: the
 /// rounded plate's pairs then refuse `Uncertified` on the departure arm
 /// at the arc
-/// (`work/embed/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
+/// (`work/embedsmooth/the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam.md`).
 ///
-/// The whole rounded plate does not hold, on a pair this reading does
-/// not touch
-/// (`work/embed/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
-/// pinned as refused, and printed. The whole inset corner is `Embedded`,
-/// its `f64` verdict: since GERM U4c (the planar lane reads `cross`) its
+/// Both bodies are `Embedded` whole, their `f64` verdict. The rounded
+/// plate's wall planes meet its fillet cylinders tangentially along
+/// rulings at dyadic fractions of the cylinders' turn, where the cell
+/// just past a ruling holds the cylinder as the ruling's enclosure
+/// alone: red if that rectangle's heading is read toward its middle,
+/// which lies on the ruling (the plate then runs out of pairs at a wall
+/// plane against a fillet cylinder). The inset corner: since GERM U4c (the planar lane reads `cross`) its
 /// fillet's six crossing vertices are built at enclosures inside the ones
 /// they had (`z` at `[0.1, 0.1]` where it was
 /// `[0.09999999999999976, 0.10000000000000026]`), with the same topology,
@@ -5820,9 +5804,9 @@ fn edges_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<topo::EdgeKey> {
 #[test]
 fn a_support_face_c1_through_a_vertex_at_interval() {
     use topo::clearance::{Embedding, embedded};
-    for (what, body, holds) in [
-        ("the inset corner", inset_filleted::<Interval>(), true),
-        ("the rounded plate", rounded_plate::<Interval>(), false),
+    for (what, body) in [
+        ("the inset corner", inset_filleted::<Interval>()),
+        ("the rounded plate", rounded_plate::<Interval>()),
     ] {
         let Some(body) = body else {
             continue;
@@ -5858,17 +5842,10 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
         );
         let whole = door_class::<Interval>(&body);
         println!("[tangent] {what} at Interval: {asked} pairs; whole: {whole}");
-        if holds {
-            assert_eq!(
-                whole, "Embedded",
-                "{what} at Interval, whole: its f64 verdict"
-            );
-        } else {
-            assert!(
-                whole.starts_with("Uncertified") || whole.starts_with("Refused"),
-                "{what} at Interval, whole: refused on another pair, not {whole}"
-            );
-        }
+        assert_eq!(
+            whole, "Embedded",
+            "{what} at Interval, whole: its f64 verdict"
+        );
     }
 }
 
@@ -6663,6 +6640,109 @@ fn posed<T: Scalar>(
         };
     }
     Some(body)
+}
+
+/// The full-turn collar `ρ ∈ [0.5, 1.5]`, `y ∈ [1, 2]` united with the
+/// wedge `ρ ∈ [0.3, 0.9]`, `y ∈ [0.5, 1.5]` turned a quarter, every
+/// length times `s`: the bore's wall, cut where the wedge enters it, ends
+/// at the wedge's floor on a ruling of the wedge's side, a lone clip's
+/// end beside the collar's seam.
+fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let rect = |r0: f64, r1: f64, y0: f64, y1: f64| -> Vec<(Point2<T>, T)> {
+        [(r0, y0), (r1, y0), (r1, y1), (r0, y1)]
+            .map(|(x, y)| {
+                (
+                    Point2::new(T::from_f64(x * s), T::from_f64(y * s)),
+                    T::zero(),
+                )
+            })
+            .to_vec()
+    };
+    let collar = finished(
+        "the collar",
+        revolved_about_y_at(rect(0.5, 1.5, 1.0, 2.0), Revolution::Full, tol()),
+        tol(),
+    );
+    let wedge = finished(
+        "the wedge",
+        revolved_about_y_at(
+            rect(0.3, 0.9, 0.5, 1.5),
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        ),
+        tol(),
+    );
+    built(topo::union(&collar, &wedge, tol()))
+}
+
+/// **A wedge through a full-turn collar holds where the bore's wall ends
+/// beside the seam, in the program's five poses**: as built, turned
+/// about a generic axis, a hundred units off, mirrored across a generic
+/// plane, and every length times 1.1 (no coordinate dyadic). The wall's
+/// cells past its edge's end lie on a line whose edge meets them only at
+/// that end, so it bounds none of them. Red if a line is read as
+/// bounding the cell past its edge (each pose at `f64` then refuses
+/// `Uncertified { Departure }` at the wall's cell, `Local` at every
+/// depth). Pinned refusing: the turned pose at `Interval`, where the
+/// arc's end, a rounding wide, reads as reaching into the cell past it
+/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+#[test]
+fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
+    use topo::clearance::Embedding;
+    let far = geom_core::Affine3::translation(geom_core::Vec3::new(60.0, -80.0, 0.0));
+    for what in [
+        "as built",
+        "turned about a generic axis",
+        "a hundred units off",
+        "mirrored across a generic plane",
+        "every length times 1.1",
+    ] {
+        let posed = |b: topo::AtRestBody<f64>, c: topo::AtRestBody<Interval>| match what {
+            "turned about a generic axis" => {
+                (moved(&b, &generic_turn()), moved(&c, &generic_turn()))
+            }
+            "a hundred units off" => (moved(&b, &far), moved(&c, &far)),
+            "mirrored across a generic plane" => (
+                mirrored_across_a_generic_plane(&b),
+                mirrored_across_a_generic_plane(&c),
+            ),
+            _ => (b, c),
+        };
+        let s = if what == "every length times 1.1" {
+            1.1
+        } else {
+            1.0
+        };
+        let (float, interval) = posed(wedge_through_a_collar(s), wedge_through_a_collar(s));
+        let (float, interval) = (float.into_body(), interval.into_body());
+        let float = embedding(&float);
+        assert_eq!(
+            float.verdict,
+            Embedding::Embedded,
+            "the wedge through the collar {what} at f64: {float:?}"
+        );
+        let interval = embedding(&interval);
+        if what == "turned about a generic axis" {
+            assert!(
+                matches!(
+                    interval.verdict,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        shared: SharedCell::Edge(_),
+                        ..
+                    })
+                ),
+                "the wedge through the collar {what} at Interval refuses at the wall's cell past its arc's end: {interval:?}"
+            );
+        } else {
+            assert_eq!(
+                interval.verdict,
+                Embedding::Embedded,
+                "the wedge through the collar {what} at Interval: {interval:?}"
+            );
+        }
+    }
 }
 
 /// **A notched rod holds across its reflex corners in every pose and
@@ -8833,7 +8913,7 @@ fn pencil_cut<T: Scalar>(
 /// reading: every one refuses `Departure` on a pair that holds a plane,
 /// at `f64` and at `Interval`. The bodies are honest; the refusal is the
 /// missing reading of a corner of two curves
-/// (`work/embed/departure-reads-no-curved-corner-off-its-shared-edge.md`),
+/// (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`),
 /// and when that corner is read these bodies are embedded and the pin
 /// moves. The cut tilted toward `+x` does not split at `Interval`, a
 /// build limit matched by its variant

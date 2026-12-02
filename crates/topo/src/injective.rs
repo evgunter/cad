@@ -1044,6 +1044,16 @@ impl Side {
         if s.axis() == Axis::U { (s, t) } else { (t, s) }
     }
 
+    /// The rectangle's side across from this one.
+    fn far(self) -> Self {
+        match self {
+            Self::XLo => Self::XHi,
+            Self::XHi => Self::XLo,
+            Self::YLo => Self::YHi,
+            Self::YHi => Self::YLo,
+        }
+    }
+
     /// `+1` where the rectangle lies above the side on its axis.
     fn into(self) -> f64 {
         match self {
@@ -1490,16 +1500,26 @@ impl<'a> Presented<'a> {
         self.image((x, x), (y, y))
     }
 
+    /// **The chart's derivative across side `s` over the rectangle,
+    /// turned into it**: the direction the face leaves `s` in, which
+    /// [`sign_on`] reads a zero side's departure along.
+    fn leaving(&self, s: Side) -> Vec3<Interval> {
+        let (fx, fy, _) = self.jet();
+        let f = match s.axis() {
+            Axis::U => fx,
+            Axis::V => fy,
+        };
+        f * at(s.into())
+    }
+
     /// The unit axes a [`Zero::Point`]'s corner leaves into the rectangle
-    /// along, read off the rectangle's jet: `Φ_x` and `Φ_y` turned toward
-    /// the sides' far ends. `None` for any other zero.
+    /// along ([`Presented::leaving`] each side). `None` for any other zero.
     fn corner_axes(&self) -> Option<[Vec3<f64>; 2]> {
         let Zero::Point(s, t, _) = self.zero else {
             return None;
         };
         let (xs, ys) = Side::by_axis(s, t);
-        let (fx, fy, _) = self.jet();
-        Some([unit(vmid(fx) * xs.into())?, unit(vmid(fy) * ys.into())?])
+        Some([unit(vmid(self.leaving(xs)))?, unit(vmid(self.leaving(ys)))?])
     }
 
     /// The outward unit normal at the middle of the side on the shared
@@ -1622,10 +1642,10 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 /// **Whether some of `ranges` reaches into the span `want`**, each moved
 /// by whole turns where the axis is periodic: an edge that meets the span
 /// only at its end, or not at all, reaches none of it. The span's ends
-/// are taken [`few_ulps`] in, as [`covered`] takes them, since a range
-/// placed by whole turns is rounded outward: an ε concession, since an
-/// edge that truly runs that little into the cell reads as not reaching
-/// it. A span no wider than that is reached by every range.
+/// are taken [`few_ulps`] in, as [`covered`] takes them, a range placed
+/// by whole turns being rounded outward. **That is an ε concession**:
+/// an edge that truly runs that little into the cell reads as not
+/// reaching it. A span no wider than that is reached by every range.
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
     if want.0 >= want.1 {
@@ -2153,8 +2173,10 @@ fn placed(
 }
 
 /// **Whether a cell every near line puts on its non-face side holds
-/// none of the face.** No near line crosses the cell and every other
-/// edge is clear of its ball, so the cell holds no boundary: it is
+/// none of the face.** No near line crosses the cell, a line on whose
+/// face side it lies meets it only at its edges' ends ([`meets`]), and
+/// every other edge is clear of its ball, so the cell holds no boundary
+/// in its interior: it is
 /// wholly in the face or wholly out. It is out where one of the lines
 /// TOUCHES it — the cell's points beside the line are then on its
 /// non-face side — along an edge that covers the cell's whole side, so
@@ -2571,8 +2593,9 @@ fn whole_space() -> Vec3<Interval> {
 ///   does not present.
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
-///   puts it on its non-face side and one of them touches it along an
-///   edge that covers its side ([`vacuous`]), or it lies on a cone's
+///   whose edges reach it ([`meets`]) puts it on its non-face side and
+///   one of them touches it along an edge that covers its side
+///   ([`vacuous`]), or it lies on a cone's
 ///   other nappe: each a cell that lies off the face. A rectangle
 ///   however thin beside a shared line is presented and read.
 /// - A face whose lines or nappe contradict its extent ([`face_extent`])
@@ -2644,8 +2667,9 @@ fn present_chart_in<'a>(
     let (mut x, mut y) = (within(Axis::U), within(Axis::V));
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
-    // Whether some near line has the cell on its face side: then no
-    // line it lies outside of can say the cell holds none of the face.
+    // Whether some near line whose edges reach the cell has it on its
+    // face side: then no line it lies outside of can say the cell holds
+    // none of the face.
     let mut inside = false;
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
     for &ei in &piece.local.edges {
@@ -2709,8 +2733,8 @@ fn present_chart_in<'a>(
             // the gap is no wider than the cell: then the rectangle is
             // widened to it, a superset still, so a side lies on it.
             let reach = hi - lo;
-            let clips_it =
-                !((sigma > 0.0 && line.hi() < lo - reach) || (sigma < 0.0 && line.lo() > hi + reach));
+            let clips_it = !((sigma > 0.0 && line.hi() < lo - reach)
+                || (sigma < 0.0 && line.lo() > hi + reach));
             beside.push((side, line, ei, clips_it));
         }
     }
@@ -8177,17 +8201,13 @@ fn sign_on(
             },
         )
     };
-    let (fx, fy, fxy) = p.jet();
+    let (_, _, fxy) = p.jet();
     let image = p.whole();
     let grad_norm = psi.gradient_norm();
-    let leaving = |axis: Axis| {
-        let f = match axis {
-            Axis::U => fx,
-            Axis::V => fy,
-        };
-        psi.rate(image, f) / (grad_norm * f.norm())
+    let departs = |s: Side| {
+        let f = p.leaving(s);
+        levered_sign(psi.rate(image, f) / (grad_norm * f.norm()), arm?, band)
     };
-    let departs = |s: Side| levered_sign(leaving(s.axis()) * at(s.into()), arm?, band);
     match &p.zero {
         Zero::None => interval_sign_as(
             centred(psi, p, p.x, p.y)?,
@@ -8789,26 +8809,22 @@ fn anchor(x: &Piece<'_>, near: &Near) -> Option<Point3<Interval>> {
     Some(carrier.eval(span.0))
 }
 
-/// The heuristic direction a presented face leaves `q` in: toward its
-/// rectangle's middle, or, across a curved side, toward the middle of
-/// the rectangle's far side, which the face's side reaches. Chooses a
-/// separator; decides nothing.
+/// The heuristic direction a presented face leaves `q` in: across a
+/// zero side, the middle of [`Presented::leaving`] that side, what
+/// [`sign_on`] decides it by; across a curved side, toward the middle of
+/// the rectangle's far side; otherwise toward the rectangle's middle.
+/// Chooses a separator; decides nothing.
 fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
-    let mut x = geom::mid_param(p.x.0, p.x.1);
-    let mut y = geom::mid_param(p.y.0, p.y.1);
-    if let &Zero::Curve(s, _) = &p.zero {
-        let far = match s {
-            Side::XLo => Side::XHi,
-            Side::XHi => Side::XLo,
-            Side::YLo => Side::YHi,
-            Side::YHi => Side::YLo,
-        };
-        match s.axis() {
-            Axis::U => x = p.bound(far),
-            Axis::V => y = p.bound(far),
-        }
+    let toward = |x: f64, y: f64| unit(pmid(p.image((x, x), (y, y))) - q);
+    let (x, y) = (geom::mid_param(p.x.0, p.x.1), geom::mid_param(p.y.0, p.y.1));
+    match &p.zero {
+        &(Zero::Side(s, _) | Zero::Past(s, _) | Zero::Through(s, _, _)) => unit(vmid(p.leaving(s))),
+        &Zero::Curve(s, _) => match s.axis() {
+            Axis::U => toward(p.bound(s.far()), y),
+            Axis::V => toward(x, p.bound(s.far())),
+        },
+        Zero::None | Zero::Corner(..) | Zero::Point(..) => toward(x, y),
     }
-    unit(pmid(p.image((x, x), (y, y))) - q)
 }
 
 /// **The normal of a plane through a vertex that parts two parts each
@@ -9973,6 +9989,40 @@ mod presentation_rows {
         }
     }
 
+    /// **A zero side's heading is the face's way off it, on a rectangle
+    /// with no width across it**: a unit cylinder's cell past its ruling
+    /// `u = 0.3`, `4e-14` rad wide, the side `XLo` on the ruling. The
+    /// rectangle's middle lies on the ruling, so a heading aimed at it
+    /// runs along the ruling and no plane through the ruling is oriented
+    /// by it; the heading is the tangent `(−sin u, cos u, 0)` turned into
+    /// the cell. Red if the heading aims at the rectangle's middle again.
+    #[test]
+    fn a_zero_sides_heading_on_a_sliver_is_the_faces_way_off_it() {
+        let cyl = cylinder();
+        let u = 0.3_f64;
+        for (side, x, sign) in [
+            (Side::XLo, (u, u + 4e-14), 1.0),
+            (Side::XHi, (u - 4e-14, u), -1.0),
+        ] {
+            let sliver = Presented {
+                surface: &cyl,
+                map: Map::Chart,
+                x,
+                y: (0.0, 1.0),
+                zero: Zero::Side(side, Along::default()),
+                corner: false,
+                cache: Cache::default(),
+            };
+            let q = Point3::new(u.cos(), u.sin(), 0.0);
+            let h = super::heading(&sliver, q).expect("a heading");
+            let want = Vec3::new(-u.sin(), u.cos(), 0.0) * sign;
+            assert!(
+                h.dot(want) > 1.0 - 1e-9,
+                "{side:?}: the heading {h:?} is the tangent into the cell {want:?}"
+            );
+        }
+    }
+
     /// An edge of one use, from `a` to `b` in its loop, whose chart image
     /// holds `held` at `at`.
     fn rim(n: u64, ends: [u64; 2], held: Axis, at: f64, a: (f64, f64), b: (f64, f64)) -> Rim {
@@ -11008,10 +11058,7 @@ mod presentation_rows {
         for ((cu, cv), (su, sv), local) in corners {
             // On the `u` line's face side past its edge's end, and on
             // the `v` line's past its.
-            for cell in [
-                (span(cu, su), span(cv, -sv)),
-                (span(cu, -su), span(cv, sv)),
-            ] {
+            for cell in [(span(cu, su), span(cv, -sv)), (span(cu, -su), span(cv, sv))] {
                 for turn in [0.0, TURN] {
                     let (u, v) = turned(cell, turn);
                     assert_eq!(
@@ -14460,9 +14507,15 @@ mod presentation_rows {
     fn a_face_through_the_unshared_arc_of_a_side_is_not_certified() {
         let upper = glued_wall(true);
         let mut climbing = glued_wall(false);
-        // Run down the ruling, the face on its left: at `u > 0.3`.
+        // Run down the ruling, the face on its left: at `u > 0.3`. Its
+        // carrier is the ruling's own line, so a plane through it is
+        // the one plane through the ruling.
         let ruling = rim(31, [2, 9], Axis::U, 0.3, (0.3, 1.0), (0.3, 1.5));
         climbing.edges[1] = Rim {
+            arc: Some((
+                Curve3::line(on_cyl(0.3, 0.0), geom_core::UnitVec3::exact_z()),
+                (iv0(1.0), iv0(1.5)),
+            )),
             uses: vec![Use {
                 plus: false,
                 ..ruling.uses[0].clone()

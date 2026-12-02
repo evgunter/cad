@@ -1,11 +1,12 @@
 ---
 id: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 kind: issue
-title: zero_of reads Local where the cell holds a shared vertex that no zero side holds and that is the corner of no one pair of its clips, so a torus beside a coaxial seam refuses Departure
-status: open
+title: present_chart_in reads Local at the end of a clip's edge: the clip's edges run on past their ends do not cover the cell's side, so a cell at or past that end refuses at every depth
+status: dispatched
 opened: 2026-11-21
 priority: P0
 cost: M
+branch: embedchart/clip-end-cover
 ---
 
 
@@ -89,3 +90,67 @@ other names no zero. Measured on `embed/clip-vertex-measure` (main
   answered on one side: reading the vertex does not sign the pair. Both
   faces leave the circle's plane to one side, and the graph separator
   does not read a side past the shared cell.
+
+## Re-measured: no refusal reaches `zero_of`; the exit is the cover check at a clip's end (EMBEDCHART, 2026-12-02)
+
+On main (`6bc8d9a623`, `embedchart/remeasure-main-a` `2bad554b95`) and on stuck-typing's head (`e8d3e2cd5f`, `embedchart/remeasure-stuck-a` `11051d7971`), alike: `tangs_tube_on_a_latitude` and `a_wedge_on_the_ruling…` hold. `germ_circle_torus::a_coaxial_seam…` refuses 3 of 8 asks: one torus `Of(Side)`, the other `Local` at `present_chart_in`'s `!sides_are_the_faces(..)` return, depth 40, in the cell at `u = π/4`, the end of its clip's edge. `parallel_cylinder_join::a_seam_lying_on_the_other_wall…` refuses 6 of 28: the cylinder `Local` at the same return, against a cylinder `Of(Past)` or a plane `Structural` at `beside_curve`'s unread-corner arm. No trace on either tree shows a `Local` from `zero_of`.
+
+**The row is re-scoped (title changed, id kept) to that return**: a clip's edges, run on past their ends, do not cover the cell's side, so a cell at or beyond the end of a clip's edge reads `Local` at every depth. It is the same exit as the corner shape of `vacuous-reads-a-cell-at-a-corner-local-at-every-depth`, the lone clip's end and the iso-end pair of `a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`, and the 12 cylinder partners of `departure-reads-no-curved-corner-off-its-shared-edge` (`embedchart/remeasure-main-b`); one unit takes them all: `embedchart/clip-end-cover`.
+
+## Traced, and the half that is fixed (EMBEDCHART, `embedchart/clip-end-cover`, 2026-12-02)
+
+Every witness's refusing cell was printed at the return, with each
+clip's edges, their ranges, the run-on and the corner's other edges
+(`embedchart/clip-end-cover-measure`, `TMP_CE`). Two shapes, and in
+both the clip the check refuses is one the cell should never have
+taken: **a line whose edge meets the cell only at its end**, so the
+line bounds none of the cell, was clipped and asked to cover the side.
+
+- **A convex corner, the cell past one edge's end** (outside the face):
+  `parallel_cylinder_join::a_seam_lying_on_the_other_wall…` (4 of its
+  6 refusals: cylinder `4v1`, corner `(π, 0.5)`, the ruling `u = π`
+  over `v ∈ [0, 0.5]`, the cell `v ∈ (0.5, 0.504)` above it, the arc
+  `v = 0.5` touching it from outside), the lone clip's end beside a
+  seam (`wedge_through_a_full_turn_collar::every_wedge…`, 18 of 293),
+  and the two halves of one cylinder
+  (`emit_union_seam_rank`, both faces `Local`). The ruling's face side
+  made the cell "inside", so `vacuous` was never asked, and the ruling
+  was clipped and did not cover. **Fixed**: an edge bounds a cell, or
+  has it on its face side, only where it reaches the cell's span along
+  its line (`meets`); the cell is then read `Vacuous` by the arc.
+- **A reflex corner whose vertex lies on the cell's side** (the cell
+  inside the face, which fills it): `germ_circle_torus::a_coaxial_seam…`
+  (torus `4v3`, vertex at `(π/4, −0.5236)` on the cell's `XLo` side),
+  the three `germ_plane_torus_chord` corner tests (the bar's vertex at
+  `(0, 2.73008)`, the seam continuing past it; the box edge's and the
+  one-face torus's at `u = π/2`), and the other 2 of
+  `a_seam_lying_on_the_other_wall`'s 6 (cylinder `4v3`, vertex
+  `(3.7245062, 0.5)` on the cell's top side). The line leaving the
+  vertex away from the cell (the coaxial seam's `v = −0.5236`, the
+  bar's parallel `v = 2.73008`) was clipped though its edge meets the
+  cell only at the vertex: **fixed**, it is no longer taken. What is
+  left is the other line, the one the cell's side lies on: its edge
+  covers the side only on one side of the vertex, as the face goes on
+  across the line past it, outside the cell. `Local` is still returned
+  there, at every depth, and that is now this row's exit.
+
+**What is left: a design question.** For a cell whose side holds a
+reflex corner's vertex, the face fills the cell, so the cell itself is
+a sound presentation, with no side there (it cuts nothing). But no
+zero names the vertex then: it lies mid-side, the shared edge leaves
+it away from the cell, and `zero_of`'s side through a vertex
+(`Zero::Through`) is read only where the pair shares no edge in reach
+and the side is a straight line's (the torus's `u = π/4` is a
+meridian circle). So presenting the cell turns the exit into a
+presented pair no separator parts (measured on a build that presented
+it: the coaxial seam's, the bar's, the box edge's and the one-face
+torus's pairs all then stop at `split:unparted`, depth 40). Whether to present it, and with
+what zero, is the question; the unit leaves `Local` in place.
+
+**The rounding of the end** is a third case, met twice: the box edge's
+cells whose grid side is `1.5707963267948963`, two ulps short of the
+vertex's `π/2`, straddle the reflex corner by those ulps (the
+documented reflex refusal, at every depth); and the wedge union
+turned at `Interval`, where an arc's end enclosure reaches `6e-15`
+into the cell past it
+(`a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it`).
