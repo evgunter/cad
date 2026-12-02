@@ -897,8 +897,7 @@ fn same_number<T: Real>(a: T, b: T) -> bool {
     if a.same_value(b) {
         return true;
     }
-    let poison = T::from_f64(f64::NAN);
-    let le_zero = |x: T| !x.select_le_zero(T::zero(), poison).is_poison();
+    let le_zero = |x: T| geom_core::size::le_zero(x) == Some(true);
     let d = a - b;
     le_zero(d) && le_zero(T::zero() - d)
 }
