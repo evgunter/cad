@@ -7409,6 +7409,7 @@ fn graph_read(
     let (chosen, _) = reaches
         .iter()
         .enumerate()
+        .filter(|(_, g)| std::env::var_os("TMP_OLDRUN").is_none() || gap(g) == 0.0)
         .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))?;
     let run = all.swap_remove(chosen);
     let mut others = reaches;

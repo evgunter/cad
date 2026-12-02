@@ -1772,7 +1772,7 @@ impl Sweep {
                 sweep: self,
                 injective,
                 shared: &shared,
-                at_refusal: if injective {
+                at_refusal: if injective && std::env::var_os("TMP_READON").is_none() {
                     AtRefusal::End
                 } else {
                     AtRefusal::ReadOn
