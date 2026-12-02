@@ -81,6 +81,11 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
     let lip = made.rim_in(&body, 0, lantern_rims::LIP);
+    let f = fillet_edges(&body, &lip, 1e200, t).expect_err("no ball this large is built");
+    assert!(
+        matches!(f.error, BlendError::RadiusHeadroom { radius, .. } if radius == 1e200),
+        "1e200: predicate 1 answers: {f:?}"
+    );
     for size in [1.5e308, f64::MAX] {
         let f = fillet_edges(&body, &lip, size, t).expect_err("no ball this large is built");
         assert!(
