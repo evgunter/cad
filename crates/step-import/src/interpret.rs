@@ -625,7 +625,8 @@ impl Refusal {
                  ε_in"
             ),
             Self::HalfAngle { ref refusal } => format!(
-                "a cone's semi-angle: {refusal}, which no kernel construction takes at any ε_in"
+                "the file states a cone whose {refusal}, which no kernel construction takes at \
+                 any ε_in"
             ),
             Self::LengthUnread {
                 what,

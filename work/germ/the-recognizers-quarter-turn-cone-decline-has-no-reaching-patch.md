@@ -17,7 +17,7 @@ reads the slope `tan α = Δρ/Δh` off two curvature samples and declines,
 `Recognition::IllConditioned { kind: Cone, margin }`, where
 `HalfAngle::new(atan(slope))` refuses. Since the slope is positive and
 finite by then, that refusal is `Right` alone: `atan` rounds to
-`RIGHT`, which needs `slope ≥ ~1.6e16`. The margin is the samples'
+`RIGHT`, which `atan` does from `slope ≈ 5.805e15` (glibc; `1.6e16` is `1/(π/2 − RIGHT)`, where the true `atan` passes `RIGHT`). The margin is the samples'
 separation along the axis, `|h₂ − h₀|` (`:687`).
 
 No row reaches that decline, and mutant J (the decline returns
@@ -26,16 +26,20 @@ step-import row.
 
 ## Why no patch reaches it
 
-- **The slope it needs is rounding.** `slope ≥ 1.6e16` says `|Δh|` is
-  at most ~6e-17 of the radial run `Δρ`. `Δh` is a dot product of the
+- **The slope it needs is rounding.** `slope ≥ 5.8e15` says `|Δh|` is
+  at most ~1.7e-16 of the radial run `Δρ`. `Δh` is a dot product of the
   samples' difference with the estimated axis, whose own rounding is
-  about `2⁻⁵³·|Δp|` ≈ 1.1e-16 of that run. The decline therefore
+  about `2⁻⁵³·|Δp|` ≈ 1.1e-16 of that run, the same order. The decline therefore
   fires only where the computed `Δh` is below one rounding of the
   product that computes it: the true geometry of the patch does not
   decide it.
+- **And far earlier** (the S4 fix pass's review): `Δh` is already pure
+  rounding once the slope passes about `1e8·√(Δρ/ρ₀)`, far below the
+  `atan` threshold, so no slope the estimator reads near it reflects
+  the patch.
 - **The axis is no better.** On a cone that steep the larger principal
-  curvature is `cos α / ρ` ≈ 6e-17/ρ, so its centre (`curvature_at`,
-  `CurvatureSample::centre`) lies ~1.6e16·ρ along the normal, and the
+  curvature is `cos α / ρ` ≈ 1.7e-16/ρ, so its centre (`curvature_at`,
+  `CurvatureSample::centre`) lies ~5.8e15·ρ along the normal, and the
   axis is the direction between two such centres. Its error in angle is
   of the order of the rounding of those centres relative to their
   separation, again ~1e-16, which moves `Δh` by as much as it is.

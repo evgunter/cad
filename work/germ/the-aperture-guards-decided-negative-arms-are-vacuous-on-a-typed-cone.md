@@ -62,8 +62,12 @@ negative arms rather than typed as invariants:
   (`crates/sweep/src/revolve/axis.rs`, `classify_segment`'s oblique
   line): the angle is `atan(|Δr|/|Δz|)` of two finite deltas, `Δr`
   read clear of the band's zero, so the quotient is a positive `f64`
-  (a subnormal at worst) and its arctangent never rounds to zero. The
-  variant's doc says so. Its row pins `Right`.
+  (a subnormal at worst) and its arctangent never rounds to zero, while
+  the deltas are finite. No gate bounds a profile's coordinates (the
+  deferred session box, D4 ¶4), so a delta that overflows to `∞` would
+  reach `Zero` (or `NaN`): the halves are unreached by any model-sized
+  profile, not by every one. The variant's doc says so. Its row pins
+  `Right`.
 - step-import's `estimate_cone` (`crates/step-import/src/recognize.rs`):
   `cone_pose` has already refused a slope that is not finite and
   positive, so the mint can refuse `Right` alone, and that one is

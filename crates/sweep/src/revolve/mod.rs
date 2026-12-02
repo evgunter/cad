@@ -653,15 +653,20 @@ pub enum RevolveError {
     /// ([`geom::HalfAngle::new`]): the wall's line is so far off the
     /// axis's direction, though the band reads it oblique, that its
     /// angle to the axis rounds to a quarter turn (a rise along the axis
-    /// under one part in 10¹⁶ of its radial run): the refusal is
+    /// under about 1.7 parts in 10¹⁶ of its radial run): the refusal is
     /// `Right`.
     ///
-    /// The mint's other refusals are reached by no profile. The angle is
-    /// `atan(|Δr|/|Δz|)` of two finite deltas, so it is no NaN and
-    /// bounded; and the band read `Δr` clear of its zero, so the quotient
-    /// is at least that zero over the largest finite `Δz`, a positive
-    /// number (a subnormal at worst) for any zero above ~1e-15 m, and
-    /// its arctangent does not round to zero. They are listed in
+    /// The mint's other refusals are reached by no profile whose deltas
+    /// are finite. The angle is then `atan(|Δr|/|Δz|)` of two finite
+    /// numbers, so it is no NaN and bounded; and the band read `Δr`
+    /// clear of its zero, so the quotient is at least that zero over the
+    /// largest finite `Δz`, a positive number (a subnormal at worst) for
+    /// any zero above ~1e-15 m, and its arctangent does not round to
+    /// zero. A delta can overflow, though: no gate bounds a profile's
+    /// coordinates (the session box, D4 ¶4, is deferred in `profile`), so
+    /// a line between `z` near `−f64::MAX` and near `f64::MAX` has
+    /// `Δz = ∞` and the mint refuses `Zero` (with `Δr` also infinite,
+    /// `NaN`). Those halves are listed in
     /// `work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`.
     WallHalfAngle {
         /// Canonical index of the loop.
