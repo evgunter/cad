@@ -890,16 +890,14 @@ pub(super) fn of_listed<
 fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band) -> Section<T> {
     let &geom::Surface::Torus {
         frame: carrier_frame,
-        ring: torus_ring,
+        ring,
         ..
     } = t
     else {
         return Section::Intractable;
-    }; let big_r = torus_ring.major_radius(); let r = torus_ring.minor_radius();
+    };
+    let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (c, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    if geom::require_ring_torus(big_r, r, band).is_err() {
-        return Section::Intractable;
-    }
     let a = UnitVec3::squared(axis);
     match *p {
         geom::Surface::Plane { frame, .. } => {

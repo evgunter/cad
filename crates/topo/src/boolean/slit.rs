@@ -1718,10 +1718,6 @@ pub(super) const RIDER_ON_PLANE: &str = "bool_rider_on_plane";
 /// under.
 pub(super) const RIDER_ON_CURVED: &str = "bool_rider_on_curved";
 
-/// The rows [`carrier_on_surface`] decides a torus face a ring under, its
-/// tube and then its ring ([`geom_brep::variety::Variety::of`]).
-const RIDER_RING_TORUS: geom::RingSites = geom::RingReader::BooleanRider.sites();
-
 /// The site [`clears_plane`] decides a spline's control point beyond a
 /// plane under.
 const RIDER_HULL_OFF: &str = "bool_rider_hull_off_plane";
@@ -1955,10 +1951,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         _ => return Ok(Placed::Unread(EdgeInFaceGap::SplineFace)),
     };
     // The certificate holds only on a carrier whose residual is its whole
-    // variety: a torus decided not a ring is unread, its between-sample
-    // bound being a ring's, and one whose ring is in band escalates.
+    // variety (a torus holds a ring, whose is).
     let refused = |diag| BooleanError::coincidence(coincide, DeclarationRead::Moot, diag);
-    let Some(variety) = Variety::of(surface, RIDER_RING_TORUS, band).map_err(refused)? else {
+    let Some(variety) = Variety::of(surface) else {
         return Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread));
     };
     let points = match samples {
@@ -1969,23 +1964,16 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         return Ok(Placed::Off);
     }
     match *surface {
-        geom::Surface::Torus {
-            frame,
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
-            let (center, axis) = (frame.origin(), frame.axis_unit());
-            torus_between(
-                &points,
-                geom::Line {
-                    origin: center,
-                    dir: axis,
-                },
-                (major_radius, minor_radius),
-                band,
-            )
-            .map_err(refused)
-        }
+        geom::Surface::Torus { frame, ring, .. } => torus_between(
+            &points,
+            geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            },
+            (ring.major_radius(), ring.minor_radius()),
+            band,
+        )
+        .map_err(refused),
         _ => Ok(Placed::On),
     }
 }
@@ -2130,7 +2118,7 @@ fn spiric_on_curved<T: Decide>(
     {
         return Ok(unread);
     }
-    let Some(variety) = Variety::of(surface, RIDER_RING_TORUS, band).map_err(refused)? else {
+    let Some(variety) = Variety::of(surface) else {
         return Ok(unread);
     };
     let points: Vec<_> = [T::from_f64(0.25), T::from_f64(0.5), T::from_f64(0.75)]

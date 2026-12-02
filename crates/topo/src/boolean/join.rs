@@ -4313,7 +4313,7 @@ fn pt_germ_frame<T: Decide>(
     let (c, a) = (torus_frame.origin(), torus_frame.axis_unit());
     let carried = || FrameError::Desync("plane×torus classification carried another carrier");
     let circle = |curve: geom::Curve3<T>| match curve {
-        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => { let big_r = ring.major_radius();
+        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
             Ok(SectionLoop {
                 axis: frame.axis_line(),
@@ -4326,7 +4326,7 @@ fn pt_germ_frame<T: Decide>(
     let split = section
         .as_ref()
         .ok()
-        .and_then(|s| LoopSplit::plane_torus(s, (c, a.get(), big_r), n.get()));
+        .and_then(|s| LoopSplit::plane_torus(s, (c, a.get(), ring.major_radius()), n.get()));
     let two = |loops| match split {
         Some(split) => Ok(Some(SectionLoops::Two { loops, split })),
         None => Err(carried()),

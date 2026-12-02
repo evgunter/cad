@@ -7752,12 +7752,8 @@ pub(crate) fn tier3_local_checks_marked<
                 // after `r > 0` has held, because `R − r` metered against
                 // a nonpositive `r` would quote it: at `r = −R` the
                 // difference reads `2R`, definitely positive.
-                if let Surface::Torus {
-                    ring,
-                    ..
-                } = surface
-                {
-                    match geom::ring_torus(*major_radius, *minor_radius, band) {
+                if let Surface::Torus { ring, .. } = surface {
+                    match geom::ring_torus(ring.major_radius(), ring.minor_radius(), band) {
                         Ok(decided) => {
                             if let Some(verdict) = Refused::of(decided, band) {
                                 errors.push(ValidationError::DegenerateTorus {
@@ -8022,7 +8018,7 @@ pub(crate) fn tier3_local_checks_marked<
         } else {
             let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band)
             else {
-                continue; let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); // unreachable on tier-1 input
+                continue; // unreachable on tier-1 input
             };
             let wrap = curve.description().is_wrap();
             let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);

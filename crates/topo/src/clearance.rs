@@ -4316,7 +4316,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let curve = e.certified()?;
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
-            let carrier = curve.carrier().map_scalar(|x| lift.of(x)).with_span_memo();
+            let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
             let uses = hes
@@ -4340,7 +4340,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             out.edges.push(Rim {
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
-                    .then(|| curve.carrier().map_scalar(|x| Bounds::lo(x))),
+                    .then(|| stated_conic(curve.carrier()))
+                    .flatten(),
                 arc: Some((carrier, span)),
                 ends,
                 uses,
@@ -5464,6 +5465,20 @@ pub fn embedded<T: geom_core::Certifies + CertifiedBounds>(
 /// [`ClearanceLane::certified`] holds. Why a wiring row compares
 /// pointers rather than outputs: `certified_enclosure_impl_census`'s
 /// module doc.
+/// **A conic carrier as the body stores it**, each scalar its bracket's
+/// lower end: the stored conic itself where the body's scalar is a
+/// point scalar. `None` for any other kind, which no stated reading
+/// compares ([`crate::injective`]'s `one_stated_conic`).
+fn stated_conic<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
+    use geom::Curve3;
+    let lo = |x: T| Bounds::lo(x);
+    match carrier {
+        Curve3::Circle(c) => Some(Curve3::Circle(c.map_scalar(|at| at.map_scalar(lo), lo))),
+        Curve3::Ellipse(e) => Some(Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lo), lo))),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod wiring_rows {
     use super::ClearanceLane;
@@ -8219,3 +8234,4 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+

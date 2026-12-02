@@ -1922,7 +1922,7 @@ fn plane_wall_case<T: Decide>(
         let loops = |l1, l2| {
             Ok(SectionCase::Loops {
                 loops: [l1, l2],
-                split: LoopSplit::plane_torus(&section, (center, axis, major_radius), normal)
+                split: LoopSplit::plane_torus(&section, (center, axis, ring.major_radius()), normal)
                     .ok_or_else(carried)?,
             })
         };

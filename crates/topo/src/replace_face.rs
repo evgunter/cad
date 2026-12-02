@@ -1436,8 +1436,8 @@ fn transport_curve<T: Decide>(
                         // own rounding (`moved_radius_rows`'s near-axis
                         // parallel reads the difference).
                         let h = (c - center).dot(axis);
-                        let cos_v = (radius - *major_radius) / *minor_radius;
-                        let sin_v = h / *minor_radius;
+                        let cos_v = (radius - major_radius) / minor_radius;
+                        let sin_v = h / minor_radius;
                         let moved = moved_radius(radius + d * cos_v, band)?;
                         Some((
                             Curve3::Circle(geom::Circle::new(
@@ -1449,7 +1449,7 @@ fn transport_curve<T: Decide>(
                     } else {
                         // A meridian (tube) circle: the tube centre is
                         // fixed and the radius moves with the minor.
-                        let moved = moved_radius(*minor_radius + d, band)?;
+                        let moved = moved_radius(minor_radius + d, band)?;
                         Some((
                             Curve3::Circle(geom::Circle::new(*carrier_frame_39, moved)),
                             None,
@@ -1502,11 +1502,11 @@ pub(crate) fn translate_curve<T: Real>(curve: &Curve3<T>, delta: Vec3<T>) -> Cur
             frame: carrier_frame,
             ring,
             offset,
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); Curve3::Spiric {
+        } => Curve3::Spiric {
             frame: carrier_frame.with_origin(carrier_frame.origin() + delta),
-            ring: S3B_RING(*major_radius, *minor_radius),
+            ring: *ring,
             offset: *offset,
-        } },
+        },
         // A translation is affine: the net's image, knots and weights
         // as they are held.
         Curve3::Nurbs(n) => Curve3::Nurbs(Arc::new(n.map_points(|p| p + delta))),

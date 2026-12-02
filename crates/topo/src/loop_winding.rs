@@ -476,7 +476,7 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
     let edge = |((c, (t0, t1)), fwd): Traversed<'_, T>| {
         SegmentQ::of(
             (
-                &c.map_scalar(|x| lane.lift(x)),
+                &lane.lift_carrier(c),
                 (lane.lift(t0), lane.lift(t1)),
             ),
             fwd,

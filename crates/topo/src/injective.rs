@@ -189,10 +189,6 @@ pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
 /// symmetric part of the projected chart's Jacobian, each column scaled
 /// by the rectangle's span on its axis, metres.
 pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone";
-/// The funnel rows of a torus's ring condition
-/// ([`geom::RingTorus::of_at`]): its minor radius, then its major radius
-/// less its minor radius, metres.
-pub(crate) const RING_TORUS: geom::RingSites = geom::RingReader::SelfIntersection.sites();
 
 // ------------------------------------------------- the lifted boundary
 
@@ -359,8 +355,8 @@ pub(crate) struct Rim {
     /// circles' frames one up to the signs of their axes, two ellipses
     /// one the other's exact restatement) name one exact conic, which
     /// their lifts, enclosures of it a rounding wide, cannot show as one
-    /// value ([`one_conic`]). `None` on a body held as enclosures,
-    /// and for null scaffolding.
+    /// value ([`one_conic`]). `None` on a body held as enclosures, for
+    /// a carrier that is no conic, and for null scaffolding.
     pub(crate) stated: Option<Curve3<f64>>,
     /// The vertices at the curve's start and end.
     pub(crate) ends: [VertexKey; 2],
@@ -647,7 +643,7 @@ pub(crate) enum Outcome {
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
 /// parameter domain covers its carrier at most once, which the face's
-/// validation owns. A torus is, where `R > r`.
+/// validation owns. A torus is: it holds a ring ([`geom::RingTorus`]).
 ///
 /// **A spindle sheet is, where its datums are a sheet's**
 /// ([`geom::spindle_sheet`]: `−r < R ≤ r`, `R ≠ 0`, so `r > 0`). Off its
@@ -665,11 +661,7 @@ pub(crate) enum Outcome {
 ///
 /// # Errors
 ///
-/// The torus that is not decided a ring, carrying the convention's
-/// refusal ([`geom_brep::TorusRefusal`]): a half decided outside it, or
-/// a half the band cannot decide, which escalates as its own margin and
-/// is never read as the definite miss. A spindle sheet whose datums the
-/// band does not decide a sheet's. A free-form carrier, which no kind
+/// A spindle sheet whose datums the band does not decide a sheet's. A free-form carrier, which no kind
 /// makes injective: its own pairs go to the monotone arm.
 pub(crate) fn by_kind(
     face: FaceKey,
@@ -680,17 +672,8 @@ pub(crate) fn by_kind(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone { .. }
-        | Surface::Sphere { .. } => Ok(()),
-        Surface::Torus {
-            ring,
-            ..
-        } => { let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius(); geom_brep::TorusRefusal::require_at(*major_radius, *minor_radius, RING_TORUS, band)
-            .map(|_| ())
-            .map_err(|refusal| EngineRefusal::TorusNotRing {
-                face,
-                side: Which::First,
-                refusal: Box::new(refusal),
-            }) },
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => Ok(()),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -7842,15 +7825,15 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         (
             &(Surface::Torus {
                 frame: torus_frame,
-                ring: torus_ring,
+                ..
             }
             | Surface::Spindle {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ..
             }),
             Axis::U,
-        ) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+        ) => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let radial = torus_frame.radial(b);
             Some(Trig {
@@ -7862,15 +7845,15 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         (
             &(Surface::Torus {
                 frame: torus_frame,
-                ring: torus_ring,
+                ..
             }
             | Surface::Spindle {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ..
             }),
             Axis::V,
-        ) => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
+        ) => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let (s, c) = b.sin_cos();
             Some(ring(

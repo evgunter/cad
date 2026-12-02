@@ -2351,7 +2351,7 @@ fn one_carrier<T: Decide>(body: &Body<T>, fx: FaceKey, fy: FaceKey, band: Band) 
             }),
         ) => OneCarrier::Same { aligned: true },
         Ok(Ok(CarrierRelation::Distinct)) => OneCarrier::Distinct,
-        Ok(Err(refusal)) => OneCarrier::Unread(refusal.reported()),
+        Ok(Err(refusal)) => OneCarrier::Unread(Some(refusal.reported())),
         Err(_) => OneCarrier::Unread(None),
     }
 }
@@ -11458,15 +11458,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     match crate::boolean::carrier_pair_relation(body, a, body, b, band) {
         Ok(Ok(geom_brep::CarrierRelation::Distinct))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
-        // A torus off its ring convention is tier 3's finding; the
-        // patch door reads the pair as it reads one in band.
-        Ok(
-            Ok(_)
-            | Err(
-                geom_brep::CarrierEqError::Undecided { .. }
-                | geom_brep::CarrierEqError::OffRing { .. },
-            ),
-        ) => {
+        Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
             confirm_patch(body, (a, b), (band, region), reading, errors);
             return;
         }

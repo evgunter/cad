@@ -69,7 +69,7 @@
 
 use geom_brep::recourse::Refused;
 use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc, TorusConvention};
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Face, FaceKey};
@@ -249,20 +249,12 @@ fn carrier_desc_on<T: Decide>(
             radius: radius.get(),
             outward,
         }),
-        geom::Surface::Torus {
-            frame,
-            ring: torus_ring,
-            ..
-        } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius();
-            let (center, axis) = (frame.origin(), frame.axis_unit());
-            Some(CarrierDesc::Torus {
-                center,
-                axis,
-                major_radius: *major_radius,
-                minor_radius: *minor_radius,
-                outward,
-            })
-        }
+        geom::Surface::Torus { frame, ring, .. } => Some(CarrierDesc::Torus {
+            center: frame.origin(),
+            axis: frame.axis_unit(),
+            ring: *ring,
+            outward,
+        }),
         geom::Surface::Cone {
             frame, half_angle, ..
         } => {
@@ -487,26 +479,6 @@ pub enum NormalDecision {
     OnSurface,
 }
 
-/// The ring convention's `half`, as `band` decided it: `Ok` where it
-/// holds, and otherwise its escalation or its decided refusal.
-fn ring_half(
-    half: TorusConvention,
-    decided: Result<Decided, Indeterminate>,
-    band: Band,
-) -> Result<(), NormalAtError> {
-    let decided = decided.map_err(|diag| NormalAtError::Escalated {
-        decision: NormalDecision::Torus(half),
-        diag,
-    })?;
-    match Refused::of(decided, band) {
-        None => Ok(()),
-        Some(verdict) => Err(NormalAtError::DegenerateTorus {
-            convention: half,
-            verdict,
-        }),
-    }
-}
-
 /// A face's OUTWARD normal **at a point on it** — the same one door,
 /// widened from a planar datum to a point-dependent one.
 ///
@@ -595,30 +567,11 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => {
-            // A torus outside the ring convention has no regular chart: a
-            // nonpositive tube has no surface to be normal to, and a horn
-            // or spindle (`R ≤ r`) is singular ON its surface, where the
-            // tube meets the axis. The tube is asked first, since `R − r`
-            // alone passes a negative `r`.
-            if let geom::Surface::Torus {
-                ring,
-                ..
-            } = surface
-            {
-                ring_half(
-                    TorusConvention::Tube,
-                    geom::torus_tube(*minor_radius, band),
-                    band,
-                )?;
-                ring_half(
-                    TorusConvention::Ring,
-                    geom::ring_torus(*major_radius, *minor_radius, band),
-                    band,
-                )?;
-            }
             // The chart's own length scale, which turns `|∇F| − 1` (the
-            // elevation over it) into metres — not a curvature bound.
-            let arm = geom_brep::curvature_lever_arm(surface, p); let major_radius = ring.major_radius(); let minor_radius = ring.minor_radius();
+            // elevation over it) into metres — not a curvature bound. A
+            // torus holds a ring ([`geom::RingTorus`]), whose chart is
+            // regular.
+            let arm = geom_brep::curvature_lever_arm(surface, p);
             let grad = geom_brep::implicit_gradient(surface, p);
             let margin = Margin::levered(grad.norm() - T::one(), arm);
             match decide("bool_pierce_normal_on_chart", margin, band) {

@@ -837,13 +837,6 @@ pub(super) fn gate_maximal_faces<T: Decide>(
             Err(geom_brep::CarrierEqError::Escalated { rung, diag }) => {
                 return Err(BooleanError::plane_identity(rung, diag));
             }
-            Err(geom_brep::CarrierEqError::OffRing { torus, refusal }) => {
-                return Err(super::off_ring_torus(
-                    torus,
-                    refusal,
-                    [(operand, f1), (operand, f2)],
-                ));
-            }
         }
     }
     Ok(())
@@ -5031,10 +5024,6 @@ fn parents_distinct_from<T: Decide>(
 /// analytic carrier under.
 const SHEET_OFF_CARRIER: &str = "bool_spline_sheet_off_carrier";
 
-/// The rows [`spline_off_carrier`] decides a torus carrier a ring under,
-/// its tube and then its ring.
-const SHEET_RING_TORUS: geom::RingSites = geom::RingReader::BooleanSheet.sites();
-
 /// **Whether spline sheet `sheet` lies on analytic `carrier` along no
 /// piece**: true where every Bézier piece of the net (each cell between
 /// consecutive distinct breakpoints of both knot vectors, whatever their
@@ -5042,12 +5031,8 @@ const SHEET_RING_TORUS: geom::RingSites = geom::RingReader::BooleanSheet.sites()
 /// ([`geom_brep::variety::Variety`], under [`SHEET_OFF_CARRIER`]).
 ///
 /// False otherwise, which says only that the sheet is not certified off,
-/// never that it lies on the carrier. That covers three cases:
-/// - a piece with every point on the variety or in band;
-/// - a carrier the certificate does not hold for;
-/// - a torus whose ring (`R − r`, under [`SHEET_RING_TORUS`]) is in
-///   band, where [`geom_brep::variety::Variety::of`] escalates and this
-///   bool reads the escalation as not certified off.
+/// never that it lies on the carrier: a piece with every point on the
+/// variety or in band, or a carrier the certificate does not hold for.
 ///
 /// The certificate, and which carriers it holds for, is
 /// [`geom_brep::variety`]'s; the schedule is this reading's: five
@@ -5058,11 +5043,8 @@ fn spline_off_carrier<T: Decide>(
     band: Band,
 ) -> bool {
     use geom_brep::variety::{Piece, Variety};
-    let variety = match Variety::of(carrier, SHEET_RING_TORUS, band) {
-        Ok(Some(variety)) => variety,
-        // No member, or a torus's convention in band: not certified off
-        // either way, which is all this bool says.
-        Ok(None) | Err(_) => return false,
+    let Some(variety) = Variety::of(carrier) else {
+        return false;
     };
     // Clamped, so the first and last runs are the domain's ends.
     let breaks = |knots: &geom_core::spline::Knots<T>| -> Vec<T> { knots.breakpoints().collect() };

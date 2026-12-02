@@ -5504,7 +5504,7 @@ fn region_carries<T: geom_core::Certifies>(
 ) -> Vec<RegionCarry<T>> {
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
     let lift_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(|x| lane.lift(x)),
+        carrier: lane.lift_carrier(&e.carrier),
         carrier_id: e.carrier_id,
         t0: lane.lift(e.t0),
         t1: lane.lift(e.t1),
@@ -7502,6 +7502,12 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
+    /// A carrier at the walk's scalar as the interval carrier holding
+    /// it, each scalar through [`lift`](Self::lift)'s crossing as the
+    /// sealed lift it is ([`geom_core::lift::Certified`]), which a
+    /// spiric's ring crosses with — `quad_lane::lift_carrier`
+    /// (`wiring_rows` pins the pointer).
+    lift_carrier: fn(&geom::Curve3<T>) -> geom::Curve3<Interval>,
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them — `quad_lane::material_sign`
     /// (`wiring_rows` pins the pointer).
@@ -7529,6 +7535,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_cells: quad_lane::cut_face_cells::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
+            lift_carrier: quad_lane::lift_carrier::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }
     }
@@ -7538,6 +7545,11 @@ impl<T: geom_core::Certifies> QuadLane<T> {
     /// A value of the walk's scalar as the interval holding it.
     pub(crate) fn lift(self, x: T) -> Interval {
         (self.lift)(x)
+    }
+
+    /// A carrier of the walk's scalar as the interval carrier holding it.
+    pub(crate) fn lift_carrier(self, c: &geom::Curve3<T>) -> geom::Curve3<Interval> {
+        (self.lift_carrier)(c)
     }
 }
 
@@ -7946,6 +7958,12 @@ mod wiring_rows {
             geom_core::interval::Interval::from_certified::<T> as fn(_) -> _,
         ) {
             return Err("lift is not `Interval::from_certified`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_carrier,
+            quad_lane::lift_carrier::<T> as fn(_) -> _,
+        ) {
+            return Err("lift_carrier is not `quad_lane::lift_carrier`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().material_sign,

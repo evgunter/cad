@@ -172,7 +172,6 @@ pub(crate) struct TorusFaceRegion<T: geom_core::Real> {
     charted: Charted<T>,
     /// The torus's frame, as its surface holds it.
     frame: geom::Frame<T>,
-    major: T,
     minor: T,
     /// A spindle sheet's apex height ([`geom::sheet_apex`]), where its
     /// meridians leave it; `None` on a ring torus, which has no apex.
@@ -250,18 +249,14 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
     fn on(charted: Charted<T>, sense: bool, edges: Vec<Edge<T>>) -> Self {
-        let (frame, major, minor, apex) = match *charted.surface() {
-            geom::Surface::Torus {
-                frame,
-                ring: torus_ring,
-            } => { let major_radius = torus_ring.major_radius(); let minor_radius = torus_ring.minor_radius(); (frame, major_radius, minor_radius, None) },
+        let (frame, minor, apex) = match *charted.surface() {
+            geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle {
                 frame,
                 major_radius,
                 minor_radius,
             } => (
                 frame,
-                major_radius,
                 minor_radius,
                 Some(geom::sheet_apex(major_radius, minor_radius).height),
             ),
@@ -270,7 +265,6 @@ impl<T: Decide> TorusFaceRegion<T> {
         Self {
             charted,
             frame,
-            major,
             minor,
             apex,
             sense,
@@ -302,8 +296,6 @@ impl<T: Decide> TorusFaceRegion<T> {
         let (x, y, _) = self.frame().local(p);
         let rho = (x.powi(2) + y.powi(2)).sqrt();
         if self.apex.is_none() {
-            geom::require_ring_torus(self.major, self.minor, band)
-                .map_err(RegionRefusal::Escalated)?;
             crate::validate::decide_positive(FRAME_RADIUS, Margin::of(rho), band)
                 .map_err(RegionRefusal::Escalated)?;
         } else if crate::validate::decide(FRAME_RADIUS, Margin::of(rho), band)
@@ -388,11 +380,10 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
                 frame,
                 ring,
                 offset,
-            } => { let major = ring.major_radius(); let minor = ring.minor_radius();
+            } => {
                 let oval = Oval {
                     frame,
-                    major,
-                    minor,
+                    ring,
                     offset,
                 };
                 pieced_edge_hit(

@@ -942,7 +942,6 @@ impl MergeCoplanarError {
 /// as they are, and refuses a reading the band does not decide.
 fn unglued_pair_verdict(
     verdict: Result<CarrierRelation, CarrierEqError>,
-    faces: [FaceKey; 2],
 ) -> Result<bool, MergeCoplanarError> {
     match verdict {
         Ok(CarrierRelation::SameOriented) => Ok(true),
@@ -955,12 +954,6 @@ fn unglued_pair_verdict(
             decision: MergeDecision::Neighbours(rung),
             diag,
         }),
-        Err(CarrierEqError::OffRing { torus, refusal }) => {
-            Err(MergeCoplanarError::DegenerateTorus {
-                face: torus.of(faces),
-                refusal,
-            })
-        }
     }
 }
 
@@ -2562,7 +2555,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // holds at every point of both. A face whose extent does not
         // read has no reach to settle, which the reach decision names.
         let extent = self.pair_reach(f1, f2, band)?;
-        unglued_pair_verdict(oriented_plane_eq(&p1, &p2, &extent, band), [f1, f2])
+        unglued_pair_verdict(oriented_plane_eq(&p1, &p2, &extent, band))
     }
 
     /// The consumed extent of the face pair `(f1, f2)`, or the face
@@ -2590,7 +2583,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         band: Band,
     ) -> Result<bool, MergeCoplanarError> {
         match crate::boolean::carrier_pair_relation(self, f1, self, f2, band) {
-            Ok(verdict) => unglued_pair_verdict(verdict, [f1, f2]),
+            Ok(verdict) => unglued_pair_verdict(verdict),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(false),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(MergeCoplanarError::PairExtentUnread {

@@ -1260,9 +1260,9 @@ fn classify<T: Decide>(
                 return Err(not_axial("a torus whose centre is off the body's axis"));
             }
             Constraint::Torus {
-                major: *major_radius,
+                major: major_radius,
                 h_c: frame.station(center),
-                minor: *minor_radius,
+                minor: minor_radius,
             }
         }
         other => {
@@ -2322,7 +2322,7 @@ fn mint_carrier<T: Decide>(
                 let cc = seam_frame.origin();
                 let center = torus_frame.origin();
                 let radius = circle.radius();
-                let off = tube_centre_offset(frame, cc, center, *major_radius);
+                let off = tube_centre_offset(frame, cc, center, major_radius);
                 match decide("offset_axial_seam_meridian", Margin::of(off), band) {
                     Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
@@ -3166,7 +3166,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let center = carrier_frame.origin();
             let rho = frame.radial(p).norm();
             let h = frame.station(p) - frame.station(center);
-            Vec3::new(rho - *major_radius, h, T::zero()).norm() - *minor_radius
+            Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
         // No edge is moved with a spindle sheet (the offset door mints
         // none), and the meter answers poison rather than a zero that

@@ -138,18 +138,6 @@ pub fn rest_pair_verdict<T: Decide>(
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
         }),
-        // Every caller reads a validated body, and tier 3 refuses such a
-        // torus first (`ValidationError::DegenerateTorus`), so no row
-        // reaches this arm through one; at a dual, `Replay`'s "A tier-3
-        // premise at a dual".
-        Err(CarrierEqError::OffRing { refusal, .. }) => Err(match refusal.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => ContactRefusal::Escalated { diag },
-            geom_brep::TorusStanding::InvalidInput(_) => ContactRefusal::NotCertifiable {
-                what: "a recorded face's torus is outside the ring convention (a horn or \
-                       spindle torus, or one with no tube), which no carrier is compared on",
-                reach: crate::contact::ContactReach::Unread,
-            },
-        }),
     }
 }
 

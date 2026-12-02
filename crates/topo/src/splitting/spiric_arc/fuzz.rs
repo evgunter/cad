@@ -111,8 +111,7 @@ fn oval<T: Decide>(t: Torus, c: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>)) 
     let v3 = |v: Vec3<f64>| Vec3::new(f(v.x), f(v.y), f(v.z));
     Oval {
         frame: geom::Frame::new(Point3::new(f(c.x), f(c.y), f(c.z)), v3(axis), v3(u)),
-        major: f(t.big),
-        minor: f(t.r),
+        ring: geom::RingTorus::fixture(f(t.big), f(t.r), geom_core::Tol::witness()),
         offset: f(t.o),
     }
 }
