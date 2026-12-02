@@ -2450,3 +2450,12 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - `[ev]` is off the title, and the body records the answer.
   - Hosted reds are main's (cones legs).
   - Owed: S6's model-compare row (implementer Fable byte 113, reviewer Opus byte 54).
+- 2026-12-02 08:30 — **Fork designer A's first report.** Answer C:
+  - a meeting is either solved (it holds `T`) or proposed (no `T`; read on the value channel);
+  - "not built" sits at the storing door, typed;
+  - `cross` takes no lane and no bound;
+  - the conic/NURBS × patch arm is its own Bernstein row.
+  - Its premise correction: PR 7719's DL5.3, merged after row 306, already governs. It demonstrates that a bracket middle's tangent is false (dt/dh = 0 where the truth is 1/C′_z).
+  - It proposes changing ratified text: the U4 spec's lane section and C5's sentence approved on 7565.
+  - Confidence: sure on the principle, likely on the type shape.
+  - Waiting for B.
