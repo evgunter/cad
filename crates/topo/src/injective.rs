@@ -5326,15 +5326,12 @@ impl ChartCurve {
     /// **`t` read on the row**: itself within the span, or where the row
     /// extends past it; across a closed edge's join, `t` less whole laps
     /// of the span with the turns those laps move the row by
-    /// ([`Self::wind`]). `None` where `t` is past the span otherwise, or
-    /// straddles a lap.
+    /// ([`Self::wind`], which reads none on an open edge). `None` where
+    /// `t` is past the span otherwise, or straddles a lap.
     fn reduced(&self, t: Interval) -> Option<(Interval, [f64; 2])> {
         let (s0, s1) = self.span;
         if self.extends_past_span() || (s0 <= t.lo() && t.hi() <= s1) {
             return Some((t, [0.0; 2]));
-        }
-        if !self.closed {
-            return None;
         }
         let width = s1 - s0;
         let laps = ((t.lo() - s0) / width).floor();
@@ -25701,5 +25698,174 @@ mod focal_rows {
             Read::Of(Zeroed::Line(Side::XLo), true),
             "the corner, the ruling shared, is read by the line"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod chart_curve_rows {
+    use super::{Axis, ChartCurve, TURN, at, whole_line};
+    use geom::{Curve3, NurbsCurve3, Surface};
+    use geom_core::interval::Interval;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Bounds, Point3, Tol, Vec3};
+
+    /// The ellipse `(cos θ, sin θ, 0.3 + 0.2·cos θ)` round the unit
+    /// cylinder, a plane section stored as the nine-point rational
+    /// quadratic (a spline carrier, whose image on the cylinder is the
+    /// projected one), on `[0, 1]`, crossed to the interval scalar with
+    /// the cylinder.
+    fn ring() -> (Curve3<Interval>, Surface<Interval>) {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let q = [
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let xy = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let pts: Vec<Point3<f64>> = xy
+            .iter()
+            .map(|&(x, y)| Point3::new(x, y, 0.3 + 0.2 * x))
+            .collect();
+        let weights = vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0];
+        let net = NurbsCurve3::new(
+            KnotVector::clamped(q.to_vec(), 2).expect("knots"),
+            pts,
+            weights,
+        )
+        .expect("the ring");
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+        let surface = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        (
+            carrier.map_scalar(geom_core::lift::Embed),
+            surface.map_scalar(geom_core::lift::Embed),
+        )
+    }
+
+    /// The ring's chart curve over `span`, its edge `closed` or not.
+    fn curve(span: (f64, f64), closed: bool) -> ChartCurve {
+        let (carrier, surface) = ring();
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let row = geom_brep::chart_pcurve_over(&carrier, at(span.0), at(span.1), &surface, band)
+            .expect("the ring's image");
+        assert!(
+            matches!(row, geom_brep::Pcurve::Projected(_)),
+            "a spline's image"
+        );
+        ChartCurve::of(row, span, closed).expect("a chart curve")
+    }
+
+    /// **A closed row's join is read across its lift, and an open row is
+    /// read past its span by nothing.** The ring winds the azimuth once
+    /// and its height not at all ([`ChartCurve::wind`], the closing deck
+    /// element read off its two ends); a piece one lap on reads as the
+    /// piece a lap back moved by that turn, and its rate as that piece's.
+    /// The same row with its edge open reads the whole line there, which
+    /// decides nothing. Red if an open row is read past its span, or the
+    /// lap's turn is dropped.
+    #[test]
+    fn a_closed_rows_join_is_read_across_its_lift_and_an_open_rows_past_its_span_is_not() {
+        let closed = curve((0.0, 1.0), true);
+        let k = closed.wind(Axis::U).expect("a whole turn");
+        assert_eq!(k.abs(), 1, "the ring winds the azimuth once");
+        assert_eq!(closed.wind(Axis::V), Some(0), "and its height not at all");
+        let back = Interval::from_bounds(0.1, 0.12);
+        let on = Interval::from_bounds(1.1, 1.12);
+        #[allow(clippy::cast_precision_loss)]
+        let turn = TURN * k as f64;
+        let ([ub, vb], [uo, vo]) = (closed.at(back), closed.at(on));
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(
+            near(uo.lo(), ub.lo() + turn)
+                && near(uo.hi(), ub.hi() + turn)
+                && near(vo.lo(), vb.lo())
+                && near(vo.hi(), vb.hi()),
+            "a lap on is the piece a lap back, moved a turn: {ub:?} {vb:?} against {uo:?} {vo:?}"
+        );
+        let (rb, ro) = (closed.rate(Axis::U, back), closed.rate(Axis::U, on));
+        assert!(
+            near(rb.lo(), ro.lo()) && near(rb.hi(), ro.hi()) && (rb.lo() > 0.0 || rb.hi() < 0.0),
+            "its rate is the piece's, of one sign: {rb:?} {ro:?}"
+        );
+        let open = curve((0.0, 1.0), false);
+        let [u, v] = open.at(on);
+        let whole = whole_line();
+        assert!(
+            u.lo() == whole.lo() && v.hi() == whole.hi(),
+            "an open row past its span reads the whole line: {u:?} {v:?}"
+        );
+        assert_eq!(open.rate(Axis::U, on).lo(), whole.lo(), "and no rate there");
+        assert!(open.at(back)[0].is_certified(), "within its span it reads");
+    }
+
+    /// **A lap is read only where the row's two ends are a whole turn
+    /// apart.** Half the ring, its edge stated closed, ends half a turn
+    /// round: no whole number of turns, so no join is read across it.
+    /// Red if [`ChartCurve::wind`] rounds the ends' displacement to a turn
+    /// without reading it within the join's gap.
+    #[test]
+    fn a_rows_ends_no_whole_turn_apart_read_no_join() {
+        let half = curve((0.0, 0.5), true);
+        assert_eq!(half.wind(Axis::U), None, "half a turn is no whole turn");
+        let [u, _] = half.at(Interval::from_bounds(0.6, 0.62));
+        assert_eq!(u.lo(), whole_line().lo(), "nothing past its span: {u:?}");
+    }
+
+    /// **A row read in an affine frame holds the frame's image of the row**
+    /// ([`ChartCurve::in_frame`] on a row that is no harmonic one, read
+    /// as an interval combination of the two axes): at 64 pieces of the
+    /// ring, every piece's frame box holds the frame's image of the row's
+    /// points there, and its rate box the frame's image of the row's chord
+    /// slopes. Red if the frame's origin or one of its columns is dropped.
+    #[test]
+    fn a_row_read_in_a_frame_holds_the_frames_image() {
+        let c = curve((0.0, 1.0), true);
+        let (o, m) = ([at(0.4), at(-0.3)], [[0.8, 0.6], [-0.6, 0.8]]);
+        let lin = |w: [Interval; 2]| {
+            [
+                w[0] * at(m[0][0]) + w[1] * at(m[1][0]),
+                w[0] * at(m[0][1]) + w[1] * at(m[1][1]),
+            ]
+        };
+        let framed = c.in_frame(o, lin);
+        let point = |t: f64| {
+            let [u, v] = c.at(at(t));
+            lin([u - o[0], v - o[1]]).map(|x| geom::mid_param(x.lo(), x.hi()))
+        };
+        for k in 0..64 {
+            let (a, b) = (f64::from(k) / 64.0, f64::from(k + 1) / 64.0);
+            let piece = Interval::from_bounds(a, b);
+            let boxed = framed.at(piece);
+            for j in 0..=8 {
+                let t = a + (b - a) * f64::from(j) / 8.0;
+                let p = point(t);
+                for axis in 0..2 {
+                    assert!(
+                        boxed[axis].lo() <= p[axis] + 1e-12 && p[axis] - 1e-12 <= boxed[axis].hi(),
+                        "piece {k} axis {axis}: {p:?} outside {boxed:?}"
+                    );
+                }
+            }
+            let (p, q) = (point(a + (b - a) * 0.25), point(a + (b - a) * 0.75));
+            for (axis, dir) in [(0, Axis::U), (1, Axis::V)] {
+                let slope = (q[axis] - p[axis]) / ((b - a) * 0.5);
+                let r = framed.rate(dir, piece);
+                assert!(
+                    r.lo() <= slope + 1e-9 && slope - 1e-9 <= r.hi(),
+                    "piece {k} axis {axis}: a chord moves at {slope}, outside {r:?}"
+                );
+            }
+        }
     }
 }
