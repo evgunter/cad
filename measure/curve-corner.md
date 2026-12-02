@@ -48,3 +48,20 @@ is not on this base.)
 rows (`curve-corner/mutant-run.out`): `a_curved_next_edge_that_comes_back_into_r`
 **FAILED**, the cell presented `Of((0.66, 1.04), (-0.18, 0.1))`; the
 positive and periodic rows pass. Reverted.
+
+## Re-taken on the fix-pass head (PR 8028's review)
+
+- **Before**: base `2c713e9227` (the base's fix pass) plus the harness
+  commit, cherry-picked (`56f710f1f8`, a local branch).
+- **After**: this branch merged with `embedcorner/curve-corner` at
+  `5b8a24096b` (`07f78604d4`): the fix pass's code.
+- Summaries in `curve-corner/retake/`.
+
+The same four lines move, the same way, as on the first measurement:
+the barrel f64 3 E 2 R → 5 E (Interval 2 E 2 R, now at the walls' seam
+`3v1 × 4v1` across `14v1` where it was the plane × torus corner), the
+compound corner 14 E 12 R → 26 E, the tangent-joint row 19 → 24 asks
+(the barrel added). Every other line of the 42 plane × cylinder tests,
+the editor-core three, the `Interval` tangent-joint row and the lune row
+is identical. The "before" is identical to the first measurement's
+before. Tour: 82 of 85 before and after, every `WALK` line identical.
