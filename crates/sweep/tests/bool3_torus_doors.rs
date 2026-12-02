@@ -653,6 +653,46 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
     assert_eq!(pis(&result.body, Point3::origin()), SolidContainment::Out);
 }
 
+/// **No reader of a torus decides its ring again** (`[sizes]` S3b): the
+/// donut's torus faces hold the ring the revolve minted, and a union
+/// with it, its containment walk and its tier-3 finish read that ring
+/// and log no `torus_tube_positive` or `ring_torus_convention` verdict.
+/// The pierce normal's ring half, the cover's chart window, the torus
+/// region's and the section certificate's guards and the slit and
+/// reduce sheets' readers each logged them before the surface held its
+/// ring.
+///
+/// Mutant: any retired reader's decision restored (e.g. the cover's
+/// `is_ring_torus`) logs the convention's rows.
+#[test]
+fn a_boolean_on_a_torus_decides_no_ring() {
+    let a = finished("the donut", donut(), Tol::witness());
+    let b = brick::<f64>((5.0, 6.0), (0.0, 1.0), (-1.0, 0.0), Tol::witness());
+    let b = finished("the brick", b, Tol::witness());
+    let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
+        log.finish()
+            .verdicts
+            .iter()
+            .map(|v| v.predicate)
+            .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+            .collect()
+    };
+    let log = geom_core::k_stats::Bracket::open();
+    let out = topo::union(&a, &b, Tol::witness()).expect("a disjoint union assembles");
+    let during = ring_rows(log);
+    let result = out.body().expect("a disjoint union is not empty");
+    // Tier 3's check 1 still asks the ring of every torus face it reads
+    // (`[sizes]` S7 retires it); the union's own reading asks nothing
+    // beyond the finish's tier 3 over its result.
+    let log = geom_core::k_stats::Bracket::open();
+    assert_eq!(
+        topo::validate_geometric(&result.body, Tol::witness()),
+        Ok(())
+    );
+    let tier3 = ring_rows(log);
+    assert_eq!(during, tier3, "a reader re-decided the ring");
+}
+
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
 /// variant (`Nurbs` and `Approx` kept it until PR 7798's spline arm), and

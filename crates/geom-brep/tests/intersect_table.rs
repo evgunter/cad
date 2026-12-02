@@ -2267,6 +2267,49 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
     }
 }
 
+/// **A spiric holds its torus's ring** (`[sizes]` S3b, ruled Q4): the
+/// two ovals of an off-axis plane carry the very ring the torus holds,
+/// bit for bit, and the section decides nothing of it again: no
+/// `torus_tube_positive` or `ring_torus_convention` verdict is logged
+/// while it is read.
+///
+/// Mutant: the spiric's mint re-deciding the ring from its numbers
+/// (`RingTorus::new`) logs the convention's rows.
+#[test]
+fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
+    use geom_brep::intersect::{PlaneTorusSection, plane_torus_section};
+    let tor = torus_y(0.75, 0.3);
+    let Surface::Torus { ring, .. } = tor else {
+        unreachable!("the row's torus")
+    };
+    let off = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(1.1, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_y()),
+    };
+    let log = geom_core::k_stats::Bracket::open();
+    let s = plane_torus_section(&off, &tor, fixture_lever(1.0), band()).expect("the spiric arm");
+    let recorded = log.finish();
+    let PlaneTorusSection::SpiricOvals { s1, s2 } = s else {
+        panic!("expected the two spiric ovals, got {s:?}");
+    };
+    for oval in [&s1, &s2] {
+        let held = oval.spiric_torus().expect("a spiric");
+        assert_eq!(
+            (held.major_radius().to_bits(), held.minor_radius().to_bits()),
+            (ring.major_radius().to_bits(), ring.minor_radius().to_bits()),
+        );
+    }
+    let ring_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+        .collect();
+    assert!(
+        ring_rows.is_empty(),
+        "the section re-decided the ring: {ring_rows:?}"
+    );
+}
+
 /// The general-rung refusals are DIFFERENT decisions and each is named:
 /// an axis-parallel plane at or past the inner equator (no two ovals —
 /// `pt_spiric_two_ovals`'s refusing arm) and generic tilt (naming the
