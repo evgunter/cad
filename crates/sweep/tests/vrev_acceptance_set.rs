@@ -13,11 +13,10 @@ use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Tol};
 use profile::SketchPlane;
-use reversal_contract::assert_reversal_contract;
 
-/// The contract's one statement, `geom`'s own.
-#[path = "../../geom/tests/reversal_contract/mod.rs"]
-mod reversal_contract;
+// The contract's one statement, `geom`'s own, reached through this
+// binary's helper module.
+use crate::reversal_contract::assert_reversal_contract;
 
 /// A `3 × nv` net with no symmetry of its own, on a given `knots_v`.
 fn surface_on(knots_v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
