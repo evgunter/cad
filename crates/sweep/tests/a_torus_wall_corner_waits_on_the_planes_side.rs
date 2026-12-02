@@ -7,19 +7,24 @@
 //!   along `z` through its hole, both ends inside the tube, united. The
 //!   bar's side planes cut the inner face in spiric arcs that meet the
 //!   parallels splitting the torus at a reflex angle on the face's side.
-//! - **The quadrant ring**: the same torus less the half-spaces
-//!   `x < 1.2` and `z < 1.2`. The two cut planes' spirics meet on each
-//!   torus face, a corner of two wall images of different spirics.
+//! - **The lens**: the fat ring torus `(1, 0.6)` about `y` and its
+//!   corner bar `x, y ∈ (−0.1, 0.1)`, `|z|` to the tube's inner reach at
+//!   the bar's corners, intersected (`germ_plane_torus_spiric`'s B5).
+//!   The bar's end squares and its sides `x = ±0.1` cut the torus in
+//!   spirics of two planes, which meet on each torus face: corners of two
+//!   wall images of different spirics.
 //!
-//! The torus side of every such pair is read now; the plane's is not: a
-//! plane face bounded by a spiric has no chart image of it
+//! The plane's side of every such pair is not read: a plane face bounded
+//! by a spiric has no chart image of it
 //! (`work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`,
-//! under design). So each body refuses the door, `Departure` on a plane
-//! cap against a torus face, in each of the program's five poses (as
-//! built, turned about a generic axis, a hundred units out, on
-//! non-dyadic coordinates, mirrored across a generic plane) at both
-//! scalars, and is never read to cross. These rows are re-pinned when
-//! the plane's image lands.
+//! under design). So each body refuses the door, `Departure` on a pair
+//! holding a torus face, in each of the program's five poses (as built,
+//! turned about a generic axis, a hundred units out, on non-dyadic
+//! coordinates, mirrored across a generic plane) at both scalars, and is
+//! never read to cross. The door names the first pair it refuses; which
+//! pair that is depends on how deep each is split, so the row names the
+//! torus, not the partner. These rows are re-pinned when the plane's
+//! image lands.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -61,12 +66,12 @@ impl<
 {
 }
 
-/// The ring torus `(2, 0.5)` about `y`, one full revolve of its tube's
+/// The ring torus `(big_r, r)` about `y`, one full revolve of its tube's
 /// circle.
-fn ring<T: Scalar>() -> AtRestBody<T> {
+fn ring<T: Scalar>(big_r: f64, r: f64) -> AtRestBody<T> {
     let lp = profile::test_support::bulge_loop(vec![
-        (Point2::new(2.5, 0.0).map(T::from_f64), T::one()),
-        (Point2::new(1.5, 0.0).map(T::from_f64), T::one()),
+        (Point2::new(big_r, -r).map(T::from_f64), T::one()),
+        (Point2::new(big_r, r).map(T::from_f64), T::one()),
     ]);
     let profile = Profile::new(SketchPlane::<T>::xy(), vec![lp])
         .validate(tol())
@@ -98,15 +103,17 @@ fn built<T: Scalar + Real>(r: Result<topo::BooleanResult<T>, topo::BooleanError>
 /// [`ring`] and a bar along `z` through its hole, united.
 fn pierced<T: Scalar + Real>() -> AtRestBody<T> {
     let bar = boxed::<T>((-0.1, 0.1), (-0.1, 0.1), (-2.0, 2.0));
-    built(topo::union(&ring::<T>(), &bar, tol()))
+    built(topo::union(&ring::<T>(2.0, 0.5), &bar, tol()))
 }
 
-/// [`ring`] less the half-spaces `x < 1.2` and `z < 1.2`.
-fn quadrant<T: Scalar + Real>() -> AtRestBody<T> {
-    let x = boxed::<T>((-10.0, 1.2), (-10.0, 10.0), (-10.0, 10.0));
-    let z = boxed::<T>((-10.0, 10.0), (-10.0, 10.0), (-10.0, 1.2));
-    let cut = built(topo::subtract(&ring::<T>(), &x, tol()));
-    built(topo::subtract(&cut, &z, tol()))
+/// The fat [`ring`] `(1, 0.6)` and its corner bar, half-width `0.1`,
+/// intersected.
+fn lens<T: Scalar + Real>() -> AtRestBody<T> {
+    let (big_r, r, w) = (1.0_f64, 0.6_f64, 0.1_f64);
+    let rho = big_r - (r * r - w * w).sqrt();
+    let z = (rho * rho - w * w).sqrt();
+    let bar = boxed::<T>((-w, w), (-w, w), (-z, z));
+    built(topo::intersect(&ring::<T>(big_r, r), &bar, tol()))
 }
 
 /// `b` moved rigidly by `m`, stated at `f64`.
@@ -161,7 +168,7 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
     }
 }
 
-/// **`body` refuses the door on a plane cap against a torus face**,
+/// **`body` refuses the door on a pair holding a torus face**,
 /// `Departure`: never embedded, never read to cross.
 fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
     let side = Side {
@@ -178,17 +185,16 @@ fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
         panic!("{what}: refuses uncertified: {verdict:?}")
     };
     assert_eq!(arm, CertificateArm::Departure, "{what}");
-    let mut kinds = [kind(body, a), kind(body, b)];
-    kinds.sort_unstable();
-    assert_eq!(
-        kinds,
-        ["plane", "torus"],
-        "{what}: a plane cap against a torus face"
+    let kinds = [kind(body, a), kind(body, b)];
+    println!("[torus-wall-corner] {what}: refuses {kinds:?}");
+    assert!(
+        kinds.contains(&"torus"),
+        "{what}: the refused pair holds a torus face: {kinds:?}"
     );
 }
 
-/// **The pierced ring refuses on a plane cap against its torus, in every
-/// pose at both scalars.**
+/// **The pierced ring refuses on a pair holding its torus, in every pose
+/// at both scalars.**
 #[test]
 fn the_pierced_ring_waits_on_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
@@ -199,14 +205,14 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
     }
 }
 
-/// **The quadrant ring refuses on a plane cap against its torus, in every
-/// pose at both scalars.**
+/// **The lens refuses on a pair holding its torus, in every pose at both
+/// scalars.**
 #[test]
-fn the_quadrant_ring_waits_on_its_caps_plane() {
-    for (pose, body) in poses(&quadrant::<f64>()) {
-        waits_on_the_plane(&format!("the quadrant ring {pose} at f64"), &body);
+fn the_lens_waits_on_its_caps_plane() {
+    for (pose, body) in poses(&lens::<f64>()) {
+        waits_on_the_plane(&format!("the lens {pose} at f64"), &body);
     }
-    for (pose, body) in poses(&quadrant::<Interval>()) {
-        waits_on_the_plane(&format!("the quadrant ring {pose} at Interval"), &body);
+    for (pose, body) in poses(&lens::<Interval>()) {
+        waits_on_the_plane(&format!("the lens {pose} at Interval"), &body);
     }
 }
