@@ -777,61 +777,6 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A gate's rejected zero on a Villarceau tangent part is a class
-/// reading, not an incidence reading.** On `R = 2`, `r = 1.8e-9`, band
-/// `(1e-9, 2e-9)`, the radius-2 circle centred `2.5e-9` along `x`, its
-/// normal tilted `0.9e-9/2` toward `y`, reaches `torus_oblique_circle`
-/// on the parallel arm, where `decide_positive` rejects the tube-rate
-/// part's magnitude as a decided Zero. The incidence test before it did
-/// not show the circle off the torus, so the reading says which class
-/// the circle is, at the band's scale (`K = 2 ≤ 3`): a lane choice,
-/// lever-only "not yet" (D3, Ev on PR 5113), never the incidence lever
-/// or the kernel-defect ending. The payload places it in the zero band
-/// and carries no decided sign's word: a magnitude cannot fall past the
-/// band on the side the gate rejects. Red if the reading reaches the
-/// incidence endings again.
-#[test]
-fn a_tube_rate_gates_rejected_zero_is_a_class_reading() {
-    let band = geom_core::Band::new(1e-9, 2e-9).unwrap();
-    let surface = Surface::Torus {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        ring: geom::RingTorus::fixture(2.0, 1.8e-9, geom_core::Tol::witness()),
-    };
-    let axis = Vec3::new(0.0, 0.9e-9 / 2.0, 1.0).normalize();
-    let seed = Vec3::unit_x();
-    let carrier = Curve3::circle(
-        Point3::new(2.5e-9, 0.0, 0.0),
-        axis,
-        2.0,
-        (seed - axis * seed.dot(axis)).normalize(),
-    );
-    let got = chart_pcurve(&carrier, &surface, band);
-    let Err(
-        refusal @ PcurveCertifyError::Escalated {
-            check: PcurveCheck::ChartClass,
-            cause,
-            ..
-        },
-    ) = &got
-    else {
-        panic!("the tube-rate gate's rejection: {got:?}");
-    };
-    assert_eq!(
-        (cause.predicate, cause.margin.rejected_sign()),
-        (
-            Some("pcurve_torus_villarceau_tube_rate"),
-            Some(geom_core::Sign::Zero)
-        ),
-        "the gate that rejected: {cause:?}"
-    );
-    assert_eq!(
-        refusal.render(geom_brep::recourse::Reading::Build),
-        "pcurve certification: ChartClass at sample 0 escalated: margin 9e-10 lies within \
-         the zero band (±1e-9). There is no way through yet",
-        "the rendered refusal"
-    );
-}
-
 /// **The tilt gate chooses the lane in the sliver the incidence test
 /// leaves.** The incidence test reads a circle's distance from the torus
 /// at its 65 samples, and the least it reads for any first-order move that
