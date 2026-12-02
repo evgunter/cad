@@ -3827,7 +3827,7 @@ fn spline_crossings<T: Decide>(
             )),
             // A crossing within the band of the ray's start or of its
             // reach's end, which reads no side.
-            (OnSpan::End(_), _) => Err(RayFault::Graze),
+            (OnSpan::End(_) | OnSpan::Joined { .. }, _) => Err(RayFault::Graze),
             _ => Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
         })
         .collect()
