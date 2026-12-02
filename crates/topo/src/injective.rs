@@ -3020,7 +3020,13 @@ fn present_chart_in<'a>(
             .filter(|&i| b.edges.get(i).is_some_and(|e| e.arc.is_some() && !seam(e)))
             .collect();
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
-            return read;
+            return match read {
+                Err(Unpresented::Local) => {
+                    beside_line(piece, &walls, near_edges, near_vertices, band, posed)
+                        .ok_or(Unpresented::Local)
+                }
+                read => read,
+            };
         }
     }
     // The face lies within its extent's copy: the rectangle starts as the
@@ -4009,6 +4015,167 @@ fn present_posed<'h>(
         }
     }
     Some(Err(Unpresented::Local))
+}
+
+/// **A coordinate line with a curved wall beside it** ([`present_chart_in`]):
+/// a cell holding two walls and no vertex, one of them curved (`W`),
+/// presented by the other alone, `S`, as though `W` were not in reach,
+/// where every point of `W` in the cell lies in the rectangle `R` that
+/// reading presents ([`wall_within`]). `None` where it is not read so.
+///
+/// **Why the face's part of the cell is in `R`.** The reading by `S`
+/// alone rests on one fact about the cell's part off `R`, `D`: it is cut
+/// off by the clips of `S`'s line, so it is connected (one clip, no
+/// vertex in reach), it meets `S`'s line from the side the face is not
+/// on along `S`'s own edge (the cover), and it holds no point of the
+/// boundary in reach but `W`'s. With `W` decided off `D` too, `D` holds
+/// no boundary at all, so it lies in one part of the chart less the
+/// boundary, the one beside `S`'s far side, which is outside the face.
+/// No angle between `S` and `W` is read, so it is the same for walls
+/// that converge however slowly, tangent at a vertex out of reach or
+/// apart.
+fn beside_line<'a>(
+    piece: &Piece<'a>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    posed: bool,
+) -> Option<Presentation<'a>> {
+    let b = piece.boundary;
+    let &[e, f] = walls else {
+        return None;
+    };
+    let curved = |i: usize| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r));
+    let w = match (curved(e), curved(f)) {
+        (true, false) => e,
+        (false, true) => f,
+        _ => return None,
+    };
+    if !piece.local.vertices.is_empty() {
+        return None;
+    }
+    let wall = b.edges.get(w)?;
+    let (_, span) = wall.arc.as_ref()?;
+    let curves: Vec<ChartCurve> = wall
+        .uses
+        .iter()
+        .map(|u| match (u.harmonic, u.wall) {
+            (_, Some(w)) => Some(ChartCurve::Wall(w)),
+            (Some(h), None) => Some(ChartCurve::Harmonic(h)),
+            (None, None) => None,
+        })
+        .collect::<Option<_>>()?;
+    let local = Local {
+        edges: piece.local.edges.iter().copied().filter(|&i| i != w).collect(),
+        vertices: Vec::new(),
+    };
+    let alone = Piece {
+        local: &local,
+        ..*piece
+    };
+    let read = present_chart_in(&alone, near_edges, near_vertices, band, posed).ok()?;
+    let Presentation::Of(r) = &read else {
+        return None;
+    };
+    if !matches!(r.map, Map::Chart) {
+        return None;
+    }
+    let cell = (piece.u, piece.v);
+    let span = (span.0.lo(), span.1.hi());
+    let periodic = periodic_axes(piece.surface);
+    curves
+        .iter()
+        .all(|h| wall_within(h, span, periodic, cell, (r.x, r.y)))
+        .then(|| rebind(read, piece.surface))
+}
+
+/// **A presentation read off a cell other than `piece`'s own**
+/// ([`beside_line`]'s, over a narrower local boundary) as one of
+/// `surface`: nothing in it borrows the cell.
+fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Presentation<'a> {
+    let one = |p: Box<Presented<'_>>| {
+        let p = *p;
+        Box::new(Presented {
+            surface,
+            map: p.map,
+            x: p.x,
+            y: p.y,
+            zero: p.zero,
+            corner: p.corner,
+            cache: p.cache,
+        })
+    };
+    match read {
+        Presentation::Vacuous => Presentation::Vacuous,
+        Presentation::Of(p) => Presentation::Of(one(p)),
+        Presentation::Pair(p, q) => Presentation::Pair(one(p), one(q)),
+    }
+}
+
+/// How many pieces of a wall [`wall_within`] reads before it gives up.
+const WITHIN: usize = 1 << 12;
+
+/// **Every point of the chart curve `h` over `span` in the chart
+/// rectangle `cell` lies in the rectangle `r`**, on every copy of the
+/// curve by whole turns that can meet `cell`; strictly inside each side
+/// of `r` that lies inside `cell`, so off the line that side is on. Each
+/// piece of the curve is enclosed twice, by its own image and by the
+/// mean value form about its middle, and read on the narrower; a piece
+/// that is not told is halved, [`WITHIN`] pieces at most.
+fn wall_within(
+    h: &ChartCurve,
+    span: (f64, f64),
+    periodic: [bool; 2],
+    cell: ((f64, f64), (f64, f64)),
+    r: ((f64, f64), (f64, f64)),
+) -> bool {
+    // Two enclosures of the piece's image, each moved `k` whole turns,
+    // read on the narrower bounds of the two per axis.
+    let enclose = |(p, q): (f64, f64), k: [f64; 2]| -> [(f64, f64); 2] {
+        let t = Interval::from_bounds(p, q);
+        let m = at(geom::mid_param(p, q));
+        let (image, mid) = (h.at(t), h.at(m));
+        core::array::from_fn(|i| {
+            let axis = if i == 0 { Axis::U } else { Axis::V };
+            let shift = turns(k[i]);
+            let image = image[i] + shift;
+            let mean = mid[i] + h.rate(axis, t) * (t - m) + shift;
+            (image.lo().max(mean.lo()), image.hi().min(mean.hi()))
+        })
+    };
+    let pieces: Vec<(f64, f64)> = pieces_of(span).iter().map(|t| (t.lo(), t.hi())).collect();
+    let reach = reach_of(pieces.iter().map(|&t| h.at(Interval::from_bounds(t.0, t.1))));
+    let Some(copies) = copies(periodic, reach, cell) else {
+        return false;
+    };
+    let misses = |(lo, hi): (f64, f64), (c0, c1): (f64, f64)| hi < c0 || c1 < lo;
+    // Where the part of a range within `c` lies within `r`: strictly where
+    // `r`'s end lies inside `c`.
+    let inside = |(lo, hi): (f64, f64), (c0, c1): (f64, f64), (r0, r1): (f64, f64)| {
+        let (lo, hi) = (lo.max(c0), hi.min(c1));
+        (r0 <= c0 || lo > r0) && (r1 >= c1 || hi < r1)
+    };
+    let mut budget = WITHIN;
+    for k in copies {
+        let mut todo = pieces.clone();
+        while let Some((p, q)) = todo.pop() {
+            let [u, v] = enclose((p, q), k);
+            if misses(u, cell.0) || misses(v, cell.1) {
+                continue;
+            }
+            if inside(u, cell.0, r.0) && inside(v, cell.1, r.1) {
+                continue;
+            }
+            let m = geom::mid_param(p, q);
+            if budget == 0 || !(p < m && m < q) {
+                return false;
+            }
+            budget -= 1;
+            todo.extend([(p, m), (m, q)]);
+        }
+    }
+    true
 }
 
 /// Whether the face is the quadrant two clips cut at the vertex their
