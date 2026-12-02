@@ -1447,11 +1447,15 @@ cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
 surface is that end's meeting and no inside one. The run is read on the
-carrier: the boolean's face reading and its spline count take a joined
-end as its vertex's only where the face's boundary is clear of the run
-and refuse the run otherwise, the covered posture refuses it, the split
-plane takes it by that end's vertex's record, and a reader of an
-untrimmed plane or carrier takes it as the end's), the boundary pass
+carrier, so each reader says what it is to a face: the boolean's face
+reading and its spline count take a joined end as its vertex's where the
+face's boundary is clear of the run, and where it is not read the run's
+one root at its own place on the span, as with no run (several roots
+refuse); the planar lane sets a joined touch aside by its own tangency
+reading; the covered posture and the bisector planes read the root at
+its own place; the split plane takes the end by that end's vertex's
+record; and a reader of an untrimmed plane or carrier takes it as the
+end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, and the spline span × analytic

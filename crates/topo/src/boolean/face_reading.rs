@@ -244,11 +244,14 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
         let (on_span, point) = match m.on_span {
             OnSpan::Joined { end, run, root } => {
                 // A touch's reach is the pose's, where the answer has one.
-                let touch = matches!(m.kind, MeetingKind::Touch { .. }).then(|| match &pose {
-                    Some(Pose::Tangent(touch)) => Some(touch.reach),
-                    _ => None,
-                });
-                match joined_on_face(y, face, surface, span, (run, root, touch), band)? {
+                let kind = match (m.kind, &pose) {
+                    (MeetingKind::Cross, _) => JoinedKind::Cross,
+                    (MeetingKind::Touch { .. }, Some(Pose::Tangent(touch))) => JoinedKind::Touch {
+                        reach: Some(touch.reach),
+                    },
+                    (MeetingKind::Touch { .. }, _) => JoinedKind::Touch { reach: None },
+                };
+                match joined_on_face(y, face, surface, span, (run, root), kind, band)? {
                     JoinedRead::Vertex => (OnSpan::End(end), m.point),
                     JoinedRead::Inside { t } => (OnSpan::Inside { t }, carrier.eval(t)),
                     JoinedRead::Past => continue,
@@ -641,6 +644,19 @@ fn run_clear_of_boundary<T: Decide + Bounds>(
     ball_clear_of_boundary(y, face, foot, radius, rho, band)
 }
 
+/// **Which meeting an end holds by its run** ([`joined_on_face`]).
+#[derive(Clone, Copy)]
+pub(super) enum JoinedKind<T> {
+    /// A crossing.
+    Cross,
+    /// A touch, with its reach at the band's escalation where the answer
+    /// has a pose to give one.
+    Touch {
+        /// The reach.
+        reach: Option<(T, T)>,
+    },
+}
+
 /// **What a face's reader makes of an end's meeting by its run**
 /// ([`joined_on_face`]).
 pub(super) enum JoinedRead<T> {
@@ -671,8 +687,8 @@ pub(super) enum JoinedRead<T> {
 /// the span past the band from the end, it is a meeting for the trim to
 /// place at its point; past the span, none for a crossing; its chord in
 /// the band's gap, a window over the run, read off the face
-/// ([`window_off_face`]) or refused as that escalation. A touch (`touch`,
-/// with its reach at the band's escalation where the pose gave one) past
+/// ([`window_off_face`]) or refused as that escalation. A touch
+/// ([`JoinedKind::Touch`]) past
 /// the span reaches into it: the stretch of its reach on the span is a
 /// tangency window, read off the face or refused. A run that joins
 /// several roots refuses as a limit.
@@ -685,7 +701,8 @@ pub(super) fn joined_on_face<T: Decide + Bounds>(
     face: FaceKey,
     surface: &geom::Surface<T>,
     span: &Span<'_, T>,
-    (run, root, touch): ((T, T), Option<T>, Option<Option<(T, T)>>),
+    (run, root): ((T, T), Option<T>),
+    kind: JoinedKind<T>,
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
     use geom_brep::curve_pair::{MeetFault, Place};
@@ -707,12 +724,12 @@ pub(super) fn joined_on_face<T: Decide + Bounds>(
     // A window of the span that holds the root, read off the face: no
     // meeting of the face's, as any window of `cross`'s refusal is read.
     let off_face = |window: (T, T)| window_off_face(y, face, surface, carrier, window, band);
-    Ok(match (span.place_param(t, band), touch) {
+    Ok(match (span.place_param(t, band), kind) {
         (Ok(Place::Inside), _) => JoinedRead::Inside { t },
-        (Ok(Place::Past), None) => JoinedRead::Past,
+        (Ok(Place::Past), JoinedKind::Cross) => JoinedRead::Past,
         // A touch past the span reaches into it along its reach at the
         // band's escalation: that stretch is a tangency window.
-        (Ok(Place::Past), Some(reach)) => {
+        (Ok(Place::Past), JoinedKind::Touch { reach }) => {
             let (a, b) = span.params();
             let held = reach.map(|(lo, hi)| (lo.max(a.min(b)), hi.min(a.max(b))));
             match held {

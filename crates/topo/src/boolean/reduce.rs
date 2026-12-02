@@ -5599,14 +5599,17 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
                     // where the face's boundary is clear of the run, and
                     // otherwise its one root at its own place.
                     OnSpan::Joined { run, root, .. } => {
-                        use super::face_reading::{JoinedRead, joined_on_face};
+                        use super::face_reading::{JoinedKind, JoinedRead, joined_on_face};
                         let span = geom_brep::curve_pair::Span::new(carrier, params);
                         // The composite reads no pose, so a touch has no
                         // reach to read off the face.
-                        let touch =
-                            matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
-                                .then_some(None);
-                        match joined_on_face(y, face, surface, &span, (run, root, touch), band)? {
+                        let kind = match m.kind {
+                            geom_brep::curve_face::MeetingKind::Cross => JoinedKind::Cross,
+                            geom_brep::curve_face::MeetingKind::Touch { .. } => {
+                                JoinedKind::Touch { reach: None }
+                            }
+                        };
+                        match joined_on_face(y, face, surface, &span, (run, root), kind, band)? {
                             JoinedRead::Vertex | JoinedRead::Past => continue,
                             JoinedRead::Inside { t } => t,
                             JoinedRead::Refused(why) => {
