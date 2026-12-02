@@ -2441,3 +2441,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The fork was answered by Ev: the spline arms' lane (`9bfa0f7faa8`, fork log row 306).
   - Depends on U4b (merged) and on U4c, now merged. The C5 sentence on the dual is owed by U4d.
 - 2026-12-02 07:20 — **U4d dispatched:** Fable, byte 131. Session `session_01BJC3B3dWmhsqP4421ESjnM`, branch `germ/u4d-spline-arms`. The U4a–c lane session is archived.
+- 2026-12-02 07:40 — **U4d fork raised by the lane.** INSIDE (PRs 7801 and 7798) landed spline arms in `cross` that answer at a dual with bracket-middle roots, after Ev's lane ruling (row 306), which says a dual refuses typed. Two open questions:
+  - Q1: what a dual gets from each spline arm;
+  - Q2: how `cross` reaches the conic/NURBS × spline-face arm (the ruled sealed-trait lane, or INSIDE's Bernstein path).
+  - Designers dispatched concurrently with one problem statement (`germ-spline-dual-fork/problem.md`). Draws: byte 122 gives two designers; byte 187 gives A = Fable, B = Opus. Recorded on `analysis/design-fork/germ-spline-dual`.
+  - The lane carries on with the fork-independent parts: composite windows, isolate floor boxes, the sweep's readers onto `face_crossings`, the `off_face`/`clusters` retirement, and the rows and oracles.
