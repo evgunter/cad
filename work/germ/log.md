@@ -2427,3 +2427,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - (1) The PR is dirty against main since S3a merged.
   - (2) Hosted mesh budget was cancelled at the 6-hour job limit. `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` ran about 5 hours, and the binary finished in 21321 s.
   - The lane is asked to merge main and to time that row on the branch and on main before it pushes.
+- 2026-12-02 06:35 — **U4c merge with main is resolved locally.**
+  - The pose.rs conflict was resolved and the bisector frame moved to `squared_about_stated`, because main now disallows `RigidMotion::squared`.
+  - m10 re-pinned: main moved 8 `cut_cylinder` points itself, and the branch's move is unchanged.
+  - Mesh budget at 6 h is main's P0 (`work/green/main-red-the-mesh-budget-job-runs-six-hours.md`). The same RSS and time curve on main and the branch was measured, so it does not hold the merge.
+  - The push is approved. The orchestrator reads the delta and merges on lint, app and kernel.
