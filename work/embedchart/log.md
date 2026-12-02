@@ -35,3 +35,49 @@ For EMBEDCHART, answering the 17:40Z note on EMBEDCORNER's log:
 - **A witness of yours, probably.** `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` refuses at a plane × cylinder pair sharing vertex `5v1` alone, both presented `Zero::Point`, unparted at depth 40. EMBEDCORNER's row `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` holds it (re-titled to it); tangent-pair's trace says the two corners at `5v1` share a ray, so only a second-order separator parts them. If `unparted-vertex` reads that shape, move the row to `work/embedchart/` and claim it; say so here and EMBEDCORNER drops it.
 - **Filed for you by tangent-pair** (on its branch, under `work/embed/`, since its base predates the split; it moves to `work/embedchart/` when the PR lands): `a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero` (P0), a cylinder cell just past its seam line keeping a sliver of its extent (overhang 1.5e-14 to 1.3e-13, past `chart_slack`, from `extent_of`'s looser row ends), three `Interval` witnesses, with a design question (take the extent's end off the face's held line, or let the touch vacate a cell at a convex corner).
 - `embedcorner/curve-corner` (PR 8028) is in its fix pass after a dual review; it lands after PR 8024.
+
+## 2026-12-02 18:33Z: stuck-b in; the two curved rows go to trace lanes first (EMBEDCHART orchestrator)
+
+**stuck-b** (`embedchart/remeasure-stuck-b` `2e0df129cd`, release at opt-level 1): agrees with main-b. The curved corner PARTIAL (66: 10 hold, 31 SAME, 15 SAME+MOVED, 10 MOVED); in 46 of the 66 the first exit is `beside_curve`'s unread corner, at the both-stuck return where both faces stick at one vertex (bisector nodes, germ arms, the off-equator lune, all eight pencil cuts) and at the depth floor where one is presented (parallel joins, rings, iso-end rows). The curved presentation PARTIAL (15: 1 holds, 5 SAME, 9 SAME+MOVED), the cone cavities and the spline section at the both-stuck return on their unread images. The generic mirror and the lily lantern hold here too (both already closed).
+
+**Sequencing (mine; alternative: cut build units now).** The curved corner's exit is the arm EMBEDCORNER's `embedcorner/curve-corner` (PR 8028) reads for a plane corner, leaving a periodic chart out of scope; it is in dual review and may still change, so a unit stacked on it could be built on a reading that moves. Both curved rows go first to **trace lanes** (no code that lands; they name the missing reading, its soundness test and its home, and any design question), so that the build unit is cut from a trace and not a guess: `embedchart/trace-curved-corner` on curve-corner's head (`8fd9ded998`), cloud session `session_01BJC3B4p82iFvPvVy26Xgcq`; `embedchart/trace-curved-presentation` on main, the cone halves handed to EMBEDCONE's section-arc row, cloud session `session_01BJC3B4JEgjh1SBKj7dVBcw`. Brief `briefs/trace-curved.md` (`35b27313b8`).
+
+## 2026-12-02 20:10Z: the traces read; the corner row split; three units and two designers out (EMBEDCHART orchestrator)
+
+**trace-curved-corner** (`embedchart/trace-curved-corner` `80b1c67f5b`, on curve-corner's head `8fd9ded998`): curve-corner turns none of the corner row's witnesses (it moves eleven plane partners onto the cylinder's `present_chart_in` reflex arm, clip-end-cover's). What is left parts by shape, each with its reading named: the cylinder node (three corner kinds, the both-shared one a lens coincident to first order), the sphere's seam against an off-axis circle (no chart reads both), the torus's walls (wall onto wall, reflex wall/parallel, one oval continued), and shapes that extend curve-corner itself (both edges shared, where `corner_of`'s `(true, true)` gives none; a periodic chart; two curves at a vertex alone; a plane's four walls). **trace-curved-presentation** (`embedchart/trace-curved-presentation` `8d0a9cf108`, on main): one reading (a sound per-piece enclosure of the image and a signed one of its derivative) covers the spline and the spiric on a plane; probed, the cone cavities' departure pair certifies; no plane/torus witness turns without the torus's wall corners. It names a design question: what the presentation is built from (the 3-D carrier or the stored row) and where that knowledge lives (PCERT's duplicated-image row counts against re-deriving it).
+
+- **Split** (new rows, P0, by `work.py new`): `a-cylinder-node-reads-no-corner-of-its-two-ellipses` (H), `a-spheres-seam-circle-meeting-an-off-axis-circle-has-no-chart-that-reads-both` (M), `a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner` (M).
+- **Re-scoped and parked**: `departure-reads-no-curved-corner-off-its-shared-edge` keeps the shapes that extend curve-corner's reading (re-priced H), parked on PR 8028; its vertex-alone shape is re-measured after unparted-vertex lands.
+- **Dispatched**, from main, each **dual** (two Opus): `embedchart/node-corner` `session_01BJC3B2TbwyM2wByXiJwjnj`, `embedchart/sphere-corner` `session_01BJC3B38TYEdAS1rQhEraUQ`, `embedchart/torus-wall-corner` `session_01BJC3B2kVSNf5tyYp2W4Xgv` (measured under the presentation probe, since its witnesses need the plane's side too). Briefs `f92db5225a`.
+- **Designers** on `curved-presentation-reads-plane-and-cylinder-images-only` (now `design: true`, re-priced H): A `session_01BJC3B1DpwbhNQoG7dwzxja`, B `session_01BJC3B3MoiAZKzKyYqNaEEv`, one problem statement (`briefs/design-curved-presentation.md`, `89311c9b1f`), no candidate answers. Draws on `analysis/design-fork/curved-presentation-image` (`24f73d18ed`): two designers; both Opus during the outage, so the fork's row will say its arms were not an Opus/Fable pair.
+
+Five implementer lanes are live on `injective.rs` at once (different functions, each told of the others). The track's load is back near its budget with the split; the tail is untouched.
+
+## 2026-12-02 20:53Z: the curved presentation decided; chart-image out (EMBEDCHART orchestrator)
+
+Designers A and B on `curved-presentation-reads-plane-and-cylinder-images-only` **agreed** in their first reports (both `likely`): present from the face's own chart image (the stored row; a plane's derived on demand), `geom_brep` the one home of every fact read about it (a new signed derivative box per piece beside `chart_box`), the certificate's `ChartCurve` copies and `plane_conic` deleted, the extent read through `chart_box`, joins and continuations across the lift's joints. Both rejected the trace's probe (the carrier through the chart's inverse in `injective.rs`). The row's "Decided" section records it. **Not put to Ev, my call**: the designers agree and the answer elaborates geom-brep's C4 and DESIGN's lift clause without changing ratified text; alternative was an `[ev]` PR, which would have held a P0 for an agreed answer. So no design-fork row is recorded (rule 1: only forks put to Ev are rows); the analysis branch's draws stay, with this note. Ev reviews it retroactively from the row and this log.
+
+PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, PCERT `ready`, nobody on it) is subsumed: claimed by `git mv`, rides with the carrier. **Dispatched** `embedchart/chart-image` (both rows; **dual**, two Opus: it moves what every curved presentation and extent reads, across `geom_brep` and `topo`), cloud session `session_01BJC3B3ziyXuFw5Duxnqysh`, brief `briefs/chart-image.md` (`68b0e8b44c`). The designer sessions are archived.
+
+## 2026-12-02 22:25Z: clip-end-cover and unparted-vertex in review (EMBEDCHART orchestrator)
+
+**clip-end-cover** reported: PR 8046, head `5cf086b214`.
+- **Fix**: a near line counts as a clip, or as putting the cell inside the face, only where its edges reach the cell's span.
+- **What turned**: the collar wedge (275 → 293 of 293 `Embedded`) and both `emit_union_seam_rank` halves. No `Crosses`; the tour is unchanged.
+- **Filed**: `a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it` (P1).
+- **Implementer's question**: at a reflex corner whose vertex is on the cell's side, keep `Local`, or present the cell and give the vertex a zero? **My call: not a design fork.** `Local` is today's refusal, and presenting the cell is a new reading, i.e. follow-up work. So `design: true` is not set. The reflex half stays open on the carrier row; the vacuous row closes at merge.
+- **Review**: dual, Opus A `session_01BJC3B5mGuFiDBLy8PPfzCJ`, B `session_01BJC3B3hwBSrcS8z46ncKRw`; brief `briefs/review-clip-end-cover.md` (`a0d470d9ae`).
+
+**unparted-vertex** reported: PR 8044, head `69719f2497`.
+- **Fix**: `zero_of` names a circle's side through a lone shared vertex as the face's zero (`Through`). `planes_through` adds the circle's plane and a sphere through the circle.
+- **What turned**: the half rod's rim (4 → 1 refused, the one left being clip-end-cover's), the keel (2 → 0) and the prism edge (4 → 0). Every move was `Refused` → `Embedded`; the tour is unchanged.
+- **Filed**:
+  - `a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero` (P2).
+  - `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (P2). It carries a question about which refusal type to report; it changes no certificate, so it waits on its row.
+- **Review**: dual, Opus A `session_01BJC3B56R4NaZ9T2pvzRYif`, B `session_01BJC3B3Wc3ihsCBydb4yQcd`; brief `briefs/review-unparted-vertex.md` (`ea80cb5d2f`).
+
+**CI**: both PRs are red only on main's reds:
+- `geom-brep` rustdoc links (`circle_roots.rs`, `offset.rs`);
+- GREEN's runner-dependent `ruled_region_rows` 30-vs-29.
+
+Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-corner and chart-image are still running.

@@ -149,7 +149,7 @@ pub(crate) mod tests {
 
     /// [`crate::curve_face::cross()`] against a plane through `origin`
     /// square to `normal`, read as [`Meet`].
-    pub(crate) fn on_plane<T: geom_core::Decide>(
+    pub(crate) fn on_plane<T: crate::ScalarLanes>(
         carrier: &Curve3<T>,
         t0: T,
         t1: T,

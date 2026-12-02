@@ -70,7 +70,7 @@ crates/geom-brep/src/pcurve_cache/radial_reader_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/projected.rs	prod	1	re-pose
 crates/geom-brep/src/pcurve_cache/radial_pair_rows.rs	test	1	oracle
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	9	re-pose
-crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	10	oracle
+crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	11	oracle
 crates/geom-brep/src/piece.rs	test	3	oracle
 crates/geom-brep/src/props/curved.rs	prod	4	re-pose
 crates/geom-brep/src/props/curved.rs	test	3	oracle
@@ -216,7 +216,7 @@ crates/topo/src/boolean/planar_lane_rows.rs	test	1	oracle
 crates/topo/src/boolean/section_cert/cone_pair_search.rs	test	8	oracle
 crates/topo/src/boolean/section_cert/cone_search.rs	test	1	oracle
 crates/topo/src/boolean/section_cert/square_search.rs	test	2	oracle
-crates/topo/src/boolean/section_cert_rows.rs	test	3	oracle
+crates/topo/src/boolean/section_cert_rows.rs	test	2	oracle
 crates/topo/src/boolean/vtxfac.rs	test	1	oracle
 crates/topo/src/boxes.rs	test	9	oracle
 crates/topo/src/census.rs	prod	10	re-pose
