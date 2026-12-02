@@ -136,7 +136,12 @@ pub fn ring_on_cap(body: &mut Body<f64>, h: f64, r: f64, rr: f64) {
 /// [`ring_on_cap`] at any scalar: the ring's points and its two edges
 /// stated at `f64` and lifted, so the two lanes differ in the scalar
 /// and in nothing else.
-pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPolicy>(body: &mut Body<T>, h: f64, r: f64, rr: f64) {
+pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    h: f64,
+    r: f64,
+    rr: f64,
+) {
     let tol = Tol::witness();
     let lift = |p: Point3<f64>| p.map(T::from_f64);
     let near = |q: Point3<T>, p: Point3<f64>| {
