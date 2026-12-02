@@ -160,7 +160,7 @@ pub(crate) const NO_VERDICT: &str = "read with no tier-3 verdict, which a touchi
 /// The funnel site of one face's own side of a separator: the sine at
 /// which it leaves it, read for its sign alone ([`Departs`]).
 pub(crate) const SELF_INTERSECTION_DEPARTURE_SIDE: &str = "self_intersection_departure_side";
-/// The funnel site of the graph arm's monotone edges ([`graph_advances`]):
+/// The funnel site of the graph arm's monotone edges ([`graph_slope`]):
 /// the rate at which the graph's own edge, over its piece, and a run's
 /// other edge, over its reach from the vertex ([`graph_run`]), advance
 /// along the projection's first axis, read for its sign alone.
@@ -1372,18 +1372,6 @@ enum Zero {
 }
 
 impl Zero {
-    /// Whether this zero set, signed by the carrier arm, lies along
-    /// `edge`: a side, a corner's side or a curve on it, and not one that
-    /// meets it at a vertex alone.
-    ///
-    /// Asked only of a presentation the carrier arm has signed
-    /// ([`departure`]), which is [`sign_on`] with no partner. That reads
-    /// no side or curve run on past the shared cell and no side through a
-    /// vertex ([`past_read`], [`through_read`]), so a `Past`, a `Through`
-    /// and a past [`Curved`] never arrive here and no turn is checked on
-    /// one: the first two answer `false` with the zeros that lie along
-    /// nothing, and a curve answers by its edges whether it is read past
-    /// them or not.
     /// **The side a face leaves its zero across**, where its zero is one
     /// side: on the shared cell ([`Zero::Side`]), run on past it
     /// ([`Zero::Past`]), or through a vertex ([`Zero::Through`]). Each is
@@ -1397,6 +1385,18 @@ impl Zero {
         }
     }
 
+    /// Whether this zero set, signed by the carrier arm, lies along
+    /// `edge`: a side, a corner's side or a curve on it, and not one that
+    /// meets it at a vertex alone.
+    ///
+    /// Asked only of a presentation the carrier arm has signed
+    /// ([`departure`]), which is [`sign_on`] with no partner. That reads
+    /// no side or curve run on past the shared cell and no side through a
+    /// vertex ([`past_read`], [`through_read`]), so a `Past`, a `Through`
+    /// and a past [`Curved`] never arrive here and no turn is checked on
+    /// one: the first two answer `false` with the zeros that lie along
+    /// nothing, and a curve answers by its edges whether it is read past
+    /// them or not.
     fn along(&self, edge: EdgeKey) -> bool {
         let on = |a: &Along| a.vertex.is_none() && a.edges.contains(&edge);
         match self {
@@ -9616,10 +9616,7 @@ fn graph_of<'a>(
     let advance = t.dot(d);
     // `t` is the carrier's direction at the piece's middle, so the edge
     // advances along it as its parameter grows.
-    if !graph_advances(advance) {
-        return None;
-    }
-    let slope = m.dot(d) / advance;
+    let slope = graph_slope(advance, m.dot(d))?;
     let run_of = |p: &Presented<'_>, b: &'a Boundary| {
         running(p)
             .zip(end)
@@ -9649,7 +9646,7 @@ fn graph_of<'a>(
 ///
 /// - The other edge, over every parameter of it `image` may hold
 ///   ([`edge_piece`]), advances along `t` away from the vertex the way
-///   `e` comes to it ([`graph_advances`]): it is a graph over `s` too,
+///   `e` comes to it ([`graph_slope`]): it is a graph over `s` too,
 ///   running on from the vertex.
 /// - `piece` stops at the vertex's parameter: past it `γ` is the other
 ///   edge's graph, not the carrier's. A side that ends at that vertex by
@@ -9696,14 +9693,17 @@ fn graph_run(
     // it (`reached` is increasing, [`edge_piece`]).
     let onward = if end.start { -1.0 } else { 1.0 };
     let advance = t.dot(d);
-    graph_advances(advance * at(away * onward)).then(|| m.dot(d) / advance)
+    let turn = at(away * onward);
+    graph_slope(advance * turn, m.dot(d) * turn)
 }
 
-/// **Whether a graph's edge advances along `t`** over the parameters it
-/// is read over: `advance`, `t·c′` there (turned by the way the
-/// parameter runs), decided positive for its sign alone at
-/// [`SELF_INTERSECTION_GRAPH`]. Its one home: the graph's own edge
-/// ([`graph_of`]) and a run's other edge ([`graph_run`]).
+/// **A graph's edge's slope over the parameters it is read over, where
+/// it advances along `t`**: `advance` is `t·c′` there and `rise` `m·c′`
+/// (both turned by the way the parameter runs), the advance decided
+/// positive for its sign alone at [`SELF_INTERSECTION_GRAPH`], the slope
+/// `rise / advance`; `None` where it does not advance. Its one home: the
+/// graph's own edge ([`graph_of`]) and a run's other edge
+/// ([`graph_run`]).
 ///
 /// **Why a sign, and where the magnitude is banded.** A sign of a
 /// rigorous enclosure of `t·c′` over every parameter the images can
@@ -9716,14 +9716,16 @@ fn graph_run(
 /// [`sign_on`]'s rate and is the worth [`parts`]' banded sum is read at,
 /// so a near-zero advance widens the slope and makes both harder, never
 /// easier. That path is what keeps the band: a slope taken out of the
-/// hull would read a steep graph as a gentle one.
+/// hull would read a steep graph as a gentle one. Where `m·c′` is zero
+/// the slope does not carry the advance's magnitude, and needs not: `ψ`
+/// is then `m·p` over the piece, whatever `γ` is.
 ///
 /// Not a length held against the band: the reach is measured over the
 /// images, and a cell holding an edge only at a vertex (a run's other
 /// edge at a tangent joint, read from the shared edge's side), or one
 /// shorter along the edge than the band, would leave the premise
 /// undecided at every depth however steep the edge.
-fn graph_advances(advance: Interval) -> bool {
+fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
     matches!(
         decide(
             SELF_INTERSECTION_GRAPH,
@@ -9732,6 +9734,7 @@ fn graph_advances(advance: Interval) -> bool {
         ),
         Ok(Sign::Positive)
     )
+    .then(|| rise / advance)
 }
 
 /// **A wedge-0/2π shared edge**: the faces' outward normals opposed at
@@ -22940,7 +22943,7 @@ mod presentation_rows {
     }
 
     /// **A run's other edge is no graph where it turns back or leaves
-    /// square** ([`graph_run`], [`graph_advances`]), the graph over the
+    /// square** ([`graph_run`], [`graph_slope`]), the graph over the
     /// line `x = 1` up to `(1, 0)`: an arc over the top of the unit circle
     /// that the cell holds whole, rising and coming back (none), and its
     /// rising part alone (a graph, its slope down to `−tan` of the arc's
@@ -23053,8 +23056,72 @@ mod presentation_rows {
         );
     }
 
+    /// **The graph's own edge is no graph where it does not advance along
+    /// `t` over its piece** ([`graph_slope`]): the unit circle's arc, the
+    /// shared edge of [`the_graph_runs_on_along_a_runs_other_edge`],
+    /// stored over `[0, 3.5]` and read by two walls on it over all of
+    /// it, so it rises past the top and comes back (the piece is wider
+    /// than a half turn about its middle); and stored over `[0, π]`, read
+    /// over all of it, where the advance is zero to rounding at both ends.
+    /// At both scalars. Red if the own edge's sign test is dropped: the
+    /// graph is then offered over a curve two-valued over `s`.
+    #[test]
+    fn the_graphs_own_edge_is_no_graph_where_it_does_not_advance_over_its_piece() {
+        let pi = core::f64::consts::PI;
+        let cyl = cylinder();
+        let wall = |u: (f64, f64), up: bool| Presented {
+            surface: &cyl,
+            map: Map::Chart,
+            x: u,
+            y: if up { (0.0, 0.02) } else { (-0.02, 0.0) },
+            zero: Zero::Side(
+                if up { Side::YLo } else { Side::YHi },
+                Along {
+                    edges: vec![edge(10)],
+                    vertex: None,
+                    whole: true,
+                    params: Some(Params {
+                        t: u,
+                        periodic: true,
+                    }),
+                    on_edges: true,
+                    stops: Vec::new(),
+                },
+            ),
+            corner: false,
+            cache: Cache::default(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let s = floor();
+        let local = both_arcs();
+        let wide = Interval::from_bounds(1.0 - 1e-9, 1.0 + 1e-9);
+        for radius in [iv0(1.0), wide] {
+            for span in [(0.0, 3.5), (0.0, pi)] {
+                let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+                b.edges[0].arc = Some((
+                    Curve3::circle(
+                        origin(),
+                        Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                        radius,
+                        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    ),
+                    (iv0(span.0), iv0(span.1)),
+                ));
+                let x = piece_on(&s, &b, &local, 1);
+                let g = graph_of(&x, &x, &near, &wall(span, true), &wall(span, false));
+                assert!(
+                    g.is_none(),
+                    "radius {radius:?}, the arc over {span:?}: no graph"
+                );
+            }
+        }
+    }
+
     /// **The graph's own edge is read by its sign over a piece shorter
-    /// than the band** ([`graph_advances`]): the floor and the wall of
+    /// than the band** ([`graph_slope`]): the floor and the wall of
     /// [`the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone`]
     /// in a cell `1e-7` along the line, away from the vertex, at a band
     /// at `ε = 1e-6`: the graph is offered and parts the two. Red if the

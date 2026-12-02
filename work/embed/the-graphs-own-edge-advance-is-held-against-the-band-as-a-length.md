@@ -43,7 +43,7 @@ not.
 The same argument covers it, so it is read the same way: the own
 edge's slope `m·c′ / advance` is hulled into `Psi::Graph`'s `slope`,
 which sets the separator's gradient, divides `sign_on`'s rate and
-weights `parts`' banded sum. `graph_advances` is now the one home of
+weights `parts`' banded sum. `graph_slope` is now the one home of
 both readings, for the edge's sign alone at `SELF_INTERSECTION_GRAPH`.
 Pinned by `the_graphs_own_edge_is_read_by_its_sign_over_a_piece_shorter_than_the_band`
 (red under the length mutant).
