@@ -75,17 +75,57 @@ fn short(s: &str) -> String {
     s.chars().take(230).collect()
 }
 
+/// Per curved face: `kind:tris:worst sampled deviation/δ`, for the
+/// sphere and torus faces.
+fn faces(body: &Body<f64>, m: &mesh::Mesh, delta: f64) -> String {
+    let mut out = Vec::new();
+    for patch in &m.patches {
+        let surface = body.face_surface(patch.face).expect("a live face");
+        let kind = surface.kind();
+        if !matches!(kind, geom::SurfaceKind::Sphere | geom::SurfaceKind::Torus) {
+            continue;
+        }
+        let worst = patch
+            .triangles
+            .iter()
+            .map(|t| {
+                let tri = [0, 1, 2].map(|k| m.positions[t[k] as usize]);
+                crate::common::sampled_deviation(surface, tri, 6)
+            })
+            .fold(0.0f64, f64::max);
+        out.push(format!("{kind:?}:{}:{:.3}δ", patch.triangles.len(), worst / delta));
+    }
+    out.join(" ")
+}
+
 fn outcome(body: &Body<f64>, delta: f64) -> String {
     let started = std::time::Instant::now();
     let got = match mesh::tessellate(body, delta, tol()) {
         Ok(m) => {
+            let secs = started.elapsed().as_secs_f64();
             let closed = mesh::validate::check_mesh(&m).map_or_else(|e| short(&format!("check_mesh: {e:?}")), |()| "closed".into());
             let wound = mesh::validate::check_winding(&m).map_or_else(|e| short(&format!("winding: {e:?}")), |()| "wound".into());
-            format!("MESHED tris={} {closed} {wound}", mesh::validate::triangle_count(&m))
+            return format!("MESHED tris={} {closed} {wound} [{}] [{secs:.2}s]", mesh::validate::triangle_count(&m), faces(body, &m, delta));
         }
         Err(e) => short(&format!("{e:?}")),
     };
     format!("{got} [{:.2}s]", started.elapsed().as_secs_f64())
+}
+
+/// The rectangle lane's reading of the whole operands, for comparison.
+#[test]
+#[ignore = "stage-1 measurement"]
+fn pst_whole_operands() {
+    for (what, body) in [
+        ("ball 0.3", ball(0.3)),
+        ("ball 0.25", ball(0.25)),
+        ("ball 0.5", ball(0.5)),
+        ("donut (0.6,0.2)", donut(0.6, 0.2)),
+    ] {
+        for &delta in &DELTAS {
+            println!("WHOLE {what} δ={delta:e}: {}", outcome(&body, delta));
+        }
+    }
 }
 
 const DELTAS: [f64; 4] = [2e-2, 5e-3, 1e-3, 2e-4];
@@ -106,7 +146,7 @@ fn measure(what: &str, runs: Vec<Run>) {
         };
         let body = &body.body;
         println!("BODY {label} (eps {:e})", tol().eps());
-        for mode in [Mode::Lift, Mode::Sampled, Mode::Adaptive] {
+        for mode in [Mode::Lift, Mode::Sampled] {
             for &delta in &DELTAS {
                 set(mode);
                 let got = outcome(body, delta);
@@ -210,7 +250,9 @@ fn near_pole(gap: f64) -> Vec<Run> {
 #[ignore = "stage-1 measurement"]
 fn pst_near_pole() {
     measure("pole gap 1e-2", near_pole(1e-2));
-    measure("pole gap 1e-3", near_pole(1e-3));
+    measure("pole gap 1e-4", near_pole(1e-4));
+    measure("pole gap 1e-6", near_pole(1e-6));
+    measure("pole gap 1e-9", near_pole(1e-9));
 }
 
 #[test]

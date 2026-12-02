@@ -3064,3 +3064,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         ],
     }]
 }
+
+/// STAGE-1 MEASUREMENT. Does not ship: the joined pot's body.
+#[doc(hidden)]
+#[must_use]
+pub fn pst_potted(tol: Tol) -> Body<f64> {
+    let (r, ev) = evaluated(tol);
+    body_at(&ev, r.handle_union, tol)
+}

@@ -53,6 +53,11 @@ pub struct Probe {
     /// Today's carrier speed over the lever of each overlapped piece's
     /// clipped box (`ProjectedImage::frame_box_clipped`), worst piece.
     pub per_piece: (f64, f64),
+    /// Each overlapped knot span's own control window: its `p + 1`
+    /// controls' box, and its `p` hodograph coefficients' box (no
+    /// restriction, so no arithmetic on the controls but one difference).
+    /// `(lever-style, chart-map-style, seconds)`.
+    pub window: ((f64, f64), (f64, f64), f64),
     pub candidates: Vec<Candidate>,
     /// The adaptive reading: parts halved while the worst part's bound
     /// improves by more than 5 %, to at most 4096 parts.
@@ -287,6 +292,31 @@ pub fn probe(image: &Pcurve<f64>, (t0, t1): (f64, f64)) -> Option<Probe> {
             per_piece.1.max(whole_speed / second),
         );
     }
+    let started = std::time::Instant::now();
+    let kv = net.knots_f64_interim();
+    let knots = kv.knots();
+    let deg = kv.degree();
+    let ctrl = net.control();
+    let range = ParamRange::new(t0, t1).expect("a forward span");
+    let (first, last) = kv.span_range(range);
+    let mut window = ((0.0f64, 0.0f64), (0.0f64, 0.0f64), 0.0);
+    for i in first.index()..=last.index() {
+        let Some(span) = kv.span(i) else { continue };
+        if !kv.span_is_nonempty(i) {
+            continue;
+        }
+        let w = span.window();
+        let pos = hull(w.clone().map(|j| Vec3::new(ctrl[j].x, ctrl[j].y, ctrl[j].z)));
+        #[allow(clippy::cast_precision_loss)]
+        let der = hull((*w.start()..*w.end()).map(|j| {
+            let d = ctrl[j + 1] - ctrl[j];
+            Vec3::new(d.x, d.y, d.z) * (deg as f64 / (knots[j + deg + 1] - knots[j + 1]))
+        }));
+        let (l, m) = part_bounds(chart, pos, der);
+        window.0 = (window.0.0.max(l.0), window.0.1.max(l.1));
+        window.1 = (window.1.0.max(m.0), window.1.1.max(m.1));
+    }
+    window.2 = started.elapsed().as_secs_f64();
     let mut candidates = Vec::new();
     if !rational {
         for cuts in [1usize, 2, 4, 8, 16, 32, 64] {
@@ -334,6 +364,7 @@ pub fn probe(image: &Pcurve<f64>, (t0, t1): (f64, f64)) -> Option<Probe> {
         whole_box,
         carrier_speed: (whole_speed, sc),
         per_piece,
+        window,
         candidates,
         adaptive: best,
     })
@@ -350,7 +381,7 @@ impl Probe {
         };
         let mut s = format!(
             "{} ctrl={} rat={} pieces={} today={} sampled={} least(rho,|p|,m)=({:.3e},{:.3e},{:.3e}) \
-             wholebox=({:.3e},{:.3e},{:.3e}) |C'|(bound,sampled)={} piece={}",
+             wholebox=({:.3e},{:.3e},{:.3e}) |C'|(bound,sampled)={} piece={} window(lever,map)={}{} {:.0}us",
             self.chart,
             self.controls,
             self.rational,
@@ -365,6 +396,9 @@ impl Probe {
             self.whole_box.2,
             pair(self.carrier_speed),
             pair(self.per_piece),
+            pair(self.window.0),
+            pair(self.window.1),
+            self.window.2 * 1e6,
         );
         for c in &self.candidates {
             s.push_str(&format!(
