@@ -184,7 +184,7 @@ const DESYNC: &str = "the circle × torus root door was handed a carrier that is
 /// [`DoorRefusal::Invariant`] for a carrier or a surface of another kind;
 /// [`DoorRefusal::Escalated`] for a pose rung or a method sign in band.
 #[cfg(test)]
-pub fn circle_torus_roots<T: Decide>(
+pub fn circle_torus_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
@@ -202,7 +202,7 @@ pub fn circle_torus_roots<T: Decide>(
 
 /// [`circle_torus_roots`]' and `ellipse_torus_roots`' one test reader.
 #[cfg(test)]
-pub(super) fn torus_wrapper<T: Decide>(
+pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     torus: &geom::Surface<T>,
@@ -224,6 +224,9 @@ pub(super) fn torus_wrapper<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
         Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
     }
 }
@@ -306,7 +309,7 @@ fn torus_data<T: geom_core::Real>(
 /// axis times its radius (the amplitude of its height about the torus
 /// axis), its centre's height along that axis, and its centre's offset
 /// across it.
-pub(super) struct Axes<T: geom_core::Real> {
+pub(crate) struct Axes<T: geom_core::Real> {
     pub(super) tilt: T,
     pub(super) h0: T,
     pub(super) w_perp: Vec3<T>,
@@ -744,7 +747,7 @@ mod tests {
 
     /// The door on a circle given by its parts.
     #[allow(clippy::too_many_arguments)]
-    fn roots_of<T: Decide>(
+    fn roots_of<T: crate::ScalarLanes>(
         center: Point3<T>,
         axis: Vec3<T>,
         radius: T,
@@ -1268,14 +1271,14 @@ mod tests {
             );
         }
     }
-    /// **Circles lying ON the torus, whatever their pose.** `F` is
-    /// identically zero along them, so its coefficients are rounding
+    /// **Circles lying ON the torus, whatever their pose, read `On`.** `F`
+    /// is identically zero along them, so its coefficients are rounding
     /// noise and the conditioning ratio can read anything. A meridian
-    /// circle, at several azimuths, is the meridian rung's
-    /// `On`; a Villarceau circle has no rung, and the pole's own
-    /// residual decision refuses it.
+    /// circle, at several azimuths, is the meridian rung's shape, which
+    /// the within-band reader's first stage reads; a Villarceau circle
+    /// has no closed form, and the reader's enclosure reads it.
     #[test]
-    fn circles_lying_on_the_torus_are_meridians_or_uncertain() {
+    fn circles_lying_on_the_torus_read_on_it() {
         let mut poses = Vec::new();
         let tilt = (RT / R).asin();
         for k in 0..24 {
@@ -1304,11 +1307,7 @@ mod tests {
                 let got = door(pose, t0, t1);
                 let want_meridian = i % 2 == 0;
                 assert!(
-                    if want_meridian {
-                        matches!(got, Ok(CircleRoots::On(_)))
-                    } else {
-                        got.is_err()
-                    },
+                    matches!(got, Ok(CircleRoots::On(_))),
                     "pose {i} (a {}), arc [{t0}, {t1}]: {got:?}",
                     if want_meridian {
                         "meridian"
@@ -2038,7 +2037,7 @@ mod tests {
 
     /// The door on a [`SHALLOW_POSES`] row: its certified roots as
     /// `(lo, hi)` pairs (`pair` reads one), or what it answered instead.
-    fn shallow_door<T: Decide>(
+    fn shallow_door<T: crate::ScalarLanes>(
         v: &[f64; 20],
         band: Band,
         pair: fn(T) -> (f64, f64),

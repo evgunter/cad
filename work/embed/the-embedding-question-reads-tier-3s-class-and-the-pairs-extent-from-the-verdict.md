@@ -2,11 +2,13 @@
 id: the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict
 kind: unit
 title: the embedding question reads tier 3's class and the pair's extent from the verdict, and decides neither
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-02
 priority: P0
 cost: H
 branch: embed/verdict-read
+pr: 7974
 ---
 
 ## Ruling
@@ -459,3 +461,18 @@ The same geometry is re-read at each of a row's finishes and for each
 face and each ask of the question; a memo across them was not built (a
 value kept across a symbolic session changes what the session
 decides).
+
+## Closed (2026-12-02)
+
+Landed by PR 7974 (stuck-typing), which carried this unit's PR 7666
+inside it. Tier 3 keeps its per-entity facts (`Tier3Facts`: each edge's
+class and turn or end, each face's run from its edges and its many-edged
+vertices, each pole or apex) on `AtRestBody`, and the embedding question
+takes them through `topo::clearance::embedded(&Geometric, ..)`: the class
+decides which separators run, the two faces' sines are summed and
+levered at the narrower face's run from what they share, and a sign
+proved across a crease that contradicts tier 3's turn refuses
+`TurnContradicted`. The cost pass's pieced reader (`Pieced`,
+`EdgeLocus`, `RimPieces`) landed with it, values unchanged. The landing
+also carries PR 8036's `bisector`, which closes the seam fold the plane
+arm split at 1e-12 (and, with main's PR 8027 heading, at the default ε).

@@ -80,10 +80,18 @@ pub mod fitted_lane;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
-/// by its lane and by [`geom_core::NoLane`], and by nothing else.
+/// by its lane and by [`geom_core::NoLane`], and by nothing else; and
+/// of the per-scalar trait ([`ScalarLanes`]), implemented by the
+/// kernel's scalars and by nothing else.
 mod lane_seal {
     pub trait Sealed {}
     impl Sealed for geom_core::NoLane {}
+    impl Sealed for f64 {}
+    impl Sealed for geom_core::Interval {}
+    #[cfg(feature = "probe")]
+    impl Sealed for geom_core::Probe {}
+    impl<T: geom_core::Real> Sealed for geom_core::Sym<T> {}
+    impl<T> Sealed for geom_core::Dual<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::NurbsLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SplineFoot<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::FittedLane<T> {}
@@ -137,6 +145,7 @@ pub mod ssi;
 pub mod tangent;
 pub mod torus_convention;
 pub mod variety;
+pub mod within_band;
 
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
@@ -317,3 +326,4 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use torus_convention::{TorusConvention, TorusRefusal};
+pub use within_band::{BandReading, BandRefusal, ScalarLanes};

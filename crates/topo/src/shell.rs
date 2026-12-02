@@ -4221,7 +4221,7 @@ enum OffsetDoor {
 /// own faces and nothing else. An UNDECIDED axis gate is not
 /// `General`: it escalates typed, and the caller refuses with it
 /// rather than taking the other branch (`is_axial`'s docs).
-fn offset_door<T: Decide>(
+fn offset_door<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,

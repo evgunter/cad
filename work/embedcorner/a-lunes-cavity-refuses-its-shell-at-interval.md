@@ -2,11 +2,11 @@
 id: a-lunes-cavity-refuses-its-shell-at-interval
 kind: issue
 title: A lune's cavity refuses its shell at Interval, at Departure, where f64 holds
-status: parked
+status: closed
 opened: 2026-11-18
+closed: 2026-12-02
 priority: P0
 cost: M
-blocked_on: [an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide]
 ---
 
 
@@ -116,3 +116,10 @@ split. On EMBED's stuck-typing head `e8d3e2cd5f`
 there as `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`,
 which passes in every placement. Parked on that unit; it closes when
 the unit lands with that row green.
+
+## Closed (2026-12-02)
+
+Closed by PR 7974, as parked: stuck-typing landed with
+`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement` green,
+so the hollow's `Interval` shell holds in every placement. The seam off
+the equator and the turned lune's offset stay on their own rows.

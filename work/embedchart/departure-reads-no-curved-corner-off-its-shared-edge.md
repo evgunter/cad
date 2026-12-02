@@ -1,11 +1,12 @@
 ---
 id: departure-reads-no-curved-corner-off-its-shared-edge
 kind: issue
-title: The injectivity check still reads no corner of two different conics (now measured on a sphere where a meridian meets an off-axis circle) and no spiric wall continued onto its next arc; the tee, the two drums, the torus belly and the two-arc lune now hold
-status: open
+title: A corner of two curves whose edges extend curve-corner's reading still refuses: both edges shared (the pencil's cut caps), a periodic chart with one shared, two curves at a vertex alone, a plane's four walls at a vertex
+status: parked
 opened: 2026-10-29
 priority: P0
-cost: M
+cost: H
+blocked_on: [8028]
 ---
 
 ## Finding
@@ -1008,3 +1009,13 @@ are this row's second bullet alone. Cheapest reproducers:
 
 A cylinder with a coaxial frustum on its top, one revolved profile, split by a tilted plane across the seam circle between the two walls: the cut cap is bounded by an arc of the cylinder's section ellipse and an arc of the cone's, meeting at two vertices on the seam circle. Eight such bodies (four tilts, both sides) are honest and refuse `Uncertified { Departure }` at `f64`, and at `Interval` where they build, on a pair that holds the cap: its corner of two different conics has no reading. Pinned refusing, as the negative of the one-conic reading, by `self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner`; the pin moves when this row's corner is read.
 
+
+## Traced on curve-corner's head, and split (EMBEDCHART, 2026-12-02)
+
+Re-measured on main (`embedchart/remeasure-main-b`), on stuck-typing's head (`embedchart/remeasure-stuck-b`), and traced on EMBEDCORNER's `embedcorner/curve-corner` head `8fd9ded998` (PR 8028; `embedchart/trace-curved-corner` `80b1c67f5b`, `measure/embedchart-trace-curved-corner.md`). Curve-corner turns none of this row's witnesses; it moves eleven plane partners from the plane's unread corner to the cylinder's `Local` at `present_chart_in`'s reflex arm (which `embedchart/clip-end-cover` takes). The unread corners left, by shape, are cut into their own rows: the cylinder node's three corner kinds (`a-cylinder-node-reads-no-corner-of-its-two-ellipses`), the sphere's seam against an off-axis circle (`a-spheres-seam-circle-meeting-an-off-axis-circle-has-no-chart-that-reads-both`), and the torus's walls (`a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner`).
+
+**What this row carries now** is the shapes that extend curve-corner's own reading, so it is parked on PR 8028:
+- **both edges shared** (~300 face-sides off the node): `corner_of` takes exactly one wall on the shared cell (`(true, true)` falls to `_ => None`), so a corner whose two edges are both shared is unread on any chart, plane included — the pencil's cut caps (cylinder seam × cap; one ellipse in two arcs that `one_conic`, comparing tilted frames as one value, fails to confirm in 18 of 21 asks), `a_vertex_on_a_grazing_plane::the_boolean…`, `sheets_part…::rims_crossing…`, `a_ruling_across_an_ellipse…`. Probed: `corner_of` reading the corner and its run read with no `past` turns `a_ruling_across…` (17 `Embedded`); where both faces then run over the same arcs they end unparted, since `graph_of` refuses two running faces (`(Some(_), Some(_)) => return None`).
+- **a periodic chart, one edge shared** (curve-corner's run with the whole turn carried, probed: necessary, not sufficient) and **two different ellipses at 15–177° on a cylinder, one shared** (`two_slanted_bottoms…`, `a_slanted_stub…`, ~60).
+- **the vertex alone, two curves** (plane or cylinder; ~50 face-sides: `seams_lying…`, `a_rim_across…`, the `crossing_rods` spins, the tee at `Interval`): `vertex_corner`'s quadrant with both edges curves; a straight angle `one_conic` cannot confirm needs conic-vertex's graph separator without `one_conic`. Re-measured after `embedchart/unparted-vertex` lands, which works the vertex-alone separators.
+- **a plane's four walls at one vertex** (22).

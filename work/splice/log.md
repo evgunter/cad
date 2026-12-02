@@ -1835,3 +1835,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - The logged rule (12-01 entry) was not enough as written: "merge in its own call" still let a later call commit.
   - My practice from here: merge in its own Bash call, read its exit status and `--diff-filter=U` output, and only in a NEXT call edit and commit, never chained after a merge or a lint.
   - Stretch lane `session_01VyvYnJjpdi2RAVv8oQkv74`, dispatched 14:13Z.
+- 2026-12-02 22:10Z — **PR 7923 fix pass accepted** (head `957bcc3b`, CI run 46974528053; every red is main's and filed). This was the orchestrator's read.
+  - **The quadric Lane arm is kept, by the brief's own escape clause.** Dropping it turns five rows red at 1e-12 that are green on main (four topo `boxes::tests` rows and sweep's `session_box_reach`). Each is `KernelLimit` on a cylinder's circular edge. The m10/sym counts returned to the pre-fix-pass values and were re-measured.
+  - **The rest is taken:** the M2t-killing row, the GERM-filed doc-link red, the kissing-tori acceptance traced, and S1–S8.
+- 2026-12-02 22:10Z — **State sync for PR 7923:** closed `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice`. The model-comparison row is the last commit.
