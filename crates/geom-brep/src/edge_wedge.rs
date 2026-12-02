@@ -650,6 +650,10 @@ impl Separation {
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
 #[allow(clippy::panic)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+)]
 pub fn zero_end_stop(band: Band) -> WedgeEscalation {
     let floor = geom::Surface::Plane {
         frame: geom::Frame::new(

@@ -1050,11 +1050,16 @@ fn face_geo_arms<T: Decide>(
             match ruled_face_region(body, face)? {
                 Some(region) => Ok(FaceGeo::Cylinder {
                     axis: geom::Line { origin, dir: axis },
-                    radius,
+                    radius: radius.get(),
                     region,
                     sense: f.sense(),
                 }),
-                None => partial_wall(body, face, (geom::Line { origin, dir: axis }, radius), band),
+                None => partial_wall(
+                    body,
+                    face,
+                    (geom::Line { origin, dir: axis }, radius.get()),
+                    band,
+                ),
             }
         }
         &Surface::Cone {
@@ -1090,14 +1095,14 @@ fn face_geo_arms<T: Decide>(
             match closed_sphere_group(body, face, charts) {
                 Some(representative) => Ok(FaceGeo::Sphere {
                     center,
-                    radius,
+                    radius: radius.get(),
                     representative,
                     sense: proven(&body.faces, representative, EntityId::Face).sense,
                 }),
                 None => match sphere_face_region(body, face)? {
                     Some(region) => Ok(FaceGeo::SpherePatch {
                         center,
-                        radius,
+                        radius: radius.get(),
                         region,
                         sense: f.sense(),
                     }),
@@ -5869,7 +5874,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cylinder => Surface::Cylinder {
                         frame: geom::Frame::new(o, z, x),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
@@ -5877,7 +5882,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Torus => Surface::Torus {
                         frame: geom::Frame::new(o, z, x),
@@ -6048,7 +6053,7 @@ mod reach_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (q, d) = (Point3::new(-3.0, 0.6, 0.5), Vec3::new(1.0, 0.0, 0.0));
         let root = 2.2;

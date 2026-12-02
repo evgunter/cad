@@ -371,6 +371,45 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
     }
 }
 
+/// **An extruded arc's wall mints its radius under the convention's
+/// row**, through the door: a disc's two arcs sweep one cylinder, whose
+/// radius witness the extrude's log shows decided as a stated radius
+/// (`surface_radius_positive`) and under no other producer's row.
+///
+/// Mutant: `side_surface` minting under the offset's row
+/// (`RadiusMint::Offset`) logs `offset_radius_floor`.
+#[test]
+fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
+    let log = geom_core::k_stats::Bracket::open();
+    let t = extrude(
+        &validated(vec![circle_loop(0.0, 0.0, 0.5)]),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
+        Tol::witness(),
+    )
+    .unwrap();
+    let recorded = log.finish();
+    assert!(
+        t.body.described_surfaces().any(|(_, s)| matches!(
+            s,
+            geom::Surface::Cylinder { radius, .. } if radius.get() == 0.5
+        )),
+        "the wall is the disc's cylinder"
+    );
+    let radius_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
+        .collect();
+    assert!(
+        !radius_rows.is_empty() && radius_rows.iter().all(|&p| p == "surface_radius_positive"),
+        "the wall's radius is minted as a stated one: {radius_rows:?}"
+    );
+}
+
 #[test]
 fn disc_extrudes_to_a_shared_carrier_cylinder() {
     // (c continued) A two-arc disc: the wall is one carrier circle

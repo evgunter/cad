@@ -529,7 +529,7 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(o, x, u_ref),
-                radius: 0.6,
+                radius: geom::Radius::fixture(0.6, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, x, u_ref),
@@ -537,7 +537,7 @@ mod tests {
             },
             Surface::Sphere {
                 frame: geom::Frame::new(o, x, u_ref),
-                radius: 0.8,
+                radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(o, x, u_ref),

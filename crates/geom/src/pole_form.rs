@@ -24,8 +24,10 @@ use crate::Curve3;
 /// `center + d·radius`, and `θ = π` the other pole. `axis` and `d` are
 /// directions the caller holds, `d` square to `axis` (the sphere frame's
 /// seam, or a radial the caller decided off the axis), so nothing is
-/// decided here: the frame is the one they state
-/// ([`RigidMotion::squared`]), its stated-point read kept.
+/// decided here: the frame is the one they state about the normal
+/// `axis × d`, unit by the pair's squareness and held as such
+/// ([`UnitVec3::held`], [`RigidMotion::squared_about_stated`]), its
+/// stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
     radius: T,
@@ -34,7 +36,11 @@ pub fn sphere_meridian<T: Real>(
 ) -> Curve3<T> {
     let (axis, d) = (axis.get(), d.get());
     Curve3::Circle(crate::Circle::new(
-        crate::Frame::of_motion(&RigidMotion::squared(center, axis.cross(d), axis)),
+        crate::Frame::of_motion(&RigidMotion::squared_about_stated(
+            center,
+            UnitVec3::held(axis.cross(d)),
+            axis,
+        )),
         radius,
     ))
 }
@@ -68,7 +74,7 @@ mod tests {
         let u_ref = Vec3::new(1.0, 0.0, 0.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(center, axis, u_ref),
-            radius,
+            radius: crate::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (held_axis, held_u) = (
             crate::stated_direction(axis),

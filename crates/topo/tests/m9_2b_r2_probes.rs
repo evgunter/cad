@@ -134,7 +134,7 @@ fn metre_patch() -> geom_brep::ExtentBall<f64> {
 fn cyl_at(cy: f64, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, cy, 0.0), Vec3::unit_x(), Vec3::unit_y()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -175,7 +175,7 @@ fn probe_tangent_locus_rows_are_metre_dimensioned() {
             Vec3::unit_x(),
             Vec3::unit_z(),
         ),
-        radius: 1e-3,
+        radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
     };
     match tangent_locus(&plane, &mm_cyl, metre_patch(), band()) {
         Err(TangentLocusError::Escalated(_)) => {}
@@ -184,7 +184,7 @@ fn probe_tangent_locus_rows_are_metre_dimensioned() {
     // 1000x-scale exact tangency still mints, with the ruling scaled.
     let big = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1e3), Vec3::unit_x(), Vec3::unit_z()),
-        radius: 1e3,
+        radius: geom::Radius::fixture(1e3, geom_core::Tol::witness()),
     };
     match tangent_locus(&plane, &big, metre_patch(), band()) {
         Ok(TangentLocus::Line {

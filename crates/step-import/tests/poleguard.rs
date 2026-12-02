@@ -214,8 +214,8 @@ fn the_halfcap_eps7_witness_is_band_shaped() {
         }) = body.face_surface(fk)
         {
             let (center, axis) = (frame.origin(), frame.axis());
-            pole = Some(center + axis * *r);
-            radius = *r;
+            pole = Some(center + axis * r.get());
+            radius = r.get();
         }
     }
     let pole = pole.expect("a sphere face");

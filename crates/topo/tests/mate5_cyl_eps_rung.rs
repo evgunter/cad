@@ -501,7 +501,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ),
         (

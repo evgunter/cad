@@ -314,7 +314,7 @@ fn cylinder_walls(body: &Body<f64>) -> Vec<(FaceKey, f64)> {
         .filter_map(|f| {
             let s = body.face_surface(f).ok()?;
             match s {
-                geom::Surface::Cylinder { radius, .. } => Some((f, *radius)),
+                geom::Surface::Cylinder { radius, .. } => Some((f, radius.get())),
                 _ => None,
             }
         })

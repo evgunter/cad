@@ -825,7 +825,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         .filter_map(|(_, s)| match s {
             pncad::topo::Surface::Cylinder { frame, radius, .. } => {
                 let origin = frame.origin();
-                Some((origin, *radius))
+                Some((origin, radius.get()))
             }
             _ => None,
         })

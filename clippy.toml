@@ -34,4 +34,16 @@ disallowed-methods = [
     { path = "geom::Conic::unit_in_plane", reason = "a point's unit coordinates about the conic's centre, derived where an ellipse is held on its arc" },
     { path = "geom::Curve3::circle_at", reason = "a circle rebuilt on a frame the caller restates: map the conic's own placement instead" },
     { path = "geom::cover::Cover::arc", reason = "an arc's cover on a frame the caller restates: a carrier's is Curve3::cover_over" },
+    # The frame mints that square raw directions with no decision. Production
+    # holds a carrier's frame (Frame::with_origin, Frame::placed, RigidMotion::rolled)
+    # or states one it decided (UnitVec3::new, then Frame::of_motion); tests and
+    # test-support fixtures keep the raw constructors.
+    { path = "geom::Frame::new", reason = "a frame squared from raw directions with no decision: hold the carrier's frame (with_origin, placed, rolled) or decide the directions (UnitVec3::new) and state it with Frame::of_motion" },
+    { path = "geom::Curve3::circle", reason = "a circle on a frame squared with no decision: Curve3::Circle(Circle::new(frame, radius)) on a frame the caller holds, moves or decides" },
+    { path = "geom::Ellipse::anchored", reason = "an anchored ellipse on a frame squared with no decision: Curve3::ellipse_anchored decides it, or Ellipse::anchored_on a frame already decided" },
+    # The motion doors under them. Two stay in production: the decided mints
+    # (RigidMotion::from_axis_and_reference, from_aim_and_reference), and
+    # RigidMotion::squared_about_stated about an axis the caller holds.
+    { path = "geom_core::RigidMotion::squared", reason = "a frame squared from raw directions with no decision: decide it (RigidMotion::from_axis_and_reference, from_aim_and_reference), or state it about an axis held as a UnitVec3 (RigidMotion::squared_about_stated)" },
+    { path = "geom_core::RigidMotion::squared_about", reason = "the interval squaring, which drops the stated-point read at an enclosure scalar: RigidMotion::squared_about_stated, or a decided mint (from_aim_and_reference)" },
 ]

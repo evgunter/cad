@@ -132,7 +132,6 @@ const INDIRECT: &[(&str, &str)] = &[
 /// escalation's path.
 const OTHER_DOORS: &[(&str, &str)] = &[
     ("axis_gap", AXIS),
-    ("axis_vertex_radius", AXIS),
     ("revolve_profile_side", SIDE),
     ("revolve_axis_direction", AXIS),
     ("revolve_angle", REVOLVE),

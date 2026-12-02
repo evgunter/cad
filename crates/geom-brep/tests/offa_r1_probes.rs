@@ -114,7 +114,7 @@ fn realized_floor_at_scale_sphere_torus_and_negative_exact() {
     let d = -(1.0e16_f64 - 0.5); // rounds to −1e16; realized 0.0
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0e16,
+        radius: geom::Radius::fixture(1.0e16, geom_core::Tol::witness()),
     };
     assert!(matches!(
         offset_surface(&sphere, d, band()),
@@ -238,7 +238,7 @@ fn tiny_and_huge_radii_defining_equation() {
     for d in [1.0, -1.0] {
         let base = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0e12,
+            radius: geom::Radius::fixture(1.0e12, geom_core::Tol::witness()),
         };
         let minted = offset_surface(&base, d, band()).unwrap();
         let q = minted.eval(0.9, 0.4);
@@ -274,7 +274,10 @@ fn band_edges_track_run_tolerance() {
     let Surface::Cylinder { radius, .. } = minted else {
         panic!("cylinder offset must stay a cylinder");
     };
-    assert_eq!(radius.to_bits(), (1.0f64 - (1.0 - definite)).to_bits());
+    assert_eq!(
+        radius.get().to_bits(),
+        (1.0f64 - (1.0 - definite)).to_bits()
+    );
     assert!(matches!(
         offset_surface(&zcyl(1.0), -(1.0 + definite), band()),
         Err(OffsetError::RadiusFloor { .. })
@@ -296,8 +299,9 @@ fn round_trip_non_dyadic_slack_is_one_ulp() {
         };
         let ulp = f64::EPSILON * 2.5;
         assert!(
-            (radius - 2.5).abs() <= ulp,
-            "d={d}: round-trip radius {radius} off by more than one ulp"
+            (radius.get() - 2.5).abs() <= ulp,
+            "d={d}: round-trip radius {} off by more than one ulp",
+            radius.get()
         );
     }
 }
@@ -325,7 +329,7 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
