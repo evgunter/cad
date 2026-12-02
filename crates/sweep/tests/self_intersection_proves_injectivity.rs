@@ -4810,28 +4810,40 @@ fn a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose() {
     }
 }
 
-/// **Every drum of the ring family holds as built**: the radii and
-/// heights whose windows land their halvings a rounding off the ring,
-/// or onto it, at `f64` ([`ring_drum`]). Red if any of them runs out of
-/// depth beside its ring.
+/// **Every drum of the ring family holds in every pose**: the radii and
+/// heights whose windows land their halvings a rounding off the ring
+/// ([`ring_drum`]). Those that ran out of depth beside their ring (0.3,
+/// 1.1, 0.9 and 1.3; 0.7 is the row above) are asked as built, turned,
+/// mirrored and a hundred units out at both scalars. Those whose halvings
+/// land on the ring (1 at two heights, and 2) are asked as built at `f64`,
+/// where they held already. Red if any of them runs out of depth beside
+/// its ring.
 #[test]
-fn every_drum_of_the_ring_family_holds_as_built() {
+fn every_drum_of_the_ring_family_holds_in_every_pose() {
     use topo::clearance::Embedding;
-    for (r, h) in [
-        (1.0, 2.0),
-        (1.0, 1.3),
-        (2.0, 3.0),
-        (0.7, 2.0),
-        (0.3, 0.9),
-        (1.1, 2.3),
-        (0.9, 1.7),
-        (1.3, 2.0),
-    ] {
-        let report = embedding_of_finished(&ring_drum::<f64>(r, h));
-        assert!(
-            matches!(report.verdict, Embedding::Embedded),
-            "the ring drum r = {r}, h = {h} is embedded: {report:?}"
+    let held =
+        |r: f64, h: f64, pose: &str, scalar: &str, report: topo::clearance::EmbeddingReport| {
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "the ring drum r = {r}, h = {h} {pose} at {scalar} is embedded: {report:?}"
+            );
+        };
+    for (r, h) in [(1.0, 2.0), (1.0, 1.3), (2.0, 3.0)] {
+        held(
+            r,
+            h,
+            "as built",
+            "f64",
+            embedding_of_finished(&ring_drum::<f64>(r, h)),
         );
+    }
+    for (r, h) in [(0.3, 0.9), (1.1, 2.3), (0.9, 1.7), (1.3, 2.0)] {
+        for pose in FOUR_POSES {
+            let f = embedding_of_finished(&in_named_pose(ring_drum::<f64>(r, h), pose));
+            held(r, h, pose, "f64", f);
+            let i = embedding_of_finished(&in_named_pose(ring_drum::<Interval>(r, h), pose));
+            held(r, h, pose, "Interval", i);
+        }
     }
 }
 

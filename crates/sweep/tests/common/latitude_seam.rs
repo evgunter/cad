@@ -68,15 +68,15 @@ pub fn collinear_cap_drum() -> Body<f64> {
 }
 
 /// The vertex of `body` at `p`.
-fn vertex_at(body: &Body<f64>, p: Point3<f64>) -> VertexKey {
+fn vertex_at<T: geom_core::Bounds>(body: &Body<T>, p: Point3<f64>) -> VertexKey {
     body.vertex_points()
-        .find(|(_, q)| q.distance(p) <= 1e-12)
+        .find(|(_, q)| q.distance(p.map(T::from_f64)).hi() <= 1e-12)
         .unwrap_or_else(|| panic!("no vertex at {p:?}"))
         .0
 }
 
 /// The half-edge of `face` leaving `v`.
-fn leaving(body: &Body<f64>, face: FaceKey, v: VertexKey) -> HalfEdgeKey {
+fn leaving<T: geom_core::Real>(body: &Body<T>, face: FaceKey, v: VertexKey) -> HalfEdgeKey {
     body.half_edges()
         .find(|(h, he)| he.start == v && body.face_of_half_edge(*h) == Some(face))
         .unwrap_or_else(|| panic!("{face:?} has no half-edge leaving {v:?}"))
@@ -115,14 +115,6 @@ fn half_circle(h: f64, rr: f64, side: f64, surface: SurfaceKey) -> EdgeCurveSpec
     }
 }
 
-/// A line from `p` to `q` at rest in the chart of `surface`.
-fn chart_line(p: Point3<f64>, q: Point3<f64>, surface: SurfaceKey) -> EdgeCurveSpec<f64> {
-    EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart(surface),
-        ..EdgeCurveSpec::line_between(p, q)
-    }
-}
-
 /// Cuts a latitude ring of radius `rr` into a full revolve's whole cap
 /// at height `h` (rim radius `r`, about `+y`): a radial line from the rim
 /// vertex in to the ring, the ring a whole circle from there round to
@@ -144,11 +136,6 @@ pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPol
 ) {
     let tol = Tol::witness();
     let lift = |p: Point3<f64>| p.map(T::from_f64);
-    let near = |q: Point3<T>, p: Point3<f64>| {
-        [(q.x, p.x), (q.y, p.y), (q.z, p.z)]
-            .iter()
-            .all(|&(a, b)| (a.lo() - b).abs() <= 1e-12 && (a.hi() - b).abs() <= 1e-12)
-    };
     let cap = body
         .faces()
         .find(|(fk, _)| {
@@ -160,16 +147,7 @@ pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPol
     let plane = body.get_face(cap).unwrap().surface;
     let rim_a = Point3::new(r, h, 0.0);
     let a = Point3::new(rr, h, 0.0);
-    let va = body
-        .vertex_points()
-        .find(|(_, q)| near(*q, rim_a))
-        .unwrap_or_else(|| panic!("no vertex at {rim_a:?}"))
-        .0;
-    let from_a = body
-        .half_edges()
-        .find(|(he, half)| half.start == va && body.face_of_half_edge(*he) == Some(cap))
-        .unwrap_or_else(|| panic!("{cap:?} has no half-edge leaving {va:?}"))
-        .0;
+    let from_a = leaving(body, cap, vertex_at(body, rim_a));
     let normal = match body.face_surface(cap) {
         Ok(Surface::Plane { frame, .. }) => frame.axis().y.lo().signum(),
         _ => unreachable!("the cap is a plane"),
