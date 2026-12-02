@@ -4516,6 +4516,11 @@ mod tests {
         for _ in 0..cases {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
+            // A torus holds a ring (`geom::RingTorus`): spindle and horn
+            // draws are passed over.
+            if big <= 1.05 * small {
+                continue;
+            }
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),

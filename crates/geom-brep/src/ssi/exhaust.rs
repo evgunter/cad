@@ -1432,8 +1432,8 @@ mod tests {
     use crate::ssi::SsiError;
 
     /// **The ℝ³ sweep's refusal arm**, below the pose that guards every
-    /// door to it: a ring torus placed so far off that its form overflows
-    /// the floats over the root box has no ring-computable implicit
+    /// door to it: a ring torus so large that its form overflows the
+    /// floats over the root box has no ring-computable implicit
     /// enclosure, so the first cell's enclosure is refused and the sweep
     /// says so typed, naming the cause, rather than refining to its cell
     /// budget. (A torus with a zero tube once reached this arm; a torus
@@ -1450,8 +1450,8 @@ mod tests {
             )
         };
         let ring = Surface::Torus {
-            frame: frame(1e200),
-            ring: geom::RingTorus::fixture(0.5, 0.25, geom_core::Tol::witness()),
+            frame: frame(0.0),
+            ring: geom::RingTorus::fixture(1e200, 1e199, geom_core::Tol::witness()),
         };
         let wall = Surface::Cylinder {
             frame: frame(0.03),

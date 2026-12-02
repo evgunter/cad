@@ -416,14 +416,17 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     (chart, sign(s) * (radius * radius - rho * rho).sqrt())
                 }
                 _ => {
+                    // The circle is the chart's equator about its axis,
+                    // `R + r = ρ` for a radius that may lie in the band:
+                    // a lemon spindle sheet's (`R < 0`), read by the torus
+                    // chart's parallel arm. A ring torus holds `R − r`
+                    // past the band (`geom::RingTorus`), so its inner
+                    // equator never comes this near its axis.
                     let minor = s.range(0.2, 1.5);
-                    let chart = Surface::Torus {
+                    let chart = Surface::Spindle {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        ring: geom::RingTorus::fixture(
-                            minor + rho,
-                            minor,
-                            geom_core::Tol::witness(),
-                        ),
+                        major_radius: -minor,
+                        minor_radius: minor + rho,
                     };
                     (chart, 0.0)
                 }
@@ -525,6 +528,23 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
                     minor_radius,
                     geom_core::Tol::witness(),
                 ),
+            }
+        }
+        Surface::Spindle {
+            frame: carrier_frame,
+            major_radius,
+            minor_radius,
+        } => {
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            let (axis, u_ref) = off(s, axis, u_ref);
+            Surface::Spindle {
+                frame: geom::Frame::new(center, axis, u_ref),
+                major_radius,
+                minor_radius,
             }
         }
         _ => unreachable!("on_chart builds periodic charts only"),
@@ -705,11 +725,10 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
             let center = frame.origin();
             center.distance(Point3::origin()) + radius.get()
         }
-        Surface::Torus { frame, ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let center = frame.origin();
-            center.distance(Point3::origin()) + major_radius + minor_radius
+            center.distance(Point3::origin()) + major_radius.abs() + minor_radius
         }
         _ => unreachable!("on_chart builds periodic charts only"),
     };
