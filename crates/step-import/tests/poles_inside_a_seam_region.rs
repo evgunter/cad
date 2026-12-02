@@ -9,7 +9,7 @@
 //! one wrap edge walked out and back, and an edge through one is split
 //! there. Tier 3 reads the sphere's seam region's side, so a flipped
 //! sphere face is named, alone or with the rest.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, import_step};
@@ -25,6 +25,18 @@ const FILES: [(&str, usize); 2] = [
     ("side_cut_equator_split.step", 2),
     ("side_cut_meridian_split.step", 3),
 ];
+
+/// The sphere's faces in the kernel, as measured (PR 7941): the
+/// equator file's two halves merged into one, the meridian file's three
+/// left standing. Pinned beside the count [`import_with`] reads off the
+/// import's records, so the two cannot drift together.
+fn kernel_faces(name: &str) -> usize {
+    match name {
+        "side_cut_equator_split.step" => 1,
+        "side_cut_meridian_split.step" => 3,
+        other => panic!("no measured count for {other}"),
+    }
+}
 
 /// The file `name` imported, with the number of faces its sphere comes
 /// in in the kernel: `stated` less what the import's `MergedFaces`
@@ -97,6 +109,11 @@ fn a_flipped_sphere_face_is_named_by_its_regions_side() {
             faces,
             "{name}: the sphere's faces: {sphere:?}"
         );
+        assert_eq!(
+            faces,
+            kernel_faces(name),
+            "{name}: the records' count is the measured one"
+        );
         for face in sphere {
             let flipped = body
                 .flipped_face_sense_for_tests(face, geom_core::Tol::witness())
@@ -128,6 +145,11 @@ fn the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole() {
             sphere.len(),
             faces,
             "{name}: the sphere's faces: {sphere:?}"
+        );
+        assert_eq!(
+            faces,
+            kernel_faces(name),
+            "{name}: the records' count is the measured one"
         );
         let flipped = sphere.iter().fold(body.clone(), |b, &k| {
             b.flipped_face_sense_for_tests(k, geom_core::Tol::witness())
@@ -178,6 +200,7 @@ fn the_cover_census_reads_a_seam_region_holding_a_wrap_tip() {
         || {
             for (name, stated) in FILES {
                 let (body, faces) = import_with(name, stated);
+                assert_eq!(faces, kernel_faces(name), "{name}: the records' count");
                 if faces < 2 {
                     continue;
                 }
@@ -196,5 +219,62 @@ fn the_cover_census_reads_a_seam_region_holding_a_wrap_tip() {
                 );
             }
         },
+    );
+}
+
+/// **A finished ball of two lunes hollows** (`two_lunes.step`: the unit
+/// ball in two lunes of one sphere meeting along a meridian, pole to
+/// pole). The merge would close the period across both meridians, so it
+/// records the run as skipped and check 12 lets the lunes stand: a
+/// finished operand whose poles are vertices whose only surface is the
+/// sphere. `shell` takes it at `t = 0.001`: the result is tier-3 valid,
+/// two shells of two lunes each, at the closed form `4/3·π(1 − 0.999³)`.
+/// The import witness of `shell`'s sphere arms on a finished operand,
+/// after the hand-cut two-arc sphere's `shell` rows went with check 12.
+/// `f64` alone: no door imports or builds this body at `Interval`.
+#[test]
+fn a_ball_of_two_lunes_imports_finished_and_hollows() {
+    let tol = Tol::witness();
+    let body = import("two_lunes.step");
+    let sphere = sphere_faces(&body);
+    assert_eq!(sphere.len(), 2, "the two lunes stand at rest: {sphere:?}");
+    let poles: Vec<_> = body
+        .vertex_points()
+        .filter(|(v, _)| {
+            body.half_edges()
+                .filter(|(_, d)| d.start == *v)
+                .filter_map(|(h, _)| body.face_of_half_edge(h))
+                .all(|f| sphere.contains(&f))
+        })
+        .collect();
+    assert_eq!(
+        poles.len(),
+        2,
+        "both poles are sphere-only vertices: {poles:?}"
+    );
+    let shelled = topo::shell(
+        &topo::test_support::finished("the lunes", body, tol),
+        0.001,
+        tol,
+    )
+    .expect("the ball of two lunes hollows");
+    let out = topo::Body::clone(&shelled.body);
+    assert_eq!(
+        topo::validate_geometric(&out, tol),
+        Ok(()),
+        "the hollow is tier-3 valid"
+    );
+    assert_eq!(out.shells().count(), 2, "outer and cavity");
+    assert_eq!(out.faces().count(), 4, "two lunes on each shell");
+    let volume = topo::test_support::pinned_volume(
+        "the hollow",
+        &topo::test_support::finished("the hollow", out, tol),
+        tol,
+    )
+    .volume;
+    let want = 4.0 / 3.0 * core::f64::consts::PI * (1.0 - 0.999_f64.powi(3));
+    assert!(
+        (volume - want).abs() <= 1e-9 * want,
+        "the hollow measures {volume}, the closed form is {want}"
     );
 }

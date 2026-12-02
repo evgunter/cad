@@ -706,10 +706,14 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
 /// (`offset_charts_together`) takes: the cavity is at `4/3·π(r−t)³`
 /// (`3.591364001828731` in f64; measured `…733`) with the seam vertices
 /// moved concentrically, refused for check 12 alone. `shell` takes only a
-/// finished operand, and no finished operand carries a vertex whose only
-/// surface is a sphere (every face round it would be one sphere facing
-/// one way, which the merge glues), so the sphere-circle arm has no
-/// `shell` row.
+/// finished operand, which this hand-cut sphere is not. A finished
+/// operand can carry a vertex whose only surface is a sphere, where the
+/// merge records its run as skipped (a period closed): the two-lune ball
+/// at its poles hollows through `shell`
+/// (`step-import`'s `poles_inside_a_seam_region::a_ball_of_two_lunes_imports_finished_and_hollows`),
+/// and the meridian-split side-cut ball carries one on its equator, but
+/// `shell` refuses that ball earlier, at its side cut's corner. So the
+/// sphere-circle arm has no `shell` row today, only this direct-door one.
 #[test]
 fn a_two_arc_sphere_cavity_is_at_its_closed_form() {
     let (r, t) = (1.0, 0.05);

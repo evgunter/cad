@@ -180,3 +180,5 @@ refusing what a split decides.
    refusing that now holds is traced to the reading that certifies it
    before it is re-pinned.
 
+
+Seam note (STRUT U2, PR 7941, 2026-12-02): `a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`, cited twice above, is deleted. Check 12 refuses the seamed lune at rest, so `shell` no longer takes it. The live row is `self_intersection_proves_injectivity::the_revolve_built_lune_hollows_at_interval`: the lune as the revolve now builds it (one sphere face, no seam) hollows at `Interval`. EMBEDCORNER's P0 is noted the same way.

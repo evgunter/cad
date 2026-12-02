@@ -369,9 +369,10 @@ pub fn door_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
 /// the construction doors the cavity passes through on its way to the
 /// graft (the axial door, `Body::revert`, the graft's meter,
 /// `insert_voids`, `injective`), each of which takes a body in
-/// construction state, and about what the split carries (a plane's
-/// `Chart` ring, a one-surface vertex on a sphere), which no door-built
-/// body at rest carries. Asserted: the finish refuses the cavity for
+/// construction state, and about what the split carries: a plane's
+/// `Chart` ring, which no door-built body at rest carries, and a
+/// one-surface vertex on a sphere's latitude, which these rows read on
+/// the hand-cut fixture. Asserted: the finish refuses the cavity for
 /// check 12 and for nothing else.
 pub fn split_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
     let mut cavity = body.clone();

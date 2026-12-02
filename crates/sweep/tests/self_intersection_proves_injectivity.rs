@@ -1287,6 +1287,57 @@ fn two_arc_lune<T: Scalar>(phi: f64) -> Body<T> {
     body
 }
 
+/// **The two-arc lune as the revolve builds it**, at `T`: the half disc
+/// of [`two_arc_lune`] split at the equator, revolved a quarter turn,
+/// and no seam cut: the revolve's closing merge makes the two quarter
+/// arcs' walls one sphere face, so the body is finished and `shell`
+/// takes it.
+fn door_lune<T: Scalar>() -> Body<T> {
+    let r = 0.3_f64;
+    let quarter = -(core::f64::consts::PI / 8.0).tan();
+    let profile = validated::<T>(&[profile::test_support::bulge_loop(vec![
+        (Point2::new(0.0, -r), 0.0),
+        (Point2::new(0.0, r), quarter),
+        (Point2::new(r, 0.0), quarter),
+    ])]);
+    revolve(
+        &profile,
+        axis_y(),
+        Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+        tol(),
+    )
+    .expect("the lune revolves")
+    .body
+    .into_body()
+}
+
+/// **The lune the revolve builds hollows at `Interval`.** The two-arc
+/// lune's profile revolved a quarter turn is one sphere face now (the
+/// revolve's closing merge glues the two quarter arcs' walls), with no
+/// latitude seam, and `shell` at `Interval` hollows it by 0.05 to a
+/// tier-3-valid body of two shells. The seamed lune whose `Interval`
+/// shell refused at `Departure` (EMBEDCORNER's
+/// `a-lunes-cavity-refuses-its-shell-at-interval`) is construction state
+/// since check 12, which `shell` does not take; this is what an
+/// `Interval` hollow of the same profile does today. Red if it refuses.
+#[test]
+fn the_revolve_built_lune_hollows_at_interval() {
+    let solid = door_lune::<Interval>();
+    let shelled = topo::shell(
+        &sweep::test_support::finished("the lune", solid, tol()),
+        Interval::from_f64(0.05),
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("the Interval shell hollows the lune: {e:?}"));
+    let out = Body::clone(&shelled.body);
+    assert_eq!(out.shells().count(), 2, "outer and cavity");
+    assert_eq!(
+        topo::validate_geometric(&out, tol()),
+        Ok(()),
+        "tier 3 at Interval"
+    );
+}
+
 /// **The two-arc lune's hollow** by `t`: the hollow `shell` builds of
 /// [`two_arc_lune`], assembled by hand at construction state
 /// (`common::latitude_seam::split_hollow`), since `shell` takes a

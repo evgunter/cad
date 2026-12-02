@@ -80,16 +80,21 @@ naming in `emit_blend.rs` and the joint arm of the clearance screen),
 and, if no at-rest witness turns up, the half-band gate on a support
 carrying both arcs of one rim.
 
-The join chase those rows also exercised is kept: on the fixture itself
-through `Body::join_edges` (`a_rim_joined_twice_reads_through_both_joins`)
-and through the shell on an at-rest operand whose cuts carry rulings
-(`emit_shell.rs`'s `a_rim_cut_at_three_points_joins_to_the_set_of_its_four_pieces`).
+The join chase those rows also exercised is kept on the fixture itself,
+through `Body::join_edges` (`a_rim_joined_twice_reads_through_both_joins`).
+Its shell-side row, `emit_shell.rs`'s
+`a_rim_cut_at_three_points_joins_to_the_set_of_its_four_pieces`, is retired
+(PR 7941): its operand, a wall split along rulings, is construction state
+under check 12 (below).
 
 ## Check 12 adds arms (STRUT U2, PR 7941, 2026-12-02; seam note)
 
-Tier 3's check 12 (maximal faces, Ev's PR 7891 ruling 1) makes a body construction state wherever it holds a pair of faces the merge would glue. That includes a planar face split by hand, a curved face split by hand along a latitude or ruling, and a half revolve's two caps. Since then, these arms have no finished input. Rows that reached them through a hand split are now read at construction state through the direct door, or are retired. The dispositions are in `work/strut/tier-3-check-12-retires-the-premise-of-hand-split-planar-fixtures.md` and `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
+Tier 3's check 12 (maximal faces, Ev's PR 7891 ruling 1) makes a body construction state wherever it holds a pair of faces the merge would GLUE. That includes a planar face split by hand, a half revolve's two caps, and a curved face split by hand where the merge's run does not close the surface's period. A curved run the merge records as skipped (a full period, such as a ball in two lunes or a sphere whose lower half is split along a meridian) stands at rest, and such finished operands do carry vertices whose only surface is a sphere (measured on PR 7941: `seam-region/two_lunes.step` at its poles, `seam-region/side_cut_meridian_split.step` on its equator). Rows that reached arms through a hand split are now read at construction state through the direct door, or are retired. The dispositions are in `work/strut/tier-3-check-12-retires-the-premise-of-hand-split-planar-fixtures.md` and `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
 
-- `shell`'s carried arms for a one-surface vertex on a PLANE (the station line) and on a SPHERE (the sphere circle; `offset_axial.rs` module docs). The direct door `offset_charts_together` still reaches both on construction state, and `shell7_seam_corner`'s collinear-cap and two-arc-sphere cavity rows pin that. No finished operand carries such a vertex.
-- `shell`'s re-authoring of a same-surface latitude seam (`torax_axial`'s retired `torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows`).
-- `shell_open`'s merge of a window's faces of one record, and the join it ends with. This includes the lineage through that join (retired `shell_carries_records`) and editor-core's naming of joined edges as `Merged` sets (`names/emit_shell.rs`, whose three rows are retired).
-- The blend's open-rim seam tag at a co-surface seam (retired `seam_vertex_sites`).
+- `shell`'s carried arm for a one-surface vertex on a PLANE (the station line) has no finished input. Every face round such a vertex lies on one plane facing one way, a planar run, which the merge glues and never records as skipped. The direct door `offset_charts_together` still reaches it at construction state (`shell7_seam_corner`'s collinear-cap row).
+- `shell`'s arm for a one-surface vertex on a SPHERE is not unreachable by construction. A finished operand carries such vertices: the meridian-split side-cut ball at a latitude (the sphere circle), and the two-lune ball at its poles.
+  - Measured on PR 7941, `shell` hollows the two-lune ball (`poles_inside_a_seam_region::a_ball_of_two_lunes_imports_finished_and_hollows`).
+  - It refuses the meridian-split ball earlier, at the side cut's corner (`TogetherAxialCorner`), so no finished operand measured reaches the sphere-CIRCLE arm through `shell`. It is listed here as having no `shell` row, not as unreachable. Its direct-door row is `shell7_seam_corner::a_two_arc_sphere_cavity_is_at_its_closed_form`.
+- `shell`'s re-authoring of a same-surface latitude seam: the partial revolve now ends with the merge, so no door builds the seam. The two-arc lune's seam is cut by hand (`torax_axial`'s retired `torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows`). A finished operand with a latitude the merge skips, such as the meridian-split ball, may carry one, unmeasured.
+- `shell_open`'s merge of a window's faces of one record, and the join it ends with. This includes the lineage through that join (retired `shell_carries_records`) and editor-core's naming of joined edges as `Merged` sets (`names/emit_shell.rs`, whose three rows are retired). A window of faces the merge would glue is construction state. A window over a skipped period run was not measured.
+- The blend's open-rim seam tag at a co-surface seam (retired `seam_vertex_sites`): the seam was a ruling across a half-cylinder, which the merge glues.
