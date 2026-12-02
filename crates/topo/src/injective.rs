@@ -5069,11 +5069,26 @@ fn beside_curve(
             .copied()
             .filter(|&w| ends(w).contains(v))
             .collect();
+        // MEASUREMENT ONLY (trace-curved probe, `TMP_CVS`): the corner asked
+        // as stuck-typing (PR 7974) asks it, by the pair near `v` alone.
+        let per_vertex = std::env::var_os("TMP_CVS").is_some();
+        let near_at_v: Vec<usize> = if per_vertex {
+            near_edges.iter().copied().filter(|&w| ends(w).contains(v)).collect()
+        } else {
+            near_edges.to_vec()
+        };
+        let shared_v: Vec<VertexKey> = if !per_vertex {
+            near_vertices.to_vec()
+        } else if near_vertices.contains(v) {
+            vec![*v]
+        } else {
+            Vec::new()
+        };
         on_shared(v)
             && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-            && corner_of(b, &at_v, near_edges, near_vertices, &[*v])
+            && corner_of(b, &at_v, &near_at_v, &shared_v, &[*v])
                 .is_none_or(|c| reading(piece, c).is_none())
-            && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
+            && vertex_corner(piece, &at_v, &near_at_v, &shared_v).is_none()
     });
     if unread_corner {
         if tmp_on() {
