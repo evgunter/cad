@@ -53,12 +53,12 @@ fn clusters(
 
 /// The off-face reading of the span `carrier(span)` over its whole
 /// length.
-fn off_face<T: geom_core::Decide + geom_core::Bounds>(
-    body: &Body<T>,
+fn off_face(
+    body: &Body<f64>,
     face: crate::entity::FaceKey,
-    surface: &Surface<T>,
-    carrier: &Curve3<T>,
-    span: (T, T),
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    span: (f64, f64),
     band: Band,
 ) -> Result<bool, crate::boolean::BooleanError> {
     let whole = geom_brep::curve_pair::Span::new(carrier, span);
@@ -626,7 +626,14 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
         Interval::from_bounds(0.0, 0.0),
         Interval::from_bounds(2.0, 2.0),
     );
-    let got = off_face(&body, face, &surface, &c, span, band());
+    let got = super::off_face(
+        &body,
+        face,
+        &surface,
+        &geom_brep::curve_pair::Span::new(&c, span),
+        span,
+        band(),
+    );
     assert!(
         matches!(got, Ok(true)),
         "the crossing lies past the sheet: {got:?}"
@@ -998,7 +1005,14 @@ fn a_span_leaving_the_rim_is_off_the_face_at_interval() {
         let c = Curve3::Nurbs(std::sync::Arc::new(
             net.map_scalar(<Interval as geom_core::Real>::from_f64),
         ));
-        let got = off_face(&body, face, &surface, &c, span, band());
+        let got = super::off_face(
+            &body,
+            face,
+            &surface,
+            &geom_brep::curve_pair::Span::new(&c, span),
+            span,
+            band(),
+        );
         assert!(
             matches!(got, Ok(off) if off == want),
             "at Interval, {}: off the face is {want}: {got:?}",

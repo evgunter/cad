@@ -106,7 +106,8 @@ fn reach_toward<T: Decide>(
     let delta = to - from;
     // The probe step, a fraction of the run: `escalate/4` metres at the
     // span's greatest speed.
-    let first = T::from_f64(0.25 * band.escalate()) / (span.speeds().1.get() * delta.abs());
+    let quarter = T::from_f64(band.escalate()) * T::from_f64(0.25);
+    let first = quarter / (span.speeds().1.get() * delta.abs());
     let at = |f: T| from + delta * f;
     let (mut on, mut f) = (T::zero(), first);
     for doublings in 0..MAX_DOUBLINGS {

@@ -42,6 +42,7 @@ crates/geom-brep/src/curve_face/pose.rs	2	constant	band.escalate()	the band's es
 crates/geom-brep/src/curve_face/pose.rs	1	constant	band.zero()	the band's zero width, a tolerance: a touch's in-band depth
 crates/geom-brep/src/curve_face/pose.rs	1	constant	k / 4.0	a quarter of the span, from a literal schedule: the not-Lies rung's sample shares
 crates/geom-brep/src/curve_face/spiric_plane.rs	1	constant	band.escalate()	the band's escalation width, a tolerance: how far the line is moved across itself to read a near miss of the oval in band
+crates/geom-brep/src/curve_face/stretch.rs	1	constant	band.escalate()	the band's escalation width, a tolerance (the probe step is its quarter)
 crates/geom-brep/src/curve_pair/pose.rs	4	constant	band.escalate()	the band's escalation width, a tolerance
 crates/geom-brep/src/curve_pair/pose.rs	1	constant	band.zero()	the band's zero width, a tolerance: a slanted touch keeps its extreme within it
 crates/geom-brep/src/curve_pair/pose/window.rs	2	constant	band.escalate()	the band's escalation width, a tolerance
@@ -180,10 +181,11 @@ crates/sweep/src/skin.rs	1	constant	steps	the sub-arc count
 crates/sweep/src/test_support/keyed.rs	1	fixture	(core::f64::consts::FRAC_PI_2 / 4.0).tan()	a fixture arc's bulge
 crates/sweep/src/test_support.rs	4	fixture	<fn>	a fixture's f64 points lifted into T, and its placements' twelve constants admitted again at T
 crates/topo/src/boolean/carrier_touch.rs	1	constant	band.escalate()	the band's escalation width, a tolerance
-crates/topo/src/boolean/face_reading.rs	3	constant	band.escalate()	the band's escalation width, a tolerance
+crates/topo/src/boolean/face_reading.rs	1	constant	band.escalate()	the band's escalation width, a tolerance
 crates/topo/src/boolean/fate.rs	1	constant	f64::from(halves)	a loop's count of half-turn corners, read as a scalar
 crates/topo/src/boolean/join.rs	1	constant	band.zero()	the band's zero width, a tolerance
 crates/topo/src/boolean/mod.rs	1	constant	crate::boxes::sweep_pad(band)	the band's sweep pad, a tolerance
+crates/topo/src/boolean/stretch_reading.rs	1	constant	band.escalate()	the band's escalation width, a tolerance
 crates/topo/src/census.rs	1	constant	band.escalate() - band.zero()	the band's room (K - 1)·ε, a tolerance
 crates/topo/src/census.rs	2	constant	band.zero()	the band's zero width, a tolerance
 crates/topo/src/census/depth_gap.rs	1	constant	2.0 * sweep_pad(band)	both faces' sweep pads, a tolerance

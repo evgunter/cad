@@ -194,7 +194,7 @@ pub(super) fn read_run<T: Decide + Bounds>(
     };
     let floor = geom_core::bisect::tangency_floor(parting, esc).hi();
     let half = T::from_f64(0.5);
-    let escalate = T::from_f64(esc);
+    let escalate = T::from_f64(band.escalate());
     // Each piece in order, with its side or the run it joins; `broken`
     // starts the next run.
     let mut pieces: Vec<((T, T), Result<Side, usize>)> = Vec::new();
@@ -313,7 +313,7 @@ fn unread<R>(why: BoundaryRefusal) -> Result<Option<R>, BooleanError> {
 /// # Errors
 ///
 /// A stale face.
-fn run_side<T: Decide + Bounds>(
+fn run_side<T: Decide>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -321,7 +321,7 @@ fn run_side<T: Decide + Bounds>(
     mut run: Vec<(T, T)>,
     band: Band,
 ) -> Result<Side, BooleanError> {
-    run.sort_by(|p, q| (q.1 - q.0).abs().hi().total_cmp(&(p.1 - p.0).abs().hi()));
+    run.sort_by(|p, q| order((q.1 - q.0).abs(), (p.1 - p.0).abs()));
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
         let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
             return Ok(Side::Unplaced);
@@ -350,7 +350,7 @@ struct Cut<T> {
     reach: Vec<(T, T)>,
 }
 
-impl<T: Decide + Bounds> Cut<T> {
+impl<T: Decide> Cut<T> {
     fn of(
         span: &Span<'_, T>,
         located: &Located<T>,
@@ -416,7 +416,7 @@ impl<T: Decide + Bounds> Cut<T> {
             .flat_map(|&(a, b)| [a, b])
             .filter(|&t| strictly_between(lo, t, hi))
             .collect();
-        cuts.sort_by(|a, b| a.hi().total_cmp(&b.hi()));
+        cuts.sort_by(|&a, &b| order(a, b));
         let mut out = Vec::with_capacity(cuts.len() + 1);
         let mut from = lo;
         for t in cuts {
@@ -465,6 +465,17 @@ fn earlier<T: Decide>(s: T, t: T) -> T {
 /// Of `s` and `t`, the one not proved before the other.
 fn later<T: Decide>(s: T, t: T) -> T {
     if before(s, t) { t } else { s }
+}
+
+/// `s` against `t`, where their order is proved; equal otherwise.
+fn order<T: Decide>(s: T, t: T) -> core::cmp::Ordering {
+    if before(s, t) {
+        core::cmp::Ordering::Less
+    } else if before(t, s) {
+        core::cmp::Ordering::Greater
+    } else {
+        core::cmp::Ordering::Equal
+    }
 }
 
 /// Whether `s` is proved before `t`.
