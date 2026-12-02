@@ -585,8 +585,8 @@ fn a_mirror_across_another_member_of_its_own_family() {
 /// **A split of one member by a face of another member of ONE family**:
 /// `reader[k] = split(tall[k], plane(tall[next].f))` for each face `f`
 /// of a member. Each read is one member, so the split builds once per
-/// member, or a member refuses typed where the plane misses it; it never
-/// projects two members of `tall` into one map (the kernel's
+/// member, for every face (a plane that misses a member leaves it whole
+/// on one side); it never projects two members of `tall` into one map (the kernel's
 /// `unreachable!`, as `a_mirror_across_another_member_of_its_own_family`).
 #[test]
 fn a_split_by_another_member_of_its_own_family() {
@@ -602,19 +602,19 @@ fn a_split_by_another_member_of_its_own_family() {
         };
         let (doc, reader) = insert(doc.clone(), node);
         let ev = evaluate::<f64>(&doc, None);
-        match ev.result(reader) {
-            // Built per member, or refused typed: either is an answer.
-            Some(editor_core::NodeResult::Members(_) | editor_core::NodeResult::Failed(_)) => {}
-            other => panic!("{face:?}: the split builds per member or refuses: {other:?}"),
-        }
+        assert!(
+            matches!(ev.result(reader), Some(editor_core::NodeResult::Members(_))),
+            "{face:?}: the split builds once per member: {:?}",
+            ev.result(reader)
+        );
     }
 }
 
 /// A pose at a one-body node: `reader[k] = mirror(wide[k],
 /// plane(tall[next].f))` for each face `f` of a member, the plane a pose
 /// of a selection of another member, the body a member of a second
-/// family: a one-body node reading two members of ONE family projects
-/// both into one map and is a kernel `unreachable!`
+/// family. The same shape over ONE family is
+/// `a_mirror_across_another_member_of_its_own_family`
 /// (`work/formwords/a-one-body-node-reading-two-members-of-one-family-reaches-an-unreachable.md`).
 /// At least one face's plane moves with `p`.
 #[test]

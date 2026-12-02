@@ -392,6 +392,16 @@ where
     // its pose may read another member of its body's own family
     // (`mirror(xs[k], plane(xs[k + 1].f))`), and two members of one
     // family are two bodies too. Every other node reads at most one body.
+    // A mirror's and a split's entries are pinned by rows
+    // (`member_read_shapes::a_mirror_across_another_member_of_its_own_family`,
+    // `::a_split_by_another_member_of_its_own_family`, `binder_split_halves`'
+    // two rows on one member's two halves). A datum's is not: no document
+    // reaches the difference, because the door admits no datum with two
+    // mates reading members directly (its `on` is its `xy`, `z` or origin,
+    // and any two such mates fix one equation twice), and a constructed
+    // pose's own reads are projected into no map. An instance's two mates
+    // can each read a member of one family directly, so its entry is
+    // reachable; no row pins it yet.
     let per_operand = matches!(
         node,
         Node::Subtract { .. }
@@ -3826,10 +3836,13 @@ fn selection_read<T: Decide>(
 /// of it give one value. `results` with each such operation's entry
 /// replaced, or `None` when no read in `rows` is either.
 ///
-/// Every body seat resolves through here: the one-body nodes over all
-/// their reads at once, a subtract, a union and an intersect read by
-/// read (two reads of one operation are two bodies, which one map
-/// keyed by the operation cannot hold).
+/// Every body seat resolves through here. A node in `run_op`'s
+/// `per_operand` (a boolean, a union, an assemble, a measure, an
+/// assertion, a placement, a mirror, a split, a datum, an instance) is
+/// projected read by read, or its body seat alone: two reads of one
+/// operation are two bodies, which one map keyed by the operation cannot
+/// hold. Every other one-body node is projected over all its reads at
+/// once.
 fn reads_projected<T: topo::AtRestPolicy + Decide>(
     node: &Node<ProfileProgram>,
     rows: &[(crate::OperandSlot, crate::VarId)],

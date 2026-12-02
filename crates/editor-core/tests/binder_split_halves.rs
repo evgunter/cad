@@ -23,6 +23,12 @@ fn split_each() -> (ProfileDoc, [VarId; 2]) {
 
 /// [`split_each`] with the row along `axis`, and the row's index.
 fn split_each_along(axis: TargetAxis) -> (ProfileDoc, [VarId; 2], VarId) {
+    let (doc, halves, k, _) = split_each_of(axis);
+    (doc, halves, k)
+}
+
+/// [`split_each_along`], and the box each member copies.
+fn split_each_of(axis: TargetAxis) -> (ProfileDoc, [VarId; 2], VarId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("binder-split-halves", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, k, row) = fixture::row(doc, the_box, ("k", 3), axis, 2.0);
@@ -35,7 +41,7 @@ fn split_each_along(axis: TargetAxis) -> (ProfileDoc, [VarId; 2], VarId) {
             .expect("a split defines a port per half")
     };
     let halves = [half(SplitHalf::Above), half(SplitHalf::Below)];
-    (doc, halves, k)
+    (doc, halves, k, the_box)
 }
 
 /// The union of every member of the yield `half`, `[…half]`.
@@ -324,4 +330,168 @@ fn a_leafs_keys_read_a_family_of_splits() {
         .filter(|&id| ev.result(id).and_then(NodeResult::content_key).is_some())
         .collect();
     assert_eq!(keyed, evaluated, "every node that evaluated, in order");
+}
+
+/// The extent along `z` of `body`'s vertices.
+fn z_range(body: &topo::Body<f64>) -> (f64, f64) {
+    body.vertices()
+        .filter_map(|(v, _)| topo::readback::vertex_point(body, v).ok())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p.z), hi.max(p.z))
+        })
+}
+
+/// The one body `node` evaluated to at output `port`.
+fn body_at(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId, port: u32) -> topo::Body<f64> {
+    match ev.result(node) {
+        Some(NodeResult::Ok(v)) => v
+            .payload
+            .output_body(port)
+            .expect("a body at the port")
+            .body()
+            .clone(),
+        other => panic!("{node:?} evaluated to one value: {other:?}"),
+    }
+}
+
+/// **A mirror of one member's upper half across its lower half's cap
+/// mirrors the upper half**: `mirror(above[0], plane(below[0].Cap(Start)))`
+/// over a yielded family of splits (the box `z` 0..1, cut at 0.25), its
+/// plane `z = 0`, is the upper half reflected, `z` −1..−0.25. Before each
+/// read was projected alone, the two reads of one family of splits shared
+/// one map and the mirror read the lower half for its body, `z`
+/// −0.25..0: a wrong body, built silently (the class of PR 4618's M1).
+#[test]
+fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_half() {
+    use editor_core::{CapEnd, Formula, RoleSeg};
+    let (doc, [above, below], _, the_box) = split_each_of(TargetAxis::X);
+    let at0 = || vec![Formula::count(0)];
+    let plane = fixture::plane(Operand::select(
+        BodyRead::indexed(below, at0()),
+        vec![fixture::fname(the_box, RoleSeg::Cap(CapEnd::Start))],
+    ));
+    let (doc, mirror) = insert(
+        doc,
+        Node::Mirror {
+            body: BodyRead::indexed(above, at0()),
+            plane: editor_core::pose::RoleRead::plain(plane),
+        },
+    );
+    let ev = fixture::run(&doc, &Default::default());
+    let (lo, hi) = z_range(&body_at(&ev, mirror, 0));
+    assert!(
+        (lo + 1.0).abs() < 1e-9 && (hi + 0.25).abs() < 1e-9,
+        "the upper half mirrored, z -1..-0.25: z {lo}..{hi}"
+    );
+}
+
+/// **A split of one member's upper half by its lower half's cap is the
+/// upper half**: `split(above[0], plane(below[0].Cap(Start)))`, the plane
+/// `z = 0` below all of it, facing down, leaves the upper half whole on
+/// the plane's `Below` side, `z` 0.25..1, and nothing on its `Above`. Red if the two reads of one family of
+/// splits share one map and the split reads the lower half, `z` 0..0.25.
+#[test]
+fn a_split_of_one_members_upper_half_by_its_lower_halfs_cap_is_the_upper_half() {
+    use editor_core::{CapEnd, Formula, RoleSeg};
+    let (doc, [above, below], _, the_box) = split_each_of(TargetAxis::X);
+    let at0 = || vec![Formula::count(0)];
+    let plane = fixture::plane(Operand::select(
+        BodyRead::indexed(below, at0()),
+        vec![fixture::fname(the_box, RoleSeg::Cap(CapEnd::Start))],
+    ));
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: BodyRead::indexed(above, at0()),
+            tool: editor_core::pose::RoleRead::plain(plane),
+        },
+    );
+    let ev = fixture::run(&doc, &Default::default());
+    // The cap's plane faces out of the box, down `z`: the whole upper half
+    // lies on its `Below` side, and its `Above` side holds nothing.
+    let Some(NodeResult::Ok(value)) = ev.result(split) else {
+        panic!("the split evaluated: {:?}", ev.result(split))
+    };
+    assert!(
+        value
+            .payload
+            .output_body(u32::from(SplitHalf::Above.port()))
+            .is_err(),
+        "nothing of the upper half is above its own cap's plane"
+    );
+    let (lo, hi) = z_range(&body_at(&ev, split, u32::from(SplitHalf::Below.port())));
+    assert!(
+        (lo - 0.25).abs() < 1e-9 && (hi - 1.0).abs() < 1e-9,
+        "the upper half whole on one side of the plane, z 0.25..1: z {lo}..{hi}"
+    );
+}
+
+/// **A datum mated to two members of one family of splits evaluates**:
+/// its frame's `z` along the axis `above[0]`'s end cap and a wall of
+/// `above[1]` meet in, one mate reading both members, the datum in the
+/// box's space. It builds or refuses typed.
+///
+/// A floor, not a pin of `wire::run_op`'s `per_operand` entry for a
+/// datum: a datum's two reads of one family are both inside one
+/// constructed pose here, which no map projects, and the door admits no
+/// datum with two mates reading two members directly (its `on` is its
+/// `xy`, `z` or origin, and any two of those mates fix one equation
+/// twice). See the comment at `per_operand`.
+#[test]
+fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
+    use editor_core::pose::{PoseRole, RoleRead};
+    use editor_core::{CapEnd, Coord, Formula, RoleSeg};
+    let (doc, [above, _], _, the_box) = split_each_of(TargetAxis::X);
+    let space = doc
+        .output(the_box, 1)
+        .expect("an extrude defines its space");
+    let (doc, datum) = insert(
+        doc,
+        Node::datum(Operand::Var(space), editor_core::stand().bundle()),
+    );
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    let face_of = |member: i64, name: editor_core::StableName| {
+        fixture::plane(Operand::select(
+            BodyRead::indexed(above, vec![Formula::count(member)]),
+            vec![name],
+        ))
+    };
+    // A wall of member 1's upper half, by its own name there: a
+    // fragment of the box's wall the split cut.
+    let ev = fixture::run(&doc, &Default::default());
+    let (_, _, own_table) =
+        editor_core::member_table(&ev, above, &[1]).expect("member 1's upper half");
+    let wall = own_table
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            name.kind == editor_core::EntityKind::Face
+                && matches!(name.path.as_slice(), [RoleSeg::SplitFragment { .. }])
+        })
+        .expect("a wall of the box, cut by the split");
+    // One mate reading both members: the datum's `z` along the axis
+    // `above[0]`'s end cap and a wall of `above[1]` meet in.
+    let meet = Operand::Pose(Box::new(editor_core::pose::PoseDef::Meet {
+        a: RoleRead::plain(face_of(
+            0,
+            fixture::fname(the_box, RoleSeg::Cap(CapEnd::End)),
+        )),
+        b: RoleRead::plain(face_of(1, wall)),
+    }));
+    let mates = vec![editor_core::Mate {
+        on: RoleRead::through(Operand::Var(own), PoseRole::Z),
+        to: RoleRead::plain(meet),
+        orient: editor_core::Orientation::IDENTITY,
+    }];
+    let placed = editor_core::Placed::of(&doc, mates, Vec::<(Coord<Operand>, Formula)>::new());
+    let (doc, _) = fixture::write_bundle(doc, datum, placed.bundle());
+    let ev = fixture::run(&doc, &Default::default());
+    assert!(
+        matches!(
+            ev.result(datum),
+            Some(NodeResult::Ok(_) | NodeResult::Failed(_))
+        ),
+        "the datum builds or refuses typed: {:?}",
+        ev.result(datum)
+    );
 }
