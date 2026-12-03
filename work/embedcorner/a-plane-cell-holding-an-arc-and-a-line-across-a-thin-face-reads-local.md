@@ -2,12 +2,19 @@
 id: a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local
 kind: issue
 title: A plane tangent to a hole at a vertex it shares alone with the hole's wall: both faces presented as points and no separator parts them (once: a thin face between an arc and a line read Local)
-status: open
+status: parked
 opened: 2026-11-22
 priority: P0
 cost: M
-design: true
+blocked_on: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth]
 ---
+
+## Decided (PR 8059, Ev, 2026-12-03)
+
+This plane tangent to a hole at a vertex it shares alone is a tied vertex. It is read by the second-order arm
+(`a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`,
+whose Decided section lists the build). In the interim it refuses typed
+at once (`a-cell-holding-a-tied-vertex-refuses-second-order-at-once`).
 
 
 ## Finding
