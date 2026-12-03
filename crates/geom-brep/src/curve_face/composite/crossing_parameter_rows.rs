@@ -153,9 +153,13 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
 /// Each lies within the other's reach: the witness's is `zero / sin`, a
 /// thousand zero bands, and the leaf's is that and its bracket's length.
 /// So where the span ends thirty thousand zero bands past the crossing,
-/// both are inside it; and where it ends five thousand past, where each
-/// read for itself is inside (at two places, 150 zero bands apart), both
-/// refuse: the end is within `(1 + 1/sin)` escalations of each.
+/// both are inside it; and where it ends 1,005 past, just off the plane
+/// (so no run on the plane joins the crossing to it), where each read
+/// for itself is inside (at two places, more than a hundred zero bands
+/// apart), both refuse: the end is within the reach of each, or within
+/// the band of it. An end five thousand zero bands on, which was refused
+/// while the reach was decided `K` times further out than stated, is
+/// clear of the witness's reach and reads inside.
 #[test]
 fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let (sin, t_star, h) = (1e-3, 0.3, 0.4 * ZERO);
@@ -224,7 +228,14 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
         leaf.every
     );
 
-    let (witness, leaf) = both(t_star + 5e3 * ZERO);
+    let (witness, _) = both(t_star + 5e3 * ZERO);
+    assert!(
+        witness.every == Ok("inside"),
+        "an end five thousand zero bands on is four reaches clear: {:?}",
+        witness.every
+    );
+
+    let (witness, leaf) = both(t_star + 1005.0 * ZERO);
     let (Some(w), Some(l)) = (witness.root, leaf.root) else {
         panic!("both walks propose the crossing");
     };
@@ -241,7 +252,7 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
             && leaf.every.is_err()
             && witness.stored.is_none()
             && leaf.stored.is_none(),
-        "an end five thousand zero bands on refuses both: {:?} {:?}",
+        "an end 1,005 zero bands on refuses both: {:?} {:?}",
         witness.every,
         leaf.every
     );
