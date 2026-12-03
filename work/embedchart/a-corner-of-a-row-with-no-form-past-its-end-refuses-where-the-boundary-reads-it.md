@@ -2,7 +2,8 @@
 id: a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it
 kind: issue
 title: A corner whose curved edge is a chart row with no form past the vertex (projected, NURBS) refuses Structural, where the face's own boundary reads it by stopping at the vertex's column
-status: dispatched
+status: review
+pr: 8073
 opened: 2026-12-03
 priority: P0
 cost: M

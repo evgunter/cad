@@ -2,9 +2,10 @@
 id: lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus
 kind: issue
 title: lily wall 8 at ε 1e-12: the torus × spline section's march spends its budget with the fitted carrier's limb 2 in band against the thin stem torus
-status: open
+status: parked
 opened: 2026-12-01
 priority: P0
+blocked_on: [the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding]
 ---
 
 Filed by `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` (2026-11-30). P0 by the band rule only: `curved-demo-joins-build` (P0) parks on it.
