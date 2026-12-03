@@ -10306,6 +10306,21 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
             .iter()
             .map(|&(i, _)| {
                 let key = x.boundary.edges.get(i)?.key;
+                if tmp_on() {
+                    let of = |p: &Piece<'_>| {
+                        p.boundary
+                            .facts
+                            .as_ref()
+                            .and_then(|f| f.edge_runs.get(&key).copied())
+                    };
+                    eprintln!(
+                        "TMPRUN edge={key:?} x={:?}:{:?} y={:?}:{:?}",
+                        x.face,
+                        of(x),
+                        y.face,
+                        of(y)
+                    );
+                }
                 both(&|f| f.edge_runs.get(&key).copied())
             })
             .collect()
