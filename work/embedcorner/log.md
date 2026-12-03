@@ -410,3 +410,17 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - two readings of a half-edge's departure, levered differently;
   - the censusread/splitdoor near-duplicate rows, consolidated into one.
 - **Next:** a delta review after the fix. At merge, the tangent-contact arm row is unparked (its blockers will both be done).
+
+## 2026-12-03 13:21Z: the `Alike` ruling (EMBEDCORNER orchestrator)
+
+- **The tied-vertex lane's STOP-gate classification of `Alike`.**
+  - **Line/line coincident:** 42 of 48 sweep ties and 429 of 439 topo ties. The census reads these as a collinear overlap (row `census::tests::an_overlap_with_one_shared_bound_is_owed_its_edge_edge_record`). Refusing them would red 13 valid-body rows.
+  - **Same-circle arc/arc:** 6 in sweep and 10 in topo. Exactly one body reds: `bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window`. It is a hairline slit (δ·R < ε), passed by tier 3 today and refused typed at its props door.
+  - **Third order:** no tie in either suite.
+- **Ruling:**
+  - Line/line `Alike` passes, restricted by carrier kind and naming the census row.
+  - Any other `Alike` refuses typed (`HigherOrder`), the `bool5r1` body included.
+    - It is refused typed today, so nothing accepted becomes refused; the refusal moves earlier, to where the reading is undecided.
+    - A sub-ε slit that nothing at tier 3′ reads is not jet-determinate, per `[topology.tiers]`.
+  - The probe's expectation moves, with a note on its program's log.
+- **The record:** the filed row's "census reads no contact between edges sharing a vertex" is false for lines, and is corrected. The remaining gap is that the census has no arc-overlap lane.
