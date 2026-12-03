@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-02
 priority: P0
 cost: M
+pr: 8062
 branch: embedcorner/short-other-edge
 closed: 2026-12-03
 ---
