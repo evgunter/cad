@@ -60,16 +60,27 @@ use crate::validate::decide;
 ///
 /// A vertex's point.
 const CELL_REGION_VERTEX: &str = "cell_region_vertex_gap";
-/// The edge rows, `[segment, conic, ball]` by the carrier the floor was
-/// read on (`ArcFloor::clears_as`): a line edge's
+/// The edge rows, by the carrier the floor was read on: a line edge's
 /// segment; a circular or elliptic edge's cover, and an elliptic one's
 /// pieces past it; a spiric or spline edge's cover, and its pieces past
 /// it. A walk's piece decisions count on its carrier's row.
-const ARC_ROWS: [&str; 3] = [
-    "cell_region_segment_gap",
-    "cell_region_conic_gap",
-    "cell_region_ball_gap",
-];
+const ARC_ROWS: FloorRows = FloorRows {
+    segment: "cell_region_segment_gap",
+    conic: "cell_region_conic_gap",
+    ball: "cell_region_ball_gap",
+};
+
+/// **The rows an arc's distance floor is decided on**, one per carrier
+/// it reads ([`crate::splitting::containment::ArcFloor::clears_as`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FloorRows {
+    /// A line edge's.
+    pub(crate) segment: &'static str,
+    /// A circular or elliptic edge's.
+    pub(crate) conic: &'static str,
+    /// A spiric or spline edge's.
+    pub(crate) ball: &'static str,
+}
 /// A carrier's singular set: a cone's apex, a torus's axis.
 const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 

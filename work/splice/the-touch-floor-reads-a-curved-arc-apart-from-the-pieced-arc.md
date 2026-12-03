@@ -42,7 +42,8 @@ Moved from SPLICECARRIER to SPLICE on 2026-11-02, by `git mv`, when SPLICECARRIE
 nearest distance is a bound, not the arc's own
 (`geom_brep::extent::cover_is_exact`): an ellipse arc as well as a
 spiric's and a spline's. An ellipse's speed bound is its larger
-semi-axis over the whole arc, so near its minor vertex a piece's ball
-is up to `a/b` wider than the arc's own speed gives: the same
-coarseness, at a ratio of the ellipse's axes rather than a fold's.
+semi-axis `a` over the whole arc. Its speed `|c′|` is `a` at the ends of
+its minor axis and `b` at the ends of its major axis, so there a
+piece's ball is up to `a/b` wider than the arc's own speed gives: the
+same coarseness, at a ratio of the ellipse's axes rather than a fold's.
 `PiecedArc` has no ellipse reading, so the fold here would bring one.

@@ -1499,17 +1499,17 @@ impl<T: Decide> ArcFloor<'_, T> {
         clear(self.near) || self.pieces.is_some_and(|pieces| pieces.clear(clear))
     }
 
-    /// [`Self::clears`], each decision on the row its reading names in
-    /// `[segment, conic, ball]`, so the populations stay apart.
+    /// [`Self::clears`], each decision on the row of `rows` its reading
+    /// names, so the populations stay apart.
     pub(crate) fn clears_as(
         self,
-        [segment, conic, ball]: [&'static str; 3],
+        rows: crate::cell_region::FloorRows,
         clear: impl Fn(&'static str, T) -> bool,
     ) -> bool {
         let row = match self.reading {
-            FloorReading::Segment => segment,
-            FloorReading::Conic => conic,
-            FloorReading::Ball => ball,
+            FloorReading::Segment => rows.segment,
+            FloorReading::Conic => rows.conic,
+            FloorReading::Ball => rows.ball,
         };
         self.clears(|d| clear(row, d))
     }
@@ -1542,8 +1542,15 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// within it, this decides on the caller's lever and stops on the
     /// first middle point that lever does not clear.
     fn clear(self, clear: impl Fn(T) -> bool) -> bool {
+        matches!(self.walk(clear), Ok(None))
+    }
+
+    /// The walk [`Self::clear`] reads: `Ok(None)` where every piece
+    /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
+    /// `Err` where the budget ran out.
+    fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
         let hi = geom::carrier_speed::speed_range(self.carrier).1;
-        let walk = self.carrier.point_walk(self.q, self.span, hi, |p| {
+        self.carrier.point_walk(self.q, self.span, hi, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
             }
@@ -1551,8 +1558,7 @@ impl<T: Decide> ArcPieces<'_, T> {
                 return geom::PieceStep::Settled;
             }
             geom::PieceStep::Halve
-        });
-        matches!(walk, Ok(None))
+        })
     }
 }
 
@@ -2192,8 +2198,8 @@ mod tests {
     fn a_grazing_arc_that_exhausts_the_walk_is_not_cleared() {
         use core::f64::consts::FRAC_PI_2;
         use geom_core::{Interval, Real as _};
-        // The arc's graze and intrusion are fixed lengths, so the band is
-        // pinned at the scale they are drawn for, not the run's ε.
+        // The premise below (the arc enters past a hundred escalations) is
+        // drawn at ε = 1e-9; the floor's answer is the same at every ε.
         let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         let (a, b, h) = (1.0_f64, 0.9999_f64, 1.0_f64);
         let d = |t: f64| (h * h + (a * t.cos()).powi(2) + (b * t.sin()).powi(2)).sqrt();
@@ -2223,18 +2229,9 @@ mod tests {
                 Ok(Sign::Positive)
             )
         };
-        let hi = geom::carrier_speed::speed_range(&e).1;
-        let walk = e.point_walk(q, span, hi, |p| {
-            if !lever(p.gap) {
-                return geom::PieceStep::Stop(());
-            }
-            if lever(p.gap - p.reach) {
-                return geom::PieceStep::Settled;
-            }
-            geom::PieceStep::Halve
-        });
-        assert!(walk.is_err(), "the walk runs out of budget: {walk:?}");
         let floor = arc_distance_floor(&e, span, q).expect("an ellipse's arc has a cover");
+        let walk = floor.pieces.expect("an ellipse is walked").walk(lever);
+        assert!(walk.is_err(), "the walk runs out of budget: {walk:?}");
         assert!(!lever(floor.near), "the cover does not clear the ball");
         assert!(
             !floor.clears(lever),
