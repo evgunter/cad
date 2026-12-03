@@ -28195,11 +28195,11 @@ mod posed_rows {
     fn across_the_strip(bf: &Boundary) -> (Outcome, Outcome) {
         let sf = sphere();
         let (sg, bg) = strip();
-        let shared = Shared::of(&bf, &bg, false);
+        let shared = Shared::of(bf, &bg, false);
         let (c, alpha) = cone_apex();
         let slant = |x: f64| (c - x) / alpha.cos();
         let outcome = |fu: (f64, f64), fv: (f64, f64), gu: (f64, f64), gv: (f64, f64)| {
-            let (lf, ballf) = reach(&sf, &bf, (fu, fv));
+            let (lf, ballf) = reach(&sf, bf, (fu, fv));
             let (lg, ballg) = reach(&sg, &bg, (gu, gv));
             let piece = |surface, boundary, u, v, local, ball| Piece {
                 face: face(1),
@@ -28212,7 +28212,7 @@ mod posed_rows {
                 ball,
             };
             let (x, y) = (
-                piece(&sf, &bf, fu, fv, &lf, ballf),
+                piece(&sf, bf, fu, fv, &lf, ballf),
                 Piece {
                     face: face(2),
                     ..piece(&sg, &bg, gu, gv, &lg, ballg)
