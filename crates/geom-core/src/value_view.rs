@@ -224,11 +224,11 @@ mod tests {
             ["back"],
             "the reader finds a method that takes the value scalar, and not one that returns it"
         );
-        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        for file in ["real.rs", "predicate.rs", "spline/locate.rs"] {
-            let Ok(text) = std::fs::read_to_string(src.join(file)) else {
-                panic!("{file}: a scalar trait's file reads");
-            };
+        for (file, text) in [
+            ("real.rs", include_str!("real.rs")),
+            ("predicate.rs", include_str!("predicate.rs")),
+            ("spline/locate.rs", include_str!("spline/locate.rs")),
+        ] {
             let body = text.split("#[cfg(test)]").next().unwrap_or_default();
             assert_eq!(
                 takers(body),
