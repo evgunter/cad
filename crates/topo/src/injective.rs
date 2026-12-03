@@ -7996,7 +7996,7 @@ fn graph_read(
                     let step = column.of((l.d[0], l.d[1])) * at(if up { 1.0 } else { -1.0 });
                     step.hi() <= 0.0
                 });
-                if bounded.is_some() && l.leaves == Leaves::Face && back && !th.corner.run {
+                if bounded.is_some() && l.leaves == Leaves::Face && back && !th.corner.run && std::env::var_os("RPE_NOCLIP").is_none() {
                     let vc = bounded.map(|(_, (vc, _))| vc)?;
                     let clipped = if toward? { (a0, vc.hi()) } else { (vc.lo(), a1) };
                     let (x, y) = match column {
