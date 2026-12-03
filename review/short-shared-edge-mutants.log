@@ -1,0 +1,72 @@
+=== MUTANT OFF
+        FAIL [   0.143s] (189/363) topo injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends
+        FAIL [   0.146s] (216/363) topo injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+        FAIL [   0.160s] (310/363) topo injective::presentation_rows::probe_review_short_shared_edge
+        FAIL [   0.289s] ( 64/363) topo injective::posed_rows::a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it
+     Summary [  27.231s] 363 tests run: 359 passed, 4 failed, 3401 skipped
+error: test run failed
+=== MUTANT M6
+     Summary [  28.320s] 363 tests run: 363 passed, 3401 skipped
+=== MUTANT M7
+     Summary [  27.413s] 363 tests run: 363 passed, 3401 skipped
+=== MUTANT MV1
+        FAIL [   0.161s] (310/363) topo injective::presentation_rows::probe_review_short_shared_edge
+        FAIL [   0.165s] (189/363) topo injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends
+        FAIL [   0.172s] (216/363) topo injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+     Summary [  29.048s] 363 tests run: 360 passed, 3 failed, 3401 skipped
+error: test run failed
+=== MUTANT MV2
+        FAIL [   0.129s] ( 19/363) topo injective::focal_rows::a_rims_corner_with_a_section_arc_on_a_cone_is_read_by_the_rim
+        FAIL [   0.132s] ( 21/363) topo injective::focal_rows::a_section_arc_stored_a_turn_off_its_vertex_is_read_on_the_vertexs_sheet
+        FAIL [   0.135s] ( 69/363) topo injective::posed_rows::a_spheres_meridian_corner_is_read_where_convex_and_never_where_reflex
+        FAIL [   0.136s] ( 88/363) topo injective::posed_rows::a_spheres_reflex_corner_of_a_parallel_and_a_circle_is_not_read
+        FAIL [   0.143s] ( 67/363) topo injective::posed_rows::a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner
+        FAIL [   0.145s] (216/363) topo injective::presentation_rows::a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side
+        FAIL [   0.146s] (214/363) topo injective::presentation_rows::a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops
+        FAIL [   0.148s] ( 20/363) topo injective::focal_rows::a_rulings_corner_with_a_section_arc_on_a_cone_is_read_by_the_ruling
+        FAIL [   0.148s] ( 33/363) topo injective::focal_rows::a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none
+        FAIL [   0.150s] (184/363) topo injective::presentation_rows::a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end
+        FAIL [   0.150s] (188/363) topo injective::presentation_rows::a_planes_line_edge_is_read_through_its_corner_with_an_arc
+        FAIL [   0.153s] ( 70/363) topo injective::posed_rows::a_spheres_parallel_corner_is_read_across_the_azimuths_cut
+        FAIL [   0.159s] (280/363) topo injective::presentation_rows::a_widened_line_corner_reads_a_wall_clear_of_it_and_refuses_a_lone_vertex
+        FAIL [   0.161s] (325/363) topo injective::presentation_rows::the_graphs_piece_holds_a_whole_sides_parameters_past_its_edge
+        FAIL [   0.162s] (204/363) topo injective::presentation_rows::a_reflex_line_corners_thin_cell_is_not_read_vacuous
+        FAIL [   0.166s] ( 13/363) topo injective::focal_rows::a_focal_image_is_presented_as_a_curve_on_no_chart
+        FAIL [   0.170s] (213/363) topo injective::presentation_rows::a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face
+        FAIL [   0.176s] (118/363) topo injective::presentation_rows::a_corner_side_past_its_vertex_is_zero_under_the_graph_only_within_its_piece
+        FAIL [   0.179s] ( 68/363) topo injective::posed_rows::a_sphere_face_beside_an_off_axis_circle_reads_it_as_a_parallel_of_its_pose
+        FAIL [   0.190s] ( 14/363) topo injective::focal_rows::a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle
+        FAIL [   0.193s] (103/363) topo injective::presentation_rows::a_corner_of_a_shared_parallel_is_read_by_the_line_only_where_the_wall_rises_into_the_face
+        FAIL [   0.212s] (215/363) topo injective::presentation_rows::a_rulings_corner_whose_other_edge_is_short_reads_the_wall_from_its_far_end
+        FAIL [   0.228s] ( 17/363) topo injective::focal_rows::a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading
+        FAIL [   0.240s] (185/363) topo injective::presentation_rows::a_planes_line_corner_reads_no_wall_within_rounding_of_its_line
+        FAIL [   0.244s] (172/363) topo injective::presentation_rows::a_line_corner_cell_reaching_the_line_from_outside_is_read_on_the_line
+     Summary [  27.318s] 363 tests run: 338 passed, 25 failed, 3401 skipped
+error: test run failed
+=== MUTANT MV3
+        FAIL [   0.143s] (216/363) topo injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+        FAIL [   0.185s] (167/363) topo injective::presentation_rows::a_line_corner_refuses_its_lines_own_far_end_in_reach
+        FAIL [   0.185s] (310/363) topo injective::presentation_rows::probe_review_short_shared_edge
+     Summary [  27.200s] 363 tests run: 360 passed, 3 failed, 3401 skipped
+error: test run failed
+=== MUTANT WU
+        FAIL [   0.149s] (184/363) topo injective::presentation_rows::a_planes_line_corner_reads_no_wall_within_rounding_of_its_line
+        FAIL [   0.168s] (189/363) topo injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends
+        FAIL [   0.185s] (187/363) topo injective::presentation_rows::a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end
+        FAIL [   0.186s] (219/363) topo injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+        FAIL [   0.188s] (215/363) topo injective::presentation_rows::a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops
+        FAIL [   0.213s] (216/363) topo injective::presentation_rows::a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side
+        FAIL [   0.243s] (211/363) topo injective::presentation_rows::a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side
+        FAIL [   0.626s] (221/363) topo injective::presentation_rows::a_ruling_with_a_wall_beside_it_reads_it_strictly_off_the_rulings_enclosure
+     Summary [  27.033s] 363 tests run: 355 passed, 8 failed, 3401 skipped
+error: test run failed
+=== MUTANT WS
+        FAIL [   0.149s] (213/363) topo injective::presentation_rows::a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops
+        FAIL [   0.165s] (211/363) topo injective::presentation_rows::a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side
+     Summary [  28.206s] 363 tests run: 361 passed, 2 failed, 3401 skipped
+error: test run failed
+=== MUTANT MR
+        FAIL [   0.215s] (216/363) topo injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+     Summary [  28.218s] 363 tests run: 362 passed, 1 failed, 3401 skipped
+error: test run failed
+ALLDONE

@@ -23511,6 +23511,175 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBES (short-shared-edge, reviewer A): never merged.
+    fn probe_plane(
+        others: Vec<Rim>,
+        edges: Vec<usize>,
+        holds: Vec<VertexKey>,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Read {
+        let q = (0.98, 0.0);
+        let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
+        b.vertices
+            .insert(vertex(3), Point3::new(iv0(q.0), iv0(q.1), iv0(0.0)));
+        let s = floor();
+        let local = Local {
+            edges,
+            vertices: holds,
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band()))
+    }
+
+    fn probe_ruling(extra: Vec<Rim>, edges: Vec<usize>, holds: &[VertexKey], v: (f64, f64)) -> Read {
+        let other = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.5, 1.0),
+        );
+        let mut b = ruling_corner(other, extra, (0.5, 1.0));
+        if let Some(e) = b.edges.first_mut() {
+            e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+            if let Some(u) = e.uses.first_mut() {
+                u.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
+            }
+        }
+        b.vertices.insert(vertex(2), on_cyl(1.0, 0.52));
+        by_ruling_holding(b, edges, holds, &[vertex(1), vertex(2)], ((0.95, 1.0), v))
+    }
+
+    fn probe_h(p0: [f64; 2], pa: [f64; 2], pb: [f64; 2], pl: [f64; 2]) -> Harmonic {
+        Harmonic {
+            p0: p0.map(iv0),
+            pa: pa.map(iv0),
+            pb: pb.map(iv0),
+            pl: pl.map(iv0),
+        }
+    }
+
+    #[test]
+    fn probe_review_short_shared_edge() {
+        let q = (0.98, 0.0);
+        let up = || segment(21, [5, 3], (0.9, 0.5), q);
+        let cell = ((0.965, 1.01), (-0.02, 0.02));
+        let ends = || vec![vertex(1), vertex(3)];
+        // Control: the PR's own read case.
+        let control = probe_plane(vec![up()], vec![0, 1, 2], ends(), cell.0, cell.1);
+        eprintln!("PROBE plane control: {control:?}");
+        assert!(matches!(control, Read::Of(..)), "plane control");
+        // 1. A second edge at V' = Q, into the face (M6's defence alone).
+        let second_up = segment(22, [6, 3], (0.95, 0.3), q);
+        let r = probe_plane(vec![up(), second_up], vec![0, 1, 2, 3], ends(), cell.0, cell.1);
+        eprintln!("PROBE plane second edge at Q into face: {r:?}");
+        assert_eq!(r, Read::Local, "plane: a second edge at Q into the face");
+        // 1b. Second edge at Q leaving across the line.
+        let second_down = segment(22, [6, 3], (0.95, -0.3), q);
+        let r = probe_plane(vec![up(), second_down], vec![0, 1, 2, 3], ends(), cell.0, cell.1);
+        eprintln!("PROBE plane second edge at Q across: {r:?}");
+        assert_eq!(r, Read::Local, "plane: a second edge at Q across the line");
+        // 1c. The second edge listed before O' (M6 then takes it first).
+        let r = probe_plane(
+            vec![segment(22, [6, 3], (0.95, -0.3), q), up()],
+            vec![0, 1, 2, 3],
+            ends(),
+            cell.0,
+            cell.1,
+        );
+        eprintln!("PROBE plane second edge first across: {r:?}");
+        assert_eq!(r, Read::Local, "plane: a second edge (listed first) at Q across the line");
+        // 1d. F' = F: O' from Q to the arc's far end (0, 1): a triangle.
+        let r = probe_plane(
+            vec![segment(21, [2, 3], (0.0, 1.0), q)],
+            vec![0, 1, 2],
+            ends(),
+            cell.0,
+            cell.1,
+        );
+        eprintln!("PROBE plane F' = F: {r:?}");
+        // 1e. A lone vertex in the cell beside the four.
+        let r = probe_plane(
+            vec![up()],
+            vec![0, 1, 2],
+            vec![vertex(1), vertex(3), vertex(9)],
+            cell.0,
+            cell.1,
+        );
+        eprintln!("PROBE plane lone vertex: {r:?}");
+        assert_eq!(r, Read::Local, "plane: a lone vertex in the cell");
+        // 3. The cell stopping short of Q (V' in R only), and a wall
+        // crossing below the line in R past the cell.
+        let short = ((0.985, 1.01), (-0.02, 0.02));
+        let r = probe_plane(vec![up()], vec![0, 1, 2], vec![vertex(1)], short.0, short.1);
+        eprintln!("PROBE plane cell short of Q: {r:?}");
+        let dip = segment(22, [6, 7], (0.9, -0.03), (1.0, -0.001));
+        let r = probe_plane(vec![up(), dip], vec![0, 1, 2, 3], vec![vertex(1)], short.0, short.1);
+        eprintln!("PROBE plane cell short of Q, wall below in R: {r:?}");
+        assert_eq!(r, Read::Local, "plane: a wall below the line, R past the cell");
+
+        // The ruling (cylinder), Q = (1, 0.52) = vertex 2.
+        let rup = |t: f64| {
+            harmonic_rim(12, [2, 5], harmonic([1.0, 0.52], -1.0, (0.0, 0.0, 1.0)), (0.0, t))
+        };
+        let rends = [vertex(1), vertex(2)];
+        let r = probe_ruling(vec![rup(0.3)], vec![0, 1, 2], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling control: {r:?}");
+        assert!(matches!(r, Read::Of(..)), "ruling control");
+        // 1. A second edge at Q into the face.
+        let second = harmonic_rim(13, [2, 6], harmonic([1.0, 0.52], -1.0, (0.0, 0.0, 0.5)), (0.0, 0.3));
+        let r = probe_ruling(vec![rup(0.3), second], vec![0, 1, 2, 3], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling second edge at Q: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: a second edge at Q into the face");
+        // 1b. listed first
+        let second = harmonic_rim(13, [2, 6], harmonic([1.0, 0.52], -1.0, (0.0, 0.0, 0.5)), (0.0, 0.3));
+        let r = probe_ruling(vec![second, rup(0.3)], vec![0, 1, 2, 3], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling second edge at Q listed first: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: a second edge at Q into the face, listed first");
+        // 1c. A collinear continuation of E at Q (second edge along the ruling).
+        let along = harmonic_rim(13, [2, 6], harmonic([1.0, 0.52], 0.0, (0.0, 0.0, 1.0)), (0.0, 0.3));
+        let r = probe_ruling(vec![rup(0.3), along], vec![0, 1, 2, 3], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling collinear second edge at Q: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: a collinear edge at Q");
+        // 2. O' leaving Q tangent to the ruling: u = 0.9 + 0.1 cos t.
+        let tangent = || {
+            harmonic_rim(12, [2, 5], probe_h([0.9, 0.52], [0.1, 0.0], [0.0, 0.0], [0.0, 1.0]), (0.0, 0.3))
+        };
+        let r = probe_ruling(vec![tangent()], vec![0, 1, 2], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling O' tangent: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: O' leaving Q tangent to the ruling");
+        // 2b. O' dipping back across the ruling within R: u = 1 − 0.01 sin t.
+        let dip = harmonic_rim(12, [2, 5], probe_h([1.0, 0.52], [0.0, 0.0], [-0.01, 0.0], [0.0, 0.005]), (0.0, 6.0));
+        let r = probe_ruling(vec![dip], vec![0, 1, 2], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling O' dipping back across: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: O' dipping back across the ruling in R");
+        // 2c. O' leaving across (into u > 1) then back: u = 1 + 0.01 sin t.
+        let out = harmonic_rim(12, [2, 5], probe_h([1.0, 0.52], [0.0, 0.0], [0.01, 0.0], [0.0, 0.005]), (0.0, 6.0));
+        let r = probe_ruling(vec![out], vec![0, 1, 2], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling O' leaving across: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: O' leaving across");
+        // 1f. F' = V: O' from Q leaving into the face and back to V = (1, 0.5):
+        // u = 1 − 0.02 sin t, v = 0.52 − 0.02 t/π, t ∈ [0, π].
+        let back = harmonic_rim(
+            12,
+            [2, 1],
+            probe_h([1.0, 0.52], [0.0, 0.0], [-0.02, 0.0], [0.0, -0.02 / core::f64::consts::PI]),
+            (0.0, core::f64::consts::PI),
+        );
+        let r = probe_ruling(vec![back], vec![0, 1, 2], &rends, (0.45, 0.55));
+        eprintln!("PROBE ruling F' = V: {r:?}");
+        assert!(!matches!(r, Read::Of(..) | Read::Vacuous | Read::Pair(..)), "ruling: F' = V");
+    }
+
     /// **A plane's line corner whose line is short is read from both its
     /// ends** ([`present_plane_corner`], [`far_corner`]): [`quarter`]'s
     /// line (edge 1, shared) cut to `Q = (0.98, 0)`–`(1, 0)`, both ends in
