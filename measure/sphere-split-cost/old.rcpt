@@ -1,0 +1,8 @@
+RCPT head x 0.1: Holds CellReceipt { candidates: 3, discharged: 132, violated: 0, within: 0, refused: 0, splits: 129, outside: 24, certified: 38, by_kind: 2, abandoned: 0 }
+RCPT head (0.2, 0.15): Holds CellReceipt { candidates: 3, discharged: 221, violated: 0, within: 0, refused: 0, splits: 218, outside: 41, certified: 60, by_kind: 2, abandoned: 0 }
+RCPT small head x 0.3: Holds CellReceipt { candidates: 3, discharged: 177, violated: 0, within: 0, refused: 0, splits: 174, outside: 20, certified: 47, by_kind: 2, abandoned: 0 }
+RCPT three balls: Holds CellReceipt { candidates: 5, discharged: 337, violated: 0, within: 0, refused: 0, splits: 332, outside: 42, certified: 86, by_kind: 3, abandoned: 0 }
+RCPT side by side: Holds CellReceipt { candidates: 3, discharged: 226, violated: 0, within: 0, refused: 0, splits: 223, outside: 32, certified: 45, by_kind: 2, abandoned: 0 }
+RCPT the triangle: Holds CellReceipt { candidates: 10, discharged: 269, violated: 0, within: 0, refused: 0, splits: 259, outside: 27, certified: 58, by_kind: 4, abandoned: 0 }
+RCPT the lens: Holds CellReceipt { candidates: 6, discharged: 101, violated: 0, within: 0, refused: 0, splits: 95, outside: 24, certified: 28, by_kind: 3, abandoned: 0 }
+        PASS [   1.115s] (1/1) sweep::all self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk

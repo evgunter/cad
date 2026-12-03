@@ -1,0 +1,387 @@
+     16 TMPGATE test=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+     24 TMPGATE test=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_ball_clear_of_the_lunes_posed_cavity_sphere_holds door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_ball_clear_of_the_lunes_posed_cavity_sphere_holds door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 faces=2 {"Ok(Pl": 1, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate Interval faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      9 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses door=validate Interval faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 faces=8 {"Ok(Cy": 2, "Ok(Pl": 6} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_bevel_inside_the_band_is_not_built_and_one_past_it_holds door=validate f64 faces=7 {"Ok(Pl": 7} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_big_thin_walled_cylinder_shell_certifies_within_the_default_budget door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+     57 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate Interval faces=10 {"Ok(Pl": 10} verdict=Crosses
+     12 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate Interval faces=10 {"Ok(Pl": 10} verdict=Refused
+     25 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate Interval faces=4 {"Ok(Pl": 4} verdict=Embedded
+     25 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+     57 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate f64 faces=10 {"Ok(Pl": 10} verdict=Crosses
+     12 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate f64 faces=10 {"Ok(Pl": 10} verdict=Refused
+     25 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate f64 faces=4 {"Ok(Pl": 4} verdict=Embedded
+     25 TMPGATE test=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask door=validate Interval faces=10 {"Ok(Pl": 10} verdict=Crosses
+      1 TMPGATE test=self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask door=validate Interval faces=4 {"Ok(Pl": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask door=validate f64 faces=10 {"Ok(Pl": 10} verdict=Crosses
+      1 TMPGATE test=self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask door=validate f64 faces=4 {"Ok(Pl": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Cy": 1, "Ok(Pl": 2} verdict=Refused
+     16 TMPGATE test=self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+     16 TMPGATE test=self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Cy": 1, "Ok(Pl": 2} verdict=Refused
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone door=validate Interval faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Refused
+      8 TMPGATE test=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Refused
+     16 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+     24 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate Interval faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+     52 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Refused
+     16 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+     68 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Refused
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cone_frustum_and_its_cavity_hold_at_both_scalars door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cone_frustum_and_its_cavity_hold_at_both_scalars door=validate Interval faces=6 {"Ok(Co": 2, "Ok(Pl": 4} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cone_frustum_and_its_cavity_hold_at_both_scalars door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cone_frustum_and_its_cavity_hold_at_both_scalars door=validate f64 faces=6 {"Ok(Co": 2, "Ok(Pl": 4} verdict=Embedded
+     28 TMPGATE test=self_intersection_proves_injectivity::a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+     48 TMPGATE test=self_intersection_proves_injectivity::a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Refused
+      1 TMPGATE test=self_intersection_proves_injectivity::a_conical_and_a_toroidal_wall_hold_within_the_default_budget door=validate f64 faces=4 {"Ok(Co": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_conical_and_a_toroidal_wall_hold_within_the_default_budget door=validate f64 faces=4 {"Ok(Co": 2, "Ok(To": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses door=validate Interval faces=13 {"Ok(Cy": 3, "Ok(Pl": 9, "Ok(To": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses door=validate Interval faces=9 {"Ok(Pl": 9} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses door=validate f64 faces=13 {"Ok(Cy": 3, "Ok(Pl": 9, "Ok(To": 1} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses door=validate f64 faces=9 {"Ok(Pl": 9} verdict=Embedded
+      5 TMPGATE test=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose door=validate f64 faces=4 {"Ok(Cy": 3, "Ok(Pl": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose door=validate f64 faces=6 {"Ok(Cy": 3, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose door=validate f64 faces=7 {"Ok(Cy": 4, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose door=validate f64 faces=9 {"Ok(Cy": 4, "Ok(Pl": 5} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet door=validate Interval faces=8 {"Ok(Cy": 4, "Ok(Pl": 4} verdict=Refused
+     12 TMPGATE test=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet door=validate f64 faces=8 {"Ok(Cy": 4, "Ok(Pl": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm door=validate f64 faces=5 {"Ok(Cy": 2, "Ok(Pl": 3} verdict=Refused
+      9 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate Interval faces=13 {"Ok(Pl": 13} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate Interval faces=5 {"Ok(Pl": 5} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate Interval faces=9 {"Ok(Pl": 9} verdict=Embedded
+      9 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate f64 faces=13 {"Ok(Pl": 13} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate f64 faces=5 {"Ok(Pl": 5} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose door=validate f64 faces=9 {"Ok(Pl": 9} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_drum_cavitys_cap_disc_on_two_half_circles_holds door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate Interval faces=10 {"Ok(Cy": 3, "Ok(Pl": 6, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate f64 faces=10 {"Ok(Cy": 3, "Ok(Pl": 6, "Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet door=validate Interval faces=5 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet door=validate f64 faces=5 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_reflex_face_off_its_ray_never_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_reflex_face_off_its_ray_never_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_reflex_face_off_its_ray_never_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_reflex_face_off_its_ray_never_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_run_at_its_vertex_never_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_run_at_its_vertex_never_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_run_at_its_vertex_never_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_run_at_its_vertex_never_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_wall_at_its_rulings_vertex_never_holds door=validate Interval faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_wall_at_its_rulings_vertex_never_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_wall_at_its_rulings_vertex_never_holds door=validate Interval faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_wall_at_its_rulings_vertex_never_holds door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_wall_at_its_rulings_vertex_never_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_a_wall_at_its_rulings_vertex_never_holds door=validate f64 faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds door=validate Interval faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds door=validate f64 faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_at_the_session_boxs_wall_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_at_the_session_boxs_wall_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_at_the_session_boxs_wall_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_at_the_session_boxs_wall_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_built_off_the_dyadic_grid_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_built_off_the_dyadic_grid_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_built_off_the_dyadic_grid_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_built_off_the_dyadic_grid_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_holds_across_its_straight_corners door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_holds_across_its_straight_corners door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_holds_across_its_straight_corners door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_holds_across_its_straight_corners door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_profiles_turned_in_their_sketch_plane_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_profiles_turned_in_their_sketch_plane_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_profiles_turned_in_their_sketch_plane_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_profiles_turned_in_their_sketch_plane_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_side_0_7_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_side_0_7_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_side_0_7_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_flush_union_of_side_0_7_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges door=validate Interval faces=2 {"Ok(To": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges door=validate Interval faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges door=validate f64 faces=2 {"Ok(To": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges door=validate f64 faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose door=validate Interval faces=14 {"Ok(Cy": 4, "Ok(Pl": 2, "Ok(To": 8} verdict=Refused
+      2 TMPGATE test=self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose door=validate Interval faces=6 {"Ok(Cy": 4, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose door=validate f64 faces=14 {"Ok(Cy": 4, "Ok(Pl": 2, "Ok(To": 8} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose door=validate f64 faces=6 {"Ok(Cy": 4, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_full_torus_certifies_by_kind door=validate f64 faces=2 {"Ok(To": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_kernel_built_oblique_cut_holds_across_its_curved_corners door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_kernel_built_oblique_cut_holds_across_its_curved_corners door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_kernel_built_oblique_cut_holds_across_its_curved_corners door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_kernel_built_oblique_cut_holds_across_its_curved_corners door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses door=validate Interval faces=1 {"Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses door=validate Interval faces=2 {"Ok(Sp": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses door=validate f64 faces=2 {"Ok(Sp": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_lunes_cap_pushed_through_anothers_reads_violated door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal door=validate Interval faces=10 {"Ok(Pl": 10} verdict=Crosses
+      1 TMPGATE test=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal door=validate Interval faces=4 {"Ok(Pl": 4} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal door=validate f64 faces=10 {"Ok(Pl": 10} verdict=Crosses
+      1 TMPGATE test=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal door=validate f64 faces=4 {"Ok(Pl": 4} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+     18 TMPGATE test=self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+     11 TMPGATE test=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+     11 TMPGATE test=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+     19 TMPGATE test=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose door=validate Interval faces=8 {"Ok(Cy": 2, "Ok(Pl": 6} verdict=Embedded
+     22 TMPGATE test=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+     11 TMPGATE test=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+     19 TMPGATE test=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose door=validate f64 faces=8 {"Ok(Cy": 2, "Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone door=validate Interval faces=1 {"Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone door=validate Interval faces=4 {"Ok(Pl": 2, "Ok(To": 2} verdict=Refused
+      2 TMPGATE test=self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone door=validate f64 faces=1 {"Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone door=validate f64 faces=4 {"Ok(Pl": 2, "Ok(To": 2} verdict=Refused
+      2 TMPGATE test=self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_pyramid_holds door=validate Interval faces=5 {"Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_pyramid_holds door=validate f64 faces=5 {"Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_quarter_balls_lens_caps_hold_read_at_each_pole door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_revolved_ball_holds_only_after_it_splits door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_revolved_cone_holds door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_revolved_sheet_is_decided_once_at_its_wall door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      5 TMPGATE test=self_intersection_proves_injectivity::a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap door=validate Interval faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap door=validate f64 faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_rod_less_a_tilted_slab_holds_across_its_curved_corners door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_rod_less_a_tilted_slab_holds_across_its_curved_corners door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_rod_less_a_tilted_slab_holds_across_its_curved_corners door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_rod_less_a_tilted_slab_holds_across_its_curved_corners door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_rod_taller_than_a_turn_less_a_tilted_slab_holds door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_rod_taller_than_a_turn_less_a_tilted_slab_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_rod_taller_than_a_turn_less_a_tilted_slab_holds door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_rod_taller_than_a_turn_less_a_tilted_slab_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_roof_folded_across_a_blocks_corner_crosses_it door=validate Interval faces=5 {"Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_roof_folded_across_a_blocks_corner_crosses_it door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_roof_folded_across_a_blocks_corner_crosses_it door=validate f64 faces=5 {"Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_roof_folded_across_a_blocks_corner_crosses_it door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_sphere_faces_poses_are_built_once_per_ask door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+     36 TMPGATE test=self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall door=validate Interval faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Refused
+     48 TMPGATE test=self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Refused
+   2112 TMPGATE test=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+   2208 TMPGATE test=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+     40 TMPGATE test=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Embedded
+    152 TMPGATE test=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Pl": 3} verdict=Refused
+     20 TMPGATE test=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+     76 TMPGATE test=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Refused
+      4 TMPGATE test=self_intersection_proves_injectivity::a_stepped_ring_holds_in_every_pose_on_its_carried_facts door=validate Interval faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_stepped_ring_holds_in_every_pose_on_its_carried_facts door=validate f64 faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_stepped_ring_is_embedded_with_its_thin_cells_read_in_every_pose door=validate Interval faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_stepped_ring_is_embedded_with_its_thin_cells_read_in_every_pose door=validate f64 faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_stepped_rings_floor_holds_against_its_end_caps door=validate f64 faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval door=validate Interval faces=10 {"Ok(Cy": 4, "Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval door=validate Interval faces=13 {"Ok(Cy": 3, "Ok(Pl": 9, "Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval door=validate Interval faces=26 {"Ok(Cy": 12, "Ok(Pl": 6, "Ok(To": 8} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval door=validate Interval faces=9 {"Ok(Pl": 9} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=10 {"Ok(Cy": 4, "Ok(Pl": 6} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=13 {"Ok(Cy": 3, "Ok(Pl": 9, "Ok(To": 1} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=14 {"Ok(Cy": 4, "Ok(Pl": 2, "Ok(To": 8} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=26 {"Ok(Cy": 12, "Ok(Pl": 6, "Ok(To": 8} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=6 {"Ok(Cy": 4, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints door=validate f64 faces=9 {"Ok(Pl": 9} verdict=Embedded
+     18 TMPGATE test=self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints door=validate Interval faces=5 {"Ok(Cy": 3, "Ok(Pl": 2} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints door=validate Interval faces=6 {"Ok(Cy": 3, "Ok(Pl": 2, "Ok(To": 1} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints door=validate f64 faces=5 {"Ok(Cy": 3, "Ok(Pl": 2} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints door=validate f64 faces=6 {"Ok(Cy": 3, "Ok(Pl": 2, "Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps door=validate Interval faces=2 {"Ok(To": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps door=validate Interval faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps door=validate f64 faces=2 {"Ok(To": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps door=validate f64 faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_turned_cones_window_runs_from_its_apex_to_its_rim door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_turned_flush_union_holds door=validate Interval faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_turned_flush_union_holds door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_turned_flush_union_holds door=validate f64 faces=12 {"Ok(Pl": 12} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_turned_flush_union_holds door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lune_holds_at_both_scalars door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lune_turned_then_hollowed_holds door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_its_cavity_read_in_its_caps_poses door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_moved_at_random door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_turned_six_ways door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_arc_spheres_cavity_holds_across_its_poles door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate Interval faces=1 {"Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate Interval faces=2 {"Ok(Sp": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 faces=2 {"Ok(Sp": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_unit_cone_with_its_apex_off_the_origin_holds door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle door=validate Interval faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle door=validate Interval faces=7 {"Ok(Cy": 3, "Ok(Pl": 4} verdict=Embedded
+     16 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+     16 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle door=validate f64 faces=7 {"Ok(Cy": 3, "Ok(Pl": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle_as_built door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle_as_built door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle_as_built door=validate f64 faces=7 {"Ok(Cy": 3, "Ok(Pl": 4} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling door=validate Interval faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+     10 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling door=validate Interval faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+     12 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+     10 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling door=validate f64 faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling_as_built door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling_as_built door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling_as_built door=validate f64 faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+      7 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate Interval faces=10 {"Ok(Cy": 4, "Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate Interval faces=10 {"Ok(Cy": 4, "Ok(Pl": 6} verdict=Refused
+      5 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      5 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate Interval faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      8 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate f64 faces=10 {"Ok(Cy": 4, "Ok(Pl": 6} verdict=Embedded
+     10 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+     10 TMPGATE test=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose door=validate f64 faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::a_windowed_tubes_caps_hold_against_its_walls_at_both_scalars door=validate f64 faces=4 {"Ok(Pl": 2, "Ok(To": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose door=validate Interval faces=5 {"Ok(Cy": 2, "Ok(Pl": 3} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose door=validate Interval faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose door=validate f64 faces=5 {"Ok(Cy": 2, "Ok(Pl": 3} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose door=validate f64 faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars door=validate f64 faces=2 {"Ok(Pl": 1, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::clearance_between_scopes_sharing_an_edge_is_violated_at_zero door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      5 TMPGATE test=self_intersection_proves_injectivity::cones_far_from_the_origin_hold_across_their_apexes door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+     19 TMPGATE test=self_intersection_proves_injectivity::every_drum_of_the_ring_family_holds_in_every_pose door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=1 {"Ok(To": 1} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=2 {"Ok(To": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=4 {"Ok(Co": 1, "Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+     11 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=4 {"Ok(Pl": 2, "Ok(To": 2} verdict=Refused
+      3 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+     10 TMPGATE test=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::footballs_crossing_beside_an_apex_never_read_embedded door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+     26 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=2 {"Ok(Pl": 1, "Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=2 {"Ok(Sp": 2} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=3 {"Ok(Sp": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=4 {"Ok(Pl": 3, "Ok(Sp": 1} verdict=Embedded
+      5 TMPGATE test=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror door=validate f64 faces=10 {"Ok(Cy": 4, "Ok(Pl": 6} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror door=validate f64 faces=26 {"Ok(Cy": 12, "Ok(Pl": 6, "Ok(To": 8} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::shell_4s_vessel_holds door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::singular_points_hold_far_from_the_origin_and_in_turned_frames door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::singular_points_hold_far_from_the_origin_and_in_turned_frames door=validate f64 faces=2 {"Ok(Co": 1, "Ok(Pl": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle door=validate f64 faces=3 {"Ok(Cy": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_corpus_pot_holds_at_both_scalars door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_klein_elbows_cavity_holds_across_its_spiric_caps door=validate Interval faces=4 {"Ok(Pl": 2, "Ok(To": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_klein_elbows_cavity_holds_across_its_spiric_caps door=validate Interval faces=8 {"Ok(Pl": 4, "Ok(To": 4} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::the_klein_elbows_cavity_holds_across_its_spiric_caps door=validate f64 faces=4 {"Ok(Pl": 2, "Ok(To": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_klein_elbows_cavity_holds_across_its_spiric_caps door=validate f64 faces=8 {"Ok(Pl": 4, "Ok(To": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_plate_built_far_off_the_origin_is_told_a_finding_at_interval door=validate Interval faces=10 {"Ok(Pl": 10} verdict=Crosses
+      1 TMPGATE test=self_intersection_proves_injectivity::the_plate_built_far_off_the_origin_is_told_a_finding_at_interval door=validate Interval faces=4 {"Ok(Pl": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_plate_built_far_off_the_origin_is_told_a_finding_at_interval door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::the_point_door_places_a_sheet_faces_interior_at_both_scalars door=validate f64 faces=1 {"Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_revolve_built_lune_hollows_at_interval door=validate Interval faces=3 {"Ok(Pl": 2, "Ok(Sp": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_revolve_built_lune_hollows_at_interval door=validate Interval faces=6 {"Ok(Pl": 4, "Ok(Sp": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate Interval faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate Interval faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate Interval faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+      6 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate f64 faces=4 {"Ok(Cy": 1, "Ok(Pl": 3} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate f64 faces=6 {"Ok(Cy": 2, "Ok(Pl": 4} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      3 TMPGATE test=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane door=validate f64 faces=9 {"Ok(Cy": 1, "Ok(Pl": 8} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::the_walk_reads_its_charts_and_edges_through_their_memos door=validate f64 faces=6 {"Ok(Nu": 4, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate Interval faces=2 {"Ok(To": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate Interval faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate Interval faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate Interval faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate f64 faces=2 {"Ok(To": 2} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate f64 faces=4 {"Ok(Cy": 2, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate f64 faces=6 {"Ok(Pl": 2, "Ok(To": 4} verdict=Embedded
+      4 TMPGATE test=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated door=validate Interval faces=5 {"Ok(Cy": 3, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated door=validate Interval faces=6 {"Ok(Cy": 3, "Ok(Pl": 2, "Ok(To": 1} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated door=validate f64 faces=5 {"Ok(Cy": 3, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated door=validate f64 faces=6 {"Ok(Cy": 3, "Ok(Pl": 2, "Ok(To": 1} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_half_cones_through_one_another_cross door=validate Interval faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_half_cones_through_one_another_cross door=validate f64 faces=3 {"Ok(Co": 1, "Ok(Pl": 2} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_nested_tori_a_thin_gap_apart_hold_at_their_roots door=validate f64 faces=4 {"Ok(To": 4} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_stepped_rings_through_one_another_cross door=validate Interval faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      1 TMPGATE test=self_intersection_proves_injectivity::two_stepped_rings_through_one_another_cross door=validate f64 faces=8 {"Ok(Cy": 3, "Ok(Pl": 5} verdict=Embedded
+      2 TMPGATE test=self_intersection_proves_injectivity::two_thin_slabs_through_each_other_cross door=validate f64 faces=6 {"Ok(Pl": 6} verdict=Embedded

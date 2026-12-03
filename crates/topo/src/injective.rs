@@ -10148,6 +10148,9 @@ fn departure(
                     }
                 }
             }
+            if std::env::var_os("TMP_SSC").is_some() {
+                eprintln!("CERT carrier");
+            }
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -10192,6 +10195,9 @@ fn departure(
             || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        if std::env::var_os("TMP_SSC").is_some() {
+            eprintln!("CERT planes/graph");
+        }
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
