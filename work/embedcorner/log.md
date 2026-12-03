@@ -386,3 +386,27 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **MINOR-A, demonstrated:** no row pinned the empty-`uses` guard. The lane's "W1 reds 4 rows" was four unrelated rows, flaky or red locally only.
   - The fix: the reviewer's probe becomes the pinning row, and the PR body is corrected.
   - It lands on the orchestrator's read of the fix, with no further review.
+
+## 2026-12-03 13:10Z: tied-vertex dual review adjudicated (EMBEDCORNER orchestrator)
+
+- **PR 8097's dual review: both reviewers say APPROVE-WITH-FIXES.**
+  - Reports: `review/tied-vertex.md` on `embedcorner/review-tied-vertex-a|b`.
+  - **They converge:** `Alike` passes tier 3 with no fact and no refusal. That covers three cases:
+    - an unreadable or straddling parting (`(Unbounded, None) → Alike`, demonstrated at unit level by both);
+    - a third-order parting (an ellipse against its osculating circle);
+    - coincident edges. The PR's own filed row says the census reads no contact between edges that share a vertex, so "left to the census" confirms nothing.
+  - **Ruling:** a fail-open against `[topology.tiers]` ("legal only where jet-determinate"). Zero is decided explicitly, inf/NaN refuses `Unbounded`, a straddle refuses `InBand`, and `Alike` refuses typed unless a row proves a downstream reader. The sweep's 48 `Alike` are classified first; the lane stops and reports if any valid body would be refused.
+- **Other findings sent to the lane** (`session_013QoYWXLGUZkhgCgtmjgbEc`):
+  - an undecided sense on a sub-band arm reads apart; detection must be fail-closed;
+  - an escalated corner normal is silently downgraded to the two-faces reading;
+  - the roster is red for the PR's own names (`tied_vertex_` stale prefix; `TIED_RAY` and `TIED_SENSE` consts), hidden behind main's first panic, so the PR body's claim was false;
+  - one-ulp mutants survive at both strict decisions, so band-edge rows are wanted;
+  - the trace branch `embedcorner/tied-vertex-measure` is absent from origin, so the tallies were unreproducible;
+  - the PR body's CI section is stale;
+  - a double refusal for one cause;
+  - style: a split doc comment, a comment claiming `ray_pair` reads the kept ties (it recomputes them), a duplicated closure, mirrored enums, and a positional `[RayPair; 3]`.
+- **Class findings filed by the lane:**
+  - four policies over `tied_germ_turn`'s Zero/Singular across five sites;
+  - two readings of a half-edge's departure, levered differently;
+  - the censusread/splitdoor near-duplicate rows, consolidated into one.
+- **Next:** a delta review after the fix. At merge, the tangent-contact arm row is unparked (its blockers will both be done).
