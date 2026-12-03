@@ -244,6 +244,11 @@ impl Ball {
         }
     }
 
+    /// MEASUREMENT ONLY.
+    pub(crate) fn centre(self) -> Point3<Interval> {
+        self.centre
+    }
+
     /// The radius, in metres.
     pub(crate) fn reach(self) -> Interval {
         self.reach

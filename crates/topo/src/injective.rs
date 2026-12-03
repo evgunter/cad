@@ -32070,3 +32070,443 @@ mod chart_curve_rows {
         }
     }
 }
+
+// ------------------------------------------------- MEASUREMENT ONLY
+
+static TMP_CTX: std::sync::Mutex<(String, String)> =
+    std::sync::Mutex::new((String::new(), String::new()));
+static TMP_SEEN: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
+
+/// MEASUREMENT ONLY: the test and scalar the next walk is asked under.
+pub(crate) fn tmp_set_context(test: &str, scalar: &str) {
+    if let Ok(mut c) = TMP_CTX.lock() {
+        *c = (test.to_string(), scalar.to_string());
+    }
+}
+
+/// MEASUREMENT ONLY: one face's chart read about a contact.
+#[derive(Clone, Copy)]
+struct TmpChart {
+    u0: f64,
+    v0: f64,
+    a: f64,
+    b: f64,
+}
+
+fn tmp_jet_mid(s: &Surface<Interval>, u: f64, v: f64) -> geom::SurfaceJet<f64> {
+    let j = s.jet(at(u), at(v));
+    geom::SurfaceJet {
+        point: pmid(j.point),
+        du: vmid(j.du),
+        dv: vmid(j.dv),
+        duu: vmid(j.duu),
+        duv: vmid(j.duv),
+        dvv: vmid(j.dvv),
+    }
+}
+
+/// Solves `[Su Sv] (a, b) ≈ w` in least squares.
+fn tmp_solve(du: Vec3<f64>, dv: Vec3<f64>, w: Vec3<f64>) -> Option<(f64, f64)> {
+    let (g11, g12, g22) = (du.dot(du), du.dot(dv), dv.dot(dv));
+    let (r1, r2) = (du.dot(w), dv.dot(w));
+    let det = g11 * g22 - g12 * g12;
+    if det.abs() <= 1e-300 || !det.is_finite() {
+        return None;
+    }
+    Some(((r1 * g22 - r2 * g12) / det, (g11 * r2 - g12 * r1) / det))
+}
+
+/// The contact's chart parameters, by Newton from the cell's centre,
+/// shifted by a turn onto the cell where the axis is periodic.
+fn tmp_params(s: &Surface<Interval>, p: Point3<f64>, u: (f64, f64), v: (f64, f64)) -> Option<(f64, f64)> {
+    let (mut pu, mut pv) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
+    for _ in 0..60 {
+        let j = tmp_jet_mid(s, pu, pv);
+        let r = p - j.point;
+        let (du, dv) = tmp_solve(j.du, j.dv, r)?;
+        pu += du;
+        pv += dv;
+        if du.abs() + dv.abs() < 1e-17 {
+            break;
+        }
+    }
+    let turn = std::f64::consts::TAU;
+    let fit = |x: f64, (lo, hi): (f64, f64), periodic: bool| {
+        if !periodic {
+            return x;
+        }
+        [x, x - turn, x + turn]
+            .into_iter()
+            .min_by(|a, b| {
+                let d = |y: f64| (lo - y).max(y - hi).max(0.0);
+                d(*a).total_cmp(&d(*b))
+            })
+            .unwrap_or(x)
+    };
+    let pu = fit(pu, u, periodic(s, Axis::U));
+    let pv = fit(pv, v, periodic(s, Axis::V));
+    let back = tmp_jet_mid(s, pu, pv).point;
+    ((back - p).norm() < 1e-6).then_some((pu, pv))
+}
+
+fn tmp_kappa<R: Real>(j: &geom::SurfaceJet<R>, n: Vec3<f64>, a: f64, b: f64) -> R {
+    let (a, b) = (R::from_f64(a), R::from_f64(b));
+    let nn = n.map(R::from_f64);
+    let second = j.duu * (a * a) + j.duv * (R::from_f64(2.0) * a * b) + j.dvv * (b * b);
+    let first = j.du * a + j.dv * b;
+    second.dot(nn) / first.norm_squared()
+}
+
+/// κ along the chart direction over a rectangle: per-cell, the
+/// mean-value form about the contact, and the contact's point value.
+fn tmp_surface_forms(
+    s: &Surface<Interval>,
+    c: TmpChart,
+    n: Vec3<f64>,
+    u: (f64, f64),
+    v: (f64, f64),
+    widen: bool,
+) -> [Interval; 3] {
+    let widened;
+    let s = if widen {
+        widened = s.map_scalar(geom_core::lift::TmpWiden);
+        &widened
+    } else {
+        s
+    };
+    let cell = tmp_kappa(&s.jet(iv(u), iv(v)), n, c.a, c.b);
+    let point = tmp_kappa(&s.jet(at(c.u0), at(c.v0)), n, c.a, c.b);
+    let ds = s.map_scalar(geom_core::lift::TmpConstDual);
+    let du = tmp_kappa(
+        &ds.jet(
+            geom_core::Dual::variable(iv(u)),
+            geom_core::Dual::constant(iv(v)),
+        ),
+        n,
+        c.a,
+        c.b,
+    )
+    .deriv;
+    let dv = tmp_kappa(
+        &ds.jet(
+            geom_core::Dual::constant(iv(u)),
+            geom_core::Dual::variable(iv(v)),
+        ),
+        n,
+        c.a,
+        c.b,
+    )
+    .deriv;
+    let mvf = point + du * (iv(u) - at(c.u0)) + dv * (iv(v) - at(c.v0));
+    [cell, mvf, point]
+}
+
+fn tmp_kcurve<R: Real>(d1: Vec3<R>, d2: Vec3<R>, m: Vec3<f64>) -> R {
+    d2.dot(m.map(R::from_f64)) / d1.norm_squared()
+}
+
+/// An edge's in-face curvature over its parameters inside the ball, in
+/// the three forms.
+fn tmp_curve_forms(r: &Rim, vtx: VertexKey, m: Vec3<f64>, ball: Ball, widen: bool) -> Option<[Interval; 3]> {
+    let (carrier, span) = r.arc.as_ref()?;
+    let widened;
+    let carrier = if widen {
+        widened = carrier.map_scalar(geom_core::lift::TmpWiden);
+        &widened
+    } else {
+        carrier
+    };
+    let end = End::of(r, vtx)?;
+    let t0 = mid(end.pick(*span));
+    let away = end.away();
+    let length = (mid(span.1) - mid(span.0)).abs();
+    let (centre, reach) = (pmid(ball.centre()), ball.reach().hi());
+    let inside = |h: f64| (pmid(carrier.eval(at(t0 + away * h))) - centre).norm() <= reach;
+    // The piece leaving the vertex inside the cell: doubled out from the
+    // vertex while inside, then bisected to where it leaves.
+    let mut h = length * 2f64.powi(-60);
+    while h < length && inside(h) {
+        h *= 2.0;
+    }
+    let (mut a, mut b) = (h * 0.5, h.min(length));
+    for _ in 0..60 {
+        let m = 0.5 * (a + b);
+        if inside(m) { a = m } else { b = m }
+    }
+    let (lo, hi) = if away > 0.0 { (t0, t0 + b) } else { (t0 - b, t0) };
+    let range = iv((lo, hi));
+    let cell = tmp_kcurve(carrier.deriv(range), carrier.deriv2(range), m);
+    let point = tmp_kcurve(carrier.deriv(at(t0)), carrier.deriv2(at(t0)), m);
+    let dc = carrier.map_scalar(geom_core::lift::TmpConstDual);
+    let x = geom_core::Dual::variable(range);
+    let slope = tmp_kcurve(dc.deriv(x), dc.deriv2(x), m).deriv;
+    let mvf = point + slope * (range - at(t0));
+    Some([cell, mvf, point])
+}
+
+/// The direction an edge leaves `v` along, unit, at `f64`.
+fn tmp_leaving(r: &Rim, v: VertexKey) -> Option<Vec3<f64>> {
+    let (carrier, span) = r.arc.as_ref()?;
+    let end = End::of(r, v)?;
+    let d = vmid(carrier.deriv(end.pick(*span))) * end.away();
+    unit(d)
+}
+
+fn tmp_iv(x: Interval) -> String {
+    format!("{:.6e},{:.6e}", x.lo(), x.hi())
+}
+
+#[derive(Clone)]
+enum TmpKind {
+    /// Two faces tangent at the contact, along `t`.
+    Surfaces { t: Vec3<f64>, n: Vec3<f64>, cx: TmpChart, cy: TmpChart },
+    /// Two edges of one face (`second` says which) tangent at a vertex.
+    Curves { second: bool, e: [usize; 2], m: Vec3<f64> },
+}
+
+/// MEASUREMENT ONLY: κ_rel about a tangent contact the pair is near,
+/// over the walk's cells and a descent of them to depth 40, printed.
+pub(crate) fn tmp_spike(x: &Piece<'_>, y: &Piece<'_>, near: &Near, depth: u32, band: Band, cusp: bool) {
+    let (test, scalar) = TMP_CTX.lock().map(|c| c.clone()).unwrap_or_default();
+    let keps = band.escalate();
+    let tier3 = extent_of(x, y, near).map(|l| l.length().lo());
+    // The contact point and what is tied there.
+    let (label, p, vtx, edge_tan) = if cusp {
+        let Some(&(i, _)) = near.edges.first() else { return };
+        let Some(r) = x.boundary.edges.get(i) else { return };
+        let Some((carrier, span)) = r.arc.as_ref() else { return };
+        let centre = pmid(x.ball.centre());
+        let (s0, s1) = (mid(span.0), mid(span.1));
+        let best = (0..=256)
+            .map(|k| s0 + (s1 - s0) * f64::from(k) / 256.0)
+            .min_by(|a, b| {
+                let d = |t: f64| (pmid(carrier.eval(at(t))) - centre).norm();
+                d(*a).total_cmp(&d(*b))
+            })
+            .unwrap_or(s0);
+        let Some(tan) = unit(vmid(carrier.deriv(at(best)))) else { return };
+        (format!("E{:?}", r.key), pmid(carrier.eval(at(best))), None, Some(tan))
+    } else {
+        // A vertex near: the first at which a tie is read below.
+        let Some(&v) = near.vertices.iter().find(|v| tmp_tied_at(x, y, **v, near.edges.is_empty())) else {
+            if !near.vertices.is_empty() {
+                let key = format!("NOTIE {test} {scalar} {:?}/{:?} {:?}", x.face, y.face, near.vertices);
+                if TMP_SEEN.lock().map(|mut s| s.insert(key.clone())).unwrap_or(false) {
+                    eprintln!("TMPSPIKE-{key} edges={} {}", near.edges.len(), tmp_why(x, y, near));
+                }
+            }
+            return;
+        };
+        let Some(&pv) = x.boundary.vertices.get(&v) else { return };
+        (format!("V{v:?}"), pmid(pv), Some(v), None)
+    };
+    let (Some((xu, xv)), Some((yu, yv))) = (
+        tmp_params(x.surface, p, x.u, x.v),
+        tmp_params(y.surface, p, y.u, y.v),
+    ) else {
+        eprintln!("TMPSPIKE-MISS test={test} scalar={scalar} at={label} depth={depth} why=params");
+        return;
+    };
+    let jx = tmp_jet_mid(x.surface, xu, xv);
+    let jy = tmp_jet_mid(y.surface, yu, yv);
+    let (Some(nx), Some(ny)) = (unit(jx.du.cross(jx.dv)), unit(jy.du.cross(jy.dv))) else { return };
+    let tangent_planes = nx.cross(ny).norm() < 1e-6;
+    let chart = |j: &geom::SurfaceJet<f64>, u0: f64, v0: f64, t: Vec3<f64>| {
+        tmp_solve(j.du, j.dv, t).map(|(a, b)| TmpChart { u0, v0, a, b })
+    };
+    let kind = match (edge_tan, vtx) {
+        (Some(tan), _) => {
+            let t = nx.cross(tan);
+            let (Some(cx), Some(cy)) = (chart(&jx, xu, xv, t), chart(&jy, yu, yv, t)) else { return };
+            TmpKind::Surfaces { t, n: nx, cx, cy }
+        }
+        (None, Some(v)) => {
+            let at_v = |b: &Boundary| -> Vec<(usize, Vec3<f64>)> {
+                b.edges
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| e.ends.contains(&v))
+                    .filter_map(|(i, e)| Some((i, tmp_leaving(e, v)?)))
+                    .collect()
+            };
+            let (ex, ey) = (at_v(x.boundary), at_v(y.boundary));
+            let across = ex
+                .iter()
+                .flat_map(|a| ey.iter().map(move |b| (a.1, b.1)))
+                .map(|(a, b)| (a.dot(b), a))
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            let within = |es: &[(usize, Vec3<f64>)]| {
+                let mut best: Option<(f64, [usize; 2], Vec3<f64>)> = None;
+                for (k, a) in es.iter().enumerate() {
+                    for b in &es[k + 1..] {
+                        let c = a.1.dot(b.1);
+                        if best.is_none_or(|bb| c > bb.0) {
+                            best = Some((c, [a.0, b.0], a.1));
+                        }
+                    }
+                }
+                best
+            };
+            match across {
+                Some((c, t)) if near.edges.is_empty() && tangent_planes && c > 1.0 - 1e-6 => {
+                    let t = unit(t.reject_from(nx)).unwrap_or(t);
+                    let (Some(cx), Some(cy)) = (chart(&jx, xu, xv, t), chart(&jy, yu, yv, t)) else {
+                        return;
+                    };
+                    TmpKind::Surfaces { t, n: nx, cx, cy }
+                }
+                _ => match (within(&ex), within(&ey)) {
+                    (Some((c, e, t)), _) if c > 1.0 - 1e-6 => TmpKind::Curves { second: false, e, m: nx.cross(t) },
+                    (_, Some((c, e, t))) if c > 1.0 - 1e-6 => TmpKind::Curves { second: true, e, m: ny.cross(t) },
+                    _ => return,
+                },
+            }
+        }
+        (None, None) => return,
+    };
+    let what = match &kind {
+        TmpKind::Surfaces { .. } => "S".to_string(),
+        TmpKind::Curves { second, e, .. } => {
+            let b = if *second { y.boundary } else { x.boundary };
+            let k = |i: usize| b.edges.get(i).map(|r| format!("{:?}", r.key)).unwrap_or_default();
+            format!("C{}:{}/{}", if *second { "y" } else { "x" }, k(e[0]), k(e[1]))
+        }
+    };
+    let head = format!(
+        "test={test} scalar={scalar} faces={:?}/{:?} at={label} kind={what} keps={keps:.3e} tier3={}",
+        x.face,
+        y.face,
+        tier3.map_or("none".to_string(), |r| format!("{r:.6e}")),
+    );
+    let forms = |xu: (f64, f64), xv: (f64, f64), yu: (f64, f64), yv: (f64, f64), xb: Ball, yb: Ball, widen: bool| -> Option<[Interval; 3]> {
+        match &kind {
+            TmpKind::Surfaces { n, cx, cy, .. } => {
+                let fx = tmp_surface_forms(x.surface, *cx, *n, xu, xv, widen);
+                let fy = tmp_surface_forms(y.surface, *cy, *n, yu, yv, widen);
+                Some([fx[0] - fy[0], fx[1] - fy[1], fx[2] - fy[2]])
+            }
+            TmpKind::Curves { second, e, m } => {
+                let (b, ball) = if *second { (y.boundary, yb) } else { (x.boundary, xb) };
+                let v = vtx?;
+                let f0 = tmp_curve_forms(b.edges.get(e[0])?, v, *m, ball, widen)?;
+                let f1 = tmp_curve_forms(b.edges.get(e[1])?, v, *m, ball, widen)?;
+                Some([f0[0] - f1[0], f0[1] - f1[1], f0[2] - f1[2]])
+            }
+        }
+    };
+    let emit = |src: &str, d: u32, f: [Interval; 3], run_cell: f64, wide: bool| {
+        let head = if wide { head.replacen(&format!("scalar={scalar}"), "scalar=Interval~", 1) } else { head.clone() };
+        eprintln!(
+            "TMPSPIKE {head} depth={d} src={src} pc={} mvf={} vx={} runcell={run_cell:.6e}",
+            tmp_iv(f[0]),
+            tmp_iv(f[1]),
+            tmp_iv(f[2]),
+        );
+    };
+    let reach = |b: Ball| b.reach().hi();
+    let run_of = |xb: Ball, yb: Ball| match &kind {
+        TmpKind::Curves { second: true, .. } => reach(yb),
+        TmpKind::Curves { second: false, .. } => reach(xb),
+        TmpKind::Surfaces { .. } => reach(xb).min(reach(yb)),
+    };
+    for wide in [false, true] {
+        if let Some(f) = forms(x.u, x.v, y.u, y.v, x.ball, y.ball, wide) {
+            emit("W", depth, f, run_of(x.ball, y.ball), wide);
+        }
+    }
+    // The descent, once per contact: the walk's split rule (the wider
+    // cell, across its longer metric side) keeping the halves that hold
+    // the contact, to depth 40.
+    let key = head.clone();
+    let fresh = TMP_SEEN.lock().map(|mut s| s.insert(key)).unwrap_or(false);
+    if !fresh {
+        return;
+    }
+    let side = |s: &Surface<Interval>, u: (f64, f64), v: (f64, f64)| {
+        let j = tmp_jet_mid(s, 0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
+        (j.du.norm() * (u.1 - u.0), j.dv.norm() * (v.1 - v.0))
+    };
+    let halve = |s: &Surface<Interval>, u: &mut (f64, f64), v: &mut (f64, f64), p: (f64, f64)| {
+        let (lu, lv) = side(s, *u, *v);
+        let r = if lv > lu { &mut *v } else { &mut *u };
+        let q = if lv > lu { p.1 } else { p.0 };
+        let m = 0.5 * (r.0 + r.1);
+        if q <= m { r.1 = m } else { r.0 = m }
+    };
+    let (mut au, mut av, mut bu, mut bv) = (x.u, x.v, y.u, y.v);
+    let ball_of = |s: &Surface<Interval>, u: (f64, f64), v: (f64, f64)| {
+        let (lu, lv) = side(s, u, v);
+        let c = s.eval(at(0.5 * (u.0 + u.1)), at(0.5 * (v.0 + v.1)));
+        let r = 0.5 * lu.hypot(lv);
+        let pad = Vec3::new(at(r), at(r), at(r)) * at(1.0 / 3f64.sqrt());
+        Ball::holding(c, c + pad)
+    };
+    for d in depth + 1..=DESCENT_TO {
+        let (dax, day) = side(x.surface, au, av);
+        let (dbx, dby) = side(y.surface, bu, bv);
+        if dbx.hypot(dby) > dax.hypot(day) {
+            halve(y.surface, &mut bu, &mut bv, (yu, yv));
+        } else {
+            halve(x.surface, &mut au, &mut av, (xu, xv));
+        }
+        let (xb, yb) = (ball_of(x.surface, au, av), ball_of(y.surface, bu, bv));
+        for wide in [false, true] {
+            if let Some(f) = forms(au, av, bu, bv, xb, yb, wide) {
+                emit("D", d, f, run_of(xb, yb), wide);
+            }
+        }
+    }
+}
+
+const DESCENT_TO: u32 = 40;
+
+fn tmp_leaving_at(b: &Boundary, v: VertexKey) -> Vec<(usize, Vec3<f64>)> {
+    b.edges
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.ends.contains(&v))
+        .filter_map(|(i, e)| Some((i, tmp_leaving(e, v)?)))
+        .collect()
+}
+
+fn tmp_best_within(es: &[(usize, Vec3<f64>)]) -> f64 {
+    let mut best = -2.0_f64;
+    for (k, a) in es.iter().enumerate() {
+        for b in &es[k + 1..] {
+            best = best.max(a.1.dot(b.1));
+        }
+    }
+    best
+}
+
+fn tmp_best_across(ex: &[(usize, Vec3<f64>)], ey: &[(usize, Vec3<f64>)]) -> f64 {
+    ex.iter()
+        .flat_map(|a| ey.iter().map(move |b| a.1.dot(b.1)))
+        .fold(-2.0, f64::max)
+}
+
+/// Whether a tie is read at `v`: two edges of one face leaving it
+/// along one ray, or (with no edge near) one edge of each.
+fn tmp_tied_at(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, no_edge: bool) -> bool {
+    let (ex, ey) = (tmp_leaving_at(x.boundary, v), tmp_leaving_at(y.boundary, v));
+    let tied = |c: f64| c > 1.0 - 1e-6;
+    tied(tmp_best_within(&ex)) || tied(tmp_best_within(&ey)) || (no_edge && tied(tmp_best_across(&ex, &ey)))
+}
+
+fn tmp_why(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> String {
+    near.vertices
+        .iter()
+        .map(|&v| {
+            let (ex, ey) = (tmp_leaving_at(x.boundary, v), tmp_leaving_at(y.boundary, v));
+            format!(
+                "{v:?}: nx={} ny={} within_x={:.3e} within_y={:.3e} across={:.3e}",
+                ex.len(),
+                ey.len(),
+                1.0 - tmp_best_within(&ex),
+                1.0 - tmp_best_within(&ey),
+                1.0 - tmp_best_across(&ex, &ey)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}

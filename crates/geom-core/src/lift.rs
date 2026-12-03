@@ -166,3 +166,30 @@ impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
         (self.0)(x)
     }
 }
+
+/// MEASUREMENT ONLY: a value lifted to a constant dual.
+#[derive(Clone, Copy, Debug)]
+pub struct TmpConstDual;
+
+impl sealed::Sealed for TmpConstDual {}
+
+impl Lift<crate::interval::Interval, crate::Dual<crate::interval::Interval>> for TmpConstDual {
+    fn of(&self, x: crate::interval::Interval) -> crate::Dual<crate::interval::Interval> {
+        crate::Dual::constant(x)
+    }
+}
+
+/// MEASUREMENT ONLY: each datum widened by a few ulps, as a body held
+/// as enclosures carries it.
+#[derive(Clone, Copy, Debug)]
+pub struct TmpWiden;
+
+impl sealed::Sealed for TmpWiden {}
+
+impl Lift<crate::interval::Interval, crate::interval::Interval> for TmpWiden {
+    fn of(&self, x: crate::interval::Interval) -> crate::interval::Interval {
+        use crate::Bounds;
+        let w = |y: f64| 4.0 * f64::EPSILON * y.abs() + f64::MIN_POSITIVE;
+        crate::interval::Interval::from_bounds(x.lo() - w(x.lo()), x.hi() + w(x.hi()))
+    }
+}
