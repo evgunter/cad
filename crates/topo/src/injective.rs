@@ -20053,7 +20053,7 @@ mod presentation_rows {
     fn a_corner_of_two_shared_arcs_is_read_at_a_straight_angle_alone() {
         let s = floor();
         let local = both_arcs();
-        let shared = |b: &'_ Boundary, n: u64| {
+        let both_read = |b: &'_ Boundary, n: u64| {
             let piece = piece_on(&s, b, &local, n);
             present_plane(&piece, &[0, 1], &[], band()).map(|p| match p {
                 Presentation::Of(q) => match &q.zero {
@@ -20081,7 +20081,7 @@ mod presentation_rows {
             ("the outside", &out, Side::XLo),
         ] {
             assert_eq!(
-                shared(b, 1),
+                both_read(b, 1),
                 Ok(Some((side, None, vec![edge(10)], None))),
                 "{what}: the circle through the vertex, on the shared cell"
             );
@@ -20108,7 +20108,7 @@ mod presentation_rows {
             halves(false, 11, Some((flat(0.5), pi))),
         );
         for (what, b) in [("inside", &lid), ("outside", &rest)] {
-            let got = shared(b, 1);
+            let got = both_read(b, 1);
             assert!(
                 matches!(&got, Ok(Some((_, None, along, _))) if *along == [edge(10)]),
                 "a straight angle of a circle and an ellipse, {what}: {got:?}"
