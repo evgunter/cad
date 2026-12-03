@@ -755,10 +755,11 @@ pub fn cross<T: crate::ScalarLanes>(
 }
 
 pub use cross::{
-    CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnSpan, OwnPlace,
-    own_place,
+    CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnChart, OnSpan, OwnPlace,
+    Place, Proposal, Selection, own_place,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
+pub use store::{StoreRefusal, StoresCrossing};
 
 pub mod carrier_distance;
 pub mod circle_roots;
@@ -797,6 +798,9 @@ mod review_rows;
 mod rows;
 pub mod spiric_plane;
 pub mod spline_face;
+mod store;
+#[cfg(test)]
+mod store_rows;
 #[cfg(test)]
 mod window_fuzz;
 #[cfg(test)]

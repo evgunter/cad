@@ -301,7 +301,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
         Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::KernelLimit)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
+        Err(PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }
     };
@@ -374,6 +374,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
                 Walked {
                     roots: Vec::new(),
+                    brackets: Vec::new(),
                     windows: refused
                         .roots
                         .iter()
