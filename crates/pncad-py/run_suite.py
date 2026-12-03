@@ -15,6 +15,8 @@ Each test's output is buffered and shown only with its failure. The
 log ends the way unittest's does, with `Ran N tests in Xs` and `OK` or
 `FAILED (...)`, and the exit status is non-zero on any failure, on a
 discovery error, on a worker that dies, and on a run of zero tests.
+Skipped tests count as run, as in unittest, and are listed with their
+reasons.
 """
 
 import argparse
@@ -81,7 +83,7 @@ def _run_unit(name, ids):
     return {
         "name": name,
         "run": result.testsRun,
-        "skipped": len(result.skipped),
+        "skipped": [(str(test), reason) for test, reason in result.skipped],
         "expected_failures": len(result.expectedFailures),
         "reports": reports,
         "elapsed": elapsed,
@@ -153,13 +155,18 @@ def main():
         for module, seconds in sorted(modules.items(), key=lambda m: -m[1]):
             print(f"  {seconds:8.2f}s  {module}")
 
+    skips = [skip for outcome in results for skip in outcome["skipped"]]
+    if skips:
+        print(f"\nSkipped {len(skips)}:")
+        for test, reason in sorted(skips):
+            print(f"  {test}: {reason}")
     run = sum(outcome["run"] for outcome in results)
     print("-" * 70)
     print(f"Ran {run} tests in {wall:.3f}s")
     failures = sum(1 for kind, _, _ in reports if kind == "FAIL")
     errs = sum(1 for kind, _, _ in reports if kind == "ERROR")
     unexpected = sum(1 for kind, _, _ in reports if kind == "UNEXPECTED SUCCESS")
-    skipped = sum(outcome["skipped"] for outcome in results)
+    skipped = len(skips)
     expected = sum(outcome["expected_failures"] for outcome in results)
     extras = [f"{label}={n}" for label, n in (("skipped", skipped), ("expected failures", expected)) if n]
     if reports:
