@@ -968,7 +968,12 @@ tiers".
   at the nearest such part or at its own far side, whichever is
   nearer. That run times the angle's sine, taken as one from a right
   angle on (no point of a face is farther from the other face than
-  from what they share), passes by more than the band. The run is a
+  from what they share), passes by more than the band. At a tangency,
+  where that angle is zero (a wedge-0 edge, or a vertex where two
+  faces are tangent), the parting is instead the sagitta
+  κ_rel·run²/2, κ_rel the rate at which the two faces' curvatures
+  differ there, and the ball of radius about √(band/κ_rel) about the
+  tangency, within the band of both faces, is conceded. The run is a
   fact of the face that tier 3 keeps, never a cell of the question's
   own subdivision, which shrinks as the walk cuts; and a certified
   cell is discharged whole, so the pair that holds it answers for
