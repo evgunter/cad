@@ -9016,10 +9016,10 @@ fn graph_read(
         // the vertex, so the vertex's own run meets it and is nearest; a
         // run read that is not that one meets it too, a tie, and has it
         // among `others`, which `apart` refused above. So this states
-        // step 3's premise. Where the curve stops at the vertex it is
-        // also the defence of [`monotone_run`]'s [`reaches_end`], each
-        // keeping the run to one that ends at the vertex: with either
-        // gone the other refuses a run that does not.
+        // step 3's premise, and is not load-bearing; nor, where the curve
+        // stops at the vertex, is [`monotone_run`]'s [`reaches_end`]: the
+        // vertex's own run holds its end piece, and a run read that is
+        // not that one is refused by `apart` the same way.
         let ends = Ends::of(p, &run, rising, (a0, a1));
         let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
         let held = nearest(p.chart.on(other, at(th.t)));
@@ -9064,10 +9064,13 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
-                // The fold-back. Under `run` the shared cell is the
-                // line's, and a zero of the curve alone holds none of it.
-                // No wall beside: a stated defence, as [`graph_beside`]
-                // tells none on a row with no form past its span.
+                // The fold-back. Two stated defences, which no row
+                // reaches: under `run` the shared cell is the line's,
+                // which a zero of the curve alone does not hold (such a
+                // corner is read from its line only where the line's own
+                // reading refused, [`run_from_line`]); and no wall
+                // beside, as [`graph_beside`] tells none on a row with no
+                // form past its span.
                 if th.stops
                     && !th.corner.run
                     && beside.is_empty()
