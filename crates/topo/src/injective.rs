@@ -9421,10 +9421,43 @@ fn departure(
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
     let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
-        planes_through(x, y, near, qx, qy)
+        let which = if planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy, band).is_some_and(|sep| apart(qx, qy, sep))
+        {
+            Some("plane")
+        } else {
+            match graph_of(x, y, near, qx, qy, band) {
+                Some(sep) => apart(qx, qy, sep).then_some("graph"),
+                None => None,
+            }
+        };
+        if std::env::var_os("TMP_SEP").is_some() {
+            let zero = |q: &Presented<'_>| match &q.zero {
+                Zero::Curve(_, c) => format!(
+                    "curve(t={:?} past={:?} run={:?})",
+                    c.t,
+                    c.past,
+                    c.run.map(|r| r.edge)
+                ),
+                z => format!("{:?}", core::mem::discriminant(z)),
+            };
+            eprintln!(
+                "TMPSEP {:?}x{:?} sep={which:?} graph_offered={} x=[{:?} {:?} {} corner={}] y=[{:?} {:?} {} corner={}]",
+                x.face,
+                y.face,
+                graph_of(x, y, near, qx, qy, band).is_some(),
+                qx.x,
+                qx.y,
+                zero(qx),
+                qx.corner,
+                qy.x,
+                qy.y,
+                zero(qy),
+                qy.corner
+            );
+        }
+        which.is_some()
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
