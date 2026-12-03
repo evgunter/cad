@@ -1347,6 +1347,11 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     (t.is_certified() && t.lo().is_finite() && t.hi().is_finite()).then(|| (t.lo(), t.hi()))
 }
 
+/// REVIEW-A PROBE ONLY: an env-toggled mutant.
+fn review_mutant(name: &str) -> bool {
+    std::env::var("REVIEW_A_MUT").is_ok_and(|v| v == name)
+}
+
 /// **The parameters of the share `(0, share)` of a straight edge from
 /// its end `v`**, on its carrier: a plane's line edge's by its segment
 /// ([`segment_params`]), a chart coordinate line's by its moving
@@ -1359,7 +1364,7 @@ fn run_params(
     share: f64,
 ) -> Option<(f64, f64)> {
     let (line, (t0, t1)) = rim.arc.as_ref()?;
-    let start = rim.ends[0] == v;
+    let start = rim.ends[0] == v || review_mutant("runparams_start");
     if let Surface::Plane { .. } = surface {
         let (tv, tf) = if start { (*t0, *t1) } else { (*t1, *t0) };
         return segment_params(tv, tf, (0.0, share)).filter(|_| !line.is_curved());
@@ -5219,7 +5224,8 @@ impl Wall {
             Axis::U => {
                 let (s, c) = t.sin_cos();
                 let (rho, f) = self.radial(c);
-                Interval::from_f64(0.0) - at(self.kappa) * self.offset * self.minor * s / (rho * f)
+                let r = Interval::from_f64(0.0) - at(self.kappa) * self.offset * self.minor * s / (rho * f);
+                if review_mutant("rateflip") { Interval::from_f64(0.0) - r } else { r }
             }
             Axis::V => at(self.sigma),
         }
@@ -5684,7 +5690,7 @@ fn present_walls<'a>(
     let short = |t: Interval, start: bool, (lo, hi): (f64, f64)| {
         if start { t.hi() < hi } else { lo < t.lo() }
     };
-    if !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
+    if !review_mutant("noshort") && !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
         return Err(Unpresented::Local);
     }
     let (t_e, t_o) = (hull(tf_e, at(te)), hull(tf_o, at(to)));
@@ -5715,8 +5721,8 @@ fn present_walls<'a>(
     if !Real::is_bounded(g) {
         return Err(Unpresented::Local);
     }
-    let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
-    if whole_turn(x.0, x.1) || whole_turn(a.0, a.1) {
+    let x = if review_mutant("noxhull") { cu } else { (cu.0.min(g.lo()), cu.1.max(g.hi())) };
+    if !review_mutant("nowholeturn") && (whole_turn(x.0, x.1) || whole_turn(a.0, a.1)) {
         return Err(Unpresented::Local);
     }
     let ball = Ball::holding(
@@ -20769,6 +20775,121 @@ mod presentation_rows {
             "two faces' sides: {:?}",
             got.as_ref().err()
         );
+    }
+
+    // ---------------------------------------------- REVIEW-A PROBES
+
+    /// REVIEW-A P1: `O`'s far end inside the columns (a vertex in `R`).
+    /// The PR's "defence" claim: `only` refuses it even without `short`.
+    #[test]
+    fn review_a_p1_far_end_in_the_columns_is_refused() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let [u, v] = second_spiric().1.at(iv0(0.995));
+        let b = walls_corner(
+            second_rim(2, [3, 1], (0.995, 1.0), true),
+            on_ring(mid(u), mid(v)),
+        );
+        let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+        assert_eq!(run_on(&got), None, "far end in the columns: {:?}", got.as_ref().err());
+    }
+
+    /// REVIEW-A P2: a tall thin cell at the two-wall corner: `R`'s `u`
+    /// range must hold the run over the columns.
+    #[test]
+    fn review_a_p2_two_wall_rectangle_holds_the_run() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 0.0005, g(1.0) + 0.0005), (0.9, 1.1));
+        let [u, v] = second_spiric().1.at(iv0(0.4));
+        let b = walls_corner(
+            second_rim(2, [3, 1], (0.4, 1.0), true),
+            on_ring(mid(u), mid(v)),
+        );
+        let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+        let Ok(Presentation::Of(q)) = &got else {
+            panic!("read: {:?}", got.as_ref().err());
+        };
+        // E over [1, 1.1] and O over [0.9, 1] on the second spiric.
+        let (w2, w1) = (second_spiric().1, wall());
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for k in 0..=100 {
+            let t = f64::from(k) / 1000.0;
+            for x in [w1.at(iv0(1.0 + t))[0], w2.at(iv0(1.0 - t))[0]] {
+                lo = lo.min(x.lo());
+                hi = hi.max(x.hi());
+            }
+        }
+        eprintln!("REVIEW-A P2 x = {:?}, run u reach = ({lo}, {hi}), y = {:?}", q.x, q.y);
+        assert!(q.x.0 <= lo && hi <= q.x.1, "R holds the run");
+    }
+
+    /// The wall of [`ring`]`(2)` cut by the plane at `d = R - r = 1.5`,
+    /// branch `kappa`, the oval touching itself at `t = pi`.
+    fn lemniscate(n: u64, ends: [u64; 2], t: (f64, f64), kappa: f64) -> Rim {
+        let w = Wall {
+            offset: iv0(1.5),
+            kappa,
+            ..wall()
+        };
+        let carrier = Curve3::Spiric {
+            frame: geom::Frame::new(origin(), ez(), ex()),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+            offset: iv0(1.5),
+        };
+        let at = |t: f64| {
+            let [u, v] = w.at(iv0(t));
+            p2((mid(u), mid(v)))
+        };
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: Some([at(t.0), at(t.1)]),
+                iso: None,
+                curve: Some(ChartCurve::Wall(w)),
+            }],
+        }
+    }
+
+    /// REVIEW-A P3: one spiric at `d = R - r`, its oval touching itself
+    /// at `V`, split there: `E` the `+` branch to `V`, `O` the `+` or the
+    /// `-` branch on from it. Reports what is read; the `-` branch is the
+    /// smooth continuation, the `+` branch a kink. Neither is unsound.
+    #[test]
+    fn review_a_p3_lemniscate_split_at_its_node() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let pi = core::f64::consts::PI;
+        let v_at = |rim: &Rim, t: f64| match rim.uses[0].curve {
+            Some(ChartCurve::Wall(w)) => w.at(iv0(t)),
+            _ => unreachable!(),
+        };
+        for (kappa, name) in [(-1.0, "smooth"), (1.0, "kink")] {
+            let e = lemniscate(1, [2, 1], (pi - 0.5, pi), 1.0);
+            let o = lemniscate(2, [1, 3], (pi, pi + 0.5), kappa);
+            let [vu, vv] = v_at(&e, pi);
+            let [au, av] = v_at(&e, pi - 0.5);
+            let [bu, bv] = v_at(&o, pi + 0.5);
+            let mut b = walled(
+                vec![e, o],
+                &[
+                    (1, on_ring(mid(vu), mid(vv))),
+                    (2, on_ring(mid(au), mid(av))),
+                    (3, on_ring(mid(bu), mid(bv))),
+                ],
+                true,
+            );
+            b.extent = Some([(-0.6, 0.6), (pi - 1.0, pi + 1.0)]);
+            let cell = ((mid(vu) - 0.01, mid(vu) + 0.01), (pi - 0.01, pi + 0.01));
+            let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+            eprintln!("REVIEW-A P3 {name}: {:?} {:?}", run_on(&got), got.as_ref().err());
+        }
     }
 
     /// **A line corner on a torus whose cell stops at the line on its
