@@ -1,7 +1,7 @@
 ---
 id: the-endpoint-census-reads-injectives-count-moved-to-259-and-103
 kind: issue
-title: The certified-endpoint census reads topo injective.rs at 259 reads, 103 asking, against a roster of 223 and 111
+title: The certified-endpoint census reads topo injective.rs at 273 reads, 105 asking (and still moving) against a roster of 223 and 111
 status: open
 opened: 2026-12-03
 priority: P1
@@ -19,7 +19,7 @@ the file's remainder note extended.
 
 ## Measured
 
-`crates/topo/src/injective.rs`: 259 reads, 103 asking, against a roster line of 223 and 111. That is 36 more reads and 8 fewer that ask. The file moved with EMBEDCHART's PRs 8050, 8044 and 8053 and EMBEDCORNER's 8056, all of 2026-12-02 and 03, and is still moving: count again on the tip before dispositioning. The line's list of asking reads is stale until then.
+`crates/topo/src/injective.rs`: 273 reads, 105 asking (GREEN's gate run 47079983901, main `e3e6351a96`; 259 and 103 one probe earlier), against a roster line of 223 and 111. That is 50 more reads and 6 fewer that ask. The file moved with EMBEDCHART's PRs 8050, 8044 and 8053 and EMBEDCORNER's 8056, all of 2026-12-02 and 03, and is still moving: count again on the tip before dispositioning. The line's list of asking reads is stale until then.
 
 ## Held by
 

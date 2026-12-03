@@ -246,6 +246,8 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // `boolean::join`'s unit row that builds an ellipse frame's
     // escalation by hand, under the curve door's own name.
     ("ellipse_frame", &UNIT_TEST),
+    // `offset_axial`'s unit row does the same for a spiric's frame.
+    ("spiric_frame", &UNIT_TEST),
 ];
 
 /// The carriers that hand a name to a funnel from somewhere other than

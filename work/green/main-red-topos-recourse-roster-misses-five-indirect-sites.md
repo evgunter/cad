@@ -41,7 +41,7 @@ What the roster met after those on main:
 
 - ORBIT's `edge_join_far_a_turn_on` and `edge_join_far_short_of_a_turn`
   (`47629acd78`) go in EXCEPTIONS under BOOLEAN.
-- `ellipse_frame`, decided by hand in `boolean::join`'s unit row, goes
-  under UNIT_TEST.
+- `ellipse_frame` and `spiric_frame`, each decided by hand in a unit row
+  (`boolean::join`, `offset_axial`), go under UNIT_TEST.
 - `FACTORED_IN_BISECTOR` is a declared Const carrier beside
   `FACTORED_PLANE_SIDE`.
