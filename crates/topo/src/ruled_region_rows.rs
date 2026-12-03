@@ -889,19 +889,24 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
         .iter()
         .map(|surface| cone_window(surface, us, CONE_VS))
         .collect();
-    let by_frame = cone_edge_queries(us, &[-1e-8, 1e-8])
+    let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
-        .filter(|&(_, p)| {
-            let first = class(cones[0].contains(p, b()));
-            cones
-                .iter()
-                .skip(1)
-                .any(|r| class(r.contains(p, b())) != first)
+        .filter_map(|(name, p)| {
+            let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
-        .count();
+        .collect();
+    for (name, all) in &by_frame {
+        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
+        assert!(
+            answers.iter().all(|a| *a == answers[0]),
+            "{name}: a frame answers against another: {all:?}"
+        );
+    }
     assert_eq!(
-        by_frame, KEPT_CONE,
-        "queries a frame answers at the escalation"
+        by_frame.len(),
+        KEPT_CONE,
+        "queries a frame answers at the escalation: {by_frame:?}"
     );
 }
 

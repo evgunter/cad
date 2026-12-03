@@ -16,3 +16,12 @@ For EMBEDSMOOTH: `[ev]` PR 8059 puts to Ev how a contact tangent to rounding is 
 ## 2026-12-03: PR 8059 decided, spanning this program's second-order edge row (EMBEDCORNER orchestrator)
 
 Ev decided PR 8059: a contact tangent to rounding, at an edge's end or at a vertex, is read at second order by one arm. Where the two curvatures are not decided apart, it refuses at once as ambiguous, naming the contact. Tier 3 decides a tied vertex and keeps it as a fact. The `[topology.tiers]` sentence and ERROR-DESIGN E7's local certificate now cover edges and vertices alike. This program's `the-second-order-arm-certifies-a-declared-wedge-0-edge` is the edge half of that arm. EMBEDCORNER's `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` is the vertex half. Both wait on the spike `work/embedcorner/the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify`, which measures `wedge_end_doors` too. Whoever builds the arm builds it once, for both rows. The edge row's band (P2) undercounts its census (about 54 bodies); re-band it on pickup.
+
+## 2026-12-03 17:36Z: EMBEDCORNER builds the second-order arm, both halves (EMBEDCORNER orchestrator)
+
+For EMBEDSMOOTH, per the 8059 note ("whoever builds the arm builds it once, for both rows"): EMBEDCORNER has dispatched the arm as one unit on `embedcorner/second-order-arm`, stacked on PR 8097 (tier 3's tied vertex).
+
+- It covers your `the-second-order-arm-certifies-a-declared-wedge-0-edge` (the edge half) alongside EMBEDCORNER's vertex row.
+- Its witness list includes your row's census and `a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm`, which should flip to `Holds`.
+- The PR closes your row only if the edge half is fully built; otherwise it updates the row in place with what remains.
+- Please do not dispatch the edge arm separately. The review is a dual Opus review.
