@@ -158,6 +158,26 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/geom-brep/src/curve_face/cross.rs",
+        subject: "impl<T: geom_core::Bounds> Along<T>",
+        why: Payload(
+            "`metres` reads a searched crossing's reach along its carrier, `arc + zero · \
+             lever`, each term at its bracket's upper end, into the f64 a reader moves a band \
+             by (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a \
+             NaN, which the storing door refuses (`Unadmitted::Unbounded`) and of which \
+             `Reach::bands` makes no band",
+        ),
+    },
+    Site {
+        path: "crates/geom-brep/src/curve_face/store.rs",
+        subject: "impl<T: geom_core::Bounds> Stored<T>",
+        why: Payload(
+            "`reach` is `Along::metres` beside the band's zero, as a `solved::Reach`: the same \
+             payload, handed to the reader that decides a stored crossing's place \
+             (`contain::placed_within_reach`)",
+        ),
+    },
+    Site {
         path: "crates/geom-brep/src/edge_nurbs.rs",
         subject: "impl<T: Bounds> FeetRefusal<T>",
         why: Payload(

@@ -107,6 +107,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CYL_REACH"),
     NameCarrier::Const("PLANE_REACH"),
     NameCarrier::Const("SPHERE_REACH"),
+    // `curve_face::cross`'s end reading with a searched crossing's reach.
+    NameCarrier::Const("END_REACH"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
