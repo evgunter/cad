@@ -1522,6 +1522,9 @@ fn tied_side(
         _ => return None,
     };
     let f = p.leaving(side);
+    if std::env::var_os("TMP_TIED").is_some() {
+        eprintln!("TMPTIED-DEP {:?}", psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()));
+    }
     let Some(Departs::At(sign, _)) =
         departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
     else {
@@ -1530,6 +1533,9 @@ fn tied_side(
     let (r, a) = (tie.ray, tie.across);
     let (g1, g2) = p.side_twice(side);
     let run = g1.dot(r);
+    if std::env::var_os("TMP_TIED").is_some() {
+        eprintln!("TMPTIED-RUN map={} x={:?} y={:?} side={side:?} run={run:?} g1={:?}", matches!(p.map, Map::Chart), p.x, p.y, vmid(g1));
+    }
     let (xs, ys) = Side::by_axis(s, t);
     let (cx, cy) = (p.bound(xs), p.bound(ys));
     let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
