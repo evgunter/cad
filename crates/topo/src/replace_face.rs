@@ -953,10 +953,7 @@ impl<T: Real> ReplaceFaceError<T> {
                         refused @ geom_brep::SectionError::Size { .. },
                     ),
                 ..
-            } => {
-                let _ = refused;
-                Err(geom_brep::ladder::Aborts)
-            }
+            } => refused.refusal(),
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
