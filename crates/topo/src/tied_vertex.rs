@@ -363,6 +363,34 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         })
                         .map_or(read[0], |r| *r),
                 };
+                if std::env::var_os("TIED_TRACE").is_some() {
+                    let test = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+                    let p = crate::validate::vertex_point_pub(body, vertex);
+                    let kind = |e: EdgeKey| {
+                        body.edges.get(e).and_then(|r| body.get_curve_geom(r.curve)).and_then(crate::null::CurveGeom::certified).map(|c| format!("{:?}", c.carrier().kind()))
+                    };
+                    let line = format!(
+                        "TIED {} | {} | v={vertex:?} p={p:?} | {:?}x{:?} | corners={} | {} | kinds={:?}/{:?}\n",
+                        test,
+                        std::any::type_name::<T>(),
+                        x.edge,
+                        y.edge,
+                        read.len(),
+                        match (&decided, settle(x, y, decided)) {
+                            (Ok(t), _) => format!("DECIDED horn={:?} kappa_rel={:?} arm={:?}", t.horn, t.kappa_rel, t.arm.length()),
+                            (_, Settled::Coincident) => "COINCIDENT".to_owned(),
+                            (Err(e), _) => format!("REFUSED {e:?}"),
+                        },
+                        kind(x.edge), kind(y.edge),
+                    );
+                    if let Some(path) = std::env::var_os("TIED_TRACE_FILE") {
+                        use std::io::Write;
+                        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+                        let _ = f.write_all(line.as_bytes());
+                    } else {
+                        eprint!("{line}");
+                    }
+                }
                 match settle(x, y, decided) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::Coincident => {}
