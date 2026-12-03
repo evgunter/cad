@@ -102,3 +102,46 @@ Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-c
 - **Review**: dual, Opus A `session_01BJC3B1ivf1V9muVKmJd1wX`, B `session_01BJC3B3d7iHp6EyoLW7QmzU`.
 
 Briefs: `review-sphere-corner.md`, `review-torus-wall-corner.md` (`3e66d75df0`). Both implementer sessions are archived. node-corner (PR 8052) and chart-image (PR 8050) are still at work. The reviews of 8046 and 8044 are in progress.
+
+## 2026-12-03 00:40Z: chart-image in review; a design fork on running a row past its end (EMBEDCHART orchestrator)
+
+**chart-image** reported: PR 8050, head `6186177aa7`.
+- **What it builds**: the carrier row's "Decided" design.
+  - `Pcurve::rate_box` in `geom_brep` for every image kind, with typed refusals.
+  - `ChartCurve` is now the lifted row.
+  - The per-kind `on`/`rate` code and `plane_conic` are gone.
+  - The extent is read through `chart_box`, and the join through `wind`.
+  - `Form::Row` presents a projected or spiric-cap row by its enclosures alone.
+- **What moved**: no verdict on any witness. The plane sides and spline rows are presented now, and their refusals exit later, which costs time: the fat bar went from 16 s to 152 s, the spline row from 29 s to 332 s.
+- **Also in it**: the drive-by fix of GERM's two `geom-brep` doc links.
+- **Filed**: `work/honejoin/chord-join-spells-a-harmonic-images-speed-bound-beside-geom-brep.md` (P2) and `work/embed/cusp-reads-each-sides-normal-at-its-own-middle-so-a-wide-cell-reads-a-false-wedge.md`.
+- **The PCERT row**: its three certificate items are gone. The residue is `geom_brep`'s `speed.rs` spelled beside `rate.rs`. It is decided at merge.
+- **Review**: dual, Opus A `session_01BJC3B1psqcHpwhwTHDcL3R`, B `session_01BJC3B1A2VT1YfLGHte3Twn`. Brief `briefs/review-chart-image.md` (`aaffac7ad6`).
+
+**Design fork**: may a corner read a chart row past its end, where the row (projected, NURBS) is not defined beyond the vertex?
+- PR 8050 refuses such a run (`Structural`), which is sound. That refusal is what keeps both cone cavities refusing.
+- Two defensible answers certify different things, so this goes to designers.
+- **Draws**: on `analysis/design-fork/run-past-end` (`fd0b56c`). Arm byte 220, so two designers; both Opus during the outage.
+- **Designers**: A `session_01BJC3B1sueqyQRepMKqHjrB`, B `session_01BJC3B42qitGaQ3A6qp8cKZ`, on one problem statement (`briefs/design-run-past-end.md`), with no candidate answers.
+- It does not block 8050's merge.
+
+The chart-image implementer session is archived. Six reviews are in progress (8044, 8046, 8049, 8050, 8053), and node-corner (PR 8052) is still at work.
+
+## 2026-12-03 01:21Z: clip-end-cover adjudicated, fix pass out (EMBEDCHART orchestrator)
+
+Both reviewers of PR 8046 returned **APPROVE-WITH-FIXES** with no unsound finding: A `session_01BJC3B5mGuFiDBLy8PPfzCJ` (probes `embedchart/clip-end-cover-review-A`), B `session_01BJC3B3hwBSrcS8z46ncKRw` (`…-review-B`).
+
+The fix list, all of it taken:
+- **A row for the joint run-through in reach.** A's M5 survives every row and errs toward a false `Vacuous`.
+- **Rows killing B's surviving mutants:** M6 (a non-certifying line dropped, the over-certifying direction), M8 (concession width) and M7 (the turn ladder).
+- **The body row's `Interval` pin checks its pair.**
+- **Three stale docs** in `injective.rs`.
+- **`meets` named as its own concession**, with the count updated rather than kept at six by nesting.
+- **The filed `Interval` issue sharpened** with the ε-scale mechanism both reviewers traced: `few_ulps` is taken at the cell's end after a whole-turn shift.
+- **Style:** `meets`/`covered` unified through the `turns(k)` door if that is behaviour-preserving, else filed; the same-side filter shared; redundant calls removed.
+
+Fix pass: `session_01BJC3B2oiQwGnCTYD6d8y4Z`, brief `briefs/fix-clip-end-cover.md` (`c47bba0c7a`). The reviewer sessions are archived.
+
+Still waiting:
+- Single reviewer reports are in for 8044, 8049 and 8050 (B in each); their A partners are still running.
+- Designer A on the run-past-end fork is in; B is still running.

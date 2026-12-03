@@ -183,8 +183,7 @@ mod rows {
         }
         let sheet = Surface::Spindle {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 0.5,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(0.5, 1.0, geom_core::Tol::witness()),
         };
         assert!(Variety::of(&sheet).is_none(), "{sheet:?}");
         assert!(Variety::quadric(&torus(2.0, 1.0)).is_none());

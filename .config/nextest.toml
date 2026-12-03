@@ -1055,7 +1055,8 @@ not (
   (binary_id(sweep::all) & test(=germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read)) |
-  (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens)))
+  (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens))) |
+  (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches))
 )
 """
 

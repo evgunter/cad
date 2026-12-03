@@ -970,6 +970,76 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
     }
 }
 
+/// **A revolved sheet is decided once, at its wall**: the revolve's wall
+/// classifier mints the lemon's and the apple's sheet
+/// (`geom::SpindleSheet`) on the run's band, its tube and then its three
+/// ends each under its own row once, and the at-rest check and the
+/// injectivity walk over the body decide none of them again. Two readings
+/// of "decide": by name, the mint's four rows; by value, under any row,
+/// the sphere end's and the horn end's margins `R` and `R − r`, spelled
+/// as a reader spells them, at `f64` and at the `Interval` tier 3 reads
+/// (`geom_core::k_stats::margin_watch`, bit for bit, within four ulps).
+///
+/// Its limits. A re-decision spelled otherwise, or read at an enclosure
+/// wider than four ulps, escapes the watch; the injective arm has its own row at its door
+/// (`topo`'s `a_spindle_sheet_is_injective_by_its_kind_and_decides_no_sheet`),
+/// as has the chart arm's tube (`a_sheets_tube_arm_is_its_held_tube`).
+/// Neither the tube `r` nor the far end's `R + r` is watched: they are the
+/// radius of the sheet's meridian circles and of its equator, which a
+/// reading of a point on them classifies (`pcurve_chart_placement` reads
+/// the apple's equator at `1.4`). A re-decision of either alone is caught
+/// here only under its own row; every retired reader decided the four
+/// ends in order, so it classifies `R` and `R − r` after them.
+///
+/// Mutant: tier 3's retired range check, or the injective arm's, restored
+/// under any row classifies a watched margin.
+#[test]
+fn a_revolved_sheet_is_decided_once_at_its_wall() {
+    use geom_core::k_stats::{Bracket, margin_watch};
+    let ends = [
+        "spindle_tube_positive",
+        "spindle_far_end",
+        "spindle_not_sphere",
+        "spindle_horn_end",
+    ];
+    let rows = |log: Bracket| -> Vec<&'static str> {
+        log.finish()
+            .verdicts
+            .iter()
+            .map(|v| v.predicate)
+            .filter(|p| ends.contains(p))
+            .collect()
+    };
+    for (what, big) in [("the lemon", -0.5), ("the apple", 0.4)] {
+        let log = Bracket::open();
+        let body = football::<f64>(big, 0.0);
+        assert_eq!(rows(log), ends, "{what}: its wall decides its sheet once");
+        let log = Bracket::open();
+        // Each margin and the floats within four ulps of it: tier 3 reads
+        // the body at `Interval` through a certified lift, whose bounds
+        // sit an ulp or two outside the `f64` values.
+        let near = |x: f64| {
+            (1..=4).fold(vec![x], |mut out, k| {
+                let (mut up, mut down) = (x, x);
+                for _ in 0..k {
+                    (up, down) = (up.next_up(), down.next_down());
+                }
+                out.extend([up, down]);
+                out
+            })
+        };
+        let watch = margin_watch::watch(&[near(big), near(big - 1.0)].concat());
+        assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "{what}");
+        holds_alone(what, &injective(&body, None, BUDGET), &body);
+        let hits = watch.finish();
+        assert_eq!(rows(log), [] as [&str; 0], "{what}: an end decided again");
+        assert!(
+            hits.is_empty(),
+            "{what}: the sheet's range decided again: {hits:?}"
+        );
+    }
+}
+
 /// **The point door places a sheet face's interior**, at both scalars:
 /// on the lemon and the apple, each one sheet face from apex to apex
 /// (a full revolve's one band), a station short of its wrap edge and of
