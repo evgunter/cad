@@ -444,6 +444,8 @@ mod review_approx_through_a_motion;
 mod review_arm_vs_reach_probes;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
+#[path = "review_second_order_arm_b.rs"]
+mod review_second_order_arm_b;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
 #[path = "saddle_wall_offset_fit.rs"]

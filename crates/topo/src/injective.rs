@@ -1323,7 +1323,7 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
                 Axis::U => ((b, b), p.y),
                 Axis::V => (p.x, (b, b)),
             };
-            if !on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band)) {
+            if !revb("onside") && !on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band)) {
                 return None;
             }
             s.axis()
@@ -1356,6 +1356,11 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let Some(extent) = extent else {
         return false;
+    };
+    let extent = if revb("lever") {
+        geom_core::Lever::of_consumed_extent(extent.length() * at(1.0e6))
+    } else {
+        extent
     };
     definite_as(
         SELF_INTERSECTION_SECOND_ORDER,
@@ -1472,11 +1477,16 @@ fn tied_apart(
         return false;
     };
     let bend = (hy - hx) * at(toward);
-    sx == flip(sy)
-        && is_zero((ly - lx) * tie.arm.length(), band)
+    let arm = if revb("vlever") {
+        geom_core::Lever::of_consumed_extent(tie.arm.length() * at(1.0e6))
+    } else {
+        tie.arm
+    };
+    (revb("opp") || sx == flip(sy))
+        && (revb("slope") || is_zero((ly - lx) * tie.arm.length(), band))
         && definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(bend, tie.arm),
+            Margin::sagitta(if revb("anysign") { bend.abs() } else { bend }, arm),
             band,
         ) == Some(Sign::Positive)
 }
@@ -1531,6 +1541,11 @@ fn tied_side(
         c1.dot(a) / c1.dot(r),
         (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
     ))
+}
+
+/// REVIEW PROBE (embedcorner/review-second-order-arm-b): an env-gated mutant.
+fn revb(m: &str) -> bool {
+    std::env::var("REVB_MUT").is_ok_and(|v| v.split(',').any(|x| x == m))
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
