@@ -4,7 +4,7 @@ kind: issue
 title: The torus's canonical composite bounds a carrier on a thin torus (R/r 19 to 520) at 40 to 800 times the carrier's own rounding: a conditioning limit shared by spline carriers
 status: open
 opened: 2026-10-26
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -73,3 +73,7 @@ The pose's `Lies`, the edge certificate's limbs 1 and 2 and the tangent witness 
 
 - `crates/geom-brep/src/within_band/rows.rs` `the_closed_forms_answer_where_the_enclosure_alone_refuses`: at ε 1e-12, limb 2's enclosure alone refuses `KernelLimit` (`f64`) or `Stalled` (`Interval`) on lying carriers that a closed form reads: the coaxial circle on rings (R 5, r 0.06), (R 200, r 60), (R 90, r 27) at (900, −900, 900), (R 450, r 135) at (500, −500, 500), (R 200, r 1) at (700, 700, −700); the meridian on the first two; the tilted great circle on spheres of 200 m, 450 m and 200 m at those placements; a small circle on the 450 m sphere; and, at `Interval`, a 450 m circle in a plane through (500, −500, 500). The fix passes when the enclosure answers within on each: that row's "enclosure alone" assertions go red, and the closed form it named can retire.
 - `within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit`: a Villarceau circle of the (5, 0.06) ring, which no closed form reads, refuses `PoseRefusal::KernelLimit` at ε 1e-12. The fix turns it into `Lies`.
+
+## Re-banded P0 (2026-12-03, SPLICE orchestrator)
+
+SPLICE's P0 `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus` parks on this row: lily wall 8 at ε 1e-12 spends the torus × spline march on the fitted carrier's limb 2, in band against the stem's thin torus (R 5, r 0.06; margin 1.61e-12 in (1e-12, 1e-11)). That row in turn holds `curved-demo-joins-build` (P0). A blocker inherits the band of what waits on it (`work/README.md`), so this row is P0. The within-band reader's kept closed forms (PR 7923) also name this row as the gate for retiring them.

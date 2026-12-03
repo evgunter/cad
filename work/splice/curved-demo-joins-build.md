@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound, cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero, lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus]
+blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound, cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero, lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus]
 ---
 
 
@@ -22,7 +22,8 @@ when one closes. That warning is the cue to re-measure the join and
 update the row. The same set is in code: each join's probe is
 `walls::join_wall`, which names its stop rows in
 `walls::CURVED_JOIN_STOPS` (`demos/tour/src/walls.rs`), and
-`walls::tests::the_umbrella_waits_on_every_join_stop` fails unless this
+the tour suite's `walls::the_umbrella_waits_on_every_join_stop`
+(`demos/tour/tests/walls.rs`) fails unless this
 row's `blocked_on` is exactly the union of those rows. A probe re-pinned
 onto a new stop therefore moves this row too, and lint's band rule then
 holds the new stop to this row's P0.

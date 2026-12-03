@@ -395,8 +395,12 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// # Errors
     ///
     /// [`BooleanError::ClassificationInvariant`] for a kernel fault of the
-    /// boundary pass's or the placement's; a ball's escalation; a stale
-    /// face.
+    /// boundary pass's, the face's boundary or the placement's, and no
+    /// other error: a stale face is a kernel bug, which the placement's
+    /// driver fails loud on ([`crate::contain::driver_face_stale`]).
+    /// [`super::face_reading`]'s `walk_joined` carries a fault out of a
+    /// searched root's door by its words alone, and is `unreachable!` on
+    /// any other error, so a new error here is a change there too.
     pub(super) fn read_run(
         y: &Body<T>,
         face: FaceKey,
@@ -408,6 +412,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let Some(rho) = reach(surface) else {
             return Ok(RunOutcome::Held);
         };
+        // Every `?` and `Err` below is a `ClassificationInvariant`:
+        // `face_reading::walk_joined`'s `unreachable!` depends on it.
         let mut run = match RunWalk::new(y, face, span, window, rho, band)? {
             Ok(run) => run,
             Err(outcome) => return Ok(outcome),
