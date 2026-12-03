@@ -42,7 +42,7 @@ fn check_wedge(theta: f64) {
         end_cap,
         start_meridians,
         end_meridians,
-        coplanar_caps,
+        closing_merge,
         ..
     } = &t.kind
     else {
@@ -56,11 +56,11 @@ fn check_wedge(theta: f64) {
         key(end_cap),
         "the wedge's caps are two surfaces"
     );
-    assert_eq!(*coplanar_caps, None, "no coincidence is decided");
+    assert_eq!(*closing_merge, None, "no coincidence is decided");
     // The axis segment (canonical 3) has no wall and ONE shared edge.
     assert_eq!(t.walls()[0][3], None);
     assert_eq!(start_meridians[0][3], end_meridians[0][3]);
-    let axis_edge = start_meridians[0][3];
+    let axis_edge = start_meridians[0][3].expect("the axis edge");
     assert!(matches!(
         description(&t.body, axis_edge),
         EdgeDescription::Intersection { .. }
@@ -70,7 +70,7 @@ fn check_wedge(theta: f64) {
     for j in 0..3 {
         assert!(t.walls()[0][j].is_some());
         assert_ne!(start_meridians[0][j], end_meridians[0][j]);
-        for e in [start_meridians[0][j], end_meridians[0][j]] {
+        for e in [start_meridians[0][j], end_meridians[0][j]].map(Option::unwrap) {
             assert!(matches!(
                 description(&t.body, e),
                 EdgeDescription::Intersection { .. }
@@ -102,43 +102,65 @@ fn wedge_negative_angle() {
     check_wedge(-FRAC_PI_2);
 }
 
+/// **A half turn emits one cap** (`docs/DESIGN.md`, maximal faces): at
+/// θ = π the two cap planes are one plane facing one way across the axis
+/// edge, so the revolve ends with the merge. The caps are one face on the
+/// start cap's record, the axis edge is inside it and no meridian, the
+/// bottom and top meridians are each joined across their pole to their
+/// twin, the poles are gone, and the body passes tier 3 and is an operand:
+/// a union with a far brick builds.
 #[test]
-fn half_revolve_axis_edge_stays_conventional() {
-    // θ = π: the two cap planes are coplanar — the axis edge's
-    // dihedral is definitely smooth, so the surfaces UNDER-determine
-    // its locus and the description stays conventional (the D2 split;
-    // tier 3 permits it).
-    //
-    // The two caps are one carrier, decided from θ's value: the revolve
-    // leaves them on one surface record and records the decision
-    // (DESIGN `[coincidence.door]`), so the axis edge lies between two
-    // faces of one record and is an image in its chart, while the
-    // pushforward the sweep scaffolded it from stays beside it as the
-    // authority record (U2 Q3). Both halves are asserted: the locus is
-    // NOT intrinsically described (no Intersection the coplanar pair
-    // could not support), and a profile entity is what determined it.
+fn a_half_revolve_emits_one_cap() {
+    let tol = Tol::witness();
     let vp = validated(vec![square()]);
-    let t = revolve(&vp, axis_y(), Revolution::Partial(PI), Tol::witness()).unwrap();
+    let t = revolve(&vp, axis_y(), Revolution::Partial(PI), tol).unwrap();
     assert_all_tiers(&t.body);
+    // V4 E6 F4 R0: one cap, three walls; the axis edge and both poles
+    // gone, each pole's two meridians joined.
+    assert_eq!(counts(&t.body), (4, 6, 4, 0));
     let RevolvedKind::Partial {
         start_meridians,
-        start_cap,
+        end_meridians,
+        closing_merge,
         ..
     } = &t.kind
     else {
         panic!("partial revolve");
     };
-    let quarter = revolve(
-        &vp,
-        axis_y(),
-        Revolution::Partial(FRAC_PI_2),
-        Tol::witness(),
-    )
-    .unwrap();
+    let quarter = revolve(&vp, axis_y(), Revolution::Partial(FRAC_PI_2), tol).unwrap();
     assert_half_turn_caps(&t, &start_cap_record(&quarter));
-    let key = t.body.get_face(*start_cap).unwrap().surface;
-    assert_declared_image_in(&t.body, start_meridians[0][3], key);
+    let merge = &closing_merge
+        .as_ref()
+        .expect("the half turn reports its closing merge")
+        .merge;
+    assert_eq!(merge.joins.len(), 2, "one join at each pole: {merge:?}");
+    assert_eq!(
+        (start_meridians[0][3], end_meridians[0][3]),
+        (None, None),
+        "the axis edge is inside the one cap"
+    );
+    for j in [0, 2] {
+        let joined = start_meridians[0][j].expect("a joined meridian");
+        assert_eq!(end_meridians[0][j], Some(joined), "segment {j}: one edge");
+        assert!(
+            t.body.get_edge(joined).is_some(),
+            "segment {j}: a live edge"
+        );
+    }
+    assert!(t.poles[0].iter().all(Option::is_none), "{:?}", t.poles);
+    for rim in t.rims[0].iter().flatten() {
+        assert!(t.body.get_edge(*rim).is_some(), "rim {rim:?} is live");
+    }
+    for wall in t.walls()[0].iter().flatten() {
+        assert!(t.body.get_face(*wall).is_some(), "wall {wall:?} is live");
+    }
     assert!(signed_volume(&t.body) > 0.0);
+    let brick = sweep::test_support::finished(
+        "the brick",
+        sweep::test_support::brick::<f64>((5.0, 6.0), (0.0, 1.0), (-1.0, 1.0), tol),
+        tol,
+    );
+    topo::union(&t.body, &brick, tol).expect("the half turn is an operand");
 }
 
 #[test]

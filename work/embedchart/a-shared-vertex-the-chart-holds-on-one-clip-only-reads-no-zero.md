@@ -2,11 +2,12 @@
 id: a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero
 kind: issue
 title: Two presented faces meeting at a vertex alone that no separator parts refuse: a circle through the vertex against a plane corner, two circles through one vertex, the fillet group, a torus's reflex corner against a plane
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
-branch: embedchart/unparted-vertex
+closed: 2026-12-03
+pr: 8044
 ---
 
 
@@ -260,3 +261,55 @@ On main (`embedchart/remeasure-main-a` `2bad554b95`) and stuck-typing's head (`e
 - **Moved**: `short_arcs_at_a_crescents_tip` to `departure`'s both-stuck return at depth 0 on main (plane × plane, both `Structural` at `beside_curve`'s unread-corner arm), and to `Budget(Pairs)` on STUCK (with `a_boss_inside_a_hole…`, plane `Local` in `present_plane`'s arm for two edges sharing no vertex); `axis_lap` to cylinder `Of(Through)` × plane `Structural` at the unread-corner arm.
 
 **Split by exit.** The lone clip's end and the iso-end pair are the cover check at a clip's end, taken by `embedchart/clip-end-cover` with `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair`. What this row carries now is **two presented faces meeting at a vertex alone that no separator parts** — the circle against a plane corner, two circles through a vertex, the fillet group's four, and the notched half-donut's reflex corner (from `vacuous-reads-a-cell-at-a-corner-local-at-every-depth`) — taken by `embedchart/unparted-vertex`. The crescent's tip and `axis_lap` are unread corners (EMBED's stuck-typing and EMBEDCORNER's corner rows) and are not this row's.
+
+## 2026-12-02: traced, and the circle against a corner fixed (EMBEDCHART, lane `embedchart/unparted-vertex`)
+
+Traced on `origin/embedchart/unparted-vertex-measure` (main `9b78a7cb3`
+with the census door of `embedchart/remeasure-main-b` and a print of
+each presented piece, its zero, and every separator's signs at the
+unparted split, `TMP_UV`), dev profile at opt-level 1. Before and after
+are one build (`TMP_UV_OFF` restores the old reading).
+
+| witness | pair at the vertex | why nothing parts it | apart? | class |
+|---|---|---|---|---|
+| `a_half_rods_rim…` (3 of 4 refusals), `a_keel…` (2), `a_prism_edge…` (4) | cylinder `Of(None)`, the vertex in the middle of its rim circle's side, against a plane corner `Pair(Point, Point)` | a `None` zero is read by `ψ`'s value over the rectangle, which holds the vertex where every separator vanishes, so no separator can sign it; the heading plane signs the corner only. Nothing that holds the circle was offered | yes, at an angle in the plane square to the rim's tangent (half rod: wall `+z`, corner `−z` and `+x` at `(−1, 0, 1)`); the rim's plane holds the corner's `+x` edge, the sphere about the origin of radius `√2` parts them | the presentation hides the zero (a circle's side named nothing) and the separator was missing |
+| `a_cylinder_through_a_hole_tangent_to_its_wall_*` (3 tests), `a_boss_over_two_holes…` | two walls, `Of(None)` both (rims through the vertex) or `Of(Point)` both (seam corners whose axes share the tangent) | the two rims are tangent at the vertex: the tangent cones are half planes bounded by one line | yes, second order: no plane through the vertex parts them | not owed a first-order certificate: `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` |
+| fillet group (`turned_and_moved_rounded_rectangles…`, `a_turned_l_plates_run…`, the overruns) | cylinder `Of(None)` against plane `Pair(Side, Point)`, **a shared edge in reach** | the wall's rectangle is a sliver at its face's end (`u ∈ (2π − 1.5e-14, 2π)`), the shared rim a rounding inside the cell's side and no clip of it; in the overruns no separator is built at all | not traced past the cover | not this exit: the cover at a clip's end (`embedchart/clip-end-cover`'s ground) |
+| `a_notched_half_donut…` (1 of 3) | torus `Of(None)` against plane `Of(Curve)` across the meridian `18v1` | the torus's cell is the quadrant opposite the L's reflex corner, the vertex its rectangle's corner on no clip | yes | the presentation hides the zero, a different one (the rectangle's corner): `a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero`; not the torus quadrant row's exit. After the fix the pair certifies at a coarser cell through the one-vertex path (the torus's parallel through the vertex, held by a sphere) and the walk no longer reaches this cell; the body's one refusal is now `sides_are_the_faces` (the sibling's) |
+
+**What landed.** `zero_of` names a lone loose vertex on a circle's side
+as that side through the vertex (`Zero::Through`), as it named a
+line's: by the circle edge at the vertex, where the side's chart line
+is a circle and the edge's carrier is one. `planes_through` holds such
+a side by its circle's plane and by one sphere through the circle,
+centred on the axis where `sphere_height` leans the normal at the
+vertex furthest from both faces (every sphere through the circle meets
+the vertex with a normal square to the tangent there). Each lists the
+circle edge and its ends. `through_read`'s argument is unchanged: the
+separator holds the side's whole circle and the partner's zero is
+nothing or the vertex.
+
+**What moved.** Through the census door, before and after on one
+build: the half rod 4 refused asks of 9 to 1 (left: `present_chart_in`'s
+`sides_are_the_faces`, a cylinder against a cylinder `Of(Past)`), the
+keel 2 of 18 to 0, the prism edge 4 of 57 to 0; the notched half
+donut's one refusal (of 3) moves from the reflex quadrant to
+`sides_are_the_faces`, and read on past it its refusals drop from 18
+to 14, all four unparted ones gone; every verdict that moved went from
+`Refused` to `Embedded`, none from `Crosses`. The other witnesses' counts are
+unchanged. The tour walk (`embed_walk`, release) holds 82 of 85 before
+and after, every line identical; the three are the bench contacts'
+`Crosses`.
+
+**What is left of this row.** The tangent rims, the fillet group and
+the reflex quadrant, each now a row of its own or a sibling's exit
+(the table). The lone clip's end beside a seam is the sibling's
+witness. The "one corner among several loose vertices" and "flap
+tangent at the vertex" readings of the 2026-11-23 review are untouched.
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+PR 8044 (`embedchart/unparted-vertex`) merged at head `42ac7bcc4a`. `zero_of` now names a circle's side through a lone vertex. `planes_through` offers the sphere through the circle beside the circle's plane, and the sphere's sign is read by `through_read`'s argument unchanged.
+- Both reviewers approved with fixes, and the fix pass landed them.
+- A ground-truth random-corner row guards the sphere's construction: red on an off-axis centre.
+- Still open on its own rows: the tangent-rims question (refuse typed `SecondOrder` at the root?), and the mirrored wide wall that splits to the depth floor at `Interval` (`two-halves-of-one-wide-wall-mirrored-split-to-the-depth-floor-at-interval-and-hold-at-f64`, P2).
