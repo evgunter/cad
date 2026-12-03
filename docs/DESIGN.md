@@ -890,7 +890,10 @@ tiers".
   3. **Tier 3, geometric:** tier 2, with every derived cache within ε
      of its description ([tolerance.residuals]); the **material wedge**
      at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
-     only where the tangency is jet-determinate; **maximal edges** (no
+     only where the tangency is jet-determinate, and so is a **tied
+     vertex**, where two faces' corners leave it along one ray or one
+     face's two edges do, each kept as a fact of its edge or vertex;
+     **maximal edges** (no
      joinable vertex at rest); **one region per face**: a face's
      loops bound one region of its surface. An edge the face lies on
      both sides of (a seam, or a wrap edge: the seam that ends at a
@@ -951,7 +954,7 @@ tiers".
   do not meet (no shared edge, vertex or recorded contact) are
   more than K·ε apart. Where faces do meet, or a face is read against
   itself, the question reads from the verdict what tier 3 decided
-  there (an edge's class and turn, an end, a pole or apex vertex) and
+  there (an edge's class and turn, an end, a tied vertex, a pole or apex vertex) and
   decides none of it. Beside what two faces share they are within the
   band of each other whatever their angle ([topology.census]), and so
   are the edges that meet there, so there the question cannot ask for
