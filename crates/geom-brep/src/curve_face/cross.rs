@@ -1649,8 +1649,8 @@ fn clear_of_ends<T: Decide>(
 ///   band's zero only where the reach leaves it so. Otherwise the
 ///   candidates are that end's meeting where the stretch they lie on
 ///   reaches the end: `on` certifies the carrier decided on the surface
-///   over every candidate's parameter and the end's ([`Along::over`]),
-///   so each is joined to the end by a run
+///   from the root to the end, and every candidate reads ON on the
+///   stretch about the root, so each is joined to the end by a run
 ///   ([`RootPlace::Joined`]), the end's meeting whatever its chord.
 /// - **An end's by its run**: as above, the run the rule itself read.
 ///
@@ -1685,11 +1685,19 @@ fn every_candidates<T: Decide>(
                 return Err(PlaceWhy::Reach);
             };
             let chord = span.carrier().eval(t) - p;
-            // The run is asked over every candidate's parameter and the
-            // end's, not from the proposed one alone: a candidate on the
-            // root's far side of the end is joined by it too.
-            let (lo, hi) = along.over();
-            let run = (lo.min(t).min(t_end), hi.max(t).max(t_end));
+            // The run is certified from the proposed parameter to the end.
+            // A candidate on the root's far side of the end is joined to
+            // the root through the stretch between them, every point of
+            // which reads ON where the candidate does: a searched root
+            // stands on a piece its form is monotone on, and against a
+            // plane, a cylinder or a sphere the point's distance is a
+            // monotone function of the form (the height, `ρ − R`,
+            // `|p| − R`), so it grows from the form's zero out to the
+            // candidate and reads ON all the way. A torus's form is the
+            // product of two such factors and that is not shown of it
+            // (`work/splice/a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus.md`);
+            // a cone has no run certificate, and is never joined.
+            let run = (t, t_end);
             match along
                 .decide_every(END_REACH, chord, band)
                 .map_err(PlaceWhy::End)?
