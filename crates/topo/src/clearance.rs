@@ -975,8 +975,9 @@ pub enum CertificateArm {
     Monotone,
     /// Across a shared edge or vertex: departure to opposite sides.
     Departure,
-    /// At a wedge-0/2π edge: the second inward derivative's sign. Not
-    /// built; an edge that needs it refuses.
+    /// At a wedge-0/2π edge or a tied vertex: the second inward
+    /// derivative's sign. Not built; an edge or a vertex that needs it
+    /// refuses.
     SecondOrder,
 }
 
