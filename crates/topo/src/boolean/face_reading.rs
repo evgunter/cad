@@ -646,6 +646,16 @@ pub(super) const JOINED_RUN_UNWALKED: &str = "a span end's run on the face's car
      not the run's far end \
      (work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading)";
 
+/// A joined end's meeting as [`joined_on_face`] reads it: its end, its
+/// run on the value channel, whether the run joins several roots, and its
+/// one root's place.
+pub(super) type JoinedEnd<'a, T> = (
+    geom_brep::curve_pair::SpanEnd,
+    (<T as Real>::Value, <T as Real>::Value),
+    bool,
+    &'a Place<T>,
+);
+
 /// **An end's meeting by its run, read through `face`'s trim**
 /// (`geom_brep::curve_face::OnSpan::Joined`: `end`, `run` and `several`
 /// its fields, `place` the meeting's, its one root's). The run is on the
@@ -670,12 +680,7 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     face: FaceKey,
     surface: &geom::Surface<T>,
     span: &Span<'_, T>,
-    (end, run, several, place): (
-        geom_brep::curve_pair::SpanEnd,
-        (T::Value, T::Value),
-        bool,
-        &Place<T>,
-    ),
+    (end, run, several, place): JoinedEnd<'_, T>,
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
     let carrier = span.carrier();
