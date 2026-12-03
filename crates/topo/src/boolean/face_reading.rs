@@ -115,7 +115,8 @@ pub(super) enum FaceMeeting<T: Real> {
 /// crossing where it places it, and only those it reaches: a crossing past
 /// the first the face holds, or one a window's reading never reaches, is
 /// never stored, so its refusal refuses nothing.
-pub(super) type Store<'a, T> = &'a dyn Fn(&Place<T>) -> Result<(T, Point3<T>), StoreRefusal>;
+pub(super) type Store<'a, T> =
+    &'a dyn Fn(&Place<T>) -> Result<geom_brep::curve_face::Stored<T>, StoreRefusal>;
 
 /// **The face reading of `cross`'s answer for `span` against `face`**
 /// (module docs), each meeting strictly inside the span stored by `store`
@@ -304,18 +305,54 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
             (OnSpan::Inside, MeetingKind::Touch { arc }) => {
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
-                        Ok(at) => out.push(FaceMeeting::TouchOnFace(Some(at))),
+                        // A touch is the pose's closed form: it has no
+                        // other candidate.
+                        Ok(at) => {
+                            let (t, p, _) = at.into_parts();
+                            out.push(FaceMeeting::TouchOnFace(Some((t, p))));
+                        }
                         Err(why) => return Ok(FaceCrossings::Unstored(why)),
                     }
                     break;
                 }
             }
             (OnSpan::Inside, MeetingKind::Cross) => {
-                let (t, p) = match store(&m.place) {
+                let stored = match store(&m.place) {
                     Ok(at) => at,
                     Err(why) => return Ok(FaceCrossings::Unstored(why)),
                 };
-                let placed = place_meeting(y, face_is, face, surface, p, nappe, band)?;
+                // A searched crossing is placed for every parameter its
+                // check admits: a placement that is not all of theirs
+                // refuses, as the crossing's own window.
+                let reach = stored.reach(band);
+                let (t, p, _) = stored.into_parts();
+                let placed = crate::contain::placed_within_reach(
+                    reach,
+                    band,
+                    |band| place_meeting(y, face_is, face, surface, p, nappe, band),
+                    |placed| match *placed {
+                        super::reduce::Placed::At(
+                            at @ (FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)),
+                            _,
+                        ) => Some(at),
+                        _ => None,
+                    },
+                )?;
+                let Ok(placed) = placed else {
+                    let Place::Proposed(found) = &m.place else {
+                        unreachable!("a root in closed form is placed at the band")
+                    };
+                    let at = t.without_tangent();
+                    return Ok(FaceCrossings::Refused(Undecided {
+                        window: (at, at),
+                        why: CrossWhy::Method {
+                            door: found.door(),
+                            fault: geom_brep::curve_pair::MeetFault::Unsettled(
+                                geom_brep::roots::Unsettled::Reach,
+                            ),
+                        },
+                    }));
+                };
                 let decisive = matches!(
                     placed,
                     super::reduce::Placed::At(..)

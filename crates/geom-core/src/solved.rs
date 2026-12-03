@@ -110,6 +110,17 @@ pub struct Reach {
 }
 
 impl Reach {
+    /// **A reach stated again beside a value a door has stored**, for a
+    /// reader that decides against it ([`Self::bands`]): `across` the
+    /// zero of the band the value's check was decided in, `along` what
+    /// the check stated, in metres. A door that lifts a value another
+    /// build admitted (a dual's, which runs no check) states that
+    /// build's reach this way; nothing here admits a value.
+    #[must_use]
+    pub const fn restated(across: f64, along: f64) -> Self {
+        Self { across, along }
+    }
+
     /// How far a candidate's point lies from what the residual measures
     /// against: the zero of the band the residual was decided in.
     #[must_use]

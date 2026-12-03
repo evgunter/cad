@@ -441,7 +441,9 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
     let fault = |door, fault| CrossWhy::Method { door, fault };
     place
         .stored(span, surface, band)
-        .map(|(t, _)| t)
+        // Inside the span at every candidate within its reach, by the
+        // table's placement: the split's interiority follows.
+        .map(|stored| stored.into_parts().0)
         .map_err(|why| {
             let door = match place {
                 Place::Proposed(found) => found.door(),
@@ -458,6 +460,10 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                 StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => fault(
                     door,
                     MeetFault::Unsettled(geom_brep::roots::Unsettled::Meter { row }),
+                ),
+                StoreRefusal::Unadmitted(Unadmitted::Unbounded { .. }) => fault(
+                    door,
+                    MeetFault::Unsettled(geom_brep::roots::Unsettled::Reach),
                 ),
                 StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. } => fault(
                     door,

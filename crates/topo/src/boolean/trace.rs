@@ -238,9 +238,15 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         .meetings
         .into_iter()
         .filter_map(|m| match m.on_span {
+            // The placement decided the crossing inside the piece for
+            // every candidate within its reach; the cut reads no more.
             OnSpan::Inside => Some(
                 m.place
                     .stored(span, surface, band)
+                    .map(|stored| {
+                        let (t, p, _) = stored.into_parts();
+                        (t, p)
+                    })
                     .map_err(|why| unstored(surface, why)),
             ),
             OnSpan::End(end) if skip.contains(&end) => None,
@@ -277,6 +283,9 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
         StoreRefusal::FlatSlope(None) => TraceFault::Unsettled(Unsettled::Tangency),
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             TraceFault::Unsettled(Unsettled::Meter { row })
+        }
+        StoreRefusal::Unadmitted(Unadmitted::Unbounded { .. }) => {
+            TraceFault::Unsettled(Unsettled::Reach)
         }
         StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. } => TraceFault::Unsupported {
             carrier: surface.kind(),

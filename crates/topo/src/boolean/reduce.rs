@@ -5569,6 +5569,9 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)
         }
+        StoreRefusal::Unadmitted(Unadmitted::Unbounded { .. }) => {
+            refuse(unsettled(geom_brep::roots::Unsettled::Reach)?)
+        }
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a spline crossing's proposal was stored against another span or surface",
         }),
