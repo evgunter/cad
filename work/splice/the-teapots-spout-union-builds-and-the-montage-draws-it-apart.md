@@ -2,7 +2,7 @@
 id: the-teapots-spout-union-builds-and-the-montage-draws-it-apart
 kind: issue
 title: The teapot's spout ∪ vessel builds at ε 1e-6 and 1e-9, and the montage still draws the spout as its own body
-status: open
+status: dispatched
 opened: 2026-11-29
 priority: P1
 cost: M

@@ -1957,3 +1957,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - the lying_on/edge_witness residue was already filed by the lane;
   - the model-comparison row rides as the last commit.
 - 2026-12-03 03:05Z — **PR 8039 merged** (`30652394`, head `ad0036f4`; the model-comparison row is its last commit). The implementer and both reviewer sessions are archived. The orchestrator branch's merge of main conflicted on the closed stretch row; main's copy was taken.
+- 2026-12-03 03:15Z — **The lily wall 8 P0 is parked** on SHELL's `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`, the fix the row itself names. That row is re-banded P1 → P0 by the band-inheritance rule, with a note in it.
+- 2026-12-03 03:15Z — **`the-teapots-spout-union-builds-and-the-montage-draws-it-apart` (P1) specced for dispatch.**
+  - **Letter L; tier single STYLE review.** The reason: demo plumbing (the montage, the exports and the gallery row draw the joined union where it builds). It can be believed by reading it; whether the joined body meshes is measured, not reasoned.
+  - Branch `splice/teapot-joined-montage`. The implementer is drawn after this commit.
