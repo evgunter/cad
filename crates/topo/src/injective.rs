@@ -3252,7 +3252,7 @@ fn present_chart_in<'a>(
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
             return match read {
                 Err(Unpresented::Local) => {
-                    beside_line(piece, &walls, near_edges, near_vertices, band, posed)
+                    beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed)
                         .ok_or(Unpresented::Local)
                 }
                 read => read,
@@ -4292,11 +4292,10 @@ fn present_posed<'h>(
 /// a cell holding two walls and no vertex, one of them curved (`W`),
 /// presented by the other alone, `S`, as though `W` were not in reach,
 /// where every point of `W` in the cell lies in the rectangle `R` that
-/// reading presents ([`wall_within`]), and strictly off `S`'s line where
-/// that is `R`'s zero, wherever the cell stops ([`wall_past`]): a zero
-/// side's points are the shared cell's, which the face leaves across
-/// into `R`, and `W` on it would meet `S` there with no vertex in reach.
-/// `None` where it is not read so.
+/// reading presents ([`wall_within`]), and every point of `W` in `R`
+/// or the cell lies strictly on `S`'s face side, past the near bound of
+/// `S`'s line, wherever the cell stops ([`wall_past`]). `None` where it
+/// is not read so.
 ///
 /// **Why the face's part of the cell is in `R`.** `R` is the cell less
 /// two kinds of part, each of which the reading by `S` alone argues
@@ -4310,9 +4309,21 @@ fn present_posed<'h>(
 /// `D` holds no boundary at all, so it lies in the part of the chart
 /// less the boundary beside `S`'s far side, outside the face. No angle
 /// between `S` and `W` is read.
+///
+/// **Why `S`'s line is asked apart.** `R` may reach past the cell: a
+/// line the cell stops short of by no more than its width widens `R`
+/// to it ([`present_chart_in`]), and `R`'s side on `S`'s line is the
+/// line's far bound, so `S`'s enclosure lies in `R`. Those are the
+/// points `R` claims past the cell, and its side on `S`'s line is its
+/// zero where `S` is shared. A point of `W` there would meet `S` with no
+/// vertex in reach, where no cell past `S` may hold it (the face's
+/// extent may stop there). So `W` is asked strictly off the line's near
+/// bound over the hull of `R` and the cell, whatever the zero.
+#[allow(clippy::too_many_arguments)]
 fn beside_line<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
+    sheet: [Sheet; 2],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
@@ -4323,9 +4334,9 @@ fn beside_line<'a>(
         return None;
     };
     let curved = |i: usize| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r));
-    let w = match (curved(e), curved(f)) {
-        (true, false) => e,
-        (false, true) => f,
+    let (w, s) = match (curved(e), curved(f)) {
+        (true, false) => (e, f),
+        (false, true) => (f, e),
         _ => return None,
     };
     if !piece.local.vertices.is_empty() {
@@ -4355,23 +4366,29 @@ fn beside_line<'a>(
     }
     let cell = (piece.u, piece.v);
     let periodic = periodic_axes(piece.surface);
-    // `R`'s side on `S`'s line, its zero, may be the cell's own side,
-    // where [`wall_within`] reads a wall on it.
-    let line = r.zero.leaving().map(|side| {
-        let axis = side.axis();
-        let (lo, hi) = axis.of((r.x, r.y));
-        let past = if side.into() > 0.0 {
-            Past::Above(lo)
-        } else {
-            Past::Below(hi)
-        };
-        (axis, past)
-    });
+    // `S`'s line, placed as the reading placed it, and the side of it
+    // the face is on: `W` strictly there over `R` and the cell.
+    let lines = b
+        .edges
+        .get(s)?
+        .uses
+        .iter()
+        .map(|u| {
+            let iso = u.iso?;
+            let sigma = face_side(u, iso, b.orientation())?;
+            let line = placed(piece.surface, iso, sheet, iso.held.of(cell))?;
+            Some((Side::of(iso.held, sigma > 0.0), line))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+    let whole = (hull(r.x, cell.0), hull(r.y, cell.1));
     paths
         .iter()
         .all(|(h, span)| {
             wall_within(h, *span, periodic, cell, (r.x, r.y))
-                && line.is_none_or(|(axis, past)| wall_past(h, *span, periodic, cell, axis, past))
+                && lines
+                    .iter()
+                    .all(|&(side, line)| wall_past(h, *span, periodic, whole, side, line))
         })
         .then(|| rebind(read, piece.surface))
 }
@@ -4407,11 +4424,13 @@ const WITHIN: usize = 1 << 12;
 /// rectangle `cell` lies in the rectangle `r`**, on every copy of the
 /// curve by whole turns that can meet `cell`; strictly inside each side
 /// of `r` that lies inside `cell`, so off the line that side is on
-/// ([`wall_told`]). At a side of `r` that is `cell`'s own, a wall on it
-/// or crossing it is read: [`beside_line`]'s `R` lies within the cell
-/// and claims nothing past it, and its wall crosses the cell's sides
-/// wherever it runs on through them. Its zero's side, which does claim
-/// the points on it, it asks strictly itself ([`wall_past`]).
+/// ([`wall_told`]). At a side of `r` that is `cell`'s own or lies past
+/// it, a wall on it or crossing it is read. That is for
+/// [`beside_line`], which asks `W` in the cell within its `R`, so that
+/// the cell less `R` holds no boundary: nothing of that lies on or past
+/// such a side, and a wall crosses the cell's sides wherever it runs
+/// on through them. Where its `R` reaches past the cell, to `S`'s line,
+/// it asks the line itself ([`wall_past`]).
 fn wall_within(
     h: &ChartCurve,
     span: (f64, f64),
@@ -4430,35 +4449,28 @@ fn wall_within(
     })
 }
 
-/// Which side of a line a wall must lie strictly on ([`wall_past`]).
-#[derive(Clone, Copy, Debug)]
-enum Past {
-    /// Above the bound on its axis.
-    Above(f64),
-    /// Below it.
-    Below(f64),
-}
-
 /// **Every point of the chart curve `h` over `span` in the rectangle
 /// `rect`, on every copy by whole turns that can meet it, lies strictly
-/// `past` a line of `axis`** ([`wall_told`]): a corner reading's wall
-/// beside, decided on its line's face side wherever the cell stops. A
-/// wall touching or crossing the line in `rect` is not read: the
-/// reading claims the line's continuation in its `R` holds no boundary,
-/// and `R`'s side on the line may be the cell's own.
+/// past the chart line `line` on the side a rectangle's `side` on it
+/// faces into** ([`wall_told`]): past its near bound, the bound on that
+/// side, so a wall within the line's enclosure is not read. A reading
+/// whose `R` has a side on `line` asks its walls beside this way where
+/// that side's points are claimed, wherever the cell stops.
 fn wall_past(
     h: &ChartCurve,
     span: (f64, f64),
     periodic: [bool; 2],
     rect: ((f64, f64), (f64, f64)),
-    axis: Axis,
-    past: Past,
+    side: Side,
+    line: Interval,
 ) -> bool {
+    let above = side.into() > 0.0;
     wall_told(h, span, periodic, rect, |_, _, [u, v]| {
-        let (lo, hi) = axis.of((u, v));
-        match past {
-            Past::Above(bound) => lo > bound,
-            Past::Below(bound) => hi < bound,
+        let (lo, hi) = side.axis().of((u, v));
+        if above {
+            lo > line.hi()
+        } else {
+            hi < line.lo()
         }
     })
 }
@@ -8390,13 +8402,9 @@ fn present_line_corner<'a>(
     if !beside.is_empty() {
         let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
         let whole = (hull(x, cell.0), hull(y, cell.1));
-        let past = if sigma > 0.0 {
-            Past::Above(line.hi())
-        } else {
-            Past::Below(line.lo())
-        };
+        let side = Side::of(held, sigma > 0.0);
         let periodic = periodic_axes(surface);
-        let on_face_side = |h: &ChartCurve, span| wall_past(h, span, periodic, whole, held, past);
+        let on_face_side = |h: &ChartCurve, span| wall_past(h, span, periodic, whole, side, line);
         if !walls_read(piece, &beside, band, on_face_side) {
             return Err(Unpresented::Local);
         }
@@ -8519,8 +8527,8 @@ fn present_plane_corner<'a>(
             span,
             [false; 2],
             (x, y),
-            Axis::V,
-            Past::Above(0.0),
+            Side::YLo,
+            at(0.0),
         )
     };
     if !walls_read(piece, &beside, band, above) {
@@ -21712,16 +21720,52 @@ mod presentation_rows {
         }
     }
 
+    /// A wall of [`ruling_corner`]'s cylinder, edge 12: the chart ellipse
+    /// `u = c₀ + a₀·cos t`, `v = c₁ + a₁·sin t` over `t`.
+    fn ellipse_wall(c: [f64; 2], a: [f64; 2], t: (f64, f64)) -> Rim {
+        let zero = iv0(0.0);
+        let mut rim = harmonic_rim(12, [5, 6], harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
+        rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(c[0]), iv0(c[1])],
+            pa: [iv0(a[0]), zero],
+            pb: [zero, iv0(a[1])],
+            pl: [zero, zero],
+        }));
+        rim
+    }
+
+    /// [`ruling_corner`]'s ruling stored as the enclosure `[1 − d, 1 + d]`.
+    fn bracketed(b: &mut Boundary, d: f64) {
+        if let Some(iso) = b.edges[0].uses[0].iso.as_mut() {
+            iso.at = Interval::from_bounds(1.0 - d, 1.0 + d);
+        }
+    }
+
+    /// Cells across the ruling `u = 1`, at it, and short of it by less
+    /// than their width, so that `R` is widened to it.
+    const AT_THE_RULING: [((f64, f64), &str); 3] = [
+        ((0.95, 1.05), "a cell across the ruling"),
+        ((0.95, 1.0), "a cell at it"),
+        ((0.95, 0.99), "a cell short of it"),
+    ];
+
     /// **A ruling's corner reads a wall beside it only strictly on its
-    /// face side, wherever the cell stops** ([`present_line_corner`],
-    /// [`wall_past`]): the corner of
-    /// [`a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side`],
-    /// in a cell across the ruling and in one stopping at it, where `R`'s
-    /// side on the ruling is the cell's own.
+    /// face side, past the ruling's near bound, wherever the cell stops**
+    /// ([`present_line_corner`], [`wall_past`]): the corner of
+    /// [`a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side`]
+    /// in each of [`AT_THE_RULING`]'s cells.
     ///
-    /// - The wall `u = w`, `v ∈ [0.52, 0.9]`, beside the ruling: one ulp
-    ///   short of it, read; on it, not read. Red, the first if the test is
-    ///   asked one ulp into the face, the second if one ulp out of it.
+    /// - The wall `u = w`, `v ∈ [0.52, 0.9]`: one ulp short of the ruling,
+    ///   read; on it, a turn back or a turn on, not read. Red, the first
+    ///   if the test is asked one ulp into the face, the rest if one ulp
+    ///   out of it or if copies are not read.
+    /// - The ruling stored as `[1 − 10⁻¹², 1 + 10⁻¹²]`: the wall `10⁻⁹`
+    ///   short of it read; inside the enclosure on the face side, or at
+    ///   `1`, not read. Red if the test is asked off the line's far bound.
+    /// - Arcs tangent to the continuation at `v = 0.47` and to the ruling
+    ///   at `v = 0.53`, and a wall ending at the vertex: not read; the
+    ///   arc clear of the continuation by `0.005` and a face-side wall a
+    ///   turn back: read.
     /// - A short other edge to `(0.97, 0.53)`, and a wall from `(1.12,
     ///   0.23)` round to `(1.12, 0.38)` across the ruling's continuation
     ///   at `v < ½`, in `R`: not read. Red, in the cell at the ruling, if
@@ -21730,10 +21774,8 @@ mod presentation_rows {
     ///   that are not the ruling's, which the zero claims.
     #[test]
     fn a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops() {
-        let cells = [
-            (((0.95, 1.03), (0.45, 0.55)), "a cell across the ruling"),
-            (((0.95, 1.0), (0.45, 0.55)), "a cell at it"),
-        ];
+        let v = (0.45, 0.55);
+        let d = 1e-12;
         let along = |w: f64| {
             harmonic_rim(
                 12,
@@ -21742,18 +21784,28 @@ mod presentation_rows {
                 (0.52, 0.9),
             )
         };
-        let with = |third: Rim, cell| {
-            let b = ruling_corner(
+        let mut at_vertex = harmonic_rim(
+            12,
+            [5, 6],
+            harmonic([0.9, 0.4], 0.1, (0.0, 0.0, 0.1)),
+            (0.0, 1.0),
+        );
+        at_vertex.key = edge(12);
+        let with = |third: &Rim, u: (f64, f64), bracket: bool| {
+            let mut b = ruling_corner(
                 harmonic_rim(
                     11,
                     [3, 1],
                     harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
                     (0.5, 1.0),
                 ),
-                vec![third],
+                vec![third.clone()],
                 (0.5, 1.0),
             );
-            by_ruling(b, vec![0, 1, 2], &[vertex(1)], cell)
+            if bracket {
+                bracketed(&mut b, d);
+            }
+            by_ruling(b, vec![0, 1, 2], &[vertex(1)], (u, v))
         };
         let short = harmonic_rim(
             11,
@@ -21767,17 +21819,66 @@ mod presentation_rows {
             harmonic([1.12, 0.23], -1.0, (0.0, 0.0, 2.0)),
             (0.0, 0.15),
         );
-        for (cell, what) in cells {
-            assert!(
-                matches!(with(along(1.0_f64.next_down()), cell), Read::Of(..)),
-                "{what}: a wall one ulp short of the ruling: {:?}",
-                with(along(1.0_f64.next_down()), cell)
-            );
-            assert_eq!(
-                with(along(1.0), cell),
-                Read::Local,
-                "{what}: a wall on the ruling's line"
-            );
+        let read = Read::Of((0.95, 1.0), v);
+        let read_bracketed = Read::Of((0.95, 1.0 + d), v);
+        let cases = [
+            (
+                along(1.0_f64.next_down()),
+                false,
+                &read,
+                "one ulp short of the ruling",
+            ),
+            (along(1.0), false, &Read::Local, "on the ruling's line"),
+            (
+                along(1.0 - TURN),
+                false,
+                &Read::Local,
+                "on the line, a turn back",
+            ),
+            (
+                along(1.0 + TURN),
+                false,
+                &Read::Local,
+                "on the line, a turn on",
+            ),
+            (
+                along(0.97 - TURN),
+                false,
+                &read,
+                "on the face side, a turn back",
+            ),
+            (
+                along(1.0 - 1e-9),
+                true,
+                &read_bracketed,
+                "short of the enclosure",
+            ),
+            (along(1.0 - d / 2.0), true, &Read::Local, "in the enclosure"),
+            (along(1.0), true, &Read::Local, "at 1 in the enclosure"),
+            (
+                ellipse_wall([0.99, 0.47], [0.01, 0.02], (-0.5, 0.5)),
+                false,
+                &Read::Local,
+                "tangent to the continuation",
+            ),
+            (
+                ellipse_wall([0.99, 0.53], [0.01, 0.02], (-0.5, 0.5)),
+                false,
+                &Read::Local,
+                "tangent to the ruling",
+            ),
+            (
+                ellipse_wall([0.985, 0.47], [0.01, 0.02], (-0.5, 0.5)),
+                false,
+                &read,
+                "clear of the continuation",
+            ),
+            (at_vertex, false, &Read::Local, "ending at the vertex"),
+        ];
+        for (u, cell) in AT_THE_RULING {
+            for (third, bracket, want, what) in &cases {
+                assert_eq!(&with(third, u, *bracket), *want, "{cell}: a wall {what}");
+            }
             let b = ruling_corner(short.clone(), vec![across.clone()], (0.97, 0.53));
             assert_eq!(
                 by_ruling_holding(
@@ -21785,13 +21886,161 @@ mod presentation_rows {
                     vec![0, 1, 2],
                     &[vertex(1), vertex(3)],
                     &[vertex(1)],
-                    cell
+                    (u, v)
                 ),
                 Read::Local,
-                "{what}: a wall across the ruling's continuation"
+                "{cell}: a wall across the ruling's continuation"
             );
         }
     }
+
+    /// **A ruling with a curved wall beside it reads the wall strictly off
+    /// the ruling's enclosure, over `R` and the cell, wherever the cell
+    /// stops** ([`beside_line`], [`wall_past`]), in each of
+    /// [`AT_THE_RULING`]'s cells, the face at `u < 1`, `v ∈ (0.7, 0.8)`.
+    ///
+    /// - The ruling stored as `[1 − 10⁻¹², 1 + 10⁻¹²]` and the wall
+    ///   `u = w`, `v = t`: `w = 0.97` and `1 − 2·10⁻¹²`, read, `R` reaching
+    ///   the enclosure's far bound; `w` inside the enclosure, not read.
+    ///   Red if the test is asked off the line's far bound.
+    /// - The arc `u = c + 0.03·cos t`, `v = 0.75 + 0.04·sin t`, through the
+    ///   cell: reaching `u = 0.995`, read; touching the ruling or crossing
+    ///   it, not read, in the cell short of the ruling too, where `R` is
+    ///   widened to the ruling past the cell. Red if the test is asked
+    ///   over the cell alone.
+    #[test]
+    fn a_ruling_with_a_wall_beside_it_reads_it_strictly_off_the_rulings_enclosure() {
+        let v = (0.7, 0.8);
+        let d = 1e-12;
+        let straight = |w: f64, u: (f64, f64)| {
+            let mut b = ruling_corner(
+                harmonic_rim(
+                    11,
+                    [3, 4],
+                    harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                    (0.55, 0.95),
+                ),
+                Vec::new(),
+                (w, 0.55),
+            );
+            b.vertices.insert(vertex(4), on_cyl(w, 0.95));
+            bracketed(&mut b, d);
+            by_ruling(b, vec![0, 1], &[], (u, v))
+        };
+        let arc = |c: f64, u: (f64, f64)| {
+            let mut b = ruling_corner(
+                ellipse_wall([c, 0.75], [0.03, 0.04], (-1.5, 1.5)),
+                Vec::new(),
+                (0.5, 0.55),
+            );
+            b.edges[1].key = edge(11);
+            b.edges[1].ends = [vertex(3), vertex(4)];
+            b.vertices.insert(vertex(4), on_cyl(0.5, 0.95));
+            by_ruling(b, vec![0, 1], &[], (u, v))
+        };
+        for (u, cell) in AT_THE_RULING {
+            for w in [0.97, 1.0 - 2.0 * d] {
+                assert_eq!(
+                    straight(w, u),
+                    Read::Of((0.95, 1.0 + d), v),
+                    "{cell}: u = {w:e}, on the face side"
+                );
+            }
+            for w in [1.0 - d / 2.0, 1.0, 1.0 + d / 2.0] {
+                assert_eq!(
+                    straight(w, u),
+                    Read::Local,
+                    "{cell}: u = {w:e}, in the enclosure"
+                );
+            }
+            assert_eq!(
+                arc(0.965, u),
+                Read::Of((0.95, 1.0), v),
+                "{cell}: an arc short of the ruling"
+            );
+            assert_eq!(
+                arc(0.97, u),
+                Read::Local,
+                "{cell}: an arc touching the ruling"
+            );
+            assert_eq!(
+                arc(0.975, u),
+                Read::Local,
+                "{cell}: an arc crossing the ruling"
+            );
+        }
+    }
+
+    /// **A plane's line corner reads no wall within its affine frame's
+    /// rounding of the line** ([`present_plane_corner`], [`wall_past`]):
+    /// the corner of
+    /// [`a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end`],
+    /// a third wall `y = δ` from `x = 0.5` to `1.5`, in cells across the
+    /// line, at it and above it. At `δ = 0` and one ulp either side it is
+    /// not read; at `δ = 10⁻³²⁰`, read. The frame's rounding absorbs the
+    /// ulp, so no plane row tells a test asked one ulp into the face from
+    /// the strict one; the ruling rows do, through the same [`wall_past`].
+    #[test]
+    fn a_planes_line_corner_reads_no_wall_within_rounding_of_its_line() {
+        let f = (0.05_f64.cos(), 0.05_f64.sin());
+        let up = (0.9, 0.5);
+        let with = |d: f64, v: (f64, f64)| {
+            let mut b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                vec![
+                    segment(21, [2, 4], f, up),
+                    segment(22, [5, 6], (0.5, d), (1.5, d)),
+                ],
+            );
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+            }
+            b.vertices
+                .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
+            let s = floor();
+            let local = Local {
+                edges: vec![0, 1, 3],
+                vertices: vec![vertex(1)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.98, 1.02),
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_plane(&piece, &[1], &[vertex(1)], band()))
+        };
+        for (v, cell) in [
+            ((-0.02, 0.02), "a cell across the line"),
+            ((0.0, 0.02), "a cell at it"),
+            ((0.01, 0.02), "a cell above it"),
+        ] {
+            for d in [0.0, 5e-324, -5e-324] {
+                assert_eq!(with(d, v), Read::Local, "{cell}: y = {d:e}");
+            }
+            assert_eq!(
+                with(1e-320, v),
+                Read::Of((0.98, 1.02), (0.0, 0.02)),
+                "{cell}: y = 1e-320"
+            );
+        }
+    }
+
+    /// **A ruling's corner whose other edge is short is read by the line
+    /// with the wall leaving that edge's far end, where both stay on the
+    /// line's face side** ([`present_line_corner`], [`far_end`]): the
+    /// convex corner at `(1, ½)` of
+    /// [`a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`],
+    /// its other edge cut to `u = t`, `v = 1.5 − t` over `t ∈ [0.97, 1]`,
+    /// so its far end `(0.97, 0.53)` is in the cell, and a wall from there
+    /// whose own far end is out of reach.
+    ///
+    /// - The wall `u = 0.97` up from the far end: read. Red if the far end
+    ///   is not admitted.
 
     /// **A ruling's corner whose other edge is short is read by the line
     /// with the wall leaving that edge's far end, where both stay on the
