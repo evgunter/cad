@@ -21201,6 +21201,205 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (embedchart/both-shared-review-A): coincident pairs
+    /// sharing both arcs must never certify; an angle sweep near pi.
+    #[test]
+    fn review_probe_both_shared() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let parted = |x: &Boundary, y: &Boundary| {
+            certify_pair(
+                &piece_on(&s, x, &local, 1),
+                &piece_on(&s, y, &local, 2),
+                &near,
+                band(),
+            )
+        };
+        let flat = |r: f64| {
+            Curve3::ellipse(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(1.0),
+                iv0(r),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                band(),
+            )
+            .expect("the half-ellipse")
+        };
+        let pi = core::f64::consts::PI;
+        let mut bad = Vec::new();
+        for (what, inside) in [("discs", true), ("outsides", false)] {
+            let (a, b) = (halves(inside, 11, None), halves(inside, 11, None));
+            let got = parted(&a, &b);
+            eprintln!("PROBE coincident {what}: {got:?}");
+            if matches!(got, Outcome::Certified { .. }) {
+                bad.push(format!("coincident {what}"));
+            }
+            let (a, b) = (
+                halves(inside, 11, Some((flat(0.5), pi))),
+                halves(inside, 11, Some((flat(0.5), pi))),
+            );
+            let got = parted(&a, &b);
+            eprintln!("PROBE coincident ellipse {what}: {got:?}");
+            if matches!(got, Outcome::Certified { .. }) {
+                bad.push(format!("coincident ellipse {what}"));
+            }
+            // disc vs lid (inside ellipse) share edge 10 and lower key 11
+            // with different carriers: skip.
+        }
+        for c in [
+            1.0, 1e-1, 1e-3, 1e-6, 1e-8, 1e-9, 1e-10, 1e-12, 1e-14, 0.0, -1e-12, -1e-9, -1e-6,
+            -1e-3,
+        ] {
+            let r = (1.0f64 + c * c).sqrt();
+            let lens = Curve3::circle(
+                Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(r),
+                Vec3::new(iv0(1.0 / r), iv0(-c / r), iv0(0.0)),
+            );
+            let end = pi - 2.0 * c.atan();
+            let tin = halves(true, 11, Some((lens.clone(), end)));
+            let tout = halves(false, 11, Some((lens, end)));
+            let pres = |b: &Boundary| {
+                let piece = piece_on(&s, b, &local, 1);
+                match present_plane(&piece, &[0, 1], &[], band()) {
+                    Ok(Presentation::Of(q)) => match &q.zero {
+                        Zero::Curve(side, cv) => format!(
+                            "Of Curve {side:?} past {:?} run {:?} along {:?}",
+                            cv.past, cv.run, cv.along.edges
+                        ),
+                        z => format!("Of {z:?}"),
+                    },
+                    other => format!("{:?}", read(other)),
+                }
+            };
+            let comp = parted(&tin, &tout);
+            let same = parted(&tin, &tin.clone());
+            let same_out = parted(&tout, &tout.clone());
+            eprintln!(
+                "PROBE c={c:e}: in [{}] out [{}] | in×out {comp:?} | in×in {same:?} | out×out {same_out:?}",
+                pres(&tin),
+                pres(&tout)
+            );
+            if matches!(same, Outcome::Certified { .. }) {
+                bad.push(format!("c={c:e} in×in"));
+            }
+            if matches!(same_out, Outcome::Certified { .. }) {
+                bad.push(format!("c={c:e} out×out"));
+            }
+        }
+        assert!(bad.is_empty(), "certified a coincident pair: {bad:?}");
+    }
+
+    /// REVIEW PROBE: two runs onto one edge with different reaches.
+    #[test]
+    fn review_probe_both_shared_reach() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let pi = core::f64::consts::PI;
+        for c in [1e-12, -1e-12, 1e-9] {
+            let r = (1.0f64 + c * c).sqrt();
+            let lens = Curve3::circle(
+                Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(r),
+                Vec3::new(iv0(1.0 / r), iv0(-c / r), iv0(0.0)),
+            );
+            let end = pi - 2.0 * c.atan();
+            let tin = halves(true, 11, Some((lens.clone(), end)));
+            let tout = halves(false, 11, Some((lens, end)));
+            for (u, v) in [
+                ((0.98, 1.02), (-0.02, 0.02)),
+                ((0.9, 1.02), (-0.4, 0.02)),
+                ((0.6, 1.02), (-0.8, 0.02)),
+                ((0.98, 1.1), (-0.4, 0.02)),
+                ((0.9, 1.02), (-0.02, 0.4)),
+            ] {
+                for (a, b, what) in [(&tin, &tout, "in×OUTbig"), (&tout, &tin, "out×INbig")] {
+                    let x = piece_on(&s, a, &local, 1);
+                    let y = Piece {
+                        u,
+                        v,
+                        ..piece_on(&s, b, &local, 2)
+                    };
+                    let got = certify_pair(&x, &y, &near, band());
+                    eprintln!("PROBE2 c={c:e} {what} u={u:?} v={v:?}: {got:?}");
+                }
+            }
+        }
+    }
+
+    /// REVIEW PROBE: the circle in three arcs, E (upper half, key 10) and
+    /// O (lower quarter from V = (1,0) to W = (0,-1), key 11) shared,
+    /// P (W to (-1,0), key 12) not; cells about V growing to hold W.
+    #[test]
+    fn review_probe_both_shared_third_arc() {
+        let s = floor();
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let ny = Vec3::new(iv0(0.0), iv0(-1.0), iv0(0.0));
+        let pi = core::f64::consts::PI;
+        let rim = |key: u64, carrier: Curve3<Interval>, span: (f64, f64), ends, plus: bool| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends,
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        for inside in [true, false] {
+            let b = Boundary {
+                sense: true,
+                edges: vec![
+                    rim(10, Curve3::circle(origin(), z, iv0(1.0), x), (0.0, pi), [vertex(1), vertex(2)], inside),
+                    rim(11, Curve3::circle(origin(), -z, iv0(1.0), x), (0.0, pi / 2.0), [vertex(1), vertex(3)], !inside),
+                    rim(12, Curve3::circle(origin(), -z, iv0(1.0), ny), (0.0, pi / 2.0), [vertex(3), vertex(2)], !inside),
+                ],
+                vertices: BTreeMap::from([
+                    (vertex(1), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0))),
+                    (vertex(2), Point3::new(iv0(-1.0), iv0(0.0), iv0(0.0))),
+                    (vertex(3), Point3::new(iv0(0.0), iv0(-1.0), iv0(0.0))),
+                ]),
+                extent: None,
+                outer: None,
+                facts: None,
+            }
+            .with_runs();
+            for (u, v, local) in [
+                ((0.98, 1.02), (-0.02, 0.02), Local { edges: vec![0, 1], vertices: vec![vertex(1)] }),
+                ((0.5, 1.02), (-0.9, 0.02), Local { edges: vec![0, 1], vertices: vec![vertex(1)] }),
+                ((-0.1, 1.02), (-1.02, 0.4), Local { edges: vec![0, 1, 2], vertices: vec![vertex(1), vertex(3)] }),
+                ((-0.5, 1.02), (-1.02, 0.9), Local { edges: vec![0, 1, 2], vertices: vec![vertex(1), vertex(3)] }),
+            ] {
+                let piece = Piece { u, v, ..piece_on(&s, &b, &local, 1) };
+                let got = match present_plane(&piece, &[0, 1], &[], band()) {
+                    Ok(Presentation::Of(q)) => match &q.zero {
+                        Zero::Curve(side, c) => format!(
+                            "Of Curve {side:?} t {:?} past {:?} run {:?} along {:?}",
+                            c.t, c.past, c.run, c.along.edges
+                        ),
+                        z => format!("Of {z:?}"),
+                    },
+                    other => format!("{:?}", read(other)),
+                };
+                eprintln!("PROBE3 inside {inside} u={u:?} v={v:?}: {got}");
+            }
+        }
+    }
+
     /// **At a vertex a pair shares alone, the graph separator is built over
     /// the conic a face is read on along** ([`graph_of`]): it lists the
     /// read arc and the vertex. A quadrant of the plane `x = 1` leaving

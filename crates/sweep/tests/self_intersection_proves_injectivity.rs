@@ -5147,6 +5147,64 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
     }
 }
 
+/// REVIEW PROBE (both-shared-review-A): the nodes row's `∖` and `∩`
+/// legs alone, which the row never reaches past its `∪` main red.
+#[test]
+fn review_probe_nodes_lens_legs_alone() {
+    let builds = [
+        ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
+        ("off the grid", 0.7, 1.1),
+    ];
+    let mut bad = Vec::new();
+    for (grid, r, theta) in builds {
+        let floats = node_operations::<f64>(r, theta);
+        let twins = node_operations::<Interval>(r, theta);
+        for ((op, float), (_, twin)) in floats.into_iter().zip(twins) {
+            if op == "∪" {
+                continue;
+            }
+            let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+                .into_iter()
+                .map(|(pose, m)| {
+                    (
+                        format!("{grid}, {op}, {pose}"),
+                        in_pose(float.clone(), m.as_ref()),
+                        in_pose(twin.clone(), m.as_ref()),
+                    )
+                })
+                .collect();
+            poses.push((
+                format!("{grid}, {op}, mirrored across a generic plane"),
+                mirrored_generically(&float.clone().into_body()),
+                mirrored_generically(&twin.clone().into_body()),
+            ));
+            for (what, float, twin) in poses {
+                let report = injective(&float, None, BUDGET);
+                let at_interval = injective(&twin, None, BUDGET);
+                eprintln!(
+                    "PROBE {what}: f64 {} | Interval {}",
+                    class(&report.verdict),
+                    class(&at_interval.verdict)
+                );
+                let want = if op == "∖" {
+                    "Uncertified SecondOrder at a vertex"
+                } else {
+                    "Holds"
+                };
+                for (s, v) in [("f64", &report.verdict), ("Interval", &at_interval.verdict)] {
+                    if op == "∖" && class(v) != want {
+                        bad.push(format!("{what} {s}: {}", class(v)));
+                    }
+                    if op == "∩" && !matches!(v, BoundVerdict::Holds) {
+                        bad.push(format!("{what} {s}: {}", class(v)));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// **The kernel-built oblique cut**: the extruded unit disc over
 /// `z ∈ [0, 2]` less the half-space below the plane through `(0, 0, 1)`
 /// tilted `π/7` about `y`. The extrusion splits its wall in halves, so
