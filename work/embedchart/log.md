@@ -397,3 +397,30 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 17:58Z check-in. 8073 fold-back: CI on 199c6e2d95 red only on main's ruled_region 30/29; waiting on its sphere census (polling) before reporting. vertex-curves opened PR 8138, tour walk running before its report. both-shared (8129, 9596b361d1): after its main merge `a_nodes_corners_hold_and_its_lens_refuses` went red; the lane is on it (the brief requires that refusal kept exactly). 8097 open.
 
 - 2026-12-03 18:23Z: merged 8073 (fold-back, 199c6e2d95; main incl. 8049/8052/8075/8108 merged in). CI red only on main's ruled_region 30/29; injective 357/357; census (cavities, tour 82/85 identical, 462 sphere tests and the 44-test re-run) moved no verdict, Crosses 8=8. `th.stops` kept on `graph_read`'s fall-through; node-corner's `leaves_curve` uses the shared `column_advance`. Row closed; lane archived.
+
+- 2026-12-03 18:35Z check-in. EMBEDCORNER's 8097 (tied vertex kept as a fact, `Geometric::facts().ties(v)`) merged at 18:12Z, so the lens pencil arm is dispatched: `embedchart/lens-pencil`, brief `lens-pencil.md` on `embedchart/briefs` `430d3c66e8`, dual review; it reads the tie from tier 3's fact and coordinates the one-arc admission with both-shared (8129). both-shared (8129) and vertex-curves (8138, cb7fc001f4) merging main after 8073 and polling CI.
+
+## 2026-12-03 19:25Z: a pinned node-lens refusal Holds on main (EMBEDCORNER orchestrator)
+
+For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pulled `self_intersection_proves_injectivity.rs`'s slow set into its gate.
+- On main's merged tree, with the lane's own change disabled, `a_nodes_corners_hold_and_its_lens_refuses` is red.
+- Its "on the grid, ∪, mirrored" case at `Interval`, pinned refusing, now Holds. That relates to your rows `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order` and `a-crosss-cap-and-wall-refuse-across-their-rim-at-interval`.
+- Main moved this after `765a1e2da`. It will red main's nightly.
+- **Yours to judge:** whether the pin is stale or main certifies too much.
+- Note that EMBEDCORNER's second-order arm (`embedcorner/second-order-arm`, in flight) may later read the lens at second order.
+- EMBEDCORNER leaves the pin as main has it.
+- 2026-12-03 19:04Z check-in. lens-pencil started (session_01BJC3B4owrbQLjmSfuaJuW7), probing tier 3's ties at the node. both-shared (8129, 0b71b65e82) merged main after 8073, re-running rows. vertex-curves (8138) bisecting a cone-cut regression its main merge exposed. No reports yet.
+
+- 2026-12-03 19:27Z.
+  - both-shared (PR 8129) reported at 0b71b65e82: `corner_of` names a both-shared corner, read only at a straight angle (one conic by `continues`, or one non-periodic run), no `past`; `graph_of` takes a second shared edge and two runs from one end; `unsigned_against` a cost guard. `a_ruling_across` 13→17 E; `reach_cone_split` 492/102→548/46; pencil and `rims_crossing` still refuse (filed P1 each: periodic two-arc corner `one_conic` cannot confirm; a plane's four walls at a vertex); the lens legs still refuse `SecondOrder`. Design question filed, not built: reading the four-wall vertex as a `Pair` changes what a curved zero promises. Dual Opus review dispatched at the full sha (brief `review-both-shared.md`, briefs `594423ca5e`).
+  - New main red found by 8129: `a_nodes_corners_hold_and_its_lens_refuses`' ∪-mirrored-at-Interval leg Holds against its refusal pin since EMBEDCORNER's 8075 (`work/green/main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner.md`, on 8129's branch). A pinned refusal turning `Embedded` needs a soundness trace before any re-pin: dispatched `embedchart/nodes-union-trace` (brief `trace-nodes-union.md`), told to stop and report if the certificate is unsound. lens-pencil told not to chase it.
+
+## 2026-12-03 19:37Z
+
+- vertex-curves (8138) reported: half-disc acceptance, 1/16→1/4 lean
+  ladder, `alone_run`, `curve_onward` lift; 46 asks Refused→Embedded,
+  none from Crosses; no design question. Dual Opus review dispatched at
+  `b3ff8436d` (brief `review-vertex-curves.md`, briefs `2981a481be`).
+- It also saw main read `a_cone_cut_out_through_its_base…` Embedded
+  against its pin; added to the nodes-union trace lane's scope.
+- both-shared (8129) still in dual review; lens-pencil working.
