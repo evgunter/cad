@@ -5490,9 +5490,9 @@ fn curved_walls<'a>(
 /// the face's side of the curve in every column ([`graph_beside`]); or
 /// a cell holding three, read at a corner of two of them
 /// ([`present_corner`]), whose readings admit the third the same way
-/// ([`graph_beside`], [`wall_within`]), its ends out of reach or one of
-/// them the far end of the corner's other edge. `Local` where none
-/// reads it.
+/// ([`graph_beside`], [`walls_within`]) where no end of it in reach is a
+/// vertex the reading refuses ([`present_corner`], step 1). `Local` where
+/// none reads it.
 fn beside_wall<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -6800,8 +6800,9 @@ fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<Vert
 /// ends, a lens, make a corner at the one of its ends among `at` (the
 /// cell's local vertices), where exactly one is; `None` for anything
 /// else. A lens is read at one end like any corner: its other end lies
-/// outside `R`, which the curve reading's run passes on both column
-/// ends of, and which the line readings admit no other vertex into.
+/// outside `R`: the curve reading's run passes both column ends, and a
+/// line reading admits it only as the other edge's far end, which
+/// [`leaves_line`] does not place strictly off the line it lies on.
 /// Keeping a shared `other` off is not needed for soundness — it would
 /// only be left off the zero, which costs a certificate, never a wrong
 /// one — and keeps such cells to the readings they had.
@@ -6881,14 +6882,16 @@ fn corner_of(
 /// 1. Nothing in reach of `R` bounds the face but `E`, the other edge
 ///    `O` and walls beside, decided strictly on `E`'s face side of its
 ///    line or graph wherever they are in `R` or the cell ([`beside_of`]
-///    and [`graph_beside`]; [`corner_beside`] and [`wall_within`] for a
-///    coordinate line; the affine `y > 0` for a plane's line), and `O`
+///    and [`graph_beside`] for a curve; [`corner_beside`] and
+///    [`walls_within`] for a line, in a plane's affine frame), and `O`
 ///    leaves `V` strictly into `E`'s face side and stays there within
 ///    `R` ([`leaving`], [`leaves_line`]): over its whole length in `R`,
 ///    so its far end `F`, where it is in `R`, is strictly there too
-///    ([`far_end`]). No vertex is in reach but `V`, `E`'s other end and
-///    `F`, so no end of a wall is but `F`. So `D`, and the continuation of
-///    `E` past `V`, hold no point of the boundary. `F` is admitted only
+///    ([`far_end`]). The vertices admitted in reach are `V` and `F`, and
+///    for a curve `E`'s other end, which the run read passes outside `R`.
+///    A line's other end is refused: in `R` the face could come round it.
+///    So `D`, and the continuation of `E` past `V`, hold no point of the
+///    boundary. `F` is admitted only
 ///    where `O` is read that way, not where `O` is on the run read (a
 ///    conic's next arc, or one run through `V`, below), whose
 ///    continuation past `F` would be no boundary.
@@ -7840,13 +7843,15 @@ fn present_line_corner<'a>(
 /// widened to hold the vertex and the line; the other edge's chart curve
 /// `h` leaves the vertex into `y > 0` and stays there within `R`
 /// ([`leaves_line`]), its far end with it if that is in `R`; every other
-/// edge in reach is a wall decided at `y > 0` wherever it is in `R`; and
-/// every vertex in reach is the corner's or that far end
-/// ([`far_end`]). So `R`'s part below the line and the line's
+/// edge in reach is a wall decided at `y > 0` wherever it is in `R`
+/// ([`walls_within`]); and every vertex in reach is the corner's or that
+/// far end ([`far_end`]). So `R`'s part below the line and the line's
 /// continuation past the vertex hold no boundary, and, meeting the
 /// vertex's outside, lie outside the face: the face's part of the cell
 /// is in `R` at `y ≥ 0`, and its points on the line are the line's edge.
-/// The line's own far end needs no span check: it is out of reach.
+/// The line's own far end needs no span check: it is out of `R`, refused
+/// in reach unless it is also the other edge's far end, which
+/// [`leaves_line`] does not place strictly off the line it lies on.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -8214,10 +8219,10 @@ fn copy_misses(
     true
 }
 
-/// **The end of a corner's other edge `o` that is not its vertex `v`**:
-/// the one vertex but `v` a corner reading admits in reach, where it
-/// decides `o` strictly on the read edge's face side over its whole
-/// length there ([`present_corner`], step 1). A closed edge's is `v`.
+/// **The end of a corner's other edge `o` that is not its vertex `v`**
+/// (`v` itself for a closed edge): admitted in reach by each corner
+/// reading that decides `o` strictly on the read edge's face side over
+/// its whole length there ([`present_corner`], step 1).
 fn far_end(o: &Rim, v: VertexKey) -> VertexKey {
     if o.ends[0] == v { o.ends[1] } else { o.ends[0] }
 }
@@ -8242,8 +8247,8 @@ fn reach_holds_only(
 
 /// **[`reach_holds_only`] at a corner, less the walls beside it**
 /// ([`walls_beside`] over the reach of the rectangle `reach` and of the
-/// cell, `vertices` the ones admitted), for the corner's reading to
-/// decide off its line ([`present_line_corner`]).
+/// cell, `vertices` the ones admitted), for a line corner to decide off
+/// its line ([`present_line_corner`], [`present_plane_corner`]).
 fn corner_beside(
     piece: &Piece<'_>,
     reach: &Presented<'_>,

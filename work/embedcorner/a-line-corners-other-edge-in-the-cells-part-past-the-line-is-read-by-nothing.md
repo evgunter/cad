@@ -29,9 +29,13 @@ into `P`, which the presentation leaves out.
 
 It needs the face's extent to reach past the line elsewhere: a cell past
 the extent is clipped by the sheet first (`sheets`). The unit rows widen
-the extent for this reason (`by_ruling`). The far end of `O` is not
-affected: if it lies in `P`, the wall leaving it is in `whole` past the
-line, and `wall_within` refuses it.
+the extent for this reason (`by_ruling`). If the far end of `O`
+lies in `P`, the wall leaving it is in `whole` past the line, and
+`wall_within` refuses it. The short-other-edge unit widens the hazard in
+one case. `O` enters `P` from outside `R`, and its far end `F` lies out
+of the cell but in reach. Before that unit, `F` in reach refused the
+cell, by accident. Now `F` is admitted, the wall leaving it lies outside
+`whole`, and nothing reads it.
 
 ## What a fix needs
 
