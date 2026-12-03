@@ -205,7 +205,13 @@ be green having EXECUTED nothing: `cargo clippy --all-targets` and
 them, so a root whose only gate row is one of those has its assertions
 type-checked and never evaluated — read a row for what it *runs*, not
 for what it names. So: merge
-origin/main immediately before opening a PR and whenever main moves;
+origin/main immediately before opening a PR and again whenever the PR goes
+CONFLICTING (`mergeable_state` `dirty`) — not merely because main moved, since
+a PR run already tests the PR merged with main, and every push cancels the run
+in flight (`cancel-in-progress`; on 2026-12-02 about half of all CI
+job-minutes were runs cancelled this way, 72% of PR runs never finishing).
+Hold tracker and log commits until the run in flight concludes, then push
+them together;
 after any push, confirm jobs are actually RUNNING by reading the
 workflow **runs** list, not the PR's checks list; re-roll with a real
 code commit (an empty commit classifies docs-only); and verify coverage
