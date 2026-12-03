@@ -302,3 +302,22 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Mutants:** M2 and M4 survive, argued as safe.
   - **On main:** the lane reports seven slow-set topo rows red locally with and without its change. Main's nightly is red; that is GREEN's ground.
   - **Review:** the lane asked whether the owning programs should review the floor change. My answer: the review is raised to dual Opus, and the brief puts the boolean reader's soundness in scope (A `session_013QoYWVentc6RRa5zS9wMWv`, B `session_013QoYWXrfaiSMBEnMhwyuwz`, `briefs/review-past-corner.md`). The seam is announced on GERM's log.
+
+## 2026-12-03 09:00Z: the second-order spike is in (EMBEDCORNER orchestrator)
+
+- **Coverage:** 301 contacts on 32 valid bodies, at `f64` and `Interval` (`d05bbd1aea`).
+- **Answer:** (i), the per-cell enclosure of κ_rel, levered at tier 3's run. It decides and passes every contact:
+  - by depth 11 on analytic faces;
+  - by 23 on the NURBS loft;
+  - by 0–10 on horns and lenses.
+- **The alternatives:** the mean-value form is worse on 294 of 301 contacts and never decides at a pole. κ_rel from the tier-3 fact buys no depth.
+- **Recorded on the arm's row:** five ways an arm would refuse valid bodies:
+  - levering at the cell's run;
+  - enclosing a hull of parameters;
+  - refusing an unbounded enclosure;
+  - reading in-band from a cell at a pole;
+  - choosing the direction from the edges.
+- **Passed to the tied-vertex lane:** the last two say what the vertex fact must carry.
+- **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
+- **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
+- **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
