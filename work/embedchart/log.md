@@ -295,3 +295,8 @@ Round 2 asks both whether the clause certifies a zero-angle tangency at its sagi
 - **Ratified text:** certifying the lens needs a sentence added to DESIGN's `[topology.tiers]` clause. Its "run times the angle's sine" is zero at a tangency, and the clause defines its own lever, so `[tolerance.epsilon]`'s 1/κ_rel does not override it.
 
 That makes it Ev's question. Next step is an `[ev]` PR.
+
+## 2026-12-03 06:20Z
+
+- Lens fork converged in round 2 (both designers): build the pencil product now, the second-derivative rule later on a witness; certifying needs a sentence in `[topology.tiers]`'s finished-body clause, so `[ev]` PR 8077 asks it, with the fork-log row's recommendation half. Rounds on `analysis/design-fork/node-lens`. Designers kept until Ev answers.
+- Still running: sphere-corner fix (8049), torus merge of main (8053), fold-back (8073 draft), node-corner reviewer A, sphere-split-cost.
