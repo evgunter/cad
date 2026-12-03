@@ -2,11 +2,12 @@
 id: a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order
 kind: issue
 title: At a cylinder node where both ellipses are shared, the two faces are a lens pinched to the vertex, coincident to first order: only a second-order reading parts them
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: H
-refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052]
+branch: embedchart/lens-pencil
+refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052, 8097]
 ---
 
 
@@ -33,3 +34,23 @@ The orchestrator weighs this with designers before any unit is dispatched.
 The lens rests on PR 8059's `[topology.tiers]` sentence: a contact leaving along one tangent ray is read one order up, at edges and vertices, and the lens node is such a tied vertex. "The two curvatures decided apart" is read off what the faces share: the relative curvature vanishes along both shared arcs and is decided strictly between them. Ev: "the proposal sounds good! and i have no strong opinion on decision 2, so that is fine."
 
 Build the pencil product (both designers): on one cylinder's face, the other's carrier equals μ·P₊·P₋ + R, with R enclosed over the face's image and decided within the band; each plane is signed at first order. The second-derivative rule waits for a witness. Interim, built by node-corner's fix pass on PR 8052: `Uncertified { shared: Vertex(V), arm: SecondOrder }`. Implementer notes from the designers (`analysis/design-fork/node-lens`, round2-A/B): `corner_of`'s both-shared case must admit the one-arc presentation; the cone needs its quadratic form on one nappe; `turn_read` per arc; separator 1 runs only under `two && creased`, so check tier 3's classes on the node arcs first; `parts`'s doc needs one sentence on a carrier moved by ε. Build after PR 8052 lands, and coordinate with EMBEDCORNER, which builds 8059's arm.
+
+## Typed (node-corner fix pass, 2026-12-03)
+
+Both designers of the lens fork (PR 8077) agree on the remainder
+whichever way it goes: the lens refuses typed, not as an unread corner.
+PR 8052 does that and builds no reading. `injective::lens` names a pair
+already stuck together at a vertex `V` where both faces share two
+crease edges whose chart curves lean apart at `V` by a decided amount
+(`curves_lean`): `departure` then refuses
+`Uncertified { shared: Vertex(V), arm: SecondOrder }` instead of
+`Departure` at the shared edge. The existing types say it: no new
+variant (`CertificateArm::SecondOrder`'s doc now names a lens's vertex
+beside a wedge-0/2π edge). Pinned by
+`self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`
+(`∖`, every pose, both scalars: `Uncertified SecondOrder at a vertex`).
+The arm itself is the pencil product above, built after PR 8052 lands.
+
+## Sequencing (EMBEDCHART orchestrator, 2026-12-03)
+
+PR 8052 has merged. The pencil arm is dispatched after EMBEDCORNER's PR 8097 (`embedcorner/tied-vertex`, this row's 8059 arm) lands: 8097 keeps a tied vertex in the verdict as a fact of the vertex, and the embedding question reads "a tied vertex" from there, so the lens arm reads that fact rather than deciding the tie a second time.
