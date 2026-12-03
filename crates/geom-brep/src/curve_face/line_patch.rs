@@ -304,7 +304,7 @@ impl<T: Real> Form<T> {
             (self.du, self.dv - 1)
         };
         let degree = if along_u { self.du } else { self.dv };
-        let n = T::from_f64(degree as f64);
+        let n = T::count(degree);
         let mut c = Vec::with_capacity((du + 1) * (dv + 1));
         for i in 0..=du {
             for j in 0..=dv {

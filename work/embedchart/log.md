@@ -332,3 +332,25 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - Torus lane archived after its final report. It filed `the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric` (P2): since PR 8050 the lens and pierced-ring body rows run 73 s / 84 s against 7 s / 1 s. That is the second cost regression traced to 8050, beside the off-axis sphere's 247 splits; read the two together when sphere-split-cost reports.
 - Fold-back implementer archived; its gate's five reds are all main's and filed (cone frame census, nappes 1e-12, prism corner 1e-12, impeller digest, tess-lint baseline). Fold-back reviewers running mutants: A reports M2–M4 surviving the unit rows, B M1 and M4 of 15.
 - Sphere-corner re-running `sphere_face_flips` at a fixed seed after a killed build. Node-corner fix pass on its mutant sweep. Sphere-split-cost re-running its after-tour (OOM-killed).
+
+## 2026-12-03 09:18Z
+
+- Fold-back: reviewer A done (report read when B is in); B running mutants (M1, M4 survive all rows so far). Sphere-corner: census at head matches base; tour walk running, merge after. Node-corner fix pass: census and head CI running. Sphere-split-cost: tour walk identical before and after; checking its merge against 8049.
+
+## 2026-12-03 09:50Z
+
+- Sphere-corner: head tour walk 82/85 (main's count); base walk building to compare verdicts. Fold-back: B's 15 mutants done, building a merge with 8052 for the conflict note. Node-corner fix pass: census and head CI running. Sphere-split-cost: census before/after done; clippy and the conic-centre census running.
+
+## 2026-12-03 10:25Z
+
+- Sphere-split-cost: PR 8108 at b812c1c362. Cause: since 8050 a sphere's stored chart reads the off-axis circle's projected row by enclosure, which shadowed the pose (tried only where the stored chart failed); along a `Form::Row` side the carrier signs nothing, so only the circle's plane parts the pair, in half-size cells. Fix: try the poses where the stored chart presents a side by enclosure alone. 123 splits against the measured 129 (main 247); pin not raised; census verdicts identical; tour identical. Filed P2: neither the pose nor the row dominates on two bodies. Single review dispatched (`briefs/review-sphere-split-cost.md`, a2a9ccef1c; `session_01BJC3B1Az2pCCYeg7xjpfUa`). Row to review.
+- The torus body rows' 8050 cost (73 s / 84 s) is a different shape: a torus has no pose, and a spiric's `Form::Row` cost is its own by construction (8108's sweep). It stays its own row.
+- Sphere-corner: base tour walk still building. Fold-back B: committing probes. Node-corner fix pass: before-tree census and CI running.
+
+## 2026-12-03 10:58Z
+
+- Fold-back (PR 8073): both reviews APPROVE-WITH-FIXES at 7d874f5564, no false certificate. Both found `through_of`'s `stops && conic` refusal load-bearing and pinned by nothing, and `graph_read`'s unclipped fall-through reachable for a stops row; B demonstrated it on a local merge with 8052 (a curved `O` decided onto the face side falls through, `R` holds a face point past the column). B also found a band-wide gap: `R` clipped at `vc.hi()` while `O`'s column is decided only to within the band. Several guards pinned only by slow body rows. Fix brief `briefs/fix-fold-back.md` (5c046cb1f4); fix pass `session_01BJC3B3pwcBqSCbHr2oEBvF`; reviewers archived. Node-corner's fix pass told of the coupling (whichever lands second keeps the `th.stops` guard).
+- Sphere-corner (PR 8049): census and tour unchanged against base; it conflicts with main after 8053 and 8059, so the lane is merging main. Merge when CI is red only on main's rows.
+- Sphere-split-cost (PR 8108): reviewer running; the implementer re-running a kernel-test red that is green locally on latest main.
+
+- 2026-12-03 11:30Z check-in. 8049 (sphere-corner) at ddbcbfed0d after main merge, 322/322 local; CI running. 8052 node-corner fix pass running census/CI (head 7344d302e2). 8073 fold-back fix pass: 332/333 rows, mutant sweep running. 8108 sphere-split-cost: reviewer running census door and mutants; implementer idle (kernel red reproduces on main).
