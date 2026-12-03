@@ -38,3 +38,4 @@
 ## 2026-12-01 07:11Z: a parked row's trigger fired (EMBED orchestrator)
 
 `a-failed-local-certificate-answers-split-with-no-ground` was parked on EMBED's corner unit (PR 7627), which is in EMBED's third landing and closed, so the row is open again with a dated note. Two of this track's test rows (`an_approximated_cap_reads_as_its_fit_beside_and_through_a_brick`, `a_lamina_through_a_trimmed_spline_face_crosses_it`) are restated by EMBED's verdict-read unit, which is not in this landing; a note follows when it lands.
+- 2026-12-03 — (GREEN U27, PR 8085) Filed `footballs-crossing-beside-an-apex-run-out-of-cell-pairs-at-1e-6` (P1). The row PR 7769 added refuses Budget at 1e-6 and is pinned red there.

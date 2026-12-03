@@ -124,3 +124,4 @@ Signed: (CARVE orchestrator)
   - **Filed:**
     - `a-strut-rings-side-is-read-from-its-own-germ` (P3): the germ reading, for what the door cannot read, with its plumbing.
     - `the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12` (P2): at 1e-12 each op runs from 13 to past 20 minutes, the ball-first ones on main too; there they are an ignored row of their own.
+- 2026-12-03 — (GREEN U27, PR 8085) Filed `a-whole-ball-sunk-into-the-donut-builds-its-union-across-the-faces-crossing-at-1e-6` (P1), bisected to PR 7414 (`lathe/full-revolve-one-band`). `torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance` is pinned red at 1e-6 on it.
