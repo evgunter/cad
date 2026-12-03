@@ -33,8 +33,8 @@
 //!   other's, so a coincidence can only happen on the shared cell, where
 //!   `f` is injective. The separators and their order are listed at
 //!   [`departure`].
-//! - **Second order**, at a wedge-0/2π edge, is not built: such an edge
-//!   refuses typed, naming it.
+//! - **Second order**, at a wedge-0/2π edge or at the vertex of a lens
+//!   ([`lens`]), is not built: such a pair refuses typed, naming it.
 //!
 //! Each arm's sign is read off a [`Presented`] face: the face's part of
 //! the cell written as the image of a rectangle on whose sides the shared
@@ -43,11 +43,10 @@
 //! on a torus, over the minor angle, [`present_wall`]), and a derivative
 //! across those sides or that curve. At a corner where a curved edge
 //! meets another, the shared one is read alone, through the vertex,
-//! where the other is decided to leave onto its face side; where a
-//! straight other is not (a tangent joint, a reflex one), or a curved
-//! other is not on a chart with no periodic axis, the two are read as
-//! one run, a graph over one chart axis through the vertex
-//! ([`present_corner`]). At a vertex the pair shares alone, a corner
+//! where the other is decided to leave onto its face side. Otherwise the
+//! two are read as one run, a graph over one chart axis through the
+//! vertex ([`present_corner`]): a straight other on any chart, a curved
+//! one on a chart with no periodic axis only. At a vertex the pair shares alone, a corner
 //! of a line and a curve, or of two curves, is the quadrant of an
 //! affine chart about it ([`present_vertex_corner`],
 //! [`present_curves_corner`]).
@@ -9112,10 +9111,11 @@ fn graph_read(
             } else {
                 // A curved next edge is read alone where it is decided onto
                 // the face's side; else, on a chart with no periodic axis,
-                // with the curve as one run, or not at all.
+                // with the curve as one run, or not at all. A curved other
+                // edge is no plane's line, so no `corner.run` here.
                 let leaves =
                     leaves_curve(piece, th, column, tau, rising, above, vertex, (x, y), band);
-                if !th.corner.run && leaves == Some(Leaves::Face) {
+                if leaves == Some(Leaves::Face) {
                     None
                 } else if periodic_axes(surface) != [false; 2] {
                     return match leaves {
@@ -10598,11 +10598,15 @@ fn departure(
     if let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
+        let (shared, arm) = lens(x, y, near, band)
+            .map_or((shared, CertificateArm::Departure), |v| {
+                (SharedCell::Vertex(v), CertificateArm::SecondOrder)
+            });
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
             shared,
-            arm: CertificateArm::Departure,
+            arm,
         });
     }
     let (Ok(px), Ok(py)) = (&px, &py) else {
@@ -10866,6 +10870,47 @@ fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option
         Ok(Presentation::Pair(..) | Presentation::Vacuous) => None,
         Err(Unpresented::Local | Unpresented::Collapsed(_)) => None,
     }
+}
+
+/// **The vertex of a lens the pair holds**, if any: a vertex `V` of
+/// the shared cell at which the two faces share two edges, each a
+/// crease (tier 3's class along it, so the faces' carriers are two
+/// surfaces), whose chart curves on the first face lean apart at `V` by
+/// a decided amount ([`curves_lean`]). Both carriers hold both curves,
+/// so both are tangent at `V` to the plane the curves' tangents span:
+/// the faces are coincident there to first order, which no first-order
+/// arm parts, and what would is a second-order reading at a vertex,
+/// which is not built
+/// (`work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
+/// PR 8077). It names the refusal of a pair already stuck together; it
+/// decides nothing.
+fn lens(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<VertexKey> {
+    near.vertices.iter().copied().find(|&v| {
+        let shared: Vec<&Rim> = x
+            .boundary
+            .edges
+            .iter()
+            .filter(|r| {
+                r.ends[0] != r.ends[1]
+                    && r.ends.contains(&v)
+                    && y.boundary.edges.iter().any(|o| o.key == r.key)
+                    && matches!(class_of(x, r.key), Some(crate::EdgeClass::Crease(_)))
+            })
+            .collect();
+        let &[e, f] = shared.as_slice() else {
+            return false;
+        };
+        let chart = |r: &Rim| match r.uses.as_slice() {
+            [u] => chart_curve(x.surface, r, u, band),
+            _ => None,
+        };
+        let (Some(ce), Some(cf)) = (chart(e), chart(f)) else {
+            return false;
+        };
+        curves_lean(x, v, [(e, &ce), (f, &cf)])
+            .and_then(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band))
+            .is_some()
+    })
 }
 
 /// **Whether two stuck parts are stuck at a common point both cells
@@ -22534,7 +22579,7 @@ mod presentation_rows {
         );
     }
 
-    /// **A curved next edge on a chart with a periodic axis is not read
+    /// **A curved next edge on a chart with a periodic axis is read alone, never
     /// as a run** ([`reading`]): the same curve and cell, the rim replaced
     /// by the harmonic `v = 0.4 + 0.1·cos t`, `u = −t`, reaching the vertex
     /// `(0, ½)` from `u = 2.5`. It leaves the vertex onto the curve's face
@@ -22545,7 +22590,7 @@ mod presentation_rows {
     /// curved next edge is read as a run on a cylinder's chart, whose
     /// lifts by whole turns no run reading holds apart.
     #[test]
-    fn a_curved_next_edge_on_a_periodic_chart_is_not_read() {
+    fn a_curved_next_edge_on_a_periodic_chart_is_read_alone_and_never_as_a_run() {
         let a = phase();
         let mut curve = harmonic_rim(
             10,
@@ -22607,6 +22652,148 @@ mod presentation_rows {
                 read(got)
             );
         }
+    }
+
+    /// **[`a_curved_next_edge_on_a_periodic_chart_is_read_alone_and_never_as_a_run`]'s
+    /// face, its next edge replaced** by `next`, from vertex 3 (at `t0`) to
+    /// the vertex 1 (`t = 0`).
+    fn periodic_beside(next: Harmonic, t0: f64) -> Boundary {
+        let a = phase();
+        let mut curve = harmonic_rim(
+            10,
+            [2, 1],
+            harmonic([0.0, -0.4], 1.0, (a.sin(), a.cos(), 0.0)),
+            (-1.5, 0.0),
+        );
+        curve.uses[0].plus = false;
+        let far = ChartCurve::harmonic_for_tests(next).at(at(t0));
+        let next = harmonic_rim(11, [3, 1], next, (t0, 0.0));
+        Boundary {
+            sense: true,
+            edges: vec![curve, next],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(0.0, 0.5)),
+                (vertex(2), on_cyl(-1.5, -0.4 + (a - 1.5).sin())),
+                (vertex(3), on_cyl(mid(far[0]), mid(far[1]))),
+            ]),
+            extent: Some([(-1.6, 7.0), (-1.5, 0.7)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// The cells of [`periodic_beside`] about the vertex `(0, ½)` in which
+    /// the face is presented, by the shared curve (edge 0), as `u × v`.
+    fn presented_beside(b: &Boundary, cells: &[CellUv]) -> Vec<String> {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        cells
+            .iter()
+            .filter_map(|&(u, v)| {
+                let piece = Piece {
+                    face: FaceKey::default(),
+                    surface: &s,
+                    whole: false,
+                    boundary: b,
+                    u,
+                    v,
+                    local: &local,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                let got = present_chart(&piece, &[0], &[vertex(1)], band());
+                matches!(&got, Ok(Presentation::Of(_)))
+                    .then(|| format!("{u:?} × {v:?}: {:?}", read(got)))
+            })
+            .collect()
+    }
+
+    /// A cell's chart rectangle, `u × v`.
+    type CellUv = ((f64, f64), (f64, f64));
+
+    /// Four cells about [`periodic_beside`]'s vertex.
+    const BESIDE_CELLS: [CellUv; 4] = [
+        ((-0.02, 0.02), (0.48, 0.52)),
+        ((-0.005, 0.005), (0.495, 0.505)),
+        ((0.0, 0.02), (0.49, 0.52)),
+        ((-0.01, 0.03), (0.47, 0.53)),
+    ];
+
+    /// **A next curve whose copy a turn back crosses the cell is not read
+    /// alone**: [`periodic_beside`]'s next edge runs on more than a whole
+    /// turn, its copy one turn back passing through the cell at
+    /// `v ≈ 0.513`, above the shared curve continued (the side the face is
+    /// not on). The control, the same edge short of a turn, is read alone
+    /// in those cells. Red if a copy by whole turns of the next edge is
+    /// let into the cell; [`sheets`] refuses it first (two copies of the
+    /// extent), so the copy scan of the walk from the vertex is defence.
+    #[test]
+    fn a_next_curve_whose_copy_a_turn_back_crosses_the_cell_is_not_read_alone() {
+        let short = periodic_beside(harmonic([0.0, 0.4], -1.0, (0.1, 0.0, 0.0)), -2.5);
+        assert!(
+            !presented_beside(&short, &BESIDE_CELLS).is_empty(),
+            "the control is read alone"
+        );
+        let long = periodic_beside(
+            harmonic([0.0, 0.4], -1.0, (0.1, 0.0, -0.002)),
+            -(core::f64::consts::TAU + 0.3),
+        );
+        let got = presented_beside(&long, &BESIDE_CELLS);
+        assert!(got.is_empty(), "read with a copy across R: {got:#?}");
+    }
+
+    /// **A next curve tangent to the shared one continued at the vertex,
+    /// falling under it to second order, is not read alone**: its height's
+    /// rate is zero at the vertex. Red if [`reading`] offers a curve beside
+    /// a curve on a periodic chart where they lean on each other by no
+    /// decided amount and a cell then reads it.
+    #[test]
+    fn a_next_curve_tangent_to_the_shared_one_is_not_read_alone() {
+        let a = phase();
+        let k = 0.05;
+        let b = periodic_beside(
+            Harmonic {
+                p0: [iv0(0.0), iv0(-0.4 - k)],
+                pa: [iv0(0.0), iv0(a.sin() + k)],
+                pb: [iv0(0.0), iv0(-a.cos())],
+                pl: [iv0(-1.0), iv0(0.0)],
+            },
+            -2.0,
+        );
+        let got = presented_beside(&b, &BESIDE_CELLS);
+        assert!(got.is_empty(), "tangent next read alone: {got:#?}");
+    }
+
+    /// **A next curve whose height over the shared one changes sign in `R`
+    /// is not read**: it leaves the vertex onto the face's side, under the
+    /// curve continued, and crosses back above it at `u ≈ 0.09`, inside
+    /// cells reaching `u = 0.2` and `0.12`. Smaller cells, before the
+    /// crossing, read it alone. Red if the walk from the vertex reads a
+    /// piece past the crossing as rising.
+    #[test]
+    fn a_next_curve_crossing_back_over_the_shared_one_in_r_is_not_read() {
+        let k = 2.0;
+        let b = periodic_beside(
+            Harmonic {
+                p0: [iv0(0.0), iv0(0.5 + k)],
+                pa: [iv0(0.0), iv0(-k)],
+                pb: [iv0(0.0), iv0(-0.3)],
+                pl: [iv0(-1.0), iv0(0.0)],
+            },
+            -0.5,
+        );
+        let got = presented_beside(
+            &b,
+            &[((-0.02, 0.2), (0.45, 0.6)), ((-0.01, 0.12), (0.48, 0.56))],
+        );
+        assert!(got.is_empty(), "read across a crossing: {got:#?}");
+        assert!(
+            !presented_beside(&b, &BESIDE_CELLS).is_empty(),
+            "small cells read it alone"
+        );
     }
 
     /// **The same, on a plane, is one run**: the quarter disc's line
@@ -26494,8 +26681,9 @@ mod presentation_rows {
                 // its face side ([`leaves_curve`]), presents a superset:
                 // sound where no point of the face in the cell lies across
                 // that conic continued.
-                let across = face_across_read(&poly, re, &o, cell, shared);
-                if !(alone_on_two_conics(&b, cell, shared) && across.is_none()) {
+                let across = alone_on_two_conics(&b, cell, shared)
+                    .map(|claim| face_across_read(&poly, re, &o, cell, shared, claim));
+                if !matches!(across, Some(None)) {
                     presented.push(format!(
                         "{o:?} in {cell:?}, edge {shared} shared: {got:?} ({wrong:?}, {across:?})"
                     ));
@@ -26508,9 +26696,14 @@ mod presentation_rows {
         );
     }
 
-    /// Whether [`on_two_conics`]'s presentation is the shared conic read
-    /// alone: a curved zero with nothing past the vertex and no run.
-    fn alone_on_two_conics(b: &Boundary, (u, v): ((f64, f64), (f64, f64)), shared: usize) -> bool {
+    /// **[`on_two_conics`]'s presentation where it is the shared conic
+    /// read alone**: a curved zero with nothing past the vertex and no
+    /// run, as the rectangle `x × y` and the side the curve is on.
+    fn alone_on_two_conics(
+        b: &Boundary,
+        (u, v): ((f64, f64), (f64, f64)),
+        shared: usize,
+    ) -> Option<Claim> {
         let s = floor();
         let ball = chart_ball(&s, u, v);
         let local = Local::of(b, ball, band());
@@ -26524,23 +26717,64 @@ mod presentation_rows {
             local: &local,
             ball,
         };
-        matches!(present_plane(&piece, &[shared], &[], band()),
-            Ok(Presentation::Of(q)) if matches!(&q.zero,
-                Zero::Curve(_, c) if c.past.is_none() && c.run.is_none()))
+        match present_plane(&piece, &[shared], &[], band()) {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(side, c) if c.past.is_none() && c.run.is_none() => Some(Claim {
+                    x: q.x,
+                    y: q.y,
+                    side: *side,
+                }),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
-    /// **A point of [`two_conics`]'s face in the cell across its shared
-    /// conic continued**, if any, on a 60 × 60 grid: inside the circle
-    /// (edge 0, whose face side the loop's clockwise run puts outside),
-    /// or across the next conic (edge 1: outside it where it runs
-    /// clockwise, inside where counter-clockwise, its face on its left).
+    /// What a presentation of the shared conic read alone claims: the
+    /// face's part of the cell lies in `x × y`, past the conic's run
+    /// continued through the vertex, a graph over the axis `side` does not
+    /// name, on the side `side` names.
+    #[derive(Clone, Copy, Debug)]
+    struct Claim {
+        x: (f64, f64),
+        y: (f64, f64),
+        side: Side,
+    }
+
+    /// **Where a presentation of [`two_conics`]'s face reading its shared
+    /// conic alone misreads the cell**, if anywhere: a point of the face
+    /// in the cell outside the claim's rectangle or across the run that
+    /// was read, continued, from the side the claim names (`claim`).
+    ///
+    /// The run is the shared conic walked from the vertex both ways while
+    /// its column coordinate keeps one direction, at arc steps of
+    /// `δ = 10⁻⁴` of the cell's narrower side, until it leaves the cell's
+    /// columns; one that turns back first is no graph across the cell, a
+    /// misread. `g` is its polyline, within far less than `δ` of the conic.
+    /// The depth of a point is how far it lies across `g`, along the axis
+    /// the claim names. Then two passes, on the face's model (the
+    /// loop's own conics, and [`two_conics`]'s polyline for membership):
+    ///
+    /// 1. every edge of the loop, at arc steps of `δ` near the cell, read
+    ///    for a point in the cell deeper than `δ`; so the loop enters no
+    ///    part of the cell deeper than `1.5δ` (each point of an edge is
+    ///    within `δ/2` of a sample);
+    /// 2. the cell's side on the wrong side, at column steps of `δ`: each
+    ///    run of columns at which that side is deeper than `1.5δ` holds a
+    ///    region of the cell across `g` that the loop does not enter
+    ///    (pass 1), so of one membership, read at its middle. Every
+    ///    column of such a region reaches that side.
+    ///
+    /// So any face point in the cell deeper than `1.5δ` across `g` is
+    /// found. The three walks are bounded by the cell, not a grid.
     fn face_across_read(
         poly: &[(f64, f64)],
         re: f64,
         o: &NextConic,
-        (u, v): ((f64, f64), (f64, f64)),
+        cell: ((f64, f64), (f64, f64)),
         shared: usize,
-    ) -> Option<(f64, f64)> {
+        claim: Claim,
+    ) -> Option<String> {
         let area: f64 = (0..poly.len())
             .map(|i| {
                 let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
@@ -26556,23 +26790,141 @@ mod presentation_rows {
                 .count();
             (n % 2 == 1) == (area > 0.0)
         };
-        let across = |(x, y): (f64, f64)| match shared {
-            0 => (x - (1.0 - re)).hypot(y) < re,
-            _ => {
-                let (c, (ux, uy)) = (o.centre(), o.u_ref);
-                let (wx, wy) = if o.cw { (uy, -ux) } else { (-uy, ux) };
-                let (dx, dy) = (x - c.0, y - c.1);
-                let q = ((dx * ux + dy * uy) / o.a).powi(2) + ((dx * wx + dy * wy) / o.b).powi(2);
-                if o.cw { q < 1.0 } else { q > 1.0 }
+        let ((u0, u1), (v0, v1)) = cell;
+        let in_cell = |(x, y): (f64, f64)| u0 <= x && x <= u1 && v0 <= y && y <= v1;
+        let (cx, cy) = (claim.x, claim.y);
+        if !(cx.0 <= u0 && u1 <= cx.1 && cy.0 <= v0 && v1 <= cy.1) {
+            return Some(format!("the cell {cell:?} is not in the claim's {claim:?}"));
+        }
+        // The axis the run is a graph along, and the face's side of it.
+        let (along_x, beyond) = match claim.side {
+            Side::XLo => (true, 1.0),
+            Side::XHi => (true, -1.0),
+            Side::YLo => (false, 1.0),
+            Side::YHi => (false, -1.0),
+        };
+        let col = |p: (f64, f64)| if along_x { p.1 } else { p.0 };
+        let alg = |p: (f64, f64)| if along_x { p.0 } else { p.1 };
+        let (cols, alongs) = if along_x {
+            ((v0, v1), (u0, u1))
+        } else {
+            ((u0, u1), (v0, v1))
+        };
+        let delta = 1e-4 * (u1 - u0).min(v1 - v0);
+        let upper = |t: f64| (1.0 - re + re * t.cos(), re * t.sin());
+        let (run_at, run_speed): (&dyn Fn(f64) -> (f64, f64), f64) = if shared == 0 {
+            (&upper, re)
+        } else {
+            (&|t| o.at(t), o.a.max(o.b))
+        };
+        // The run, walked from the vertex (`t = 0` on both conics).
+        let vertex = (1.0, 0.0);
+        let dt = delta / run_speed;
+        let mut g = vec![(col(vertex), alg(vertex))];
+        let mut ways = [0.0; 2];
+        for (w, dir) in [1.0, -1.0].into_iter().enumerate() {
+            let mut prev = col(vertex);
+            for k in 1.. {
+                let p = run_at(dir * dt * f64::from(k));
+                let step = col(p) - prev;
+                if ways[w] == 0.0 {
+                    ways[w] = step.signum();
+                } else if step.signum() != ways[w] {
+                    return Some(format!("the run turns back at {p:?}, inside the cell"));
+                }
+                g.push((col(p), alg(p)));
+                prev = col(p);
+                if col(p) < cols.0 - delta || col(p) > cols.1 + delta {
+                    break;
+                }
+            }
+        }
+        if ways[0] == ways[1] {
+            return Some("the run is no graph through the vertex".to_owned());
+        }
+        g.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let g_at = |c: f64| {
+            let i = g.partition_point(|q| q.0 < c).clamp(1, g.len() - 1);
+            let (a, b) = (g[i - 1], g[i]);
+            a.1 + (c - a.0) / (b.0 - a.0) * (b.1 - a.1)
+        };
+        let depth = |p: (f64, f64)| -beyond * (alg(p) - g_at(col(p)));
+        // Pass 1: the loop's edges near the cell.
+        let edge_end = o.at(o.sweep);
+        let far = upper(core::f64::consts::PI);
+        let line = |s: f64| {
+            (
+                edge_end.0 + (far.0 - edge_end.0) * s,
+                edge_end.1 + (far.1 - edge_end.1) * s,
+            )
+        };
+        let line_len = (far.0 - edge_end.0).hypot(far.1 - edge_end.1);
+        // Each edge: its point at a parameter, its span, its greatest speed.
+        type Traced<'f> = (&'f dyn Fn(f64) -> (f64, f64), (f64, f64), f64);
+        let edges: [Traced<'_>; 3] = [
+            (&upper, (0.0, core::f64::consts::PI), re),
+            (&|t| o.at(t), (0.0, o.sweep), o.a.max(o.b)),
+            (&line, (0.0, 1.0), line_len),
+        ];
+        let dist = |(x, y): (f64, f64)| {
+            let dx = (u0 - x).max(x - u1).max(0.0);
+            let dy = (v0 - y).max(y - v1).max(0.0);
+            dx.hypot(dy)
+        };
+        let coarse = (u1 - u0).max(v1 - v0);
+        for (at, (t0, t1), speed) in edges {
+            let pieces = ((t1 - t0) * speed / coarse).ceil().max(1.0);
+            for i in 0..pieces as u32 {
+                let (ta, tb) = (
+                    t0 + (t1 - t0) * f64::from(i) / pieces,
+                    t0 + (t1 - t0) * f64::from(i + 1) / pieces,
+                );
+                // Every point of the piece is within its arc length of `ta`.
+                if dist(at(ta)) > speed * (tb - ta) {
+                    continue;
+                }
+                let fine = ((tb - ta) * speed / delta).ceil().max(1.0);
+                for k in 0..=fine as u32 {
+                    let p = at(ta + (tb - ta) * f64::from(k) / fine);
+                    if in_cell(p) && depth(p) > delta {
+                        return Some(format!("the loop's point {p:?} across the run read"));
+                    }
+                }
+            }
+        }
+        // Pass 2: the cell's side across the run, run by run.
+        let wrong_side = if beyond > 0.0 { alongs.0 } else { alongs.1 };
+        let on_side = |c: f64| {
+            if along_x {
+                (wrong_side, c)
+            } else {
+                (c, wrong_side)
             }
         };
-        (1..60)
-            .flat_map(|i| (1..60).map(move |j| (i, j)))
-            .map(|(i, j)| {
-                let f = |(l, h): (f64, f64), k: i32| l + (h - l) * f64::from(k) / 60.0;
-                (f(u, i), f(v, j))
-            })
-            .find(|&p| in_face(p) && across(p))
+        let steps = ((cols.1 - cols.0) / delta).ceil() as u32;
+        let mut start = None;
+        for k in 0..=steps + 1 {
+            let c = (cols.0 + (cols.1 - cols.0) * f64::from(k) / f64::from(steps)).min(cols.1);
+            let deep = k <= steps && depth(on_side(c)) > 1.5 * delta;
+            match (deep, start) {
+                (true, None) => start = Some(c),
+                (false, Some(s)) => {
+                    let m = on_side(0.5 * (s + c));
+                    // A hair inside the cell from its side.
+                    let p = if along_x {
+                        (m.0 + beyond * delta * 0.5, m.1)
+                    } else {
+                        (m.0, m.1 + beyond * delta * 0.5)
+                    };
+                    if in_face(p) {
+                        return Some(format!("the face's point {p:?} across the run read"));
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        None
     }
 
     /// **A curved next edge's run is read up to the columns' far end**
@@ -26605,8 +26957,8 @@ mod presentation_rows {
             presented += usize::from(matches!(got, Read::Of(..)));
             // Read alone ([`leaves_curve`]), a superset, it is held to no
             // point of the face across the conic continued instead.
-            if alone_on_two_conics(&b, cell, shared) {
-                let across = face_across_read(&poly, 1.0, &o, cell, shared);
+            if let Some(claim) = alone_on_two_conics(&b, cell, shared) {
+                let across = face_across_read(&poly, 1.0, &o, cell, shared, claim);
                 assert_eq!(across, None, "edge {shared} shared, read alone: {got:?}");
             } else {
                 assert_eq!(wrong, None, "edge {shared} shared: {got:?}");
@@ -26697,14 +27049,17 @@ mod presentation_rows {
     }
 
     /// **A conic read alone beside a next conic that turns back across
-    /// the columns is not read** ([`leaves_curve`]'s column advance): the
-    /// circle of radius `0.75` through `(1, 0)` shared, the next ellipse
-    /// leaving the vertex onto its face side and turning back across the
-    /// columns within `R`, where its height over the circle continued is
-    /// read off a slope that is no longer the circle's at its column.
-    /// Found by [`corners_of_two_conics_are_read_as_their_loops_at_random`]
-    /// with the advance unread (seed `0x1028a234c56bf30d`). Red if the
-    /// advance is not decided of one sign over the run.
+    /// the columns is not misread** ([`leaves_curve`]): the circle of
+    /// radius `0.75` through `(1, 0)` shared, the next ellipse leaving the
+    /// vertex onto its face side and turning back across the columns
+    /// within `R`. Its height over the circle continued is read with the
+    /// circle's slope over every column, so it holds where the ellipse
+    /// turns back; the column advance is not what keeps this sound. Found
+    /// by [`corners_of_two_conics_are_read_as_their_loops_at_random`] with
+    /// the advance unread (seed `0x1028a234c56bf30d`), where an oracle that
+    /// held the reading to the whole conic flagged the ellipse's own
+    /// continuation past its turning point. Red if either conic read alone
+    /// misreads the face across the run it read ([`face_across_read`]).
     #[test]
     fn a_conic_read_alone_beside_a_next_conic_turning_back_is_not_misread() {
         let o = NextConic {
@@ -26722,14 +27077,52 @@ mod presentation_rows {
         assert!(simple_loop(&poly), "a simple loop");
         for shared in [0, 1] {
             let (got, wrong) = on_two_conics(&b, &poly, cell, shared);
-            let wrong = if alone_on_two_conics(&b, cell, shared) {
-                face_across_read(&poly, 0.75, &o, cell, shared)
-                    .map(|p| format!("the face's point {p:?} across the conic read alone"))
+            let wrong = if let Some(claim) = alone_on_two_conics(&b, cell, shared) {
+                face_across_read(&poly, 0.75, &o, cell, shared, claim)
             } else {
                 wrong
             };
             assert_eq!(wrong, None, "edge {shared} shared: {got:?}");
         }
+    }
+
+    /// **A thin ellipse read alone is held to its run, not to its far
+    /// branch**: the case [`corners_of_two_conics_are_read_as_their_loops_at_random`]
+    /// found at seed `0xdb0f63db193cb900`. The next conic, `0.065` by
+    /// `1.05`, is read alone from the vertex; the face holds a point of
+    /// the cell beyond the conic's far branch, outside the whole ellipse,
+    /// which lies on the side of the run read that the presentation names.
+    /// An oracle that holds the reading to the whole conic flags it; the
+    /// reading claims only the run continued across its rectangle
+    /// ([`face_across_read`]). Red if the presentation is not the conic read
+    /// alone, or misreads the face across that run.
+    #[test]
+    fn a_thin_ellipse_read_alone_is_held_to_its_run_not_its_far_branch() {
+        let o = NextConic {
+            a: 0.064_991_479_426_047_48,
+            b: 1.050_506_372_302_811_4,
+            u_ref: (-0.8, -0.6),
+            cw: false,
+            sweep: 1.273_075_839_391_848_2,
+        };
+        let cell = (
+            (0.992_589_982_581_906_8, 1.318_211_033_484_068_9),
+            (-0.038_810_073_613_057_91, 0.011_577_975_786_083_088),
+        );
+        let (b, poly) = two_conics(0.75, o);
+        assert!(simple_loop(&poly), "a simple loop");
+        let claim = alone_on_two_conics(&b, cell, 1).expect("the ellipse is read alone");
+        // The face's point past the far branch: outside the whole ellipse.
+        let (x, y) = (1.155_400_508_032_987_9, 0.009_898_374_139_445_054);
+        let (c, (ux, uy)) = (o.centre(), o.u_ref);
+        let (dx, dy) = (x - c.0, y - c.1);
+        let q = ((dx * ux + dy * uy) / o.a).powi(2) + ((-dx * uy + dy * ux) / o.b).powi(2);
+        assert!(q > 1.0, "the point is outside the ellipse: {q}");
+        assert_eq!(
+            face_across_read(&poly, 0.75, &o, cell, 1, claim),
+            None,
+            "read alone: {claim:?}"
+        );
     }
 
     /// **Every presentation of a cell at a corner of two conics reads the
@@ -26742,8 +27135,8 @@ mod presentation_rows {
     /// skipped. Six cells about the vertex each, from `0.003` to `0.5` on
     /// each side of it, presented from either edge; every presentation by a
     /// run is read by [`misread`], and one by the shared conic read alone
-    /// ([`leaves_curve`]) holds no point of the face in the cell across
-    /// that conic continued. The oracle is live: reading the next
+    /// ([`leaves_curve`]) holds no point of the face in the cell across the
+    /// run it read, continued, from the side it names ([`face_across_read`]). The oracle is live: reading the next
     /// edge with no advance test, or its reach over the vertex's piece
     /// alone, fails it at every seed tried (9 to 42 misread at effort 1).
     /// Reading it with its other runs not held apart fails it at some
@@ -26796,9 +27189,8 @@ mod presentation_rows {
                     presented += usize::from(matches!(got, Read::Of(..)));
                     // The shared conic read alone is a superset: no point of
                     // the face in the cell across it continued.
-                    let wrong = if alone_on_two_conics(&boundary, cell, shared) {
-                        face_across_read(&poly, re, &o, cell, shared)
-                            .map(|p| format!("the face's point {p:?} across the conic read alone"))
+                    let wrong = if let Some(claim) = alone_on_two_conics(&boundary, cell, shared) {
+                        face_across_read(&poly, re, &o, cell, shared, claim)
                     } else {
                         wrong
                     };

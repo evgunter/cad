@@ -4981,9 +4981,11 @@ fn node_operations<T: Scalar>(r: f64, theta: f64) -> [(&'static str, topo::AtRes
 /// there, parted by a plane through it; two of different walls meet
 /// along one arc, each read by that arc through the node with the other
 /// decided onto its side, and parted by the arc's ellipse's plane. `∖`
-/// refuses `Uncertified { Departure }` at both: its lens, a face of each
-/// wall between the same two arcs, is coincident to first order at the
-/// node, and no reading parts it.
+/// refuses `Uncertified { SecondOrder }` at the node at both: its lens,
+/// a face of each wall between the same two arcs, is tangent there, and
+/// what would part it is a second-order reading at a vertex, not built
+/// (`work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
+/// PR 8077).
 ///
 /// `∪` at `Interval` is pinned refusing away from the nodes, its walk
 /// run to the depth floor at a cap against its own rod's wall across the
@@ -4991,8 +4993,8 @@ fn node_operations<T: Scalar>(r: f64, theta: f64) -> [(&'static str, topo::AtRes
 /// rim (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
 /// red when that is read, and then the pin goes.
 ///
-/// Red if either corner is read by no presentation, or if the lens is
-/// certified.
+/// Red if either corner is read by no presentation, if the lens is
+/// certified, or if it refuses under another name.
 #[test]
 fn a_nodes_corners_hold_and_its_lens_refuses() {
     let builds = [
@@ -5026,8 +5028,8 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
                         same_class(&what, &report, &at_interval);
                         assert_eq!(
                             class(&report.verdict),
-                            "Uncertified Departure at a edge",
-                            "{what}: the lens refuses: {:?}",
+                            "Uncertified SecondOrder at a vertex",
+                            "{what}: the lens refuses at second order: {:?}",
                             report.verdict
                         );
                     }
@@ -10648,7 +10650,7 @@ fn pencil_cut<T: Scalar>(
 /// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`),
 /// so a cut whose corner is read from that arc refuses either way.
 #[test]
-fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
+fn a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below() {
     use geom_brep::certify::{CertCheck, CertifyError};
     use topo::clearance::Embedding;
     use topo::splitting::SplitError;
