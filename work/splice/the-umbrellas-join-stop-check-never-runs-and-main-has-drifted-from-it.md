@@ -2,7 +2,7 @@
 id: the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it
 kind: issue
 title: walls.rs's umbrella check never compiles (the tour lib has test = false), and main has drifted from it: klein walls 3 and 4 name a closed row
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: E

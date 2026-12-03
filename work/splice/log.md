@@ -1981,3 +1981,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Taken:** every item. One retire line per branch; the 1e-12 caption; the "then" cell worded as an analogy; the both-joined claim dropped; the pin wording made true; one private pin helper.
   - Not re-run at 1e-9; that branch's logic is unchanged.
 - 2026-12-03 06:15Z — **State sync for PR 8068:** the unit row is parked on `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`, as the PR leaves it. The model-comparison row rides as the last commit.
+- 2026-12-03 06:25Z — **PR 8068 merged** (`d21a7a0e`, head `29774808`; the model-comparison row is its last commit). The implementer and reviewer sessions are archived. The teapot unit is parked on tesslane's sphere-arm row.
+- 2026-12-03 06:25Z — **`the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it` (P1, E) specced.**
+  - **Tier: orchestrator's read.** The reason: it mounts two existing tests where they compile and re-derives a hand list from what the probes pin; correctness and style are not meaningfully at risk.
+  - It is outside the model comparison (rule 1). Branch `splice/umbrella-check-runs`.
