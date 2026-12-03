@@ -73,3 +73,8 @@ The Fable usage limit was hit at about 14:02 UTC. It resets 2026-12-06 at 14:00 
   - The implementer (Fable, byte 131) was stopped mid-build, with nothing pushed after `b803b89ea4` (10:23 UTC).
   - The build continues in a fresh Opus session from that head.
   - The implementer arm is unfair from the switch on. The row records what was built on Fable up to `b803b89ea4` and excludes the rest.
+  - Its dual review was dispatched during the outage (2026-12-02 19:55 UTC) to two Opus reviewers with no draw, so the reviewer half is not a pairing either. Its row (PR-8019) counts toward neither question.
+
+Units dispatched during this outage, which ran on Opus with no draws and record NO row (rule 12):
+- S3c `spindle holds its sheet` (PR 8043): the implementer was dispatched 2026-12-02 16:14 UTC, and its single FULL review 20:50 UTC, both Opus. It merged 2026-12-03 01:32 UTC.
+- S5 (branch `germ/sizes-s5`, dual tier): dispatched 2026-12-03 01:33 UTC on Opus. It is in flight and stays on Opus as work in flight.
