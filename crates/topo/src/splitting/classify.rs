@@ -145,7 +145,7 @@ fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: B
     let Some((lo, hi)) = reach else {
         return false;
     };
-    let pad = T::from_f64(crate::boxes::sweep_pad(band));
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     // The reach is `n·p`, and the world origin's own offset from the
     // plane turns it into `n·(p − q)`.
     let origin = geom::plane_offset(
@@ -401,8 +401,9 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             }));
         }
         let mut target = edge_key;
-        for t in roots {
-            let t = stored_crossing::<T>(curve.carrier(), t, &surface, band).map_err(refused)?;
+        let span = Span::new(curve.carrier(), params);
+        for place in roots {
+            let t = stored_crossing(&place, &span, &surface, band).map_err(refused)?;
             // Any refusal here (in practice the certification lane's
             // strict-row ResidualExceeded) gets the crossing site
             // attached; the typed Euler error stays nested whole.
@@ -424,42 +425,55 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     Ok(pieces)
 }
 
-/// **A crossing the split stores**: a closed-form root as the table
-/// read it, and a spline's admitted at the storing site as the proposal
-/// it is ([`geom_brep::NurbsLane::admit_crossing`], DUAL-DESIGN DL5.2),
-/// through the scalar's certification lane. A scalar with no lane (a
-/// dual) has no derivative of a spline crossing to store, and refuses
-/// it as not built.
-fn stored_crossing<T: Decide + crate::props::AtRestPolicy>(
-    carrier: &geom::Curve3<T>,
-    t: T,
+/// **A crossing the split stores**: a solved root as the table read it,
+/// and a proposed one through the storing door
+/// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2):
+/// admitted where the scalar certifies, lifted at a dual. Which it is is
+/// the place's shape, whatever the carrier's kind.
+fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
+    place: &geom_brep::curve_face::Place<T>,
+    span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<T, CrossWhy> {
-    use geom_brep::NurbsLaneOf;
-    if !matches!(carrier, geom::Curve3::Nurbs(_)) {
-        return Ok(t);
-    }
-    let door = geom_brep::curve_face::Door::SplineComposite;
-    let Some(lane) = T::nurbs_lane() else {
-        return Err(CrossWhy::Method {
-            door,
-            fault: MeetFault::Unsupported {
-                pose: "a spline crossing is stored only at a scalar that certifies",
-            },
-        });
-    };
-    lane.admit_crossing(carrier, t, surface, band)
-        .map_err(|refused| CrossWhy::Method {
-            door,
-            fault: match refused {
-                geom_core::solved::Unadmitted::Undecided(diag) => MeetFault::Escalated(diag),
-                geom_core::solved::Unadmitted::Off { row, .. } => {
-                    MeetFault::Unsettled(geom_brep::roots::Unsettled::Meter { row })
-                }
-            },
+    use geom_brep::curve_face::{Place, StoreRefusal};
+    use geom_core::solved::Unadmitted;
+    let fault = |door, fault| CrossWhy::Method { door, fault };
+    place
+        .stored(span, surface, band)
+        .map(|(t, _)| t)
+        .map_err(|why| {
+            let door = match place {
+                Place::Proposed(found) => found.door(),
+                // A solved place is stored as it is.
+                Place::Solved { .. } => geom_brep::curve_face::Door::PlaneCrossing,
+            };
+            match why {
+                StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+                | StoreRefusal::FlatSlope(Some(diag)) => fault(door, MeetFault::Escalated(diag)),
+                StoreRefusal::FlatSlope(None) => fault(
+                    door,
+                    MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
+                ),
+                StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => fault(
+                    door,
+                    MeetFault::Unsettled(geom_brep::roots::Unsettled::Meter { row }),
+                ),
+                StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. } => fault(
+                    door,
+                    MeetFault::Unsupported {
+                        pose: "a searched crossing is not stored at this scalar: its side of \
+                               the storing door is not built",
+                    },
+                ),
+                StoreRefusal::Desync => fault(door, MeetFault::Desync),
+            }
         })
 }
+
+/// [`edge_roots`]'s answer: each meeting strictly inside the span at its
+/// place, and whether a meeting sits at an end.
+type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
 
 /// **An edge's meetings with the split plane** ([`insert_crossings`]):
 /// `None` where the carrier lies in the plane or is apart from it; else
@@ -479,14 +493,14 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
     surface: &geom::Surface<T>,
     ends_recorded: (bool, bool),
     band: Band,
-) -> Result<Option<(Vec<T>, bool)>, CrossWhy> {
+) -> Result<Option<EdgeRoots<T>>, CrossWhy> {
     let recorded = ends_recorded.0 || ends_recorded.1;
     let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
         let mut roots = Vec::new();
         let mut at_end = at_end;
         for m in meetings {
             match m.on_span {
-                OnSpan::Inside { t } => roots.push(t),
+                OnSpan::Inside => roots.push(m.place),
                 // An end's meeting by its run stands on that end of the
                 // carrier being on the plane, which is that end's own
                 // vertex's record here: the other end's says nothing of it.
@@ -936,9 +950,9 @@ mod tests {
                     panic!("{label}: {got:?}");
                 };
                 assert!(
-                    (touch.point.z + off * e).abs() <= 1e-6 * e,
+                    (touch.place.point().z + off * e).abs() <= 1e-6 * e,
                     "{label}: the touch at {:?}, not at the nearer extreme {:e}",
-                    touch.point,
+                    touch.place.point(),
                     -off * e
                 );
                 // The belly in the gap.

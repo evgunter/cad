@@ -2235,7 +2235,11 @@ fn overlap_reach<T: Real>(
     b: &crate::cover::FaceCovered<T>,
     band: Band,
 ) -> geom_brep::Reach<T> {
-    geom_brep::Reach::Ball(crate::cover::meet_within(a, b, boxes::sweep_pad(band)))
+    geom_brep::Reach::Ball(crate::cover::meet_within(
+        a,
+        b,
+        boxes::sweep_pad_width(band),
+    ))
 }
 
 /// **The section certificate's per-pair rule** for A's face `fa` (the
@@ -8009,9 +8013,26 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
                 )? == Sign::Positive;
                 for meeting in roots {
-                    let p = meeting.point;
+                    // A circle against a plane is a closed form: solved.
+                    let Some((t, p)) = meeting.place.solved() else {
+                        return Err(corrupt(
+                            "cut-in: a boundary arc's crossing of the cut's meridian plane \
+                             is no closed form",
+                        ));
+                    };
+                    // A meeting an end holds by its run is at that end.
+                    let p = match meeting.on_span {
+                        geom_brep::curve_face::OnSpan::Joined { end, .. } => {
+                            carrier.eval(match end {
+                                geom_brep::curve_pair::SpanEnd::Start => t0,
+                                geom_brep::curve_pair::SpanEnd::Stop => t1,
+                            })
+                        }
+                        geom_brep::curve_face::OnSpan::Inside
+                        | geom_brep::curve_face::OnSpan::End(_) => p,
+                    };
                     let (theta, at_end) = match meeting.on_span {
-                        geom_brep::curve_face::OnSpan::Inside { t } => (t, false),
+                        geom_brep::curve_face::OnSpan::Inside => (t, false),
                         geom_brep::curve_face::OnSpan::End(_)
                         | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
