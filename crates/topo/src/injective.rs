@@ -1471,7 +1471,7 @@ fn tied_apart(
     };
     let (tx, ty) = (tied_side(&psi, qx, v, tie, band), tied_side(&psi, qy, v, tie, band));
     if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED {v:?} {:?}/{:?} rx={:?} ry={:?} x={tx:?} y={ty:?}", x.face, y.face, qx.x, qx.y, qy.x, qy.y);
+        eprintln!("TMPTIED {v:?} {:?}/{:?} rx={:?}x{:?} ry={:?}x{:?} x={tx:?} y={ty:?}", x.face, y.face, qx.x, qx.y, qy.x, qy.y);
     }
     let (Some((sx, lx, hx)), Some((sy, ly, hy))) = (tx, ty) else {
         return false;
