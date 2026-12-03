@@ -99,18 +99,19 @@ pub enum Place<T: Real> {
 /// distance across the surface and says nothing of where along the
 /// carrier it stands; the door that searched states that, and every
 /// reading of where the root stands is decided for all of them
-/// ([`Self::reads`]).
+/// ([`Self::decide_every`]).
 ///
 /// The reach is `arc + zero · lever`, in metres along the carrier, `zero`
 /// the band's:
 ///
-/// - `arc` is the length of the bracket the search closed on, which holds
-///   the candidate and, at an enclosure scalar, every member's root: the
-///   enclosure's own width along the carrier;
+/// - `arc` is how far the candidate can lie from the root it stands for:
+///   nothing at `f64`, where the search closes on the root, and at an
+///   enclosure scalar as far as the members' roots spread about the one
+///   candidate, the enclosure's own width along the carrier;
 /// - `lever` is the carrier's length per metre of the band on which a
 ///   point reads ON about a root: the reciprocal of a lower bound on the
-///   crossing's transversality. `None` where the door states none, and
-///   the reach is its bracket's length alone;
+///   crossing's transversality. `None` where the reach is `arc` alone (a
+///   stretch stated whole, or a parameter that is the model's own);
 /// - `over` is a stretch of the carrier's parameter that holds every
 ///   candidate.
 ///
@@ -124,7 +125,7 @@ pub struct Along<T> {
 }
 
 /// What a reading taken at a proposed root's point is for every
-/// candidate ([`Along::reads`]).
+/// candidate ([`Along::decide_every`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Reads {
     /// Past the band at every candidate.
@@ -136,21 +137,6 @@ pub(super) enum Reads {
 }
 
 impl<T: Decide> Along<T> {
-    /// **The bracket a search closed on, with no transversality stated**:
-    /// its length at the carrier's greatest speed. What a door states
-    /// whose search bounds its root's sign change and not the stretch its
-    /// check reads ON over (a conic's bisected root, a line's cell on a
-    /// spline chart): for those the reach of the check is not stated, and
-    /// readings of their roots are decided for the bracket alone.
-    pub(super) fn of_bracket(bracket: (T, T), speed: geom_core::SupSpeed<T>) -> Self {
-        let over = super::ascending(bracket);
-        Self {
-            arc: speed.to_meters(over.1 - over.0),
-            lever: None,
-            over,
-        }
-    }
-
     /// A stretch of length `arc` over the parameters `over`, with the
     /// carrier's length per metre of the band about a root (`lever`).
     pub(super) fn stated(arc: T, lever: Option<T>, over: (T, T)) -> Self {
@@ -191,14 +177,15 @@ impl<T: Decide> Along<T> {
     /// # Errors
     ///
     /// The band's escalation of the reading that would have answered.
-    pub(super) fn reads(
+    pub(super) fn decide_every(
         self,
         row: &'static str,
         chord: geom_core::Vec3<T>,
         band: Band,
     ) -> Result<Reads, Indeterminate> {
         let chord = chord.norm();
-        let nearest = (chord - self.arc).max(T::zero()) / (T::one() + self.lever.unwrap_or(T::zero()));
+        let nearest =
+            (chord - self.arc).max(T::zero()) / (T::one() + self.lever.unwrap_or(T::zero()));
         if decide(row, Margin::of(nearest), band)? == Sign::Positive {
             return Ok(Reads::Apart);
         }
@@ -304,8 +291,9 @@ pub struct Proposal<T: Real> {
     point: Point3<T>,
     door: Door,
     rect: Option<[f64; 4]>,
-    /// How far along the carrier its other candidates lie.
-    along: Along<T>,
+    /// How far along the carrier its other candidates lie, where its
+    /// door states it ([`Walked::reaches`]).
+    along: Option<Along<T>>,
 }
 
 /// Printed on the value channel alone: the search's iterate carries its
@@ -383,9 +371,11 @@ impl<T: Real> Proposal<T> {
     }
 
     /// How far along the carrier another candidate its check would admit
-    /// lies from this one, as its door stated it.
+    /// lies from this one, as its door stated it. `None` for a door that
+    /// states none (a conic's bisected root, a line's cell on a spline
+    /// chart): its readers read the candidate alone.
     #[must_use]
-    pub const fn along(&self) -> Along<T> {
+    pub const fn along(&self) -> Option<Along<T>> {
         self.along
     }
 }
@@ -402,14 +392,8 @@ impl<T: Decide> Proposal<T> {
             point: carrier.eval(t),
             door,
             rect: None,
-            along: Along::stated(T::zero(), None, (t, t)),
+            along: None,
         }
-    }
-
-    /// As [`Self::stated`], with the reach its door stated.
-    #[cfg(test)]
-    pub(crate) fn reaching(self, along: Along<T>) -> Self {
-        Self { along, ..self }
     }
 
     /// As [`Self::stated`], with the bracket the search closed on.
@@ -860,19 +844,20 @@ impl<T: Decide> Walked<T> {
     }
 
     /// **Each root's reach, as its door states it to the placement**
-    /// ([`place`]), in the roots' order: none for closed forms, which are
-    /// the model's own parameters and no proposal; a searched door's own
-    /// ([`Self::propose`]); and for a searched door that states only its
-    /// brackets, each bracket's length ([`Along::of_bracket`]).
-    pub(super) fn reaches(&self, span: &Span<'_, T>) -> Vec<Along<T>> {
-        if self.alongs.len() == self.brackets.len() {
-            return self.alongs.clone();
-        }
-        let speed = span.speeds().1;
-        self.brackets
-            .iter()
-            .map(|&bracket| Along::of_bracket(bracket, speed))
-            .collect()
+    /// ([`place`]), in the roots' order.
+    ///
+    /// - Closed forms state none: each is the model's own parameter, an
+    ///   enclosure of every member's root at an enclosure scalar, and
+    ///   there is no other candidate.
+    /// - The ring composite states each crossing's ([`Self::propose`]).
+    /// - A conic's bisected roots and a line's cells on a spline chart
+    ///   state none, and are read as closed forms are: the bracket each
+    ///   search closes on bounds the residual's sign change, not the
+    ///   stretch its stored check reads ON over, and those doors hold no
+    ///   bound on that stretch to state. Their readers decide on the
+    ///   candidate alone.
+    pub(super) fn reaches(&self) -> &[Along<T>] {
+        &self.alongs
     }
 
     /// Nothing local: one window over the whole span `params`.
@@ -1063,13 +1048,9 @@ pub fn cross<T: crate::ScalarLanes>(
             why: CrossWhy::Method { door, fault },
         })
         .collect::<Vec<_>>();
-    let reaches = walked.reaches(span);
-    let (meetings, placed) = place(span, &walked.roots, &reaches, &on, band).read(
-        door,
-        None,
-        &walked.brackets,
-        &reaches,
-    );
+    let reaches = walked.reaches();
+    let (meetings, placed) =
+        place(span, &walked.roots, reaches, &on, band).read(door, None, &walked.brackets, reaches);
     finish(
         span,
         pose,
@@ -1120,20 +1101,9 @@ fn line_patch_method<T: Decide>(
             incidence: c.incidence,
         })
         .collect();
-    // The cell the line's search closed on, which the storing door keeps
-    // its candidate inside: its length is what this door states.
-    let speed = span.speeds().1;
-    let reaches: Vec<Along<T>> = brackets
-        .iter()
-        .map(|&cell| Along::of_bracket(cell, speed))
-        .collect();
-    let (meetings, placed) = place(span, &roots, &reaches, on, band).read_charted(
-        door,
-        None,
-        &brackets,
-        &reaches,
-        &charts,
-    );
+    // This door states no reach ([`Walked::reaches`]).
+    let (meetings, placed) =
+        place(span, &roots, &[], on, band).read_charted(door, None, &brackets, &[], &charts);
     let windows = unread
         .into_iter()
         .map(|u| Undecided {
@@ -1353,9 +1323,7 @@ impl<T: Decide> Placed<T> {
                         point,
                         door,
                         rect: chart.map(|c| c.rect),
-                        along: reaches.get(root).copied().unwrap_or_else(|| {
-                            unreachable!("a searched root is placed with its reach")
-                        }),
+                        along: reaches.get(root).copied(),
                     }),
                     None => Place::Solved { t: at, point },
                 };
@@ -1415,7 +1383,7 @@ impl<T: Decide> Placed<T> {
 /// are the model's own parameters). The end rule's answer at the
 /// proposed candidate stands only where it is every candidate's
 /// ([`every_candidates`]), and two roots are apart, or one, only where
-/// every pair of their candidates is ([`Along::reads`]); a reading that
+/// every pair of their candidates is ([`Along::decide_every`]); a reading that
 /// is not is a window ([`PlaceWhy::Reach`]).
 pub(super) fn place<T: Decide>(
     span: &Span<'_, T>,
@@ -1485,12 +1453,7 @@ pub(super) fn place<T: Decide>(
         let held = inside.len();
         inside.retain(|m| !matches!(m.1, OnSpan::End(held) if held == end));
         let several = several || inside.len() != held;
-        // Held to the span: a candidate past the end is no point of it.
-        let (t0, t1) = super::ascending(span.params());
-        let run = (
-            lo.min(at).max(t0).without_tangent(),
-            hi.max(at).min(t1).without_tangent(),
-        );
+        let run = (lo.min(at).without_tangent(), hi.max(at).without_tangent());
         inside.push((at, OnSpan::Joined { end, run, several }, point, index, root));
     }
     // A meeting's reach for a reading between two: a joined end is read
@@ -1511,20 +1474,21 @@ pub(super) fn place<T: Decide>(
             // neither is a found meeting: found meetings sit outside every
             // window.
             let chord = item.2 - before.2;
-            let apart = match (stated(&item), stated(before)) {
-                (None, None) => {
-                    decide("curve_face_cross_apart", Margin::norm3(chord), band).map(|sign| {
-                        match sign {
+            let apart =
+                match (stated(&item), stated(before)) {
+                    (None, None) => decide("curve_face_cross_apart", Margin::norm3(chord), band)
+                        .map(|sign| match sign {
                             Sign::Zero => Reads::Within,
                             Sign::Positive | Sign::Negative => Reads::Apart,
-                        }
-                    })
-                }
-                (Some(a), Some(b)) => a.with(b).reads("curve_face_cross_apart", chord, band),
-                (Some(along), None) | (None, Some(along)) => {
-                    along.reads("curve_face_cross_apart", chord, band)
-                }
-            };
+                        }),
+                    (Some(a), Some(b)) => {
+                        a.with(b)
+                            .decide_every("curve_face_cross_apart", chord, band)
+                    }
+                    (Some(along), None) | (None, Some(along)) => {
+                        along.decide_every("curve_face_cross_apart", chord, band)
+                    }
+                };
             match apart {
                 Ok(Reads::Within) => {
                     refused.push((window, PlaceWhy::Together(before.0)));
@@ -1592,7 +1556,7 @@ const END_REACH: &str = "curve_face_cross_end_reach";
 /// every candidate's** (`along`, the root's reach; [`place`]).
 ///
 /// - **Inside, or past**: every candidate is, where the root's point is
-///   apart from both ends by more than its reach ([`Along::reads`]): a
+///   apart from both ends by more than its reach ([`Along::decide_every`]): a
 ///   candidate reaches an end, or passes it, only along the carrier
 ///   through that end's point.
 /// - **An end's by its chord**: every candidate's chord is within the
@@ -1619,7 +1583,9 @@ fn every_candidates<T: Decide>(
     let mut ends = span.ends();
     let (start, stop) = (ends.next(), ends.next());
     let read = |end: Option<(T, Point3<T>)>| match end {
-        Some((_, p)) => along.reads(END_REACH, point - p, band).map_err(PlaceWhy::End),
+        Some((_, p)) => along
+            .decide_every(END_REACH, point - p, band)
+            .map_err(PlaceWhy::End),
         // An endless span has no end to stand at.
         None => Ok(Reads::Apart),
     };
@@ -1635,9 +1601,7 @@ fn every_candidates<T: Decide>(
             };
             match (read(held)?, held) {
                 (Reads::Within, _) => Ok(at),
-                (_, Some((t_end, _))) if on((t, t_end)) => {
-                    Ok(RootPlace::Joined(end))
-                }
+                (_, Some((t_end, _))) if on((t, t_end)) => Ok(RootPlace::Joined(end)),
                 _ => Err(PlaceWhy::Reach),
             }
         }

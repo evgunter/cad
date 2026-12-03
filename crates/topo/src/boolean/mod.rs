@@ -460,7 +460,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // reading and `geom_brep::curve_pair`'s span reading.
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
-        | "curve_pair_span_end_straddle" => CrossingDecision::OnEdge.subject(),
+        | "curve_pair_span_end_straddle"
+        // A searched crossing's chord to its edge's end, read for every
+        // candidate within its reach (`geom_brep::curve_face::Along`).
+        | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
         // a crossing is its edge's end's.

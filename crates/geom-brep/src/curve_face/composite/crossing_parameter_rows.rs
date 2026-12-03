@@ -1,7 +1,9 @@
 //! Where the ring-composite arm's crossing parameter stands along the
 //! edge: a crossing is a proposal, read ON the surface within the band's
 //! zero, so another admissible candidate may lie bands along the edge
-//! from it (`work/scalar/a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge.md`).
+//! from it. The walk states how far ([`crate::curve_face::Along`]), and
+//! the table's placement answers for every candidate within that reach,
+//! or refuses (`geom-core` README, DL5.2).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -9,8 +11,10 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Vec3};
 
-use crate::curve_face::{OnSpan, StoresCrossing, cross};
-use crate::curve_pair::Span;
+use crate::curve_face::cross::{PlaceWhy, place};
+use crate::curve_face::{Along, CrossWhy, OnSpan, cross};
+use crate::curve_pair::{MeetFault, Span};
+use crate::roots::Unsettled;
 
 const ZERO: f64 = 1e-9;
 
@@ -55,39 +59,103 @@ fn residual_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> f64 {
     0.5 * (lo + hi)
 }
 
-/// The one crossing strictly inside the span, as a body stores it:
-/// through the storing door.
-fn crossing<T: crate::ScalarLanes + StoresCrossing>(
+/// What the arm's walk proposed on `[0, stop]` of `net`, and where the
+/// table puts it.
+struct Read {
+    /// The proposal, where the walk found one crossing.
+    root: Option<f64>,
+    /// Its reach, in metres along the carrier.
+    reach: f64,
+    /// Where the placement puts the proposal read for itself, as a closed
+    /// form is: the reading before the reach was carried.
+    alone: Option<&'static str>,
+    /// Where it puts it for every candidate within the reach: `Err` the
+    /// refusal's why.
+    every: Result<&'static str, String>,
+    /// The table's own answer ([`cross`]): the stored crossing, or that
+    /// it refused over a window.
+    stored: Option<f64>,
+}
+
+/// `lo` reads a parameter and `metres` a reach at the scalar.
+fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     net: &NurbsCurve3<T>,
     surface: &Surface<T>,
-) -> T {
+    stop: f64,
+    (lo, metres): (fn(T) -> f64, fn(Along<T>) -> f64),
+) -> Read {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let span = Span::new(&carrier, (T::zero(), T::one()));
-    let found = cross(&span, surface, band()).unwrap();
-    match found.meetings[..] {
-        [m] => match m.on_span {
-            OnSpan::Inside => m.place.stored(&span, surface, band()).unwrap().0,
-            OnSpan::End(end) | OnSpan::Joined { end, .. } => {
-                panic!("the crossing reads at {end:?}")
-            }
+    let span = Span::new(&carrier, (T::zero(), T::from_f64(stop)));
+    let walked = super::method(&span, surface, band());
+    let reaches = walked.reaches().to_vec();
+    let on = |_| false;
+    let alone = place(&span, &walked.roots, &[], &on, band());
+    let every = place(&span, &walked.roots, &reaches, &on, band());
+    let at = |placed: &crate::curve_face::cross::Placed<T>| {
+        placed.meetings.first().map(|m| match m.1 {
+            OnSpan::Inside => "inside",
+            OnSpan::End(_) => "end",
+            OnSpan::Joined { .. } => "joined",
+        })
+    };
+    let every = match (at(&every), every.refused.first()) {
+        (Some(at), None) => Ok(at),
+        (None, Some((_, PlaceWhy::Reach))) => Err("reach".to_owned()),
+        (None, Some((_, PlaceWhy::End(diag)))) => Err(format!("{:?}", diag.predicate)),
+        (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),
+    };
+    let stored = match cross(&span, surface, band()) {
+        Ok(found) => match found.meetings[..] {
+            [m] if matches!(m.on_span, OnSpan::Inside) => Some(lo(m
+                .place
+                .stored(&span, surface, band())
+                .unwrap()
+                .into_parts()
+                .0)),
+            ref other => panic!("one crossing inside: {other:?}"),
         },
-        ref other => panic!("one crossing: {other:?}"),
+        Err(refused) => {
+            assert!(
+                refused.found.is_empty()
+                    && refused.windows.iter().all(|w| matches!(
+                        w.why,
+                        CrossWhy::Method {
+                            fault: MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency)
+                                | MeetFault::Escalated(_)
+                                | MeetFault::Touch(_),
+                            ..
+                        }
+                    )),
+                "a refusal the reach makes: {refused:?}"
+            );
+            None
+        }
+    };
+    Read {
+        root: walked.roots.first().map(|&t| lo(t)),
+        reach: reaches.first().map_or(0.0, |&r| metres(r)),
+        alone: at(&alone),
+        every,
+        stored,
     }
 }
 
-/// **At `Interval` the stored crossing sits bands along the edge from its
-/// witness's.** The cubic unit segment crosses the plane at a sine of
-/// `10⁻³`, at `t = 0.3`. Its witness (the `f64` net) halves to the
-/// crossing. The leaf is the same net with every control height widened
-/// by `±0.4` of the zero band: its form proves no sign within
-/// `0.4·zero / sin` of the crossing, where its halving reads ON at every
-/// member, and the storing door admits that bracket's middle. The two
-/// stored values both read ON and lie more than a hundred zero bands
-/// apart along the edge, so a reader that places the stored parameter
-/// along the edge (an end, a trim edge, the crossing before it) reads
-/// the leaf and its witness at two places.
+/// **A leaf and its witness place a crossing alike, or refuse.** The cubic
+/// unit segment crosses the plane at a sine of `10⁻³`, at `t = 0.3`. Its
+/// witness (the `f64` net) halves to the crossing. The leaf is the same
+/// net with every control height widened by `±0.4` of the zero band: its
+/// form proves no sign within `0.4·zero / sin` of the crossing, and the
+/// storing door admits that bracket's middle. The two stored values both
+/// read ON and lie more than a hundred zero bands apart along the edge.
+///
+/// Each lies within the other's reach: the witness's is `zero / sin`, a
+/// thousand zero bands, and the leaf's is that and its bracket's length.
+/// So where the span ends thirty thousand zero bands past the crossing,
+/// both are inside it; and where it ends five thousand past, where each
+/// read for itself is inside (at two places, 150 zero bands apart), both
+/// refuse: the end is within `(1 + 1/sin)` escalations of each.
 #[test]
-fn a_leafs_stored_crossing_sits_bands_along_the_edge_from_its_witnesss() {
+fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let (sin, t_star, h) = (1e-3, 0.3, 0.4 * ZERO);
     let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
     let net = segment(
@@ -98,23 +166,28 @@ fn a_leafs_stored_crossing_sits_bands_along_the_edge_from_its_witnesss() {
     let ground = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
-    let witness = crossing(&net, &ground);
     let point = |x: f64| Interval::from_bounds(x, x);
     let fat = net
         .map_scalar(point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-h, h)));
-    let ground = ground.map_scalar(geom_core::lift::Stated(&point));
-    let leaf = crossing(&fat, &ground);
+    let fat_ground = ground.map_scalar(geom_core::lift::Stated(&point));
+    let both = |stop: f64| {
+        (
+            read(&net, &ground, stop, (|t| t, |r| r.metres(ZERO))),
+            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres(ZERO))),
+        )
+    };
+
+    let (witness, leaf) = both(1.0);
+    let (Some(w), Some(l)) = (witness.stored, leaf.stored) else {
+        panic!("both are stored on the whole span");
+    };
     assert!(
-        (witness - t_star).abs() < 1e-12,
-        "the witness halves to the crossing: {witness}"
-    );
-    assert!(
-        leaf.lo().to_bits() == leaf.hi().to_bits(),
-        "the stored crossing is one number: {leaf:?}"
+        (w - t_star).abs() < 1e-12,
+        "the witness halves to the crossing: {w}"
     );
     // The span is a unit long, so a parameter difference is metres along it.
-    let along = (leaf.lo() - witness).abs();
+    let along = (l - w).abs();
     assert!(
         along * sin + h <= ZERO,
         "the leaf's crossing reads ON at every member: {along} along"
@@ -124,29 +197,71 @@ fn a_leafs_stored_crossing_sits_bands_along_the_edge_from_its_witnesss() {
         "the crossings lie {} zero bands apart along the edge",
         along / ZERO
     );
+    assert!(
+        along <= witness.reach && along <= leaf.reach,
+        "each lies within the other's reach: {along} against {} and {}",
+        witness.reach,
+        leaf.reach
+    );
+    assert!(
+        witness.reach >= ZERO / sin && witness.reach < 1.01 * ZERO / sin,
+        "the witness reaches the band over the sine: {} zero bands",
+        witness.reach / ZERO
+    );
+    assert!(
+        leaf.reach > witness.reach + along,
+        "the leaf reaches its bracket's length more: {} zero bands",
+        leaf.reach / ZERO
+    );
+
+    let (witness, leaf) = both(t_star + 3e4 * ZERO);
+    assert!(
+        witness.every == Ok("inside") && leaf.every == Ok("inside"),
+        "an end thirty thousand zero bands on: {:?} {:?}",
+        witness.every,
+        leaf.every
+    );
+
+    let (witness, leaf) = both(t_star + 5e3 * ZERO);
+    let (Some(w), Some(l)) = (witness.root, leaf.root) else {
+        panic!("both walks propose the crossing");
+    };
+    assert!(
+        witness.alone == Some("inside")
+            && leaf.alone == Some("inside")
+            && (l - w).abs() > 100.0 * ZERO,
+        "read for themselves, both are inside at two places: {:?} at {w}, {:?} at {l}",
+        witness.alone,
+        leaf.alone
+    );
+    assert!(
+        witness.every.is_err()
+            && leaf.every.is_err()
+            && witness.stored.is_none()
+            && leaf.stored.is_none(),
+        "an end five thousand zero bands on refuses both: {:?} {:?}",
+        witness.every,
+        leaf.every
+    );
 }
 
-/// **On a thin torus the crossing sits bands along the edge from the
-/// residual's own root.** The torus has a 100 m major radius and a 0.1 m
-/// tube; a cubic segment leaves its outer equator at a sine of `10⁻³`.
-/// The canonical quartic composed along the carrier carries terms of the
-/// order of `R⁴`, so at `f64` its sign near the crossing is its rounding's,
-/// and the halving stops on the first point that reads ON. The metred
-/// residual changes sign at one parameter, found here to adjacent
-/// scalars; the crossing lies more than a zero band along the edge from
-/// it, and reads ON.
+/// **On a thin torus the residual's root lies within the crossing's
+/// reach, and an end within it refuses.** The torus has a 100 m major
+/// radius and a 0.1 m tube; a cubic segment leaves its outer equator at a
+/// sine of `10⁻³`. The canonical quartic composed along the carrier
+/// carries terms of the order of `R⁴`, so at `f64` its sign change stands
+/// a dozen zero bands along the edge from the metred residual's own,
+/// found here to adjacent scalars; the stored crossing reads ON.
 ///
-/// Measured beside this row (zero bands along the edge between the
-/// arm's crossing and the residual's root, cubic and degree-7 carriers,
-/// at sines `10⁻²` and `10⁻³`): torus 10 m by 1 m, below 0.01 at both;
-/// 10 m by 1 cm, 0.01 at `10⁻²`, and in the band's gap at `10⁻³`
-/// (refused: the form's lower bound on the distance reads within the
-/// band's escalation); 100 m by 0.1 m, 0.3 and 4 on a cubic, 0.2 and 6
-/// at degree 7; 100 m by 1 cm, 0.2 and 7 at `10⁻²`, in the gap at
-/// `10⁻³`; a cylinder or a sphere of radius 1 km, 0.02 and 0.2; a plane
-/// whose frame origin lies 10 km along it, 0.02 and below 0.01.
+/// The form meters the distance through a divisor that is `R / r` times
+/// too large on this torus, so the walk's bound on where a point can read
+/// ON is that much longer than the band over the sine: more than a
+/// hundred thousand zero bands. The residual's root is within it. On the
+/// whole span the crossing is inside, the ends being farther off than
+/// that; with the span cut a hundred thousand zero bands past the
+/// crossing, where the crossing read for itself is inside, it refuses.
 #[test]
-fn on_a_thin_torus_the_crossing_sits_bands_along_the_edge_from_the_residuals_root() {
+fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
     let (major, minor, sin) = (100.0, 0.1, 1e-3);
     let n = unit(Vec3::new(0.3, 0.5, 0.81));
     let e1 = unit(n.cross(Vec3::unit_z()));
@@ -161,18 +276,39 @@ fn on_a_thin_torus_the_crossing_sits_bands_along_the_edge_from_the_residuals_roo
     let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
     let len = 0.5 * (major + minor) * sin;
     let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
-    let (found, root) = (crossing(&net, &ring), residual_root(&net, &ring));
+    let root = residual_root(&net, &ring);
     let off = |t: f64| crate::implicit_residual(&ring, net.eval(t)).abs();
     assert!(
         off(root) < 1e-3 * ZERO,
         "the residual's root: {}",
         off(root)
     );
+    let at_f64: (fn(f64) -> f64, fn(Along<f64>) -> f64) = (|t| t, |r| r.metres(ZERO));
+    let whole = read(&net, &ring, 1.0, at_f64);
+    let Some(found) = whole.stored else {
+        panic!(
+            "the crossing is stored on the whole span: {:?}",
+            whole.every
+        );
+    };
     assert!(off(found) <= ZERO, "the crossing reads ON: {}", off(found));
     let along = (found - root).abs() * len;
     assert!(
         along > ZERO,
         "the crossing lies {} zero bands along the edge from the residual's root",
         along / ZERO
+    );
+    assert!(
+        along <= whole.reach && whole.reach > 1e5 * ZERO,
+        "the residual's root is within the reach: {} of {} zero bands",
+        along / ZERO,
+        whole.reach / ZERO
+    );
+    let near = read(&net, &ring, found + 1e5 * ZERO / len, at_f64);
+    assert!(
+        near.alone == Some("inside") && near.every.is_err() && near.stored.is_none(),
+        "an end within the reach: alone {:?}, for every candidate {:?}",
+        near.alone,
+        near.every
     );
 }

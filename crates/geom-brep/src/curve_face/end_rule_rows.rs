@@ -177,7 +177,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     let span = Span::new(&c, (0.0, 1.0));
     let plane = (Point3::new((k() + 0.5) * eps(), 0.0, 0.0), Vec3::unit_x());
     let on = |run| run_on_plane(plane, &c, run, band());
-    let placed = place(&span, &[(k() - 0.5) * eps()], &on, band());
+    let placed = place(&span, &[(k() - 0.5) * eps()], &[], &on, band());
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
         matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
@@ -221,7 +221,7 @@ fn the_roots_at_one_end_are_one_meeting_by_the_run() {
         [0.5 * eps(), far],
         [far, 0.5 * eps()],
     ] {
-        let placed = place(&span, &roots, &on, band());
+        let placed = place(&span, &roots, &[], &on, band());
         assert!(
             matches!(
                 placed.meetings[..],
@@ -251,7 +251,7 @@ fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
     let plane = plane_z();
     let on = |run| run_on(&plane, &c, run, band());
     let root = 10.0 * k() * eps();
-    let placed = place(&span, &[root], &on, band());
+    let placed = place(&span, &[root], &[], &on, band());
     assert!(
         matches!(placed.meetings[..], [(t, OnSpan::Inside)] if t == root),
         "{:?}",

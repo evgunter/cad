@@ -2979,8 +2979,11 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let carrier = span.carrier();
         // What the check bounds along the carrier: the searched door's
-        // own statement, read up to a number the door can refuse on.
-        let reach = found.along().metres(band.zero());
+        // own statement, read up to a number the door can refuse on. A
+        // door that states none (`Proposal::along`) is admitted as it was
+        // before any did, with no bound stated: zero here says nothing of
+        // its crossing.
+        let reach = found.along().map_or(0.0, |along| along.metres(band.zero()));
         let on_residual = |row| {
             decide_admit(row, candidate, band, |at: T| Checked {
                 residual: geom_core::Margin::of(crate::implicit_residual(

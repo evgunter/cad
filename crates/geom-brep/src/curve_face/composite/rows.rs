@@ -555,44 +555,102 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
     );
 }
 
-/// **The check bounds the crossing across the plane; its readers decide
-/// along the carrier.** This row states the finding of
-/// `work/scalar/a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge`
-/// as it stands. On the shallow line `z = 10⁻³·(t − t*)`, `t* = 1 − 2·10⁻⁷`,
-/// three candidates each read on the plane within the band's zero, and
-/// the table's placement ([`crate::curve_face::cross::place`]) answers
-/// each differently by where its point stands against the span's end:
-/// inside, in the end's escalation, at the end.
+/// **Admissible candidates of one shallow crossing place one way, or
+/// refuse.** On the shallow line `z = 10⁻³·(t − t*)`, `t* = 1 − 2·10⁻⁷`,
+/// three candidates each read on the plane within the band's zero. Read
+/// each for itself, as a closed form is, the table's placement
+/// ([`crate::curve_face::cross::place`]) answers three ways by where the
+/// candidate's point stands against the span's end: inside, in the end's
+/// escalation, at the end.
+///
+/// Placed with the reach the walk states for such a crossing (the band
+/// over the sine: a thousand times the band's zero along the carrier), no
+/// candidate answers: the end is within the reach of each, and no run
+/// decided on the plane joins them to it. Where a run does (`on` certifies
+/// the carrier from the candidate to the end), all three are the end's
+/// meeting by that run. With the crossing at the span's middle, three
+/// candidates across its stretch are all inside.
 #[test]
-fn admissible_candidates_of_one_shallow_crossing_place_three_ways() {
+fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
+    use crate::curve_face::Along;
+    use crate::curve_face::cross::{PlaceWhy, place};
+    use crate::curve_pair::SpanEnd;
     let root = 1.0 - 2e-7;
     let z = |t: f64| 1e-3 * (t - root);
     let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
-    let span = Span::new(&carrier, (0.0, 1.0));
-    let at = |candidate: f64| {
+    let candidates = [root, 1.0 - 5e-9, 1.0 - 5e-10];
+    for candidate in candidates {
         assert!(z(candidate).abs() <= ZERO, "{candidate} reads on the plane");
-        let placed = crate::curve_face::cross::place(&span, &[candidate], &|_| false, band());
-        (placed.meetings, placed.refused.len())
+    }
+    // The stretch that reads ON: `zero / sin` either side of the root,
+    // as far as the span's end.
+    let stretch = (root - 1e-6, 1.0);
+    let along = Along::stated(0.0, Some(1e3), stretch);
+    let joined = |run: (f64, f64)| run.0.min(run.1) >= stretch.0;
+    let apart = |_| false;
+    let at = |stop: f64, candidate: f64, reach: &[Along<f64>], on: &dyn Fn((f64, f64)) -> bool| {
+        let span = Span::new(&carrier, (0.0, stop));
+        let placed = place(&span, &[candidate], reach, on, band());
+        (placed.meetings, placed.refused)
     };
-    let (inside, refused) = at(root);
+
+    let alone = candidates.map(|c| at(1.0, c, &[], &apart));
     assert!(
-        matches!(inside[..], [(t, OnSpan::Inside)] if t == root) && refused == 0,
-        "a candidate past the escalation from the end is inside: {inside:?}"
+        matches!(alone[0].0[..], [(t, OnSpan::Inside)] if t == root) && alone[0].1.is_empty(),
+        "alone, a candidate past the escalation from the end is inside: {:?}",
+        alone[0]
     );
-    let (none, refused) = at(1.0 - 5e-9);
     assert!(
-        none.is_empty() && refused == 1,
-        "a candidate in the end's escalation is a window: {none:?}"
+        alone[1].0.is_empty() && alone[1].1.len() == 1,
+        "alone, a candidate in the end's escalation is a window: {:?}",
+        alone[1]
     );
-    let (end, refused) = at(1.0 - 5e-10);
     assert!(
-        matches!(
-            end[..],
-            [(_, OnSpan::End(crate::curve_pair::SpanEnd::Stop))]
-        ) && refused == 0,
-        "a candidate within the end's zero is the end's: {end:?}"
+        matches!(alone[2].0[..], [(_, OnSpan::End(SpanEnd::Stop))]) && alone[2].1.is_empty(),
+        "alone, a candidate within the end's zero is the end's: {:?}",
+        alone[2]
     );
+
+    for candidate in candidates {
+        let (found, refused) = at(1.0, candidate, &[along], &apart);
+        assert!(
+            found.is_empty() && matches!(refused[..], [(_, PlaceWhy::Reach | PlaceWhy::End(_))]),
+            "{candidate}: the end is within the reach: {found:?} {refused:?}"
+        );
+        let (found, refused) = at(1.0, candidate, &[along], &joined);
+        assert!(
+            matches!(
+                found[..],
+                [(
+                    _,
+                    OnSpan::Joined {
+                        end: SpanEnd::Stop,
+                        run,
+                        several: false
+                    }
+                )] if run.0 <= stretch.0 && run.1 == 1.0
+            ) && refused.is_empty(),
+            "{candidate}: joined to the end by the stretch that reads ON: {found:?} {refused:?}"
+        );
+    }
+    // The same crossing at the span's middle, three candidates across its
+    // stretch: every one is inside.
+    let z = |t: f64| 1e-3 * (t - 0.5);
+    let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let along = Along::stated(0.0, Some(1e3), (0.5 - 1e-6, 0.5 + 1e-6));
+    for candidate in [0.5 - 9e-7, 0.5, 0.5 + 9e-7] {
+        assert!(z(candidate).abs() <= ZERO, "{candidate} reads on the plane");
+        let placed = place(&span, &[candidate], &[along], &apart, band());
+        assert!(
+            matches!(placed.meetings[..], [(_, OnSpan::Inside)]) && placed.refused.is_empty(),
+            "{candidate}: the ends are far past the reach: {:?} {:?}",
+            placed.meetings,
+            placed.refused
+        );
+    }
 }
 
 /// **A root past the span's end is placed by a bound on its chord, never

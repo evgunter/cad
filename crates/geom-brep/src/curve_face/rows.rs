@@ -508,6 +508,7 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("circle_torus_shape_as"),
         NameCarrier::Call("gap_as"),
         NameCarrier::Call("apart_as"),
+        NameCarrier::Const("END_REACH"),
     ];
     let (table, doors) = (
         predicate_census(&src.join("curve_face.rs"), &carriers),
@@ -547,6 +548,7 @@ fn every_door_name_carries_a_listed_prefix() {
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
             "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
+            "cross.rs: decide_every: row",
             "line_patch.rs: past_band: name",
             "pose.rs: circle_torus_shape_as: constant",
             "pose.rs: circle_torus_shape_as: meridian",
@@ -576,6 +578,7 @@ fn every_door_name_carries_a_listed_prefix() {
             "conic_quadric.rs: CONE_DEFLATED_DEPTH",
             "conic_quadric.rs: CONE_DEFLATED_SIDE",
             "conic_quadric.rs: CONE_ROOT_SLACK",
+            "cross.rs: END_REACH",
             "end_root.rs: END_ROOT_ORDER",
             "end_root.rs: END_ROOT_RIM_CARRIER",
             "end_root.rs: END_ROOT_WINDOW_CLEAR",

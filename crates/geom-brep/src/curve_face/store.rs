@@ -137,19 +137,20 @@ impl<T: geom_core::Bounds> Stored<T> {
     /// decides against a band ([`geom_core::solved::Reach::bands`]):
     /// `band`'s zero across the surface, and along the carrier the
     /// searched door's reach read up to a number ([`Along::metres`]).
-    /// `None` for a root in closed form.
+    /// `None` for a root in closed form, and for a searched door that
+    /// states none.
     #[must_use]
     pub fn reach(&self, band: Band) -> Option<geom_core::solved::Reach> {
-        self.along.map(|along| {
-            geom_core::solved::Reach::restated(band.zero(), along.metres(band.zero()))
-        })
+        self.along
+            .map(|along| geom_core::solved::Reach::restated(band.zero(), along.metres(band.zero())))
     }
 }
 
 impl<T: geom_core::Real> Stored<T> {
     /// The parameter, its point, and the reach of a searched crossing:
     /// `None` for a root in closed form, which is the model's own
-    /// parameter and no candidate among others.
+    /// parameter and no candidate among others, and for a searched door
+    /// that states none ([`Proposal::along`]).
     pub fn into_parts(self) -> (T, Point3<T>, Option<Along<T>>) {
         (self.t, self.point, self.along)
     }
@@ -180,7 +181,7 @@ impl<T: StoresCrossing> Place<T> {
                 Ok(Stored {
                     t,
                     point: span.carrier().eval(t),
-                    along: Some(found.along()),
+                    along: found.along(),
                 })
             }
         }

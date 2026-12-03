@@ -247,7 +247,7 @@ fn read<T: Decide>(
                 (Reading::Past(l), Reading::Past(r)) if l == r => {}
                 (Reading::Past(l), Reading::Past(_)) => {
                     let (t, bracket) = bisect_row(&piece, l, &off, band)?;
-                    let along = reach(&piece, l, bracket, divisor, &read)?;
+                    let along = reach(&piece, l, t, divisor, &read)?;
                     meetings.push(Meeting::Crossing(t, bracket, along));
                 }
                 (Reading::Near(_), Reading::Near(_)) => {
@@ -698,8 +698,8 @@ fn bisect_row<T: Decide>(
 
 /// **How far along the carrier a parameter that reads ON can lie from a
 /// crossing's** (`geom-core` README, DL5.2), on the monotone `piece` the
-/// crossing was bracketed in (`bracket`, [`bisect_row`]), `left` its side
-/// at the piece's start.
+/// crossing was located in at `t` ([`bisect_row`]), `left` its side at the
+/// piece's start.
 ///
 /// The crossing is stored where its point reads ON, within the band's
 /// zero of the surface, and so is any other parameter that check admits.
@@ -714,10 +714,12 @@ fn bisect_row<T: Decide>(
 ///   denominator's): a point that reads ON has `|f| ≤ zero · divisor`,
 ///   and `|f|` grows from its zero at `slope` or faster.
 ///
-/// The zero is in `bracket`, so the reach is the bracket's length and the
-/// second bound, each at an upper bound on the carrier's speed over the
-/// part ([`sup_speed`]); where the part's slope row is not proved
-/// one-signed, the part's own length.
+/// The crossing itself is within `|f(t)| / slope` of the zero by the same
+/// growth (nothing at `f64`, where the halving closes on the zero; at an
+/// enclosure scalar, as far as its members' zeros spread about the one
+/// parameter stored). The reach is the two together, at an upper bound on
+/// the carrier's speed over the part ([`sup_speed`]); where the part's
+/// slope row is not proved one-signed, the part's own length.
 ///
 /// # Errors
 ///
@@ -726,7 +728,7 @@ fn bisect_row<T: Decide>(
 fn reach<T: Decide>(
     piece: &Piece<T>,
     left: Sign,
-    bracket: (T, T),
+    t: T,
     divisor: T,
     read: &impl Fn(T) -> Reading,
 ) -> Result<Along<T>, CompositeRefusal> {
@@ -740,9 +742,17 @@ fn reach<T: Decide>(
     };
     let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
     let most = held.den.iter().copied().fold(held.den[0], T::max);
-    let lever = divisor * most.powi(2) / least * length;
-    let arc = speed * (bracket.1 - bracket.0).abs();
-    Ok(Along::stated(arc, Some(lever), over))
+    // The carrier's length over the part, per unit of `f` there.
+    let per_f = most.powi(2) / least * length;
+    let at = |row: &[T]| {
+        split_row(row, (t - held.a) / (held.b - held.a))
+            .0
+            .last()
+            .copied()
+            .unwrap_or_else(|| unreachable!("a piece's row holds its degree's coefficients"))
+    };
+    let from_zero = (at(&held.num) / at(&held.den)).abs() * per_f;
+    Ok(Along::stated(from_zero, Some(divisor * per_f), over))
 }
 
 /// **The part of a monotone piece that holds every point of it within
@@ -862,7 +872,7 @@ fn near_end<T: Decide>(
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let left = if at_start { s } else { far };
             let (t, bracket) = bisect_row(piece, left, off, band)?;
-            let along = reach(piece, left, bracket, divisor, read)?;
+            let along = reach(piece, left, t, divisor, read)?;
             Ok(Meeting::Crossing(t, bracket, along))
         }
         Ok(Sign::Zero) => Ok(Meeting::End(end)),
@@ -1111,7 +1121,7 @@ fn settle<T: Decide>(
         .collect();
     let mut walked = Walked::searched();
     'meetings: for meeting in meetings {
-        // An end's parameter is the model's own, and no candidate's.
+        // An end's parameter is the model's own, with no other candidate.
         let own = |t: T| Along::stated(T::zero(), None, (t, t));
         let (t, held, along) = match meeting {
             Meeting::Crossing(t, bracket, along) => (t, bracket, along),
@@ -1125,11 +1135,16 @@ fn settle<T: Decide>(
         };
         let (p, on) = off(t);
         for &crease in &creases {
-            // Apart from the crease at every parameter that reads ON.
-            let refusal: CompositeRefusal = match along.reads(AT_CREASE, p - crease, band) {
-                Ok(Reads::Apart) => continue,
-                Ok(Reads::Within) => Unsettled::Crease.into(),
-                Ok(Reads::Neither) => Unsettled::Reach.into(),
+            let refusal: CompositeRefusal = match decide(AT_CREASE, Margin::norm3(p - crease), band)
+            {
+                Ok(Sign::Zero) => Unsettled::Crease.into(),
+                // Apart from the crease at every parameter that reads ON,
+                // or its place against the crease is not read.
+                Ok(_) => match along.decide_every(AT_CREASE, p - crease, band) {
+                    Ok(Reads::Apart) => continue,
+                    Ok(Reads::Within | Reads::Neither) => Unsettled::Reach.into(),
+                    Err(diag) => CompositeRefusal::Escalated(diag),
+                },
                 Err(diag) => CompositeRefusal::Escalated(diag),
             };
             walked.windows.push((held, refusal.fault()));

@@ -4249,9 +4249,23 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     })?;
     for m in found {
         let esc_y = |e| esc(e, x_is.other(), face);
-        if let Some((at, margin)) =
-            crate::contain::curved_boundary_containment(y, face, m.point, band).map_err(esc_y)?
-        {
+        // On the boundary, or clear of it, at every parameter of the box
+        // the meeting was found in.
+        let on_rim = crate::contain::placed_within_reach(
+            Some(m.reach),
+            band,
+            |band| crate::contain::curved_boundary_containment(y, face, m.point, band),
+            |on| on.as_ref().map(|&(at, _)| at),
+        )
+        .map_err(esc_y)?;
+        let Ok(on_rim) = on_rim else {
+            return Err(spline_unsettled(
+                (x, x_is, edge_key),
+                face,
+                geom_brep::roots::Unsettled::Reach,
+            )?);
+        };
+        if let Some((at, margin)) = on_rim {
             return Ok(CurvedEvent::Pierce {
                 t: m.t,
                 p: m.point,
