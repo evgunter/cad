@@ -53,8 +53,12 @@
 //! `Violated`, or the same refusal arm. The bodies that reach a sphere's
 //! pose at both scalars are the lens of two spheres
 //! ([`a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses`])
-//! and the lune's hollow
-//! ([`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`]).
+//! and the two-arc lune's hollow
+//! ([`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`]),
+//! which is assembled at construction state at either scalar
+//! (`common::latitude_seam::split_hollow`, its hand-cut seam being one
+//! face by check 12) and read on tier 3's facts less check 12's
+//! ([`geometric`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
@@ -98,6 +102,7 @@ trait Scalar:
     + CertifiedBounds
     + topo::CertifiedPolicy
     + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+    + topo::validate::ConstructionFacts
 {
 }
 impl<
@@ -105,7 +110,8 @@ impl<
         + Bounds
         + CertifiedBounds
         + topo::CertifiedPolicy
-        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>
+        + topo::validate::ConstructionFacts,
 > Scalar for T
 {
 }
@@ -1216,10 +1222,16 @@ fn a_stepped_rings_floor_holds_against_its_end_caps() {
 
 /// `body` with tier 3's facts on it, which the question takes
 /// ([`topo::geometric`]): a body tier 3's local battery refuses is not
-/// asked, and the row that built it fails naming the findings.
+/// asked, and the row that built it fails naming the findings. A body
+/// split by hand across one surface (the two-arc lune's seam), which the
+/// battery refuses for check 12 at exactly the edges the merge kills and
+/// for nothing else, is asked on the facts the battery kept
+/// ([`topo::test_support::geometric_but_mergeable`]).
 fn geometric<T: Scalar>(body: &Body<T>) -> topo::Geometric<'_, T> {
-    topo::geometric(body, tol()).unwrap_or_else(|findings| {
-        panic!("tier 3's local battery refuses this body, so it is not asked: {findings:?}")
+    topo::geometric(body, tol()).unwrap_or_else(|_| {
+        topo::test_support::geometric_but_mergeable(body, tol()).unwrap_or_else(|findings| {
+            panic!("tier 3's local battery refuses this body, so it is not asked: {findings:?}")
+        })
     })
 }
 
@@ -1766,9 +1778,11 @@ fn a_quarter_balls_lens_caps_hold_read_at_each_pole() {
 
 /// **The two-arc lune** of `torax_axial`, at `T`: a half disc of radius
 /// 0.3 revolved a quarter turn about its diameter, its arc split at the
-/// latitude `phi` by a seam cut by hand (the revolve builds the run as one
-/// wall), and, where `thick` is given, hollowed by it.
-fn two_arc_lune<T: Scalar>(phi: f64, thick: Option<f64>) -> Body<T> {
+/// latitude `phi` by a seam cut by hand (the revolve ends with the merge
+/// that makes the run one wall). Two faces of one sphere either side of
+/// the seam: construction state, which tier 3 refuses at rest (check 12)
+/// and which `injective` reads.
+fn two_arc_lune<T: Scalar>(phi: f64) -> Body<T> {
     use crate::common::latitude_seam::latitude_on_partial_wall_at;
     let r = 0.3_f64;
     let quarter = -(core::f64::consts::PI / 8.0).tan();
@@ -1799,24 +1813,77 @@ fn two_arc_lune<T: Scalar>(phi: f64, thick: Option<f64>) -> Body<T> {
         .1
         .surface;
     latitude_on_partial_wall_at(&mut body, sphere, at(phi), core::f64::consts::FRAC_PI_2);
-    match thick {
-        None => body,
-        Some(t) => Body::clone(
-            &topo::shell(
-                &sweep::test_support::finished("the lune", body, tol()),
-                T::from_f64(t),
-                tol(),
-            )
-            .expect("the lune hollows")
-            .body,
-        ),
-    }
+    body
+}
+
+/// **The two-arc lune as the revolve builds it**, at `T`: the half disc
+/// of [`two_arc_lune`] split at the equator, revolved a quarter turn,
+/// and no seam cut: the revolve's closing merge makes the two quarter
+/// arcs' walls one sphere face, so the body is finished and `shell`
+/// takes it.
+fn door_lune<T: Scalar>() -> Body<T> {
+    let r = 0.3_f64;
+    let quarter = -(core::f64::consts::PI / 8.0).tan();
+    let profile = validated::<T>(&[profile::test_support::bulge_loop(vec![
+        (Point2::new(0.0, -r), 0.0),
+        (Point2::new(0.0, r), quarter),
+        (Point2::new(r, 0.0), quarter),
+    ])]);
+    revolve(
+        &profile,
+        axis_y(),
+        Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+        tol(),
+    )
+    .expect("the lune revolves")
+    .body
+    .into_body()
+}
+
+/// **The lune the revolve builds hollows at `Interval`.** The two-arc
+/// lune's profile revolved a quarter turn is one sphere face now (the
+/// revolve's closing merge glues the two quarter arcs' walls), with no
+/// latitude seam, and `shell` at `Interval` hollows it by 0.05 to a
+/// tier-3-valid body of two shells. The seamed lune whose `Interval`
+/// shell refused at `Departure` (EMBEDCORNER's
+/// `a-lunes-cavity-refuses-its-shell-at-interval`) is construction state
+/// since check 12, which `shell` does not take; this is what an
+/// `Interval` hollow of the same profile does today. Red if it refuses.
+#[test]
+fn the_revolve_built_lune_hollows_at_interval() {
+    let solid = door_lune::<Interval>();
+    let shelled = topo::shell(
+        &sweep::test_support::finished("the lune", solid, tol()),
+        Interval::from_f64(0.05),
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("the Interval shell hollows the lune: {e:?}"));
+    let out = Body::clone(&shelled.body);
+    assert_eq!(out.shells().count(), 2, "outer and cavity");
+    assert_eq!(
+        topo::validate_geometric(&out, tol()),
+        Ok(()),
+        "tier 3 at Interval"
+    );
+}
+
+/// **The two-arc lune's hollow** by `t`: the hollow `shell` builds of
+/// [`two_arc_lune`], assembled by hand at construction state
+/// (`common::latitude_seam::split_hollow`), since `shell` takes a
+/// finished operand and the seam's two faces are not one (check 12).
+/// The rows that read it are the injectivity walk's over the cavity's
+/// sphere halves either side of the seam, which `injective` reads on any
+/// body.
+fn two_arc_lune_hollow<T: Scalar>(phi: f64, t: f64) -> Body<T> {
+    crate::common::latitude_seam::split_hollow(&two_arc_lune::<T>(phi), T::from_f64(t))
 }
 
 /// **A two-arc lune's hollow holds, its cavity's sphere read in its
 /// caps' poses**: a half disc whose arc is split at the equator,
 /// revolved a quarter turn about its diameter, its equator seam cut by
-/// hand (`torax_axial`'s two-arc lune), then hollowed by 0.05. The
+/// hand (`torax_axial`'s two-arc lune), then hollowed by 0.05 at
+/// construction state (`common::latitude_seam::split_hollow`: the seam's
+/// two faces are one by check 12, so `shell` does not take it). The
 /// cavity's caps stand 0.05 off the axis, in the planes `x = 0.05` and
 /// `z = −0.05`, so each meets the cavity's sphere in a circle off the
 /// sphere's axis, which its stored chart has no coordinate line for.
@@ -1862,13 +1929,9 @@ fn a_two_arc_lunes_hollow_holds_its_cavity_read_in_its_caps_poses() {
         Point2::new(r, 0.0),
         core::f64::consts::FRAC_PI_2,
     );
-    let hollow = topo::shell(
-        &sweep::test_support::finished("the lune", body, tol()),
-        0.05,
-        tol(),
-    )
-    .expect("the lune hollows")
-    .body;
+    // `shell` takes a finished operand, which the hand-cut seam is not
+    // (check 12): the hollow it builds, assembled by hand.
+    let hollow = crate::common::latitude_seam::split_hollow(&body, 0.05);
     let spheres = hollow
         .faces()
         .filter(|(k, _)| matches!(hollow.face_surface(*k), Ok(Surface::Sphere { .. })))
@@ -1888,15 +1951,17 @@ fn a_two_arc_lune_holds_at_both_scalars() {
     for phi in [0.0, 0.4, -0.3] {
         holds_at_both(
             &format!("the lune split at {phi}"),
-            two_arc_lune(phi, None),
-            two_arc_lune(phi, None),
+            two_arc_lune(phi),
+            two_arc_lune(phi),
         );
     }
 }
 
 /// **The two-arc lune's hollow holds at both scalars, in every
 /// placement**: as built, turned about a generic axis, a hundred units
-/// out, and mirrored across a generic plane. At `Interval` the shell's
+/// out, and mirrored across a generic plane, the hollow assembled at
+/// construction state ([`two_arc_lune_hollow`]), each placement moved
+/// as a body. At `Interval` the shell's
 /// own certificate once refused the cavity at `Departure`: a cap, stuck
 /// at one pole of its lens, against a cavity sphere half stuck at the
 /// other, each in a cell holding both. The two are stuck at different
@@ -1911,25 +1976,19 @@ fn a_two_arc_lune_holds_at_both_scalars() {
 #[test]
 fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
     use geom_core::{Affine3, Vec3};
-    use sweep::test_support::finished;
     use topo::clearance::Embedding;
     fn placed<T: Scalar + geom_core::Certifies>(scalar: &str) {
-        let hollow = two_arc_lune::<T>(0.0, Some(0.05));
-        let at_rest = finished("the hollow", hollow.clone(), tol());
-        let turned = moved(
-            &at_rest,
-            &Affine3::rotation_about_axis(
-                Point3::new(0.3, -0.2, 0.1),
-                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
-                0.7,
-            ),
-        )
-        .into_body();
-        let out = moved(
-            &at_rest,
-            &Affine3::translation(Vec3::new(60.0, -70.0, 40.0)),
-        )
-        .into_body();
+        let hollow = two_arc_lune_hollow::<T>(0.0, 0.05);
+        let moved = |m: &Affine3<f64>| {
+            let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+            topo::transform_rigid(&hollow, &rigid).expect("the hollow moves")
+        };
+        let turned = moved(&Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        ));
+        let out = moved(&Affine3::translation(Vec3::new(60.0, -70.0, 40.0)));
         let mirrored = mirrored_across(
             &hollow,
             [0.2, 0.1, -0.3],
@@ -1961,33 +2020,15 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
 /// cavity cap's circle, a parallel of that cap's pose alone, no chart
 /// reads the corner, and the cavity's two sphere halves refuse
 /// `Departure` across the seam. Measured: about 2,700 splits and 9 cells
-/// refused, 3 s, at either latitude. At `Interval` the shell's own
-/// certificate refuses the cavity at the same arm, so the hollow is not
-/// built there.
+/// refused, 3 s, at either latitude. The hollow's `Interval` twin,
+/// assembled at construction state as the `f64` one is, refuses at the
+/// same arm across a seam.
 /// Red if the corner is read (the row then holds and is to be re-pinned)
 /// or the refusal moves to another arm or off the seam.
 #[test]
 fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
-    for phi in [0.4, -0.3] {
-        let twin = topo::shell(
-            &sweep::test_support::finished("the lune", two_arc_lune::<Interval>(phi, None), tol()),
-            Interval::from_f64(0.05),
-            tol(),
-        );
-        assert!(
-            matches!(
-                twin,
-                Err(topo::ShellError::CavityUncertified {
-                    refusal: EngineRefusal::Uncertified {
-                        arm: CertificateArm::Departure,
-                        ..
-                    }
-                })
-            ),
-            "split at {phi}: the Interval shell refuses at Departure: {:?}",
-            twin.err()
-        );
-        let hollow = two_arc_lune::<f64>(phi, Some(0.05));
+    fn across_the_seam<T: Scalar>(phi: f64, scalar: &str) {
+        let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
         let seams: Vec<topo::EdgeKey> = hollow
             .edges()
             .filter(|&(ek, _)| {
@@ -2007,9 +2048,13 @@ fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
                     ..
                 }) if seams.contains(&e)
             ),
-            "split at {phi}: Departure across a seam of two sphere halves: {:?}",
+            "split at {phi}, {scalar}: Departure across a seam of two sphere halves: {:?}",
             report.verdict
         );
+    }
+    for phi in [0.4, -0.3] {
+        across_the_seam::<f64>(phi, "f64");
+        across_the_seam::<Interval>(phi, "Interval");
     }
 }
 
@@ -2019,7 +2064,7 @@ fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
 /// negative, a tangency at an interior point of the cavity's sphere face
 /// at zero.
 fn lune_with_a_ball<T: Scalar>(dir: [f64; 3], depth: f64) -> Body<T> {
-    let mut body = two_arc_lune::<T>(0.0, Some(0.05));
+    let mut body = two_arc_lune_hollow::<T>(0.0, 0.05);
     let n = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     let rho = 0.02;
     let k = (0.25 + rho - depth) / n;
@@ -2156,7 +2201,7 @@ fn a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose() {
 #[test]
 fn a_lunes_cap_pushed_through_anothers_reads_violated() {
     fn crossed<T: Scalar>(scalar: &str) {
-        let hollow = two_arc_lune::<T>(0.0, Some(0.05));
+        let hollow = two_arc_lune_hollow::<T>(0.0, 0.05);
         let mut body = Body::clone(&hollow);
         let other = topo::transform_rigid(
             &hollow,
@@ -2186,7 +2231,7 @@ fn a_lunes_cap_pushed_through_anothers_reads_violated() {
 /// a pose is rebuilt per cell, as it was when a cell's store held it.
 #[test]
 fn a_sphere_faces_poses_are_built_once_per_ask() {
-    let body = two_arc_lune::<f64>(0.0, Some(0.05));
+    let body = two_arc_lune_hollow::<f64>(0.0, 0.05);
     let of = geometric(&body);
     let windows = Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First)
         .expect("every face has a window");
@@ -2383,7 +2428,7 @@ fn posed_extents_hold_its_points(what: &str, body: &Body<f64>) -> usize {
 /// refuses.
 #[test]
 fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
-    let hollow = two_arc_lune::<f64>(0.0, Some(0.05));
+    let hollow = two_arc_lune_hollow::<f64>(0.0, 0.05);
     assert!(
         posed_extents_hold_its_points("the hollow", &hollow) > 0,
         "the hollow's poses grant an extent"
@@ -2396,7 +2441,7 @@ fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
             "{what}: an extent is granted"
         );
         assert_holds(&what, &injective(&body, None, BUDGET), &body);
-        let twin = lune_twin_turned(two_arc_lune(0.0, Some(0.05)), axis, angle);
+        let twin = lune_twin_turned(&two_arc_lune_hollow::<Interval>(0.0, 0.05), axis, angle);
         assert_holds(
             &format!("{what} at Interval"),
             &injective(&twin, None, BUDGET),
@@ -2406,18 +2451,18 @@ fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
 }
 
 /// `body` at `Interval`, turned about `axis` through the origin by
-/// `angle`: the motion stated at `f64` and lifted ([`moved`]).
-fn lune_twin_turned(body: Body<Interval>, axis: [f64; 3], angle: f64) -> Body<Interval> {
+/// `angle`: the motion stated at `f64` and lifted as [`moved`] lifts it,
+/// the body moved as construction state (the lune's seam keeps it from
+/// rest).
+fn lune_twin_turned(body: &Body<Interval>, axis: [f64; 3], angle: f64) -> Body<Interval> {
     let n = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
-    moved(
-        &sweep::test_support::finished("the lune's twin", body, tol()),
-        &geom_core::Affine3::rotation_about_axis(
-            Point3::new(0.0, 0.0, 0.0),
-            geom_core::Vec3::new(axis[0] / n, axis[1] / n, axis[2] / n),
-            angle,
-        ),
-    )
-    .into_body()
+    let m = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        geom_core::Vec3::new(axis[0] / n, axis[1] / n, axis[2] / n),
+        angle,
+    );
+    let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(Interval::from_f64);
+    topo::transform_rigid(body, &rigid).expect("the lune's twin moves")
 }
 
 /// **The two-arc lune hollowed after it is turned holds**: the solid
@@ -2425,49 +2470,32 @@ fn lune_twin_turned(body: Body<Interval>, axis: [f64; 3], angle: f64) -> Body<In
 /// caps and circles are built in the turned pose rather than carried
 /// into it; the certificate's analogue of re-posing the shell's input.
 /// Red if the cavity built off every axis plane refuses where the
-/// carried one holds. `f64`; the `Interval` twin's shell refuses before
-/// any certificate is asked, pinned at its exit below.
+/// carried one holds. `f64`; the `Interval` twin's axial door refuses
+/// before any certificate is asked, pinned at its exit below.
 #[test]
 fn a_two_arc_lune_turned_then_hollowed_holds() {
-    let solid = lune_moved(
-        &two_arc_lune::<f64>(0.0, None),
-        [1.0, 1.0, 1.0],
-        1.0,
-        [0.0; 3],
-    );
-    let hollow = Body::clone(
-        &topo::shell(
-            &sweep::test_support::finished("the turned lune", solid, tol()),
-            0.05,
-            tol(),
-        )
-        .expect("the turned lune hollows")
-        .body,
-    );
+    let solid = lune_moved(&two_arc_lune::<f64>(0.0), [1.0, 1.0, 1.0], 1.0, [0.0; 3]);
+    // The hollow `shell` builds, assembled at construction state: the
+    // hand-cut seam's two faces are one by check 12.
+    let hollow = crate::common::latitude_seam::split_hollow(&solid, 0.05);
     assert!(posed_extents_hold_its_points("the re-posed hollow", &hollow) > 0);
     assert_holds(
         "the re-posed hollow",
         &injective(&hollow, None, BUDGET),
         &hollow,
     );
-    // At `Interval` the turned lune is not hollowed: the shell's offset
-    // of a face refuses, its axial pole's margin an enclosure through
-    // zero (`work/shell/a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole.md`).
+    // At `Interval` the turned lune is not hollowed: the axial door's
+    // offset of a face refuses, its axial pole's margin an enclosure
+    // through zero (`work/shell/a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole.md`),
+    // asked of the twin at construction state as `split_hollow` asks it.
     // Red the day it builds: the twin is then asked as the `f64` hollow.
-    let twin = topo::shell(
-        &sweep::test_support::finished(
-            "the turned lune's twin",
-            lune_twin_turned(two_arc_lune(0.0, None), [1.0, 1.0, 1.0], 1.0),
-            tol(),
-        ),
-        Interval::from_f64(0.05),
-        tol(),
-    );
+    let mut twin = lune_twin_turned(&two_arc_lune::<Interval>(0.0), [1.0, 1.0, 1.0], 1.0);
+    let moves = crate::common::charts::hollow_moves(&twin, Interval::from_f64(0.05));
+    let refused = topo::offset_charts_together(&mut twin, &moves, band(), tol());
     assert!(
-        matches!(&twin, Err(topo::ShellError::Face { error, .. })
-            if format!("{error:?}").contains("offset_axial_pole")),
-        "the Interval shell refuses at its offset's axial pole: {:?}",
-        twin.err()
+        matches!(&refused, Err(error) if format!("{error:?}").contains("offset_axial_pole")),
+        "the Interval axial door refuses at its offset's axial pole: {:?}",
+        refused.err()
     );
 }
 
@@ -2481,7 +2509,7 @@ fn a_two_arc_lune_turned_then_hollowed_holds() {
 /// and [`a_two_arc_lunes_hollow_holds_turned_six_ways`].
 #[test]
 fn a_two_arc_lunes_hollow_holds_moved_at_random() {
-    let hollow = two_arc_lune::<f64>(0.0, Some(0.05));
+    let hollow = two_arc_lune_hollow::<f64>(0.0, 0.05);
     let mut rng = test_utils::fuzz::pinned_sweep("the lune's rigid motions", 0x6c75_6e65);
     for draw in 0..test_utils::fuzz::scaled(24) {
         let axis = loop {
@@ -4849,11 +4877,12 @@ fn shell_4s_vessel_holds() {
 /// each half-annulus against the disc is certified by the graph
 /// separator, the disc read on through each vertex along its other
 /// half-circle. Red, `Uncertified` on the disc across a half-circle, if
-/// that corner is not read.
+/// that corner is not read. Construction state (check 12 refuses the
+/// split cap at rest), which `injective` reads.
 #[test]
 fn a_drum_cavitys_cap_disc_on_two_half_circles_holds() {
-    use crate::common::latitude_seam::{collinear_cap_drum, door_cavity};
-    let cavity = door_cavity(&collinear_cap_drum(), 0.05);
+    use crate::common::latitude_seam::{collinear_cap_drum, split_cavity};
+    let cavity = split_cavity(&collinear_cap_drum(), 0.05);
     let report = injective(&cavity, None, BUDGET);
     assert_holds("the drum's cavity", &report, &cavity);
     assert_eq!(report.receipt.refused, 0, "{:?}", report.receipt);
@@ -4869,11 +4898,13 @@ fn a_drum_cavitys_cap_disc_on_two_half_circles_holds() {
 /// through the pole's collapsed side. Red, out of pairs on the two
 /// northern lunes, where the cell is clipped to the stored extent. Built
 /// at `f64` alone, as the drum's cavity above is: the fixture and the
-/// door's cavity are `f64` bodies.
+/// door's cavity are `f64` bodies. Construction state, as the drum's
+/// (check 12 refuses the hand-cut latitude at rest), which `injective`
+/// reads.
 #[test]
 fn a_two_arc_spheres_cavity_holds_across_its_poles() {
-    use crate::common::latitude_seam::{door_cavity, two_arc_sphere};
-    let cavity = door_cavity(&two_arc_sphere(), 0.05);
+    use crate::common::latitude_seam::{split_cavity, two_arc_sphere};
+    let cavity = split_cavity(&two_arc_sphere(), 0.05);
     let report = injective(&cavity, None, BUDGET);
     assert_holds("the two-arc sphere's cavity", &report, &cavity);
     assert_eq!(report.receipt.refused, 0, "{:?}", report.receipt);
@@ -4896,8 +4927,11 @@ fn the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle() {
 
 /// The drum of radius `r` and height `h` whose top cap carries a ring at
 /// `r/2` drawn by hand (`common::latitude_seam::ring_on_cap_at`): a disc
-/// and an annulus on one plane, across one closed circle, finished.
-fn ring_drum<T: Scalar>(r: f64, h: f64) -> topo::AtRestBody<T> {
+/// and an annulus on one plane, across one closed circle. Construction
+/// state: the merge glues the two, so tier 3 refuses it at rest (check
+/// 12), and its rows ask it on tier 3's facts less check 12's
+/// ([`geometric`]), posed as a body ([`in_named_pose_split`]).
+fn ring_drum<T: Scalar>(r: f64, h: f64) -> Body<T> {
     use crate::common::latitude_seam::ring_on_cap_at;
     use sweep::test_support::corners;
     let mut drum = revolved_about_y_at(
@@ -4906,7 +4940,45 @@ fn ring_drum<T: Scalar>(r: f64, h: f64) -> topo::AtRestBody<T> {
         Tol::witness(),
     );
     ring_on_cap_at(&mut drum, h, r, r / 2.0);
-    sweep::test_support::finished("the ring drum", drum, tol())
+    drum
+}
+
+/// [`in_named_pose`] of a body at construction state: the same motions,
+/// by the body's move doors (`topo::transform_rigid`, and the mirror
+/// door with the image's rows completed, [`mirrored_across`]).
+fn in_named_pose_split<T: Scalar>(body: Body<T>, pose: &str) -> Body<T> {
+    use geom_core::{Affine3, Vec3};
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let moved = |m: Affine3<f64>| {
+        let rigid = geom_core::test_support::rigid(&m.map(T::from_f64), tol());
+        topo::transform_rigid(&body, &rigid).expect("the body moves")
+    };
+    match pose {
+        "as built" => body,
+        "turned about a generic axis" => {
+            moved(Affine3::rotation_about_axis(Point3::origin(), axis, 0.7))
+        }
+        "a hundred units off" => moved(Affine3::translation(Vec3::new(60.0, -80.0, 0.0))),
+        "mirrored" => mirrored_across(&body, [0.1, -0.2, 0.3], [axis.x, axis.y, axis.z]),
+        _ => unreachable!("{pose}"),
+    }
+}
+
+/// The verdict door over every face of `body`, at the default budgets,
+/// on tier 3's facts less check 12's where the body is split by hand
+/// ([`geometric`]).
+fn embedding_of_split<T: Scalar + geom_core::Certifies>(
+    body: &Body<T>,
+) -> topo::clearance::EmbeddingReport {
+    topo::clearance::embedded(
+        &geometric(body),
+        body.faces().map(|(k, _)| k).collect(),
+        band(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: BUDGET,
+        },
+    )
 }
 
 /// **A drum whose cap's ring is tangent to its disc's window holds in
@@ -4927,11 +4999,11 @@ fn a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose() {
         for (scalar, report) in [
             (
                 "f64",
-                embedding_of_finished(&in_named_pose(ring_drum::<f64>(0.7, 2.0), pose)),
+                embedding_of_split(&in_named_pose_split(ring_drum::<f64>(0.7, 2.0), pose)),
             ),
             (
                 "Interval",
-                embedding_of_finished(&in_named_pose(ring_drum::<Interval>(0.7, 2.0), pose)),
+                embedding_of_split(&in_named_pose_split(ring_drum::<Interval>(0.7, 2.0), pose)),
             ),
         ] {
             assert!(
@@ -4966,14 +5038,14 @@ fn every_drum_of_the_ring_family_holds_in_every_pose() {
             h,
             "as built",
             "f64",
-            embedding_of_finished(&ring_drum::<f64>(r, h)),
+            embedding_of_split(&ring_drum::<f64>(r, h)),
         );
     }
     for (r, h) in [(0.3, 0.9), (1.1, 2.3), (0.9, 1.7), (1.3, 2.0)] {
         for pose in FOUR_POSES {
-            let f = embedding_of_finished(&in_named_pose(ring_drum::<f64>(r, h), pose));
+            let f = embedding_of_split(&in_named_pose_split(ring_drum::<f64>(r, h), pose));
             held(r, h, pose, "f64", f);
-            let i = embedding_of_finished(&in_named_pose(ring_drum::<Interval>(r, h), pose));
+            let i = embedding_of_split(&in_named_pose_split(ring_drum::<Interval>(r, h), pose));
             held(r, h, pose, "Interval", i);
         }
     }
@@ -7514,6 +7586,176 @@ fn posed<T: Scalar>(
         };
     }
     Some(body)
+}
+
+/// The full-turn collar `ρ ∈ [0.5, 1.5]`, `y ∈ [1, 2]` united with the
+/// wedge `ρ ∈ [0.3, 0.9]`, `y ∈ [0.5, 1.5]` turned a quarter, every
+/// length times `s`: the bore's wall, cut where the wedge enters it, ends
+/// at the wedge's floor on a ruling of the wedge's side, a lone clip's
+/// end beside the collar's seam.
+fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let rect = |r0: f64, r1: f64, y0: f64, y1: f64| -> Vec<(Point2<T>, T)> {
+        [(r0, y0), (r1, y0), (r1, y1), (r0, y1)]
+            .map(|(x, y)| {
+                (
+                    Point2::new(T::from_f64(x * s), T::from_f64(y * s)),
+                    T::zero(),
+                )
+            })
+            .to_vec()
+    };
+    let collar = finished(
+        "the collar",
+        revolved_about_y_at(rect(0.5, 1.5, 1.0, 2.0), Revolution::Full, tol()),
+        tol(),
+    );
+    let wedge = finished(
+        "the wedge",
+        revolved_about_y_at(
+            rect(0.3, 0.9, 0.5, 1.5),
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        ),
+        tol(),
+    );
+    built(topo::union(&collar, &wedge, tol()))
+}
+
+/// **The refusal the wedge through the collar is pinned to**: the
+/// departure arm across the ruling the bore's wall (the cylinder of
+/// radius `0.5`) shares with the wedge's end cap at the wall's seam (a
+/// plane holding the cylinder's axis), the ruling half a unit long, on
+/// the seam (`u = 0`). Red if the pose refuses anywhere else.
+fn assert_refuses_at_the_wall_beside_the_seam(
+    body: &Body<Interval>,
+    verdict: &topo::clearance::Embedding,
+    what: &str,
+) {
+    use topo::clearance::Embedding;
+    let Embedding::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        shared: SharedCell::Edge(e),
+        arm: CertificateArm::Departure,
+    }) = verdict
+    else {
+        panic!(
+            "the wedge through the collar {what} at Interval refuses departure across an edge: {verdict:?}"
+        );
+    };
+    let surface = |f| body.face_surface(f).expect("a face of the body").clone();
+    let (wall, cap) = match (surface(*a), surface(*b)) {
+        (w @ Surface::Cylinder { .. }, c @ Surface::Plane { .. })
+        | (c @ Surface::Plane { .. }, w @ Surface::Cylinder { .. }) => (w, c),
+        other => panic!("{what}: the pair is the bore's wall and a plane: {other:?}"),
+    };
+    let (Surface::Cylinder { frame, radius }, Surface::Plane { frame: plane }) = (wall, cap) else {
+        unreachable!("matched above");
+    };
+    let v = |x: geom_core::Vec3<Interval>| [mid(x.x), mid(x.y), mid(x.z)];
+    let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let (axis, u_ref) = (v(frame.axis()), v(frame.u_ref()));
+    assert!(
+        (mid(radius.get()) - 0.5).abs() < 1e-9,
+        "{what}: the cylinder is the bore's wall, radius 0.5"
+    );
+    assert!(
+        dot(v(plane.axis()), axis).abs() < 1e-9,
+        "{what}: the plane holds the wall's axis (the wedge's end cap)"
+    );
+    let mut faces = topo::edge_faces(body, *e).to_vec();
+    faces.sort();
+    let mut pair = vec![*a, *b];
+    pair.sort();
+    assert_eq!(
+        faces, pair,
+        "{what}: the edge is the one the two faces share"
+    );
+    let record = body.get_edge(*e).expect("the shared edge");
+    let [p, q] = [record.he_plus, record.he_minus].map(|he| {
+        let start = body.get_half_edge(he).expect("its half").start;
+        let p = *body
+            .get_point(body.get_vertex(start).expect("its vertex").point)
+            .expect("its point");
+        let o = frame.origin();
+        [mid(p.x - o.x), mid(p.y - o.y), mid(p.z - o.z)]
+    });
+    let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    assert!(
+        (dot(d, axis).abs() - 0.5).abs() < 1e-9 && (dot(d, d) - 0.25).abs() < 1e-9,
+        "{what}: the edge is a ruling half a unit long"
+    );
+    let off = |p: [f64; 3]| {
+        let h = dot(p, axis);
+        [p[0] - h * axis[0], p[1] - h * axis[1], p[2] - h * axis[2]]
+    };
+    assert!(
+        (dot(off(p), u_ref) - 0.5).abs() < 1e-9,
+        "{what}: the ruling lies on the wall's seam, u = 0"
+    );
+}
+
+/// **A wedge through a full-turn collar holds where the bore's wall ends
+/// beside the seam, in the program's five poses**: as built, turned
+/// about a generic axis, a hundred units off, mirrored across a generic
+/// plane, and every length times 1.1 (no coordinate dyadic). The wall's
+/// cells past its edge's end lie on a line whose edge meets them only at
+/// that end, so it bounds none of them. Red if a line is read as
+/// bounding the cell past its edge (each pose at `f64` then refuses
+/// `Uncertified { Departure }` at the wall's cell, `Local` at every
+/// depth). Pinned refusing: the turned pose at `Interval`, at the
+/// wall's cell beside the seam, across the ruling it shares with the
+/// wedge's end cap ([`assert_refuses_at_the_wall_beside_the_seam`]),
+/// where the arc's end, a rounding wide, reads as reaching into the
+/// cell past it (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+#[test]
+fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
+    use topo::clearance::Embedding;
+    let far = geom_core::Affine3::translation(geom_core::Vec3::new(60.0, -80.0, 0.0));
+    for what in [
+        "as built",
+        "turned about a generic axis",
+        "a hundred units off",
+        "mirrored across a generic plane",
+        "every length times 1.1",
+    ] {
+        let posed = |b: topo::AtRestBody<f64>, c: topo::AtRestBody<Interval>| match what {
+            "turned about a generic axis" => {
+                (moved(&b, &generic_turn()), moved(&c, &generic_turn()))
+            }
+            "a hundred units off" => (moved(&b, &far), moved(&c, &far)),
+            "mirrored across a generic plane" => (
+                mirrored_across_a_generic_plane(&b),
+                mirrored_across_a_generic_plane(&c),
+            ),
+            _ => (b, c),
+        };
+        let s = if what == "every length times 1.1" {
+            1.1
+        } else {
+            1.0
+        };
+        let (float, interval) = posed(wedge_through_a_collar(s), wedge_through_a_collar(s));
+        let (float, interval) = (float.into_body(), interval.into_body());
+        let float = embedding(&float);
+        assert_eq!(
+            float.verdict,
+            Embedding::Embedded,
+            "the wedge through the collar {what} at f64: {float:?}"
+        );
+        let body = interval;
+        let interval = embedding(&body);
+        if what == "turned about a generic axis" {
+            assert_refuses_at_the_wall_beside_the_seam(&body, &interval.verdict, what);
+        } else {
+            assert_eq!(
+                interval.verdict,
+                Embedding::Embedded,
+                "the wedge through the collar {what} at Interval: {interval:?}"
+            );
+        }
+    }
 }
 
 /// **A notched rod holds across its reflex corners in every pose and

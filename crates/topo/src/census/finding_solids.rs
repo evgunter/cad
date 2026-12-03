@@ -124,6 +124,8 @@ pub fn census_finding_solids<T: Real>(
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }
         | E::JoinUndecidedAtRest { .. }
+        | E::MergeableFacesAtRest { .. }
+        | E::MergeUndecidedAtRest { .. }
         | E::TangentNotIntrinsic { .. }
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }

@@ -86,21 +86,30 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
     (body, split)
 }
 
-/// **The pillow at rest: check 7 is its one finding.** Its two faces are
-/// digons of zero area on one plane, so no face offers a ray to aim and
-/// its volume is zero: a solid whose orientation no reading decides (D1
-/// tier 3), which every other check of the tier passes.
+/// **The pillow at rest: check 7 is its one reading finding.** Its two
+/// faces are digons of zero area on one plane, so no face offers a ray to
+/// aim and its volume is zero: a solid whose orientation no reading
+/// decides (D1 tier 3). Both faces wear the plane facing one way, so
+/// check 12 reads them one face across each chord; every other check of
+/// the tier passes.
 fn assert_pillow_rests(body: &Body<f64>, tol: Tol) {
     let found = validate_geometric(body, tol);
+    let found = crate::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: crate::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
-        "the pillow's one finding is its unread orientation: {found:?}"
+        "the pillow's findings are its unread orientation and its one plane: {found:?}"
     );
 }
 

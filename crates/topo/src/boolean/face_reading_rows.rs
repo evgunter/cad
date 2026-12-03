@@ -5,9 +5,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use super::{
-    FaceCrossings, FaceMeeting, MedialDistance, ball_off_face, face_crossings, window_off_face,
-};
+use super::{FaceCrossings, FaceMeeting, MedialDistance, ball_off_face, face_crossings};
 use crate::body::Body;
 use crate::boolean::{BooleanError, Operand};
 use crate::contain::{CurvedPlacement, FaceContainment};
@@ -22,6 +20,21 @@ use geom_core::{Band, Point3, Tol, Vec3};
 
 fn tol() -> Tol {
     Tol::witness()
+}
+
+/// The window `window` of `carrier`, read as production reads a window of
+/// an edge ([`super::window_off_face`]): of a span whose ends stand a unit
+/// past the window's either way.
+fn window_off_face(
+    y: &Body<f64>,
+    face: FaceKey,
+    surface: &geom::Surface<f64>,
+    carrier: &Curve3<f64>,
+    window: (f64, f64),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let edge = Span::new(carrier, (window.0 - 1.0, window.1 + 1.0));
+    super::window_off_face(y, face, surface, &edge, window, band)
 }
 
 fn band() -> Band {
@@ -579,24 +592,31 @@ fn a_ball_is_read_against_a_ring_toruss_reach() {
     assert!(read(3.0), "a ball within the reach 1 is read off the face");
 }
 
-/// **A piece within the band's escalation of the carrier holds a
-/// meeting**: a line beside the wall at azimuth 0, the middle of the
-/// face, `1.5·escalate` outside it, read over a short window about its
-/// nearest point. Its second-order bound reads about `1.5·escalate` at
-/// the touch; less the escalation, it does not clear, and the cluster's
-/// ball, about a foot the face holds, keeps the window.
+/// **A piece is cleared of the carrier where it stands past the band
+/// from it, and only there**: a line beside the wall at azimuth 0, the
+/// middle of the face, read over a short window about its nearest point.
+/// At `1.5·escalate` outside the wall every piece is decided past the
+/// band, so the window holds no meeting; at `escalate/2`, in the band's
+/// gap, the piece at the touch does not clear, and the cluster's ball,
+/// about a foot the face holds, keeps the window.
 ///
-/// Mutant: the piece test read without `− escalate`, red (the piece at
-/// the touch clears, and the window reads off a face `1.5·escalate`
-/// from it).
+/// Mutant: the piece test read past `2·escalate` (the window reader's
+/// before the two localizations became one), red at `1.5·escalate`.
 #[test]
-fn a_piece_within_the_escalation_of_the_carrier_is_not_cleared() {
+fn a_piece_is_cleared_of_the_carrier_past_the_band_and_only_there() {
     let (y, face) = wall_face();
-    let line = tangent_line(0.0, 1.5 * band().escalate());
+    let read = |lift: f64| {
+        let line = tangent_line(0.0, lift * band().escalate());
+        window_off_face(&y, face, &unit_wall(), &line, (-0.01, 0.01), band())
+            .unwrap_or_else(|e| panic!("{e:?}"))
+    };
     assert!(
-        !window_off_face(&y, face, &unit_wall(), &line, (-0.01, 0.01), band())
-            .unwrap_or_else(|e| panic!("{e:?}")),
-        "the window stands within the escalation of the face"
+        read(1.5),
+        "the window stands past the band from the carrier"
+    );
+    assert!(
+        !read(0.5),
+        "the window stands in the band's gap of the face"
     );
 }
 

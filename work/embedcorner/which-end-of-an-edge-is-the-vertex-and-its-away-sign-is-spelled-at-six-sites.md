@@ -2,12 +2,14 @@
 id: which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites
 kind: issue
 title: Which end of an edge is a corner's vertex, and the sign of its parameter away from it, is spelled at six sites of injective.rs
-status: dispatched
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
 refs: [a-corner-of-two-curves-is-read-as-no-run]
+closed: 2026-12-03
 branch: embedcorner/which-end
+pr: 8056
 ---
 
 ## Finding
@@ -37,3 +39,13 @@ One home for "the end of an edge at a vertex": which end, its
 parameter, and the sign of the parameter away from it, `None` where
 the vertex is neither end; each site reads it. No behaviour changes.
 
+
+## Closed
+
+Built by PR 8056 (`embedcorner/which-end`). `End` beside `Rim`
+(`End::of`, `End::pick`, `End::away`) is the one home; the six sites,
+the three nearby readers, `convex`'s `away` and the two line corners'
+`leaves_line` argument read it, and `Through`, `RunOn` and `RunEnd`
+carry the `End` in place of a start flag. No reading moved: the
+`injective::` rows at both ε, the embedding suite, and the tour walk
+byte for byte, before and after.

@@ -1253,6 +1253,7 @@ impl BooleanDecision {
     /// refuses on it): both rungs ask the maximal-faces question. A norm
     /// read definitely negative is poisoned input, which no move of the
     /// parts reads.
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
             PlaneRung::Norm => Self::SelfCheck(SelfCheck::Normals),
@@ -2923,8 +2924,13 @@ pub(in crate::boolean) mod tests {
                 along,
             ),
         });
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
-            .expect_err("an infinite offset is no plane apart from its neighbour");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .expect_err("an infinite offset is no plane apart from its neighbour");
         let BooleanError::PoisonedCarrierDatum { pair, diag } = err else {
             panic!("the gate refuses the poisoned datum: {err:?}");
         };
@@ -2949,8 +2955,13 @@ pub(in crate::boolean) mod tests {
                 ),
             }
         });
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-            .expect_err("the bent neighbours are too flat to call");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("the bent neighbours are too flat to call");
         let BooleanError::Escalated { decision, diag } = err else {
             panic!("the gate escalates: {err:?}");
         };
@@ -2972,12 +2983,12 @@ pub(in crate::boolean) mod tests {
         );
     }
 
-    /// **The maximal-faces gate reads a pair at the edge they share,
+    /// **The maximal-faces gate reads a pair over its own faces,
     /// wherever the operand stands** (F7): the split top's half tilted
-    /// about the diagonal by an angle whose sweep over the edge's extent
-    /// reads zero is one plane with its neighbour, on the unit prism and
-    /// on the prism moved hundreds of metres across the diagonal, where
-    /// the planes part by many bands at the world origin.
+    /// about the diagonal by an angle whose sweep over the ball enclosing
+    /// both halves reads zero is one plane with its neighbour, on the unit
+    /// prism and on the prism moved hundreds of metres across the
+    /// diagonal, where the planes part by many bands at the world origin.
     #[test]
     fn the_maximal_faces_gate_reads_a_tilted_neighbour_alike_wherever_it_stands() {
         let b = band();
@@ -3003,7 +3014,12 @@ pub(in crate::boolean) mod tests {
                     &geom_core::RigidMotion::translation(shift).unwrap(),
                 )
                 .expect("a translation is rigid");
-                let read = super::super::reduce::gate_maximal_faces(&moved, Operand::A, b);
+                let read = super::super::reduce::gate_maximal_faces(
+                    &moved,
+                    Operand::A,
+                    b,
+                    geom_core::Tol::witness(),
+                );
                 assert!(
                     matches!(read, Err(BooleanError::NonMaximalFaces { .. })),
                     "a {share} band tilt moved by {shift:?}: {read:?}"
@@ -3012,14 +3028,15 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// **The maximal-faces gate levers a bend at a ball holding the
-    /// shared edge** (F7): a disc on a block's top, its circle split
-    /// into arcs of 270° and 90°, the disc bent about its diameter
-    /// along `x` by an angle whose sweep reads just past the zero band
-    /// over the circle's diameter. The 270° arc reaches the diameter from
-    /// its start, so the gate reads the bend in band and refuses it as
-    /// its own escalation, where the arc's chord or sagitta (1.71 r)
-    /// would read it zero and call the two faces one plane.
+    /// **The maximal-faces gate levers a bend at a ball holding both
+    /// faces** (F7): a disc on a block's top, its circle split into arcs
+    /// of 270° and 90°, the disc bent about its diameter along `x` by an
+    /// angle whose sweep reads just past the zero band over the circle's
+    /// diameter. The pair is read over the ball enclosing the disc and
+    /// the top, wider still, so the gate reads the bend in band and
+    /// refuses it as its own escalation, where the arc's chord or
+    /// sagitta (1.71 r) would read it zero and call the two faces one
+    /// plane.
     #[test]
     fn the_maximal_faces_gate_reads_an_arc_past_a_half_turn_at_its_diameter() {
         let (b, tol) = (band(), Tol::witness());
@@ -3051,8 +3068,13 @@ pub(in crate::boolean) mod tests {
             },
         )
         .unwrap();
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-            .expect_err("a bend in band refuses");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("a bend in band refuses");
         assert!(
             matches!(
                 err,
@@ -3079,9 +3101,18 @@ pub(in crate::boolean) mod tests {
     pub(in crate::boolean) fn top_split_redescribed_face(
         plane: impl FnOnce(Point3<f64>, Vec3<f64>, f64) -> crate::Surface<f64>,
     ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
+        top_split_redescribed_sized(1.0, plane)
+    }
+
+    /// [`top_split_redescribed_face`] on a prism whose square and height
+    /// are `side`.
+    pub(in crate::boolean) fn top_split_redescribed_sized(
+        side: f64,
+        plane: impl FnOnce(Point3<f64>, Vec3<f64>, f64) -> crate::Surface<f64>,
+    ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
         let tol = Tol::witness();
-        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-        let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let square = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+        let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, side, tol);
         let mut body = prism.body;
         let outer = body.get_face(prism.top_face).expect("the top face").outer;
         let crate::LoopBoundary::Cycle { first } =
@@ -3130,6 +3161,133 @@ pub(in crate::boolean) mod tests {
         (body, half.face)
     }
 
+    /// The split top's diagonal edge: the one edge both of whose faces
+    /// are planes facing up.
+    fn the_diagonal(body: &crate::body::Body<f64>, half: crate::entity::FaceKey) -> EdgeKey {
+        body.edges()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let (a, b) = crate::readback::edge_sides(body, k)
+                    .expect("a live edge")
+                    .faces();
+                a != b && (a == half || b == half) && {
+                    let other = if a == half { b } else { a };
+                    matches!(
+                        crate::face_normal::face_plane(body, other),
+                        Some(plane) if plane.normal.z > 0.5
+                    )
+                }
+            })
+            .expect("the diagonal")
+    }
+
+    /// **Check 12's band arm is present at rest**: the split top's half
+    /// bent about the diagonal by an angle whose sine over the pair's
+    /// reach (half the top's diagonal) lies in the middle of the band.
+    /// The merge's test reads the pair undecided, so tier 3 refuses it
+    /// `MergeUndecidedAtRest` at the diagonal, carrying the merge's own
+    /// escalation, and the operand gate refuses it as the same reading.
+    #[test]
+    fn a_pair_bent_in_band_is_merge_undecided_at_rest() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (body, half) = top_split_redescribed_face(|p0, along, diagonal| {
+            let theta = mid / (diagonal / 2.0);
+            crate::Surface::Plane {
+                frame: geom::Frame::new(
+                    p0,
+                    up * theta.cos() + along.cross(up) * theta.sin(),
+                    along,
+                ),
+            }
+        });
+        let edge = the_diagonal(&body, half);
+        let found = crate::validate::mergeable_at_rest_errors(&body, b, geom_core::Tol::witness());
+        assert!(
+            matches!(
+                found.as_slice(),
+                [crate::ValidationError::MergeUndecidedAtRest { edge: e, refusal }]
+                    if *e == edge
+                        && matches!(**refusal, crate::MergeCoplanarError::Escalated { .. })
+            ),
+            "check 12 reads the bent pair in band: {found:?}"
+        );
+        assert!(
+            crate::validate_geometric(&body, geom_core::Tol::witness())
+                .is_err_and(|all| all.iter().any(|f| f == &found[0])),
+            "and tier 3 carries it"
+        );
+    }
+
+    /// **A slit passes check 12 and the gate**: the split top's half
+    /// re-described on its own plane facing down. One plane, opposed:
+    /// the merge's test reads the pair as no continuation (a slit is two
+    /// sides of one sheet, never one face), so check 12 finds nothing and
+    /// the operand gate passes.
+    #[test]
+    fn a_slit_passes_check_12_and_the_gate() {
+        let b = band();
+        let down = Vec3::new(0.0, 0.0, -1.0);
+        let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
+            frame: geom::Frame::new(p0, down, along),
+        });
+        assert_eq!(
+            crate::validate::mergeable_at_rest_errors(&body, b, geom_core::Tol::witness()),
+            [],
+            "a slit is no pair the merge glues"
+        );
+        let gate = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        );
+        assert!(gate.is_ok(), "the gate passes the slit: {gate:?}");
+    }
+
+    /// **Two tiny faces leave the pair undecided**, the over-acceptance
+    /// guard the edge-cover lever row stood for: the reading is levered
+    /// at the pair's own reach, so on a prism of side `4·m` (`m` the
+    /// middle of the band) a half bent by a large angle, near 20°,
+    /// reads in band, and both check 12 and the gate refuse it
+    /// undecided rather than gluing it or passing it as two planes.
+    #[test]
+    fn two_tiny_faces_leave_a_sizable_bend_undecided() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let side = 4.0 * mid;
+        let mut bend = 0.0;
+        let (body, half) = top_split_redescribed_sized(side, |p0, along, diagonal| {
+            bend = (mid / (diagonal / 2.0)).asin();
+            crate::Surface::Plane {
+                frame: geom::Frame::new(p0, up * bend.cos() + along.cross(up) * bend.sin(), along),
+            }
+        });
+        assert!(bend > 0.3, "a sizable bend: {bend} rad");
+        let edge = the_diagonal(&body, half);
+        let found = crate::validate::mergeable_at_rest_errors(&body, b, geom_core::Tol::witness());
+        assert!(
+            matches!(
+                found.as_slice(),
+                [crate::ValidationError::MergeUndecidedAtRest { edge: e, .. }] if *e == edge
+            ),
+            "check 12 reads the tiny pair in band: {found:?}"
+        );
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("the gate refuses the tiny pair");
+        assert!(
+            !matches!(err, BooleanError::NonMaximalFaces { .. }),
+            "undecided, not glued: {err:?}"
+        );
+    }
+
     /// **Two neighbouring faces of one operand an offset in band apart
     /// end in the gate's lever and offer no declaration** (F7), on real
     /// raises: the split top's half re-described on a parallel plane an
@@ -3148,8 +3306,13 @@ pub(in crate::boolean) mod tests {
             let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
                 frame: geom::Frame::new(p0 + up * offset, up, along),
             });
-            let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-                .expect_err("neighbours decided on one plane are not maximal");
+            let err = super::super::reduce::gate_maximal_faces(
+                &body,
+                Operand::A,
+                b,
+                geom_core::Tol::witness(),
+            )
+            .expect_err("neighbours decided on one plane are not maximal");
             assert!(
                 matches!(err, BooleanError::NonMaximalFaces { .. }),
                 "offset {offset:e}: a decided plane is the merge's to glue: {err:?}"
@@ -3158,8 +3321,13 @@ pub(in crate::boolean) mod tests {
         let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
             frame: geom::Frame::new(p0 + up * mid, up, along),
         });
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-            .expect_err("neighbours an offset in band apart refuse");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("neighbours an offset in band apart refuse");
         let BooleanError::CoplanarNeighbours {
             operand,
             offset: refused,

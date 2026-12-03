@@ -1589,6 +1589,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 ),
             },
         },
+        ValidationError::MergeableFacesAtRest {
+            edge,
+            faces: [face, face],
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::Escalated {
+                decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                diag: diag(),
+            }),
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::PairExtentUnread { face }),
+        },
         ValidationError::TangentNotIntrinsic { edge },
         ValidationError::LaminaWedge { edge },
         ValidationError::NoDihedralArm {

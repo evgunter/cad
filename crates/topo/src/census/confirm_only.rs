@@ -249,6 +249,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ScaffoldAtRest { .. }
         | ValidationError::JoinableVertexAtRest { .. }
         | ValidationError::JoinUndecidedAtRest { .. }
+        | ValidationError::MergeableFacesAtRest { .. }
+        | ValidationError::MergeUndecidedAtRest { .. }
         | ValidationError::TangentNotIntrinsic { .. }
         | ValidationError::LaminaWedge { .. }
         | ValidationError::NoDihedralArm { .. }

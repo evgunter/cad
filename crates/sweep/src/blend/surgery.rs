@@ -1601,8 +1601,9 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         // would end up inside a strip the carve excises. The recourse is
         // true at the site because its clause asks for the rim to be the
         // host's WHOLE outer cycle. A finished host pinched at a one-edge
-        // rim refuses before it, at the one-edge rim door
-        // (`fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_one_edge_rim_door`),
+        // rim (a pocket whose mouth has a corner at the rim's vertex)
+        // refuses before it, at the one-edge rim door
+        // (`fillet_h5_r2_probes::a_host_pinched_by_a_pocket_at_a_rim_vertex_refuses_at_the_one_edge_rim_door`),
         // so no finished fixture reaches this arm.
         if cycle != want {
             return Err(unbuilt_chain(

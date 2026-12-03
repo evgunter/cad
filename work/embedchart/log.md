@@ -145,3 +145,100 @@ Fix pass: `session_01BJC3B2oiQwGnCTYD6d8y4Z`, brief `briefs/fix-clip-end-cover.m
 Still waiting:
 - Single reviewer reports are in for 8044, 8049 and 8050 (B in each); their A partners are still running.
 - Designer A on the run-past-end fork is in; B is still running.
+
+## 2026-12-03 02:00Z: chart-image adjudicated; run-past-end decided; fold-back out (EMBEDCHART orchestrator)
+
+**chart-image (PR 8050)**: both reviewers returned **APPROVE-WITH-FIXES**, with no unsound certificate.
+- A: `session_01BJC3B1psqcHpwhwTHDcL3R`, probes `embedchart/chart-image-review-A`.
+- B: `session_01BJC3B1A2VT1YfLGHte3Twn`, probes `…-review-B`.
+
+The fix list, all taken:
+- **The join straddle.** A `t` within `JOIN_GAP` past a closed row's join was clipped without a shift. Measured miss: 3.6e-9. `wind` shifts exactly k turns over a gap it accepts. It must enclose, and the guard must be pinned.
+- `JOIN_GAP` split by unit.
+- The per-piece rotation θ_k pinned, with multi-piece and wide-`Interval` rows.
+- `rate::sqr`'s and `net_rate`'s unpinned guards: pinned, or deleted as dead.
+- A deck-sign row independent of `wind`.
+- `monotone_run`'s every-piece mutant.
+- The fitted extent pinned.
+- Three stale docs.
+- One home each for `scale`/`add`, the IsoArc bracket and the range closure.
+- A stale `wall_of` citation noted on BOXFINISH's row.
+- Filed:
+  - `plane_curve`'s per-cell rebuild (P2);
+  - a hyperbola or parabola cone section minted as a NURBS `Projected` row (EMBEDCONE, P2).
+
+**The PCERT row does not close**: its certificate half is done. It is rewritten to its residue and stands alone at P1, `ready`:
+- `speed.rs` beside `rate.rs`;
+- `speed_bound` refusing `RationalGeneral` where `rate_box` reads it.
+
+Fix pass: `session_01BJC3B1ZyPnwH8R2DXfFzdU`, brief `briefs/fix-chart-image.md` (`568a7406b8`).
+
+**Run-past-end decided**: both designers agreed, so it was not put to Ev; my call, for Ev's retroactive review.
+- Never read a row past its end, not even by a formal extension.
+- Read the corner on the boundary up to the vertex:
+  - the new **fold-back**: `O` does not advance past `V`'s column, so `R` stops there;
+  - else the existing **one run**.
+- Closed forms keep their continuation.
+- Both probes certify the cavities' corner pair (wedge 4 of 4, frustum 3 of 3, asked alone).
+- Recorded on the carrier row. The draws branch notes the outcome.
+
+**Dispatched**: `embedchart/fold-back`, stacked on 8050. It opens as a draft PR until 8050 lands. Row `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it` (P0, M, **dual**). Session `session_01BJC3B3apJY9rjauESg8y8T`, brief `briefs/fold-back.md` (`37185ff089`).
+
+The chart-image reviewer and designer sessions are archived. Reviews still running: 8044 A, 8049 A, and both of 8053. The clip-end-cover fix pass is running. node-corner (PR 8052) is still at work.
+
+## 2026-12-03 02:45Z — three units reviewed, fix passes dispatched
+
+All three came back APPROVE-WITH-FIXES from both reviewers, with no false certificate.
+- **sphere-corner (PR 8049)**: fixes are a soundness row on the meridian arm (an azimuth-rate sign flip certifies a reflex corner and no row reds), the unpinned turn shift and guards, an independent oracle, `OnSphere` marked interim, one unread-corner predicate, one pole constant, stale docs, and a merge of main (PR 7974's `Stuck`). Session `session_01BJC3B4w7Tsj44Gfsy1jMiQ`, brief `briefs/fix-sphere-corner.md` (`a23931f1f4`).
+- **torus-wall-corner (PR 8053)**: `run_params` reads `line_onward`'s share (a chart length) as an edge fraction (only costs refusals); `R`'s `u` hull, the two-wall zero's parameters and `whole_turn` are unpinned; docs rotted; the census claim is restated as measured. A merge of main against PR 8028's `GraphRun` and PR 7974's `Stuck`. Session `session_01BJC3B4nb1gHTzcp21HFMBb`, brief `briefs/fix-torus-wall-corner.md`.
+- **unparted-vertex (PR 8044)**: a ground-truth random-corner row (the one that reds on an off-axis sphere), the tangent case pinned for its reason, a wrong test comment, `Along::of`'s doc, one Gordan solver, a circle with no frame, and an `f64`/`Interval` budget split on one mirrored pose (fix or file). Session `session_01BJC3B2JitqiUc55yMJWobs`, brief `briefs/fix-unparted-vertex.md`.
+
+The six reviewer sessions are archived. Still running: the clip-end-cover and chart-image fix passes, fold-back, node-corner (PR 8052).
+
+## 2026-12-03 03:28Z — node-corner to review; lens split off
+
+node-corner (PR 8052, head `325be1e81c`) had finished at 01:22Z; I missed it at the last two check-ins.
+- It reads the vertex-alone and one-shared corners: 150 census asks moved from Refused to Embedded, none back.
+- The tangent lens (both ellipses shared) still refuses, and the implementer reported it as a question. It is second order: `s₁f₁ + s₂f₂` parts the lens, and `f₁ − f₂` does not.
+- I split the lens into `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order` (P1, design). Designers will weigh it once lanes free up.
+- Reviewers: A `session_01BJC3B5RJrngcs4uK8CWoyn`, B `session_01BJC3B3teMRd81pZmMYcTbw`, brief `briefs/review-node-corner.md` (`fda33b13bf`). The implementer session is archived.
+
+Fix-pass progress:
+- chart-image: all 12 fixes committed, waiting on CI.
+- clip-end-cover: main merged, CI running.
+- sphere-corner, torus-wall-corner, unparted-vertex: mid-pass.
+- fold-back: running its cavity witnesses.
+
+## 2026-12-03 04:15Z — 8046 and 8050 merged; lens designers out
+
+**Merged:**
+- **clip-end-cover (PR 8046)**, head `4e63deded7`, after its fix pass. Everything the brief asked for is in:
+  - the reach site fails loud;
+  - M5, M8 and M7s are pinned red;
+  - M6 cannot be reached and M7 is equivalent, both argued;
+  - the body pin is geometric.
+
+  The vacuous row is closed. The carrier row `zero-of-reads-local-…` is reopened for its reflex half, plus the filed 2π slack issue.
+- **chart-image (PR 8050)**, head `eea8d9b606`, after its fix pass:
+  - all 12 fixes are in;
+  - one mutant survives (the end-point hull), argued and kept;
+  - main merged in, with `wall_paths`/`graph_beside` moved onto the row-backed `ChartCurve`;
+  - the tour is identical.
+
+  The carrier row `curved-presentation-…` is closed. Its residue is on fold-back's row, two filed P2 rows, and the PCERT row, which is now standalone at P1 and open.
+
+**CI on both:** red only on GREEN's filed main reds:
+- `ruled_region_rows` 30 against 29;
+- `a_true_ruling_keeps_the_closed_form_on_both_nappes` at 1e-12.
+
+**fold-back** is told its base merged: merge main, retarget, leave draft.
+
+**Lens design fork:** two designers on `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order`. The draw gave arm byte 107 (two designers) and label byte 63, on branch `analysis/design-fork/node-lens`.
+- Problem statement: `briefs/design-node-lens.md` (`bc30d3cb53`).
+- A: `session_01BJC3B4Z5u9GJEQAPsqgKJp`.
+- B: `session_01BJC3B5DTUjsiWzwcrQD9bq`.
+
+**Still running:**
+- the fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
+- fold-back;
+- node-corner reviewers A and B.

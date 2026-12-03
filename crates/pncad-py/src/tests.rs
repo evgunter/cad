@@ -2988,6 +2988,7 @@ fn import_report_row_tags_are_stable() {
             "seamless_periodic_band",
         ),
         (NormalizationKind::JoinedEdges, "joined_edges"),
+        (NormalizationKind::MergedFaces, "merged_faces"),
         (
             NormalizationKind::EdgeSplitAtC0Knot,
             "edge_split_at_c0_knot",
@@ -5433,6 +5434,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "edge_split_at_c0_knot",
             "face_split_at_c0_knot",
             "joined_edges",
+            "merged_faces",
             "one_record",
             "placement_re_minted",
             "seamless_periodic_band",
@@ -5795,6 +5797,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_profile",
             "full_range_angle",
             "hole_touches_axis",
+            "merge_undecided",
             "non_finite_axis",
             "non_manifold_axis_contact",
             "not_finished",
@@ -6166,6 +6169,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join",
             "malformed_real",
             "malformed_record",
+            "merge",
             "missing_uncertainty",
             "not_yet_supported",
             "nothing_to_import",
@@ -6384,6 +6388,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "loop_cycle_overrun",
             "loop_role_inverted",
             "material_on_both_sides",
+            "merge_undecided_at_rest",
+            "mergeable_faces_at_rest",
             "missing_provenance",
             "mixed_dihedral",
             "multiply_owned",
@@ -6626,6 +6632,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // Two vocabularies: a pose constructed where two others meet, and a
     // coincidence row whose cells share one point.
     ("meet", 2),
+    // One fact at two doors: the coplanar merge refused, at a Boolean's
+    // output stage and at the end of a STEP import.
+    ("merge", 2),
     // A split's and an inline's refusal of a name on a dropped section:
     // one fact (`editor_core::refactor::Unmapped::Section`), one word.
     ("name_on_dropped_section", 2),

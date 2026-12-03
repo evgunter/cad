@@ -2745,7 +2745,7 @@ mod tests {
     #[test]
     fn a_move_off_the_faces_own_boundary_is_refused_by_both_doors() {
         let (mut body, _, membrane) = brick_with_inlay();
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
         let sense = sense(&body, membrane);
         let front = face_at(&body, 1, 0.0);
         let far = plane_moved(&body, membrane, Vec3::new(0.0, 0.0, 4.0));
@@ -2846,7 +2846,7 @@ mod tests {
             )),
             "the four still name the cap"
         );
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
 
         assert_err_deep_unchanged(
             &mut body,
@@ -2876,7 +2876,7 @@ mod tests {
             body.get_surface(copy).err() == Some(crate::SurfaceMiss::Stale),
             "the copy is reaped"
         );
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
     }
 
     /// **A scaffold vouches for nothing and is not asked, by either
@@ -3366,7 +3366,7 @@ mod tests {
                 "{e:?} names its he_plus side's chart"
             );
         }
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
     }
 
     /// The describing door's argument refusals, each with the body
@@ -3983,7 +3983,7 @@ mod tests {
         let (mut body, top, membrane) = inlay_on_own_key();
         let sense = sense(&body, membrane);
         let own = surf(&body, membrane);
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
 
         // Lifts RechartStrandsDescriptions: a ring on the cap whose edges name `own` is the row's premise.
         let (ring, _) = body.lifting_rechart_refusals_for_tests(|b| demoted(b, top, membrane));
@@ -3991,7 +3991,7 @@ mod tests {
             .mfkrh(ring, FaceSurface::Shared { key: own, sense })
             .unwrap();
         assert_eq!(surf(&body, made.face), own);
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
     }
 
     /// **`kef` between two coplanar faces on distinct keys refuses the
@@ -4486,8 +4486,24 @@ mod tests {
         let specs = body.carried_redescriptions(&charts).unwrap();
         body.set_face_surfaces_describing(charts, &specs, tol())
             .unwrap();
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
         (body, top, split.face, split.he_minus)
+    }
+
+    /// Valid at rest but for check 12: the fixture's planar faces either
+    /// side of an edge are one plane facing one way, a pair the merge
+    /// would make one face, which no door ships and a hand-built fixture
+    /// does.
+    #[track_caller]
+    fn rests_but_for_its_one_plane(body: &Body<f64>) {
+        let rest = crate::test_support::but_mergeable_at(
+            validate_geometric(body, tol()),
+            &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+        );
+        assert!(
+            rest.is_empty(),
+            "valid at rest but for its one plane: {rest:?}"
+        );
     }
 
     /// `op`'s refusal, with the body deep-unchanged by it.
