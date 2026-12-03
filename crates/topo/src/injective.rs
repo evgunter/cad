@@ -1435,7 +1435,7 @@ fn tied_apart(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
-    if tmp_mut("novertex") {
+    if tmp_mut("novertex") || tmp_mut("noarm") {
         return false;
     }
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
