@@ -11092,11 +11092,14 @@ fn departure(
             };
         }
     }
-    // A run along a shared next edge is stuck only against a part that
-    // is ([`runs_shared`]).
+    // A corner of two shared arcs is stuck only against a part that is
+    // ([`unsigned_against`]).
     let (at_x, at_y) = match (stuck(x, &px), stuck(y, &py)) {
-        (Some(a), None) => (Some(a), runs_shared(y, &py, &ey)),
-        (None, Some(b)) => (runs_shared(x, &px, &ex), Some(b)),
+        (Some(a), None) => {
+            let b = unsigned_against(y, &ey, &a.vertices(x), band);
+            (Some(a), b)
+        }
+        (None, Some(b)) => (unsigned_against(x, &ex, &b.vertices(y), band), Some(b)),
         both => both,
     };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
@@ -11413,45 +11416,52 @@ fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option
     }
 }
 
-/// **Where a face read as a run along a shared next edge is stuck
-/// against a stuck partner**: the run's vertex, where `p` is a curve run
-/// on along a next edge the pair shares ([`Corner::both`]) and the cell
-/// holds that vertex; `None` otherwise.
+/// **Where a face is stuck against a partner stuck at `at`**: the
+/// vertices of `at` the cell holds at which the face's two edges are
+/// both shared (`shared`, [`Corner::both`]) and their corner has no
+/// reading as one conic ([`Reading::Conic`]); `None` where there are
+/// none.
 ///
-/// Against a part stuck at that vertex, every cell of this face holding
-/// it is unread too. The pair's only arm with one part unpresented is the
-/// carrier arm, the stuck face's carrier signing this one, and it signs
-/// no run ([`sign_on`]). A smaller cell that reads the curve alone, its
-/// next edge decided onto the face's side, leaves that edge off its
-/// zero, while the edge, an edge of the stuck face, lies on that carrier:
-/// the arm reads its points as strictly signed off a zero the carrier
-/// vanishes on, which it cannot decide. So the locus is true and
-/// [`stuck_together`]'s guard refuses what exhaustion would. Not stuck
+/// Against a partner stuck at such a vertex `V`, the pair's one arm
+/// with that part unpresented is the carrier arm, the partner's carrier
+/// signing this face, and it signs this face nowhere near `V`. Both
+/// edges are the partner's too, so they lie on its carrier: a reading
+/// that leaves either off its zero reads that edge's points as strictly
+/// signed off a zero the carrier vanishes on, which it cannot decide,
+/// and the one reading holding both is their run ([`present_corner`]),
+/// which no carrier signs ([`sign_on`]). So every cell of this face
+/// holding `V` is unsigned against every cell of the partner there, the
+/// locus is true at every depth, and [`stuck_together`]'s guard refuses
+/// what exhaustion would. A conic's two arcs are read on as one curve,
+/// which the carrier does sign, so they are not stuck. Not stuck
 /// against a presented partner: the graph run on along the edge parts
 /// two such runs ([`graph_of`]).
-fn runs_shared(
+fn unsigned_against(
     piece: &Piece<'_>,
-    p: &Result<Presentation<'_>, Unpresented>,
     shared: &[usize],
+    at: &[VertexKey],
+    band: Band,
 ) -> Option<Stuck> {
-    let Ok(Presentation::Of(q)) = p else {
-        return None;
-    };
-    let Zero::Curve(_, c) = &q.zero else {
-        return None;
-    };
-    let run = c.run.filter(|_| c.past.is_none())?;
     let b = piece.boundary;
-    let key = |i: &usize| b.edges.get(*i).map(|r| r.key);
-    if !shared.iter().any(|i| key(i) == Some(run.edge)) {
-        return None;
-    }
-    let &[edge] = c.along.edges.as_slice() else {
-        return None;
-    };
-    let own = b.edges.iter().find(|r| r.key == edge)?;
-    let v = run.end.pick((own.ends[0], own.ends[1]));
-    piece.holds(v).then(|| Stuck::at(v))
+    let unsigned: Vec<VertexKey> = at
+        .iter()
+        .copied()
+        .filter(|&v| piece.holds(v))
+        .filter(|&v| {
+            let walls: Vec<usize> = (0..b.edges.len())
+                .filter(|&i| b.edges[i].ends.contains(&v))
+                .collect();
+            walls.iter().all(|i| shared.contains(i))
+                && corner_of(b, &walls, shared, &[], &[v]).is_some_and(|c| {
+                    c.both
+                        && !matches!(
+                            reading_in(piece.surface, b, piece.whole, c, band),
+                            Some(Reading::Conic)
+                        )
+                })
+        })
+        .collect();
+    (!unsigned.is_empty()).then_some(Stuck::Vertices(unsigned))
 }
 
 /// **The vertex of a lens the pair holds**, if any: a vertex `V` of
