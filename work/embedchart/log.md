@@ -377,3 +377,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 14:00Z: merged 8108 (sphere-split-cost, da1643a4d4) after its review fix pass; CI red only on main's ruled_region 30/29, and `off_axis_sphere_bodies_hold_within_a_small_walk` now green. M5/M6 stated as liveness/cost guards; M4 filed P2 (`a-pose-presenting-half-its-cell-reddens-no-crossing-row`). Closed the sphere-split-cost row and GREEN's duplicate `main-red-off-axis-sphere-bodies-walk-past-their-split-ceiling`. Lane archived. Fold-back told to merge main.
 
 - 2026-12-03 14:12Z check-in. All lanes working: 8073 fold-back (338/338 rows, sphere census running, to merge main for 8108); both-shared (tracing; `a_ruling_across` holds, checking the pencil's exits); vertex-curves (tracing the crossing-rods tee splits). EMBEDCORNER 8097 still open (moved to 03e1a92e84).
+
+- 2026-12-03 14:44Z check-in. 8073 fold-back pushed 5aa5173894 (main incl. 8108 merged, 339/339 rows; CI and census running). both-shared tracing the pencil's floor exits; vertex-curves running its sweep witnesses. No new PR yet. 8097 open.
