@@ -414,3 +414,13 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - 2026-12-03 19:27Z.
   - both-shared (PR 8129) reported at 0b71b65e82: `corner_of` names a both-shared corner, read only at a straight angle (one conic by `continues`, or one non-periodic run), no `past`; `graph_of` takes a second shared edge and two runs from one end; `unsigned_against` a cost guard. `a_ruling_across` 13→17 E; `reach_cone_split` 492/102→548/46; pencil and `rims_crossing` still refuse (filed P1 each: periodic two-arc corner `one_conic` cannot confirm; a plane's four walls at a vertex); the lens legs still refuse `SecondOrder`. Design question filed, not built: reading the four-wall vertex as a `Pair` changes what a curved zero promises. Dual Opus review dispatched at the full sha (brief `review-both-shared.md`, briefs `594423ca5e`).
   - New main red found by 8129: `a_nodes_corners_hold_and_its_lens_refuses`' ∪-mirrored-at-Interval leg Holds against its refusal pin since EMBEDCORNER's 8075 (`work/green/main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner.md`, on 8129's branch). A pinned refusal turning `Embedded` needs a soundness trace before any re-pin: dispatched `embedchart/nodes-union-trace` (brief `trace-nodes-union.md`), told to stop and report if the certificate is unsound. lens-pencil told not to chase it.
+
+## 2026-12-03 19:37Z
+
+- vertex-curves (8138) reported: half-disc acceptance, 1/16→1/4 lean
+  ladder, `alone_run`, `curve_onward` lift; 46 asks Refused→Embedded,
+  none from Crosses; no design question. Dual Opus review dispatched at
+  `b3ff8436d` (brief `review-vertex-curves.md`, briefs `2981a481be`).
+- It also saw main read `a_cone_cut_out_through_its_base…` Embedded
+  against its pin; added to the nodes-union trace lane's scope.
+- both-shared (8129) still in dual review; lens-pencil working.
