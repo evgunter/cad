@@ -1999,3 +1999,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `a-creased-spline-…` is parked on the crease retirement.
   
   The top dispatchable band is P2, with 21 rows. A successor starts from the board. The orchestrator branch `splice/orchestrator-1129` lands through a tracker PR. The check-in scheduled task is deleted.
+- 2026-12-03 — (EMBEDCORNER, `embedcorner/past-corner`, PR 8075) `arc_distance_floor` now walks `ArcPieces` after an ellipse's cover too (every cover `geom_brep::extent::cover_is_exact` calls a bound). `the-touch-floor-reads-a-curved-arc-apart-from-the-pieced-arc`'s premise is updated in place, id kept.

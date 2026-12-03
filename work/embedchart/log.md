@@ -186,7 +186,6 @@ Fix pass: `session_01BJC3B1ZyPnwH8R2DXfFzdU`, brief `briefs/fix-chart-image.md` 
 
 The chart-image reviewer and designer sessions are archived. Reviews still running: 8044 A, 8049 A, and both of 8053. The clip-end-cover fix pass is running. node-corner (PR 8052) is still at work.
 
-**Coupling from EMBEDCORNER's `embedcorner/past-corner` (2026-12-03).** A conic arc's distance floor (`splitting::containment::arc_distance_floor`) now reads the arc's pieces where its cover (the conic's annulus over the arc's sector) does not clear. `Local::of` and `cell_region` both read that floor. So a curved face's cell in a conic arc's annulus but away from the arc no longer holds the arc as a wall: `present_chart` reads it with that wall gone, and `cell_region` can place it off the face. No presentation's code changed. Witness: the brick through the `s = 3` band's elliptic end, where the cylinder `10v1`'s cell at `u (0.7731, π/4)` lay `0.10` from the arc `15v1`.
 ## 2026-12-03 02:45Z — three units reviewed, fix passes dispatched
 
 All three came back APPROVE-WITH-FIXES from both reviewers, with no false certificate.
@@ -341,3 +340,7 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 ## 2026-12-03 09:50Z
 
 - Sphere-corner: head tour walk 82/85 (main's count); base walk building to compare verdicts. Fold-back: B's 15 mutants done, building a merge with 8052 for the conflict note. Node-corner fix pass: census and head CI running. Sphere-split-cost: census before/after done; clippy and the conic-centre census running.
+
+## 2026-12-03 — coupling from EMBEDCORNER
+
+`embedcorner/past-corner` (PR 8075): A conic arc's distance floor (`splitting::containment::arc_distance_floor`) now reads an ellipse arc's pieces where its cover (the conic's annulus over the arc's sector) does not clear; a circle's cover is the arc's own and is read alone, as before. `Local::of` and `cell_region` both read that floor. So a curved face's cell in a conic arc's annulus but away from the arc no longer holds the arc as a wall: `present_chart` reads it with that wall gone, and `cell_region` can place it off the face. No presentation's code changed. Witness: the brick through the `s = 3` band's elliptic end, where the cylinder `10v1`'s cell at `u (0.7731, π/4)` lay `0.10` from the arc `15v1`.

@@ -1,7 +1,7 @@
 ---
 id: a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns
 kind: issue
-title: a cell the shared curve passes beyond a corner of, missing its columns on both axes, meets no run there, so graph_read refuses at its choice of run on both faces at every depth
+title: a conic arc's distance floor read its cover alone, the conic's annulus over the arc's sector, so cells a tenth of a metre from the arc held it near and the pair across it was unpresented at every depth
 status: review
 opened: 2026-12-03
 priority: P1

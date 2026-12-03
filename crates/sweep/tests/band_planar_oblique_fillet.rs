@@ -335,14 +335,20 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
 /// to `(2, 0, 1)`, ends at two parallel walls leaning `s` along `x` per
 /// unit of `y`.
 fn leaning(s: f64) -> Body<f64> {
+    leaning_at(s, (0.0, 0.0))
+}
+
+/// [`leaning`] at any scalar, moved by `(sx, sy)` in its base plane.
+fn leaning_at<T: geom_core::Decide + topo::AtRestPolicy>(s: f64, (sx, sy): (f64, f64)) -> Body<T> {
+    let p = |x: f64, y: f64| {
+        (
+            Point2::new(T::from_f64(x + sx), T::from_f64(y + sy)),
+            T::zero(),
+        )
+    };
     prism(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(2.0, 0.0), 0.0),
-            (Point2::new(2.0 + s, 1.0), 0.0),
-            (Point2::new(s, 1.0), 0.0),
-        ],
-        1.0,
+        vec![p(0.0, 0.0), p(2.0, 0.0), p(2.0 + s, 1.0), p(s, 1.0)],
+        T::one(),
         tol(),
     )
 }
@@ -635,19 +641,9 @@ fn a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose() {
             ("on the grid", (0.0, 0.0)),
             ("off the grid", (0.13, 1.0 / 3.0)),
         ] {
-            let p = |x: f64, y: f64| {
-                (
-                    Point2::new(T::from_f64(x + sx), T::from_f64(y + sy)),
-                    T::zero(),
-                )
-            };
             let body = topo::test_support::finished(
                 "the s = 3 parallelogram",
-                prism(
-                    vec![p(0.0, 0.0), p(2.0, 0.0), p(5.0, 1.0), p(3.0, 1.0)],
-                    T::one(),
-                    tol(),
-                ),
+                leaning_at::<T>(3.0, (sx, sy)),
                 tol(),
             );
             let e = edge(&body, [sx, sy, 1.0], [2.0 + sx, sy, 1.0]);
