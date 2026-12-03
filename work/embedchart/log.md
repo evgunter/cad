@@ -365,3 +365,13 @@ That makes it Ev's question. Next step is an `[ev]` PR.
   - Fold-back (8073) told to merge main again for 8052, keeping `th.stops` and one home for O's advance.
   - Lens pencil arm sequenced after EMBEDCORNER's 8097 (tied vertex kept as a fact); `blocked_on: [8097]`.
   - Dispatched `embedchart-remeasure-main-D` (session_01BJC3B47yHoLKm3MQG3bmba) to re-measure the departure row's four shapes on main after 8044/8049/8050/8052/8053.
+
+- 2026-12-03 13:06Z check-in. All lanes working: 8073 fold-back re-checking after main merge (sphere census ~1 h a side); 8108 sphere-split-cost fix pass re-running topo after its main merge; remeasure-main-D running sweep rows. EMBEDCORNER 8097 still open, so the lens arm waits.
+
+- 2026-12-03 13:45Z check-in.
+  - `embedchart-remeasure-main-D` (main `5e8870016`, `embedchart/remeasure-main-D` `8df5531b6`) on the departure row's four shapes: both-shared SAME; periodic one-shared PARTIAL (`two_slanted_bottoms` holds; `a_slanted_stub` now EMBEDCORNER past-corner's shape; no cylinder one-shared corner left); vertex-alone two curves SAME (8044 turned none); plane's four walls SAME, always the both-shared corner's partner. Lane archived.
+  - Filed `a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart` (P0, shapes 1 and 4; cites EMBEDCONE's same-site row, noted on EMBEDCONE's log). The departure row now carries the vertex-alone two-curve shape alone, retitled and unparked (8028 merged).
+  - Dispatched both: `embedchart/both-shared` and `embedchart/vertex-curves` (briefs `both-shared-corner.md`, `vertex-curves.md` on `embedchart/briefs` `1e024a335b`), dual review each.
+  - 8073 fold-back: sphere census running. 8108: fix pass sweep 28/28 green, pushing. 8097 still open.
+
+- 2026-12-03 14:00Z: merged 8108 (sphere-split-cost, da1643a4d4) after its review fix pass; CI red only on main's ruled_region 30/29, and `off_axis_sphere_bodies_hold_within_a_small_walk` now green. M5/M6 stated as liveness/cost guards; M4 filed P2 (`a-pose-presenting-half-its-cell-reddens-no-crossing-row`). Closed the sphere-split-cost row and GREEN's duplicate `main-red-off-axis-sphere-bodies-walk-past-their-split-ceiling`. Lane archived. Fold-back told to merge main.

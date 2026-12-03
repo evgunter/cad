@@ -1,12 +1,12 @@
 ---
 id: departure-reads-no-curved-corner-off-its-shared-edge
 kind: issue
-title: A corner of two curves whose edges extend curve-corner's reading still refuses: both edges shared (the pencil's cut caps), a periodic chart with one shared, two curves at a vertex alone, a plane's four walls at a vertex
-status: parked
+title: A pair sharing a vertex alone where one face's corner is two curves refuses: vertex_corner reads no quadrant with both edges curved, nor a straight angle one_conic cannot confirm (a rim across, the crossing rods, the tee at Interval)
+status: dispatched
 opened: 2026-10-29
 priority: P0
 cost: H
-blocked_on: [8028]
+branch: embedchart/vertex-curves
 ---
 
 ## Finding
@@ -1052,3 +1052,19 @@ Seam note (STRUT U2, PR 7941, 2026-12-02): check 12 now refuses hand-split curve
 - editor-core's `names::emit_shell::tests` are retired.
 
 The two-arc lune's hollow rows in `self_intersection_proves_injectivity` now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`). The dispositions are in `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
+
+## Re-measured on main after 8044, 8049, 8050, 8052 and 8053, and split again (EMBEDCHART, 2026-12-03)
+
+Lane `embedchart-remeasure-main-D` on main `5e8870016` (branch `embedchart/remeasure-main-D` `8df5531b6`, `measure/remeasure-main-D.md`; dev profile at opt-level 1; 17 sweep and 2 topo witnesses, every ask logged at the at-rest door and never acted on). Per shape of the section above:
+
+- **Both edges shared — SAME; a plane's four walls at one vertex — SAME, and always that corner's partner.** Both move to `a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart`. The node piece (`node_probe_rows::a_piece…`) now exits at the lens's typed `Uncertified { Vertex(1v1), SecondOrder }`.
+- **A periodic chart, one edge shared — PARTIAL, closed here.** `two_slanted_bottoms…` holds (31 `Embedded`). `a_slanted_stub…` (4 asks, was 16) now refuses at the depth floor across arc 15v1 with no vertex in reach, both faces `Local` (cylinder: `present_chart_in`'s curved-walls arm, `beside_line` empty; plane: `present_curved`, no graph in either column), which is the shape of EMBEDCORNER's `a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns` (unconfirmed at `graph_read`). `verbs_germarms2_interval`'s two asks are one unparted floor and one distance budget, untraced. No ask in any witness refuses at a one-shared corner on a cylinder; the remaining one-shared corners are cones' focal section arcs (EMBEDCONE).
+- **The vertex alone, two curves — SAME (6 of 7), and this row's subject now.**
+  - `a_rim_across…`: 6 of 11 refusals, the plane's corner of a circle and a line at 90° (two both-stuck at depth 4, four at the floor).
+  - The three `crossing_rods` tests: 18 refusals, the plane's corner of a line and a circle at 78°, or the cylinder's two ellipse arcs at a straight angle with `one_conic` false against a plane presented as a point (four more are the distance budget).
+  - The tee at `Interval`: 1 at the floor, the cylinder's straight-angle corner against the plane presented as a point.
+  - The two cone-apex tests: 27 both-stuck at depth 0; the plane side is this shape, the cone side is `a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant`.
+  - MOVED: `seams_lying…`'s 16 plane-corner asks are gone (the plane is now presented as a point; those asks are unparted at the floor against the cylinder's `Through`, which is `a-vertex-alone-pair-both-read-on-through-the-vertex-refuses`'s second bullet).
+  - PR 8044 turned none of this shape's corners: where the partner is presented the exit is now the depth floor; where it is a past curve, the both-stuck return at depth 4–7.
+
+The fix this row needs: `vertex_corner`'s quadrant with both edges curves, and a straight angle that `one_conic` cannot confirm read by conic-vertex's graph separator without `one_conic`.
