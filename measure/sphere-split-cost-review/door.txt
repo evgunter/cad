@@ -1,0 +1,47 @@
+# door A (83 tests outside the PR's file)
+splits a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands                after   1164 before   1263 asks 18/18
+splits a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps                after   2458 before   2844 asks 10/10
+splits a_ring_on_a_sphere_face::a_pierce_ring_beside_a_sphere_island_stays_outside                          after    349 before    520 asks 14/14
+splits a_ring_on_a_sphere_face::a_ring_beside_an_outer_loop_on_the_run_is_read_from_an_edge_midpoint        after  12523 before  12526 asks 30/30
+splits a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds                              after   4803 before   5001 asks 11/11
+splits a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc                               after   1024 before   1622 asks 10/10
+splits a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop                   after   1194 before   1434 asks 9/9
+splits a_ring_on_a_sphere_face::a_slab_edge_through_a_ball_face_winds_its_island                            after   2884 before   3248 asks 27/27
+splits a_ring_on_a_sphere_face::an_island_holding_the_far_caps_pole_winds                                   after  67545 before  70591 asks 255/255
+splits a_ring_on_a_sphere_face::an_outer_point_on_the_runs_side_of_the_section_winds_the_island             after   2975 before   3049 asks 27/27
+splits a_ring_on_a_sphere_face::the_well_at_other_poses_builds_at_the_seam                                  after  24503 before  25337 asks 44/44
+splits carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read                               after    625 before    577 asks 10/10
+splits carved_sphere_operand::a_tilted_cut_of_a_ball_is_an_operand                                          after   4004 before   4204 asks 52/52
+splits carved_sphere_operand::the_lens_union_classifies_every_point                                         after    200 before    371 asks 5/5
+splits carved_sphere_operand::the_lens_union_classifies_points_at_the_interval_scalar                       after    200 before    371 asks 3/3
+splits carved_sphere_operand::the_lens_union_is_an_operand                                                  after   2704 before   4414 asks 27/27
+splits m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole after  24031 before  24119 asks 8/8
+splits snowman::a_plane_through_a_caps_conventional_vertex_cuts_as_elsewhere                                after   2399 before   2396 asks 22/22
+splits snowman::a_pole_to_pole_cut_of_a_ball_wedge_builds                                                   after  16840 before  16834 asks 40/40
+splits snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds                                               after   5934 before   5916 asks 23/23
+splits snowman::a_slab_cutting_a_cap_off_a_pole_strut_carve_builds                                          after  19777 before  20153 asks 46/46
+splits snowman::a_slab_tilted_across_the_lens_seams_builds                                                  after  31354 before  31234 asks 43/43
+splits snowman::a_tilted_slab_against_the_lens_builds_off_the_seam                                          after  33364 before  33388 asks 81/81
+splits spheres_crossing_off_every_edge::a_ball_crossed_by_two_partners_builds                               after  11634 before  14490 asks 94/94
+splits spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds                         after  34495 before  36985 asks 40/40
+splits spheres_crossing_off_every_edge::a_ball_escaping_through_a_plane_and_a_sphere                        after  10998 before  13434 asks 92/92
+tests 83 asks(after) 2002 verdict-moved tests 0
+verdicts(after): {'Embedded': 1971, 'Refused(Uncertified { a: K, b: K, shared': 29, 'Crosses(Crossing { faces: (K, K), statio': 2}
+# door B (22 tests: tilted_sphere_pair, verbs_sphsph_chart, trimmed_sphere_aims)
+splits tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta                                  after    836 before   1680 asks 8/8
+splits tilted_sphere_pair::a_flipped_remnant_with_a_pole_off_its_loop_is_refused_by_name                    after    595 before   1035 asks 9/9
+splits tilted_sphere_pair::a_flipped_tilted_face_is_refused_by_name                                         after    359 before   1021 asks 6/6
+splits tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean                           after  10190 before  15665 asks 48/48
+splits tilted_sphere_pair::a_plane_tilted_against_the_balls_chart_builds_under_every_boolean                after  12161 before  12836 asks 69/69
+splits tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta                                      after   3288 before   2688 asks 12/12
+splits tilted_sphere_pair::a_section_passing_near_a_pole_or_through_it_builds                               after   3138 before   3266 asks 27/27
+splits tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op                                    after   5084 before   7736 asks 32/32
+splits tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar                               after    559 before   1392 asks 5/5
+splits tilted_sphere_pair::a_tilted_split_of_a_sphere_body_refuses_at_the_reduce                            after    343 before    977 asks 6/6
+splits tilted_sphere_pair::a_tip_on_the_partners_seam_joins_under_every_op                                  after   4942 before   6198 asks 16/16
+splits tilted_sphere_pair::sphere_pairs_tilted_against_both_charts_build_under_every_boolean                after  21085 before  57890 asks 120/120
+splits tilted_sphere_pair::the_pair_swallowing_a_pole_joins_under_every_op                                  after   2256 before   4316 asks 16/16
+splits tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint                             after    436 before    480 asks 6/6
+splits trimmed_sphere_aims::trimmed_sphere_shells_read_their_side_off_aimed_rays                            after   2708 before   5608 asks 56/56
+tests 22 asks(after) 448 verdict-moved tests 0
+verdicts(after): {'Embedded': 448}

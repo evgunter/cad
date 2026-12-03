@@ -2480,7 +2480,7 @@ where
                 };
                 if std::env::var_os("TMP_SSC").is_some() {
                     eprintln!("SSC {:?} {:?} d={} {:?} a=({:?},{:?}) b=({:?},{:?})", x.face, y.face, pair.depth,
-                        match &outcome { Outcome::Split{arm, shared} => format!("Split {arm:?} {shared:?}"), o => format!("{o:?}").chars().take(80).collect() },
+                        match &outcome { Outcome::Split{arm, shared, ..} => format!("Split {arm:?} {shared:?}"), o => format!("{o:?}").chars().take(80).collect() },
                         pair.a.u, pair.a.v, pair.b.u, pair.b.v);
                 }
                 match outcome {

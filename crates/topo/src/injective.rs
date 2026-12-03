@@ -2265,9 +2265,13 @@ fn present<'a: 'h, 'h>(
                     _ => Err(stored),
                 }
             }
-            Ok(stored) if by_enclosure(&stored) => {
+            Ok(stored)
+                if std::env::var_os("REVIEW_M1").is_none()
+                    && (by_enclosure(&stored) || std::env::var_os("REVIEW_M6").is_some()) =>
+            {
                 match present_posed(piece, near_edges, near_vertices, band, poses) {
                     Some(Ok(posed)) => Ok(posed),
+                    Some(Err(e)) if std::env::var_os("REVIEW_M5").is_some() => Err(e),
                     _ => Ok(stored),
                 }
             }
@@ -4282,7 +4286,13 @@ fn present_posed<'h>(
             surface: &p.pose.surface,
             whole: false,
             boundary: &p.pose.boundary,
-            u: p.x,
+            u: if std::env::var_os("REVIEW_M4L").is_some() {
+                (geom::mid_param(p.x.0, p.x.1), p.x.1)
+            } else if std::env::var_os("REVIEW_M4U").is_some() {
+                (p.x.0, geom::mid_param(p.x.0, p.x.1))
+            } else {
+                p.x
+            },
             v: p.y,
             local: &p.local,
             ball: p.ball,
@@ -32957,5 +32967,89 @@ mod chart_curve_rows {
                 );
             }
         }
+    }
+}
+
+/// REVIEW PROBES (embedchart/sphere-split-cost-review). Never merges.
+#[cfg(test)]
+mod review_probes {
+    use super::*;
+    use core::f64::consts::{FRAC_PI_2, PI};
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    /// Claim 1: `posed_cell`'s rectangle holds every point of the sphere
+    /// in the cell's box, for cells that straddle a pose's seam or pole.
+    /// Each sampled point of the stored cell is placed by `posed_cell` of
+    /// its own (degenerate) box, and must lie in the cell's rectangle up
+    /// to whole turns of the azimuth; and the posed chart at that place
+    /// must hold the point.
+    #[test]
+    fn posed_cell_holds_every_sampled_point_across_seams_and_poles() {
+        let o = Point3::new(iv0(0.0), iv0(0.0), iv0(0.0));
+        let radius = geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness());
+        let stored = Surface::Sphere {
+            frame: geom::Frame::new(o, Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)), Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0))),
+            radius,
+        };
+        let axes = [
+            ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            ([0.3, -0.7, 0.648], [0.9, 0.1, 0.2]),
+            ([-0.577, 0.577, 0.577], [1.0, 0.0, 0.0]),
+        ];
+        let (mut placed, mut unplaced, mut bad) = (0usize, 0usize, Vec::new());
+        let n = 24;
+        let (du, dv) = (TURN / f64::from(n), PI / f64::from(n));
+        for (axis, uref) in axes {
+            let v = |a: [f64; 3]| Vec3::new(iv0(a[0]), iv0(a[1]), iv0(a[2]));
+            let frame = pose_frame(o, v(axis), v(uref)).expect("a frame");
+            let posed = posed_sphere(&frame, radius);
+            for scale in [1.0, 0.37, 0.05] {
+                for i in 0..n {
+                    for j in 0..n {
+                        let u0 = -PI + f64::from(i) * du;
+                        let v0 = -FRAC_PI_2 + f64::from(j) * dv;
+                        let cu = (u0, u0 + du * scale);
+                        let cv = (v0, (v0 + dv * scale).min(FRAC_PI_2));
+                        let image = stored.rect_enclosure(cu, cv);
+                        let Some(((plo, phi), (tlo, thi))) = posed_cell(&frame, iv0(1.0), image)
+                        else {
+                            unplaced += 1;
+                            continue;
+                        };
+                        placed += 1;
+                        let k = 7;
+                        for a in 0..=k {
+                            for b in 0..=k {
+                                let su = cu.0 + (cu.1 - cu.0) * f64::from(a) / f64::from(k);
+                                let sv = cv.0 + (cv.1 - cv.0) * f64::from(b) / f64::from(k);
+                                let p = stored.rect_enclosure((su, su), (sv, sv));
+                                let Some(((lo, hi), (la, lb))) = posed_cell(&frame, iv0(1.0), p)
+                                else {
+                                    continue;
+                                };
+                                let e = 1e-12;
+                                let lat_in = la >= tlo - e && lb <= thi + e;
+                                let lon_in = (-3..=3).any(|t| {
+                                    let d = f64::from(t) * TURN;
+                                    lo + d >= plo - e && hi + d <= phi + e
+                                });
+                                let back = posed.rect_enclosure((lo, hi), (la, lb));
+                                let meets = |x: Interval, y: Interval| x.lo() <= y.hi() + 1e-9 && y.lo() <= x.hi() + 1e-9;
+                                let maps = meets(back.x, p.x) && meets(back.y, p.y) && meets(back.z, p.z);
+                                if !(lat_in && lon_in && maps) {
+                                    bad.push((axis, cu, cv, (su, sv), ((plo, phi), (tlo, thi)), ((lo, hi), (la, lb)), maps));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("PROBE posed_cell placed={placed} unplaced={unplaced} bad={}", bad.len());
+        assert!(bad.is_empty(), "{:?}", &bad[..bad.len().min(5)]);
     }
 }
