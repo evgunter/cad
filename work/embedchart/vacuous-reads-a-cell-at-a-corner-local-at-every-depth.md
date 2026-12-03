@@ -2,12 +2,12 @@
 id: vacuous-reads-a-cell-at-a-corner-local-at-every-depth
 kind: issue
 title: injective's vacuous reads a cell that touches a face's corner from outside Local at every depth, because the touching line's edge is read without running on past the corner
-status: dispatched
+status: closed
 opened: 2026-11-01
 priority: P0
-branch: embedchart/clip-end-cover
-rides_with: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 cost: M
+closed: 2026-12-03
+pr: 8046
 ---
 
 
@@ -269,3 +269,7 @@ stay on the carrier row, which now names that exit
 The notched half-donut's remaining refusal is
 `a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`'s
 (its 2026-12-02 re-measure). Nothing of this row's finding is left.
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+PR 8046 (`embedchart/clip-end-cover`, merged at head `4e63deded7`) reads a line's reach through its joints (`meets`), so a cell touching a face's corner from outside is no longer `Local` at every depth. Both reviewers approved with fixes, and the fix pass landed them.
