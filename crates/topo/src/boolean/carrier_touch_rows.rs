@@ -460,6 +460,45 @@ fn floor_clears(carrier: &Curve3<f64>, at: Point3<f64>) -> bool {
         .clears(|gap| super::gap_clears(gap, 1e-2, band()))
 }
 
+/// Whether the arc's cover's nearest distance alone clears that ball,
+/// and whether the whole floor does ([`floor_clears`]).
+fn floor_reads(carrier: &Curve3<f64>, at: Point3<f64>) -> (bool, bool) {
+    let cover = crate::cover::arc_cover(carrier, (0.0, 1.0)).unwrap();
+    let near = cover.distance_range(&geom::cover::Site::Point(at)).0;
+    (
+        super::gap_clears(near, 1e-2, band()),
+        floor_clears(carrier, at),
+    )
+}
+
+/// **The touch gate clears an elliptic arc of a ball in its annulus
+/// away from it, and not of a ball the arc enters**
+/// ([`super::arc_clear_of_ball`]). The arc `t ∈ [0, 1]` of the ellipse
+/// of semi-axes 2 along x and 0.2 along y; its cover is the ellipse's
+/// annulus, polar radii 0.2 to 2, over the arc's polar angles, to
+/// 0.155. The ball of radius 1e-2 about `(0.5, 0.025, 0)` lies in that
+/// annulus, so the cover does not clear it, and 0.6 from the arc, so the
+/// arc's pieces do: the gate answers clear. About the ellipse's point
+/// at `t = 1.005`, 0.0085 past the arc's end, it does not.
+#[test]
+fn the_touch_gate_clears_an_elliptic_arc_of_a_ball_in_its_annulus_away_from_it() {
+    let e = ellipse(2.0, 0.2, false);
+    let inside = Point3::new(0.5, 0.025, 0.0);
+    assert_eq!(
+        floor_reads(&e, inside),
+        (false, true),
+        "the cover does not clear the ball in the annulus, and the pieces do"
+    );
+    assert!(
+        super::arc_clear_of_ball(&e, (0.0, 1.0), inside, 1e-2, band()),
+        "the gate does not clear the arc of the ball in its annulus, 0.6 from it"
+    );
+    assert!(
+        !super::arc_clear_of_ball(&e, (0.0, 1.0), e.eval(1.005), 1e-2, band()),
+        "the gate clears the arc of a ball its end enters"
+    );
+}
+
 /// **A ball beside a spline or spiric edge, inside the ball that holds
 /// the whole edge, is cleared of it piece by piece; a ball on it is
 /// not.** Each ball (radius 1e-2) stands 5e-2 off the edge, inside the

@@ -10,9 +10,9 @@
 //!    station whose radius bounds the patch's enclosure. Every
 //!    non-seam boundary edge, and every vertex of the face, is decided
 //!    clear of that ball in metres, each on its own carrier
-//!    (`splitting::containment::arc_distance_floor`: a line by its
-//!    segment, any other carrier by its cover's nearest distance, and
-//!    else piece by piece). An edge's 3-D box is never read: a
+//!    (`splitting::containment::arc_distance_floor`: a line or a
+//!    circle by its cover's nearest distance, any other carrier by that
+//!    and then piece by piece). An edge's 3-D box is never read: a
 //!    long diagonal edge's box covers every cell beside it. So is every
 //!    singular point of the carrier, which a patch can be connected
 //!    through without being connected in the face: a cone's apex, and
@@ -50,7 +50,7 @@ use crate::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
-use crate::splitting::containment::{ArcFloor, arc_distance_floor};
+use crate::splitting::containment::arc_distance_floor;
 use crate::validate::decide;
 
 /// The rows a feature is decided clear of a patch's ball on: metres
@@ -60,12 +60,16 @@ use crate::validate::decide;
 ///
 /// A vertex's point.
 const CELL_REGION_VERTEX: &str = "cell_region_vertex_gap";
-/// A line edge's segment.
-const SEGMENT: &str = "cell_region_segment_gap";
-/// A circular or elliptic edge's arc floor.
-const CONIC: &str = "cell_region_conic_gap";
-/// The ball holding a spiric or spline edge's arc.
-const BALL: &str = "cell_region_ball_gap";
+/// The edge rows, `[segment, conic, ball]` by the carrier the floor was
+/// read on (`ArcFloor::clears_as`): a line edge's
+/// segment; a circular or elliptic edge's cover, and an elliptic one's
+/// pieces past it; a spiric or spline edge's cover, and its pieces past
+/// it. A walk's piece decisions count on its carrier's row.
+const ARC_ROWS: [&str; 3] = [
+    "cell_region_segment_gap",
+    "cell_region_conic_gap",
+    "cell_region_ball_gap",
+];
 /// A carrier's singular set: a cone's apex, a torus's axis.
 const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 
@@ -268,14 +272,8 @@ impl Ball {
         params: (Interval, Interval),
         band: Band,
     ) -> bool {
-        arc_distance_floor(carrier, params, self.centre).is_some_and(|floor| {
-            let row = match floor {
-                ArcFloor::Segment(_) => SEGMENT,
-                ArcFloor::Conic { .. } => CONIC,
-                ArcFloor::Ball { .. } => BALL,
-            };
-            floor.clears(|d| self.clear_as(row, d, band))
-        })
+        arc_distance_floor(carrier, params, self.centre)
+            .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
 
@@ -383,14 +381,8 @@ fn clear_of_boundary_as(
 ) -> bool {
     stops.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p) => clear_as(CELL_REGION_VERTEX, (*p - station).norm()),
-        BoundaryStop::Arc(arc) => arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
-            let row = match floor {
-                ArcFloor::Segment(_) => SEGMENT,
-                ArcFloor::Conic { .. } => CONIC,
-                ArcFloor::Ball { .. } => BALL,
-            };
-            floor.clears(|d| clear_as(row, d))
-        }),
+        BoundaryStop::Arc(arc) => arc_distance_floor(&arc.0, arc.1, station)
+            .is_some_and(|floor| floor.clears_as(ARC_ROWS, clear_as)),
         BoundaryStop::Unreadable => false,
     })
 }
