@@ -1724,7 +1724,7 @@ mod crease {
                             Vec3::new(c(0.0), c(0.0), c(1.0)),
                             Vec3::new(c(1.0), c(0.0), c(0.0)),
                         ),
-                        radius: c(1.0),
+                        radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -1877,8 +1877,7 @@ mod carry {
         };
         let spiric = |offset: f64| Curve3::Spiric {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset,
         };
         vec![
@@ -2715,7 +2714,7 @@ mod class_zero_rows {
             FaceSurface::New {
                 surface: geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: c(1.0),
+                    radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -3110,7 +3109,7 @@ mod pair_carrier {
     fn unit_sphere<T: Decide>() -> geom::Surface<T> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: T::one(),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -3428,10 +3427,15 @@ mod pair_carrier {
     fn a_chord_between_two_records_of_one_plane_joins_back_at_f64() {
         for (label, body) in a_chord_between_two_records_of_one_plane_joins_back::<f64>("f64", true)
         {
-            assert_eq!(
+            // The two records of one plane are the fixture's construction
+            // state: one face the merge would make, check 12's one finding.
+            let rest = crate::test_support::but_mergeable_at(
                 crate::validate_geometric(&body, tol()),
-                Ok(()),
-                "{label}: the joined brick is valid at rest"
+                &crate::test_support::glued_edges(&body, geom_core::Tol::witness()),
+            );
+            assert!(
+                rest.is_empty(),
+                "{label}: the joined brick is valid at rest but for its split top: {rest:?}"
             );
         }
     }

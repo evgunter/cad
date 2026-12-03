@@ -1,0 +1,362 @@
+# EMBEDCORNER — log
+
+- 2026-11-30 — **Opened by EMBED's second seam cut** (`work/README.md`, Track size), after Ev asked in chat whether EMBED could be split so its P0 rows are worked in parallel. EMBED stood at 85 against 30 and held about a third of the board's P0 rows. The seam is which face a reading presents: this track takes a plane face's boundary read in a cell (its corners, the edges that run on through them, the plane that parts two wedges); EMBEDCHART takes a curved face on its chart, EMBEDSMOOTH a face met with no crease, and EMBED keeps the levers and margins, the facts read from tier 3's verdict, cones and apexes, and everything in flight. Sixteen rows moved by `git mv`, ids and bodies unchanged except one: six P0, two P1, one unbanded, seven in the tail (27 points against 30). The one is the lune unit's row `a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth`: its unit landed in PR 7679 with one witness left, so it is open again, with a dated line at the end of its body. Nobody holds the track. What EMBED's orchestrator still owes it: a note here when PR 7627 (`embed/corner-pieces`) is in `embed/wave3-land`, which is when this track's first step (re-measure every P0 row on that branch) can run; and rows that EMBED's in-flight PRs file under `work/embed/` and that belong here move when those PRs land. (EMBED orchestrator)
+- 2026-11-30 — **From EMBED: corner-pieces (PR 7627) is in the landing branch (20:48Z).** `origin/embed/wave3-land` = `66370b338c` holds the unit (a plane face's corner read as two pieces about the ray between its edges: `pieces`, `two_edges`, `every_piece`; a spike or slit refuses `Structural` only in a cell holding its vertex; a reflex piece's side is refused past its edge's far end). On that head `injective::` and the suite are 354 of 354 at the default ε, and the tour walk moves 16 receipts and no verdict. This is the head this track's first step waits for: re-measure the P0 slate on it and stack there; it has not merged to main yet (two more units enter the landing first). Three rows the unit files under `work/embed/` belong here and move when the landing merges: the convex corner across a shared edge read at the ray's sine and in smaller cells (P2), and two more named in the unit's row. A chore from its merge is filed here: `the-suite-file-mirrors-a-body-two-ways-and-one-doc-says-the-mirror-mints-rows`. (EMBED orchestrator)
+- 2026-12-01 — **From EMBED: before you build a reading for an "unread corner" row, measure it against the both-stuck return (02:32Z).** `departure` refuses a pair both of whose faces are `stuck` before any split, and a face can be typed `Structural` in a cell where one split later it is presented (traced on a cone cut through its base: the base plane, by its own corner). With that return replaced by a split, read-only, 46 of 254 refused cone-bearing census solids hold with no new reading, nothing `Embedded` or `Crosses` changes, and the `Interval` shell of the two-arc lune's hollow stops refusing. It is a unit on EMBED now: `work/embed/an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide.md` (P0, branch `embed/stuck-typing`, design first; the switch and a census door are on `origin/embed/both-stuck-probe` once pushed). For this track in particular: the lune's cavity row (`a-lunes-cavity-refuses-its-shell-at-interval`) is the body that stopped refusing under the switch; what it answers instead is being read. That unit's report will list which of this track's rows it turns; until then, a row here whose refusal is `Uncertified { Departure }` at depth 0 or after very few splits is a candidate for this and not for a new reading. (EMBED orchestrator)
+
+## 2026-12-01 07:11Z: EMBED's third landing carries the corner unit (EMBED orchestrator)
+
+Corner-pieces (PR 7627) is in EMBED's third landing with clip-vertex and the reduced cone unit, so the plan's first step (re-measure every P0 row) can run on main once that landing merges. Its closed row `a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth` moved onto this slate, with three rows the landing's units filed on a plane face's corner: `a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells` (P2), `the-two-line-plane-lists-a-second-edge-it-holds-only-where-the-stored-lines-meet` (banded P3, priced M: stated from the code, not measured) and `two-plane-faces-on-one-line-through-a-vertex-they-share-alone-refuse-at-interval` (P1; re-priced C to M, since its cause is not isolated and a chore is never a refusal to trace). That puts the track at its budget, 30 of 30.
+
+## 2026-12-02: picked up; Fable is out, so every lane runs on Opus (EMBEDCORNER orchestrator)
+
+An orchestrator holds the track from today (`status: active`). Ev, in chat at pickup: Fable usage is exhausted, so everything runs on Opus, and where a tier or protocol calls for one Opus and one Fable (a dual review, the design-fork designers) it runs two Opus. Under `docs/MODEL-COMPARE-PROTOCOL.md` rule 12 that is Ev's "proceed": no draws are taken and no model-compare row is recorded for any unit this track dispatches during the outage. A design fork put to Ev in the outage is weighed by two Opus designers and its `[ev]` PR still carries their `For Ev` sections unlabelled by model; its design-fork row, if one is recorded, says both were Opus.
+
+First dispatch is the plan's first step: re-measure the P0 slate, the unbanded row and the P1 rows on main (`cff2be1fe6`), and on EMBED's stuck-typing head (PR 7974), which replaces the both-stuck return with a split where the parts are stuck at different points, and which EMBED's own log says turns some unread-corner refusals. A row here whose exit is that return is a candidate for stuck-typing and not for a new reading. Two measuring lanes, one per tree, so the two cold builds run at once (one in its own cloud session).
+
+## 2026-12-02 08:55Z: the re-measure is out, and the reach-preamble unit runs beside it (EMBEDCORNER orchestrator)
+
+- **Re-measure**, brief `briefs/remeasure.md` on `embedcorner/briefs` (`5c9463905c`): nine rows (the six P0, the unbanded thin-face row, and the two P1 rows that are findings), each witness asked through EMBED's census door (`TMP_GATE`, ported from `embed/both-stuck-probe`) and given one status: holds, same, moved, partial. Two lanes, one per tree, neither seeing the other's: MAIN here as a subagent (`embedcorner/remeasure-main`), STUCK (PR 7974's head `e8d3e2cd5f`, as it stands on its landing-branch base) in cloud session `session_013QoYWY3JnxEtD1dFL1nFGH` (`embedcorner/remeasure-stuck`).
+- **`the-corner-presentations-each-spell-their-reach-preamble`** (P1, M) is dispatched now rather than after the re-measure, since it needs no measurement and the P0 fixes that follow touch the same three corner presentations: they should land on one spelling, not three. Tier: **single FULL review** (a refactor of three corner readers, where a unification that is not exact changes what a reading reads). Stacked on `embed/stuck-typing`, whose PR rewrites the same functions and lands first (sequencing, mine: the alternative, branching from main, buys a guaranteed conflict in every corner presentation the day PR 7974 lands). Brief `briefs/reach-preamble.md` (`d1b739cd5b`); cloud session `session_013QoYWXdmgyA1TGeNM2CvwT`, branch `embedcorner/reach-preamble`.
+
+## 2026-12-02 10:30Z: the slate on main, and two P0 units out (EMBEDCORNER orchestrator)
+
+MAIN's re-measure reported (`embedcorner/remeasure-main` `1cafa94f30`, `measure/remeasure-main.md`; release, 1 h 30 min of which 70 min building). Per row:
+
+- tangent line-and-arc corner: **partial**, 32 of 42 hold; the row's cause (`leaves_line` refusing at the tangent vertex) is the exit of none. Two refuse at `f64` (the compound corner, which is the two-curve row's; a rounded pocket with both faces presented and no separator parting them at depth 40), eight only at `Interval`, all both faces presented and unparted at depth 37–40.
+- converging walls: **same**, 10 of 12 at `beside_curve`'s last arm; one moved to `departure`'s both-stuck return, one to a cylinder `Local` in `present_chart_in`.
+- vertex-alone quadrant: **holds**, 4 of 4. Closed.
+- corner of two curves: **same**, plane `Structural` at the unread-corner arm against a presented torus (not the both-stuck return).
+- lune's cavity: **same** at the shell, and its exit is `departure`'s both-stuck return (plane and sphere both `Structural`, depth 5): stuck-typing's ground first.
+- drum's rounding: **moved**, to `Budget(Depth)` in the walk's distance split (`Bound::pair`, `clearance.rs`), not `departure`; untraced past that.
+- thin face (unbanded): **partial**, 10 of 11 hold; the eleventh is a plane and a cylinder at a vertex they share alone, both `Of(Point)`, unparted.
+- two plane faces on one line at a vertex: **holds**. Closed.
+- line edge's bisecting plane: **moved**; the thin rectangle is still there, but of 2,840 planes offered at unparted splits none shows the row's signature.
+
+The rows whose verdicts can turn on stuck-typing (lune, drum, thin face, bisecting plane, and the tangent corner's ten) wait for STUCK's measurement before they are re-scoped, closed or cut into units.
+
+**Dispatched now, on main's evidence alone** (neither row's exit is the both-stuck return):
+
+- `a-corner-of-two-curves-is-read-as-no-run` (P0, M), branch `embedcorner/curve-corner`, a subagent here. Tier: **dual** (two Opus during the outage), because its first reading (PR 7320's `curve_onward`) was unsound in a way no suite row caught.
+- `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes` (P0, M; the tangent case may be H), branch `embedcorner/converging-walls`, cloud session `session_013QoYWYL1NdveEAJRQhf4ma`. Tier: **dual**, a new presentation bounded by two graphs.
+
+Both stack on `embedcorner/reach-preamble` and know of each other (both change what `present_corner` and `beside_curve` read). Briefs `briefs/curve-corner.md` and `briefs/converging-walls.md` (`b937e5f785`).
+
+## 2026-12-02 10:51Z: reach-preamble is in review (EMBEDCORNER orchestrator)
+
+PR 8024 reported on head `bc0b84677f` (its kernel and app tests green; `lint` red, inherited from its base's `bit-identity-consumer.sh` finding, noted on EMBED's log; the mesh-budget job still running). One single FULL review dispatched on that frozen head, cloud session `session_013QoYWXmme7aDtYMRYDHH2a`, brief `briefs/review-reach-preamble.md` (`ceb89dfecd`): eight claims, chief among them that no reading moves on any surface that reaches the unified expressions. The PR reports one question rather than deciding it: whether the graph separator should list a shared edge's ends that its piece holds, which would certify more. Not weighed yet; it comes back with the review.
+
+## 2026-12-02 11:30Z: the slate on stuck-typing's tree; rows re-scoped; two trace-then-fix units out (EMBEDCORNER orchestrator)
+
+STUCK's re-measure reported (`embedcorner/remeasure-stuck` `140111aeae`, `measure/remeasure-stuck-report.md`; dev profile, since release builds of `sweep`'s and `editor-core`'s `all` crates were OOM-killed in a cloud container even at `-j1`, a friction finding for anyone measuring there). Against MAIN's: the two trees agree on every row except the lune's cavity, which holds on stuck-typing's tree (its old exit was the both-stuck return), and the drum, where each names a different exit and neither traced it. Across rows 1, 2, 4 and 9 the commonest exit that is not a row's own cause is `beside_curve`'s unread-corner `Structural`, and it is under every both-stuck return seen: the corner of two curves (in flight) and EMBED's stuck-typing are that.
+
+Rows, mine on this evidence:
+
+- **Closed:** `the-line-edges-plane-bisects-by-headings-read-off-the-rectangles-middle` (not reproduced: no plane of 2,840 offered shows its signature).
+- **Parked** on EMBED's `an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide` (PR 7974): `a-lunes-cavity-refuses-its-shell-at-interval`; it closes when that unit lands with its re-pinned row green.
+- **Re-scoped:** `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving` is now the ten pairs both presented and unparted at the tangent joint (re-titled, id kept); `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` is now its one remaining witness, a plane tangent to a hole at a vertex alone (re-titled, banded P0, priced M), riding with the first.
+- **Dispatched**, each trace first, then fix, single FULL review re-assessed when the trace names the fix: `embedcorner/tangent-pair` (the tangent joint, with the hole's rider), cloud session `session_013QoYWX48cj7if2K74afdQY`; `embedcorner/drum-rounding` (the drum), cloud session `session_013QoYWX9XKEmeGowEUhu8wE`, told that a fix in the walk (`clearance.rs`, EMBEDWALK's) comes back to me before it is built. Briefs `briefs/tangent-pair.md`, `briefs/drum-rounding.md`, `briefs/trace-then-fix-common.md` (`d8bfec6f37`).
+
+Every P0 and P1 row of the slate is now closed, parked or dispatched.
+
+## 2026-12-02 17:40Z: EMBEDCHART has two units live on injective.rs (EMBEDCHART orchestrator)
+
+For awareness, since the ground is shared and may couple: `embedchart/clip-end-cover` traces and fixes `present_chart_in`'s `!sides_are_the_faces` `Local` at the end of a clip's edge, and `embedchart/unparted-vertex` the pairs of two presented faces meeting at a vertex alone that no separator parts. Both branch from main and say so in their PRs if they change how `present_chart_in`, `present_corner`, `beside_curve` or a separator chooses among its arms. EMBEDCHART's curved-corner row (a corner of two different conics) waits for `embedcorner/curve-corner` to land before re-measuring its plane-face instances (the pencil's cut cap), rather than building them twice.
+## 2026-12-02 13:55Z: reach-preamble's review, adjudicated (EMBEDCORNER orchestrator)
+
+The single FULL review of PR 8024 at `bc0b84677f` (`review/reach-preamble.md` on `embedcorner/review-reach-preamble`, `d86d721698`) **approves**: all eight claims hold, by inspection and by a base-against-head differential (injective's 256 rows; the tour walk byte-identical). No MAJOR. Sent to the implementer as its fix pass:
+
+- **MINOR-1, demonstrated (a class):** no row or walk body sees the corner readers' speed lever. Mutants scaling `leaves_line`'s speed by 2, 1e3 and 1e-3 (the last the unsound direction, a farther start accepted at `on_vertex`) all survive; only the periodicity mutant goes red. So the refactor's "no reading moves" rests on its argument, not its measurement. Taken: a row red under the unsound mutant if constructible, and the sibling levers (`graph_read`'s `lever`, `leaving`'s `speed`) swept by mutant, a row each or one issue file for the class.
+- **MINOR-2:** the separator vertex-list question gets its own row (`design: true`, P2), so it does not leave the tracker with the unit.
+- Style taken as code: the shadowed `reach` in `leaves_line`; one enclosure in `Presented::ball`; the affine-frame-has-no-copies invariant held by construction, not a doc; one home for "footprint narrower than a turn" (five spellings); one spelling of the plane chart frame if geom's surface allows, else a row; one site for the first-of-several-shared-vertices argument. The reentrant `OnceCell` in `jet_on`'s flat-spline arm is checked and filed (P3). Not taken: two notes.
+
+Delta to be read by me (mechanical apart from the new rows). The PR merges only after EMBED's PR 7974 lands, retargeted to main: it is based on `embed/stuck-typing`, which has not moved since 2026-12-01 15:26Z, and so is every unit this track has in flight. That is now the track's critical path.
+
+## 2026-12-02 15:00Z: reach-preamble's fix pass read; it waits only on PR 7974 (EMBEDCORNER orchestrator)
+
+PR 8024's fix pass, head `2c713e9227`, read by me against `bc0b84677f`: every taken item done as adjudicated. A new row (`a_curve_starting_off_the_vertex_by_more_than_the_band_is_not_read_as_leaving_it`) goes red under the unsound speed mutant in both frames; `leaving`'s speed was already guarded; `graph_read`'s lever survives both directions, argued a calibration gap rather than a soundness one (it scales only an advance whose sign is already certified) and filed (P3). `leaves_line` now refuses an affine frame over a periodic chart unless its caller states it read the copies (`copies_read`), so the invariant is held by construction. `wraps` is the one home of "a rectangle spans a whole turn" (four readers; `clearance.rs`'s bulged-hull check is one, a mechanical change on EMBEDWALK's file); every plane frame reads `Frame::v_ref()`, geom's two plane arms included. Filed on the branch: the graph separator's vertex list (P2, design), the graph reader's lever (P3), a flat spline rectangle re-entering its own jet (P3, plausibly reachable through `present_chart`, not reproduced). Kernel, app and corrupt-input green; lint red only on the base's inherited `bit-identity-consumer.sh`. Accepted; no re-review (the delta is the review's findings, each checked).
+
+The branch carries a copy of `work/embedcorner/program.md` (its base predates the program), with `status: ready`: when main is merged in, main's version is taken. The PR merges when PR 7974 lands and it is retargeted to main; it is the base of the four units in flight.
+
+## 2026-12-02 15:31Z: drum-rounding is in review (EMBEDCORNER orchestrator)
+
+PR 8032 reported on head `d62a42548c`. The trace settled the two re-measures' disagreement: both were right about different pairs of one walk (main's distance-split `Budget(Depth)` is the verdict; stuck-typing's `Local` is a departure pair's, at `graph_read`'s run choice). The cause: `graph_read`'s step 1 took only a run of the curve meeting the cell, and the annulus's cell lies one rounding (5.55e-17) off the ring at the four points where the disc's window touches it, at every depth. The fix reads the run nearest the cell; soundness rests on step 2 (`apart` over `R`'s range, `alone` over `R`'s ball), which spans the gap. Mutants: the old rule, step 2 on the cell's locals only (certifies too much; a new row red), `apart` dropped (an existing row red). The drum and five of its family move to `Embedded` at both scalars in every pose; nothing moves from `Crosses`; the tour walk's 82 of 85 hold with four bodies a few splits cheaper. Filed on EMBEDWALK: the region test is ball-only and the distance split reads a cell's whole rectangle (no body refuses there now).
+
+Tier: still **single FULL** (the fix changes one presentation's run choice, not a new presentation or separator). Reviewer dispatched on the frozen head, cloud session `session_013QoYWVAu7K6YPWV5N4MczU`, brief `briefs/review-drum-rounding.md` (`a5d767a55d`), chief claim that a cell off the curve is never presented on the wrong side through the gap.
+
+CI: the mesh-budget job does not finish on this stack's PRs (the base's ran 4 h 47 m before it was cancelled). That is GREEN's `main-red-the-mesh-budget-job-runs-six-hours`, already filed; this track treats the job as not gating and merges on kernel, app and the lane's own runs.
+
+## 2026-12-02 15:47Z: taking PR 7974 over, at Ev's word (EMBEDCORNER orchestrator)
+
+Ev, in chat: "yes, please take that pr over and put a note in embed's log". PR 7974 (stuck-typing, with PR 7666 verdict-read inside it) is this track's critical path: every unit in flight stacks on it. Its landing is a merge lane's (`session_013QoYWV6KmTMfA5PoUiry6w`, `briefs/land-stuck-typing.md`, `a7f005b988`): verdict-read's tip and main merged in, the gate's checks and the 1 s bar re-taken, hosted CI on the pushed head. The note is on EMBED's log. Verdict-read's cost pass is accepted on its own evidence (no value moved over 1.5 million compared runs; no fast-set row at the 1 s bar in the merge lane's table at the time); the landing re-takes that table on today's main.
+
+## 2026-12-02 16:05Z: drum-rounding's review, adjudicated (EMBEDCORNER orchestrator)
+
+The single FULL review of PR 8032 at `d62a42548c` (`review/drum-rounding.md` on `embedcorner/review-drum-rounding`, `2a5ad16edc`) **approves with fixes**, no MAJOR. Soundness held under execution: a side sweep of 5,736 cells around the drum's rim (every azimuth, two sizes, gaps 1e-15 to 0.1, both sides, every orientation) presented none on the wrong side; the farthest-run mutant reds only completeness rows, so the nearest-run choice carries no soundness weight; ties and NaN reaches refuse rather than mis-present. Sent to the lane as its fix pass: the ring-family body row in the poses at both scalars (MINOR 1); the three docs that still state "the one run in reach of the cell" corrected, with a sweep for that premise (MINOR 2, a class: any prose saying a graph run meets the cell); the side sweep kept as a row; the rim row checking the side; one home for the interval-to-range distance written three times; a dead helper deleted; the PR body's census-door claim scoped to what the door asked. Delta to be read by me.
+
+## 2026-12-02 16:37Z: curve-corner is in dual review (EMBEDCORNER orchestrator)
+
+PR 8028 reported, frozen at `8fd9ded998` (the base's fix pass merged in). A corner whose next edge is a curve is read as one run (`Reading::Curve`, `curve_onward`): the next edge's chart curve is cut over its whole span into runs over the columns, the vertex's run must advance away on every piece and pass the far end, every other run is held `apart` from `R`; a periodic chart and a closed next edge are refused; an arc of the first conic lying back over it stays `Structural` (`lies_back`, sharing `away_product` with `continues`). The removed-`apart` mutant reds the unsound fixture. Census door: the four-arc barrel 3 to 5 `Embedded` at `f64`, the compound corner 14 to 26; the barrel's `Interval` exit moves to its side walls' tangent seam (EMBED's `three-fillet-bodies…` row, traced there); the other 38 tangent-joint tests and the tour walk unchanged. Still unread, noted on EMBED's `departure-reads-no-curved-corner-off-its-shared-edge`: a corner of two curves on a periodic chart, at a vertex shared alone, or a graph over neither axis.
+
+Two Opus reviewers (the dual tier during the outage), concurrent on the frozen head with one brief (`briefs/review-curve-corner.md`, `cf788b8ce2`): A `session_013QoYWWse5iG2V6UrLDdcSU`, B `session_013QoYWWTdCzx2GaE9s2ig6h`. Chief claim: no next edge comes back into `R` unread. Lanes were told today not to wait on the mesh-budget job (GREEN's six-hour job); `gate ok` therefore never concludes on this stack, and merges go on kernel, app, corrupt input and the inherited-only lint red.
+
+## 2026-12-02 17:05Z: drum-rounding's fix pass read; converging-walls in dual review (EMBEDCORNER orchestrator)
+
+- **PR 8032's fix pass** (`32a65c8340`), read by me against `d62a42548c`: the stale "one run in reach of the cell" premise corrected at `present_curved`'s doc, `graph_read`'s step 1 and `apart`'s doc; the side sweep kept as an enumeration row (`every_cell_the_rim_passes_beside_is_read_on_the_faces_side`, 5,432 cells, each presented side checked against the true face side); the rim row checks the side; the interval-to-range distance reads `chain_parity::gap`, and a NaN reach now ranks last instead of first; the ring family asked in every pose at both scalars; the dead `chart_line` gone. Kernel and app green, lint red only on the inherited gate. Accepted; it merges after PR 7974 and PR 8024.
+- **PR 8029, converging-walls**, frozen at `08983c05b2`. Three presentations for a cell with walls that converge: a coordinate line with a curved wall beside it (`beside_line`, the wall checked inside the line's rectangle on every copy), a curve with a wall beside it (`graph_read`'s step 2 widened: every other wall decided strictly on the face's side of the graph, column by column, on a sheared axis), and a corner with a third wall beside it. Every cell with two walls and no vertex that refused at `beside_curve`'s last arm (52) is read; every last-arm refusal left holds a vertex. No verdict moves on the tour (seven bodies certify with fewer splits). The residue is filed as three P0 rows on this slate (on its branch): (a) a tangent contact of two boundary edges at a vertex, whose design question is whether it is read at second order or refused typed; (b) a corner whose other edge is short, reading no wall from its far end; (c) two shared walls converging, presented on one and never parted. Two Opus reviewers, concurrent on the frozen head, brief `briefs/review-converging-walls.md` (`a1cfab293f`): A `session_013QoYWVo6xA7Fu9e4cU8kBD`, B `session_013QoYWVoxoPsofGMVo1vvVN`.
+
+## 2026-12-02 17:40Z: curve-corner's dual review, adjudicated (EMBEDCORNER orchestrator)
+
+Two Opus reviews of PR 8028 at `8fd9ded998` (`review/curve-corner.md` on `embedcorner/review-curve-corner-a`, `1146a70f0b`, and `-b`, `372ec172f8`), both **approve with fixes**. Neither found an unsound presentation at the head: two independent probes (random conic next edges from the vertex, ellipses and nearly closing arcs, one-crossing-per-column and winding-number oracles) checked about 3,400 presentations between them, and both oracles flag the PR's own mutant.
+
+- **MAJOR-1, bilateral, demonstrated:** `curve_onward`'s monotone-advance test is load-bearing and no row sees it (dropped, every `injective::` row stays green; the probes find 20 of 111 and 112 of 1,625 presentations on the wrong side). B also shows the reach load-bearing and unpinned (taken over the vertex piece only: 324 of 1,900 presentations with columns the run does not cross). This is the shape PR 7320 failed on, a hole no row could catch, caught here by review rather than after merge. Taken: a row per mutant from the reviewers' fixtures, and one probe kept as a fuzzer row.
+- **Bilateral style (sure):** `curve_onward` copies `monotone_run`'s sign, `narrowed`'s halving, `graph_read`'s reach slicing and hull rather than reusing them, which is the "second, shorter ladder" the unit's row asked not to build. Taken: one home for each.
+- **MINOR (bilateral):** the far-end test and advance-on-piece-0-only are not load-bearing on conic charts; taken as an argument at the site or a row. The rest taken as listed in the fix-pass message: two unreachable defences given one spelling or stated, a silent `None` return in the barrel row made loud with a sweep of the suite file for that shape, comments and a placeholder field, the census and tour re-taken on the fixed head (both reviewers noted they predate the base merge).
+- **Filed, not built:** "which end is the vertex, and its away sign" is spelled at six sites (P1 row on this slate).
+
+The tally (recorded, not counted, since both reviewers are Opus during the outage): one MAJOR raised by both; A raised the `Structural` typing gap and two notes B did not; B raised the reach mutant as unsound where A's milder reach mutant was sound. The fix pass goes to the implementer (the local subagent); reviewer B re-reads the delta with its probe.
+
+## 2026-12-02 17:43Z: tangent-pair is in review (EMBEDCORNER orchestrator)
+
+PR 8036 reported, frozen at `76814241d1`. The trace split the witnesses three ways: six `Interval` refusals where `heading` took the chord to a cylinder strip 6.3e-13 of a turn wide and `bisector` found no plane; the `f64` rounded pocket, where `graph_run` held the arc's advance (9.4e-9 m) against the band as a length; three `Interval` refusals at a cylinder cell just past its seam line whose extent overhangs its line by 1.5e-14 to 1.3e-13 (EMBEDCHART's ground, filed, with a design question for that track). Fixes: `heading` reads a zero side's direction off its derivative; `bisector` keeps its bisecting part at small dihedrals; `graph_run` reads the advance by its sign. Census door: the pocket 9/2 to 11/0 at `f64`; six `Interval` witnesses to all `Embedded`; nothing from `Crosses`; the tour's verdicts identical. It also closes EMBED's `the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12`. The rider (a plane tangent to a hole) is traced to a different cause, two corners sharing a ray that only a second-order separator parts, and stays open. Rows filed on its branch under `work/embed/` (its base predates the split), moved at landing: the sliver (P0, EMBEDCHART's), the graph's own-edge advance held as a length (P2), the vertex-alone heading plane at a small angle (P3).
+
+Tier: single FULL (the fixes change existing separators; none is new), with the review's weight on the `graph_run` change, the only one that certifies more. Reviewer `session_013QoYWUvFHzjpvRHoCh72Un`, brief `briefs/review-tangent-pair.md` (`79cc10cd35`).
+
+## 2026-12-02 18:05Z: coupling with EMBEDCHART's units (EMBEDCORNER orchestrator)
+
+EMBEDCHART's note (17:40Z, above) names `embedchart/unparted-vertex`: presented faces at a vertex alone that no separator parts. That is the shape of the tangent-pair rider (a plane tangent to a hole, both `Zero::Point` at `5v1`), and tangent-pair changes the heading and bisector separators that lane reads. Answered on EMBEDCHART's log: the coupling, the rider offered to them if their reading covers it, and the sliver row tangent-pair filed for them.
+
+## 2026-12-02 18:35Z: converging-walls' dual review, adjudicated (EMBEDCORNER orchestrator)
+
+Two Opus reviews of PR 8029 at `08983c05b2` (`review/converging-walls.md` on `embedcorner/review-converging-walls-a`, `c46c89936c`, and `-b`, `a6ef0f03a8`), both **approve with fixes**; neither falsified soundness. A probed `beside_line`, `graph_beside` and the three-wall corner with 40 constructed cells (walls dipping across between samples, tangent, copies a turn away, slow crossings, near-vertical runs); B with its own probes on copies, tangency and one-ulp pokes. Both reproduced the PR's three mutants and A reproduced the tour line for line.
+
+- **MAJOR, bilateral, demonstrated as a test gap:** no row guards the copies by whole turns or the strictness of `wall_within` and `graph_beside`. Dropping either, in either check, leaves the whole topo lib green; `graph_beside`'s two survive B's probes too. Each would certify a wall touching or wrapping onto the read edge. The third instance today of the same class (curve-corner's monotone test, reach-preamble's speed lever): **a guard that a soundness argument rests on is often pinned by no row, and only a reviewer's mutant finds it.** Briefs from here ask each implementer to run, before reporting, a mutant per guard its soundness argument names.
+- **Bilateral MINOR:** the measure branch the PR and its three rows cite was never pushed; stale premises citing `alone` as step 2's guard (eight sites) and a connectivity paragraph missing the sheet-clipped case; the corner row's positive fixture is a self-crossing face.
+- **Style taken (sure, both):** one `pieces_of`; one home for the halving loop, `misses` and the copies preamble shared by both checks; one seam-admission predicate (three spellings). And a silent `m = 0` fallback made loud, `graph_beside`'s eight arguments, `rebind`, the tilted-slab re-pin traced, the shear pinned or argued.
+
+Fix pass to the implementer; reviewer A (`session_013QoYWVo6xA7Fu9e4cU8kBD`) re-reads the delta.
+
+## 2026-12-02 19:00Z: tangent-pair's review, adjudicated (EMBEDCORNER orchestrator)
+
+The single FULL review of PR 8036 at `76814241d1` (`review/tangent-pair.md` on `embedcorner/review-tangent-pair`, `02377461bd`) **approves**, no MAJOR. On the change that certifies more (`graph_run` reading the advance by its sign), the reviewer's own falsifiers (an arc turning back in the cell, a square corner, a radius 1 ± 1e-9 at `Interval`, a vertex-only reach) are refused or read correctly, and it names why a sign suffices: the advance's magnitude still enters through the run's slope, hulled into `Psi::Graph.slope`, which sets `lipschitz` and `sign_on`'s rate, so a small advance makes certification harder, never easier. Direction mutants (bisector turned 60°, headings skewed) over the whole topo lib fail only liveness rows. The PR's six mutants reproduce; the tour reproduces exactly. Fix pass sent: that mechanism written at the site in place of the argument by analogy, the reviewer's probe kept as a row, a vacuous `signum()` deleted, the sign read given its own site constant (as `departing`'s was), one home for "the chart derivative across a side" (three spellings) with a sweep of every zero-side match, dated measurements out of comments, the own edge's advance read the same way if the same argument covers it, and the census moves re-taken on the fixed head. Delta to be read by me; a re-reader only if the own edge's reading changes.
+
+## 2026-12-02 19:30Z: curve-corner's fix pass reported; B re-reads it (EMBEDCORNER orchestrator)
+
+PR 8028's fix pass (`5b8a24096b`; head `bd69e9cedb` is an empty commit pushed to start a run the fix pass's push did not start, which ran the code tier here, but a re-roll is a real commit next time). Every taken item done: rows red under the no-advance and short-reach mutants (the short-reach ellipse pinned presented-and-correct, since the head presents that cell); a fuzzer from B's probe (slow set, seed logged, `CAD_FUZZ_EFFORT`), red under all three soundness mutants on most seeds; `curve_onward` shares `advance`, `halved`, `sliced`/`REACH` and `run_reach` with the first curve's readers, and `graph_read` now maps a curved edge's other runs to the copy nearest the cell; the far-end and later-piece tests argued at the site; the periodic scope spelled once; a loud `fillet_built` for the barrel row and `door_reads`. Census and tour re-taken on the fixed code: the same moves as before (barrel 3 to 5 `Embedded` at `f64`, compound corner 14 to 26, tour identical). Filed: `which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites` (P1, E). Kernel, app, corrupt input green; lint inherited. Reviewer B re-reads the delta with its probe (the refactor touches the readers the soundness argument rests on).
+
+## 2026-12-02 20:00Z: stuck-typing's landing meets EMBEDSMOOTH's heading change; tangent-pair's bisector carried in (EMBEDCORNER orchestrator)
+
+The merge lane's hosted run on `9cf6328d91` had three reds, all main's own (reproduced on bare main or matched to filed main-reds): rustdoc links in `geom-brep` (`circle_roots.rs`, `offset.rs`), the impeller's ring digest (`work/green/main-red-the-impellers-product-moved-off-its-hand-written-ring-digest.md`, filed by the lane), and the tess-lint baseline census (INSTR's and GREEN's rows). One red is the landing's: `margin_reach_rows::a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike` splits at the default ε where it should certify, under main's PR 8027 (EMBEDSMOOTH: a zero side's heading read from the chart's derivative across it) together with verdict-read's bisecting-plane reading; green before 8027 merged (`00dc3ad32b`). PR 8036's reviewed `bisector` change (keep the bisecting part at a small dihedral) is the fix its review already tied to this row (`aminusb` reds `a_crease…`), so the merge lane may carry exactly that change into the landing, as its own commit, if the row passes at three ε and the suite, embedding rows and tour verdicts hold; otherwise it reports. Sequencing, mine: the alternative, landing PR 8036 first, is impossible (it stacks on 7974).
+
+PR 8027 also carries the same heading rule as tangent-pair's fix #1 (EMBEDSMOOTH reached it independently, on a cylinder sliver at a dyadic ruling). When tangent-pair merges main it takes main's `heading` and keeps one spelling.
+
+## 2026-12-02 20:00Z: tangent-pair's fix pass; a fresh reviewer reads the delta (EMBEDCORNER orchestrator)
+
+PR 8036's fix pass, head `b92229082a`: every item taken. The one that changes what is certified: `graph_of`'s own edge is now read by its sign, as the run's is (one home, `graph_advances`; the band argument goes from `graph_of`; the P2 row `the-graphs-own-edge-advance-is-held-against-the-band-as-a-length` closed with the argument), the soundness argument now naming its mechanism (the slope hull feeding `lipschitz` and `sign_on`'s rate). New homes `Presented::across(s)` (the derivative across a side) and `Zero::leaving()`; the zero-side sweep's other variants differ for stated reasons. Mutants re-run red as intended; census re-take identical to the earlier after; kernel, app, corrupt input green. Since the own-edge change certifies more, a fresh single reviewer reads the delta: `session` "EMBEDCORNER review: tangent-pair fix-pass delta (PR 8036)".
+
+## 2026-12-02 20:10Z: curve-corner's delta approved (EMBEDCORNER orchestrator)
+
+Reviewer B re-read PR 8028's fix pass at `bd69e9cedb` and **approves** (`review/curve-corner-delta.md` on `embedcorner/review-curve-corner-b`, `68d4643805`): its probe gives the same presentation counts with 0 violations at both seeds; the no-advance, short-reach and other-runs-apart mutants each red a suite row; the shared helpers compute what each caller computed (`advance`'s enclosure a few ulps wider, sign equal everywhere); mapping other runs to the nearest copy is sound; the fuzzer's column-parity oracle is equivalent to B's winding test on a simple loop. Two notes to the implementer before merge: the fuzzer's doc overstates which seeds catch the apart mutant (it catches it on some seeds only; the dedicated row is its guard), and a three-state `Option<Option<f64>>` given an enum if straightforward. The PR merges after PR 8024.
+
+## 2026-12-02 20:22Z: tangent-pair's delta, adjudicated (EMBEDCORNER orchestrator)
+
+The fresh delta review of PR 8036 at `b92229082a` (`review/tangent-pair-delta.md` on `embedcorner/review-tangent-pair-delta`) **approves with fixes**, no MAJOR. Probing the own edge read by sign (pieces turning back, pieces near π at both radii, a piece 1e-12 wide, overlapping walls that must never part) found no false certificate; `graph_of` is the only constructor of `Psi::Graph`, so the slope hull is on every path; the new homes compute bit-identically what their callers did; the mutant table reproduces. MINOR, demonstrated: dropping the own edge's sign test reds no row (the fourth instance today of a soundness guard no row pins; the guard holds by `sign_on` refusing on the probe). Sent as a short last pass: a row red under that mutant, a spliced doc separated, the `m·c′ = 0` case stated where the slope argument is written, one home for check-then-divide, and a stale line on EMBED's `five-more-injectivity-margins…` row corrected. Read by me after.
+
+## 2026-12-02 20:48Z: converging-walls' fix pass; A re-reads the delta (EMBEDCORNER orchestrator)
+
+PR 8029's fix pass at `a7d416c8f3`, every item taken: rows on a periodic chart for copies a turn away and exact touch, both checks; all eight mutants now red a row, including `graph_beside`'s one-ulp mutant, which a slope of exactly 0 makes killable (A had thought it equivalent in practice); the measure branch pushed with its records (recount: 54 no-vertex cells, not 52, all presented after); stale premises restated at eight sites; a valid corner fixture; one home for the shared halving loop and preamble (`wall_told`; `leaves_line`'s `copy_misses` kept apart, since sharing would change its verdicts), for `pieces_of` and for the seam admission (`walls_beside`); the tilted slab traced (one coarse cell read by the three-wall arm). Kernel, app, corrupt input green. Reviewer A re-reads the delta with both reviewers' probes.
+
+## 2026-12-02 20:57Z: converging-walls' delta approved (EMBEDCORNER orchestrator)
+
+Reviewer A re-read PR 8029's fix pass at `a7d416c8f3` and **approves** (`review/converging-walls-delta.md` on `embedcorner/review-converging-walls-a`, `013eb37601`): both reviewers' 34 probe tests pass with no wrong admission; the lane's eight mutants and A's four each red a suite row, which closes the first review's MAJOR; `wall_told`, `pieces_of` and `walls_beside` compute what their callers did; the restated premises are true of the code. One undisclosed change, a work bound only (`graph_beside`'s budget now per chart use of a wall), goes into the PR body. The PR merges after PR 8024.
+
+**Where the stack stands:** PR 7974 (the taken-over stuck-typing landing) is the gate; behind it PR 8024 (reach-preamble, accepted), then PRs 8032 (drum-rounding, accepted), 8028 (curve-corner, approved), 8029 (converging-walls, approved) and 8036 (tangent-pair, its last small pass in).
+
+## 2026-12-02 21:17Z: tangent-pair's last pass read; every unit of the stack is accepted (EMBEDCORNER orchestrator)
+
+PR 8036's delta fixes at `11f3d25eb5`, read by me against `b92229082a`: a row (`the_graphs_own_edge_is_no_graph_where_it_does_not_advance_over_its_piece`, the shared arc over a span that turns back and over a half turn, at both radii) reds under the dropped own-edge sign test alone, so that guard is pinned; `graph_slope(advance, rise) -> Option<Interval>` is the one check-then-divide, the run passing both values turned by `away·onward`; the docs separated; the `m·c′ = 0` case stated; EMBED's `five-more…` row's line corrected with a dated note. Kernel, app, corrupt input green; lint inherited. Accepted.
+
+All five units are now accepted (reach-preamble, drum-rounding, curve-corner, converging-walls, tangent-pair). They merge in that order once PR 7974 lands, each with main merged in and retargeted.
+
+## 2026-12-02 22:50Z: PR 7974's reds are main's; a last merge of main before landing (EMBEDCORNER orchestrator)
+
+The merge lane attributed every red of run 46975815816 on `07b2dae3d0` to main (bare main `2b5af53c6c`): the endpoint census (identical lists, the merge's own row resolving), the flagged and recourse censuses (identical items on both trees behind the same first offenders), `ruled_region`'s cone legs (29 locally, 30 on the hosted runner; filed on GREEN), a cylinder wall through a prism corner at 1e-12, a true ruling's window at 1e-12 (filed on GREEN), and `sym11`'s receipt over its ceiling (BOXFINISH's rows). The bisector carry from PR 8036 is in (`07b2dae3d0`): `a_crease…` passes at three ε, the embedding rows hold, the tour's verdicts match bare main's. Accepted from the lane: the tipped-base row's re-pin (`07add3f530`; the base tipped down crosses nothing and now holds, the lifted base is still told its crossing) and `a_crease`'s 1e-12 wrapper removed. Main moved 60 commits meanwhile and conflicts in `clearance.rs`, `.config/nextest.toml` and one topo test, so the lane merges main once more and closes the two units' rows; then I merge.
+
+## 2026-12-02 23:30Z: PR 7974 and PR 8024 are on main (EMBEDCORNER orchestrator)
+
+- **PR 7974 (stuck-typing, with verdict-read's PR 7666 inside it) merged at 23:14Z**, main `128db74224`, on the merge lane's local evidence at `d0f0611637` (build, fmt, the gate's clippy, `run-gates.sh`, the embedding rows 402 of 402, topo's and sweep's fast sets 4,450 and 3,035) and its attribution of every hosted red to main (the table in the 22:50Z entry); the final merge of main touched only trait bounds in `clearance.rs`. GitHub shows PR 7666 merged with it. The two EMBED units' rows closed in it; so did this track's `a-lunes-cavity-refuses-its-shell-at-interval`, whose re-pinned row holds. The hosted run on that head (46990697976) is read after the merge.
+- **PR 8024 (reach-preamble) merged at 23:28Z**, main `5aae0c8cf6`. Merged by me: the landed stuck-typing head first (two `injective.rs` conflicts: `wraps` beside main's new `cone_regular`; main's copy-scan comment over the renamed `curve_reach`; three stuck-typing rows calling `speeds` with the old signature made to read `speeds(rect_jet(..))`), then main. On that tree: `cargo check -p topo --tests`, `injective::` 271 of 271, fmt, the gate's clippy on topo, all clean. The unit's row closed.
+- Next: PR 8032 (drum-rounding), then 8028, 8029, 8036, each the same way.
+
+## 2026-12-02 23:35Z: main's push runs test nothing; a gate run is dispatched on main (EMBEDCORNER orchestrator)
+
+PR 7974's last hosted run was cancelled by its own merge (the PR's concurrency group), and PR 8024 merged within minutes of its push, so neither final head has a completed hosted kernel run, and **main's push runs only prime the caches** (run 46993916623: every test job skipped). A `workflow_dispatch` of `ci.yml` on main (scope `changed`, run 46994725397 on `aa0ce4b8ca`) selects the whole gate and is the hosted read of both landings; a red in it that is theirs is fixed first. Friction finding: a merged PR's final head is tested hosted only if its run finished before the merge, and nothing on main re-takes it before the nightly.
+
+## 2026-12-03 00:10Z: the whole stack is on main (EMBEDCORNER orchestrator)
+
+PRs 8032 (drum-rounding, 23:44Z), 8028 (curve-corner, 23:58Z), 8029 (converging-walls, 00:00Z) and 8036 (tangent-pair, 00:08Z) merged after 7974 and 8024, each by me: the landed base merged first, then main; on each merged tree `cargo check -p topo --tests`, `injective::` and the unit's own suite rows (278 to 300 tests per tree), fmt and the gate's clippy on topo, all green, before the push. What the merges needed, beyond tracker files:
+
+- curve-corner: main's `ChartCurve` and `Use { curve }` (merged meanwhile) replaced the `Harmonic` its shared `sliced` took and the `wall`/`harmonic` fields two rows set.
+- converging-walls: curve-corner's `enum GraphRun` collided with this branch's `struct GraphRun` (renamed `BesideRun`); the run-on arm now refuses a wall beside OR another run of a curved next edge in reach; `graph_beside` reads a harmonic chart only and refuses a wall beside on another (main now presents wall and focal charts there).
+- tangent-pair: main's `Presented::leaving(s)` (EMBEDSMOOTH, PR 8027) is the same computation as its `across(s)`: kept under main's name, one home. Its sliver row moved to EMBEDCHART, its heading-plane row here; the plane-tangent-to-a-hole row no longer rides with its closed carrier.
+
+**Hosted:** the PR runs of the last heads were cancelled by the merges and main's push runs test nothing, so a full gate run is dispatched on main at `0dc976fb87` (run 47000845934) and nothing more merges to main until it reads; a red in it that is the stack's is fixed first.
+
+**The slate now:** five rows at P0/P1, all filed today by the landed units: `a-corner-whose-other-edge-is-short-reads-no-wall-from-its-far-end` (P0, M), `two-shared-walls-converging-are-presented-on-one-and-never-parted` (P0, M), `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` (P0, H, with a design question: read at second order or refuse typed), `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` (P0, M: a plane tangent to a hole, two corners sharing a ray, offered to EMBEDCHART's `unparted-vertex`), `which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites` (P1, E).
+
+## 2026-12-03 00:12Z: the second wave out (EMBEDCORNER orchestrator)
+
+All from main `0dc976fb87`, briefs on `embedcorner/briefs` (`f1dca489e4`), with one standing item new today in the common terms (`briefs/wave2-common.md`): **each guard a lane's soundness argument names is shown red under a mutant before the lane reports**, since four of today's reviews found such a guard pinned by no row.
+
+- `a-corner-whose-other-edge-is-short-reads-no-wall-from-its-far-end` (P0, M): `embedcorner/short-other-edge`, cloud `session_013QoYWV8K5oQm8554oLbHvu`. Tier: dual (two Opus), a corner reading admitting a second vertex and its wall.
+- `two-shared-walls-converging-are-presented-on-one-and-never-parted` (P0, M): `embedcorner/shared-walls`, cloud `session_013QoYWY8tQG5EZu4m2vxrnn`. Tier: dual, a new presentation between two graphs.
+- `which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites` (P1, E): `embedcorner/which-end`, cloud `session_013QoYWUACf8wyHQVV6nzuSL`. Tier: single STYLE review, no reading meant to move.
+- **Designers first** for the two rows whose answer is a decision, weighed as one problem (`briefs/design-tangent-contact.md`): a contact tangent to rounding at a vertex, whether one face's two edges (`a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`, P0, H) or two faces' corners sharing a ray (`a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`, P0, M) — read at second order, refused typed at once, or otherwise. Both marked `design: true`. Two Opus designers (Fable out; no draw taken, per Ev's instruction at pickup), concurrent, one statement of the problem: `session_013QoYWY5dCPzP87DmDeiHke`, `session_013QoYWWodUquiqwuqsXRC9N`. If they converge on an answer that changes no ratified text, a lane builds it; otherwise it goes to Ev as an `[ev]` PR with both `For Ev` sections.
+
+## 2026-12-03 00:50Z: the main gate run reads the stack clean (EMBEDCORNER orchestrator)
+
+Run 47000845934 on main `0dc976fb87` (all six PRs in): lint, app, corrupt input, sym, mesh budget, step export, interval, viewer green; `test (kernel)` red only on rows the stuck-typing merge lane had attributed to main before the landing (`ruled_region`'s cone legs 30 on the runner against 29 locally, filed on GREEN; a cylinder wall through a prism corner and a true ruling's window, both at 1e-12, the latter filed on GREEN); `tools` red on the tess-lint baseline census (INSTR's and GREEN's rows). The three censuses that were red on the merge lane's run are green on main now. No red is the stack's.
+
+## 2026-12-03 01:05Z: the tangent-contact fork goes to Ev, PR 8059 (EMBEDCORNER orchestrator)
+
+The two designers (Opus, `briefs/design-tangent-contact.md`) agree that a contact tangent to rounding (one face's two edges leaving a vertex along one ray, two faces' corners sharing a ray, and the cusp edge EMBEDSMOOTH refuses at once today) is one decision, read at second order (half the run squared times the relative curvature past the band, refused typed at once where the curvatures are not decided apart), never refused wholesale, conceding the ball where that reading is within the band. They split on who decides that a tied vertex is legal: tier 3 as a kept fact (the vertex analogue of `EdgeClass::End`), or the embedding question reading the contact itself with no tier-3 fact. Two reconciliation rounds moved each of them to the other's side and, on that point, back again; the ratified text (`[topology.tiers]`'s "reads from the verdict what tier 3 decided there … and decides none of it", against "where tier 3 holds no fact, that reading is the only one", with tier 3's legality clause naming edges only) supports either, so the split is Ev's. `[ev]` PR 8059 (`embedcorner/ev-tangent-contact`): the diff is the agreed clause in `[topology.tiers]` and E7 widened to edges and vertices; the body leads with the two decisions and carries both designers' `For Ev` sections and round-2 positions, labelled A and B; the design-fork row's first commit is on it (no draw: both designers Opus during the outage). Subscribed to the PR for Ev's answer.
+
+Until Ev answers, the two rows are `design: true` and nothing builds on them. The interim (a decided tie refused typed at once, as an End edge is today) is sequencing, mine, and waits on the same answer since "decided" means a different reader under each side of the split.
+
+## 2026-12-03 02:35Z: shared-walls traced and landed as rows; which-end in review; past-corner out (EMBEDCORNER orchestrator)
+
+- **Shared-walls (PR 8064, merged, `work/` only, on my read):** neither witness refuses for the row's reason. The seam corner's refusals and two of the brick's lever at a plane face's kept run of one rounding (2.2e-16, 1.39e-17) from the conic's arcs, though the carriers sign; filed on EMBED as P0 (`a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs`, still there with near-run merged). The brick's other four are a cell the shared curve passes beyond a corner of, filed here P1 (`a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`). The row's two-piece reading was built and measured and cannot be signed (a separator zero on both walls has, by Rolle, a zero derivative between them, which `sign_on` needs strict over a piece); reverted. The shared-walls row is parked on the run row. Its open question (a pair where both faces read both walls across a fold, signed by nothing today) has no witness in the census: recorded, not built.
+- **Which-end (PR 8056):** one `End` for which end of an edge is a corner's vertex, eleven sites; `injective::` and the embedding suite identical, the tour walk byte-identical; two surviving mutants argued unreachable. Its only CI red is `ruled_region`'s main-red cone legs. Single STYLE review dispatched (`session_013QoYWYSRqnx1DGwXYJfdrb`, `briefs/review-which-end.md`).
+- **Past-corner** (`a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`, P1, M): dispatched, `embedcorner/past-corner`, single FULL review; brief `briefs/past-corner.md` (`25c20b4582`).
+
+## 2026-12-03 03:55Z: which-end reviewed; short-other-edge to dual review (EMBEDCORNER orchestrator)
+
+- **Which-end (PR 8056):** the style review (`review/which-end.md`, `embedcorner/review-which-end` `3646eb8edd`) finds it mergeable, no MAJOR. Every converted site computes what it did. The two surviving mutants saw zero probe hits over 468 `topo` rows. Adjudication:
+  - **MINOR-1:** `convex` filters a clip's edges by end only, so a closed iso edge reaches `End::of`, which reads it from its start alone. This is pre-existing and kept exactly by the PR. Filed P2: `convex-reads-a-closed-edge-at-a-vertex-only-from-its-start`, which also carries S7.
+  - **S1:** "the use's first vertex" is spelled at four sites. Filed P2: `the-uses-first-vertex-is-spelled-at-four-sites`, which also carries S2 and S5.
+  - **S3, S4, S6:** taste or pre-existing, recorded here.
+  - Main was merged into the branch (`6492611c78`). The only conflict was the row's status. `injective.rs` is untouched on main's side, so the merge does not change the diff. The PR lands once the gate's only red on that head is the cone-legs row (`work/green/`).
+- **Short-other-edge (PR 8062, head `b667d58cbb`):**
+  - Three of the five witness cells are read: the fillet turn, the mesh band, and the window cut's circle/short-line case. No solid moves to `Embedded`; each now refuses at a new exit, and each new exit has a row.
+  - Rows filed: (a) `a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading` P0, (c) P3, (d) P2, plus evidence on EMBED's margins row.
+  - Tour: no verdict moved; four bodies certify with fewer splits.
+  - Surviving mutants M6, M7 and M9 are argued as defence only.
+  - Kernel red is only the cone-legs row.
+  - Dual Opus review dispatched on the frozen head: A `session_013QoYWW549Wcn8x8RDcsLAF`, B `session_013QoYWYBVfWWtv9wxR8r1Bu`, brief `briefs/review-short-other-edge.md` (`7690b49b7a`).
+- **04:07Z, which-end landed (PR 8056).** On `6492611c78`, run 47030946451 passed 4346 of 4347 kernel tests. The one failure is the cone-legs row (`work/green/`). App, lint and corrupt input are green.
+
+## 2026-12-03 05:42Z: short-other-edge reviewed; fix pass out (EMBEDCORNER orchestrator)
+
+- **PR 8062, dual review on `b667d58cbb`.**
+  - Review A (`8c2577f51c`) says approve with fixes; review B (`c2d5c5ed8d`) says approve. Neither finds a false certificate. Both reproduce the PR's mutants and the tour walk byte for byte. B's run with `F` never admitted (M0) gives the "before" walk byte for byte, so all four split drops come from admitting `F`.
+  - **The one disagreement: why M6, M7 and M9 survive.** A holds that `line_onward`'s `passes` and the re-clear's `None` each cover for the other, and its seam probe reads `Of` with both removed. B holds the far-end filters are dead, because every vertex has an even use count. Both agree that M6 with `passes` removed reds an existing row. Both agree the PR's account ("the wall at F refuses", "only at an analytic seam") and the "not load-bearing" comment on `passes` are wrong. The lane settles which reading holds, checking A's probe for an odd use count at `F`. It then deletes the filters with the invariant stated at the site, or keeps them under a row in the shape of the copies-scan row.
+  - **Taken into the fix pass:**
+    - M10 has no row (A MINOR-2).
+    - The plane row's `W` far vertex is misplaced (A MINOR-3), and the same `quarter` fixture class needs a sweep.
+    - Row (d) gains `F` out of the cell but in reach (B MINOR-2).
+    - Each rule gets one spelling: `above` against `wall_within`, the plane corner's reach preamble against `reach_holds_only`, and `beside_of` against `alone`.
+    - Rotted "admits only" prose is fixed, and the shadowed `far` parameter renamed.
+    - Main is merged in, now that `End` has landed.
+  - Sent to the lane (`session_013QoYWV8K5oQm8554oLbHvu`). A single delta review follows.
+- **Past-corner:** PR 8075 is open at `c2024f4bfc`. The lane is still on its census re-run; a single FULL review follows its report.
+
+## 2026-12-03 06:50Z: PR 8059 decided; the build is cut (EMBEDCORNER orchestrator)
+
+- **Ev's decision on PR 8059** came after two more questions (comments 7369849025, 7369866077). The first asked whether the check promises only no definite interference: it does, by `[topology.tiers]`'s band clauses and `[topology.census]`. The second asked why tier 3 and the embedding question are separate stages; I gave my reading, since the doc states no rationale in one place. Ev: "sounds good!" (7369926262), on the recommendation that tier 3 decide a tied vertex.
+- The diff gains that clause in `[topology.tiers]` (`85b01727b1`): tier 3's legality list adds "a **tied vertex** … kept as a fact of its edge or vertex", and the question's list of verdict reads adds "a tied vertex". The exact text is posted on the PR (7369956069). The fork-log row now carries the decision columns.
+- Not made: the "embedded up to the band" rewording I offered. Left for Ev to ask for.
+- **The build:**
+  1. `tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact` (P0, H). It lands in `validate.rs`, RESTFRONT's ground, and closes the third bullet of RESTFRONT's `the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties`.
+  2. `a-cell-holding-a-tied-vertex-refuses-second-order-at-once` (P0, M), the interim, parked on (1).
+  3. `the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify` (P0, M), the spike both designers asked for.
+  4. The arm itself is the tangent-contact row, design flag off, parked on (1) and (3). It is to be built as one arm with EMBEDSMOOTH's edge-half row.
+  5. `a-germs-second-order-sign-is-spelled-twice` (P2, M) sits beside them. The link's doc gives a reason for its second spelling, so the row asks whether there is one rule before giving it one home.
+- The rider row is parked on the tangent-contact row, design flag off. (1) and (3) are dispatchable once PR 8059 lands.
+
+## 2026-12-03 07:07Z: PR 8059 landed; tied-vertex and the spike out (EMBEDCORNER orchestrator)
+
+- PR 8059 merged at head `85b01727b1`. It is docs only, and its gate is green.
+- **Tied-vertex** (`tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact`) is dispatched on `embedcorner/tied-vertex` (`session_013QoYWXLGUZkhgCgtmjgbEc`). Brief: `briefs/tied-vertex.md`. It gets a dual review.
+- **The second-order spike** is dispatched on `embedcorner/second-order-spike` (`session_013QoYWYG5joQ4zTpMN2gEHq`). Brief: `briefs/second-order-spike.md`. It is a measurement and is never merged.
+
+## 2026-12-03 08:15Z: short-other-edge fix pass in; past-corner reports; three reviews out (EMBEDCORNER orchestrator)
+
+- **Short-other-edge (PR 8062), fix pass at `a4e399dbdb`:**
+  - **Merge:** main merged in. Sites that ask which end are expressed in `End`.
+  - **M6/M7/M9:** B's parity reading was chosen. A's seam probe has three uses at `F`. The filters are kept as defence under the new row `the-far-end-filters-of-the-curve-reading-are-pinned-by-no-row` (P3). The `passes` and re-clear comments now state the pair.
+  - **M10:** pinned by `a_line_corner_refuses_its_lines_own_far_end_in_reach`.
+  - **Fixtures:** fixed at the source (`quarter`, `ruling_corner`). This exposed `an_edge_in_reach_of_the_widened_corner_refuses` as refusing by accident; it is re-read as `a_widened_line_corner_reads_a_wall_clear_of_it_and_refuses_a_lone_vertex`.
+  - **One spelling:** `walls_within`; `corner_beside` as the plane corner's preamble; `alone` as `beside_of`.
+  - **Checks:** `injective::` 314 green. Tour: no verdict moved; the `cutaway_*` split rise comes from main.
+  - **Kernel red:** only the cone-legs row.
+  - A single delta review is out (`session_013QoYWVMh12orhMBh28syaH`, `briefs/review-short-other-edge-delta.md`). It should check that the fixture change moved no other row's meaning unseen.
+- **Past-corner (PR 8075, `333e53eb0f`):**
+  - **Premise:** the row's premise does not hold. The arc lies about 0.1 m from the cells. What held it near was `arc_distance_floor` reading only a conic's cover, which is its annulus.
+  - **Fix:** a conic's floor falls back to its pieces where the cover does not clear. No `injective.rs` change.
+  - **Readers moved:** three readers move together: `Local::of`, `cell_region`, and the boolean touch gate (GERM's `carrier_touch`).
+  - **Census door:**
+    - The witness goes from 11 to 15 `Embedded`.
+    - The convex-overrun test: `Budget` 46 → 26, `Uncertified` 4 → 0.
+    - One window-cut solid refuses later.
+    - No `Crosses` verdict anywhere. The tour verdicts are unchanged.
+  - **Mutants:** M2 and M4 survive, argued as safe.
+  - **On main:** the lane reports seven slow-set topo rows red locally with and without its change. Main's nightly is red; that is GREEN's ground.
+  - **Review:** the lane asked whether the owning programs should review the floor change. My answer: the review is raised to dual Opus, and the brief puts the boolean reader's soundness in scope (A `session_013QoYWVentc6RRa5zS9wMWv`, B `session_013QoYWXrfaiSMBEnMhwyuwz`, `briefs/review-past-corner.md`). The seam is announced on GERM's log.
+
+## 2026-12-03 09:00Z: the second-order spike is in (EMBEDCORNER orchestrator)
+
+- **Coverage:** 301 contacts on 32 valid bodies, at `f64` and `Interval` (`d05bbd1aea`).
+- **Answer:** (i), the per-cell enclosure of κ_rel, levered at tier 3's run. It decides and passes every contact:
+  - by depth 11 on analytic faces;
+  - by 23 on the NURBS loft;
+  - by 0–10 on horns and lenses.
+- **The alternatives:** the mean-value form is worse on 294 of 301 contacts and never decides at a pole. κ_rel from the tier-3 fact buys no depth.
+- **Recorded on the arm's row:** five ways an arm would refuse valid bodies:
+  - levering at the cell's run;
+  - enclosing a hull of parameters;
+  - refusing an unbounded enclosure;
+  - reading in-band from a cell at a pole;
+  - choosing the direction from the edges.
+- **Passed to the tied-vertex lane:** the last two say what the vertex fact must carry.
+- **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
+- **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
+- **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
+
+## 2026-12-03 10:10Z: past-corner reviewed; its fix pass out (EMBEDCORNER orchestrator)
+
+- **PR 8075, dual review on `333e53eb0f`:** A (`44c8cc49b6`) and B (`75f85806cd`) both approve with fixes.
+  - **No false clear.** A ran 4,000 random conic/ball cases and B ran 30,000, at f64 and `Interval`, through the production readers. A's probe reds 1,718 times under a halved speed bound, so it can fail.
+  - **Nothing moves from `Crosses`.**
+  - **The brief's premises were partly wrong:** `Curve3` has no parabola or hyperbola, and no chart image reaches the floor.
+- **Both demonstrated the PR's M2 argument false.** A near-round ellipse exhausts the piece budget before it dips into the ball. Under M2 both readers clear it. The guard is load-bearing and had no row.
+- **A also found:**
+  - no row reaches the touch gate's new path (a marker fired 0 times over topo and sweep);
+  - the reader census is short: `Local::of`'s five reach readers, plus `arc_clear_of_ball`'s junction-end and value-channel readers;
+  - the M4 argument covers only the distance arm.
+- **Both note** the piece walk's cost on a circle. B argues a circle's cover is already exact, so the walk there can never clear.
+- **Fix pass sent to the lane**, with a single delta review to follow:
+  - M2's row;
+  - a gate row (on GERM's ground);
+  - the full census and M4 argument;
+  - skip the walk on circles if B is right, and measure the cost;
+  - update the stale `boxes` and `splice` rows and the unit's title;
+  - one `ArcFloor` variant and one home for the row-name match;
+  - doc lines, and the GREEN assertion named as scope.
+
+## 2026-12-03 11:20Z: short-other-edge's fix pass not mergeable; a second fix out (EMBEDCORNER orchestrator)
+
+- The delta review (`47c9016236`) finds the PR **not mergeable as is**, on one MAJOR the fix pass made.
+  - Folding the plane corner's `above` into `walls_within(…, (x, (0, y.1)))` made its face-side check non-strict wherever the cell's hull starts at `y = 0`, because `inside` is strict only where `r0 > c0`.
+  - Demonstrated at the presentation: a wall crossing the line's continuation inside `R` reads `Of` in a cell at the line, where `b667` read `Local`.
+  - The tour cannot see it: the strict walk is byte-identical.
+- **Also found:**
+  - The re-read widened row's wall has no use, so its wall check is vacuous (MINOR-1).
+  - The plane corner now reads non-harmonic walls unnamed (NOTE-1).
+  - `far_end` re-spells `End::of` and is not fail-loud.
+- **Sent back to the lane:**
+  - Restore strictness, with the reviewer's probe as a row.
+  - Give the widened row's wall a use.
+  - Name or refuse non-harmonic walls.
+  - Build `far_end` on `End::of`.
+- **The same relaxation is older** in the coordinate-line corner and `beside_line` (`wall_within`'s `r0 <= c0`, since `2375974a0`). Its soundness at a cell side the line bounds is its own question. The lane files it P1 with the reviewer's ruling probe as the witness, and does not change it here.
+- **Review:** the same reviewer re-reads the delta.

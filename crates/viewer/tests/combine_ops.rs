@@ -102,7 +102,7 @@ fn split_volumes(session: &mut DocSession, split: RecipeNodeId, tol: Tol) -> (f6
         SplitSide::Body(body) => {
             pncad::topo::test_support::pinned_volume(
                 "mass properties",
-                &pncad::topo::finish(pncad::topo::Body::clone(body.body()), tol)
+                &pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(body.body())), tol)
                     .expect("the measured body passes tier 3"),
                 tol,
             )
@@ -226,8 +226,13 @@ fn a_three_pick_union_commits_one_union_of_three_spelled_members() {
         "the union of the bodies picked as themselves writes no placement"
     );
     assert_eq!(
-        viewer::world::repoint_offer(doc, union, pncad::geom_core::Tol::witness())
-            .map(|offer| offer.rows.iter().map(|row| row.body).collect::<Vec<_>>()),
+        viewer::world::repoint_offer(
+            doc,
+            &session.run_standing(),
+            union,
+            pncad::geom_core::Tol::witness()
+        )
+        .map(|offer| offer.rows.iter().map(|row| row.body).collect::<Vec<_>>()),
         Some([a, b].map(|n| doc.output(n, 0).expect("a body")).to_vec()),
         "and offers to re-point a's and b's placements onto it"
     );
@@ -269,7 +274,7 @@ fn a_combine_of_two_copies_is_their_union_and_writes_no_placement() {
     );
     let doc = session.committed_doc();
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [union],
         "the union is drawn, its operands read"
     );
@@ -370,8 +375,13 @@ fn a_combine_offers_the_re_point_of_the_operand_the_world_places() {
     );
     let doc = session.committed_doc();
     assert_eq!(common::world(doc), [b], "the union writes no placement");
-    let offer = viewer::world::repoint_offer(doc, union, pncad::geom_core::Tol::witness())
-        .expect("the union offers the re-point");
+    let offer = viewer::world::repoint_offer(
+        doc,
+        &session.run_standing(),
+        union,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("the union offers the re-point");
     assert_eq!(
         offer
             .rows
@@ -446,7 +456,12 @@ fn a_pattern_of_a_body_picked_as_itself_re_points_no_placement() {
         );
         let family = outcome.made.expect("the family");
         assert_eq!(
-            viewer::world::repoint_offer(doc, family, pncad::geom_core::Tol::witness()),
+            viewer::world::repoint_offer(
+                doc,
+                &session.run_standing(),
+                family,
+                pncad::geom_core::Tol::witness()
+            ),
             None,
             "{pass}: a pattern offers no re-point"
         );
@@ -3378,6 +3393,7 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
     let said = |result: Option<&NodeResult<f64>>| {
         result.map(|result| match result {
             NodeResult::Ok(_) => "Ok".to_string(),
+            NodeResult::Members(_) => "Members".to_string(),
             NodeResult::Failed(error) => format!("{:?}", error.kind),
             NodeResult::Poisoned { through } => format!("poisoned through {through:?}"),
         })
@@ -3492,7 +3508,7 @@ fn product_volume(session: &mut DocSession, tol: Tol) -> f64 {
     let body = pncad::document::product(landed, ev, tol).expect("the product gathers");
     pncad::topo::test_support::pinned_volume(
         "mass properties",
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), tol)
+        &pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(&body)), tol)
             .expect("the measured body passes tier 3"),
         tol,
     )
@@ -3522,7 +3538,7 @@ fn drawn_volume(session: &mut DocSession, tol: Tol) -> f64 {
     let body = pncad::document::product(&doc, &ev, tol).expect("the world gathers");
     pncad::topo::test_support::pinned_volume(
         "mass properties",
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), tol)
+        &pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(&body)), tol)
             .expect("the measured body passes tier 3"),
         tol,
     )
@@ -3681,7 +3697,7 @@ fn a_pattern_takes_its_body_over_and_a_member_read_places_nothing() {
     let (mut session, body, pattern) = box_and_pattern(tol);
     let doc = session.committed_doc();
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [pattern],
         "the family is drawn and the body it replicates is not"
     );
@@ -3742,7 +3758,7 @@ fn a_pattern_takes_its_body_over_and_a_member_read_places_nothing() {
         "the family of the copy stands in the world"
     );
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [pattern],
         "the family is drawn in the world, the copy it repeats is not"
     );
@@ -4398,7 +4414,12 @@ fn a_combine_that_would_strand_a_pick_refuses_typed() {
         "the union writes no placement"
     );
     assert_eq!(
-        viewer::world::repoint_offer(doc, union, pncad::geom_core::Tol::witness()),
+        viewer::world::repoint_offer(
+            doc,
+            &session.run_standing(),
+            union,
+            pncad::geom_core::Tol::witness()
+        ),
         None,
         "the union is built on a copy, so it offers no re-point"
     );
@@ -4660,7 +4681,10 @@ fn a_member_picked_on_a_family_drawn_as_itself_reads_that_member() {
         doc.output(body, 0),
         "the world copy still places the body"
     );
-    assert!(viewer::world::is_drawn(doc, union), "the union is drawn");
+    assert!(
+        viewer::world::is_drawn(doc, &session.run_standing(), union),
+        "the union is drawn"
+    );
 }
 
 /// **A split of a family is refused at its target** (D10

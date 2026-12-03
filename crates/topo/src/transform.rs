@@ -306,21 +306,17 @@ fn map_surface<T: Real>(
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => Surface::Torus {
             frame: mapped(&carrier_frame, false),
-            major_radius,
-            minor_radius,
+            ring,
         },
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
         } => Surface::Spindle {
             frame: mapped(&carrier_frame, false),
-            major_radius,
-            minor_radius,
+            sheet,
         },
         // A net maps by its control points, weights and knots
         // untouched — the exact image, not a re-fit, so there is no
@@ -423,8 +419,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
             // re-decision (the mint decided; this is data motion).
             Curve3::Spiric {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             } => {
                 // `(axis, u_ref, offset)` and `(−axis, −u_ref, −offset)` name
@@ -441,8 +436,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
                 };
                 Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 }
             }
@@ -1049,8 +1043,7 @@ mod tests {
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(c, a, u),
-                    major_radius: 2.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                     offset: 0.2,
                 },
             ),
@@ -1090,8 +1083,7 @@ mod tests {
             &Isometry::Improper(r),
             &Curve3::Spiric {
                 frame,
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 offset: 0.3,
             },
         )
@@ -1137,7 +1129,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, a, u_ref),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
                 -1.0,
             ),
@@ -1145,7 +1137,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, a, u_ref),
-                    half_angle: 0.4,
+                    half_angle: geom::HalfAngle::fixture(0.4),
                 },
                 -1.0,
             ),
@@ -1153,7 +1145,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, a, u_ref),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
                 -1.0,
             ),
@@ -1161,8 +1153,7 @@ mod tests {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, a, u_ref),
-                    major_radius: 2.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 },
                 -1.0,
             ),

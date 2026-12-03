@@ -296,11 +296,14 @@ fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>
     Some(match *surface {
         Surface::Plane { .. } => (y2.clone(), T::one()),
         Surface::Cylinder { radius, .. } => (
-            sub(&radial, &scale(radius.powi(2), &w2)),
+            sub(&radial, &scale(radius.get().powi(2), &w2)),
             two * (a.powi(2) + b.powi(2)).sqrt(),
         ),
         Surface::Sphere { radius, .. } => (
-            sub(&add(&radial, &mul(y2, y2)), &scale(radius.powi(2), &w2)),
+            sub(
+                &add(&radial, &mul(y2, y2)),
+                &scale(radius.get().powi(2), &w2),
+            ),
             two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
         ),
         Surface::Cone { half_angle, .. } => {
@@ -311,11 +314,9 @@ fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>
                 two * (c2.powi(2) * (a.powi(2) + b.powi(2)) + s2.powi(2) * c.powi(2)).sqrt(),
             )
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let rr = major_radius.powi(2);
             let shifted = add(
                 &add(&radial, &mul(y2, y2)),
@@ -372,7 +373,7 @@ pub fn end_window<T: Decide>(
     // Every term a window drops is charged at its value plus the zero
     // band's width at its power: the most a coefficient read at its value
     // admits, whatever verdict was read on it.
-    let zero = T::from_f64(band.zero());
+    let zero = band.zero_width().at::<T>();
     let charge: Vec<T> = n
         .iter()
         .enumerate()
@@ -550,6 +551,7 @@ mod rows {
             Vec3::new(0.0, 1.0, 0.0),
             3.0,
             1.0,
+            geom_core::Tol::witness(),
         )
     }
 
@@ -560,7 +562,7 @@ mod rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 

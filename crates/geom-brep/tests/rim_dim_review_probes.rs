@@ -51,7 +51,7 @@ fn split_rim_patch(
     let um = u1 / 2.0;
     let surface = Surface::Cylinder {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: Probe(r),
+        radius: geom::Radius::fixture(Probe(r), geom_core::Tol::witness()),
     };
     let rim = |z: f64, t0: f64, t1: f64, forward: bool, tags: (u32, u32)| {
         LoopEdge::hand_built(

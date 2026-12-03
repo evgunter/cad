@@ -9,7 +9,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Vec3};
 
-use crate::curve_face::{OnSpan, cross};
+use crate::curve_face::{OnSpan, StoresCrossing, cross};
 use crate::curve_pair::Span;
 
 const ZERO: f64 = 1e-9;
@@ -55,15 +55,21 @@ fn residual_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> f64 {
     0.5 * (lo + hi)
 }
 
-/// The one crossing strictly inside the span.
-fn crossing<T: geom_core::Decide>(net: &NurbsCurve3<T>, surface: &Surface<T>) -> T {
+/// The one crossing strictly inside the span, as a body stores it:
+/// through the storing door.
+fn crossing<T: crate::ScalarLanes + StoresCrossing>(
+    net: &NurbsCurve3<T>,
+    surface: &Surface<T>,
+) -> T {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let span = Span::new(&carrier, (T::zero(), T::one()));
     let found = cross(&span, surface, band()).unwrap();
     match found.meetings[..] {
         [m] => match m.on_span {
-            OnSpan::Inside { t } => t,
-            OnSpan::End(end) => panic!("the crossing reads at {end:?}"),
+            OnSpan::Inside => m.place.stored(&span, surface, band()).unwrap().0,
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => {
+                panic!("the crossing reads at {end:?}")
+            }
         },
         ref other => panic!("one crossing: {other:?}"),
     }
@@ -97,11 +103,8 @@ fn a_leafs_stored_crossing_sits_bands_along_the_edge_from_its_witnesss() {
     let fat = net
         .map_scalar(point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-h, h)));
-    let ground = ground.map_scalar(point);
-    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fat.clone()));
-    let leaf = crate::NurbsLane::<Interval>::certified()
-        .admit_crossing(&carrier, crossing(&fat, &ground), &ground, band())
-        .unwrap();
+    let ground = ground.map_scalar(geom_core::lift::Stated(&point));
+    let leaf = crossing(&fat, &ground);
     assert!(
         (witness - t_star).abs() < 1e-12,
         "the witness halves to the crossing: {witness}"
@@ -153,8 +156,7 @@ fn on_a_thin_torus_the_crossing_sits_bands_along_the_edge_from_the_residuals_roo
     // there, tilted outward.
     let ring = Surface::Torus {
         frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
     let len = 0.5 * (major + minor) * sin;

@@ -33,14 +33,14 @@ fn plane(z: f64) -> geom::Surface<f64> {
 fn wall(r: f64) -> geom::Surface<f64> {
     geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(r: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -48,7 +48,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 fn cone() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -56,8 +56,7 @@ fn cone() -> geom::Surface<f64> {
 fn torus() -> geom::Surface<f64> {
     geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.7,
+        ring: geom::RingTorus::fixture(2.0, 0.7, geom_core::Tol::witness()),
     }
 }
 
@@ -173,11 +172,10 @@ fn every_arm_reads_a_span_apart_from_its_surface() {
 /// **Each rung escalates on itself**: a circle in a plane at an offset in
 /// the gap (`PlaneParallel`), a wall's ruling at an offset in the gap
 /// (`AxisParallel`), a rim of a wall and of a torus at a residual in the
-/// gap (`Coaxial`), a line grazing a wall in the gap (`Discriminant`), a
-/// near-circular ellipse on a sphere whose second harmonic is in the gap
-/// and whose points read in band (`NotLies`), and a Villarceau circle,
-/// which lies on its torus and which no rung of the pose reads as lying
-/// (`NotLies`).
+/// gap (`Coaxial`), a line grazing a wall in the gap (`Discriminant`), and
+/// a near-circular ellipse on a sphere whose second harmonic is in the gap
+/// and whose distance the within-band reader measures in the gap
+/// (`WithinBand`).
 #[test]
 fn each_rung_escalates_on_itself() {
     let g = gap();
@@ -187,16 +185,7 @@ fn each_rung_escalates_on_itself() {
         1.0 + delta,
         1.0 - delta,
     ));
-    let (big, small) = (2.0_f64, 0.7_f64);
-    let tilt = (small / big).asin();
-    let lean = Vec3::new(0.0, -1.0, 0.0) * tilt.cos() + Vec3::unit_z() * tilt.sin();
-    let villarceau = Curve3::circle(
-        Point3::new(small, 0.0, 0.0),
-        Vec3::unit_x().cross(lean),
-        big,
-        Vec3::unit_x(),
-    );
-    let cases: [(&str, Curve3<f64>, geom::Surface<f64>, PoseRung); 7] = [
+    let cases: [(&str, Curve3<f64>, geom::Surface<f64>, PoseRung); 6] = [
         (
             "a circle a gap off its plane",
             rim(1.0, g),
@@ -231,13 +220,7 @@ fn each_rung_escalates_on_itself() {
             "a near-circle on a sphere",
             ellipse,
             sphere(1.0),
-            PoseRung::NotLies,
-        ),
-        (
-            "a Villarceau circle",
-            villarceau,
-            torus(),
-            PoseRung::NotLies,
+            PoseRung::WithinBand,
         ),
     ];
     for (label, c, s, rung) in cases {
@@ -272,7 +255,7 @@ fn a_span_through_a_cones_apex_is_through() {
             found
                 .meetings
                 .iter()
-                .all(|m| (m.point - Point3::origin()).norm() > band().escalate()),
+                .all(|m| (m.place.point() - Point3::origin()).norm() > band().escalate()),
             "{label}: the apex is no meeting: {:?}",
             found.meetings
         );
@@ -320,8 +303,8 @@ fn a_higher_order_contact_escalates_on_kappa() {
 /// (`Kappa` only where it decides): a unit hoop tangent to a plane at
 /// `θ = π/2`, read over `±1e-5` about `θ = 0, 1, 2`, stands clear of the
 /// touch's reach: `Apart`, never `Kappa` in band over the span's short
-/// length; the plane door's old entry answers no root. A line tangent to a
-/// wall, read over a metre 4 m from the touch, is apart too.
+/// length. A line tangent to a wall, read over a metre 4 m from the touch,
+/// is apart too.
 #[test]
 fn a_short_span_far_from_a_touch_is_apart() {
     let hoop = Curve3::circle(
@@ -348,21 +331,6 @@ fn a_short_span_far_from_a_touch_is_apart() {
             ),
             "about θ = {mid}: {got:?}"
         );
-        let old = super::plane_crossing::plane_crossing_lane(
-            &hoop,
-            mid - 1e-5,
-            mid + 1e-5,
-            Point3::new(0.0, touch.y, 0.0),
-            Vec3::unit_y(),
-            band(),
-        );
-        use super::plane_crossing::{ConicPlaneMeet, PlaneCrossingLane};
-        let no_root = match &old {
-            PlaneCrossingLane::Conic(ConicPlaneMeet::Miss) => true,
-            PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Ok(roots))) => roots.is_empty(),
-            _ => false,
-        };
-        assert!(no_root, "the old entry about θ = {mid}: {old:?}");
     }
     let l = line([1.0, -5.0, 0.0], [0.0, 1.0, 0.0]);
     let got = cross(&Span::new(&l, (8.5, 9.5)), &wall(1.0), band());
@@ -378,14 +346,16 @@ fn a_short_span_far_from_a_touch_is_apart() {
     );
 }
 
-/// **A touch just past the span whose reach falls inside it is a
-/// window, never nothing**: a unit hoop poking `0.5e-9` through a plane
-/// at `θ = 0`, read over `(2e-5, 1)`, has a true root at `3.16e-5`,
-/// inside the span; a line just inside a wall the same way. `cross`
-/// answers no meeting it cannot place, but a window over the touch's
-/// reach into the span.
+/// **A touch just past the span whose reach falls inside it is the
+/// span's end's meeting, never nothing**: a unit hoop poking `0.5e-9`
+/// through a plane at `θ = 0`, read over `(2e-5, 1)`, has a true root at
+/// `3.16e-5`, inside the span; a line just inside a wall the same way.
+/// The span's start lies in the touch's in-band arc, so the run from the
+/// touch to the start is decided on the surface throughout and the touch
+/// is the start's by the span's end rule, carrying its arc: the stretch
+/// of it inside the span, past the true root, is the reader's to read.
 #[test]
-fn a_touch_reaching_into_the_span_is_a_window() {
+fn a_touch_reaching_into_the_span_is_its_ends_meeting() {
     let hoop = Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_z());
     let poke = geom::Surface::Plane {
         frame: geom::Frame::new(
@@ -400,15 +370,23 @@ fn a_touch_reaching_into_the_span_is_a_window() {
         ("line", Span::new(&l, (1.0 + 2e-5, 2.0)), wall(1.0)),
     ] {
         let got = cross(&span, &s, band());
-        let Err(refusal) = &got else {
-            panic!("{label}: a window, got {got:?}");
-        };
+        let start = span.params().0;
         assert!(
-            refusal.found.is_empty()
-                && refusal.windows.len() == 1
-                && refusal.windows[0].window.0 <= span.params().0 + 1e-12
-                && refusal.windows[0].window.1 >= span.params().0 + 3.2e-5,
-            "{label}: the touch's reach into the span, got {got:?}"
+            matches!(
+                &got,
+                Ok(found) if matches!(
+                    found.meetings[..],
+                    [super::Meeting {
+                        on_span: super::OnSpan::Joined {
+                            end: crate::curve_pair::SpanEnd::Start,
+                            ..
+                        },
+                        kind: super::MeetingKind::Touch { arc },
+                        ..
+                    }] if arc.0 <= start && arc.1 >= start + 3.2e-5 - 2e-5
+                )
+            ),
+            "{label}: the start's meeting, its arc past the true root, got {got:?}"
         );
     }
 }
@@ -493,7 +471,7 @@ fn a_touchs_arc_holds_the_in_band_arc() {
 fn cone_of(alpha: f64) -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -639,29 +617,6 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
     );
 }
 
-/// **A span no point of which reads off the surface is degenerate to the
-/// doors' old entries** (`PoseRefusal::unsettled`): a Villarceau circle
-/// of the torus escalates the pose's not-`Lies` rung in its zero band,
-/// which the circle × torus door's old entry answers
-/// `Unsettled::Degenerate`, not a graze's `Tangency`.
-#[test]
-fn a_villarceau_circle_is_degenerate_to_the_old_entry() {
-    let (big, small) = (2.0_f64, 0.7_f64);
-    let tilt = (small / big).asin();
-    let lean = Vec3::new(0.0, -1.0, 0.0) * tilt.cos() + Vec3::unit_z() * tilt.sin();
-    let villarceau = Curve3::circle(
-        Point3::new(small, 0.0, 0.0),
-        Vec3::unit_x().cross(lean),
-        big,
-        Vec3::unit_x(),
-    );
-    let got = super::circle_torus::circle_torus_roots(&villarceau, 0.0, TAU, &torus(), band());
-    assert!(
-        matches!(got, Ok(Err(crate::roots::Unsettled::Degenerate))),
-        "{got:?}"
-    );
-}
-
 /// **A pair the band cannot part is one window, neither found**
 /// (`super::cross::place`): two roots `1e-12` apart along a line are
 /// within the band of each other by their chord, so the placement keeps
@@ -671,7 +626,7 @@ fn a_villarceau_circle_is_degenerate_to_the_old_entry() {
 fn a_pair_the_band_cannot_part_is_one_window() {
     let l = line([0.0; 3], [1.0, 0.0, 0.0]);
     let span = Span::new(&l, (0.0, 1.0));
-    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], band());
+    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &|_| false, band());
     assert!(
         placed.meetings.is_empty() && placed.refused.len() == 1,
         "{:?} {:?}",

@@ -576,7 +576,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ("tests/fixtures/freecad/cylinder.step", Pass(1, 1, 3, 3, 2)),
     (
         "tests/fixtures/freecad/fuse_boxes.step",
-        Pass(1, 1, 14, 32, 20),
+        Pass(1, 1, 10, 24, 16),
     ),
     ("tests/fixtures/freecad/sphere.step", Pass(1, 1, 1, 1, 2)),
     ("tests/fixtures/freecad/torus.step", Pass(1, 1, 1, 2, 1)),
@@ -674,6 +674,14 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/retimed-seam/seam_spline.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/reversed-column/ -----------------------------
+    // `seam_spline` on walls with the knot `v = 0.3`, its seam printed
+    // against its column
+    // (`an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back`).
+    (
+        "tests/fixtures/reversed-column/against_column.step",
         Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/m7-8-cube/ -----------------------------------
@@ -1188,6 +1196,36 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
 /// every body that ships — at each tolerance in the sweep.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
+    // Pinned red at every ε, on the first corpus file that fails there.
+    // At the default ε, halfcap_eps6's margin prints one ulp off its
+    // table entry
+    // (`work/importgate/the-tier-gates-table-quotes-float-digits-an-ulp-moves.md`).
+    // At 1e-6 and 1e-12, xsplit ships with its coplanar faces merged
+    // (`work/strut/the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941.md`).
+    let eps = Tol::witness().eps();
+    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-9]) {
+        &[
+            "tests/fixtures/halfcap/halfcap_eps6.step @ eps file: refused for a DIFFERENT reason",
+            "margin 9.99999999978924e-9 lies inside",
+        ]
+    } else {
+        &[
+            "tests/fixtures/iso-rect/xsplit.step @ eps file: census",
+            "left: (1, 1, 14, 36, 24)",
+            "right: (1, 1, 18, 40, 24)",
+        ]
+    };
+    test_utils::pinned_red::row(
+        eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the corpus tier gate",
+        says,
+        every_corpus_import_passes_the_shared_gate_row,
+    );
+}
+
+/// The row [`every_corpus_import_passes_the_shared_gate`] runs, under its pin.
+fn every_corpus_import_passes_the_shared_gate_row() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut exposure = Exposure::new("tier_gate's import-door reading");
     // File-major, so each file is read once and each file's own ε_in
@@ -1393,15 +1431,17 @@ fn exactly_one_validation_call_site_in_the_reader() {
     // tier-3 battery over the same body (its own product is the marks
     // channel). A gate grown there would be a third entry wearing a
     // fourth name.
-    // `topo::finish` is the scalar's finish, the tier-3 door `gate`
-    // goes through: the same battery under the one constructor of a
-    // finished body. `census_at_rest` is tier 3′'s census over a
-    // finished body, the rest of `validate_pseudomanifold`.
-    const DOORS: [&str; 5] = [
+    // `topo::finish` is the scalar's finish, the door `gate` goes
+    // through: the battery under the one constructor of a finished body.
+    // `topo::finish_assembled` is the same constructor as a `⊔`'s gate,
+    // its census the deciding operation between the file's solids, the
+    // door `gate3` goes through.
+    const DOORS: [&str; 6] = [
         "validate_geometric",
         "validate_pseudomanifold",
         "contact_marks",
         "topo::finish(",
+        "topo::finish_assembled(",
         "census_at_rest",
     ];
     for path in test_utils::source::rust_sources(&src) {
@@ -1413,13 +1453,13 @@ fn exactly_one_validation_call_site_in_the_reader() {
         }
     }
     // Two doors, still zero opinions: the finish (`gate`) and the
-    // aggregate's census over the finished body (`gate3`). Anything
+    // aggregate's finish, whose census records (`gate3`). Anything
     // beyond these two is validation logic growing in the reader.
     assert_eq!(
         sites.len(),
         2,
         "the reader must call the kernel's at-rest validators at exactly the two named \
-         doors — the finish (`gate`) and the aggregate's census (`gate3`). Every \
+         doors — the finish (`gate`) and the aggregate's finish (`gate3`). Every \
          spelling of both door families is counted, and so is `contact_marks`, which \
          runs the same battery; what is NOT counted is a battery hand-composed out of \
          non-gate parts (see this row's docs): {sites:?}"

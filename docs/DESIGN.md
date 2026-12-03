@@ -890,7 +890,10 @@ tiers".
   3. **Tier 3, geometric:** tier 2, with every derived cache within ε
      of its description ([tolerance.residuals]); the **material wedge**
      at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
-     only where the tangency is jet-determinate; **maximal edges** (no
+     only where the tangency is jet-determinate, and so is a **tied
+     vertex**, where two faces' corners leave it along one ray or one
+     face's two edges do, each kept as a fact of its edge or vertex;
+     **maximal edges** (no
      joinable vertex at rest); **one region per face**: a face's
      loops bound one region of its surface. An edge the face lies on
      both sides of (a seam, or a wrap edge: the seam that ends at a
@@ -951,12 +954,37 @@ tiers".
   do not meet (no shared edge, vertex or recorded contact) are
   more than K·ε apart. Where faces do meet, or a face is read against
   itself, the question reads from the verdict what tier 3 decided
-  there (an edge's class and turn, an end, a pole or apex vertex) and
-  decides none of it. Over each cell it reads the rate at which the
-  two faces part, the faces' rates summed, levered at how far the
-  narrower of them runs from what they share, measured across it
-  ([tolerance.epsilon]), never at a cell of the question's own
-  subdivision, and that passes by more than the band. Where tier 3
+  there (an edge's class and turn, an end, a tied vertex, a pole or apex vertex) and
+  decides none of it. Beside what two faces share they are within the
+  band of each other whatever their angle ([topology.census]), and so
+  are the edges that meet there, so there the question cannot ask for
+  distance between what meets. It asks what it asks of pieces that do
+  not meet: each part of either face's boundary that does not meet
+  what they share (an edge with no vertex on it, a vertex off it) is
+  more than the band from the other face, and neither face lies
+  wholly within the band of the other. It reads both through the
+  angle between the two faces (across an edge, the wedge or what is
+  left of the turn, whichever is less; that it is an angle at all is
+  the edge's class, tier 3's), levered as every angle is at the reach
+  of the geometry it governs ([tolerance.epsilon]): how far the
+  narrower face runs out from what they share to where it first ends,
+  at the nearest such part or at its own far side, whichever is
+  nearer. That run times the angle's sine, taken as one from a right
+  angle on (no point of a face is farther from the other face than
+  from what they share), passes by more than the band. The run is a
+  fact of the face that tier 3 keeps, never a cell of the question's
+  own subdivision, which shrinks as the walk cuts; and a certified
+  cell is discharged whole, so the pair that holds it answers for
+  every such part in it. Where the two leave what they share along
+  one tangent ray (an edge's end, a cusp or a knife slit; at a
+  vertex, two faces' corners sharing a ray, or one face's two edges
+  leaving it along one), the angle is zero and the parting is read
+  one order up: half the run squared times their relative curvature
+  passes by more than the band, the two curvatures decided apart. A
+  cell holding such a contact is read by that reading and never cut
+  down to the walk's floor; where the curvatures are not decided
+  apart it refuses at once as ambiguous, naming the contact, its
+  recourse the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
   holds no fact, that reading is the only one. A cell holds none of a
   face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
@@ -1077,8 +1105,9 @@ tiers".
   is one construction or an explicit repair or adoption ([import]).
 - **Maximal faces and maximal edges.** Merging is never silent: a
   boolean's output stage merges, on a Zero verdict between the
-  carriers and never on bit-equality, and joins every joinable vertex,
-  and every door that finishes a body ends with the join. A body is
+  carriers and never on bit-equality, and joins every joinable vertex;
+  every door that can leave a pair the merge would glue ends with a
+  reported merge, and every door that finishes a body ends with the join. A body is
   then the unique complex with maximal faces and maximal edges over its
   face partition, up to the position of each closed edge's
   conventional vertex and the place of each wrap edge that reaches a
@@ -1779,8 +1808,9 @@ turn has no answer, and within the band about that one pole the chart
 refuses, typed at evaluation and naming the orientation to write, as
 a construction refuses at its degenerate values. The band is where the
 least turn's answer is not determined at ε: its chord from the pole,
-levered by the reach of what the turn carries (a copy, or what stands
-in a face's chart; written slides included), is within the
+levered by the reach of what the turn carries (a copy, what stands
+in a face's chart, or what reads a datum's frame; written slides
+included), is within the
 run's band, or its lever on its own two directions, twice the arm over
 that chord, passes the run's rounding reach (`crates/geom-core/README.md`,
 "Float rounding"). So no edit that keeps the face outside that band
@@ -1818,6 +1848,12 @@ from a face is the mate's far side slid along its normal, as for a
 body ([placement.mates]); a datum has no number of its own beyond its
 values. A datum is a recipe object the author places, like a body:
 its output is shared unnamed, and a face read in place needs none.
+A datum decides nothing alone, as a face's frame does not
+([placement]): it mints its turn, deciding only the pole over the
+session box, and each reader decides the turn where it uses it, a
+read through the datum's roll (its x or y axis, its whole frame) at
+the reader's own points, a read of its z axis or xy plane at the
+datum's origin. A reader that carries nothing passes the decision on.
 
 **The world** `[placement.world]` is a space like any other, the one
 every document holds and cannot delete: it sets the coordinates. Its
@@ -2437,6 +2473,7 @@ Each layer depends only on the layers below it.
 |---|---|
 | `test-utils` | The shared test scaffolding several suites would otherwise each hand-roll: the fuzz/property harness (seed + effort dial), the `Display`-contract predicate, the anti-vacuity floor and its tightness companion, the shared Rust lexer, and the header-roster weld. A dev-dependency with ZERO dependencies — a leaf below every crate, which is what lets the excluded `interval-transcendentals` workspace depend on it too |
 | `source-scope` | Scope questions about Rust source, answered from a parse: what a bare name resolves to at a site (a `let`, a pattern, a parameter, a `use`, an item, `use super::*` in an inline module), each file's `use` leaves and `fn` signatures, and the fn that encloses each call. Built on `syn`, and a dev-dependency only. The census guards use it for name resolution and `test-utils` keeps the lexing |
+| `speed-reference` | The runner's speed reference: a fixed, dependency-free workload that calls no kernel code, whose one ignored test `scripts/fast_set_alone.py` times beside every fast-set test it re-times alone, so a test's cost reads in the median hosted runner's seconds (`implementer-discipline.md` §2). No crate depends on it |
 | `geom-core` | The `Real` scalar trait (`f64`, `Interval`, `Dual<T>`, `Sym`), points/vectors/transforms (hand-rolled, fixed-dim), the predicate vocabulary (`Decide`, `Margin<T>`, `MarginDiag`), `Tolerance`, root finding, the bisection walk the kernel's localizations share (`bisect`), spline hulls |
 | `interval-transcendentals` | The interval scalar's backend beneath `geom-core`: proven per-function libm error pads, MPFR-differential-certified. A separate workspace root on purpose (root `Cargo.toml`'s `exclude`), so its gmp-backed oracle never enters the kernel's graph |
 | `bvh` | Deterministic AABB tree: arena-order build, fixed split rule with total tie-breaks, conservative-superset contract — the tree prunes, exact predicates decide. Below the geometry crates (only `geom-core` under it) so SSI subdivision can consume it; certified box constructors live beside their invariants in `geom` |
@@ -2518,16 +2555,19 @@ these. All are shipped in `editor-core` except where noted:
 - **Picking back-references**: tessellation output carries per-patch
   source-`Face` and per-polyline source-`Edge` keys, and
   `editor_core::resolve::pick::pick_face` is the `ray → StableName`
-  service (`bvh::Bvh::ray`, exact ray/triangle tests, each admitted
-  candidate answering a certified `t` INTERVAL, the `resolve::hit`
-  inversion). One candidate is in front of another only when the whole
-  of its interval is; candidates the geometry cannot order are a
-  certified tie, answered as ONE face when they name one — the hull of
-  their intervals — and REFUSED with all of them
-  (`HitTestError::Ambiguous`) when they name several. Nothing else
-  decides a pick: not a claim's width, not where the model sits, not
-  the order the targets were offered in. `NodePick` pairs a mesh with
-  its node by construction.
+  service (`bvh::Bvh::ray`, the `resolve::hit` inversion). Every
+  drawn target is handed in under the map it is drawn with (its body
+  frame composed with any display frame or placement draft), the ray
+  is carried into each target's own coordinates, and each crossing is
+  computed there at `f64` as if exact ([simple.conditioned]). One
+  crossing is in front of another by a margined verdict at the run's
+  band, posed as how far a crossing point lies from the other's
+  triangle, never as a difference of two `t`s; crossings the band does
+  not order are a tie, answered as ONE face when they name one and
+  REFUSED with all of them (`HitTestError::Ambiguous`) when they name
+  several. Nothing else decides a pick: not a claim's width, not where
+  the model sits, not the order the targets were offered in. `NodePick`
+  pairs a mesh with its node by construction.
 - **Cancelation** (`CancelToken`, yielding between nodes/levels and
   before each member of a family; a canceled run returns the completed
   prefix as a typed outcome, a family canceled part-way holding no

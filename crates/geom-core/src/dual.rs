@@ -481,7 +481,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(x, |d: Self| d.value))
+        crate::value_view::ValueView::Stripped(F::map(
+            x,
+            crate::lift::Tangentless(|d: Self| d.value),
+        ))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
@@ -698,7 +701,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
             } else {
                 self.value.powi(n - 1)
             };
-            T::from_f64(f64::from(n)) * power * self.deriv
+            T::count(n) * power * self.deriv
         };
         Self { value, deriv }
     }

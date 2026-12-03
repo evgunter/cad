@@ -135,7 +135,10 @@ fn the_exit_demo_walk() {
     let probed = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(probed.stats().probe_parts, 1, "one probed part");
     assert!(
-        probed.flags().contains(&SceneMesh::FLAG_PROBE),
+        probed
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "…and its corners carry the distinctness flag"
     );
 

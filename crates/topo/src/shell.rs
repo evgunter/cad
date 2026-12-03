@@ -651,6 +651,13 @@ pub enum ShellError<T: Real> {
         /// Why the join refused, typed and keyless.
         refusal: crate::boolean::JoinRefusal,
     },
+    /// A contact record of the operand does not carry onto the thin
+    /// solid through the shell's lineage
+    /// ([`crate::ContactRecords::carried_through`]).
+    Carry {
+        /// The carry's refusal.
+        refusal: crate::boolean::CarryRefusal,
+    },
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
     /// not complete before its walls are asked, so it is discarded: every
@@ -722,7 +729,7 @@ impl<T: Real> ShellError<T> {
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
                 cavity_refusal_said(refusal),
-                cavity_refusal_ending(refusal, at)
+                cavity_refusal_ending(refusal)
             ),
             Self::ChartSenseMixed { .. } => write!(
                 f,
@@ -803,6 +810,7 @@ impl<T: Real> ShellError<T> {
             Self::Join { refusal } => {
                 write!(f, "the assembled thin solid: {}", read_at(refusal, at))
             }
+            Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::NotValid { findings } => write!(
                 f,
                 "the assembled thin solid is not a finished body, so it is discarded: {}",
@@ -855,9 +863,6 @@ fn cavity_refusal_said(
         )
         .into(),
         R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
-        R::TorusNotRing { refusal, .. } => {
-            format!("a wall lies on a torus not decided a ring: {refusal}").into()
-        }
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -876,25 +881,15 @@ fn cavity_refusal_said(
 /// a refinement the band or a budget stopped is the geometry's lever, a
 /// carrier or touching pair no certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
-/// op's defect, since the op built every chart it hands the engine. A
-/// wall's torus off its ring convention ends in its half's lever.
+/// op's defect, since the op built every chart it hands the engine.
 fn cavity_refusal_ending(
     refusal: &crate::clearance::EngineRefusal,
-    at: Option<geom_brep::recourse::ReadAt>,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
             format!("Recourse: {WALL_OR_GEOMETRY}").into()
         }
-        // A torus off its ring convention ends in its half's lever, in band
-        // or decided, as the convention ends it at the door that reads it
-        // (`TorusRefusal::recourse`); read as the payload alone, in the
-        // lever, as this map's other arms are.
-        R::TorusNotRing { refusal, .. } => match at {
-            Some(at) => refusal.recourse(at).into(),
-            None => geom_core::lever_recourse(refusal.convention.sized().lever, None).into(),
-        },
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
@@ -1055,24 +1050,6 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
 }
 
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
-    /// `records`, the operand's, carried onto the thin solid through
-    /// [`Self::lineage`] ([`crate::ContactRecords::carried_through`], at `band`
-    /// through `region`).
-    ///
-    /// # Errors
-    ///
-    /// As [`crate::ContactRecords::carried_through`].
-    pub fn carry_contacts(
-        &self,
-        records: &crate::boolean::ContactRecords,
-        band: Band,
-        region: Option<T::RegionLane>,
-    ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal> {
-        records.carried_through(0, &self.lineage(), &self.body, band, region)
-    }
-}
-
-impl<T: crate::props::AtRestPolicy> Shelled<T> {
     /// **What the shell made of each operand cell** (D1), read through
     /// the closing join. The outer walls keep their operand keys and
     /// their places. The rim surgery opens each designated chart: on the
@@ -1094,9 +1071,17 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
     /// operand's geometry ([`crate::Lineage::from_source`]).
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
+        lineage(&self.body, &self.naming)
+    }
+}
+
+/// [`Shelled::lineage`] over the thin solid `body` and its birth record,
+/// before the door's finish: what the door carries its operand's
+/// records through.
+fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
+    {
         use crate::boolean::Cell;
         use crate::lineage::{Descent, Division, Fate, roots};
-        let naming = &self.naming;
         let outer: Vec<&RimNaming> = naming
             .rims
             .iter()
@@ -1185,7 +1170,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
                 let pieces: Vec<EdgeKey> = Descent::of(root, &rim.seam_pieces).cells().collect();
                 let mut minted: Vec<Cell> = Vec::new();
                 for &e in &pieces {
-                    let ends = self.body.edge_vertices(e).map(|(a, b)| [a, b]);
+                    let ends = body.edge_vertices(e).map(|(a, b)| [a, b]);
                     for v in ends.into_iter().flatten() {
                         if corners.contains(&v) && !minted.contains(&Cell::Vertex(v)) {
                             minted.push(Cell::Vertex(v));
@@ -1587,12 +1572,12 @@ where
 /// [`shell_open`] at its scalar: the body of the door
 /// ([`crate::ShellDoor`] holds it).
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
-    body: &T::Finished,
+    operand: &T::Finished,
     thickness: T,
     open_faces: &[FaceKey],
     tol: Tol,
 ) -> Result<Shelled<T>, ShellError<T>> {
-    let body: &Body<T> = body;
+    let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
     // `shell` reaches this door, so both verbs derive here, once.
     let band = Band::linear(tol).map_err(|error| ShellError::Band { error })?;
@@ -1821,11 +1806,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // leaves short has no rows to read, and is the finish's to report:
     // the door answers with the cavity's finish finding set, the
     // refusals beside every other finding.
-    crate::finish::fed(
-        &mut cavity,
-        tol,
-        |_| Ok::<(), core::convert::Infallible>(()),
-    )
+    // The cavity is construction state and holds no record.
+    crate::finish::fed(&mut cavity, None, tol, |_| {
+        Ok::<(), core::convert::Infallible>(())
+    })
     .map_err(|fed| match fed {
         crate::finish::Fed::NotFinished(findings) => ShellError::NotValid { findings },
         crate::finish::Fed::Read(never) => match never {},
@@ -2403,7 +2387,19 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     #[cfg(debug_assertions)]
     record_rooted(body, &out_body, &naming);
     naming.source = crate::SourceGeometry::of(body);
-    let body = T::finish(out_body, tol).map_err(|findings| ShellError::NotValid { findings })?;
+    // The operand's records ride the thin solid through the shell's
+    // lineage, and the gate confirms each where it lands.
+    let carried = crate::FinishedBody::records(operand)
+        .carried_through(
+            0,
+            &lineage(&out_body, &naming),
+            &out_body,
+            band,
+            T::region_lane(),
+        )
+        .map_err(|refusal| ShellError::Carry { refusal })?;
+    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
+        .map_err(|findings| ShellError::NotValid { findings })?;
     Ok(Shelled { body, naming })
 }
 
@@ -3856,85 +3852,6 @@ mod pcurve_finding_endings {
     }
 }
 
-/// **A cavity wall's torus off its ring convention ends in its half's
-/// lever**, in band or decided, as the convention ends it at every door
-/// (`geom_brep::TorusRefusal::recourse`), and is said in the half's own
-/// words, never as a carrier that meets itself. The refusal is the
-/// engine's own: `by_kind` on an `Interval` torus, as the cavity's gate
-/// reads it.
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod cavity_torus_endings {
-    use super::{cavity_refusal_ending, cavity_refusal_said};
-    use crate::clearance::EngineRefusal;
-    use geom_core::interval::Interval;
-    use geom_core::{Band, NOT_YET_ENDING, Point3, Tol, Vec3};
-
-    fn wall(major: f64, minor: f64, band: Band) -> EngineRefusal {
-        let p = |x: f64| Interval::from_bounds(x, x);
-        let torus = geom::Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(p(0.0), p(0.0), p(0.0)),
-                Vec3::new(p(0.0), p(0.0), p(1.0)),
-                Vec3::new(p(1.0), p(0.0), p(0.0)),
-            ),
-            major_radius: p(major),
-            minor_radius: p(minor),
-        };
-        match crate::injective::by_kind(crate::FaceKey::default(), &torus, band) {
-            Err(refusal @ EngineRefusal::TorusNotRing { .. }) => refusal,
-            other => panic!("({major}, {minor}): a torus not decided a ring: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_cavity_torus_off_its_ring_ends_in_its_halfs_lever() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let build = Some(geom_brep::recourse::Reading::Build.into());
-        for (what, refusal, half) in [
-            (
-                "a ring half in band",
-                wall(1.0 + 0.5 * (band.zero() + band.escalate()), 1.0, band),
-                geom_brep::TorusConvention::Ring,
-            ),
-            (
-                "a tube wider than its ring",
-                wall(0.5, 1.0, band),
-                geom_brep::TorusConvention::Ring,
-            ),
-            (
-                "a horn torus",
-                wall(1.0, 1.0, band),
-                geom_brep::TorusConvention::Ring,
-            ),
-            (
-                "no tube",
-                wall(2.0, 0.0, band),
-                geom_brep::TorusConvention::Tube,
-            ),
-        ] {
-            let lever = half.sized().lever;
-            for at in [build, None] {
-                let ending = cavity_refusal_ending(&refusal, at);
-                assert!(
-                    ending.contains(lever) && ending != NOT_YET_ENDING,
-                    "{what}, {at:?}: {ending}"
-                );
-            }
-            let said = cavity_refusal_said(&refusal);
-            let EngineRefusal::TorusNotRing { refusal: torus, .. } = &refusal else {
-                unreachable!("`wall` returns a torus refusal")
-            };
-            assert!(
-                said.contains(torus.said("a torus's", None).as_str())
-                    && !said.contains("meets itself")
-                    && !said.contains("whether a wall"),
-                "{what}: said in the half's own words: {said}"
-            );
-        }
-    }
-}
-
 /// The half-edges of `r#loop` in cycle order. Every loop the seamed
 /// band reads bounds a face of a finished wall or is a ring the glue
 /// just made of one, so it is a cycle.
@@ -4215,7 +4132,7 @@ fn chart_read<T: Decide>(
         if us.is_empty() {
             continue;
         }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::from_f64(us.len() as f64);
+        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::count(us.len());
         let shift = match reference {
             None => {
                 reference = Some(mean);
@@ -4265,7 +4182,7 @@ fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T
     if n == 0 {
         return base;
     }
-    base + sum / T::from_f64(n as f64)
+    base + sum / T::count(n)
 }
 
 /// The mean distance of a point run from `centre`.
@@ -4274,7 +4191,7 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
     for p in points {
         sum = sum + (*p - centre).norm();
     }
-    sum / T::from_f64(points.len() as f64)
+    sum / T::count(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -4304,7 +4221,7 @@ enum OffsetDoor {
 /// own faces and nothing else. An UNDECIDED axis gate is not
 /// `General`: it escalates typed, and the caller refuses with it
 /// rather than taking the other branch (`is_axial`'s docs).
-fn offset_door<T: Decide>(
+fn offset_door<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,
@@ -4365,7 +4282,6 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
-        | ReplaceFaceError::DegenerateTorus { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
         | ReplaceFaceError::CarrierLaneUnsupported { edge, .. }
@@ -5028,7 +4944,7 @@ fn walls_cross<T: Decide>(
     // close at the vertex they share, so a margin inside the band there
     // is the joint, not a sliver; at twice the width, a piece left
     // beside it is decided rather than borderline.
-    let w = T::from_f64(2.0 * band.escalate());
+    let w = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
     let joined: Vec<(T, T)> = a
         .edges
         .iter()
@@ -5685,6 +5601,11 @@ fn face_neighbours<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<FaceKey> {
 mod tests {
     use super::*;
     use crate::test_support::finished;
+
+    /// The run's tolerance, for the test files mounted below.
+    fn run_tol() -> geom_core::Tol {
+        geom_core::Tol::witness()
+    }
 
     #[allow(clippy::panic)]
     mod footprint_fuzz;
@@ -6569,8 +6490,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
             offset: d,
         };
         let pi = core::f64::consts::PI;
@@ -6628,7 +6548,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let window = |u0: f64, u1: f64, z0: f64, z1: f64| -> Vec<geom_core::Point3<f64>> {
             let at = |u: f64, z: f64| geom_core::Point3::new(u.cos(), u.sin(), z);
@@ -6737,7 +6657,8 @@ mod tests {
         });
         body.surfaces.remove(dead);
         body.get_face_mut(face).unwrap().surface = dead;
-        let errors = crate::finish(body, tol).expect_err("a torn body is not finished");
+        let errors =
+            crate::finish(crate::Built::of(body), tol).expect_err("a torn body is not finished");
         assert!(
             errors.contains(&crate::ValidationError::DanglingGeometry {
                 from: EntityId::Face(face),
@@ -6853,5 +6774,55 @@ mod tests {
             },
             "a held weight"
         );
+    }
+}
+
+/// **The shell's gate reads the records its carry lands.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gate_reads_carried_records {
+    use super::{ShellError, shell, shell_open};
+    use crate::validate::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
+    use geom_core::Tol;
+
+    /// A finished operand holding a record with no touch behind it
+    /// ([`kiss_holding_a_false_record`]), shelled: the outer walls keep
+    /// their keys, so the record lands unread, and the thin solid's gate
+    /// refuses it. Red where the gate takes its carried records on their
+    /// word: the shell builds, holding the record.
+    #[test]
+    fn the_shell_refuses_a_carried_record_its_gate_does_not_confirm() {
+        let tol = Tol::witness();
+        let operand = kiss_holding_a_false_record(tol);
+        match shell(&operand, 0.1, tol) {
+            Err(ShellError::NotValid { findings }) => {
+                assert!(the_false_record_alone(&findings), "{findings:?}");
+            }
+            other => panic!("the shell refuses at its gate: {:?}", other.map(|_| ())),
+        }
+    }
+
+    /// The same operand opened at one of the false record's own faces:
+    /// the rim surgery divides that face, so the shell's carry puts the
+    /// record to its pieces, which no reading covers, and refuses it
+    /// before any gate ([`ShellError::Carry`]). Red where the shell finishes
+    /// without carrying its operand's records: the open shell builds.
+    #[test]
+    fn the_shell_refuses_a_record_its_carry_reads_on_a_face_it_opens() {
+        let tol = Tol::witness();
+        let operand = kiss_holding_a_false_record(tol);
+        let open = operand
+            .records()
+            .face_face()
+            .map(|(a, _)| a)
+            .next()
+            .expect("the fixture's face-face record");
+        match shell_open(&operand, 0.1, &[open], tol) {
+            Err(ShellError::Carry { refusal }) => assert!(
+                format!("{refusal:?}").starts_with("Unread { record: 1,"),
+                "{refusal:?}"
+            ),
+            other => panic!("the shell's carry refuses: {:?}", other.map(|_| ())),
+        }
     }
 }

@@ -69,7 +69,7 @@ the orchestrator's call at dispatch (`memories/orchestration-model.md`,
 | 5 | S3c `spindle-holds-its-sheet` | `Surface::Spindle` holds its sheet verdict; its re-decisions retire | S3b | M | single, FULL |
 | 6 | S4 `cone-half-angle-type` | the exact half-angle type | S1, S2 | M | single, FULL |
 | 7 | S5 `conic-sizes` | `Circle`/`Ellipse` store `Size`; every conic builder is fallible; `conic_size_read` and the ellipse door's own decisions retire | S3a–S4 | L | dual |
-| 8 | S6 `fillet-headroom-pass` | headroom as a request-level pass | S2 | M | single, FULL |
+| 8 | S6 `fillet-headroom-pass` | the order of resolution and P1, pinned by rows | S2 | M | single, FULL |
 | 9 | S7 `retire-rechecks` | check 1's radius half, and every remaining second place | S3a–S6 | H | dual |
 
 **Why this order.**
@@ -174,11 +174,15 @@ numbers". It is moved to GERM, or closed by this PR with a note.
 
   Each record holds a frame, a spine, a tube, and the trims' centres
   and radii. It holds no `Surface` and no `Curve3`.
-- **Overflow is the arm's own refusal.** Each size the arm computes
-  goes through S1's mint, so an overflow refuses there. Examples are
-  the plane–sphere `√((o−h)(o+h))` and the corner's `r + r`. The refusal
-  is the arm's own "radius beyond representable range". PR 7645 says it
-  is needed even with headroom first, since headroom saturates at `r`.
+- **Overflow is a typed refusal at S1's mint.** Each size the arm
+  computes goes through the mint before any conic is built from it. A
+  size the battery's predicates read (the spine, a trim radius) rides
+  the record unminted, so no arm refusal answers before a predicate on
+  the same link (orchestrator ruling, S2 review): the spine is minted
+  where P3 decides it, a trim radius at the post-battery mint, the
+  corner's `r + r` at the corner. The refusal is
+  `BlendError::ComputedSize`. PR 7645 says it is needed even with
+  headroom first, since headroom saturates at `r`.
 - **`BallRoom`'s methods** (`crates/sweep/src/blend/battery.rs:914`–`957`)
   return the arm's `Result`.
 - **One post-battery mint** turns a passed battery's arm records into
@@ -189,10 +193,17 @@ numbers". It is moved to GERM, or closed by this PR with a note.
   - `EdgeBlend.surface` (`arms.rs:610`, `:1207`, …) and its trims are
     filled here.
 - **The blend torus is minted through P3's token in this stage.**
-  - `spine_regularity` (`battery.rs:818`) returns, on `Positive` only, a
-    token that nothing else constructs.
-  - `RingTorus` gains one door that takes the token and the record's
-    `(s, r)`.
+  - The token is `geom::SpineRegular`, beside `RingTorus`: a sweep type
+    cannot reach `RingTorus`'s private fields, and geom cannot name a
+    type only sweep constructs. Its one mint, `SpineRegular::regular_as`,
+    decides P3's margin `r − r²·(1/s)` (the spelling P3 recorded before,
+    bit for bit) under the caller's row name, as `RingTorus::of_at`'s
+    `RingSites` already lets a reader name its rows.
+  - `spine_regularity` (`battery.rs:818`) calls it under
+    `fillet3_spine_regularity` and returns the token on `Positive` only,
+    mapping every other verdict to its refusals as before.
+  - `RingTorus` gains one door, `RingTorus::of_regular_spine(token)`. It
+    takes no numbers but the token's `(s, r)`.
   - P3's margin is `(s − r)·r/s`. With `0 < r < s`, a positive margin
     implies both ring halves positive on the band (PR 7645, designer A's
     condition).
@@ -237,7 +248,11 @@ numbers". It is moved to GERM, or closed by this PR with a note.
    - It passes an exact mint. The missing battery decision for it stays
      BAND's, filed and not built here.
 2. The arms still never refuse anything a battery predicate refuses
-   first. The only new arm refusal is the mint's overflow, and every arm
+   first. A size an arm computes (a spine, a trim radius) rides the
+   record unminted, so every predicate on the link reads it first; the
+   spine is minted where P3 decides it, and a trim radius at the
+   post-battery mint. The arm's one refusal is the ball's radius, the
+   request's own number, which the doors gate before the battery. Every
    refusal reaches the request as a typed `BlendError`.
 3. No `Surface` or `Curve3` is constructed before the battery passes.
    "Run over the inputs before a single surface is minted" is true by
@@ -713,37 +728,60 @@ section). S5 closes each by type:
 
 ### S6 — `fillet-headroom-pass` (M, single FULL)
 
-**Scope.**
-- **Today.** `run_battery_for` (`battery.rs:2239`) runs `resolve_link`
-  (`:1095`) on every edge. `resolve_link` classifies, decides the ball's
-  room and computes the arm. P1 (`radius_headroom`, `:644`) runs
-  afterwards (`:2268`–`2280`).
-- **The split.** `resolve_link` splits into two passes:
-  - a **classify** pass: everything up to the `BallRoom` token,
-    `:876`–`883`;
-  - a **compute** pass: the arm.
-- **P1 runs over every classified link, between the two passes.**
-  - Nothing that refuses today changes order, because today's arms
-    never refuse (PR 7645, point 2).
-  - S2's arms refuse only by overflow, which P1 now meets first where
-    headroom can see it.
-- **The comment.** The run comment "an out-of-scope pair refuses before
-  any margin is taken" (`:2247`–`2248`) is already false. It is
-  re-worded with the change.
+**Scope.** The rows and the run comment. No pass is split.
+- **The order.** `run_battery_for` resolves every requested edge
+  whole, in request order, then runs P1 (`radius_headroom`) over every
+  link. A link's resolution (`resolve_link`) is:
+  - its wedge, which is P5's per-link sign;
+  - its pair's row in the arm table;
+  - a fillet's ball room, or a chamfer frustum's plane-trim clearance
+    (P2's `fillet3_face_clearance`); a chamfer has no ball room;
+  - its arm, with the band's frame.
+
+  P6's `corner_at` resolves a corner's unrequested neighbours after P1
+  to P5.
+- **Nothing retires here.** With no split there is no second place to
+  delete.
+- **Why P1 is not moved between a classify pass and a compute pass.**
+  The split's one purpose was to put P1 ahead of an arm that overflows.
+  No arm does:
+  - the spine is minted at P3's token (`SpineRegular::regular_as`);
+  - the trims are minted at the post-battery mint (`ArmRecord::mint`);
+  - so a radius past half the float range reaches P1 as numbers, and P1
+    refuses it.
+- **What a split would move instead.** The arms refuse two ways, and
+  neither is an overflow:
+  - the ball's `Size::given` (`ArmMiss::Size`), which only a caller of
+    the bare `run_battery` reaches, since the doors gate the size first;
+  - the band's frame mint under CarrierFrame: `frame_about`
+    (`ArmMiss::Frame`) in the fillet's plane–plane, plane–sphere and
+    ruled arms, and `frame_along` in `chamfer_strip`, which adds a
+    refusal of its own where the axis has no decided direction.
+
+  A split would put P1, and every later link's classification, ahead of
+  both. That reorders refusals with nothing gained. S7 names what is
+  left of the order.
+- **The comment.** The run comment in `run_battery_for` says what the
+  order is.
 
 **Claims.**
-1. No refusal changes name or order, except at radii where P1 now runs
-   before an arm that used to overflow.
+1. No refusal changes name or order.
    - Diff every `fillet_edges` and `chamfer_edges` row's refusal
      variant, base against head.
 2. The lantern refuses `RadiusHeadroom` at `1.5e308`, as at `1e200`
    ("same situation, same name").
-3. A chamfer (no P1 or P3, `battery.rs:2226`) is unchanged.
+3. A chamfer (no P1 or P3) is unchanged.
 
 **Rows.**
-- The lantern at `1.5e308`, refusing `RadiusHeadroom`.
+- The lantern at `1e200`, `1.5e308` and `MAX`, refusing
+  `RadiusHeadroom`:
+  `conic_sizes_are_decided::a_blend_past_half_the_float_range_refuses_typed`.
 - A two-link request whose link 2 is out of scope and whose link 1 is
-  headroom-short. It refuses link 2's classification first, as today.
+  headroom-short. It refuses link 2's classification first:
+  `m5_pr12_battery::an_uncovered_pair_refuses_before_an_earlier_links_headroom`.
+- A two-link chamfer whose link 1 refuses in its own resolution and
+  whose link 2 is out of scope. Whichever is named first answers:
+  `m5_pr12_battery::an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair`.
 
 ### S7 — `retire-rechecks` (H, dual)
 
@@ -776,6 +814,15 @@ silently, so it is H.
     (`crates/topo/src/shell.rs:1587`, and its Display read at `:666`):
     here (ruled Q1). It has the `Interval` blind spot that PR 7658's M1
     named: `[MAX, ∞]` passes `x − x`.
+- **The order of an arm's refusals against P1.** An arm refuses two
+  things in resolution: the ball's `Size::given`, and its band's frame
+  (`frame_about`; `frame_along` for the chamfer strip). Both answer
+  before P1 on any link and before a later link's classification; every
+  link's classification answers before P1 (S6).
+  - With the request's size minted once at the door (ruled Q1), the
+    arm's ball mint goes, and its place in the order with it.
+  - The frame mint's place is then the only one left. It is BAND's:
+    `work/band/an-arms-frame-mint-answers-before-predicate-1-and-before-a-later-links-classification.md`.
 - **Docs.** The at-rest prose is re-worded:
   - `crates/geom/src/lib.rs:79`–`84`;
   - the `Cone` and `Cylinder` field docs ("positive by convention", and

@@ -137,7 +137,7 @@ fn unread_volumes() -> usize {
 /// [`geometry_enclosing`] reads: not where its mass properties escalate
 /// (the 0.1° draft wall at `10⁻¹²`, `props_cone_circle_off_axis`).
 fn volume_read(solid: &Body<f64>) -> bool {
-    <f64 as topo::AtRestPolicy>::finish(solid.clone(), tol()).is_ok()
+    <f64 as topo::AtRestPolicy>::finish(topo::Built::of(solid.clone()), tol()).is_ok()
 }
 
 /// **The count relation**: `split` (`solid` with points on its line
@@ -333,7 +333,12 @@ fn a_split_side_adds_one_triangle_per_point() {
             }
         }
     }
-    assert_eq!(cells, 285, "the cells this row reads");
+    // A half turn of a profile on the axis ends with one cap
+    // (`sweep::RevolvedKind::Partial`'s `closing_merge`): the half frustum's
+    // axis edge lies inside it and its two caps' radial pairs are joined
+    // across the poles, three line edges fewer than two caps had, at
+    // nine cells each.
+    assert_eq!(cells, 258, "the cells this row reads");
     assert_eq!(
         unread_volumes(),
         0,
@@ -596,7 +601,7 @@ fn banded(angle: f64) -> Body<f64> {
     let (face, _) = body
         .faces()
         .find(|(fk, _)| {
-            matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { radius, .. }) if *radius > 1.5)
+            matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 1.5)
         })
         .expect("the outer wall");
     let rims: Vec<topo::EdgeKey> = body
@@ -744,7 +749,11 @@ fn no_walked_triangle_has_an_edge_a_neighbour_makes() {
             }
         }
     }
-    assert_eq!(cells, 218, "the cells this row reads");
+    // The half cylinder and the half cone end with one cap each
+    // (`sweep::RevolvedKind::Partial`'s `closing_merge`): no axis edge, and the
+    // radial pairs joined across the poles, three line edges fewer on the
+    // cylinder and two on the cone, at six cells each.
+    assert_eq!(cells, 188, "the cells this row reads");
     assert_eq!(
         unread_volumes(),
         24,

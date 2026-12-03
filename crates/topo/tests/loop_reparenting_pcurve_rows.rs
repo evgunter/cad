@@ -89,7 +89,7 @@ fn u_ref() -> Vec3<f64> {
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -98,7 +98,7 @@ fn cylinder() -> Surface<f64> {
 fn other_cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 
@@ -331,7 +331,9 @@ fn the_fixture_is_pcurve_complete_and_the_pcurve_pass_accepts_it() {
 /// there, before the stations further on read the faces meeting smoothly.
 /// `LoopRoleInverted` is the hand-set normal: the rim arcs' axis
 /// lies IN the plane, so the loop's winding about the normal is its
-/// chord hexagon's, and that winds clockwise. The pcurve pass and the structural battery ask different
+/// chord hexagon's, and that winds clockwise. `MergeUndecidedAtRest` is
+/// check 12's: the merge cannot say whether a pair of this body's faces
+/// is one face, on a body the battery refuses. The pcurve pass and the structural battery ask different
 /// questions of the same body and this suite asks only the first.
 #[test]
 fn the_fixture_is_not_a_structurally_valid_body() {
@@ -354,6 +356,7 @@ fn the_fixture_is_not_a_structurally_valid_body() {
         kinds,
         vec![
             "LoopRoleInverted".to_string(),
+            "MergeUndecidedAtRest".to_string(),
             "PlanarBoundaryResidual".to_string(),
             "ScaffoldAtRest".to_string(),
             "SliverDihedral".to_string(),
@@ -696,7 +699,7 @@ fn mfkrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
     let ring = ring_of(&s.body, s.low);
     let other = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     // Lifts RechartStrandsDescriptions: the ring's lower rim names the cylinder, which neither of its faces wears once promoted, and a promotion onto a curved chart the ring is not on is the row's premise.
     let made = s
@@ -1603,7 +1606,7 @@ fn rotated_cylinder() -> Surface<f64> {
             axis(),
             Vec3::new((-0.3f64).cos(), (-0.3f64).sin(), 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 

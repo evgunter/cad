@@ -25,14 +25,19 @@ pub fn unit(mut range: impl FnMut(f64, f64) -> f64) -> Vec3<f64> {
 /// The ring torus `(center, axis, big, small)`, its axis normalized and
 /// its `u_ref` any unit vector square to it — the one torus fixture the
 /// conic rows build.
-pub fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> geom::Surface<f64> {
+pub fn torus(
+    center: Point3<f64>,
+    axis: Vec3<f64>,
+    big: f64,
+    small: f64,
+    tol: geom_core::Tol,
+) -> geom::Surface<f64> {
     let axis = axis.normalize();
     let frame = geom::Frame::admitted(center, axis, axis.orthonormal_basis().0)
         .unwrap_or_else(|| geom::Frame::new(center, axis, axis.orthonormal_basis().0));
     geom::Surface::Torus {
         frame,
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, tol),
     }
 }
 
@@ -50,19 +55,16 @@ pub fn distance_from_anchor(
     match *s {
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            from(center).norm() - radius
+            from(center).norm() - radius.get()
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let q = from(origin);
-            (q - axis * q.dot(axis)).norm() - radius
+            (q - axis * q.dot(axis)).norm() - radius.get()
         }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let q = from(center);
             let h = q.dot(axis);
@@ -349,9 +351,16 @@ pub fn cross_reading(
             let mut roots: Vec<f64> = meetings
                 .iter()
                 .map(|m| match m.on_span {
-                    OnSpan::Inside { t } => t,
-                    OnSpan::End(SpanEnd::Start) => span.0,
-                    OnSpan::End(SpanEnd::Stop) => span.1,
+                    OnSpan::Inside => m.place.value(),
+                    OnSpan::End(SpanEnd::Start)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    OnSpan::End(SpanEnd::Stop)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Stop, ..
+                    } => span.1,
                 })
                 .collect();
             if let Pose::Through(apex) = pose

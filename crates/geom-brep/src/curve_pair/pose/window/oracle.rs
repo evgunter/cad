@@ -27,7 +27,7 @@ use test_utils::fuzz;
 
 use super::{Joint, Read, Window};
 use crate::curve_pair::Span;
-use crate::curve_pair::pose::{height, level_on};
+use crate::curve_pair::pose::level_on;
 use geom::Conic;
 
 /// Eberly's bisection for the root `s` of `(r₀z₀/(s + r₀))² + (z₁/(s + 1))² = 1`.
@@ -178,7 +178,7 @@ fn window<'w, T: geom_core::Decide>(
         span_a: (T::from_f64(-1.0), T::from_f64(1.0)),
         b: kb,
         span_b: b,
-        height: height(ka, kb.frame().origin(), kb.frame().axis()),
+        height: ka.height_along(ka.point_at(T::zero()), kb.axis()),
     }
 }
 
@@ -198,7 +198,10 @@ fn check(
     let z = band.zero();
     let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
-    let (ia, ib) = (a.map_scalar(iv), b.map_scalar(iv));
+    let (ia, ib) = (
+        a.map_scalar(geom_core::lift::Stated(iv)),
+        b.map_scalar(geom_core::lift::Stated(iv)),
+    );
     let (ika, ikb) = (ia.conic().unwrap(), ib.conic().unwrap());
     let sb = Span::new(b, (-PI, PI));
     let isb = Span::new(&ib, (iv(-PI), iv(PI)));

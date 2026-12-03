@@ -691,7 +691,7 @@ fn picking_refusal_tags_are_stable() {
         "evaluation_of_another_document"
     );
 
-    // The certified tie between faces, under the word the name-level
+    // The tie between faces, under the word the name-level
     // interrogation already answers with for "this denotes more than
     // one thing".
     assert_eq!(
@@ -2199,7 +2199,7 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
             error: BlendError::NonpositiveSize { size: -1.0 },
-            edge: None,
+            site: Box::default(),
         }),
         ("chamfer", Some("nonpositive_size"))
     );
@@ -2988,6 +2988,7 @@ fn import_report_row_tags_are_stable() {
             "seamless_periodic_band",
         ),
         (NormalizationKind::JoinedEdges, "joined_edges"),
+        (NormalizationKind::MergedFaces, "merged_faces"),
         (
             NormalizationKind::EdgeSplitAtC0Knot,
             "edge_split_at_c0_knot",
@@ -3211,6 +3212,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
         BlendDecision::TurnOverrunChord,
         BlendDecision::TurnFeet,
         BlendDecision::MitreSection,
+        BlendDecision::CarrierFrame,
     ] {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
@@ -3772,8 +3774,8 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
     use pncad::topo::{
-        CensusContact, CensusSubject, CensusUnsupportedCause, ContactRefusal, EntityId,
-        ValidationError,
+        CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
+        EntityId, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
@@ -3788,6 +3790,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                 what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
+                reach: ContactReach::NoLane,
             }),
         }),
         Finding {
@@ -4456,9 +4459,11 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "ball_does_not_fit",
             "band",
             "body_not_intact",
+            "carry",
             "chain_not_connected",
             "chain_not_g1",
             "chamfer_arm_unsupported",
+            "computed_size",
             "convexity_sign_flip",
             "escalated",
             "face_clearance",
@@ -4496,6 +4501,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coplanar_neighbours",
             "crossing_at_cone_apex",
             "crossing_insertion",
+            "crossing_not_stored",
             "crossings_along_a_contact_line",
             "curved_boolean_unsupported",
             "curved_face_closes_across_slit",
@@ -4504,7 +4510,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "curved_pierce_unsupported",
             "curved_sector_side_unsupported",
             "cut_outline_undecided",
-            "degenerate_torus",
             "edge_carrier_unsupported",
             "edge_in_face",
             "edge_undescribed",
@@ -4950,6 +4955,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_boolean",
             "node_failed",
             "not_a_body",
+            "not_a_body",
             "poisoned",
             "step_refused",
             "unknown_node",
@@ -4990,6 +4996,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "sliver_join",
             "sliver_rim",
             "smooth_join_refuted",
+            "wall_invariant",
         ],
         delegates: &[],
     },
@@ -5176,6 +5183,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "mass_props_error_tag",
         values: &[
             "band",
+            "budget",
             "corrupt",
             "empty_contains",
             "face",
@@ -5408,7 +5416,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "node_standing_tag",
-        values: &["node_failed", "node_not_evaluated", "node_poisoned"],
+        values: &[
+            "node_failed",
+            "node_members",
+            "node_not_evaluated",
+            "node_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5422,6 +5435,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "edge_split_at_c0_knot",
             "face_split_at_c0_knot",
             "joined_edges",
+            "merged_faces",
             "one_record",
             "placement_re_minted",
             "seamless_periodic_band",
@@ -5596,6 +5610,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_outside_world",
             "read_failed",
             "read_poisoned",
+            "read_refused",
             "stranded_product",
             "unknown_node",
         ],
@@ -5755,7 +5770,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_indeterminate_tag",
-        values: &["target_failed", "target_not_evaluated", "target_poisoned"],
+        values: &[
+            "target_failed",
+            "target_members",
+            "target_not_evaluated",
+            "target_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5778,6 +5798,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_profile",
             "full_range_angle",
             "hole_touches_axis",
+            "merge_undecided",
             "non_finite_axis",
             "non_manifold_axis_contact",
             "not_finished",
@@ -5792,6 +5813,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_axis",
             "vertex_crosses_axis",
             "void_insertion",
+            "wall_half_angle",
+            "wall_invariant",
+            "wall_radius",
         ],
         delegates: &[],
     },
@@ -5921,6 +5945,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "shell_error_tag",
         values: &[
             "band",
+            "carry",
             "cavity_crosses",
             "cavity_uncertified",
             "chart_sense_mixed",
@@ -6094,7 +6119,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["finish", "join", "pieces", "reduce"],
+        values: &["carry", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6145,6 +6170,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join",
             "malformed_real",
             "malformed_record",
+            "merge",
             "missing_uncertainty",
             "not_yet_supported",
             "nothing_to_import",
@@ -6240,7 +6266,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "not_a_run",
             "off_trace",
             "on_carrier",
-            "torus",
             "unbounded_carrier",
             "uncovered",
             "undrawn",
@@ -6339,7 +6364,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_spindle",
             "degenerate_torus",
             "degenerate_torus_escalated",
             "description_not_adjacent",
@@ -6365,6 +6389,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "loop_cycle_overrun",
             "loop_role_inverted",
             "material_on_both_sides",
+            "merge_undecided_at_rest",
+            "mergeable_faces_at_rest",
             "missing_provenance",
             "mixed_dihedral",
             "multiply_owned",
@@ -6503,6 +6529,14 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("anonymous_var_unread", 2),
     ("assertion_dimension", 2),
     ("band", 17),
+    // A coincidence: an analysis refinement that ran out of its budget
+    // (`refusal_reason_tag`), and a measurement whose stated budget the
+    // door refuses as no budget, under one reading or not finite
+    // (`mass_props_error_tag`).
+    ("budget", 2),
+    // One fact: an operand's contact record a door's carry refuses, at
+    // the split's, the shell's and the blend's door.
+    ("carry", 3),
     // One fact: a ring meeting its outer loop and a ring meeting
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
@@ -6529,13 +6563,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // segment degenerate under the band, and the skin's segment that
     // does not convert, degenerate exactly; both name the same recourse.
     ("degenerate_segment", 2),
-    // Overlapping, not one fact: at rest the word is the ring half's
-    // decided refusal alone (a nonpositive tube is
-    // `unrepresentable_surface_datum` there); in the Boolean, wherever
-    // an operand's face normal is asked (the pierce, a section chord's
-    // region or holding face), it is either half's
-    // (`topo::TorusConvention`).
-    ("degenerate_torus", 2),
     // Three, and ALL THREE are one fact: `parse_error_tag`,
     // `persist_error_tag` and `edit_error_tag` each mean "the document
     // layer's dimension checker refused", at the text door, the load
@@ -6607,6 +6634,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // Two vocabularies: a pose constructed where two others meet, and a
     // coincidence row whose cells share one point.
     ("meet", 2),
+    // One fact at two doors: the coplanar merge refused, at a Boolean's
+    // output stage and at the end of a STEP import.
+    ("merge", 2),
     // A split's and an inline's refusal of a name on a dropped section:
     // one fact (`editor_core::refactor::Unmapped::Section`), one word.
     ("name_on_dropped_section", 2),
@@ -6719,9 +6749,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact at the edit door and in the skin: a loft through fewer
     // than two sections.
     ("too_few_sections", 2),
-    // A coincidence: the kind a NURBS patch was promoted to, and a trace
-    // step's fault on a torus carrier.
-    ("torus", 2),
     // One fact at two doors: a step reading a face's trace refused
     // (`TraceRefusal`), carried by the evaluation's node error and by
     // the program's own check alike.
@@ -6766,6 +6793,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact, as `circle_circle`.
     ("vertex_on_ring_edge", 2),
     ("vertex_vertex", 4),
+    // One fact at the two sweeps: a wall whose mint contradicted the
+    // profile's validation.
+    ("wall_invariant", 2),
     ("wrong_kind", 2),
 ];
 

@@ -63,6 +63,12 @@ pub(crate) const STEP_RECOGNIZED_PLANE_FRAME: &str = "step_recognized_plane_fram
 /// the carrier.
 pub(crate) const STEP_RECOGNIZED_REVOLUTION_FRAME: &str = "step_recognized_revolution_frame";
 
+/// A recognized circle's frame: its plane's normal, a direction already,
+/// and its seam radial's part square to it, each length read at the
+/// least band, as a carrier of revolution's frame is. The certificate,
+/// not this, decides the circle.
+pub(crate) const STEP_RECOGNIZED_CIRCLE_FRAME: &str = "step_recognized_circle_frame";
+
 /// A snapped carrier's frame: its new axis, a direction already, and
 /// the seam it keeps squared to it, that length read at the least band.
 pub(crate) const STEP_SNAP_FRAME: &str = "step_snap_frame";
@@ -201,7 +207,10 @@ impl FileBand {
     }
 
     /// No budget, read as an exact comparison would: the unit pass's
-    /// resolver, which reads no coordinate.
+    /// resolver, which reads enumerations and one uncertainty literal.
+    /// It reads no coordinate and resolves no surface, so no radius is
+    /// minted on this band ([`Self::radius`]), which would decide one
+    /// against no tolerance.
     pub(crate) fn unread() -> Self {
         Self {
             eps_in: 0.0,
@@ -301,6 +310,120 @@ impl FileBand {
         }
     }
 
+    /// **A cylinder's or a sphere's radius as the file states it** at
+    /// `id`, minted as the witness its surface holds ([`geom::Radius`])
+    /// on the file's band: the one decision of its sign, here, where the
+    /// imported surface comes to exist. The file's band is the run's
+    /// widened to the file's ε_in ([`file_band`]), so the witness holds
+    /// for every reading of the surface at either.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::InvalidRoot`] for a radius that is no positive finite
+    /// number, [`Refusal::LengthUnread`] for one the band does not tell
+    /// from zero.
+    pub(crate) fn radius(
+        self,
+        id: u64,
+        what: &'static str,
+        length: f64,
+    ) -> Result<geom::Radius<f64>, crate::StepImportError> {
+        let invalid = Refusal::InvalidRoot {
+            what,
+            value: length,
+            unit: "m",
+        };
+        if !(length.is_finite() && length > 0.0) {
+            return Err(self.refused(id, invalid));
+        }
+        geom::Radius::given(length, self.band).map_err(|not| {
+            self.refused(
+                id,
+                match not {
+                    geom::NotARadius::NotPositive(_) => self.length_unread(what, length),
+                    geom::NotARadius::Unbounded(_) => invalid,
+                },
+            )
+        })
+    }
+
+    /// **A torus's radii as the file states them** at `id`, minted as the
+    /// ring its surface holds ([`geom::RingTorus`]) on the file's band:
+    /// the one decision of the tube's sign and of the ring half `R − r`,
+    /// here, where the imported torus comes to exist, as [`Self::radius`]
+    /// mints a cylinder's.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::InvalidRoot`] for a radius, or a ring half, that is no
+    /// positive finite number (`what` naming which: `[major, minor,
+    /// ring]`), [`Refusal::LengthUnread`] for a tube or a ring half the
+    /// band does not tell from zero.
+    pub(crate) fn ring(
+        self,
+        id: u64,
+        what: [&'static str; 3],
+        (major, minor): (f64, f64),
+    ) -> Result<geom::RingTorus<f64>, crate::StepImportError> {
+        let [major_what, minor_what, ring_what] = what;
+        let invalid = |what, value| {
+            self.refused(
+                id,
+                Refusal::InvalidRoot {
+                    what,
+                    value,
+                    unit: "m",
+                },
+            )
+        };
+        for (what, value) in [
+            (major_what, major),
+            (minor_what, minor),
+            (ring_what, major - minor),
+        ] {
+            if !(value.is_finite() && value > 0.0) {
+                return Err(invalid(what, value));
+            }
+        }
+        geom::RingTorus::given(major, minor, self.band).map_err(|not| match not {
+            geom::NotARingTorus::NotARing(geom::NotARing::Tube { .. }) => {
+                self.refused(id, self.length_unread(minor_what, minor))
+            }
+            geom::NotARingTorus::NotARing(geom::NotARing::Ring { .. }) => {
+                self.refused(id, self.length_unread(ring_what, major - minor))
+            }
+            geom::NotARingTorus::Unbounded(_) => invalid(major_what, major),
+        })
+    }
+
+    /// **A ring the import derived** (a recognized torus candidate's),
+    /// minted on the file's band as a stated one is ([`Self::ring`]), so
+    /// no torus leaves the import with a ring the file's band does not
+    /// read.
+    ///
+    /// # Errors
+    ///
+    /// The mint's refusal, which the deriver types as its own.
+    pub(crate) fn derived_ring(
+        self,
+        major: f64,
+        minor: f64,
+    ) -> Result<geom::RingTorus<f64>, geom::NotARingTorus> {
+        geom::RingTorus::new(major, minor, self.band)
+    }
+
+    /// **A radius the import derived** (a recognized candidate's, a
+    /// snapped cylinder's), minted on the file's band as a stated one is
+    /// ([`Self::radius`]), so no surface leaves the import with a radius
+    /// the file's band does not read positive.
+    ///
+    /// # Errors
+    ///
+    /// The mint's refusal, which the deriver types as its own.
+    pub(crate) fn derived_radius(self, radius: f64) -> Result<geom::Radius<f64>, geom::NotARadius> {
+        geom::Radius::new(radius, self.band)
+    }
+
     /// The refusal of a positive `length` the band does not tell from
     /// zero.
     pub(crate) fn length_unread(self, what: &'static str, length: f64) -> Refusal {
@@ -385,7 +508,7 @@ fn finer(below: f64, eps_in: f64, run_eps: f64) -> String {
 /// band says no description, or more than one. Each names the reading,
 /// the distance in metres, and (with the file's ε_in the error carries)
 /// the recourse in the terms that decide it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
     /// **An evidence miss**: two of the file's statements that must agree
     /// for its reading to hold disagree past its band. Either the file is
@@ -423,8 +546,7 @@ pub enum Refusal {
         run_eps: f64,
     },
     /// **An invalid root**: a value no kernel construction takes,
-    /// whatever ε_in is (a radius that is not positive, a half-angle
-    /// outside `(0, π/2)`).
+    /// whatever ε_in is (a radius that is not positive).
     InvalidRoot {
         /// What the value is, and what a construction needs.
         what: &'static str,
@@ -432,6 +554,14 @@ pub enum Refusal {
         value: f64,
         /// The value's unit, as the refusal prints it (`m`, `rad`).
         unit: &'static str,
+    },
+    /// **A cone's semi-angle no surface holds**, whatever ε_in is: the
+    /// file's number read by [`geom::HalfAngle`]'s mint, whose refusal
+    /// tells it exactly as stated and says which end of the range it
+    /// fails, so the range is the type's and is stated nowhere else.
+    HalfAngle {
+        /// The mint's refusal.
+        refusal: geom::HalfAngleRefusal,
     },
     /// **Two statements that read as one where the act needs them
     /// apart**: the distance reads Zero at the band the file is read at
@@ -559,6 +689,10 @@ impl Refusal {
                 "{what}: the file states {value} {unit}, which no kernel construction takes at any \
                  ε_in"
             ),
+            Self::HalfAngle { ref refusal } => format!(
+                "the file states a cone whose {refusal}, which no kernel construction takes at \
+                 any ε_in"
+            ),
             Self::LengthUnread {
                 what,
                 length,
@@ -622,7 +756,9 @@ impl Refusal {
                 "Recourse: {lever}, or, if this length is intended, {}",
                 finer(length / k, eps_in, run_eps)
             ),
-            Self::InvalidRoot { .. } => format!("Recourse: {lever} from a valid model"),
+            Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
+                format!("Recourse: {lever} from a valid model")
+            }
         }
     }
 }

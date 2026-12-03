@@ -138,7 +138,7 @@ fn carve_and_check(source: &Body<f64>, what: &str) -> Blended<f64> {
             panic!("{what}: the band is a cylinder, got {s:?}");
         };
         let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis());
-        assert_eq!(radius, R, "{what}: the band's radius is the ball's");
+        assert_eq!(radius.get(), R, "{what}: the band's radius is the ball's");
         assert!(
             axis.cross(Vec3::new(0.0, 0.0, 1.0)).norm() < 1e-15,
             "{what}: spine along z"
@@ -438,15 +438,8 @@ fn an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse() {
         };
         let (one, two) = (removes(creases[0]), removes(creases[1]));
         let what = format!("φ = {phi} about {about}");
-        let enclosure = |body: &Body<f64>, which: &str| {
-            let p = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-                tol(),
-                topo::test_support::pinned_resolution(tol()),
-            )
-            .unwrap_or_else(|e| panic!("{what}: {which}'s certified props, got {e:?}"));
-            (p.enclosure.volume, p.enclosure.volume_pad)
-        };
+        let enclosure =
+            |body: &Body<f64>, _: &str| crate::band_planar_cut_off::volume_enclosure(body);
         let (vol0, pad0) = enclosure(below, "the cut rod");
         for (request, removed) in [
             (vec![creases[0]], one),

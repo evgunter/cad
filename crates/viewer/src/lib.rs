@@ -176,8 +176,8 @@ pub use evalseam::{
 // The two seam lanes are meant to be interchangeable, so they are named
 // the same way. `ThreadEvaluator` carries the `cfg` its module does.
 pub use display::{
-    AdmissionFault, DisplayFault, DisplayState, DisplayView, PruneReport, Withdrawn,
-    free_move_check, space_check,
+    AdmissionFault, DisplayFault, DisplayState, DisplayView, FrameKey, PruneReport, Withdrawn,
+    frame_check, free_move_check,
 };
 #[cfg(not(target_family = "wasm"))]
 pub use evalseam::{SpawnError, ThreadEvaluator, ThreadIndexer, ThreadProver, Worker};

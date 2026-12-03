@@ -57,8 +57,8 @@ fn read(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> Result<Vec<f64>, Meet
             .meetings
             .iter()
             .filter_map(|m| match m.on_span {
-                OnSpan::Inside { t } => Some(t),
-                OnSpan::End(_) => None,
+                OnSpan::Inside => Some(m.place.value()),
+                OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect()),
         Err(refusal) => match refusal.leading().why {
@@ -245,7 +245,7 @@ fn a_rational_arc_crosses_a_plane_and_a_cylinder() {
     );
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let roots = read(&arc, &wall).unwrap();
     assert_eq!(roots.len(), 1, "{roots:?}");
@@ -258,7 +258,7 @@ fn a_rational_arc_crosses_a_plane_and_a_cylinder() {
     // zero to rounding everywhere, which no cut reads a sign of.
     let own = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let got = read(&arc, &own);
     assert!(
@@ -278,7 +278,7 @@ fn a_cubic_leaves_a_sphere_through_the_door() {
     let net = cubic([0.0, 0.0, 0.0, 0.0]);
     let ball = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let read = |span| {
@@ -286,17 +286,17 @@ fn a_cubic_leaves_a_sphere_through_the_door() {
             .unwrap()
             .meetings
             .into_iter()
-            .map(|m| m.on_span)
+            .map(|m| (m.on_span, m.place.value()))
             .collect::<Vec<_>>()
     };
     let whole = read((0.0, 1.0));
     assert!(
-        matches!(whole[..], [OnSpan::Inside { t }] if (net.eval(t).x - 0.5).abs() < 1e-9),
+        matches!(whole[..], [(OnSpan::Inside, t)] if (net.eval(t).x - 0.5).abs() < 1e-9),
         "{whole:?}"
     );
     assert!(read((0.0, 0.25)).is_empty());
     assert!(
-        matches!(read((0.5, 1.0))[..], [OnSpan::End(SpanEnd::Start)]),
+        matches!(read((0.5, 1.0))[..], [(OnSpan::End(SpanEnd::Start), _)]),
         "the span's start on the sphere is its meeting at that end"
     );
 }
@@ -377,14 +377,14 @@ fn a_frame_off_orthonormal_reads_the_surface_it_names() {
     // Outside the unit cylinder at radius 1.05, along its axis.
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::new(1.0, 0.0, 0.1)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let along = line(Point3::new(1.05, 0.0, -1.0), Point3::new(1.05, 0.0, 1.0));
     assert_eq!(read(&along, &wall).unwrap(), vec![], "outside the wall");
     // Inside the unit sphere, up its axis to 0.95.
     let ball = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.1), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let up = line(Point3::new(0.0, 0.0, 0.5), Point3::new(0.0, 0.0, 0.95));
     assert_eq!(read(&up, &ball).unwrap(), vec![], "inside the ball");
@@ -463,7 +463,7 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
 fn a_reference_direction_along_the_axis_is_a_degenerate_face() {
     let along = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_z()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let got = read(&cubic([-1.0, -0.5, 0.5, 1.0]), &along);
     assert!(matches!(got, Err(MeetFault::Unsupported { .. })), "{got:?}");
@@ -491,22 +491,29 @@ fn rising_family(w: f64) -> NurbsCurve3<Interval> {
 }
 
 /// A stored crossing through the storing door
-/// ([`crate::NurbsLane::admit_crossing`]) at `Interval`: the table's root
-/// `candidate`, read against the plane.
+/// ([`crate::curve_face::StoresCrossing`]) at `Interval`: `candidate`
+/// as the ring composite would propose it, read against the plane.
 fn settled(
     net: &NurbsCurve3<Interval>,
     candidate: f64,
 ) -> Result<Interval, geom_core::solved::Unadmitted> {
+    use crate::curve_face::{Door, Proposal, StoreRefusal, StoresCrossing};
+    use geom_core::Real as _;
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    };
+    }
+    .map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    crate::NurbsLane::<Interval>::certified().admit_crossing(
+    let found = Proposal::stated(
         &carrier,
         Interval::from_bounds(candidate, candidate),
-        &plane.map_scalar(|x| Interval::from_bounds(x, x)),
-        band(),
-    )
+        Door::SplineComposite,
+    );
+    let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
+    Interval::store(&found, &span, &plane, band()).map_err(|why| match why {
+        StoreRefusal::Unadmitted(why) => why,
+        why => panic!("the admitting side refuses by its check alone: {why:?}"),
+    })
 }
 
 /// The door admits a crossing whose point reads on for the whole
@@ -565,12 +572,12 @@ fn admissible_candidates_of_one_shallow_crossing_place_three_ways() {
     let span = Span::new(&carrier, (0.0, 1.0));
     let at = |candidate: f64| {
         assert!(z(candidate).abs() <= ZERO, "{candidate} reads on the plane");
-        let placed = crate::curve_face::cross::place(&span, &[candidate], band());
+        let placed = crate::curve_face::cross::place(&span, &[candidate], &|_| false, band());
         (placed.meetings, placed.refused.len())
     };
     let (inside, refused) = at(root);
     assert!(
-        matches!(inside[..], [(t, OnSpan::Inside { .. })] if t == root) && refused == 0,
+        matches!(inside[..], [(t, OnSpan::Inside)] if t == root) && refused == 0,
         "a candidate past the escalation from the end is inside: {inside:?}"
     );
     let (none, refused) = at(1.0 - 5e-9);

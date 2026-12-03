@@ -477,14 +477,47 @@ pub trait Real:
 
     /// Embeds an `f64` exactly (a point interval, a constant dual number).
     ///
-    /// **For a constant only**: a literal, a count, a tolerance, data
-    /// that is a constant of the model. At [`crate::Sym`] it is an exact
-    /// rational, so a value the kernel COMPUTED and re-entered here is a
-    /// different function of the parameters than the one it came from,
-    /// and a symbolic `Zero` over it is a theorem about the wrong
-    /// function (ERROR-DESIGN E12). A computed value stays in `Self`, or
-    /// enters through [`Real::from_computed`].
+    /// **For a constant only**, and a constant enters by where it comes
+    /// from (DL5.2): a number the source wrote through [`Real::lit`], a
+    /// count through [`Real::count`], a band through
+    /// [`crate::BandWidth::at`], an authored value through the
+    /// document's parameter door. This is the step those doors and a
+    /// scalar's own impl take; which other calls still stand, and the
+    /// work item each is owed to, is `scripts/gates/from-f64-allowlist.sh`.
+    ///
+    /// At [`crate::Sym`] it is an exact rational, so a value the kernel
+    /// COMPUTED and re-entered here is a different function of the
+    /// parameters than the one it came from, and a symbolic `Zero` over
+    /// it is a theorem about the wrong function (ERROR-DESIGN E12). A
+    /// computed value stays in `Self`, or enters through
+    /// [`Real::from_computed`].
     fn from_f64(x: f64) -> Self;
+
+    /// **A number the source wrote**, at this scalar
+    /// ([`crate::constant`]): the number at `f64`, its point at an
+    /// enclosure scalar, a literal at [`crate::Sym`], a zero tangent at
+    /// a dual. The door a compile-time constant enters by (DL5.2).
+    #[must_use]
+    fn lit(c: crate::Lit) -> Self {
+        crate::constant::lit(c)
+    }
+
+    /// **A count**, at this scalar ([`crate::Count`]): a number of
+    /// pieces, an index, a degree. The integer itself at every scalar,
+    /// a literal at [`crate::Sym`], a zero tangent at a dual.
+    #[must_use]
+    fn count<N: crate::Count>(n: N) -> Self {
+        crate::constant::count(n)
+    }
+
+    /// **The `f64` quotient of two counts**, at this scalar: a
+    /// schedule's fraction `i/n` as the one `f64` the schedule names,
+    /// a point at an enclosure scalar and never the enclosure of the
+    /// rational. The same number at every valuation, as its counts are.
+    #[must_use]
+    fn count_ratio<N: crate::Count, D: crate::Count>(num: N, den: D) -> Self {
+        crate::constant::count_ratio(num, den)
+    }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is
     /// [`Real::from_f64`]'s, and at [`crate::Sym`] each call is its own
@@ -691,6 +724,21 @@ pub trait Real:
     #[must_use]
     fn stated_point(self) -> Option<f64> {
         None
+    }
+
+    /// **A point of this value, chosen**: at a scalar whose value is an
+    /// enclosure, one real it encloses, stated exactly; elsewhere (the
+    /// default) the value itself. It is a choice, not a reading: the
+    /// result encloses a real the value encloses, not the real the value
+    /// stands for, so it serves only a caller to whom any point of the
+    /// enclosure is as good as the true one, such as an anchor whose
+    /// foot on a carrier's orbit is a point of the same carrier wherever
+    /// it is taken (`geom_brep::surface_anchored_at`, a face's anchor).
+    /// The default keeps every point scalar's value and every lane's
+    /// derivative.
+    #[must_use]
+    fn chosen_point(self) -> Self {
+        self
     }
 
     /// **The meet of two readings of one real**, where `first` and the
@@ -2130,8 +2178,7 @@ pub mod bounds_allowlist {
     //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
     //! analytic surface's or edge carrier's conventions state (`geom`'s
     //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius, and a cone half-angle's distance from each end
-    //! of `(0, π/2)` — and `Curve3::representability_margins`, a circle's
+    //! torus tube's radius — and `Curve3::representability_margins`, a circle's
     //! radius, an ellipse's semi-axes and a spiric's tube radius; a
     //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
     //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum
@@ -2193,6 +2240,22 @@ pub mod bounds_allowlist {
     //! by the trait NAME, so it reads `Decide + CertifiedBounds` as compound
     //! in either operand order, and a **sole** [`CertifiedBounds`](super::CertifiedBounds) does not
     //! fire.
+    //!
+    //! **2026-11-30 (Ev, `[ev]` PR 7898, "sounds good!") — `geom_brep::within_band`**,
+    //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
+    //! "bounded on certifying scalars with both bracket doors", as the
+    //! ruling's final state states it. It decides (its measured miss,
+    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! READ is its callees': limb 2's composite
+    //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
+    //! limb 2's twin, whose reference direction is the coordinate axis
+    //! least along the surface's read on the axis's brackets
+    //! (`pcurve_cache::limb2_twin`), at the same bound. Drop either term and
+    //! neither call compiles: the delegation rule, resting on those
+    //! entries. The rows' file (`within_band/rows.rs`) reads limb 2 alone at
+    //! that bound, the closed forms' retirement gate. No dual reaches it: a
+    //! dual reaches the reader's answer through `ScalarLanes::within_band`
+    //! on its value view (DL5.3's selection), which carries no scalar back.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2563,8 +2626,7 @@ const LESS_SIN_LAST_TERM: u16 = 10;
 pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     let q = x.powi(2);
     let nested = (1..=LESS_SIN_LAST_TERM).rev().fold(tail, |inner, k| {
-        let ratio = f64::from((2 * k + 2) * (2 * k + 3));
-        T::one() - q / T::from_f64(ratio) * inner
+        T::one() - q / T::count((2 * k + 2) * (2 * k + 3)) * inner
     });
     x * q / T::from_f64(6.0) * nested
 }

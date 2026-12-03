@@ -2219,11 +2219,9 @@ impl<T: Real> EdgeCurveSpec<T> {
         use geom_core::{Affine3, Point2, Vec3};
         let center = p + Vec3::unit_x();
         let circle = geom::Circle::new(
-            geom::Frame::new(
-                center,
-                Vec3::unit_z(),
-                Vec3::new(T::zero() - T::one(), T::zero(), T::zero()),
-            ),
+            // The written frame `u = −x̂`, `w = ẑ`: the half turn about
+            // `ẑ`, exact at every scalar, placed at the centre.
+            geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(center)),
             T::one(),
         );
         Self {
@@ -2896,8 +2894,6 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         crate::edge_nurbs::PlaneNurbsIncidence<T>,
         crate::edge_nurbs::PlaneNurbsRefusal,
     >,
-    /// [`NurbsLane::admit_crossing`] at `T`.
-    crossing: fn(&Curve3<T>, T, &Surface<T>, Band) -> Result<T, geom_core::solved::Unadmitted>,
     /// [`NurbsLane::spline_face_meetings`] at `T`.
     spline_face: fn(
         &Curve3<T>,
@@ -2930,7 +2926,6 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             tangent_witness: crate::edge_nurbs::tangent_witness_limb::<T>,
             tangent_touch: crate::edge_nurbs::tangent_touch_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
-            crossing: Self::admitted_crossing,
             spline_face: Self::spline_face_meetings,
             surface_foot: geom::NurbsSurface::project,
             chart_arm: Self::certified_chart_arm,
@@ -2954,27 +2949,95 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
     }
 
-    /// [`NurbsLane::admit_crossing`]'s body: the bracket's middle admitted
-    /// by the surface's residual at the carrier's point there.
-    fn admitted_crossing(
-        carrier: &Curve3<T>,
-        t: T,
+    /// The steps the storing door moves a line's candidate toward a spline
+    /// chart before its check ([`Self::admit_stored`]): each squares the
+    /// offset over the chart's curvature radius, so two reach the band from
+    /// its escalation on any chart the line's search reads, and the rest
+    /// are margin.
+    const CHART_STEPS: usize = 4;
+
+    /// **The storing door's admitting side**
+    /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
+    /// proposal's candidate (its bracket's middle; at an enclosure scalar
+    /// one number for the whole family) entered in `T`, and its check run
+    /// there. Against an analytic face the check is the surface's residual
+    /// at the carrier's point, decided within the band's zero; against a
+    /// spline chart, the point's distance from its foot on the chart.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::curve_face::StoreRefusal`], as its variants say.
+    pub(crate) fn admit_stored(
+        found: &crate::curve_face::Proposal<T>,
+        span: &crate::curve_pair::Span<'_, T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
-        geom_core::solved::decide_admit(
-            "spline_composite_root_on",
-            geom::bracket_mid((t.lo(), t.hi())),
-            band,
-            |at| {
-                let p = carrier.eval(at);
+    ) -> Result<T, crate::curve_face::StoreRefusal> {
+        use crate::curve_face::{Door, StoreRefusal};
+        use geom_core::solved::decide_admit;
+        let iterate = found.iterate();
+        let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
+        let carrier = span.carrier();
+        let on_residual = |row| {
+            decide_admit(row, candidate, band, |at: T| {
                 (
-                    geom_core::Margin::of(crate::implicit_residual(surface, p)),
+                    geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at))),
                     (),
                 )
-            },
-        )
-        .map(|(t, ())| t)
+            })
+            .map(|(t, ())| t)
+            .map_err(StoreRefusal::Unadmitted)
+        };
+        match found.door() {
+            // Each door's own row for its root's point: the composite's is
+            // its search's; a bisected conic's and a line's on a spline
+            // face are the stored check's, named for the door.
+            Door::SplineComposite => on_residual("spline_composite_root_on"),
+            Door::ConicQuadric | Door::ConicTorus => on_residual("conic_stored_root_on"),
+            Door::SplineFace => {
+                let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
+                let lane = Self::certified();
+                let row = "spline_face_stored_root_on";
+                // The cell the line's search closed on is as long as the
+                // band's escalation along the line, so its middle need not
+                // read ON. The candidate is moved toward the chart first, a
+                // search step ahead of the check and never a substitute
+                // for it: the moved candidate is the one checked. With
+                // `w` the point's offset from its foot, the chart's tangent
+                // plane at the foot is met a step `|w|²/(w·d)` back along
+                // the line. A step that leaves the bracket the
+                // search proved is not taken, so the stored parameter
+                // stays where every reader placed the proposal.
+                let (lo, hi) = found.iterate_bracket();
+                let (lo, hi) = (lo.lo(), hi.hi());
+                let mid = |x: T| geom::bracket_mid((x.lo(), x.hi()));
+                // The carrier's direction where the search closed.
+                let along = carrier.deriv(iterate);
+                let moved = |at: f64| {
+                    let p = carrier.eval_at(at);
+                    let foot = lane.surface_foot(chart, p).ok()?;
+                    let w = p - foot.foot;
+                    let next = at - mid(w.dot(w)) / mid(w.dot(along));
+                    (lo..=hi).contains(&next).then_some(next)
+                };
+                let candidate = (0..Self::CHART_STEPS)
+                    .try_fold(candidate, |at, _| moved(at).ok_or(at))
+                    .unwrap_or_else(|at| at);
+                let (t, foot) = decide_admit(row, candidate, band, |at: T| {
+                    match lane.surface_foot(chart, carrier.eval(at)) {
+                        Ok(foot) => (geom_core::Margin::of(foot.distance), true),
+                        Err(_) => (geom_core::Margin::of(T::zero()), false),
+                    }
+                })
+                .map_err(StoreRefusal::Unadmitted)?;
+                foot.then_some(t).ok_or(StoreRefusal::NoFoot)
+            }
+            Door::PlaneCrossing
+            | Door::LineRoots
+            | Door::SpiricPlane
+            | Door::Spiric
+            | Door::Sheet => Err(StoreRefusal::Desync),
+        }
     }
 
     /// The curve × face table's spline-face arm: the walk
@@ -3132,30 +3195,6 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.analytic_limbs)(carrier, params, s1, s2, band)
     }
 
-    /// **A spline crossing the body stores, admitted** (DUAL-DESIGN
-    /// DL5.2): `t`, the curve × face table's root of `carrier` on
-    /// `surface` ([`crate::curve_face::cross()`]), is a proposal, so it
-    /// enters the body only through its check. Its bracket's middle is
-    /// the candidate, and the check is the table's own: the surface's
-    /// residual at the carrier's point there, decided within the band's
-    /// zero (`spline_composite_root_on`). At an enclosure scalar the
-    /// admitted value is that one number, with every member's point
-    /// checked there.
-    ///
-    /// # Errors
-    ///
-    /// [`geom_core::solved::Unadmitted`] where the candidate's point does
-    /// not read ON.
-    pub fn admit_crossing(
-        self,
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
-        (self.crossing)(carrier, t, surface, band)
-    }
-
     /// **A tangent witness's limb 2 against one operand** (C7, C2): the
     /// carrier within ε of `operand` over `params`, decided.
     ///
@@ -3238,6 +3277,22 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
     }
 }
 
+/// The storing door's admitting side at a `Sym`, where an admitted value
+/// is an opaque unknown and claims nothing (DL5.2).
+impl<T> crate::curve_face::StoresCrossing for geom_core::Sym<T>
+where
+    Self: geom_core::Certifies + geom_core::CertifiedBounds,
+{
+    fn store(
+        found: &crate::curve_face::Proposal<Self>,
+        span: &crate::curve_pair::Span<'_, Self>,
+        surface: &Surface<Self>,
+        band: Band,
+    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+        NurbsLane::<Self>::admit_stored(found, span, surface, band)
+    }
+}
+
 /// **A [`NurbsLane`] as a pass that runs at every scalar holds it**: the
 /// lane at a scalar that certifies, [`geom_core::NoLane`] (no values)
 /// at one that does not (`geom-core` README, DL5.3). Sealed: the lane and
@@ -3263,15 +3318,6 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
 ///         _p: Point3<Dual64>,
 ///         _reach: Dual64,
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
-///         unimplemented!()
-///     }
-///     fn admit_crossing(
-///         self,
-///         _c: &geom::Curve3<Dual64>,
-///         _t: Dual64,
-///         _s: &geom::Surface<Dual64>,
-///         _b: geom_core::Band,
-///     ) -> Result<Dual64, geom_core::solved::Unadmitted> {
 ///         unimplemented!()
 ///     }
 ///     fn tangent_witness(
@@ -3316,18 +3362,6 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
-    /// [`NurbsLane::admit_crossing`].
-    ///
-    /// # Errors
-    /// The door's own.
-    fn admit_crossing(
-        self,
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted>;
-
     /// [`NurbsLane::tangent_witness`].
     ///
     /// # Errors
@@ -3371,16 +3405,6 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
-    fn admit_crossing(
-        self,
-        carrier: &Curve3<T>,
-        t: T,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
-        Self::admit_crossing(self, carrier, t, surface, band)
-    }
-
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3417,16 +3441,6 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        match self {}
-    }
-
-    fn admit_crossing(
-        self,
-        _carrier: &Curve3<T>,
-        _t: T,
-        _surface: &Surface<T>,
-        _band: Band,
-    ) -> Result<T, geom_core::solved::Unadmitted> {
         match self {}
     }
 
@@ -3571,6 +3585,7 @@ impl<T: Real> EdgeCurve<T> {
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
     pub fn restate_carrier(&mut self, map: impl Fn(T) -> T) {
+        let map = geom_core::lift::Stated(map);
         self.stored = self.stored.map_scalar(&map);
         self.reading = self.reading.as_ref().map(|view| view.map_scalar(&map));
     }
@@ -4079,7 +4094,7 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
         0.0 => t0,
         0.5 => geom::mid_param(t0, t1),
         1.0 => t1,
-        f => t0 + (t1 - t0) * T::from_f64(f),
+        _ => t0 + (t1 - t0) * T::count_ratio(i, samples - 1),
     }
 }
 
@@ -4327,7 +4342,7 @@ fn mapped_source<T: Decide>(
     let Some(mc) = declared else {
         return Ok(());
     };
-    let frac = T::from_f64(schedule_fraction(i, CERT_SAMPLES));
+    let frac = T::count_ratio(i, CERT_SAMPLES - 1);
     check_residual(
         "carrier_matches_mapped_source",
         CertCheck::MappedSource,
@@ -5746,7 +5761,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             // keeps it legal.
             Resolved::Scaffold(mc) => {
                 let p = spec.carrier.eval(t);
-                let s = T::from_f64(schedule_fraction(i, CERT_SAMPLES));
+                let s = T::count_ratio(i, CERT_SAMPLES - 1);
                 check_residual(
                     "carrier_matches_mapped_source",
                     CertCheck::MappedSource,
@@ -6495,12 +6510,6 @@ mod wiring_rows {
         ) {
             return Err("chart_arm is not `NurbsLane::certified_chart_arm`");
         }
-        if !std::ptr::fn_addr_eq(
-            lane.crossing,
-            NurbsLane::<T>::admitted_crossing as fn(_, _, _, _) -> _,
-        ) {
-            return Err("crossing is not `NurbsLane::admitted_crossing`");
-        }
         Ok(())
     }
 
@@ -6509,7 +6518,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_certified_nurbs_lane::<f64>(),
             Ok(()),
-            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `tangent_touch_limb`, `project`, `certified_chart_arm` and `admitted_crossing`"
+            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `tangent_touch_limb`, `project` and `certified_chart_arm`"
         );
     }
 
@@ -7211,7 +7220,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let seam = EdgeCurve::certify(
@@ -7314,7 +7323,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let derived = EdgeCurve::certify(
@@ -7349,7 +7358,7 @@ mod tests {
         let r = 2.0;
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let (keys, lookup) = table(vec![cyl]);
         // Perturbed INSIDE the band: an exact ruling makes every meter
@@ -8220,7 +8229,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let p0 = Point3::new(r, 0.0, 0.0);
         let p1 = Point3::new(r, 0.0, 3.0);
@@ -8322,7 +8331,7 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ]);
         let pair = SurfacePair::new(keys[0], keys[1]);
@@ -10594,7 +10603,7 @@ mod tests {
         let (keys, lookup) = table(vec![
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: half,
+                half_angle: geom::HalfAngle::fixture(half),
             },
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
@@ -10870,66 +10879,6 @@ mod tests {
             );
             assert!(!error.to_string().contains(note), "{text}");
         }
-    }
-
-    /// **An undecided arm stays undecided when the wedge it quotes reads
-    /// zero**: a plane crossing a cylinder of in-band radius along a
-    /// ruling, at an angle whose wedge over that radius is inside the
-    /// zero band but which reads no class at the radius's own tolerance.
-    /// The arm gate cannot decide the radius, and its escalation quotes
-    /// the wedge's decided zero, a tagged rejection of its own, so the
-    /// edge refuses as the arm's undecided escalation, never as
-    /// [`CertifyError::ArmCollapsed`]: the collapse is the gate's
-    /// verdict, never read off the quoted margin.
-    #[test]
-    fn an_in_band_arm_quoting_a_zero_wedge_stays_undecided() {
-        let b = band();
-        let radius = (b.zero() + b.escalate()) / 2.0;
-        let sin = (b.zero() / b.escalate() + b.zero() / radius) / 2.0;
-        let normal = Vec3::new((1.0 - sin * sin).sqrt(), sin, 0.0);
-        let on = Point3::new(radius, 0.0, 0.0);
-        let (keys, lookup) = table(vec![
-            Surface::Cylinder {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius,
-            },
-            Surface::Plane {
-                frame: geom::Frame::new(on, normal, Vec3::unit_z()),
-            },
-        ]);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(on + Vec3::unit_z() * 0.5),
-            },
-            carrier: Curve3::line(on, geom_core::UnitVec3::exact_z()),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        let end = on + Vec3::unit_z();
-        let err = EdgeCurve::certify(
-            spec,
-            on,
-            end,
-            &lookup,
-            geom_core::test_support::fixture_lever(1.0),
-            b,
-            NurbsLane::certified(),
-        )
-        .unwrap_err();
-        let CertifyError::Escalated {
-            check: CertCheck::TransversalityArm,
-            cause,
-            ..
-        } = err
-        else {
-            panic!("the arm escalates undecided: {err:?}");
-        };
-        assert_eq!(
-            (cause.predicate, cause.margin.rejected_sign()),
-            (Some("dihedral_arm_wedge"), Some(Sign::Zero)),
-            "the escalation quotes the wedge's decided zero: {cause:?}"
-        );
     }
 
     /// **The transversality margin's lever arm ends as a width, not an

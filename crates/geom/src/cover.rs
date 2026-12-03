@@ -782,8 +782,13 @@ impl<T: Real> Cover<T> {
         reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
     pub fn circle(core: Core<T>) -> Option<Self> {
-        let axis = core.axis.dir.get().normalize();
-        let frame = Frame::new(core.axis.origin, axis, axis.orthonormal_basis().0);
+        // The axis the core holds, kept; a seam square to it by its basis.
+        let axis = core.axis.dir;
+        let frame = Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            core.axis.origin,
+            axis,
+            axis.get().orthonormal_basis().0,
+        ));
         Self::arc(
             &frame,
             (core.radius, core.radius),
@@ -1928,7 +1933,7 @@ impl<T: Real> Arc<T> {
         let shift = bulge_factor(quarter);
         let point = |t: T| self.point(t);
         let pieces = (0..4).fold(site.distance(point(lo)), |far, k| {
-            let s0 = lo + quarter * T::from_f64(f64::from(k));
+            let s0 = lo + quarter * T::count(k);
             let s1 = s0 + quarter;
             let bulge = (point(s0 + quarter * T::from_f64(0.5)) - self.frame.origin()) * shift;
             let (x0, x1) = (point(s0), point(s1));

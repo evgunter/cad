@@ -6,8 +6,7 @@
 //! rational-quadratic spline chart whose two seams (one through a
 //! profile vertex, one at the joint) are described as
 //! `IsoLine` images on the neighbouring walls and whose two rims are its
-//! `IsoArc` rows; its knots mirror bitwise, so `reversed_u` and
-//! `reversed_v` both accept it.
+//! `IsoArc` rows.
 
 use geom::{NurbsSurface, Surface};
 use geom_core::{Band, Point2, Tol};

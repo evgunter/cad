@@ -352,10 +352,10 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     );
     assert_eq!(session.history().len(), CARVED_STATES);
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [carved],
         "the picture is one body: the rook, unplaced: {:?}",
-        viewer::world::drawn_nodes(session.committed_doc())
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing())
             .into_iter()
             .map(|node| viewer::tree::spelled(&session.committed_doc().spoken(node)))
             .collect::<Vec<_>>()

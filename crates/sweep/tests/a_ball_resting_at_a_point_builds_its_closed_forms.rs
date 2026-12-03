@@ -103,7 +103,7 @@ fn closed_forms(
         );
         assert_eq!(united.body.solids().count(), 2, "{what} ∪: its solids");
         let cells: Vec<[Cell; 2]> = united
-            .contacts
+            .contacts()
             .rows()
             .iter()
             .map(|c| c.record.cells())
@@ -118,7 +118,9 @@ fn closed_forms(
             .collect();
         assert_eq!(read, [record], "{what} ∪: the touch's one record");
         assert_eq!(
-            united.body.validate_pseudomanifold(&united.contacts, tol()),
+            united
+                .body
+                .validate_pseudomanifold(united.contacts(), tol()),
             Ok(()),
             "{what} ∪: the census over its record"
         );
@@ -141,9 +143,9 @@ fn closed_forms(
             "{what} ∖: its faces"
         );
         assert!(
-            cut.contacts.is_empty(),
+            cut.contacts().is_empty(),
             "{what} ∖: no record, {:?}",
-            cut.contacts
+            cut.contacts()
         );
         let v = volume(&cut.body);
         assert!(
@@ -251,7 +253,7 @@ fn folded(what: &str, ball: &AtRestBody<f64>) {
     );
     let built = run.result().expect("a built run holds its result");
     assert_eq!(built.body.solids().count(), 3, "{what}: its solids");
-    assert_eq!(built.contacts.len(), 1, "{what}: {:?}", built.contacts);
+    assert_eq!(built.contacts().len(), 1, "{what}: {:?}", built.contacts());
     let (v, want) = (volume(&built.body), BALL + BRICK + 1.0);
     assert!(
         (v - want).abs() <= 1e-5 * want,
@@ -333,8 +335,13 @@ fn point_touches_off_the_doors_lanes_refuse_typed() {
         }
     }
     // Two balls pole to pole: the seam meridian of each ends tangent to
-    // the other, which the crossing layer refuses before the door's touch
-    // is read (`work/tang/two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer.md`).
+    // the other at its pole, beside the other's seam meridian, which it
+    // stays within the band of over the whole run it stays within the band
+    // of the other sphere: the boundary pass reads that run as the stretch
+    // of the meridian's end meeting the pole, the end's (C5's curve × face
+    // clause), so the crossing layer reads the touch as the end vertex's.
+    // Every op then stops at the curved door, which reads no sphere here
+    // (`work/tang/two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer.md`).
     let stacked = finished(
         "the lower ball",
         ball_poled_y(0.5, Vec3::new(0.0, -1.5, 0.0), tol()),
@@ -342,7 +349,13 @@ fn point_touches_off_the_doors_lanes_refuse_typed() {
     );
     for e in refusals(&self::ball(None), &stacked) {
         assert!(
-            matches!(e, BooleanError::CurvedPierceUnsupported { .. }),
+            matches!(
+                e,
+                BooleanError::CurvedBooleanUnsupported {
+                    kind: geom::SurfaceKind::Sphere,
+                    ..
+                }
+            ),
             "pole to pole: {e:?}"
         );
     }
@@ -383,10 +396,10 @@ fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
                     "the pinched union's volume {v}, measured {PINCHED}"
                 );
                 assert_eq!(
-                    body.contacts.len(),
+                    body.contacts().len(),
                     1,
                     "the touch's record: {:?}",
-                    body.contacts
+                    body.contacts()
                 );
                 body
             }
@@ -400,13 +413,13 @@ fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
 #[test]
 fn a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid() {
     for body in pinched(&ball(Some(generic()))) {
-        let [cells] = [body.contacts.rows()[0].record.cells()];
+        let [cells] = [body.contacts().rows()[0].record.cells()];
         assert!(
             matches!(cells, [Cell::Face(_), Cell::Face(_)]),
             "a face–face record: {cells:?}"
         );
         assert_eq!(
-            body.body.validate_pseudomanifold(&body.contacts, tol()),
+            body.body.validate_pseudomanifold(body.contacts(), tol()),
             Ok(()),
             "the census over the pinch's record"
         );
@@ -422,14 +435,14 @@ fn a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid() {
 #[test]
 fn a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest() {
     for body in pinched(&ball(None)) {
-        let cells = body.contacts.rows()[0].record.cells();
+        let cells = body.contacts().rows()[0].record.cells();
         assert!(
             matches!(cells, [Cell::Vertex(_), Cell::Face(_)]),
             "the pole's record: {cells:?}"
         );
         let findings = body
             .body
-            .validate_pseudomanifold(&body.contacts, tol())
+            .validate_pseudomanifold(body.contacts(), tol())
             .expect_err("the pinch at a seam's vertex is read at rest");
         assert!(
             matches!(
