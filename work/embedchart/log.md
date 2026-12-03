@@ -310,3 +310,9 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 ## 2026-12-03 06:45Z
 
 - Lens: Ev asked on PR 8077 how it relates to PR 8059 (EMBEDCORNER's tangent-contact decision). Answered that 8059's sentence covers the lens node as a tied vertex, with "decided apart" read off what the faces share; Ev approved withdrawing 8077's DESIGN edit and resting on 8059, no preference on the mechanism. 8077 merged with the fork-log row only (Ev's decision and the label mapping). The lens row is decided: the pencil arm builds after PR 8052, coordinated with EMBEDCORNER's 8059 arm.
+
+## 2026-12-03 07:10Z
+
+- Fold-back (PR 8073) out of draft at 7879c877be: dual review dispatched (`briefs/review-fold-back.md`, 5769865730; A `session_01BJC3B5tL4j6jY9d4owv1Wt`, B `session_01BJC3B5APB6fwQGbyL6Fhjr`). Row to review.
+- Lens designers archived after PR 8077 merged.
+- Still running: sphere-corner census and tour re-run (8049), torus filing a fuzz-seed panic in `pcurves/site.rs` it reports is on main (8053), node-corner fix pass on fix 3 (8052), sphere-split-cost (sweep passes, 5.1 s against 1.2 s; tracing).
