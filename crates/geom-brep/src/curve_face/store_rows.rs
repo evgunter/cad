@@ -219,10 +219,13 @@ fn leaning_circle() -> (Curve3<f64>, impl Fn(f64) -> Jet) {
     let u = axis.cross(Vec3::unit_y()).normalize();
     let v = axis.cross(u);
     let radius = 1.3;
-    (Curve3::circle(c, axis, radius, u), move |theta: f64| {
-        let (s, co) = theta.sin_cos();
-        (c + (u * co + v * s) * radius, (v * co - u * s) * radius)
-    })
+    (
+        Curve3::circle(c, axis, geom_core::Size::fixture(radius), u),
+        move |theta: f64| {
+            let (s, co) = theta.sin_cos();
+            (c + (u * co + v * s) * radius, (v * co - u * s) * radius)
+        },
+    )
 }
 
 /// **A circle across a cylinder on the general lane, the radius the
