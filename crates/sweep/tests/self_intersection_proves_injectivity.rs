@@ -10869,12 +10869,21 @@ fn tilted_band<T: Scalar + geom_core::Certifies>(w: f64) -> topo::AtRestBody<T> 
     let at = T::from_f64;
     let disc = profile::circle(Point2::new(T::zero(), T::zero()), at(0.5), tol()).unwrap();
     let place = SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), at(-1.0)));
-    let disc = Profile::new(place, vec![disc.into()]).validate(tol()).unwrap();
+    let disc = Profile::new(place, vec![disc.into()])
+        .validate(tol())
+        .unwrap();
     let side = ExtrudeSide::Along;
-    let rod = extrude(&disc, Extrusion::Distance { depth: at(2.0), side }, tol())
-        .unwrap()
-        .body
-        .into_body();
+    let rod = extrude(
+        &disc,
+        Extrusion::Distance {
+            depth: at(2.0),
+            side,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
+    .into_body();
     let rod = finished("the rod", rod, tol());
     let (nx, nz) = (0.5_f64.sin(), 0.5_f64.cos());
     let cut = |d: f64| {
@@ -10920,9 +10929,14 @@ fn a_band_across_a_rods_seam_is_embedded_in_every_pose() {
                 .chain([("non-dyadic", off)]);
             for (pose, body) in posed {
                 let report = embedding_of_finished(&body);
-                println!("[short-shared-edge] the band of width {w}, {pose}, at {scalar}: {report:?}");
+                println!(
+                    "[short-shared-edge] the band of width {w}, {pose}, at {scalar}: {report:?}"
+                );
                 if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
-                    wrong.push(format!("width {w}, {pose}, at {scalar}: {:?}", report.verdict));
+                    wrong.push(format!(
+                        "width {w}, {pose}, at {scalar}: {:?}",
+                        report.verdict
+                    ));
                 }
             }
         }
