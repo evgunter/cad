@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-02
 priority: P0
 cost: H
-blocked_on: [tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact, the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify]
+blocked_on: [the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify]
 ---
 
 ## Decided (PR 8059, Ev, 2026-12-03)
