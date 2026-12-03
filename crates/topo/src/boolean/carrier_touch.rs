@@ -333,8 +333,7 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 /// ball's box answers at once. Otherwise a lower bound on the distance
 /// is decided against `radius`, read on the edge's own carrier
 /// ([`crate::splitting::containment::arc_distance_floor`]: a segment,
-/// any other carrier's cover, and then a spiric's or a spline's arc's
-/// pieces). A carrier with no cover over its span (a spline net carrying
+/// any other carrier's cover, and then its arc's pieces). A carrier with no cover over its span (a spline net carrying
 /// poison) is not clear.
 ///
 /// # Errors
