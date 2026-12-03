@@ -1726,8 +1726,7 @@ pub(crate) mod tests {
         let torus = body.add_surface(if sheet {
             Surface::Spindle {
                 frame,
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             }
         } else {
             Surface::Torus {

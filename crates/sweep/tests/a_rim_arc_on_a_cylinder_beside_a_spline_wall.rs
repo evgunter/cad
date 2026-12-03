@@ -8,12 +8,13 @@
 //! every Bézier piece of its net has a point off the cylinder
 //! (`reduce::spline_off_carrier`).
 //!
-//! The union then stops further on, at every ε alike: the tube's walls
-//! are cut at each half arc's sub-arc joint, four quarter walls, and a
-//! seam of the tube ending on the cylinder's top rim meets the
-//! cylinder's wall at that rim, a meeting exact in ℝ that the curve-pair
-//! reading encloses at about 1.5 ε, in band
-//! (`work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`).
+//! The union then reads past the tube's seams, each ending on the
+//! cylinder's top rim within the band of its wall: the boundary pass reads
+//! the seam's meeting with the rim at its start, whose stretch is the
+//! start's, and the run past it, placed once, lies off the wall's face
+//! (C5's curve × face clause, `crates/geom-brep/README.md`). It stops
+//! further on, describing an edge it minted between the cylinder's top
+//! disc and a tube wall.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -87,55 +88,58 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 
 /// The tube bends toward `+x`, so its wall leaves the cylinder above
 /// the rim on every piece: the rim arc is taken, and the union goes on.
-/// It stops, at every ε row, where the tube's seam `6v1` meets the
-/// cylinder's wall `3v1` on the wall's top rim: the curve-pair reading
-/// against that edge (`Crossing(OnEdge)`) encloses the meeting at about
-/// 1.5 ε, measured 1.521e-6, 1.538e-9 and 1.556e-12 at ε 1e-6, 1e-9 and
-/// 1e-12, inside the band. The same holds with every reduction taking
-/// its vertex pairs and their records in reverse
-/// (`test_support::with_vertex_pairs_reversed`).
+/// Past the tube's seams on the rim, the stretch of each seam's start is
+/// the start's and the run past it lies off the cylinder's wall, so no
+/// seam escalates against the rim (the stop before, `CurvedPierceEscalated`
+/// on the seam `6v1` against the wall `3v1`, `Crossing(OnEdge)`). The
+/// union stops describing the edge `11v3` it minted on the cylinder's top
+/// disc and a tube wall, whose plane × spline certificate reads a tube
+/// straddling zero (`TubeStraddles`,
+/// `work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`).
+/// The same holds with every reduction taking its vertex pairs and their
+/// records in reverse (`test_support::with_vertex_pairs_reversed`), where
+/// that edge is minted `9v3`.
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
     let (reversed, _) = topo::test_support::with_vertex_pairs_reversed(union);
-    let eps = tol().eps();
-    for (order, got) in [("as read", union()), ("reversed", reversed)] {
+    for (order, minted, got) in [
+        ("as read", "EdgeKey(11v3)", union()),
+        ("reversed", "EdgeKey(9v3)", reversed),
+    ] {
         assert!(
-            !matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
-            "{order}: the cap's rim arc lies on the cylinder beside a spline wall off it: {got:?}"
+            !matches!(
+                got,
+                Err(BooleanError::CurvedPierceUnsupported { .. }
+                    | BooleanError::CurvedPierceEscalated { .. })
+            ),
+            "{order}: the cap's rim arc is taken, and the seams on the rim read past: {got:?}"
         );
-        let key = |k: &dyn core::fmt::Debug| format!("{k:?}");
-        let Err(BooleanError::CurvedPierceEscalated {
-            operand: topo::Operand::B,
-            face,
-            edge,
-            decision,
-            diag,
-        }) = &got
-        else {
-            panic!("{order}: the tube's seam escalates against the cylinder's rim: {got:?}")
+        // The structure, not its text: the minted edge, the intersection
+        // describer, and the plane × spline certificate's straddling tube.
+        let straddles = |cause: &Option<Box<topo::EulerOpError>>| {
+            matches!(
+                cause.as_deref(),
+                Some(topo::EulerOpError::DescriptionUncertified {
+                    error: geom_brep::CertifyError::PlaneNurbs(
+                        geom_brep::edge_nurbs::PlaneNurbsRefusal::TubeStraddles { .. }
+                    ),
+                    ..
+                })
+            )
         };
         assert!(
-            key(face) == "FaceKey(3v1)"
-                && key(edge) == "EdgeKey(6v1)"
-                && key(decision) == "Crossing(OnEdge)"
-                && diag.predicate == Some("spline_composite_past_the_band"),
-            "{order}: the seam on the cylinder's rim: {got:?}"
-        );
-        // The reading's farther end from zero, through the margin's one
-        // door to its numbers.
-        let margin = match diag.margin.diagnostic_f64_for_error_text() {
-            geom_core::ErrorTextReading::Value(m) => m.abs(),
-            geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
-            geom_core::ErrorTextReading::Invalid => f64::NAN,
-        };
-        // `margin / ε ∈ [1, 2)` records TODAY's reader, which encloses an
-        // exact meeting a few ε wide. It should go red when SPLICE's class
-        // row (`work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`)
-        // improves the reader, and be re-pinned at the stop that follows.
-        assert!(
-            (1.0..2.0).contains(&(margin / eps)),
-            "{order}: the reading encloses an exact meeting at about 1.5 ε, read {margin:e}"
+            matches!(
+                &got,
+                Err(BooleanError::EdgeUndescribed {
+                    edge,
+                    failure: topo::EdgeDescribeFailure::Intersection,
+                    cause,
+                    fitted: false,
+                }) if format!("{edge:?}") == minted && straddles(cause)
+            ),
+            "{order}: the union stops describing the edge {minted} it minted on the top \
+             disc and a tube wall: {got:?}"
         );
     }
 }

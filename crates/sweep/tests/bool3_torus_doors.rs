@@ -891,8 +891,9 @@ fn a_spindle_profile_revolves_to_a_sheet_and_no_torus() {
     assert!(
         kinds.iter().any(|s| matches!(
             s,
-            geom::Surface::Spindle { major_radius, minor_radius, .. }
-                if (major_radius - big_r).abs() < 1e-12 && (minor_radius - r).abs() < 1e-12
+            geom::Surface::Spindle { sheet, .. }
+                if (sheet.major_radius() - big_r).abs() < 1e-12
+                    && (sheet.minor_radius() - r).abs() < 1e-12
         )),
         "its arc sweeps the apple sheet R = {big_r}, r = {r}: {kinds:?}"
     );
