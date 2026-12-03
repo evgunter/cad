@@ -2777,3 +2777,12 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - `refusal()` delegates the standing of over-range sizes to the inner error;
     - rows pin standings, not only variants.
   - This applies the ratified Q6 and the spec's rows owed, so no Ev. The lane stops if another program's row changes.
+- 2026-12-03 17:26 — **S5 fix round pushed** at `bfd60d2e9`. All 12 Required items are done, with rows and executed mutants.
+  - **Q6, built:**
+    - `VertexBeyondRange` is a Limit; poison still escalates;
+    - `refusal()` delegates the over-range standings.
+  - Nine rows moved to the slow set over the edited-file time bar.
+  - **The lane's tests:** fast set 18232 green at three ε.
+  - **Slow-set reds:** all replayed red on clean main; the unnamed ones are filed in green/.
+  - **A slip:** one commit carried a mutant, restored in the next. Both reviewers were asked to grep for leftovers.
+  - Both reviewers were resumed to confirm.
