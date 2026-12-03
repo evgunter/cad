@@ -188,6 +188,11 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("germ_sense", &BOOLEAN),
     ("germ_side", &BOOLEAN),
     ("join_regular_point", &BOOLEAN),
+    // The edge join's far end read past a turn of a periodic carrier
+    // (`boolean::edge_join`, ORBIT's `47629acd78`): held to the turn only
+    // where the walk came round to the kept edge's start.
+    ("edge_join_far_a_turn_on", &BOOLEAN),
+    ("edge_join_far_short_of_a_turn", &BOOLEAN),
     ("sector_apex_tilt", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
     ("session_box_reach", &BOOLEAN),
@@ -523,6 +528,9 @@ const INDIRECT: &[(&str, &str)] = &[
         CLOSED_TYPE,
     ),
     ("contain.rs: face_placement: on_plane", FORWARDS),
+    // `geom_brep`'s pose doors (`ConeTorusPose::decide`,
+    // `ConeRuledPose::decide*`) take the two surfaces first, not a name.
+    ("boolean/join.rs: conic_section_frame_at: sa", NOT_A_NAME),
     ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),
     (
         "boolean/join.rs: travel: [name, \"bool_join_arc_clear\"]",
@@ -556,6 +564,8 @@ const INDIRECT: &[(&str, &str)] = &[
         "rim_wedge.rs: read_identity#2([t0, t1].map(|t| {)",
         IDENTITY,
     ),
+    // `ConeTorusPose::decide(f, g, band)`: the surfaces first, not a name.
+    ("boolean/section_cert.rs: cone_torus: f", NOT_A_NAME),
     ("boolean/section_cert.rs: sign_as: name", FORWARDS),
     (
         "boolean/sectors.rs: a_crescent_answers_past_bounds_parallel_in_band: x",
@@ -650,9 +660,12 @@ const INDIRECT: &[(&str, &str)] = &[
     ("census.rs: gap_is_zero_as: name", FORWARDS),
     ("census.rs: gap_zero_reading: name", FORWARDS),
     ("census.rs: magnitude_door: name", FORWARDS),
-    ("census.rs: meeting_point: a.p0 + a.dir * s", SAME_NAMED),
     (
-        "census.rs: meeting_point: e.p0 + e.dir * ((f.origin - e.p0).dot(f.normal) / along)",
+        "census.rs: meeting_point: a.p0 + a.dir.get() * s",
+        SAME_NAMED,
+    ),
+    (
+        "census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)",
         SAME_NAMED,
     ),
     ("census.rs: pierce_inside: body", CARRIER_CALL),
@@ -829,6 +842,11 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     (
         "pcurves/collapsed_side_rows.rs: joint_at: DescribedChart::of(surface).unwrap()",
+        NOT_A_NAME,
+    ),
+    // The sheet-apex rows build their joints the same way.
+    (
+        "pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface)",
         NOT_A_NAME,
     ),
     ("pcurves/tier3.rs: pcurve_pass: chart", NOT_A_NAME),
