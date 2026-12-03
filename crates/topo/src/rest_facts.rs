@@ -61,8 +61,8 @@ impl EdgeClass {
 /// **Two sides that leave a vertex along one ray, decided apart one
 /// order down**: the vertex analogue of [`EdgeClass::End`]. The second
 /// side stands past the first toward [`Self::across`] by
-/// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], `κ_rel` decided
-/// positive at [`Self::arm`]. Where the two sides are one face's corner
+/// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
+/// decided past the band at [`Self::arm`]. Where the two sides are one face's corner
 /// the face is the horn between them or everything but it
 /// ([`Self::horn`]).
 #[derive(Clone, Copy, Debug)]
@@ -96,8 +96,11 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.across
     }
 
-    /// Their relative curvature along [`Self::across`], decided positive:
-    /// its reciprocal is the tie's lever ([tolerance.epsilon]).
+    /// Their relative curvature along [`Self::across`]: a value at a
+    /// point scalar and an enclosure at a box scalar. What was decided is
+    /// its sagitta at [`Self::arm`], past the band; a reader that needs
+    /// κ_rel bounded from below reads that bound off the enclosure. Its
+    /// reciprocal is the tie's lever ([tolerance.epsilon]).
     #[must_use]
     pub fn kappa_rel(&self) -> T {
         self.kappa_rel

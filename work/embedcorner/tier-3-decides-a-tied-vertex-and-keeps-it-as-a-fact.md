@@ -57,30 +57,31 @@ The two EMBEDCORNER rows this decision came from:
 
 ## Closed
 
-PR 8097. Tier 3 reads every pair of half-edges leaving a vertex along
-one ray (`crates/topo/src/tied_vertex.rs`): the sine between their
-tangents, levered at the shorter one's extent from below, not decided
-past the band, their senses alike. Each is decided one order down
-through `geom_brep::tied_germ_turn` (the reading check 4's end and the
-booleans' tied germs share), about the face's outward normal where the
-two are one face's corner (a horn, kept `Cusp`, or the whole turn but
-one, `Slit`) and about the direction their curvatures part along
-elsewhere. A decided tie is kept as `TiedVertex` in `Tier3Facts`, read
-through the bundle (`Geometric::facts().ties(v)`): the two sides, the
-ray, the direction they part along, κ_rel, the arm, the horn. An
-in-band one refuses `ValidationError::TiedVertexUnread`, naming the
-vertex and its two edges, with the relative curvature's lever. Two
-whose parting reads zero in the band coincide to the tolerance over the
-shorter side and are left to the census's overlap; two that part only
-at third order are read by nothing (residue, below). Check 9's corner
-arm orders tied sides through the same reading
-(`wedge_holds_tied`), closing RESTFRONT's third bullet.
+PR 8097, with its dual-review fix pass. Tier 3 reads every pair of
+half-edges leaving a vertex along one ray (`crates/topo/src/tied_vertex.rs`):
+a pair is no tie only where the sine between their tangents, levered at
+the shorter one's extent from below, is decided past the band, or their
+senses are decided opposed. A tie is decided by the size of its parting
+square to the ray, as a sagitta at the shorter side's extent read from
+below and from above and acted on only where the two agree; at one
+face's corner, the side it turns to is then read about the face's
+outward normal through `geom_brep::tied_germ_turn` (the horn, `Cusp`,
+or the whole turn but it, `Slit`; where two faces' corners are the
+pair, the horn is kept). A decided tie is kept as `TiedVertex` in
+`Tier3Facts`, read through the bundle (`Geometric::facts().ties(v)`):
+the two sides, the ray, the direction they part along, κ_rel, the arm,
+the horn. Every other tie refuses `ValidationError::TiedVertexUnread`,
+naming the vertex and its two edges: in band (the lever, the relative
+curvature's reciprocal), unread (a curvature that does not read, or an
+escalated corner normal reads in band), or higher order (the parting
+reads Zero at both bounds). The one exception is two straight sides,
+which coincide: the census reads two overlapping line edges against the
+body's records at tier 3′ (`census::ee_collinear_lane`). Check 9's
+corner arm reads the order of two tied sides at one vertex from the
+kept tie (`TieReads::ray_pair`), closing RESTFRONT's third bullet.
 
-Residue:
-- a ray one side leaves along inside another face's corner, not along
-  its edge (an edge tangent at the vertex into another face): no pair
-  of sides, not read; no row reaches it
-  (`a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`);
-- two sides that coincide to second order and part at third: read by
-  nothing at tier 3, and the census reads no contact between two edges
-  that share their vertex (same row).
+Residue: `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`
+(P2: reading the refused higher-order case; an edge tangent into
+another face's corner), `a-sides-departure-is-read-twice-levered-two-ways`
+(P2), CENSUSREAD's `a-census-overlap-corner-reads-a-tied-corner-at-first-order`,
+BIND's `tie-refused-is-a-rung-under-tied-vertex-unread`.

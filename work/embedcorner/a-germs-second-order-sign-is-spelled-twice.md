@@ -47,3 +47,27 @@ charged one the link reads a tied point's material with. This row's
 question is unchanged; it now has three call sites on the first policy
 (`splitting::insert`, `boolean::vtxfac`, `tied_vertex`) and one on the
 second.
+
+## Four policies over one reading's Zero and Singular (PR 8097's dual review)
+
+Besides the two spellings of the sign, the callers of
+`geom_brep::tied_germ_turn` act on its two non-answers in four ways:
+
+- `splitting/insert.rs` (`curving`, near :183): Zero refuses
+  `SectionGermFault::Coincident`, Singular refuses
+  `SectionGermFault::Singular`;
+- `boolean/vtxfac.rs` (near :1894): Zero reads as no order (`None`),
+  Singular refuses `CurvedBooleanUnsupported`;
+- `tied_vertex.rs` (`read_tie`, `turn_of`): Zero and Singular refuse
+  `TieRefused::Unread` (after the parting's size is decided past the
+  band; a size that reads Zero is `HigherOrder`, refused but for two
+  lines);
+- `validate.rs` (`TieReads::ray_pair`, through `turn_of`): `Unread` and
+  `HigherOrder` read the pair at first order.
+
+And `census/self_touch_curved.rs` (`a_cusp_corner_is_read_one_order_down`,
+near :326) reads a cusp corner one order down through the link's
+spelling. Whichever way the sign gets one home, its Zero and Singular
+want one stated policy per kind of reader (a legality decision refuses
+both; an order a caller can do without may pass Zero), written at the
+home.
