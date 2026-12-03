@@ -2,8 +2,9 @@
 id: circle-crossings-take-a-callers-radius-undecided
 kind: issue
 title: trace::circle_crossings and circle_crossings_to hand a caller's radius straight to Circle::new
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-03
 priority: P2
 cost: E
 ---
@@ -32,3 +33,13 @@ a document.
 
 The radius decided before the circle is built, and a `TraceFault` for a
 radius that is not a positive finite length.
+
+
+## Closed (GERM `[sizes]` S5, `germ/sizes-s5`)
+
+`circle_crossings_to` takes the circle's radius as a `geom_core::Size`,
+so the door builds no circle from an undecided number. Its one
+production caller, `editor-core`'s `trace::arc_to`, mints the pen's
+distance from the centre and refuses typed
+(`TraceStepFault::ArcRadius`, the pen on the centre told as before).
+The second door, `circle_crossings`, no longer exists in production.

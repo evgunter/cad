@@ -631,7 +631,6 @@ mod tests {
 
     #[test]
     fn an_ellipse_on_its_twin_with_its_axes_swapped_reads_nothing_between() {
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let (c, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::new(0.0, 0.0, 1.0));
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let built = Curve3::ellipse(
@@ -821,7 +820,6 @@ mod tests {
 
     #[test]
     fn a_conic_stood_off_its_twin_reads_the_centres_gap() {
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let x = Vec3::new(1.0, 0.0, 0.0);
         let built = Curve3::ellipse(

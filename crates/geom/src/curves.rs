@@ -1246,7 +1246,7 @@ impl<T: Real> Curve3<T> {
     )]
     pub fn data(&self) -> CurveData<'_, T> {
         use crate::AnalyticData;
-        use crate::DatumValue::{Direction, Point, Scalar};
+        use crate::DatumValue::{Direction, Held, Point, Scalar};
         use CurveDatum as D;
         CurveData::Analytic(match *self {
             Curve3::Line(Line { origin, dir }) => {
@@ -1257,7 +1257,7 @@ impl<T: Real> Curve3<T> {
                 AnalyticData::new([
                     (D::Center, Point(f.origin())),
                     (D::Axis, Direction(f.axis())),
-                    (D::Radius, Scalar(c.radius())),
+                    (D::Radius, Held(c.radius())),
                     (D::URef, Direction(f.u_ref())),
                 ])
             }
@@ -1273,8 +1273,8 @@ impl<T: Real> Curve3<T> {
                 let walk = [
                     (datum, Point(at)),
                     (D::Axis, Direction(axis)),
-                    (D::SemiU, Scalar(e.semi_u())),
-                    (D::SemiV, Scalar(e.semi_v())),
+                    (D::SemiU, Held(e.semi_u())),
+                    (D::SemiV, Held(e.semi_v())),
                     (D::URef, Direction(u_ref)),
                 ];
                 // An ellipse held on its arc stores where on itself its
@@ -1307,53 +1307,6 @@ impl<T: Real> Curve3<T> {
             Curve3::Nurbs(ref n) => return CurveData::Nurbs(n),
             Curve3::Periodic(ref n) => return CurveData::Periodic(n),
         })
-    }
-}
-
-impl<T: Real> Curve3<T> {
-    /// **The representability margins of this carrier's datum
-    /// conventions** — the curve half of
-    /// [`crate::Surface::representability_margins`], with that door's
-    /// contract: each quantity a variant's docs require to be strictly
-    /// positive for its stored datum to describe the curve the variant
-    /// names at all, named by the datum it constrains and the END of the
-    /// convention it measures, scalar conventions first:
-    ///
-    /// - `Circle`: `radius`, lower end (`radius > 0`: at zero the circle
-    ///   is a point);
-    /// - `Ellipse`: `semi_u` and `semi_v`, each at its lower end (a zero
-    ///   semi-axis is a segment or a point). Their order is free —
-    ///   `u_ref` is either principal direction — so it is no margin;
-    /// - `Spiric`: none — its radii are its torus's ring
-    ///   ([`crate::RingTorus`]), decided where the torus was minted, and
-    ///   `|offset| < R − r` relates datums, which [`Curve3::spiric`]
-    ///   decides;
-    /// - **no frame margin**: a conic's or a spiric's frame is a
-    ///   [`crate::Frame`], rigid by its type, as on the surface door;
-    /// - `Line`, `Nurbs`: none — a line's `dir` spans the same line at
-    ///   any length, and a spline's datum is its net.
-    ///
-    /// **Nothing is decided here**, exactly as on the surface door: the
-    /// quantities are computed at `T` and returned, a margin of a
-    /// poisoned datum is poison, and the variants are destructured
-    /// without `..` so a field a variant gains is a compile error here.
-    pub fn representability_margins(&self) -> Vec<crate::RepresentabilityMargin<T, CurveDatum>> {
-        use crate::convention::lower;
-        match self {
-            Curve3::Circle(c) => vec![lower(CurveDatum::Radius, c.radius())],
-            Curve3::Ellipse(e) => vec![
-                lower(CurveDatum::SemiU, e.semi_u()),
-                lower(CurveDatum::SemiV, e.semi_v()),
-            ],
-            Curve3::Spiric {
-                frame: _,
-                ring: _,
-                offset: _,
-            }
-            | Curve3::Line(Line { origin: _, dir: _ })
-            | Curve3::Nurbs(_)
-            | Curve3::Periodic(_) => Vec::new(),
-        }
     }
 }
 

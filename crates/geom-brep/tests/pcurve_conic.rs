@@ -356,7 +356,6 @@ fn ellipse_evaluator_differential_vs_rational_quadratic() {
     ];
     let axes = [(2.0, 0.5), (1.5, 1.49), (10.0, 0.1)];
     let spans = [(0.0, 1.0), (0.7, 3.4), (-2.0, 4.0)];
-    let b = geom_core::Band::new(1e-9, 1e-8).unwrap();
     for &(axis, u_ref) in &frames {
         for &(major, minor) in &axes {
             for &(t0, t1) in &spans {

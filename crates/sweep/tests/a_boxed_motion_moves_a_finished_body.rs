@@ -151,7 +151,6 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                 !matches!(
                     finding,
                     topo::ValidationError::UnrepresentableSurfaceDatum { .. }
-                        | topo::ValidationError::UnrepresentableCurveDatum { .. }
                 ),
                 "{what}: an undecided convention reading reads as definite: {text}"
             );

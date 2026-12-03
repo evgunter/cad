@@ -700,13 +700,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
 /// The check-1 carrier-datum verdicts a body draws, in report order.
 fn curve_datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
     errs.iter()
-        .filter(|e| {
-            matches!(
-                e,
-                ValidationError::PoisonedCurveDatum { .. }
-                    | ValidationError::UnrepresentableCurveDatum { .. }
-            )
-        })
+        .filter(|e| matches!(e, ValidationError::PoisonedCurveDatum { .. }))
         .cloned()
         .collect()
 }
@@ -808,7 +802,6 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
 #[test]
 fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     use crate::validate::{DatumVerdict as V, analytic_datum_verdicts, poisoned_curve_datums};
-    use geom::ConventionEnd::Lower;
     use geom::Curve3;
     use geom::CurveDatum as D;
     let nan = f64::NAN;
@@ -830,7 +823,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     };
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let verdict = |c: &Curve3<f64>| {
-        analytic_datum_verdicts(poisoned_curve_datums(c), c.representability_margins(), band)
+        analytic_datum_verdicts::<f64, D>(poisoned_curve_datums(c), Vec::new(), band)
     };
     type Row = (&'static str, Curve3<f64>, Option<V<D>>);
     let cases: Vec<Row> = vec![
@@ -869,20 +862,6 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "circle, zero u_ref",
             circle(o, z, 1.0, zero),
             Some(V::Poisoned(vec![D::URef])),
-        ),
-        (
-            "circle, zero radius",
-            circle(o, z, 0.0, x),
-            Some(V::Unrepresentable(D::Radius, Lower)),
-        ),
-        (
-            "ellipse, zero minor",
-            Curve3::Ellipse(geom::Ellipse::new(
-                geom::Frame::new(o, z, x),
-                geom_core::Size::fixture(1.0),
-                geom_core::Size::fixture(0.0),
-            )),
-            Some(V::Unrepresentable(D::SemiV, Lower)),
         ),
         ("honest spiric", spiric(0.5, 0.3), None),
         (
@@ -923,9 +902,9 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             expected
         };
         assert_eq!(
-            analytic_datum_verdicts(
+            analytic_datum_verdicts::<geom_core::Interval, D>(
                 poisoned_curve_datums(&lifted),
-                lifted.representability_margins(),
+                Vec::new(),
                 band,
             ),
             expected,

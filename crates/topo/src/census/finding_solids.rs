@@ -111,9 +111,7 @@ pub fn census_finding_solids<T: Real>(
         | E::PoisonedSurfaceDatum { .. }
         | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::UnrepresentableCurveDatum { .. }
         | E::SurfaceDatumUndecided { .. }
-        | E::CurveDatumUndecided { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }

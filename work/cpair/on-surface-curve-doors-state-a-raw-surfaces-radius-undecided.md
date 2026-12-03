@@ -2,8 +2,9 @@
 id: on-surface-curve-doors-state-a-raw-surfaces-radius-undecided
 kind: issue
 title: SurfaceCurve::parallel, meridian, great_circle and about state a circle at a raw surface's radius with no decision, and panic on a surface outside its convention
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-03
 priority: P2
 cost: M
 design: true
@@ -46,3 +47,19 @@ surface something has admitted: the class is
 `work/germ/no-sign-decision-gives-a-conic-a-finite-size.md`'s, and
 `work/sect/section-arms-off-the-value-read-radii-unguarded.md` is the
 same question at the section arms.
+
+
+## Closed (GERM `[sizes]` S5, `germ/sizes-s5`)
+
+The doors' one circle mint, `SurfaceCurve::circle`, decides the frame
+first (`on_surface_circle_frame`) and then mints the radius through the
+one mint (`geom_core::Size::new`): a radius that reads zero is the point
+circle the frame already names (`FamilyRefusal::PointCircle`), and any
+other refusal is the new `FamilyRefusal::Size`, typed, never a panic.
+Every surface those doors read now holds its radii as witnesses (S3a's
+`Radius`, S3b's `RingTorus`, S3c's sheet), so the negative or NaN
+surface radii this row measured can no longer be built. The torus
+parallel's `R + r·cos v` and the cone parallel's `|v·sin α|` mint after
+the frame; the cone's band question stays the cone lever's
+(`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
+Rows: `geom-brep` `conic_sizes_are_decided`'s on-surface rows.

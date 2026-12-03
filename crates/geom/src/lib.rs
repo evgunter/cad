@@ -87,8 +87,9 @@
 //!   locus a datum can lever**: no direction may be the zero vector,
 //!   and each scalar datum lies inside its convention (a radius above
 //!   zero, which a cylinder's or a sphere's holds by its type)
-//!   ([`Surface::representability_margins`],
-//!   [`Curve3::representability_margins`]). It reads no frame: the
+//!   ([`Surface::representability_margins`]); a conic's sizes are
+//!   [`Size`](geom_core::Size)s and a spiric's radii its torus's ring,
+//!   held by their types. It reads no frame: the
 //!   `axis`/`u_ref` frame of a cylinder, cone, sphere, torus, circle,
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
