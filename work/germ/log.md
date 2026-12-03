@@ -2714,3 +2714,13 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The 7920 row answers as on main, with a new Dual64 joined-end row. Several-roots stays `Unbuilt` and is filed.
   - The lane's tests: fast set green at three ε (main's two reds at 1e-12); 243 of 244 targeted slow rows pass (the red is main's, filed). Hosted reds are all main's.
   - R2 was resumed to confirm the merge and A.
+- 2026-12-03 — **U4d R2 second confirm: CONFIRMED-WITH-NOTES** `ad4a5819`.
+  - The merge is sound: 8039's files are byte-identical to main's. One disclosed f64 change: several joined roots are `Unbuilt`.
+  - The door is tight. The `unreachable!` holds (every error path traced). The dual row reaches the searched arm, and its mutant goes red.
+  - Hosted reds are all main's.
+  - **Notes:**
+    - N1: the doc's re-entry routes are incomplete (`&'static str` then `Dual::new`);
+    - N2: `read_run`'s doc is stale;
+    - N3: the vertex and refused door verdicts are unpinned;
+    - N4: the body's CI line is incomplete.
+- 2026-12-03 06:30 — **U4d merged:** PR 8019 at `bd52bcdb980`. The notes go to a follow-up PR (`germ/u4d-notes`) from the same lane.
