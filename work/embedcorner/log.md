@@ -243,3 +243,4 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - Surviving mutants M6, M7 and M9 are argued as defence only.
   - Kernel red is only the cone-legs row.
   - Dual Opus review dispatched on the frozen head: A `session_013QoYWW549Wcn8x8RDcsLAF`, B `session_013QoYWYBVfWWtv9wxR8r1Bu`, brief `briefs/review-short-other-edge.md` (`7690b49b7a`).
+- **04:07Z, which-end landed (PR 8056).** On `6492611c78`, run 47030946451 passed 4346 of 4347 kernel tests. The one failure is the cone-legs row (`work/green/`). App, lint and corrupt input are green.
