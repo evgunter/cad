@@ -19785,6 +19785,203 @@ mod presentation_rows {
         );
     }
 
+    // ---- review probes (embedcorner/review-short-other-edge-b; never merged)
+
+    /// Probe: the ruling corner, its ruling cut short to `(1, top)`, its
+    /// other edge a bulge into `u < 1` from `(1, top)` back to the vertex:
+    /// a two-edge loop whose other edge's far end is the ruling's own far
+    /// end. The cell's local vertices are the cell ball's.
+    #[test]
+    fn probe_two_edge_loop_at_a_rulings_corner() {
+        let go = |top: f64, cell: ((f64, f64), (f64, f64))| {
+            let mid = 0.5 * (0.5 + top);
+            let half = 0.5 * (top - 0.5);
+            let zero = iv0(0.0);
+            let mut o = harmonic_rim(
+                11,
+                [2, 1],
+                harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)),
+                (0.0, core::f64::consts::PI),
+            );
+            o.uses[0].curve = Some(ChartCurve::Harmonic(Harmonic {
+                p0: [iv0(1.0), iv0(mid)],
+                pa: [zero, iv0(half)],
+                pb: [iv0(-0.02), zero],
+                pl: [zero, zero],
+            }));
+            let mut b = ruling_corner(o, Vec::new(), (0.5, 0.5));
+            b.vertices.remove(&vertex(3));
+            b.vertices.insert(vertex(2), on_cyl(1.0, top));
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(top - 0.5))));
+                e.uses[0].image = Some([p2((1.0, 0.5)), p2((1.0, top))]);
+            }
+            let b = b.with_runs();
+            let holds = Local::of(&b, chart_ball(&cylinder(), cell.0, cell.1), band()).vertices;
+            let r = by_ruling_holding(b, vec![0, 1], &holds, &[vertex(1)], cell);
+            eprintln!("two-edge loop top {top} cell {cell:?} holds {holds:?}: {r:?}");
+            r
+        };
+        // F (= the ruling's far end) out of the cell, in its ball.
+        let a = go(0.56, ((0.95, 1.03), (0.45, 0.55)));
+        // F in the cell and in `R`, on the line.
+        let b = go(0.54, ((0.95, 1.03), (0.45, 0.55)));
+        assert_eq!(b, Read::Local, "F on the line in R");
+        let _ = a;
+    }
+
+    /// Probe: the PR's ruling row, varied: the wall up from `F` stored a
+    /// turn back (read); the wall across stored a turn back (not read);
+    /// the wall up with its other end in reach (not read); a lone vertex
+    /// in reach beside `F` (not read); `F` admitted but the wall from it
+    /// ending at a vertex of the cell (not read).
+    #[test]
+    fn probe_rulings_corner_short_other_edge_variants() {
+        let cell = ((0.95, 1.03), (0.45, 0.55));
+        let short = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.97, 1.0),
+        );
+        let up = |du: f64, len: f64| {
+            harmonic_rim(
+                12,
+                [5, 3],
+                harmonic([0.97 + du, 0.53 + len], 0.0, (0.0, 0.0, -1.0)),
+                (0.0, len),
+            )
+        };
+        let across = |du: f64| {
+            harmonic_rim(
+                12,
+                [5, 3],
+                harmonic([1.12 + du, 0.23], -1.0, (0.0, 0.0, 2.0)),
+                (0.0, 0.15),
+            )
+        };
+        let with = |wall: Rim, extra: &[(u64, (f64, f64))], holds: &[VertexKey]| {
+            let mut b = ruling_corner(short.clone(), vec![wall], (0.97, 0.53));
+            for &(k, (u, v)) in extra {
+                b.vertices.insert(vertex(k), on_cyl(u, v));
+            }
+            by_ruling_holding(b, vec![0, 1, 2], holds, &[vertex(1)], cell)
+        };
+        let vf = [vertex(1), vertex(3)];
+        let r = with(up(-TURN, 0.4), &[], &vf);
+        eprintln!("up a turn back: {r:?}");
+        assert!(matches!(r, Read::Of(..)), "up a turn back {r:?}");
+        let r = with(across(-TURN), &[], &vf);
+        eprintln!("across a turn back: {r:?}");
+        assert_eq!(r, Read::Local, "across a turn back");
+        // The wall up, short: its other end (vertex 5) at (0.97, 0.545), in the cell.
+        let r = with(up(0.0, 0.015), &[(5, (0.97, 0.545))], &[vertex(1), vertex(3), vertex(5)]);
+        eprintln!("wall's other end in the cell: {r:?}");
+        assert_eq!(r, Read::Local, "the wall's other end in reach");
+        // A lone vertex in the cell, on the face side.
+        let r = with(up(0.0, 0.4), &[(7, (0.99, 0.52))], &[vertex(1), vertex(3), vertex(7)]);
+        eprintln!("lone vertex: {r:?}");
+        assert_eq!(r, Read::Local, "a lone vertex in reach");
+        // The ruling's own far end in reach (vertex 2 moved into the cell is
+        // not this fixture's; instead name it among the cell's vertices).
+        let r = with(up(0.0, 0.4), &[], &[vertex(1), vertex(2), vertex(3)]);
+        eprintln!("ruling's far end named in reach: {r:?}");
+        assert_eq!(r, Read::Local, "the ruling's far end in reach");
+    }
+
+    /// Probe: the plane's line corner of the PR's row, varied: a wall from
+    /// `F` dipping `1e-9` under `y = 0` past the vertex in `R` (not read);
+    /// the wall from `F` whose other end is in reach (not read); `F`
+    /// itself the line's far end is not this fixture's.
+    #[test]
+    fn probe_planes_line_corner_short_arc_variants() {
+        let f = (0.05_f64.cos(), 0.05_f64.sin());
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let with = |to: (f64, f64), holds: Vec<VertexKey>| {
+            let mut b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                vec![segment(21, [2, 4], f, to)],
+            );
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+            }
+            b.vertices.insert(vertex(2), p(f));
+            b.vertices.insert(vertex(4), p(to));
+            let s = floor();
+            let local = Local {
+                edges: (0..b.edges.len()).collect(),
+                vertices: holds,
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.98, 1.02),
+                v: (-0.02, 0.06),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_plane(&piece, &[1], &[vertex(1)], band()))
+        };
+        // From F through a point 1e-9 under the line at x = 1.01, on to far off.
+        let dip = {
+            let (x0, y0) = f;
+            let (x1, y1) = (1.01, -1e-9);
+            let k = 40.0;
+            (x0 + k * (x1 - x0), y0 + k * (y1 - y0))
+        };
+        let r = with(dip, vec![vertex(1), vertex(2)]);
+        eprintln!("plane: wall dipping 1e-9 under the line past V: {r:?}");
+        assert_eq!(r, Read::Local);
+        // Grazing: through (1.01, +1e-9) instead: on the face side, by 1e-9.
+        let graze = {
+            let (x0, y0) = f;
+            let (x1, y1) = (1.01, 1e-9);
+            let k = 40.0;
+            (x0 + k * (x1 - x0), y0 + k * (y1 - y0))
+        };
+        let r = with(graze, vec![vertex(1), vertex(2)]);
+        eprintln!("plane: wall grazing 1e-9 over the line past V: {r:?}");
+        // A short wall from F, its other end in the cell.
+        let r = with((1.0, 0.05), vec![vertex(1), vertex(2), vertex(4)]);
+        eprintln!("plane: wall's other end in reach: {r:?}");
+        assert_eq!(r, Read::Local);
+    }
+
+    /// Probe: the curve corner of the PR's row, varied: the short line
+    /// leaving the vertex outward (reflex; its far end in the cell, the
+    /// wall from it outside the circle): not read; a lone vertex beside
+    /// `F`: not read.
+    #[test]
+    fn probe_curves_corner_short_line_variants() {
+        let go = |o_from: (f64, f64), w_from: (f64, f64), mut vs: Vec<VertexKey>, lone: bool| {
+            let mut b = quarter(
+                segment(20, [3, 1], o_from, (1.0, 0.0)),
+                vec![segment(21, [4, 3], w_from, o_from)],
+            );
+            if lone {
+                b.vertices.insert(
+                    vertex(7),
+                    Point3::new(iv0(0.995), iv0(0.005), iv0(0.0)),
+                );
+                vs.push(vertex(7));
+            }
+            on_floor(&b, vec![0, 1, 2], vs, (0.98, 1.02), (-0.02, 0.02))
+        };
+        let vf = vec![vertex(1), vertex(3)];
+        let r = go((1.01, 0.0), (1.01, -0.5), vf.clone(), false);
+        eprintln!("curve: reflex short line, wall down: {r:?}");
+        assert!(!matches!(r, Read::Of(..)), "reflex: {r:?}");
+        let r = go((0.99, 0.0), (0.99, -0.5), vf.clone(), true);
+        eprintln!("curve: lone vertex beside F: {r:?}");
+        assert_eq!(r, Read::Local);
+        // The line from F leaving tangent-ish along the circle's inside,
+        // close: from (0.99, 0) to (0.985, -0.5) stays inside.
+        let r = go((0.99, 0.0), (0.985, -0.5), vf, false);
+        eprintln!("curve: wall inside, slanted: {r:?}");
+    }
+
     /// **An arc with a second arc beside it is read by the first where
     /// the second stays on its face side in the columns**
     /// ([`graph_beside`]): the quarter disc's unit arc, the face inside
