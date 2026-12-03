@@ -553,3 +553,16 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Review tier: dual Opus.** It is a new E7 local certificate; a wrong one certifies a self-intersection.
   - **Why now:** dispatched alongside the interim rather than after it, for latency. The design is settled (8059 plus the spike's five pitfalls), and the interim's refusal shape is kept identical so their merge is mechanical.
   - **Known gap carried into the brief:** `kappa_rel` holds only its in-plane part. The arm refuses where the out-of-plane part is unread.
+
+## 2026-12-03 18:16Z: tied-vertex landed (EMBEDCORNER orchestrator)
+
+- **PR 8097 merged at `28c09a070a`**, from head `34f45b58c2`.
+  - **Last fixes:**
+    - the reviewer's `d4` is a row (`the_lower_bound_at_the_edge_with_a_wider_upper_refuses_in_band`), red under `order2_lower`;
+    - `TiedVertex::parting()` keeps the whole curvature difference, so no row was filed for the in-plane gap;
+    - `turn_about` is one home for a tie's turn;
+    - `Settled::StraightPair` names both straight cases;
+    - docs.
+  - **CI run 47166926132:** kernel red only on main's four rows (cone-legs, `offer_rows`, `square_search`, `recourse_roster`).
+  - The unit row closed in the PR. Lane archived.
+- **Unparked by the merge:** `a-tangent-contact-…` and `a-cell-holding-a-tied-vertex-refuses-second-order-at-once`, now dispatched on `second-order-arm` and `tied-interim`. Both lanes were told to merge main, retarget to main, and read `parting()` and `turn_about`.
