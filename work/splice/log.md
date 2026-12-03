@@ -1942,3 +1942,8 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - M10 is bilateral, with R2 calling it a NOTE.
     - The f64-unreachable `Unproved` row is bilateral.
   - **Fix pass 3:** rows and body text only. It is the orchestrator's read; no fourth review round.
+- 2026-12-03 02:20Z — **PR 8039 blind coding returned** (Opus 5.5 subagent; A/B byte 7, so A = R2 and B = R1, on the analysis branch).
+  - **Round 1:** one bilateral MAJOR, demonstrated by both (`reach_toward` never probes the end). The secondary items are almost all bilateral.
+  - **Tally:** 0 / 0.
+  - **The near-miss:** R1's round-2 MAJOR-A (the other-end clause inert) is coded BILATERAL with R2's surviving M7 at the same clause, which is an equivalent mutant, with a severity divergence. Coded unilateral instead, it would be B (R1) over A (R2) 1. The coder's call stands, per rule 7.
+  - Not an M-tier miss: the unit is H.
