@@ -2,11 +2,12 @@
 id: a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner
 kind: issue
 title: A torus face's corner where a spiric wall arc meets another wall arc (of the same oval or a different spiric) or meets a parallel at a reflex angle reads no corner, so every plane/torus pair stays stuck on the torus's side
-status: dispatched
+status: closed
+closed: 2026-12-03
+pr: 8053
 opened: 2026-12-02
 priority: P0
 cost: M
-branch: embedchart/torus-wall-corner
 refs: [departure-reads-no-curved-corner-off-its-shared-edge, curved-presentation-reads-plane-and-cylinder-images-only]
 ---
 

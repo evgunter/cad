@@ -11697,6 +11697,90 @@ mod end_rule_rows {
         );
     }
 
+    /// The spline reading of the cubic of
+    /// [`the_spline_count_reads_a_joined_end_through_the_trim`] against the
+    /// brick's top face, started at `x0` and run along `dir` (`±1` in `x`),
+    /// every datum lifted by `lift`: its verdict, failing loud on a refusal.
+    fn joined_cubic_verdict<T: geom_core::Bounds + crate::props::AtRestPolicy>(
+        x0: f64,
+        dir: f64,
+        lift: &dyn Fn(f64) -> T,
+    ) -> SpanVerdict<T> {
+        let (verdict, refusal) = joined_cubic_read(x0, dir, lift);
+        if let Some(e) = refusal {
+            panic!("from {x0}: refused: {e:?}");
+        }
+        verdict
+    }
+
+    /// [`joined_cubic_verdict`]'s reading with its refusal beside the
+    /// verdict.
+    fn joined_cubic_read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
+        x0: f64,
+        dir: f64,
+        lift: &dyn Fn(f64) -> T,
+    ) -> (SpanVerdict<T>, Option<BooleanError>) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let body =
+            crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        // The top face's key, read off the same brick built at `f64`:
+        // one construction, one arena order.
+        let top = crate::test_support_fixtures::face_facing(
+            &crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
+            1.0,
+        );
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let slope = 0.5 * zero / (20.0 * k * zero);
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+        let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+            .into_iter()
+            .zip(heights)
+            .map(|(x, h)| Point3::new(x0 + dir * x, 0.5, 1.0 + h))
+            .collect();
+        let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+        let carrier =
+            geom::Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Stated(lift));
+        let geom::Curve3::Nurbs(net) = &carrier else {
+            unreachable!("a spline maps to a spline")
+        };
+        let params = (lift(0.0), lift(1.0));
+        let x = crate::Body::<T>::new();
+        let edge = (
+            &x,
+            crate::boolean::Operand::A,
+            crate::entity::EdgeKey::default(),
+        );
+        let escalated = |diag| BooleanError::Escalated {
+            decision: crate::boolean::BooleanDecision::Crossing(
+                geom_brep::edge_crossing::CrossingDecision::OnEdge,
+            ),
+            diag,
+        };
+        let answer = super::spline_cross(
+            edge,
+            (top, &plane),
+            (&carrier, Some(net), params),
+            crate::boolean::EdgeCarrierSite::PlanarCrossing,
+            band,
+        )
+        .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
+        let read = super::spline_verdict(
+            edge,
+            (&body, top, &plane),
+            (&carrier, params),
+            answer,
+            band,
+            (&escalated, &escalated),
+        )
+        .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
+        (read.verdict, read.refusal)
+    }
+
     /// **A joined end's searched root reads at a dual as at its base
     /// build** ([`super::face_reading::joined_on_face`]'s door): the
     /// fixture of [`the_spline_count_reads_a_joined_end_through_the_trim`]
@@ -11708,81 +11792,12 @@ mod end_rule_rows {
     /// the edge, as the `f64` build does.
     #[test]
     fn a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build() {
-        use geom_core::spline::KnotVector;
-        fn read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
-            x0: f64,
-            lift: &dyn Fn(f64) -> T,
-        ) -> (SpanVerdict<T>, Option<BooleanError>) {
-            let tol = Tol::witness();
-            let band = Band::linear(tol).unwrap();
-            let (zero, k) = (band.zero(), band.escalate() / band.zero());
-            let body =
-                crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            // The top face's key, read off the same brick built at `f64`:
-            // one construction, one arena order.
-            let top = crate::test_support_fixtures::face_facing(
-                &crate::test_support_fixtures::brick::<f64>(
-                    (0.0, 1.0),
-                    (0.0, 1.0),
-                    (0.0, 1.0),
-                    tol,
-                ),
-                1.0,
-            );
-            let plane = body.face(top).unwrap().surface().unwrap().clone();
-            let slope = 0.5 * zero / (20.0 * k * zero);
-            let knots =
-                KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
-            let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
-            let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
-                .into_iter()
-                .zip(heights)
-                .map(|(x, h)| Point3::new(x0 + x, 0.5, 1.0 + h))
-                .collect();
-            let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
-            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net))
-                .map_scalar(geom_core::lift::Stated(lift));
-            let geom::Curve3::Nurbs(net) = &carrier else {
-                unreachable!("a spline maps to a spline")
-            };
-            let params = (lift(0.0), lift(1.0));
-            let x = crate::Body::<T>::new();
-            let edge = (
-                &x,
-                crate::boolean::Operand::A,
-                crate::entity::EdgeKey::default(),
-            );
-            let escalated = |diag| BooleanError::Escalated {
-                decision: crate::boolean::BooleanDecision::Crossing(
-                    geom_brep::edge_crossing::CrossingDecision::OnEdge,
-                ),
-                diag,
-            };
-            let answer = super::spline_cross(
-                edge,
-                (top, &plane),
-                (&carrier, Some(net), params),
-                crate::boolean::EdgeCarrierSite::PlanarCrossing,
-                band,
-            )
-            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            let read = super::spline_verdict(
-                edge,
-                (&body, top, &plane),
-                (&carrier, params),
-                answer,
-                band,
-                (&escalated, &escalated),
-            )
-            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            (read.verdict, read.refusal)
-        }
         let band = Band::linear(Tol::witness()).unwrap();
         let x0 = -18.0 * band.escalate();
         let dual = |x: f64| geom_core::Dual64::constant(x);
-        let inside = read(0.3, &dual);
+        let inside = joined_cubic_verdict(0.3, 1.0, &dual);
         assert!(
-            matches!(inside, (SpanVerdict::NoInterior, None)),
+            matches!(inside, SpanVerdict::NoInterior),
             "at a dual, started inside the face, none is inside: {inside:?}"
         );
         let reach = |refusal: &Option<BooleanError>| {
@@ -11794,10 +11809,62 @@ mod end_rule_rows {
                 })
             )
         };
-        let base = read::<f64>(x0, &|x| x);
+        let base = joined_cubic_read::<f64>(x0, 1.0, &|x| x);
         assert!(reach(&base.1), "the f64 build refuses: {base:?}");
-        let lifted = read(x0, &dual);
+        let lifted = joined_cubic_read(x0, 1.0, &dual);
         assert!(reach(&lifted.1), "the dual build refuses alike: {lifted:?}");
+    }
+
+    /// **A joined end's searched root off the face is the end's, through
+    /// the door**: the cubic of
+    /// [`the_spline_count_reads_a_joined_end_through_the_trim`] run the
+    /// other way, started inside the face's edge at `x = 0` so that its
+    /// crossing, the composite's proposal, lies `2K·ε` past the edge, off
+    /// the face. The start is placed from the crossing an oracle finds,
+    /// bisecting the cubic's Bernstein heights: the crossing stands about
+    /// `√(ε/3)` along the cubic, not a fixed multiple of `ε`. The edge cuts
+    /// the run, so the ball guard does not clear it, and the stretch
+    /// reading walks it through the place's door ([`Place::decide`]): the
+    /// root is in a piece off the face, the vertex's (the end rule), and
+    /// the span reads no interior, at `f64` and at `Dual64` alike. Red
+    /// where a searched root's run is refused rather than walked (the
+    /// door's arm answering a refusal).
+    #[test]
+    fn a_joined_ends_searched_root_off_the_face_is_the_ends_through_the_door() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        // The oracle: the cubic's height along its parameter `s`, bisected
+        // for its zero on the Bernstein form of the control heights.
+        let slope = 0.5 * zero / (20.0 * k * zero);
+        let h = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+        let height = |s: f64| {
+            let r = 1.0 - s;
+            h[0] * r * r * r + 3.0 * h[1] * s * r * r + 3.0 * h[2] * s * s * r + h[3] * s * s * s
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let x0 = lo - 2.0 * band.escalate();
+        assert!(
+            x0 > 2.0 * band.escalate(),
+            "the start is inside the face, clear of its edge: {x0}"
+        );
+        let base = joined_cubic_verdict::<f64>(x0, -1.0, &|x| x);
+        assert!(
+            matches!(base, SpanVerdict::NoInterior),
+            "the crossing off the face is the start's: {base:?}"
+        );
+        let dual = joined_cubic_verdict(x0, -1.0, &|x| geom_core::Dual64::constant(x));
+        assert!(
+            matches!(dual, SpanVerdict::NoInterior),
+            "at a dual too: {dual:?}"
+        );
     }
 
     /// **The guard's ball holds the whole run, on a plane face too**: a

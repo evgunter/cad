@@ -2,10 +2,13 @@
 id: main-red-two-slab-rows-of-union-fold-face-face-touch-miss-their-volumes
 kind: issue
 title: Main red (slow set): union_fold_face_face_touch's two slab rows miss their volumes
-status: open
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: E
+closed: 2026-12-02
+pr: 8079
+refs: [main-red-two-union-fold-slab-rows-read-a-volume-off-their-pin-since-the-widest-first-merge]
 ---
 
 
@@ -23,3 +26,7 @@ slow set ran) and reproduced on a clean main at `38e0b80f64`:
 
 Both are slow-set rows, so only a PR that edits the file or the nightly
 runs them. Not bisected.
+
+## Closed
+
+2026-12-02, PR 8079: a duplicate of `main-red-two-union-fold-slab-rows-read-a-volume-off-their-pin-since-the-widest-first-merge` (the same two rows, the same numbers on hosted job 142410693360), closed into it. The cause and the hold are recorded there.
