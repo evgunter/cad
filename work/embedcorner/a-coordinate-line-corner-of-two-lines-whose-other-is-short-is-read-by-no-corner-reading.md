@@ -51,7 +51,8 @@ cylinder a coordinate line, ends `4v1` and `7v1`, `7v1` shared): the
 cylinder `Local`, its cell holding `7v1` and `14v1`, its walls the
 parallel `7v1`, the ruling `11v1` (1.08e-4 long, from `7v1` to `14v1`,
 not shared) and the ellipse `23v1` leaving `14v1`. The same shape
-in 16 asks across the test's solids: torus `4v1` against the cylinders
+in 16 asks across the test's solids, 15 of them moved here by that lane
+(one refused here before it): torus `4v1` against the cylinders
 `5v1`, `7v1`, `8v3`, `9v1` and `10v3`, each across the parallel `7v1`,
 the cylinder `Local` with a ruling 1.1e-4 to 6.5e-4 long leaving the
 parallel's end and an ellipse at the ruling's far end, the cell holding
