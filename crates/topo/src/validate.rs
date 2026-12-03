@@ -9777,6 +9777,7 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     // ray: a horn holds no side apart from it, the whole turn but a horn
     // every such side.
     match (turn, after, before) {
+        _ if crate::tied_vertex::rb_mut("M7") => {}
         (RayPair::Ordered(Sign::Positive), RayPair::TwoRays, RayPair::TwoRays) => return Ok(false),
         (RayPair::Ordered(Sign::Negative), RayPair::TwoRays, RayPair::TwoRays) => return Ok(true),
         _ => {}

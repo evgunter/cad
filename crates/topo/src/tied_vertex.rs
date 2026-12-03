@@ -36,6 +36,12 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::rest_facts::{TiedVertex, Tier3Facts};
 
+/// REVIEW-B probe: runtime mutant switch (never merged).
+pub(crate) fn rb_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RB_MUT").unwrap_or_default()) == name
+}
+
 /// The first order's ray decision: the sine between two sides' tangents
 /// at the shorter extent.
 const TIED_RAY: &str = "tied_vertex_ray";
@@ -81,13 +87,15 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
 /// senses decided alike.
 pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
     let arm = x.extent.min(y.extent).length();
+    let ulp = if rb_mut("detect_ulp") { T::from_f64(1.0 + f64::EPSILON) } else { T::one() };
     let apart =
-        crate::validate::decide(TIED_RAY, Margin::of(x.dir.cross(y.dir).norm() * arm), band);
-    !matches!(apart, Ok(Sign::Positive))
-        && matches!(
+        crate::validate::decide(TIED_RAY, Margin::of(x.dir.cross(y.dir).norm() * arm * ulp), band);
+    let first = !matches!(apart, Ok(Sign::Positive));
+    let sense = matches!(
             crate::validate::decide(TIED_SENSE, Margin::of(x.dir.dot(y.dir) * arm), band),
             Ok(Sign::Positive)
-        )
+        );
+    if rb_mut("M2") { first || sense } else { first && sense }
 }
 
 /// Why a tie was not decided apart one order down ([`turn_about`]).
@@ -145,6 +153,15 @@ pub(crate) fn turn_about<T: Decide>(
 ) -> Result<Sign, TieUnread> {
     let across = normal.cross(x.dir);
     let arm = x.extent.min(y.extent);
+    let arm = if rb_mut("order2_ulp") {
+        geom_brep::ExtentBall::point(
+            geom_core::Point3::origin()
+                + Vec3::new(T::one(), T::zero(), T::zero()) * (arm.length() * T::from_f64(1.0 + f64::EPSILON)),
+        )
+        .lever_from(geom_core::Point3::origin())
+    } else {
+        arm
+    };
     match geom_brep::tied_germ_turn(
         normal,
         x.dir,
@@ -406,5 +423,116 @@ mod rows {
         assert_eq!(turn_about(n, &a, &b, band()), Err(TieUnread::Alike));
         let c = side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 0.5 * band().zero(), 0.0], 2.0);
         assert_eq!(turn_about(n, &a, &c, band()), Err(TieUnread::Alike));
+    }
+}
+
+/// REVIEW-B probes (never merged).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod review_b_probes {
+    use super::{Leaving, TieUnread, decide_tie, tied};
+    use geom_core::{Band, Decide, Interval, Tol, Vec3};
+    use slotmap::KeyData;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn side<T: Decide>(k: u64, dir: [f64; 3], bend: [f64; 3], extent: f64) -> Leaving<T> {
+        let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
+        Leaving {
+            he: KeyData::from_ffi(k | 1 << 32).into(),
+            edge: KeyData::from_ffi(k | 1 << 32).into(),
+            dir: v(dir).normalize(),
+            bend: v(bend),
+            extent: geom_brep::ExtentBall::point(
+                geom_core::Point3::origin() + v([extent, 0.0, 0.0]),
+            )
+            .lever_from(geom_core::Point3::origin()),
+        }
+    }
+
+    /// P1: the arm is the shorter extent; P2: the boundary at the band.
+    #[test]
+    fn p1_p2_detection_arm_and_boundary() {
+        fn at<T: Decide>(what: &str) {
+            let e = band().escalate();
+            let ray = side::<T>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+            let theta = 2.0 * e;
+            let long = side::<T>(2, [theta.cos(), theta.sin(), 0.0], [0.0; 3], 1.0);
+            let short = side::<T>(3, [theta.cos(), theta.sin(), 0.0], [0.0; 3], 1e-3);
+            assert!(!tied(&ray, &long, band()), "{what}: decided on the long arm");
+            assert!(tied(&ray, &short, band()), "{what}: on a short arm, a tie");
+            for (k, want) in [(1.0 + 1e-6, false), (1.0 - 1e-6, true)] {
+                let th = (e * k).asin();
+                let o = side::<T>(4, [th.cos(), th.sin(), 0.0], [0.0; 3], 1.0);
+                println!("{what}: sine at escalate*{k}: tied = {}", tied(&ray, &o, band()));
+                assert_eq!(tied(&ray, &o, band()), want, "{what}: k {k}");
+            }
+            // An opposite ray on a short arm: the sense cannot be decided?
+            let tiny = side::<T>(5, [-1.0, 0.0, 0.0], [0.0; 3], 0.5 * band().zero());
+            println!("{what}: opposed ray on a sub-zero arm tied = {}", tied(&ray, &tiny, band()));
+            let tiny_same = side::<T>(6, [1.0, 0.0, 0.0], [0.0; 3], 0.5 * band().zero());
+            println!("{what}: same ray on a sub-zero arm tied = {}", tied(&ray, &tiny_same, band()));
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// P3: on two faces' sides an unbounded curvature reads Alike (passed
+    /// silently); on a horn it refuses Unbounded.
+    #[test]
+    fn p3_two_faces_unbounded_reads_alike() {
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        let a = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let b = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, f64::INFINITY, 0.0], 1.0);
+        let c = side::<f64>(3, [1.0, 0.0, 0.0], [0.0, f64::NAN, 0.0], 1.0);
+        let face = KeyData::from_ffi(9 | 1 << 32).into();
+        for (what, y) in [("inf", &b), ("nan", &c)] {
+            let two = decide_tie(&a, y, None, band()).map(|_| ());
+            let horn = decide_tie(&a, y, Some((face, n)), band()).map(|_| ());
+            println!("{what}: two faces {two:?}, horn {horn:?}");
+            assert_eq!(two, Err(TieUnread::Alike), "{what}");
+            assert_eq!(horn, Err(TieUnread::Unbounded), "{what}");
+        }
+        // And at Interval, an exactly zero parting in the two-faces path.
+        let ai = side::<Interval>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let bi = side::<Interval>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0);
+        println!("interval zero parting: {:?}", decide_tie(&ai, &bi, None, band()).map(|_| ()));
+    }
+
+    /// P4: Alike acts on its Zero but is levered at the extent from below.
+    #[test]
+    fn p4_alike_levered_from_below() {
+        let frame = geom::Frame::new(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        for span in [0.5, 1.0, 1.25, 1.5, 1.75, 1.95] {
+            let c = geom::Curve3::Circle(geom::Circle::new(frame, 1.0));
+            let t1 = span * std::f64::consts::PI;
+            let inf = geom_brep::edge_extent_inf(&c, 0.0, t1).length();
+            let sup = geom_brep::edge_extent_sup(&c, 0.0, t1).length();
+            // true reach from the start point
+            let p0 = c.eval(0.0);
+            let reach = (0..=10000)
+                .map(|k| c.eval(t1 * f64::from(k) / 1e4).distance(p0))
+                .fold(0.0, f64::max);
+            println!("span {span}π: inf {inf:.4} reach-from-vertex {reach:.4} sup {sup:.4} (reach/inf)^2 {:.3}", (reach / inf).powi(2));
+        }
+        // A tie whose sagitta at the inf arm reads Zero and at the reach
+        // reads in band.
+        let z = band().zero();
+        let inf: f64 = 1.707;
+        let kappa = 2.0 * 0.9 * z / (inf * inf);
+        let a = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], inf);
+        let b = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, kappa, 0.0], 5.0);
+        let a2 = side::<f64>(3, [1.0, 0.0, 0.0], [0.0; 3], 2.0);
+        println!(
+            "at inf: {:?}; at reach 2.0: {:?}",
+            decide_tie(&a, &b, None, band()).map(|_| ()),
+            decide_tie(&a2, &b, None, band()).map(|_| ())
+        );
     }
 }
