@@ -8571,6 +8571,28 @@ pub(crate) fn tmp_gate<T: geom_core::Certifies + CertifiedBounds + crate::props:
         };
         let started = std::time::Instant::now();
         let r = embedded(of, faces.clone(), band, GATE_BUDGETS_TMP);
+        if let Embedding::Crosses(c) = &r.verdict {
+            let mut near = f64::INFINITY;
+            for (i, f) in [c.faces.0, c.faces.1].into_iter().enumerate() {
+                let Some(Ok(surface)) = body.face(f).map(|face| face.surface()) else {
+                    continue;
+                };
+                let (u, v) = c.stations[i];
+                let p = surface.eval(T::from_f64(u), T::from_f64(v));
+                for (vk, vx) in body.vertices.iter() {
+                    if of.facts().ties(vk).is_empty() {
+                        continue;
+                    }
+                    let q = body.points[vx.point];
+                    let d = ((p.x.lo() - q.x.lo()).powi(2)
+                        + (p.y.lo() - q.y.lo()).powi(2)
+                        + (p.z.lo() - q.z.lo()).powi(2))
+                    .sqrt();
+                    near = near.min(d);
+                }
+            }
+            eprintln!("TMPCROSS test={test} solid={solid:?} distance={} from_tie={near:.3e}", c.distance);
+        }
         eprintln!(
             "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} ties={ties:?} verdict={:?} receipt={:?} ms={}",
             faces.len(),
