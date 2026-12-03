@@ -26,3 +26,19 @@ mod germ_plane_torus_spiric;
 mod germ_interior_oval;
 #[path = "self_intersection_proves_injectivity.rs"]
 mod self_intersection_proves_injectivity;
+#[path = "band_closed_mixed_chain_shapes.rs"]
+mod band_closed_mixed_chain_shapes;
+#[path = "band_mixed_corner.rs"]
+mod band_mixed_corner;
+#[path = "band_open_mixed_chain.rs"]
+mod band_open_mixed_chain;
+#[path = "band_mixed_vertex.rs"]
+mod band_mixed_vertex;
+#[path = "band_planar_cut_off.rs"]
+mod band_planar_cut_off;
+#[path = "band_planar_mitre.rs"]
+mod band_planar_mitre;
+#[path = "band_turn_overrun_probe.rs"]
+mod band_turn_overrun_probe;
+#[path = "band_turn_overrun_verdict.rs"]
+mod band_turn_overrun_verdict;
