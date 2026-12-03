@@ -2227,12 +2227,17 @@ struct Clip {
 ///
 /// A sphere face the stored chart does not present is read in a pose
 /// ([`present_posed`]), held in `poses`; a pose's `Local` stands for the
-/// stored chart's `Structural`, as a smaller cell may be read in it. So
-/// is one the stored chart presents beside a curve read by its
-/// enclosures alone ([`by_enclosure`]), where a pose presents it: a pose
-/// reads the circle as a coordinate line, along which a separator's
-/// value is read, and the stored reading stands where none does. Either
-/// is the face's part of the cell, by its own argument.
+/// stored chart's `Structural`, as a smaller cell may be read in it.
+///
+/// A sphere face the stored chart presents beside a curve read by its
+/// enclosures alone ([`by_enclosure`]) is read in a pose where one
+/// presents it, since a pose reads the circle as a parallel, along which
+/// a carrier is read. Where no pose presents it, the stored presentation
+/// stands. Both are the face's part of the cell, so the choice is cost
+/// only. A pose is not tried beside any other stored presentation, and
+/// a pose's `Structural` or `Local` never replaces a stored presentation:
+/// a pose's failure is its wider rectangle's ([`present_posed`]), not
+/// the cell's.
 fn present<'a: 'h, 'h>(
     piece: &Piece<'a>,
     near_edges: &[usize],
@@ -2295,8 +2300,9 @@ fn by_enclosure(read: &Presentation<'_>) -> bool {
 /// the stored chart was, or where the two are stuck at different cells:
 /// a cell that has shed the stored chart's cells may be presented by it,
 /// one that has shed the poses' by a pose. [`present`] hands it the
-/// stored chart's `Structural` or `Local` only (a collapsed chart or a
-/// presentation never reaches the poses), and `Local` passes through.
+/// stored chart's `Structural` or `Local` only (a collapsed chart never
+/// reaches the poses, and a stored presentation the poses do not
+/// replace stands), and `Local` passes through.
 fn stuck_in_both(stored: Unpresented, posed: &Stuck, b: &Boundary) -> Unpresented {
     match stored {
         Unpresented::Structural(at) => at
@@ -4229,8 +4235,9 @@ fn unread_corner(
     })
 }
 
-/// **Present a sphere face in a pose** where its stored chart does not:
-/// a sphere is its own image under every rotation about its centre, so
+/// **Present a sphere face in a pose** where its stored chart does not,
+/// or presents it beside a circle by the row's enclosures alone
+/// ([`present`]): a sphere is its own image under every rotation about its centre, so
 /// the face is a region of the sphere's chart about any axis, bounded by
 /// its edges' images there ([`posed_use`]). A circle on the sphere is a
 /// parallel of the chart about its own axis, and a great circle through
@@ -4272,7 +4279,9 @@ fn unread_corner(
 /// only splits further before the pair refuses. A pose's rectangle
 /// and ball are wider than the cell's, so what it finds unread in reach
 /// may lie outside the cell, and a smaller cell is placed tighter: no
-/// pose's own failure decides `Structural`.
+/// pose's own failure decides `Structural`. Beside a stored presentation
+/// by enclosure, [`present`] discards a pose's `Structural` and `Local`
+/// alike, and the stored presentation stands.
 fn present_posed<'h>(
     piece: &Piece<'_>,
     near_edges: &[usize],
