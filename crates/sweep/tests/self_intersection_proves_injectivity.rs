@@ -4974,10 +4974,15 @@ fn node_operations<T: Scalar>(r: f64, theta: f64) -> [(&'static str, topo::AtRes
 /// (`work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
 /// PR 8077).
 ///
-/// `∪` at `Interval` is pinned refusing away from the nodes, its walk
-/// run to the depth floor at a cap against its own rod's wall across the
-/// rim, or between the two walls near a node, or uncertified across the
-/// rim (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// `∪` at `Interval` holds on the grid mirrored across a generic plane.
+/// On the grid each rod's seam line meets the other's on a section
+/// ellipse, and two faces of different walls meet at that point alone;
+/// a cell of one past that corner, where the carriers cross, is placed
+/// off its face by `cell_region` once the ellipse arc beside it is read
+/// clear piece by piece (`splitting::containment::arc_distance_floor`).
+/// Every other pose is pinned refusing away from the nodes, its walk run
+/// to the depth floor or uncertified across a cap's rim or a seam line
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
 /// red when that is read, and then the pin goes.
 ///
 /// Red if either corner is read by no presentation, if the lens is
@@ -5023,6 +5028,12 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
                         let at_interval = injective(&twin, None, BUDGET);
+                        if grid == "on the grid"
+                            && what.ends_with("mirrored across a generic plane")
+                        {
+                            assert_holds(&format!("{what} at Interval"), &at_interval, &twin);
+                            continue;
+                        }
                         assert!(
                             matches!(
                                 at_interval.verdict,

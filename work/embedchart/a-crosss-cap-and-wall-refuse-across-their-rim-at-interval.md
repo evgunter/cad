@@ -1,7 +1,7 @@
 ---
 id: a-crosss-cap-and-wall-refuse-across-their-rim-at-interval
 kind: issue
-title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval away from the nodes, at a rod's cap against its own wall across the rim, or (mirrored) between the two walls by distance
+title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval away from the nodes, at a rod's cap against its own wall across the rim or across a seam line, in every pose but the on-grid mirror
 status: open
 opened: 2026-12-02
 priority: P2
@@ -40,3 +40,39 @@ shared rim edge is not found near the cell (`Near::of`), or because the
 `self_intersection_proves_injectivity::tmp_node_classes` prints every
 pose's verdict at both scalars, `tmp_node_operands` each operand alone
 and the union's faces; run with `TMP_GATE=1` for each refusal's site.
+
+## Re-measured 2026-12-03 (`embedchart/nodes-union-repin`)
+
+**The mirrored witness was not between the walls near `N₋`, and PR 8075
+cleared it.** `3v1 × 10v5` meet only at the vertex where `A`'s seam line
+meets `B`'s on the section ellipse `y = z`, `(−0.921, −0.389, −0.389)`
+before the mirror. The walk ran to depth 40 in cells past that corner,
+on the carriers' crossing, with `10v5`'s cell off its face. Since PR
+8075 `cell_region` places such cells `Outside`: the ellipse arc beside
+them is read clear piece by piece. Read on past the first refusal,
+every on-grid pose refused at the four symmetric pairs of that shape
+(`3v1 × 10v5`, `4v3 × 11v3`, `5v3 × 16v1`, `8v3 × 9v3`), and none of
+them refuses now. The on-grid mirror refused there and nowhere else,
+so it holds and its row pins it holding. The soundness trace and the
+oracles are in
+`work/green/main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner.md`.
+
+**What is left.** Seven `Interval` legs still refuse. Each leg's full
+list of refusals, read on, is the same before PR 8075 and after it,
+less those four pairs. First exits on main:
+
+| leg | first exit |
+|---|---|
+| on the grid, as built | `Uncertified { Departure }`, `4v3 × 10v5` across `B`'s seam line `10v3` |
+| on the grid, turned | `Uncertified { Departure }`, cap `2v1 × 3v1` across the rim `1v1` |
+| on the grid, a hundred units off | `Budget { Depth 40 }`, `4v3 × 7v5` (`B`'s wall and cap) |
+| off the grid, as built | `Budget { Depth 40 }`, `4v3 × 11v5` |
+| off the grid, turned / mirrored | `Uncertified { Departure }`, cap `1v1 × 5v5` across the rim `6v1` |
+| off the grid, a hundred units off | `Budget { Depth 40 }`, `1v1 × 5v5` |
+
+Read on, the on-grid legs also refuse at the caps' rims against their
+walls (`7v5 × 10v5` across `16v5`, `9v3 × 12v7` across `26v3`,
+`12v7 × 16v1` across `14v7`) and across the seam lines (`9v3 × 16v1`
+across `13v7` and `17v7`, `4v3 × 10v5` across `22v3`). All are
+`Departure` or depth-floor refusals. Lists:
+`embedchart/nodes-union-repin-measure`, `measure/nodes-union/readon-*.txt`.
