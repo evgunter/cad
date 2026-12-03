@@ -986,6 +986,7 @@ jobs:
         if: '!cancelled() && steps.wheel.outcome == ''success'''
         env:
           PNCAD_TY: ${{ runner.temp }}/venv/bin/ty
+          CAD_PY_SLOW: "1"
         run: |
           set -o pipefail
           "$RUNNER_TEMP/venv/bin/python" crates/pncad-py/run_suite.py --jobs 4 \
