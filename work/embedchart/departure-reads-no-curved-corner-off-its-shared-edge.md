@@ -1068,3 +1068,66 @@ Lane `embedchart-remeasure-main-D` on main `5e8870016` (branch `embedchart/remea
   - PR 8044 turned none of this shape's corners: where the partner is presented the exit is now the depth floor; where it is a past curve, the both-stuck return at depth 4–7.
 
 The fix this row needs: `vertex_corner`'s quadrant with both edges curves, and a straight angle that `one_conic` cannot confirm read by conic-vertex's graph separator without `one_conic`.
+
+## Traced and read: the vertex alone, two curves (EMBEDCHART, lane `embedchart/vertex-curves`, 2026-12-03)
+
+Traced on main `2e381f385` (injective.rs as at `5e8870016`) under the
+remeasure-main-D harness with corner and separator prints
+(`embedchart/vertex-curves-measure`). Three defects, one per witness
+family, none of them the angle this row's title names:
+
+- **The plane's "circle and line" corner is a half-disc.** In
+  `a_rim_across…` and the crossing rods the plane's two walls at the
+  vertex are an arc and its chord, meeting at both ends.
+  `vertex_corner_in` refused any pair whose common ends were not
+  exactly one, though `curves_corner` already read a lens: the corner
+  reached `vertex_corner` as a line and a curve and was dropped there,
+  not as two curves.
+- **The quadrant's lean parted nothing from a wall at second order.**
+  With the half-disc read, the crossing rods' cap (`x = x0`) against
+  `A`'s wall went unparted at every depth. The graph separator holds
+  the ellipse's tangent `t`. Along `t`, the cap's sector projects to
+  −98°…−16° and the wall's heading to 0°, so a separator through `t`
+  parts them by about 8° each side. The quadrant's `B` axis, leaned a
+  quarter of `A` off the rim's tangent, projected to +4°, past the
+  wall's heading, so no separator through `t` parts the quadrant as
+  presented. With a sixteenth the pair holds. The same lean was what
+  left `a_rim_across…`'s `Curve(past) × Point` asks unparted, so those
+  were not `a-vertex-alone-pair-both-read-on-through-the-vertex-refuses`'
+  second bullet.
+- **The cylinder's straight angle had only `Reading::Conic`.** Its two
+  arcs are one ellipse geometrically, but `one_conic` is never true at
+  `Interval` and fails on an edge copy at `f64`, and no other reading
+  took an alone corner. The one run through the vertex
+  (`curve_onward`) reads it with no angle and no `one_conic`. It was
+  barred from periodic charts, and its `on_vertex` compared the other
+  arc's stored row, a whole turn off on the crossing rods, with the
+  read arc's lift.
+
+**What landed** (`crates/topo/src/injective.rs`):
+- `vertex_corner_in` admits a half-disc. Its other end is refused by
+  the quadrant's reach and by the arc's leaving read alike.
+- `present_quadrant` takes the narrowest of `LEANS` (1/16, then 1/4)
+  that its cell reads, for both `present_vertex_corner` and
+  `present_curves_corner`.
+- `alone_run`: an alone corner of two conic arcs at an angle
+  `curves_lean` does not decide is `Reading::Curve`, read as one run on
+  any chart. `graph_read` always runs it on there. `present_curved`
+  refuses an alone zero that is neither a conic nor a run.
+  `curve_onward` moves the other arc's row by whole turns to the
+  vertex's lift. `stuck` types an alone run stuck, as an alone conic
+  is. `past_read`'s argument gains the case: a conic over less than a
+  turn meets the vertex once.
+
+**Census** (dev opt-level 1, every ask at the at-rest door, before =
+this harness without the change, matching remeasure-main-D exactly):
+46 asks moved, all `Refused → Embedded`, none from `Crosses`.
+`a_rim_across…` 73/11 → 84/0. The crossing rods 29/4 → 33/0, 29/4 →
+33/0 and 85/14 → 95/4 (the 4 left are the distance budget at two other
+pairs). The tee at `Interval` 6/1 → 7/0. The two cone-apex tests
+102/62 → 116/48 and 5/5 → 7/3: their plane side is read, the rest is
+the cone side and both-shared corners. The other ten witnesses are
+SAME.
+
+What this row still carries is the shapes the 2026-12-03 split moved
+out of it. The vertex-alone shape has no refusing witness left.
