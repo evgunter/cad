@@ -16,17 +16,19 @@ Found by EMBEDCORNER's `embedcorner/tied-interim` (PR 8153), on the
 census door (`embedcorner/tied-interim-measure`, `measure/tied-interim/`).
 
 The injectivity ask ends at its first finding: `clearance.rs`
-`refuse_below` returns `Break` under `AtRefusal::End` (ruled on PR 7309,
+`refuse_below` returns `Break` under `AtRefusal::End` (`clearance.rs:2236`
+at `d2fc32755`; ruled on PR 7309,
 `work/embed/a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing.md`).
 The walk goes level by level, the frontier loop in `clearance.rs`'s
 `walk`. So which finding a body reads depends on depth, not on rank.
-The verdict match in `Sweep::run` (`(Some(w), ..) => BoundVerdict::Violated`)
-would rank a crossing above a refusal, but it never sees both.
+The verdict match in `Sweep::run` (`(Some(w), ..) => BoundVerdict::Violated`,
+`clearance.rs:1909`) would rank a crossing above a refusal, but it never
+sees both.
 
 On main, a pair at a tied vertex refused only at the depth floor, so a
 crossing at a shallower depth ended the walk first. A typed refusal at
 depth 0 ends it before that crossing is reached. With the tied-vertex
-interim, 221 to 231 census walks move from `Crosses` to
+interim placed after the separators, 221 census walks move from `Crosses` to
 `Uncertified { Vertex, SecondOrder }`, as an `EdgeClass::End` edge's
 depth-0 refusal already does on main.
 - Every crossing is at distance ≤ 6e-10.
