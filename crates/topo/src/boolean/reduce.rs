@@ -11697,24 +11697,19 @@ mod end_rule_rows {
         );
     }
 
+    /// [`joined_cubic_read`]'s verdict, failing loud on a refusal.
+    fn joined_cubic_verdict<T>(read: (SpanVerdict<T>, Option<BooleanError>)) -> SpanVerdict<T> {
+        if let Some(e) = read.1 {
+            panic!("refused: {e:?}");
+        }
+        read.0
+    }
+
     /// The spline reading of the cubic of
     /// [`the_spline_count_reads_a_joined_end_through_the_trim`] against the
     /// brick's top face, started at `x0` and run along `dir` (`±1` in `x`),
-    /// every datum lifted by `lift`: its verdict, failing loud on a refusal.
-    fn joined_cubic_verdict<T: geom_core::Bounds + crate::props::AtRestPolicy>(
-        x0: f64,
-        dir: f64,
-        lift: &dyn Fn(f64) -> T,
-    ) -> SpanVerdict<T> {
-        let (verdict, refusal) = joined_cubic_read(x0, dir, lift);
-        if let Some(e) = refusal {
-            panic!("from {x0}: refused: {e:?}");
-        }
-        verdict
-    }
-
-    /// [`joined_cubic_verdict`]'s reading with its refusal beside the
-    /// verdict.
+    /// every datum lifted by `lift`: its verdict, with its refusal beside
+    /// it.
     fn joined_cubic_read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
         x0: f64,
         dir: f64,
@@ -11795,7 +11790,7 @@ mod end_rule_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let x0 = -18.0 * band.escalate();
         let dual = |x: f64| geom_core::Dual64::constant(x);
-        let inside = joined_cubic_verdict(0.3, 1.0, &dual);
+        let inside = joined_cubic_verdict(joined_cubic_read(0.3, 1.0, &dual));
         assert!(
             matches!(inside, SpanVerdict::NoInterior),
             "at a dual, started inside the face, none is inside: {inside:?}"
@@ -11855,12 +11850,14 @@ mod end_rule_rows {
             x0 > 2.0 * band.escalate(),
             "the start is inside the face, clear of its edge: {x0}"
         );
-        let base = joined_cubic_verdict::<f64>(x0, -1.0, &|x| x);
+        let base = joined_cubic_verdict(joined_cubic_read::<f64>(x0, -1.0, &|x| x));
         assert!(
             matches!(base, SpanVerdict::NoInterior),
             "the crossing off the face is the start's: {base:?}"
         );
-        let dual = joined_cubic_verdict(x0, -1.0, &|x| geom_core::Dual64::constant(x));
+        let dual = joined_cubic_verdict(joined_cubic_read(x0, -1.0, &|x| {
+            geom_core::Dual64::constant(x)
+        }));
         assert!(
             matches!(dual, SpanVerdict::NoInterior),
             "at a dual too: {dual:?}"
