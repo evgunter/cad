@@ -4,7 +4,7 @@ kind: issue
 title: The holed plate's top plane against its strip's fillet cylinder is decided at depth 39 and 40 of 40 at f64, and runs out of depth at Interval turned: the pair's depth is both cells' halvings together
 status: open
 opened: 2026-12-03
-priority: P0
+priority: P2
 cost: M
 ---
 
@@ -107,3 +107,7 @@ The figures are the same at `f64` and `Interval`. The mechanism this
 row names (a pair's depth counts both cells' halvings, and the plane
 needs about 22) is unchanged. What moved is the cylinder's share, and
 the window saves the two levels the table shows.
+
+## 2026-12-03: re-banded P2 (EMBEDSMOOTH orchestrator)
+
+With PR 8114 (a cylinder's window ends where the face does) the holed plate holds in every rigid pose at both scalars at the default ε, deciding at depth 37–38 of 40 (the table above). No body refuses here now; what is left is a 2–3-level margin on the same mechanism, so the row is no longer a valid body refused (P0) but a fragility of the walk's depth accounting.
