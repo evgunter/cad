@@ -226,8 +226,9 @@ mod tests {
         );
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         for file in ["real.rs", "predicate.rs", "spline/locate.rs"] {
-            let text =
-                std::fs::read_to_string(src.join(file)).expect("a scalar trait's file reads");
+            let Ok(text) = std::fs::read_to_string(src.join(file)) else {
+                panic!("{file}: a scalar trait's file reads");
+            };
             let body = text.split("#[cfg(test)]").next().unwrap_or_default();
             assert_eq!(
                 takers(body),

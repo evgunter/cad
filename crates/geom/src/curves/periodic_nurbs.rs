@@ -1113,7 +1113,8 @@ mod tests {
         let mut read = 0;
         for (t0, t1) in [(0.13, 0.71), (0.4, 1.3), (7.13, 7.92), (-3.6, -2.9)] {
             let view = dual.clamped_view((t0, t1)).unwrap();
-            let (lo, hi) = view.domain();
+            let runs: Vec<(Dual64, usize)> = view.knot_values().runs().collect();
+            let (lo, hi) = (runs[0].0, runs[runs.len() - 1].0);
             assert_eq!(
                 (lo.value, lo.deriv, hi.value, hi.deriv),
                 (t0, 0.0, t1, 0.0),
