@@ -2142,6 +2142,19 @@ pub enum ValidationError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// **Tier 3, a tied vertex undecided** (`docs/DESIGN.md`
+    /// `[topology.tiers]`): two edges leave `vertex` along one ray, one
+    /// face's corner or two faces' sides, and their curvatures are not
+    /// decided apart there ([`crate::tied_vertex`]), so whether they
+    /// part at all is not jet-determinate.
+    TiedVertexUnread {
+        /// The vertex the two leave.
+        vertex: VertexKey,
+        /// The two edges.
+        edges: [EdgeKey; 2],
+        /// Why the second order did not decide them.
+        cause: crate::TieRefused,
+    },
     /// **Tier 3, check 10.** A shell of a solid stands where the
     /// solid's OTHER shells already wind the wrong number, so a region
     /// beside it winds outside `{0, 1}`: an `Outer` shell (which adds
@@ -3236,6 +3249,26 @@ const SEPARATION: SizedDecision = SizedDecision {
     side: RefusedSide::Lever,
     no_size: None,
 };
+
+/// At a tied vertex, the two sides' second-order parting: passes where
+/// they curve apart, refuses in band; its lever is the relative
+/// curvature's reciprocal ([tolerance.epsilon]).
+const TIE: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(
+        "so the two edges either clearly leave the vertex in different directions or \
+            clearly curve apart along the one they share"
+    ),
+    size: "curvature difference",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// The ending of a tie [`TIE`] left in band, read at rest.
+fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
+    TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
+        .into()
+}
 
 /// The ending a kernel defect gets: nothing the user can change in
 /// the model repairs a body whose structure a kernel operation (or a
@@ -5086,6 +5119,33 @@ impl ValidationError {
                 ),
                 own_close(&source.margin, undecided_scalar_recourse(&source.margin))
             ),
+            Self::TiedVertexUnread { cause, .. } => match cause {
+                crate::TieRefused::InBand(source) => write!(
+                    f,
+                    concat!(
+                        geom_core::undecided!(
+                            "whether two edges that leave a vertex along one direction curve \
+                             apart there"
+                        ),
+                        ". {}"
+                    ),
+                    tie_ending(source)
+                ),
+                crate::TieRefused::Unread => write!(
+                    f,
+                    "two edges leave a vertex along one direction, and how they curve apart \
+                     there could not be read. {DEFECT}"
+                ),
+                crate::TieRefused::HigherOrder => write!(
+                    f,
+                    "two edges leave a vertex along one direction and curve alike there, so \
+                     whether they part is not decided by their curvature. {}",
+                    geom_core::move_recourse!(
+                        "so the two edges either leave the vertex in different directions or \
+                         curve apart along the one they share"
+                    )
+                ),
+            },
             Self::RingNestingUndecided { source, .. } => {
                 let (why, recourse) = classify_contain(source);
                 write!(
@@ -6451,7 +6511,7 @@ pub fn validate_geometric_certificate<
 /// facts beside what the certified half hands back, the certified half
 /// made only behind a structural half that is clean or refused by checks
 /// 11 and 12 alone (whose findings then follow the certified half's).
-fn kept_via<C, T>(
+fn kept_via<C, T: geom_core::Real>(
     structural: Result<(Option<C>, crate::Tier3Facts<T>), Vec<ValidationError>>,
     certified: impl FnOnce() -> Result<C, Vec<ValidationError>>,
 ) -> Result<(C, crate::Tier3Facts<T>), Vec<ValidationError>> {
@@ -8942,6 +9002,13 @@ pub(crate) fn tier3_local_checks_marked<
     // residue). Two DIFFERENT loops at one point are the contact arms'
     // `Vertex` shape already, so the corner arm reads each loop alone.
     // ------------------------------------------------------------------
+    // Tier 3, the tied vertex (`crate::tied_vertex`, which states what
+    // it reads and what it does not): every two sides leaving a vertex
+    // along one ray are decided apart one order down and kept, or
+    // refused. Before the corner arm, which reads the order of two tied
+    // sides at one vertex from the ties kept here (`ray_pair`).
+    // ------------------------------------------------------------------
+    crate::tied_vertex::tied_vertex_errors(body, band, facts, &mut errors);
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -9014,7 +9081,7 @@ pub(crate) fn tier3_local_checks_marked<
                 }
             }
         }
-        pinch_corner_errors(body, face_key, band, &mut errors);
+        pinch_corner_errors(body, face_key, facts, band, &mut errors);
     }
 
     // ------------------------------------------------------------------
@@ -9193,7 +9260,7 @@ fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceK
 
 /// Check 9's corner half on one face: where one of its loops passes a
 /// point key at two or more corners, each corner's wedge
-/// ([`wedge_holds`]) holds none of that loop's other sides at the
+/// ([`wedge_holds_tied`]) holds none of that loop's other sides at the
 /// point. Two LOOPS meeting at a point are the contact arms'; this
 /// reads one loop against itself. One refusal per point: the first
 /// corner, in the loop's order, found holding a side.
@@ -9214,15 +9281,17 @@ fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceK
 /// face's outward normal there ([`crate::face_normal::face_outward_normal_at`]),
 /// so a curved face is read as a planar one wherever its chart is
 /// regular: a corner of a smooth face is, to first order, a corner of
-/// its tangent plane. Silent, the residue:
+/// its tangent plane. Two of the three sides that leave one vertex
+/// along one ray, a cusp corner's own two among them, are ordered one
+/// order down about that normal from the tie tier 3 kept ([`TieReads::ray_pair`]);
+/// a pair whose tie tier 3 refused is not read again; two straight sides
+/// that coincide, and two tied sides at two vertices of one point, are
+/// read at first order, which escalates in band. Silent, the residue:
 /// - a face whose normal that door does not give: a cone at its apex,
 ///   which has none, and a NURBS or `Approx` face; a point off the
 ///   chart is check 3's, and a torus outside the ring convention check
 ///   1's;
-/// - a side on a NURBS edge, which has no departure read here;
-/// - two sides leaving along one tangent, and a cusp corner whose own
-///   two sides do: first order cannot order them, and two coincident
-///   lines there are the census's overlap.
+/// - a side on a NURBS edge, which has no departure read here.
 ///
 /// Corners are grouped by point key ([`crate::loop_points`]), so a loop
 /// passing one place at two keys within band is not read here either.
@@ -9233,17 +9302,30 @@ fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceK
 fn pinch_corner_errors<T: Decide>(
     body: &Body<T>,
     face_key: FaceKey,
+    facts: &crate::Tier3Facts<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
     if orientation_refused(errors).any(|face| face == face_key) {
         return;
     }
+    let refused: Vec<(VertexKey, [EdgeKey; 2])> = errors
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::TiedVertexUnread { vertex, edges, .. } => Some((*vertex, *edges)),
+            _ => None,
+        })
+        .collect();
+    let ties = TieReads {
+        body,
+        facts,
+        refused: &refused,
+    };
     for (lp, _) in body.proven_face(face_key).cycle_loops() {
         let corners = crate::loop_points::loop_corners(lp);
         for group in corners.groups() {
             if let Err(error) =
-                pinch_corners_at(body, face_key, corners.cycle(), group.corners(), band)
+                pinch_corners_at(&ties, face_key, corners.cycle(), group.corners(), band)
             {
                 errors.push(error);
             }
@@ -9392,12 +9474,13 @@ pub(crate) fn corner_normal<T: Decide>(
 /// half-edges of `cycle` at the indices `group` carries: the first
 /// corner found holding another side, or whose reading escalated.
 fn pinch_corners_at<T: Decide>(
-    body: &Body<T>,
+    ties: &TieReads<'_, T>,
     face_key: FaceKey,
     cycle: &[HalfEdgeKey],
     group: &[usize],
     band: Band,
 ) -> Result<(), ValidationError> {
+    let body = ties.body;
     let corners = point_corners(body, cycle, group);
     // Every (corner, other side) pair to read. A side that IS one of
     // the corner's own two half-edges is skipped: it lies on the
@@ -9410,7 +9493,7 @@ fn pinch_corners_at<T: Decide>(
                     continue;
                 }
                 if let (Some(a), Some(b), Some(d)) = (a, b, d) {
-                    pairs.push((vertex, a, b, edge, d));
+                    pairs.push((vertex, a, b, edge, d, [out_he, in_he, he]));
                 }
             }
         }
@@ -9429,15 +9512,23 @@ fn pinch_corners_at<T: Decide>(
     else {
         return Ok(());
     };
-    for (vertex, a, b, edge, d) in pairs {
-        let crossed = wedge_holds(nrm, a, b, d, band).map_err(|source| {
-            ValidationError::PinchCornerEscalated {
-                face: face_key,
-                vertex,
-                source,
-            }
-        })?;
-        if crossed {
+    let order = |x, y| ties.ray_pair(nrm, x, y, band);
+    for (vertex, a, b, edge, d, [out_he, in_he, he]) in pairs {
+        let escalated = |source| ValidationError::PinchCornerEscalated {
+            face: face_key,
+            vertex,
+            source,
+        };
+        let tied = TiedPairs {
+            turn: order(out_he, in_he).map_err(escalated)?,
+            after: order(out_he, he).map_err(escalated)?,
+            before: order(he, in_he).map_err(escalated)?,
+        };
+        // A tie tier 3 refused is that refusal's: not read again here.
+        if [tied.turn, tied.after, tied.before].contains(&RayPair::Refused) {
+            continue;
+        }
+        if wedge_holds_tied(&PINCH_CORNER, nrm, a, b, d, tied, band).map_err(escalated)? {
             return Err(ValidationError::PinchCornerCrossed {
                 face: face_key,
                 vertex,
@@ -9446,6 +9537,81 @@ fn pinch_corners_at<T: Decide>(
         }
     }
     Ok(())
+}
+
+/// What check 9's corner arm reads two sides' ties from: the body, the
+/// ties tier 3 kept, and the pairs it refused.
+struct TieReads<'a, T: Real> {
+    body: &'a Body<T>,
+    facts: &'a crate::Tier3Facts<T>,
+    refused: &'a [(VertexKey, [EdgeKey; 2])],
+}
+
+impl<T: Decide> TieReads<'_, T> {
+    /// **What check 9's corner arm reads of two sides `x`, `y` leaving
+    /// one point** ([`RayPair`]), about the corner's normal `nrm`:
+    /// apart where they leave along two rays
+    /// ([`crate::tied_vertex::tied`]); at one vertex, ordered by the tie
+    /// tier 3 kept ([`crate::tied_vertex::turn_of`]), or refused where
+    /// tier 3 refused it; otherwise unread (two straight sides that
+    /// coincide, two at two vertices of one point, a side with no
+    /// carrier).
+    ///
+    /// # Errors
+    ///
+    /// The kept tie's turn about `nrm` in band, which escalates as the
+    /// corner's own reading does.
+    fn ray_pair(
+        &self,
+        nrm: geom_core::Vec3<T>,
+        x: HalfEdgeKey,
+        y: HalfEdgeKey,
+        band: Band,
+    ) -> Result<RayPair, Indeterminate> {
+        let (Some(lx), Some(ly)) = (
+            crate::tied_vertex::leaving(self.body, x),
+            crate::tied_vertex::leaving(self.body, y),
+        ) else {
+            return Ok(RayPair::Unread);
+        };
+        if !crate::tied_vertex::tied(&lx, &ly, band) {
+            return Ok(RayPair::TwoRays);
+        }
+        let (Some(vx), Some(vy)) = (
+            self.body.half_edges.get(x).map(|h| h.start),
+            self.body.half_edges.get(y).map(|h| h.start),
+        ) else {
+            return Ok(RayPair::Unread);
+        };
+        if vx != vy {
+            return Ok(RayPair::Unread);
+        }
+        let edges = [lx.edge, ly.edge];
+        if self
+            .refused
+            .iter()
+            .any(|&(v, [p, q])| v == vx && ([p, q] == edges || [q, p] == edges))
+        {
+            return Ok(RayPair::Refused);
+        }
+        let Some((tie, flip)) = self
+            .facts
+            .ties(vx)
+            .iter()
+            .find_map(|tie| match tie.sides() {
+                s if s == [x, y] => Some((tie, false)),
+                s if s == [y, x] => Some((tie, true)),
+                _ => None,
+            })
+        else {
+            return Ok(RayPair::Unread);
+        };
+        match crate::tied_vertex::turn_of(tie, nrm, band) {
+            Ok(sign) => Ok(RayPair::Ordered(if flip { sign.flip() } else { sign })),
+            Err(crate::TieRefused::InBand(diag)) => Err(diag),
+            Err(crate::TieRefused::Unread | crate::TieRefused::HigherOrder) => Ok(RayPair::Unread),
+        }
+    }
 }
 
 /// The other half of `he`'s edge.
@@ -9491,19 +9657,9 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
     Some((he, h.edge, departure))
 }
 
-/// Whether `d` lies strictly inside the wedge swept counterclockwise
-/// about `n` from `a` to `b`, all three departures from one point. Each
-/// sign is a lever: `n · (x × y) / |x|`, how far `y`'s tip stands off
-/// `x`'s line, so it is levered at `y`'s length; where `y` is known only
-/// between two scalings ([`Departure::Between`]) the sign is read at
-/// both and taken only where they agree, their straddle refusing as an
-/// in-band sign does. A side along either bound is not inside, and a
-/// wedge whose bounds leave along one tangent is a cusp, not read.
-///
-/// # Errors
-///
-/// The escalation of a sign the verdict needed, or the straddle of its
-/// two readings.
+/// [`wedge_holds_named`] under tier 3's pinch-corner names, for the
+/// rows that read it alone.
+#[cfg(test)]
 fn wedge_holds<T: Decide>(
     n: geom_core::Vec3<T>,
     a: impl Into<Departure<T>>,
@@ -9514,21 +9670,93 @@ fn wedge_holds<T: Decide>(
     wedge_holds_named(&PINCH_CORNER, n, a, b, d, band)
 }
 
-/// Tier 3's pinch-corner names ([`wedge_holds`]).
+/// Tier 3's pinch-corner names ([`wedge_holds_named`]).
 const PINCH_CORNER: WedgeNames = crate::rows::PINCH_CORNER;
 
-/// [`wedge_holds`] under the caller's predicate names: the same reading,
-/// asked of another question.
+/// Whether `d` lies strictly inside the wedge swept counterclockwise
+/// about `n` from `a` to `b`, all three departures from one point. Each
+/// sign is a lever: `n · (x × y) / |x|`, how far `y`'s tip stands off
+/// `x`'s line, so it is levered at `y`'s length; where `y` is known only
+/// between two scalings ([`Departure::Between`]) the sign is read at
+/// both and taken only where they agree, their straddle refusing as an
+/// in-band sign does. A side along either bound is not inside. Under
+/// the caller's predicate names.
 ///
 /// # Errors
 ///
-/// The escalation of a sign the verdict needed.
+/// The escalation of a sign the verdict needed, or the straddle of its
+/// two readings.
 pub(crate) fn wedge_holds_named<T: Decide>(
     names: &WedgeNames,
     n: geom_core::Vec3<T>,
     a: impl Into<Departure<T>>,
     b: impl Into<Departure<T>>,
     d: impl Into<Departure<T>>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    wedge_holds_tied(names, n, a, b, d, TiedPairs::UNREAD, band)
+}
+
+/// What a corner reading was handed about each pair of its three
+/// sides, `a` its leaving bound, `b` its arriving bound and `d` the side
+/// read ([`wedge_holds_tied`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TiedPairs {
+    /// `b` against `a`: the corner's own turn.
+    pub(crate) turn: RayPair,
+    /// `d` against `a`.
+    pub(crate) after: RayPair,
+    /// `b` against `d`.
+    pub(crate) before: RayPair,
+}
+
+impl TiedPairs {
+    /// Nothing handed: every pair read at first order.
+    pub(crate) const UNREAD: Self = Self {
+        turn: RayPair::Unread,
+        after: RayPair::Unread,
+        before: RayPair::Unread,
+    };
+}
+
+/// What a corner reading was handed about two of its sides
+/// ([`wedge_holds_tied`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RayPair {
+    /// Nothing: the pair is read at first order.
+    Unread,
+    /// They leave along two rays decided apart
+    /// ([`crate::tied_vertex::tied`] false); read at first order.
+    TwoRays,
+    /// They leave along one ray, the second counterclockwise of the
+    /// first about the corner's normal (Positive) or clockwise, one
+    /// order down.
+    Ordered(Sign),
+    /// They leave along one ray, and tier 3 refused their tie
+    /// (`TiedVertexUnread`): the corner reading does not read them.
+    Refused,
+}
+
+/// [`wedge_holds_named`], with the order of each pair of the three
+/// that leave along one ray read one order down and handed in
+/// ([`TiedPairs`]); any other pair is read at first order. A side apart from both bounds of a corner
+/// whose bounds are ordered one order down lies outside a horn and
+/// inside the whole turn but one, unread.
+///
+/// # Errors
+///
+/// As [`wedge_holds_named`].
+pub(crate) fn wedge_holds_tied<T: Decide>(
+    names: &WedgeNames,
+    n: geom_core::Vec3<T>,
+    a: impl Into<Departure<T>>,
+    b: impl Into<Departure<T>>,
+    d: impl Into<Departure<T>>,
+    TiedPairs {
+        turn,
+        after,
+        before,
+    }: TiedPairs,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let (a, b, d) = (a.into(), b.into(), d.into());
@@ -9548,12 +9776,29 @@ pub(crate) fn wedge_holds_named<T: Decide>(
             ),
         };
     let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
-    let left_as = |name, x, y| read_as(name, x, y, &off).map(|s| s == Sign::Positive);
+    let left_as = |name, x, y, tied: RayPair| match tied {
+        RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
+        RayPair::Unread | RayPair::TwoRays | RayPair::Refused => {
+            read_as(name, x, y, &off).map(|s| s == Sign::Positive)
+        }
+    };
     let (after_a, before_b) = (
-        left_as(names.after_leaving(), a, d),
-        left_as(names.before_arriving(), d, b),
+        left_as(names.after_leaving(), a, d, after),
+        left_as(names.before_arriving(), d, b, before),
     );
-    match read_as(names.turn(), a, b, &off)? {
+    // A corner whose bounds leave along one ray is, at first order, that
+    // ray: a horn holds no side apart from it, the whole turn but a horn
+    // every such side.
+    match (turn, after, before) {
+        (RayPair::Ordered(Sign::Positive), RayPair::TwoRays, RayPair::TwoRays) => return Ok(false),
+        (RayPair::Ordered(Sign::Negative), RayPair::TwoRays, RayPair::TwoRays) => return Ok(true),
+        _ => {}
+    }
+    let turned = match turn {
+        RayPair::Ordered(sign) => sign,
+        RayPair::Unread | RayPair::TwoRays | RayPair::Refused => read_as(names.turn(), a, b, &off)?,
+    };
+    match turned {
         // Under a half turn: inside both bounds.
         Sign::Positive => match (after_a, before_b) {
             (Ok(false), _) | (_, Ok(false)) => Ok(false),
@@ -15048,7 +15293,13 @@ mod tests {
             })
             .unwrap();
             let mut errors = Vec::new();
-            pinch_corner_errors(&body, bottom, band, &mut errors);
+            pinch_corner_errors(
+                &body,
+                bottom,
+                &crate::Tier3Facts::default(),
+                band,
+                &mut errors,
+            );
             let crossed = errors.iter().any(|e| {
                 matches!(e, ValidationError::PinchCornerCrossed { face, .. } if *face == bottom)
             });
@@ -15445,6 +15696,93 @@ mod tests {
             let got = wedge_holds(-n, dir(b) * 2.0, dir(a) * 3.0, dir(d) * 0.5, band).unwrap();
             assert_eq!(got, want, "mirrored a={a} b={b} d={d}");
         }
+    }
+
+    /// **A tied corner, read by the corner arm**: the whole turn but a
+    /// horn about `+x` holds a side leaving along `−x`, and the horn
+    /// itself does not, each with both sides apart from the side read
+    /// ([`RayPair::TwoRays`]) and the corner's own order handed in. Read
+    /// at first order, the opposed side's sines are zero and neither
+    /// wedge would hold it, so the whole turn's crossing would be
+    /// missed. Red if the shortcut for a side apart from a tied corner
+    /// is dropped.
+    #[test]
+    fn a_tied_corner_holds_a_side_apart_from_its_ray_as_its_order_says() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a, b, d) = (
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_core::Vec3::new(2.0, 0.0, 0.0),
+            geom_core::Vec3::new(-1.0, 0.0, 0.0),
+        );
+        let read = |turn| {
+            wedge_holds_tied(
+                &PINCH_CORNER,
+                n,
+                a,
+                b,
+                d,
+                TiedPairs {
+                    turn: RayPair::Ordered(turn),
+                    after: RayPair::TwoRays,
+                    before: RayPair::TwoRays,
+                },
+                band,
+            )
+        };
+        assert_eq!(read(Sign::Negative), Ok(true), "the whole turn but a horn");
+        assert_eq!(read(Sign::Positive), Ok(false), "the horn");
+    }
+
+    /// **The corner arm reads the cusp prism's kiss from the tie tier 3
+    /// kept**: about the cap's outward normal, the cap's two arcs leaving
+    /// the kiss vertex are ordered as the kept tie turns, the edge back
+    /// in counterclockwise of the edge out (the cap is the horn between
+    /// them), read either way round; each arc is apart from the kiss
+    /// edge; and a pair tier 3 refused is handed as refused, not read
+    /// again. Red if the arm's pair reading is not handed to the corner,
+    /// or a refused tie is read a second time.
+    #[test]
+    fn the_corner_arm_orders_the_kiss_arcs_from_the_kept_tie() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let p = crate::tier3_tests::cusp_prism(tol);
+        let geometric = crate::geometric(&p.body, tol).unwrap();
+        let v = p.t[0];
+        let nrm = corner_normal(&p.body, p.face_top, v, band)
+            .unwrap()
+            .unwrap();
+        let leaving = |e: EdgeKey| {
+            let r = p.body.get_edge(e).unwrap();
+            [r.he_plus, r.he_minus]
+                .into_iter()
+                .find(|&he| p.body.get_half_edge(he).unwrap().start == v)
+                .unwrap()
+        };
+        let (outer, inner, kiss) = (leaving(p.et[0]), leaving(p.et[2]), leaving(p.ev[0]));
+        let reads = TieReads {
+            body: &p.body,
+            facts: geometric.facts(),
+            refused: &[],
+        };
+        let along = reads.ray_pair(nrm, inner, outer, band).unwrap();
+        let back = reads.ray_pair(nrm, outer, inner, band).unwrap();
+        assert_eq!(
+            along,
+            RayPair::Ordered(Sign::Negative),
+            "the cap's turn, out from in"
+        );
+        assert_eq!(back, RayPair::Ordered(Sign::Positive), "and in from out");
+        assert_eq!(reads.ray_pair(nrm, outer, kiss, band), Ok(RayPair::TwoRays));
+        let refused = [(v, [p.et[2], p.et[0]])];
+        let reads = TieReads {
+            refused: &refused,
+            ..reads
+        };
+        assert_eq!(
+            reads.ray_pair(nrm, outer, inner, band),
+            Ok(RayPair::Refused)
+        );
     }
 
     /// Escalation fires in band and not otherwise: a side whose lever

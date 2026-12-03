@@ -195,7 +195,10 @@ fn the_not_maximal_refusal_cites_the_circle_on_its_operand() {
 /// **(c)**: a circle that spans less than the band reads the same: a
 /// disc whose diameter lies in the middle of the run's ambiguity band,
 /// in a 1 m top. The pair is read at the top's reach, so its
-/// orientation is decided and the disc is one face with the top.
+/// orientation is decided and the disc is one face with the top. The
+/// circle's own two ends, which leave its one vertex, are not decided
+/// apart at its own extent, inside the band, so tier 3 refuses that tie
+/// too (`TiedVertexUnread`, `[topology.tiers]`'s tied vertex), first.
 #[test]
 fn an_edge_spanning_less_than_the_band_reads_at_the_pairs_reach() {
     let tol = Tol::witness();
@@ -203,7 +206,24 @@ fn an_edge_spanning_less_than_the_band_reads_at_the_pairs_reach() {
     let diameter = (band.zero() + band.escalate()) / 2.0;
     let (body, top, _) = disc_in_top(1.0, diameter / 2.0);
     let (rested, circle) = circle_at_rest(&body, top, 1.0, diameter / 2.0);
-    assert_one_plane("a disc inside the band", rested, circle);
+    let found = topo::finish(topo::Built::of(rested.clone()), tol)
+        .expect_err("the disc in a top is not finished");
+    assert!(
+        matches!(
+            found.as_slice(),
+            [
+                topo::ValidationError::TiedVertexUnread { edges: [a, b], .. },
+                topo::ValidationError::MergeableFacesAtRest { edge, .. },
+            ] if [*a, *b, *edge] == [circle; 3]
+        ),
+        "a disc inside the band: tier 3 refuses the circle's ends and reads the pair one plane: {found:?}"
+    );
+    let err = topo::test_support::maximal_faces_gate(&rested, Operand::A, tol)
+        .expect_err("the gate refuses the operand");
+    assert!(
+        matches!(err, BooleanError::NonMaximalFaces { operand: Operand::A, edge } if edge == circle),
+        "a disc inside the band: the operand gate: {err:?}"
+    );
 }
 
 /// `rested`, a disc in a top across `circle`, is refused at rest as one

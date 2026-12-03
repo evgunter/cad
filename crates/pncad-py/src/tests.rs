@@ -6443,6 +6443,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stale_null_face_ownership",
             "surface_datum_undecided",
             "tangent_not_intrinsic",
+            "tied_vertex_unread",
             "touch_interference",
             "transverse_not_intrinsic",
             "uncertifiable_surface",

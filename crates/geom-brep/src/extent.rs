@@ -831,9 +831,11 @@ fn sampled_reach<T: SpanLocate>(
 /// **Whether the region an edge's cover holds is the edge's own**, so a
 /// far distance or a coordinate range read off it is exact: on a line
 /// and on a circle arc, on no other kind. The one home of that split,
-/// which [`edge_reach_bounds`] and [`edge_coordinate_reach_below`] both
+/// which [`edge_reach_bounds`], [`edge_coordinate_reach_below`] and
+/// topo's arc distance floor (whether a piece walk follows the cover)
 /// read.
-fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
+#[must_use]
+pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
     match carrier {
         Curve3::Line(_) | Curve3::Circle(..) => true,
         Curve3::Ellipse(..) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {

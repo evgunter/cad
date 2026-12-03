@@ -280,6 +280,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairContactEscalated { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }

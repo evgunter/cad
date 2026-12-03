@@ -455,9 +455,63 @@ fn edge_on(
 /// Whether the floor on `carrier`'s span `(0, 1)` clears a ball of radius
 /// 1e-2 about `at`.
 fn floor_clears(carrier: &Curve3<f64>, at: Point3<f64>) -> bool {
-    crate::splitting::containment::arc_distance_floor(carrier, (0.0, 1.0), at)
-        .unwrap()
-        .clears(|gap| super::gap_clears(gap, 1e-2, band()))
+    floor_reads(carrier, (0.0, 1.0), at).1
+}
+
+/// Whether a ball of radius 1e-2 about `at` is cleared of `carrier`'s
+/// `span` by the floor's first reading alone, its cover's nearest
+/// distance (the cover door `arc_distance_floor` reads; the floor keeps
+/// that reading to itself), and whether the floor clears it.
+fn floor_reads(carrier: &Curve3<f64>, span: (f64, f64), at: Point3<f64>) -> (bool, bool) {
+    let clear = |gap| super::gap_clears(gap, 1e-2, band());
+    let cover = crate::cover::arc_cover(carrier, span).unwrap();
+    let floor = crate::splitting::containment::arc_distance_floor(carrier, span, at).unwrap();
+    (
+        clear(cover.distance_range(&geom::cover::Site::Point(at)).0),
+        floor.clears(clear),
+    )
+}
+
+/// **The touch gate clears an elliptic edge of a ball inside the ellipse
+/// away from the arc, and not of a ball the arc enters**
+/// ([`edge_clear_of_ball`]). The edge is [`elliptic_edge`]'s, the arc
+/// `t ∈ [0.3, 1.2]` of [`section`] (semi-axes 2 and 1); in its plane the
+/// arc runs from `(1.91, 0.30)` to `(0.72, 0.93)`. The ball of radius
+/// 1e-2 about the plane's point `(1.0, 0.45)` lies in the edge's box, so
+/// the box does not answer, and in the cover's annulus (polar radius
+/// 1.10 between 1 and 2, polar angle 0.42 within the arc's), so the
+/// cover does not either; it is 0.2 inside the ellipse, and the arc's
+/// pieces clear it. About the ellipse's point at `t = 1.204`, past the
+/// arc's end by 0.0045, the gate does not clear.
+#[test]
+fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from_it() {
+    let (body, edge) = elliptic_edge(false);
+    let carrier = section(false);
+    let tilt = core::f64::consts::FRAC_PI_3;
+    let at = Point3::origin()
+        + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.0
+        + Vec3::new(0.0, 1.0, 0.0) * 0.45;
+    assert!(
+        boxes::edge_box(&body, edge, boxes::sweep_pad(band())).overlaps(&boxes::centred_box(
+            at,
+            1e-2,
+            boxes::sweep_pad(band())
+        )),
+        "the ball inside the ellipse lies in the edge's box"
+    );
+    assert!(
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        "the gate does not clear the elliptic edge of the ball inside the ellipse"
+    );
+    assert_eq!(
+        floor_reads(&carrier, (0.3, 1.2), at),
+        (false, true),
+        "the cover does not clear the ball inside the ellipse, and the pieces do"
+    );
+    assert!(
+        !edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap(),
+        "the gate clears the elliptic edge of a ball its end enters"
+    );
 }
 
 /// **A ball beside a spline or spiric edge, inside the ball that holds

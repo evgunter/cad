@@ -2051,14 +2051,18 @@ pub(crate) mod tests {
     /// The chart window a face's own stored caches state — the SAME
     /// walk `face_box` runs, entered here so a row can see the window
     /// itself. Not a second spelling: both go through
-    /// [`face_window_steps`] and [`torus_chart_window`].
+    /// [`face_window_steps`] and [`periodic_chart_window`].
     fn read_window(
         body: &Body<f64>,
         face: FaceKey,
         major: f64,
         minor: f64,
     ) -> Option<TorusWindowPair<f64>> {
-        torus_chart_window(&face_window_steps(body, face), major, minor)
+        periodic_chart_window(
+            &face_window_steps(body, face),
+            ChartChannels::ring(major, minor),
+        )
+        .and_then(ChartWindow::both)
     }
 
     /// A torus face bounded by two LONE full-meridian circles
@@ -2212,7 +2216,8 @@ pub(crate) mod tests {
             // them one at a time, on real caches.
             let steps = face_window_steps(&body, face);
             assert!(
-                torus_chart_window(&[steps[0].clone()], major, minor).is_none(),
+                periodic_chart_window(&[steps[0].clone()], ChartChannels::ring(major, minor))
+                    .is_none(),
                 "the WRAP guard alone must refuse the outer loop, which closes by \
                  going once round `v` (forward={forward})"
             );
@@ -2220,11 +2225,16 @@ pub(crate) mod tests {
                 torus_wall(center, axis, u_ref, major, minor, (0.3, 1.9), (-0.7, 0.8));
             let ok = face_window_steps(&wall, wall_face);
             assert!(
-                torus_chart_window(&[ok[0].clone()], major, minor).is_some(),
+                periodic_chart_window(&[ok[0].clone()], ChartChannels::ring(major, minor))
+                    .is_some(),
                 "that same wall windows as ONE loop"
             );
             assert!(
-                torus_chart_window(&[ok[0].clone(), ok[0].clone()], major, minor).is_none(),
+                periodic_chart_window(
+                    &[ok[0].clone(), ok[0].clone()],
+                    ChartChannels::ring(major, minor)
+                )
+                .is_none(),
                 "the RING guard alone must refuse it as TWO — a second loop can be \
                  pinned on another branch, and the hull would bound neither"
             );
@@ -2326,12 +2336,19 @@ pub(crate) mod tests {
     fn a_torus_windows_slack_is_guarded_by_the_bound_it_rests_on() {
         use core::f64::consts::PI;
         let (major, minor) = (2.0, 0.5);
-        let (su, sv) = torus_window_slack(1e-9, major, minor).expect("a certified envelope");
+        let slack = |envelope: f64, major: f64, minor: f64| {
+            let ring = ChartChannels::ring(major, minor);
+            Some((
+                chord_slack(envelope, ring.u?)?,
+                chord_slack(envelope, ring.v?)?,
+            ))
+        };
+        let (su, sv) = slack(1e-9, major, minor).expect("a certified envelope");
         assert!((su - PI * 1e-9 / (major - minor)).abs() < 1e-24, "{su:?}");
         assert!((sv - PI * 1e-9 / minor).abs() < 1e-24, "{sv:?}");
         // At the guard's edge on both channels at once (`R − r = r`).
         let edge = 0.25 * (1.0 - 1e-12);
-        let (su, sv) = torus_window_slack(edge, 1.0, 0.5).expect("inside both guards");
+        let (su, sv) = slack(edge, 1.0, 0.5).expect("inside both guards");
         for (what, slack, rho) in [("u", su, 0.5), ("v", sv, 0.5)] {
             let spanned = 2.0 * (edge / rho).asin();
             assert!(
@@ -2341,9 +2358,9 @@ pub(crate) mod tests {
         }
         // Past the tube bound `r/2`, and past the ring bound
         // `(R − r)/2`, in turn — each alone must refuse.
-        assert!(torus_window_slack(minor * 0.5 + 1e-9, major, minor).is_none());
+        assert!(slack(minor * 0.5 + 1e-9, major, minor).is_none());
         assert!(
-            torus_window_slack((major - minor) * 0.5 + 1e-9, major, major - 1e-3).is_none(),
+            slack((major - minor) * 0.5 + 1e-9, major, major - 1e-3).is_none(),
             "the ring bound refuses on its own"
         );
     }
