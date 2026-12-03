@@ -2,12 +2,14 @@
 id: a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door
 kind: unit
 title: A stretch of a span near a face's boundary is read by the boundary pass and the placement door, the pass carrying each end meeting's stretch
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P0
 cost: H
 refs: [a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band, one-end-rule-for-every-lane]
 branch: splice/stretch-reading
+closed: 2026-12-03
+pr: 8039
 ---
 
 
@@ -44,3 +46,25 @@ Filed by the SPLICE orchestrator from the design fork "what a span end owns in t
 - **The sweep's other readers of a trimmed face** read the same way: the spline count (`reduce::composite_count`, through `joined_on_face`), the covered posture (`reduce::covered_posture`: the root at its own place, no trim), and the planar lane's `end_owned_tangencies`, which sets a joined touch aside by its own belly reading beside an end on the face. Both lanes read `face_crossings` (`reduce::span_verdict`).
 - **The readers of `cross` that read no trim**: the split plane (`classify::edge_roots`: that end's vertex's record), the bisector planes (`factored_crossing`: the root at its own place, since it holds each end to its vertex's distance; reading the joined end as an end there panicked downstream on a vertex `1.1ε` off its carrier), the region doors and the co-surface arm, `ring_path`, `trace` (the piece's end stands on the carrier), the census's point touch (the touch's own point, where it is decided inside the span), and the two ray readers (a graze).
 - **Two readers of an end's stretch against a face's boundary keep instruments of their own**, found in the sweep and not touched: `reduce::junction_end_window` (its "Below `σ*`" paragraph gives a root of the spread within the band of the rim to the vertex's placement, by a concavity bound) and `rim_wedge`'s seam-cover candidates (a root not decided strictly inside an edge is read as its end; a candidate generator, never a verdict). The one stretch reading is where they would meet the rule.
+
+## Closed (2026-12-03, PR 8039)
+
+Built to Ev's ruling on PR 7887, after a dual review and three fix passes.
+
+- **The stretch.** `curve_face::stretch::stretch` reads each meeting's stretch. Probes go out at Kε/4·2^k and at the span's end, then bisect.
+- **The pass.** `located_stretched` is the boundary pass with every meeting carrying its stretch.
+- **One walk.** `topo::boolean::carrier_touch::Walk` is the one walk. The off-face reading's clusters and `stretch_reading`'s run reading are its two visitors, and `face_reading`'s twin localizer is gone.
+- **The cut.** It classes roots End, Meeting or Free by `proved_order`.
+- **An end's piece** is withheld wherever a second meeting lies in its reach, the reach's own end included.
+- **A free run** joins on a decided `|d| ≤ ε` and is placed once.
+- **The soundness step** (`d + ε ≤ 2ε < 3Kε/4`) is written once, against what the code decides.
+- **`joined_on_face`** drops the own-place fallback; `RunRead::at` answers `On`/`Past`/`Unproved`.
+
+**Residue, filed:**
+- `the-lying-on-reading-and-the-overlap-witness-do-not-read-a-run-through-the-stretch-reading` (P2);
+- `a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone` (P3; the 1e-12 hold is the walk's piece budget once the ball arm is gone);
+- green `a-sort-comparator-reads-an-unordered-pair-as-equal` (P3).
+
+**Unpinned, and listed in the PR body:**
+- `in_reach` in a run's admission (M10);
+- `At::Unproved`, which f64 cannot reach.

@@ -2,11 +2,12 @@
 id: curved-presentation-reads-plane-and-cylinder-images-only
 kind: issue
 title: The curved presentation reads a harmonic image on a plane or a cylinder only, so a Projected image (a hyperbola or parabola section of a cone), a Villarceau circle, a non-coordinate harmonic image on a torus, and a spiric, fitted or general image still refuse at depth 0
-status: dispatched
+status: closed
 opened: 2026-10-29
 priority: P0
 cost: H
-branch: embedchart/chart-image
+closed: 2026-12-03
+pr: 8050
 ---
 
 ## Finding
@@ -205,3 +206,38 @@ Re-measured on main and stuck-typing's head (`embedchart/remeasure-main-b`, `-st
 Two designers weighed the question on one problem statement (`briefs/design-curved-presentation.md` on `embedchart/briefs`, `89311c9b1f`) and **agreed**, independently, both at `likely`: a curved presentation reads the face's own chart image — the stored pcurve row on a curved face, and on a plane (which stores no rows, geom-brep's C4) the image `geom_brep` derives when asked (`chart_pcurve_over`, as `posed_use` already does) — and every fact the certificate reads about that image comes from `geom_brep`: its box over a piece (`Pcurve::chart_box`, which exists for every kind), a **new signed per-axis derivative box over a piece** (of which `Pcurve::speed_bound` becomes the magnitude), and whether the form is defined past the span. The certificate's own copies (`ChartCurve`'s per-kind `on`/`rate`, `plane_conic`, `clearance::curve_of`) go; `ChartCurve` becomes the lifted row and its period shift; `clearance::row_of` reads `chart_box`, so `Boundary::extent` stops being `None` for faces bounded by `Projected`, spiric-cap, `Fitted` or `General` rows; a closed edge's join and the step onto the same curve's next arc are read across the lift's joints (the next lap is the same row shifted by its closing deck element), not by running a formula past its span; every image kind is read or refused with a typed reason (a `Fitted` image with no derivative bound yet, a rational `General`, a projected piece on a chart's singular set); the separator value along an image (`Curved::psi`) becomes optional. Rejected: enclosing the 3-D carrier through the chart's inverse inside `injective.rs` (the trace's probe), which re-derives the row in the wrong crate, re-decides branches the row stored, puts a `Fitted`/`General` curve where the extent is not, and has no join; and row-based arms written in `injective.rs`, the right source in the wrong home. Grounds: geom-brep C4 ("a row is its placed image"; a lifted copy is the row with a deck element) and DESIGN's "a loop's position in its face's chart is its lift"; no ratified text changes. It subsumes PCERT's duplication row, claimed into this unit.
 
 Not put to Ev: the designers agree and the answer elaborates ratified text without changing it (orchestration model: a faithful elaboration self-merges with its writeup; Ev reviews the backlog). Open for the unit to settle and state: where `sign_on` allows for a spline row lying off its carrier by the carrier's incidence; whether a 64th of the span is tight enough for a projected row's derivative box; the plane corner readings' frame map for a general row (an interval combination of the two axes' boxes); whether the run past a vertex is needed where the next edge is another curve (the corner rows' to measure). Villarceau and focal images become readable at no cost but no witness reaches them: a positive and a negative body row before admitting them.
+
+## Decided: a corner reads a row only over its own span (EMBEDCHART, 2026-12-03)
+
+**The question** came from PR 8050: may a corner read a chart row past its end, where the row (projected, NURBS) has no form beyond the vertex? PR 8050 refuses such a run (`Structural`). That refusal is what keeps both cone cavities refusing.
+
+**Designers**: two, both Opus during the Fable outage. A `session_01BJC3B1sueqyQRepMKqHjrB`, probe `embedchart/design-rpe-A` `27e36bd54`. B `session_01BJC3B42qitGaQ3A6qp8cKZ`, probe `embedchart/design-rpe-B` `6baa23e35`. They had one problem statement (`briefs/design-run-past-end.md`) and no candidate answers. Draws are on `analysis/design-fork/run-past-end`. They agreed independently, both `likely`.
+
+**Decided:**
+- **Never read a row past its end, not even through a formal extension.**
+  - A designed extension (end-span polynomial or end tangent) is signed by no separator: the graph separator's piece stays in the span, a plane needs the whole conic, and `Form::Row` gives no carrier value.
+  - It could be made sound only by a curve lying on both surfaces past the vertex, which a non-closed-form row does not have.
+- **Read the corner on the boundary itself, stopping at the vertex.** Which reading applies depends on how the other edge `O` leaves the vertex `V` along the column axis:
+  - **Fold-back (new).** `O` does not advance past `V`'s column and is decided to leave onto the face's side. Then the face has no point past that column. The presented region `R` stops at `V`'s column, and the curve is read up to `V`. Its zero is the curve within its own span, signed by any separator that vanishes on it (the graph separator over the carrier's own span).
+  - **One run (exists).** `O` advances past the column. The curve up to `V`, then `O`, read as one run, at any angle.
+  - **Otherwise:**
+    - `O` turning back reflex, or undecided → `Structural` or `Local`, as today;
+    - `O` curved, or the curve's own next arc → unchanged, out of scope.
+- **Closed forms (harmonic, spiric, focal) keep their continuation.** It is a real curve on both surfaces. B measured dropping it for every row on a 60-test census sample: 196 asks lose `Embedded` and nothing gains.
+- **Rejected: keep refusing, reading by the run only.** It fails on these bodies. The cone's other edge is a rim in `V`'s own column; measured, 0 of 4 and 0 of 3 asks.
+
+**Measured** (both probes): the cavities' cap × cone pair across the hyperbola certifies — wedge 4 of 4 asks, frustum 3 of 3 when the pair is asked alone. The whole solids then refuse first at the outer cone × cavity cone distance walk (EMBEDWALK's), as the trace predicted.
+
+**Not put to Ev, my call.** The designers agree, and no ratified text changes: DESIGN and the crate pages are silent on reading past a span, and this elaborates the "Decided" section above. It is reversible, since the fold-back adds a reading and removes none. The alternative was an `[ev]` PR holding a P0 for an agreed answer. Ev reviews it retroactively from this section and the log.
+
+**Built by** `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it` (unit `embedchart/fold-back`).
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+PR 8050 (`embedchart/chart-image`, merged at head `eea8d9b606`) builds the decided design. A curved presentation reads the face's own lifted chart row (`ChartCurve` over `Arc<Pcurve<Interval>>`): its enclosures come from `chart_box`, and its rates from `Pcurve::rate_box` in `geom_brep`. Projected, spiric-cap, fitted and general rows are presented by their enclosures (`Form::Row`), and a closed row that is not a closed form is read across the lift's joint (`ChartCurve::deck`/`wind`).
+
+The residue is on its own rows:
+- **The cone cavities**: a corner reading a row past its end, decided above. Row `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it`, unit `embedchart/fold-back`.
+- **A cone's hyperbola or parabola section** is minted as a projected row while it is an exact conic: `work/embedcone/`, P2.
+- **The plane image** is rebuilt per cell: `work/embedchart/`, P2.
+- **The geom-brep / certificate double spelling, re-scoped to its residue**: `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, standing alone).

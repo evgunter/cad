@@ -255,7 +255,7 @@ fn a_span_through_a_cones_apex_is_through() {
             found
                 .meetings
                 .iter()
-                .all(|m| (m.point - Point3::origin()).norm() > band().escalate()),
+                .all(|m| (m.place.point() - Point3::origin()).norm() > band().escalate()),
             "{label}: the apex is no meeting: {:?}",
             found.meetings
         );

@@ -1839,3 +1839,16 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **The quadric Lane arm is kept, by the brief's own escape clause.** Dropping it turns five rows red at 1e-12 that are green on main (four topo `boxes::tests` rows and sweep's `session_box_reach`). Each is `KernelLimit` on a cylinder's circular edge. The m10/sym counts returned to the pre-fix-pass values and were re-measured.
   - **The rest is taken:** the M2t-killing row, the GERM-filed doc-link red, the kissing-tori acceptance traced, and S1–S8.
 - 2026-12-02 22:10Z — **State sync for PR 7923:** closed `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice`. The model-comparison row is the last commit.
+- 2026-12-03 02:58Z — **PR 8039 fix pass 3 accepted** (head `7afc506b`, CI run 47017006137, every job completed). This was the orchestrator's read.
+  - **The commit:** `2e3d16fa` adds only rows. The crossing row reads just inside each end of `within` and between `within` and `reach`, and the lane saw M3b go red.
+  - **The body:** lists M10 as unpinned, the broader second-meeting hold, and the hug-and-bulge case resting on `meet`'s candidate generator.
+  - **CI:** the kernel reds are exactly main's five filed rows, checked from the job log. The tools and demos reds are main's.
+- 2026-12-03 02:58Z — **State sync for PR 8039:**
+  - closed `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` and `a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band`;
+  - `curved-demo-joins-build` no longer blocks on the seam, and klein walls 3 and 4 now stop at the NURBS × cone germ frame;
+  - the lying_on/edge_witness residue was already filed by the lane;
+  - the model-comparison row rides as the last commit.
+- 2026-12-03 06:15Z — **PR 8068 fix pass accepted** (head `67a5b560`, CI run 47043730837: lint green; demos red only on main's impeller digest, checked from the job log). This was the orchestrator's read.
+  - **Taken:** every item. One retire line per branch; the 1e-12 caption; the "then" cell worded as an analogy; the both-joined claim dropped; the pin wording made true; one private pin helper.
+  - Not re-run at 1e-9; that branch's logic is unchanged.
+- 2026-12-03 06:15Z — **State sync for PR 8068:** the unit row is parked on `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`, as the PR leaves it. The model-comparison row rides as the last commit.
