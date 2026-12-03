@@ -2447,11 +2447,9 @@ fn face_extent(
             let Some(iso) = u.iso.filter(|iso| iso.at.is_certified()) else {
                 return true;
             };
-            let Some(sigma) = face_side(u, iso, b.orientation()) else {
-                return true;
-            };
             let (lo, hi) = extent[iso.held.index()];
-            let Some(line) = placed(surface, iso, sheet, (lo, hi)) else {
+            let Ok((sigma, line)) = placed_line(surface, u, iso, b.orientation(), sheet, (lo, hi))
+            else {
                 return true;
             };
             let slack = chart_slack(&[lo, hi]);
@@ -2768,6 +2766,43 @@ fn sheets(
         }
     }
     Ok(Sheets::On(on))
+}
+
+/// Why an edge use's line has no place in a chart span ([`placed_line`]).
+enum Unplaced {
+    /// The face's side of it is not read ([`face_side`]).
+    NoSide,
+    /// It lies on a periodic axis whose sheet is unknown ([`placed`]).
+    NoSheet,
+    /// Its placed enclosure is not certified.
+    Uncertified,
+}
+
+/// **An edge use's coordinate line, placed for the chart span `span` of
+/// its held axis, and the side of it the face is on** ([`face_side`]'s
+/// sign, [`placed`]'s line): the one placing the chart presentation
+/// clips by, [`beside_line`] asks its wall off and [`face_extent`]
+/// checks the extent against.
+fn placed_line(
+    surface: &Surface<Interval>,
+    u: &Use,
+    iso: Iso,
+    orientation: PolygonOrientation,
+    sheet: [Sheet; 2],
+    span: (f64, f64),
+) -> Result<(f64, Interval), Unplaced> {
+    let sigma = face_side(u, iso, orientation).ok_or(Unplaced::NoSide)?;
+    let line = placed(surface, iso, sheet, span).ok_or(Unplaced::NoSheet)?;
+    if !line.is_certified() {
+        return Err(Unplaced::Uncertified);
+    }
+    Ok((sigma, line))
+}
+
+/// The smallest rectangle holding the rectangles `a` and `b`.
+fn hull_of(a: ((f64, f64), (f64, f64)), b: ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
+    let hull = |p: (f64, f64), q: (f64, f64)| (p.0.min(q.0), p.1.max(q.1));
+    (hull(a.0, b.0), hull(a.1, b.1))
 }
 
 /// **Where an edge's line lies in a cell's chart**: on a periodic axis,
@@ -3340,19 +3375,19 @@ fn present_chart_in<'a>(
                 }
                 continue;
             }
-            let Some(sigma) = face_side(u, iso, b.orientation()) else {
-                return Err(unread(ei, near_edges));
-            };
-            // A line on a periodic axis whose sheet is unknown has no
-            // place, at any depth.
-            let Some(line) = placed(piece.surface, iso, sheet, (lo, hi)) else {
-                return Err(Unpresented::Structural(Stuck::Edge(ei)));
-            };
-            // Every read below, and the merge's folds, see only a
-            // certified line.
-            if !line.is_certified() {
-                return Err(Unpresented::Local);
-            }
+            let (sigma, line) =
+                match placed_line(piece.surface, u, iso, b.orientation(), sheet, (lo, hi)) {
+                    Ok(placed) => placed,
+                    Err(Unplaced::NoSide) => return Err(unread(ei, near_edges)),
+                    // A line on a periodic axis whose sheet is unknown has
+                    // no place, at any depth.
+                    Err(Unplaced::NoSheet) => {
+                        return Err(Unpresented::Structural(Stuck::Edge(ei)));
+                    }
+                    // Every read below, and the merge's folds, see only a
+                    // certified line.
+                    Err(Unplaced::Uncertified) => return Err(Unpresented::Local),
+                };
             let side = Side::of(iso.held, sigma > 0.0);
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
@@ -4399,7 +4434,10 @@ fn beside_line<'a>(
     let cell = (piece.u, piece.v);
     let periodic = periodic_axes(piece.surface);
     // `S`'s line, placed as the reading placed it, and the side of it
-    // the face is on: `W` strictly there over `R` and the cell.
+    // the face is on: `W` strictly there over `R` and the cell. `S` is
+    // the reading's only line, so no clip merges with it. Only
+    // presentation rows reach this with a wall beside; no body row of
+    // `topo`'s suite does, a measurement nothing guards.
     let lines = b
         .edges
         .get(s)?
@@ -4407,13 +4445,19 @@ fn beside_line<'a>(
         .iter()
         .map(|u| {
             let iso = u.iso?;
-            let sigma = face_side(u, iso, b.orientation())?;
-            let line = placed(piece.surface, iso, sheet, iso.held.of(cell))?;
+            let (sigma, line) = placed_line(
+                piece.surface,
+                u,
+                iso,
+                b.orientation(),
+                sheet,
+                iso.held.of(cell),
+            )
+            .ok()?;
             Some((Side::of(iso.held, sigma > 0.0), line))
         })
         .collect::<Option<Vec<_>>>()?;
-    let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
-    let whole = (hull(r.x, cell.0), hull(r.y, cell.1));
+    let whole = hull_of((r.x, r.y), cell);
     paths
         .iter()
         .all(|(h, span)| {
@@ -8432,8 +8476,9 @@ fn present_line_corner<'a>(
         band,
     )?;
     if !beside.is_empty() {
-        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
-        let whole = (hull(x, cell.0), hull(y, cell.1));
+        // Only presentation rows reach this with a wall beside; no body
+        // row of `topo`'s suite does, a measurement nothing guards.
+        let whole = hull_of((x, y), cell);
         let side = Side::of(held, sigma > 0.0);
         let periodic = periodic_axes(surface);
         let on_face_side = |h: &ChartCurve, span| wall_past(h, span, periodic, whole, side, line);
