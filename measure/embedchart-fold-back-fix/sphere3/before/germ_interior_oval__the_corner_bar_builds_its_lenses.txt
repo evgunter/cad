@@ -1,0 +1,31 @@
+
+running 1 test
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 714, violated: 0, within: 0, refused: 0, splits: 711, outside: 0, certified: 160, by_kind: 2, abandoned: 0 } ms=251
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPREFUSE site=refuse depth=10 r=Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(8v5)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(8v5)), arm: Departure }) receipt=CellReceipt { candidates: 43, discharged: 478, violated: 0, within: 0, refused: 1, splits: 707, outside: 0, certified: 28, by_kind: 10, abandoned: 271 } ms=2937
+TMPREFUSE site=refuse depth=11 r=Uncertified { a: FaceKey(2v7), b: FaceKey(8v3), shared: Edge(EdgeKey(18v1)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(8v3), shared: Edge(EdgeKey(18v1)), arm: Departure }) receipt=CellReceipt { candidates: 9, discharged: 75, violated: 0, within: 0, refused: 1, splits: 100, outside: 40, certified: 4, by_kind: 4, abandoned: 33 } ms=1541
+TMPREFUSE site=refuse depth=11 r=Uncertified { a: FaceKey(1v9), b: FaceKey(11v1), shared: Edge(EdgeKey(22v1)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(11v1), shared: Edge(EdgeKey(22v1)), arm: Departure }) receipt=CellReceipt { candidates: 9, discharged: 75, violated: 0, within: 0, refused: 1, splits: 99, outside: 40, certified: 4, by_kind: 4, abandoned: 32 } ms=1487
+TMPREFUSE site=refuse depth=11 r=Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(5v7)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(5v7)), arm: Departure }) receipt=CellReceipt { candidates: 25, discharged: 312, violated: 0, within: 0, refused: 1, splits: 690, outside: 0, certified: 24, by_kind: 8, abandoned: 402 } ms=6073
+TMPREFUSE site=refuse depth=10 r=Uncertified { a: FaceKey(1v1), b: FaceKey(17v3), shared: Edge(EdgeKey(15v3)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(17v3), shared: Edge(EdgeKey(15v3)), arm: Departure }) receipt=CellReceipt { candidates: 43, discharged: 516, violated: 0, within: 0, refused: 1, splits: 537, outside: 284, certified: 12, by_kind: 10, abandoned: 63 } ms=6568
+TMPREFUSE site=refuse depth=10 r=Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(8v5)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(8v5)), arm: Departure }) receipt=CellReceipt { candidates: 43, discharged: 478, violated: 0, within: 0, refused: 1, splits: 707, outside: 0, certified: 28, by_kind: 10, abandoned: 271 } ms=3116
+TMPREFUSE site=refuse depth=11 r=Uncertified { a: FaceKey(2v7), b: FaceKey(8v3), shared: Edge(EdgeKey(18v1)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(2v7), b: FaceKey(8v3), shared: Edge(EdgeKey(18v1)), arm: Departure }) receipt=CellReceipt { candidates: 9, discharged: 75, violated: 0, within: 0, refused: 1, splits: 100, outside: 40, certified: 4, by_kind: 4, abandoned: 33 } ms=1536
+TMPREFUSE site=refuse depth=11 r=Uncertified { a: FaceKey(1v9), b: FaceKey(11v1), shared: Edge(EdgeKey(22v1)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(2v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(11v1), shared: Edge(EdgeKey(22v1)), arm: Departure }) receipt=CellReceipt { candidates: 9, discharged: 75, violated: 0, within: 0, refused: 1, splits: 99, outside: 40, certified: 4, by_kind: 4, abandoned: 32 } ms=1428
+TMPREFUSE site=refuse depth=11 r=Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(5v7)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(5v7)), arm: Departure }) receipt=CellReceipt { candidates: 25, discharged: 312, violated: 0, within: 0, refused: 1, splits: 690, outside: 0, certified: 24, by_kind: 8, abandoned: 402 } ms=5990
+test germ_interior_oval::the_corner_bar_builds_its_lenses has been running for over 60 seconds
+TMPREFUSE site=refuse depth=10 r=Uncertified { a: FaceKey(1v1), b: FaceKey(17v3), shared: Edge(EdgeKey(15v3)), arm: Departure }
+TMPGATE test=germ_interior_oval::the_corner_bar_builds_its_lenses door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(17v3), shared: Edge(EdgeKey(15v3)), arm: Departure }) receipt=CellReceipt { candidates: 43, discharged: 516, violated: 0, within: 0, refused: 1, splits: 537, outside: 284, certified: 12, by_kind: 10, abandoned: 63 } ms=6346
+test germ_interior_oval::the_corner_bar_builds_its_lenses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4215 filtered out; finished in 64.37s
+
+rc=0 secs=65

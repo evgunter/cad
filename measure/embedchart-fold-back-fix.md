@@ -25,3 +25,6 @@ test alone, binary run directly.
   some cost more (the door's own walk certifies more cells before the same refusal); without the
   door (`notimes.sh`) the four that crossed the cap cost the same before and after: 30/30 s,
   76/76 s, 134/130 s, 71/72 s.
+- `sphere3/`: the same 44 at `199c6e2d95` (main `6d15c45ca1`, 8052 and #8075 merged): no verdict
+  moved, no Crosses among them, the hull and guard never fire, 36 read a stops corner. Three
+  cross the 400 s cap under the door alone (the lofted wall, the two seam-region doors).
