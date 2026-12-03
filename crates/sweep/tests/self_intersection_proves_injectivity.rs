@@ -747,7 +747,9 @@ fn an_embedded_triangle_loft_holds() {
 /// internally tangent circles `(0,1) r 1` and `(0,2) r 2`, `.cusp()` at
 /// the kiss, extruded. The two walls meet along the kiss strut with
 /// their outward normals opposed, which only the second-order arm
-/// reads; it is not built, so the strut refuses, named.
+/// reads; it is not built, so the kiss refuses, named: the strut, or a
+/// cap's horn at either end of it, a tied vertex, whichever pair the
+/// walk reads first.
 #[test]
 fn a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm() {
     fn kiss<T: Scalar>() -> Body<T> {
@@ -784,27 +786,27 @@ fn a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm() {
         "the ask ends at the kiss: {:?}",
         report.receipt
     );
-    match report.verdict {
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let p = match report.verdict {
         BoundVerdict::Refused(EngineRefusal::Uncertified {
             shared: SharedCell::Edge(e),
             arm: CertificateArm::SecondOrder,
             ..
-        }) => {
-            let he = body.get_edge(e).unwrap().he_plus;
-            let p = *body
-                .get_point(
-                    body.get_vertex(body.get_half_edge(he).unwrap().start)
-                        .unwrap()
-                        .point,
-                )
-                .unwrap();
-            assert!(
-                p.x.abs() < 1e-9 && p.y.abs() < 1e-9,
-                "the refusal names the kiss: {p:?}"
-            );
-        }
+        }) => at(body
+            .get_half_edge(body.get_edge(e).unwrap().he_plus)
+            .unwrap()
+            .start),
+        BoundVerdict::Refused(EngineRefusal::Uncertified {
+            shared: SharedCell::Vertex(v),
+            arm: CertificateArm::SecondOrder,
+            ..
+        }) => at(v),
         other => panic!("the kiss refuses at the second-order arm: {other:?}"),
-    }
+    };
+    assert!(
+        p.x.abs() < 1e-9 && p.y.abs() < 1e-9,
+        "the refusal names the kiss: {p:?}"
+    );
 }
 
 /// **`clearance ≥ c` between scopes that share an edge is violated at
