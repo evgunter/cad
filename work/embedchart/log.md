@@ -285,3 +285,13 @@ The PR went `dirty` once 8046 and 8050 landed, so its session is merging main.
 - B now backs A's second-derivative rule and says `[tolerance.epsilon]`'s 1/κ_rel lever already covers it.
 
 Round 2 asks both whether the clause certifies a zero-angle tangency at its sagitta or needs amending, and weighs reach with no witness against fewer new parts. If they still split, the fork goes to Ev.
+
+## 2026-12-03 05:58Z — the main red is ours (PR 8050); lens fork converged on a question for Ev
+
+**The main red.** Bisected locally: the test passes at `e284fe3ab9` (8046's merge) and fails at `3869c00125` (8050's merge), with the same receipt as on main. The body still holds (`refused: 0`), so this is a cost regression, not a soundness one. Filed as `an-off-axis-sphere-body-costs-247-splits-against-its-ceiling-of-129-since-chart-image` (P0). Dispatched as a trace-then-fix unit: `embedchart/sphere-split-cost`, session `session_01BJC3B2WM9QAXRcqFttU3ot`, brief `briefs/sphere-split-cost.md` (`00e485c43c`). The brief says to tighten the reading, not raise the pin. Coupled with PR 8049.
+
+**Lens fork, round 2.** The two designers converged:
+- **Mechanism:** build the pencil product now, with the second-derivative rule as a later arm once a witness exists.
+- **Ratified text:** certifying the lens needs a sentence added to DESIGN's `[topology.tiers]` clause. Its "run times the angle's sine" is zero at a tangency, and the clause defines its own lever, so `[tolerance.epsilon]`'s 1/κ_rel does not override it.
+
+That makes it Ev's question. Next step is an `[ev]` PR.
