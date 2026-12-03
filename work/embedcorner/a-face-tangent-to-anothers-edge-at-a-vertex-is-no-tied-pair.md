@@ -1,42 +1,44 @@
 ---
 id: a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair
 kind: issue
-title: Tier 3's tied vertex reads pairs of edges only: an edge leaving a vertex tangent into another face's corner, and two edges that coincide to second order and part at third, are read by nothing
+title: A tie whose curvatures agree at the vertex (parting past second order) refuses HigherOrder at tier 3 with no reading of it, and an edge leaving a vertex tangent into another face's corner is no tied pair
 status: open
 opened: 2026-12-03
-priority: P3
+priority: P2
 cost: M
 ---
 
-
 ## What
 
-Found by `embedcorner/tied-vertex` (PR 8097), its stated residue.
-`crates/topo/src/tied_vertex.rs` (`tied_vertex_errors`) reads a tied
-vertex as a pair of half-edges leaving it along one ray. Two shapes
-`[topology.tiers]`'s "two faces' corners leave it along one ray" could
-also name are read by nothing:
+Found by `embedcorner/tied-vertex` (PR 8097) and re-shaped by its fix
+pass (the dual review's M-1/m-2 and MINOR-2/3/4).
 
-- **An edge leaving a vertex tangent into another face's corner**: a
-  face `F` whose tangent plane at `v` holds the ray an edge `e` of
-  another face leaves along, with the ray inside `F`'s corner rather
-  than on its edge. No pair of sides ties, so no fact is kept and
-  nothing refuses; whether `e` bends into `F`'s material or away is a
-  second-order fact tier 3 does not decide. No measured body reaches it:
-  the topo and sweep suites' traces (PR 8097's body) found every tie as
-  a pair of edges.
-- **Two edges that coincide to second order and part at third**: their
-  parting reads zero in the band over the shorter side
-  (`TieUnread::Alike`), which tier 3 leaves to the census as two
-  coincident edges. The census reads no contact between two edges that
-  share their vertex, so a pair that runs together and then parts is
-  read by neither.
+- **A higher-order tie refuses, unread.** `tied_vertex::read_tie`
+  decides a tie by the size of its parting square to the ray, as a
+  sagitta at the shorter side's extent from below and from above. Where
+  it reads Zero at both, the two curve alike at second order, and tier
+  3 refuses `TiedVertexUnread { cause: TieRefused::HigherOrder }`. The
+  one exception is two straight edges, the census's collinear overlap
+  (`census::ee_collinear_lane`). A pair that parts at third order (an
+  ellipse at the end of its major axis against its osculating circle,
+  `tied_vertex::rows::two_that_curve_alike_refuse_as_higher_order`) is
+  jet-determinate one order further up, and is refused rather than
+  read. No body in the topo or sweep suites holds one: the trace on
+  `embedcorner/tied-vertex-measure` found every Zero parting to be two
+  coincident lines or two coincident arcs.
+- **An edge leaving a vertex tangent into another face's corner** is
+  no pair of sides, so it is neither kept nor refused. A face `F`
+  whose tangent plane at `v` holds the ray an edge `e` of another face
+  leaves along, the ray inside `F`'s corner rather than on its edge:
+  whether `e` bends into `F`'s material or away is a second-order fact
+  tier 3 does not decide. No measured body reaches it.
 
 ## The shape to give
 
-The first: read each edge leaving `v` against each other face's corner
-at `v` whose tangent plane holds it, one order down
-(`geom_brep::enters_material_order2` is the edge-against-plane reading).
-The second: decide whether a pair whose second order reads zero
-coincides along the shorter side (the census's overlap) or parts later
-(a third-order tie, refused typed until a reading exists).
+The first: read the parting one order further up (the third jets, at
+the arm cubed), deciding apart there or refusing in band; two arcs of
+one circle coincide and are the census's to read, which today it does
+for lines only. The second: read each edge leaving `v` against each
+other face's corner at `v` whose tangent plane holds it, one order down
+(`geom_brep::enters_material_order2` is the edge-against-plane
+reading).

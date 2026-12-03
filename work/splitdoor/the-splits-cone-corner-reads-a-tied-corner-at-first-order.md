@@ -2,31 +2,21 @@
 id: the-splits-cone-corner-reads-a-tied-corner-at-first-order
 kind: issue
 title: The split's cone corner reads a corner whose two sides leave along one ray at first order, where a whole turn but a horn reads as holding nothing
-status: open
+status: closed
 opened: 2026-12-03
 priority: P3
 cost: E
+pr: 8097
+branch: embedcorner/tied-vertex
+closed: 2026-12-03
 ---
 
 
-## What
+## Closed
 
-Found by `embedcorner/tied-vertex` (PR 8097), its sweep for corner
-readings that take a tied corner at first order. `crates/topo/src/splitting/section_cones.rs` (near :199, under `CONE_CORNER`) asks
-`validate::wedge_holds_named`, which reads each sign at first order.
-Where a corner's two bounds leave the point along one ray, the turn
-reads Zero (or in band), and Zero is read as a straight or cusp wedge
-holding nothing. That is right for a horn and wrong for the whole turn
-but a horn, which holds every side apart from its ray: the split would miss
-a side inside such a corner. In band it escalates, where the second
-order would decide.
-
-Tier 3's pinch corner now reads such a corner one order down
-(`validate::ray_pair`, `wedge_holds_tied`); this caller does not. No
-measured body is known to reach it (a whole-turn-but-horn corner at a
-point another side leaves is a crossing).
-
-## The shape to give
-
-Hand `wedge_holds_tied` the pair readings `validate::ray_pair` gives,
-as `pinch_corners_at` does, where the sides are half-edges of the body.
+Consolidated into CENSUSREAD's
+`work/censusread/a-census-overlap-corner-reads-a-tied-corner-at-first-order.md`,
+one row for both callers of `validate::wedge_holds_named` that read a
+tied corner at first order (this one, `splitting/section_cones.rs`
+under `CONE_CORNER`, and the census's overlap corner), on PR 8097's
+dual review.
