@@ -42,3 +42,11 @@ Still open, and it is this row:
 (b) **Unmeasured: which of these a dual instantiates today.** Everything above is by bound. Nobody has built a dual test binary and read its mono items for `certify`, `certify_projected`, `projected_envelope`, `chart_image`, `chart_iso_family`, `edge_nurbs::{tube_image, edge_piece}` or `ProjectedImage`'s methods. It prices (a): a routine no dual build reaches takes the bound for free.
 
 (c) The four files themselves, apart into data and certification, so each certification half is listed whole.
+
+## What the pcurve-door unit measured, 2026-12-02
+
+`work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal` took (a) and (c) as its own and stopped before changing code; its "Measured, 2026-12-02" section holds the detail. For this row:
+
+- (b), by type-check and not by instantiation: with `Certifies` on the incidence readers, the derive doors and `PcurveCache`'s certify doors, `geom-brep`'s lib is left with five `T: Decide` construction sites calling them (`canonical_of`, `mint_checks`, `row_certifies`, `analytic_shared_row`, `exact_arc_rim`), and nine interior functions take the bound for free.
+- (a) and (c) are unchanged. They wait on how generic construction reaches a scalar's certifying door, the question that unit stopped on.
+- `pcurve_cache/spline_incidence.rs` cannot be listed whole as it stands: its `Carry`, `Cell`, `Cut` and `refined` are read by `curve_face/line_patch.rs` and `curve_face/composite/walk.rs`.

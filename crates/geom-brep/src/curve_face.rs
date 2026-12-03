@@ -475,7 +475,7 @@ pub fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
 /// parameter, at its least speed. The one widening a window takes, so a
 /// run past it by a gap in the zero band misses every meeting it holds.
 pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
-    T::from_f64(band.escalate()) / span.speeds().0.get()
+    band.escalate_width().at::<T>() / span.speeds().0.get()
 }
 
 /// **Where a window meets the span** (W3), the one reading of it: each
@@ -755,10 +755,11 @@ pub fn cross<T: crate::ScalarLanes>(
 }
 
 pub use cross::{
-    CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnSpan, OwnPlace,
-    own_place,
+    CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnChart, OnSpan, OwnPlace,
+    Place, Proposal, Selection, own_place,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
+pub use store::{StoreRefusal, StoresCrossing};
 
 pub mod carrier_distance;
 pub mod circle_roots;
@@ -797,6 +798,9 @@ mod review_rows;
 mod rows;
 pub mod spiric_plane;
 pub mod spline_face;
+mod store;
+#[cfg(test)]
+mod store_rows;
 #[cfg(test)]
 mod window_fuzz;
 #[cfg(test)]

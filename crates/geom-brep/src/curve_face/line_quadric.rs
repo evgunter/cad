@@ -123,7 +123,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
         }
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
+        Err(PoseRefusal::Unbuilt(_)) => {
             return Ok(None);
         }
     };

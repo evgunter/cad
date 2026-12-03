@@ -382,8 +382,11 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
         )
     };
     let crossing = Meeting {
-        point: Point3::origin(),
-        on_span: OnSpan::Inside { t: 0.5 },
+        place: geom_brep::curve_face::Place::Solved {
+            t: 0.5,
+            point: Point3::origin(),
+        },
+        on_span: OnSpan::Inside,
         kind: MeetingKind::Cross,
         chart: None,
     };
