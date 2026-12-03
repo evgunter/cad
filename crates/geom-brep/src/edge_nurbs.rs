@@ -2096,15 +2096,15 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// rest"), stated here for every analytic operand whatever faces store
 /// pcurve rows:
 ///
-/// - **limb 2, per operand**: the carrier's distance from the operand,
-///   certified over the edge's interval `params`
-///   ([`crate::pcurve_cache::limb2_offset_sup`]: the operand's
+/// - **limbs 1 and 2, per operand**: the within-band reader over the
+///   edge's interval `params` ([`crate::within_band`]): its closed
+///   forms, its measured miss at fixed points (limb 1), and its
+///   enclosure ([`crate::pcurve_cache::limb2_offset_sup`]: the operand's
 ///   canonical implicit form composed along the carrier, converted to
-///   metres per part, the parts halved under limb 2's budget) and
-///   decided zero against the band, or, where the halving stops on a
-///   break whose certified distance lies past the band, that measured
-///   miss decided first ([`Rung3Limb::HullValue`]). Limb 1, the same
-///   distance at the schedule's samples, is implied by it;
+///   metres per part, the parts halved under limb 2's budget, decided
+///   zero against the band, or, where the halving stops on a break whose
+///   certified distance lies past the band, that measured miss decided
+///   first, [`Rung3Limb::HullValue`]);
 /// - **limb 3**, owed unless the pair's section states, for the pose,
 ///   the crossing angle's floor over the carrier's stretch and the
 ///   clearance of the tube that floor buys from the rest of the two
@@ -2142,19 +2142,15 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let piece = edge_piece(carrier, lo, hi)?;
     let curve = Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
     for operand in [s1, s2] {
-        limb2(
-            &curve,
-            params,
-            operand,
-            crate::pcurve_cache::limb2_offset_sup(
+        crate::within_band::as_limb(
+            operand.kind(),
+            crate::within_band::read(
                 &curve,
                 params,
                 operand,
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ),
-            None,
-            band,
         )?;
     }
     // The tube is owed unless the pair's section states, for this pose,
@@ -2198,12 +2194,10 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 /// each operand for every carrier, and the uniqueness tube for a spline
 /// one ([`analytic_rung3`], which is this door for a `Curve3::Nurbs`).
 ///
-/// A line, circle, ellipse or spiric is read through its certified
-/// enclosing net ([`crate::pcurve_cache::limb2_offset_sup`]): the
-/// operand's canonical implicit form composed along it, converted to
-/// metres per part as for a spline, its parts halved under limb 2's
-/// budget, and decided as [`analytic_rung3`] decides its limb 2. Limb 1,
-/// the same distance at the schedule's samples, is implied by it.
+/// Each operand is read by the within-band reader
+/// ([`crate::within_band`]), as [`analytic_rung3`] reads it; a line,
+/// circle, ellipse or spiric's enclosure is of its certified enclosing
+/// net ([`crate::pcurve_cache::limb2_offset_sup`]).
 ///
 /// # Errors
 ///
@@ -2228,19 +2222,15 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         });
     }
     for operand in [s1, s2] {
-        limb2(
-            carrier,
-            params,
-            operand,
-            crate::pcurve_cache::limb2_offset_sup(
+        crate::within_band::as_limb(
+            operand.kind(),
+            crate::within_band::read(
                 carrier,
                 params,
                 operand,
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ),
-            line_plane_ends(carrier, params, operand),
-            band,
         )?;
     }
     Ok(())
@@ -2248,16 +2238,15 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 
 /// **C2's limb 2 of a `TangentIntersection` carrier against one
 /// operand** (C7: the witness within ε of each surface between
-/// samples), decided as [`analytic_edge_limbs`] decides it. A line or
-/// circle, the tangent lane's carriers, is read through its enclosing net
-/// ([`crate::pcurve_cache::limb2_offset_sup`]). It answers the claim
-/// alone: where limb 2's rounds stopped is no reading of the carrier's
-/// distance (they stop at the first round that clears), so no bound is
-/// handed on.
+/// samples), read by the within-band reader ([`crate::within_band`]) as
+/// [`analytic_edge_limbs`] reads it. It answers the claim alone: where
+/// limb 2's rounds stopped is no reading of the carrier's distance (they
+/// stop at the first round that clears), so no bound is handed on.
 ///
 /// # Errors
 ///
-/// [`limb2`]'s, or a spline operand.
+/// The reader's, in [`analytic_edge_limbs`]' vocabulary, or a spline
+/// operand.
 pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -2269,19 +2258,15 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
             what: "the tangent witness's limb 2 reads an analytic operand",
         });
     }
-    limb2(
-        carrier,
-        params,
-        operand,
-        crate::pcurve_cache::limb2_offset_sup(
+    crate::within_band::as_limb(
+        operand.kind(),
+        crate::within_band::read(
             carrier,
             params,
             operand,
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         ),
-        line_plane_ends(carrier, params, operand),
-        band,
     )
 }
 
@@ -2574,7 +2559,7 @@ fn measured_ends(
 /// (`Interval::from_certified`), and so is each end's parameter, so each
 /// pair encloses the end's true distance whatever the scalar; `None` for
 /// any other pair of kinds.
-fn line_plane_ends<T: geom_core::CertifiedBounds>(
+pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
     carrier: &Curve3<T>,
     params: (T, T),
     operand: &Surface<T>,

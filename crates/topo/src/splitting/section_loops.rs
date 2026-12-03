@@ -240,7 +240,7 @@ impl<H> From<Torn> for NestFault<H> {
 /// # Errors
 ///
 /// [`NestFault`].
-pub(super) fn nest<T: Decide, O, H>(
+pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
     body: &Body<T>,
     outlines: Vec<(O, LoopKey)>,
     holes: Vec<(H, LoopKey)>,

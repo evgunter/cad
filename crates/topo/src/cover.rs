@@ -181,7 +181,7 @@ pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
 /// # Panics
 ///
 /// As [`face_cover`]: `cover` is `face`'s.
-pub fn face_nearest<T: Decide>(
+pub fn face_nearest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cover: &Cover<T>,
@@ -304,7 +304,11 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// boundary is not one with no cover. The bodies are at rest or an
 /// operation's working copies, whose links hold by
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
-pub fn face_cover<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> FaceCovered<T> {
+pub fn face_cover<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> FaceCovered<T> {
     face_cover_in(body, face, band, None)
 }
 
@@ -327,7 +331,7 @@ pub fn face_cover<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> FaceC
 /// # Panics
 ///
 /// As [`face_cover`].
-pub fn face_cover_toward<T: Decide>(
+pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -336,7 +340,7 @@ pub fn face_cover_toward<T: Decide>(
     face_cover_in(body, face, band, Some(aim))
 }
 
-fn face_cover_in<T: Decide>(
+fn face_cover_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -415,7 +419,7 @@ fn face_cover_in<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_reach_from<T: Decide>(
+pub(crate) fn face_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -431,7 +435,7 @@ pub(crate) fn face_reach_from<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_ball_about<T: Decide>(
+pub(crate) fn face_ball_about<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -486,7 +490,7 @@ pub(crate) enum BoundaryReachUnread {
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_range_along<T: Decide>(
+pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -512,7 +516,7 @@ fn range_from<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T)
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_axial_range<T: Decide>(
+pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -532,7 +536,7 @@ pub(crate) fn face_axial_range<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn cone_face_reach<T: Decide>(
+pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -674,7 +678,7 @@ pub(crate) fn boundary_cover<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> B
 }
 
 /// The pole-side cut of a sphere face along `aim` ([`face_cover_toward`]).
-fn pole_side<T: Decide>(
+fn pole_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
     (center, radius): (Point3<T>, T),
@@ -1437,7 +1441,10 @@ impl<T: Decide> Body<T> {
     /// # Panics
     ///
     /// As [`face_cover`].
-    pub fn face_cover(&self, face: FaceKey, band: Band) -> FaceCovered<T> {
+    pub fn face_cover(&self, face: FaceKey, band: Band) -> FaceCovered<T>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         face_cover(self, face, band)
     }
 }

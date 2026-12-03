@@ -746,7 +746,7 @@ pub(crate) fn read_directly_off<P>(
 ///
 /// [`read_off_body`]'s, where the cell has no such pose; the direction
 /// door's refusal of a carried direction.
-pub(crate) fn read_off_cell<T: crate::mate::SolveScalar>(
+pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     seat: crate::eval::Seat<'_, T>,
     ent: names::EntityRef,
     kind: VarKind,

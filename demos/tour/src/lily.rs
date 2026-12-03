@@ -1726,57 +1726,6 @@ fn lower_stem() -> (ArcSpec, Turtle) {
 const STEM_RING: f64 = 5.0;
 const STEM_TUBE: f64 = 0.060;
 
-/// **The lily's declared frontier** (the tour's #795 posture: a scene
-/// may declare a frontier up front, and must fail loudly when it stops
-/// refusing). At ε = 1e-12 the lower stem's tube — a torus whose ring is
-/// about 83 times its pipe — refuses as limb 2's kernel approximation
-/// limit: its rim's certified distance bound from the torus lies far
-/// above the rim's own rounding, the thin-torus class fork row 203 rules
-/// a kernel limit at that row (R/r of 20 or more;
-/// `work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
-/// The stem is the plant's spine, so the lily's stop and its wall probes
-/// stand down at that row and say so. `Some(narration)` where the
-/// frontier holds; `None` where the plant builds.
-///
-/// # Panics
-///
-/// At ε = 1e-12, when the stem builds (the frontier retired: drop this
-/// declaration) or refuses other than as the kernel limit; at any other
-/// row, when it refuses at all.
-pub fn stem_frontier(tol: Tol) -> Option<String> {
-    let at_row = (tol.eps() / 1.0e-12 - 1.0).abs() < 1.0e-3;
-    let (lower, _) = lower_stem();
-    let sense = if lower.turn >= 0.0 { -1.0 } else { 1.0 };
-    let got = tube_along_arc(
-        axis_frame(lower.center, v3(0.0, sense, 0.0), lower.radial, tol),
-        lower.ring,
-        TubeWindow::Arc {
-            t0: 0.0,
-            t1: lower.turn.abs(),
-        },
-        STEM_TUBE,
-        tol,
-    );
-    match (at_row, got) {
-        (false, Ok(_)) => None,
-        (true, Err(e)) if format!("{e:?}").contains("AnalyticRung3(KernelLimit {") => {
-            Some(format!(
-                "DECLARED FRONTIER at eps = {:e}: the lower stem (a {STEM_RING} m ring at a \
-             {STEM_TUBE} m pipe, ring/pipe ~ 83) refuses as limb 2's kernel approximation \
-             limit — a thin torus, the class ruled a kernel limit at this row — so the \
-             plant, its stop and its wall probes stand down here: {}",
-                tol.eps(),
-                e.render(pncad::geom_brep::recourse::Reading::Build)
-            ))
-        }
-        (true, Ok(_)) => panic!(
-            "the lily's declared stem frontier RETIRED: the thin stem tube builds at eps = \
-             1e-12; drop `stem_frontier` and run the plant at every row"
-        ),
-        (_, Err(e)) => panic!("the lily's stem tube refused outside its declared frontier: {e:?}"),
-    }
-}
-
 /// The tour stop.
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let pieces = plant::<f64>(tol);
@@ -2435,8 +2384,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
     //    though at 1e-6 wall 2 stops the probes before this one.
     //
-    //    At 1e-12 the lower stem's declared frontier stands the lily
-    //    walls down before this one.
+    //    At 1e-12 the torus × spline section's march spends its budget
+    //    with the fitted carrier's limb 2 against the thin stem torus in
+    //    band, the torus composite's conditioning
+    //    (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     crate::walls::join_wall(
         "lily",
         8,
@@ -2492,6 +2443,20 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                     gap: pncad::topo::EdgeInFaceGap::SplineFace,
                     ..
                 } => marches,
+                // At 1e-12, the march's budget on the fitted carrier's
+                // limb 2 in band against the thin stem torus.
+                BooleanError::GermSectionUnbuilt {
+                    a_kind: SurfaceKind::Torus,
+                    b_kind: SurfaceKind::Nurbs,
+                    why:
+                        SectionUnbuilt::Refused(pncad::geom_brep::SectionError::Unaccounted { cause }),
+                    ..
+                } => {
+                    marches
+                        && tol.eps() <= 1e-12
+                        && cause.contains("limb 2")
+                        && cause.contains("budget")
+                }
                 // PINNED, not wanted: a scalar handed no march lane (the
                 // K sweep's) reads the ridge wall's section one refusal
                 // short of the tour, and the refusal names that scalar.

@@ -2,8 +2,9 @@
 id: an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide
 kind: issue
 title: An unread corner is typed Structural in a cell that a split would decide: a pair both of whose parts are stuck is refused before the walk splits
-status: review
+status: closed
 opened: 2026-12-01
+closed: 2026-12-02
 priority: P0
 cost: M
 branch: embed/stuck-typing
@@ -147,7 +148,13 @@ takes 955 splits to refuse where it took 3. The defect is the typing:
 `Structural` is returned for a face in a cell where a smaller cell
 holding the same corner IS presented (the base plane is `Structural`
 whole and presented by its own corner one split later), so "both
-stuck" is asserted of a pair that is not. The unit makes the typing
+stuck" is asserted of a pair that is not.
+**Corrected 2026-12-01 by the unit's measurement (below):** no face was
+found typed `Structural` in a cell and presented in a smaller cell
+holding the SAME vertex. In every false case the smaller cell that is
+presented has shed the vertex the face is stuck at; the two faces of
+the pair are stuck at different vertices. The typing is true of its
+vertex and false of its cell. The unit makes the typing
 true, so the return keeps refusing at once what is stuck and stops
 refusing what a split decides.
 
@@ -180,3 +187,99 @@ refusing what a split decides.
    refusing that now holds is traced to the reading that certifies it
    before it is re-pinned.
 
+
+## 2026-12-01: measured and landed (`embed/stuck-typing`)
+
+**The measurement** (base `7cd091276a`, default ε; a scratch
+instrument, not in the branch: every `Structural` site tagged, and at
+the return a search of both cells halved 8 rounds per shared vertex,
+the certificate asked of every sub-pair still near it).
+
+| population | asks refused at the return | false | true |
+|---|---|---|---|
+| `injective::` (252 rows) | 4, in the 3 rows that pin it | 0 | 4 |
+| the suite file (123 rows) | 13 | 1 (the `Interval` lune shell) | 12 |
+| cone census: 2,686 `f64` cone-bearing finished solids of 110 sweep tests in files named `*cone*` or `*apex*` (three tests left out, their walks past half an hour on the base) | 241 of 434 `Uncertified { Departure }` | 50 | 191 |
+
+By function, over the census: `beside_curve`'s unread corner on both
+faces 233 (cone against plane 218, cone against cone 15), all 50 false
+ones among them; an unread corner against `line_onward` 2; a shared
+curve no presentation reads (`unread`) 6. "True" is to the walk's own
+floor: the search called 46 false, and the walk under the rule decided
+4 more that needed more than 8 rounds.
+
+The corpus census through the gate was not run: `embed/gate-measure`
+stands at main's PR 7120.
+
+**What landed.**
+
+- `Unpresented::Structural` carries where the part is stuck (`Stuck`:
+  vertices, an edge of the face's boundary, the whole face), at every
+  site; no site can build one without it.
+- `departure` refuses a pair of stuck parts without a split only where
+  they are stuck at a common point both cells hold (`stuck_together`):
+  a vertex in both cells, or a near shared edge both are stuck along.
+  With one, the sub-pair holding it is both-stuck at every depth, so
+  the refusal is the one exhaustion would reach. Without one the pair
+  goes on as an unstuck pair does.
+- `beside_curve` asks each corner as the pair near its vertex alone
+  asks it (the walls, the near edges and the shared vertex AT that
+  vertex). `vertex_corner` reads a pair near exactly one vertex, so
+  asked with the whole pair's shared vertices a readable corner read as
+  unread in any pair near two.
+
+**What moved** (the same populations, the rule against the base):
+
+- Census: 50 `Uncertified` become `Embedded`; no `Embedded`, `Crosses`
+  or `Budget` solid changes. Splits 1,467,674 to 1,502,196 (+2.4%).
+  The per-vertex ask of `beside_curve` moves no census solid and no
+  split count.
+- Of the 191 truly stuck, 176 refuse at the same ask with the same
+  splits, 9 at a both-stuck pair further down, and 6 at the depth floor
+  on a pair one of whose parts is stuck and the other `Local` at every
+  depth (four solids of
+  `steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt`, 1 split to
+  5,939 at worst; two of
+  `an_upright_cone_splits_at_every_pose_through_its_apex_faces`). That
+  is the walk `a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner`
+  describes, reached now because the partner is no longer typed stuck
+  at a vertex it can be split away from.
+- Suite: the `Interval` shell of the two-arc lune's hollow builds and
+  holds (`work/embed/a-lunes-cavity-refuses-its-shell-at-interval.md`,
+  its section of this date).
+
+- Cost elsewhere, the head against the base, like for like: topo's
+  fast set 4,359 common tests, 206.0 s to 205.2 s summed; sweep's 2,999,
+  723.8 s to 722.4 s; the suite's 115 rows this unit did not edit,
+  620.8 s to 628.0 s (+1.2%) at the default ε, +1.1% at 1e-6, +0.5% at
+  1e-12. The tour walk's 85 stops: no verdict and no receipt moves (82
+  `Embedded`, 3 `Crosses`).
+- At ε = 1e-12 the base cut's `Interval` twin, refused at the return
+  after one split on the base, now refuses at its depth floor after
+  13,536 to 34,096 splits in six of its eight legs, on ANOTHER pair:
+  the wall stuck along the section edge against the cut cap presented
+  (`a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds`,
+  its section of this date, with the trace).
+
+**The switch on this population** was not finished (stopped at 39 of
+110 tests for time); the cone lane's figures above stand for it.
+
+**What is left of this row:** the refusal's named cell
+(`the-both-stuck-refusal-names-the-pairs-first-near-edge-not-the-vertex-it-is-stuck-at`),
+and the one-stuck-one-`Local` walk, on its own row.
+
+## Closed (2026-12-02)
+
+Landed by PR 7974, which carries verdict-read (PR 7666) inside it.
+`Unpresented::Structural` names where a part is stuck (`Stuck`: its
+vertices, an edge of its boundary, the whole face), and `departure`
+refuses a pair of stuck parts without a split only where they are stuck
+at a common point both cells hold (`stuck_together`); any other such
+pair is split as an unstuck pair is. `beside_curve` asks each corner as
+the pair near its vertex alone asks it. On main the lune's `Interval`
+hollow holds in every placement, and the tipped-base row pins no `Holds`
+on its lifted base. The landing also carries PR 8036's `bisector` (it
+keeps the bisecting part at a small dihedral), without which main's
+zero-side heading (PR 8027) split verdict-read's seam fold at the
+default ε. The refusal's named cell and the one-stuck-one-`Local` walk
+stay on their own rows.
