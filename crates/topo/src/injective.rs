@@ -2781,8 +2781,8 @@ enum Unplaced {
 /// **An edge use's coordinate line, placed for the chart span `span` of
 /// its held axis, and the side of it the face is on** ([`face_side`]'s
 /// sign, [`placed`]'s line): the one placing the chart presentation
-/// clips by, [`beside_line`] asks its wall off and [`face_extent`]
-/// checks the extent against.
+/// clips by, [`beside_line`] asks its wall off, [`present_line_corner`]
+/// reads its corner by and [`face_extent`] checks the extent against.
 fn placed_line(
     surface: &Surface<Interval>,
     u: &Use,
@@ -8473,9 +8473,11 @@ fn present_line_corner<'a>(
     }
     let cell = (piece.u, piece.v);
     let (held, moving) = (iso.held, iso.held.other());
-    let line = placed(surface, iso, sheet, held.of(cell))
-        .ok_or(Unpresented::Structural(Stuck::Edge(c.read)))?;
-    let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
+    let (sigma, line) = placed_line(surface, ue, iso, b.orientation(), sheet, held.of(cell))
+        .map_err(|why| match why {
+            Unplaced::NoSheet => Unpresented::Structural(Stuck::Edge(c.read)),
+            Unplaced::NoSide | Unplaced::Uncertified => Unpresented::Local,
+        })?;
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
     let at_vertex = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
