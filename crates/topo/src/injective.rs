@@ -17961,9 +17961,9 @@ mod presentation_rows {
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let mut vertices = BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(0.0, 1.0))]);
         for e in core::iter::once(&other).chain(&extra) {
-            if let Some((Curve3::Line(geom::Line { origin, dir }), _)) = &e.arc {
-                vertices.entry(e.ends[0]).or_insert(*origin);
-                vertices.entry(e.ends[1]).or_insert(*origin + dir.get());
+            if let Some((c, (t0, t1))) = &e.arc {
+                vertices.entry(e.ends[0]).or_insert(c.eval(*t0));
+                vertices.entry(e.ends[1]).or_insert(c.eval(*t1));
             }
         }
         Boundary {
@@ -20313,9 +20313,9 @@ mod presentation_rows {
             (vertex(3), on_cyl(far.0, far.1)),
         ]);
         for e in &extra {
-            if let Some((Curve3::Line(geom::Line { origin, dir }), _)) = &e.arc {
-                vertices.entry(e.ends[0]).or_insert(*origin);
-                vertices.entry(e.ends[1]).or_insert(*origin + dir.get());
+            if let Some((c @ Curve3::Line(_), (t0, t1))) = &e.arc {
+                vertices.entry(e.ends[0]).or_insert(c.eval(*t0));
+                vertices.entry(e.ends[1]).or_insert(c.eval(*t1));
             }
         }
         Boundary {
@@ -20715,42 +20715,53 @@ mod presentation_rows {
     /// the wall leaving the arc's far end, where it stays on the line's
     /// face side** ([`present_plane_corner`]): [`quarter`]'s line (edge
     /// 1, shared) to `(1, 0)`, its arc cut to `t ∈ [0, 0.05]`, so the
-    /// arc's far end `F` is in the cell, and a segment from `F` whose far
-    /// end is out of reach. Up to `(0.9, 0.5)`: read, the line's face
-    /// side. Down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
-    /// line's continuation in `R`: not read; red if the wall check is
-    /// skipped. A third wall lying on `y = 0` through the vertex: not
-    /// read; red if the check is not strict. A lone vertex in reach: not read; red if
-    /// any vertex but `F` and the corner's is admitted. The first red if
-    /// `F` is not admitted.
+    /// arc's far end `F` is in the cell, and the segment `W` from `F`.
+    ///
+    /// - `W` up to `(0.9, 0.5)`: read, the line's face side. Red if `F` is
+    ///   not admitted.
+    /// - `W` down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
+    ///   line's continuation in `R`: not read. Red if the wall check is
+    ///   skipped.
+    /// - `W` to `(0.99, 0.04)`, its own far end in the cell, on the face
+    ///   side: not read. Red if any vertex but the corner's and `F` is
+    ///   admitted.
+    /// - A cell short of `F`, `W` up, and a third wall lying on `y = 0`
+    ///   from `(0.5, 0)` to `(1.5, 0)`, through the vertex: not read. Red
+    ///   if the wall check is not strict at the line.
     #[test]
     fn a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end() {
         let f = (0.05_f64.cos(), 0.05_f64.sin());
-        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
-        let with = |to: Option<(f64, f64)>, extra: Vec<Rim>, lone: Option<(f64, f64)>| {
-            let mut edges: Vec<Rim> = to
-                .map(|to| segment(21, [2, 4], f, to))
-                .into_iter()
-                .collect();
-            edges.extend(extra);
-            let mut b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), edges);
+        let up = (0.9, 0.5);
+        let with = |to: (f64, f64), third: Option<Rim>| {
+            let short_of_f = third.is_some();
+            let mut b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                core::iter::once(segment(21, [2, 4], f, to))
+                    .chain(third)
+                    .collect(),
+            );
             if let Some(e) = b.edges.first_mut() {
                 e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
             }
-            b.vertices.insert(vertex(2), p(f));
-            if let Some(at) = lone {
-                b.vertices.insert(vertex(7), p(at));
-            }
-            for e in b.edges.iter().skip(2).filter(|e| e.key != edge(21)) {
-                if let Some((c, (t0, t1))) = &e.arc {
-                    b.vertices.insert(e.ends[0], c.eval(*t0));
-                    b.vertices.insert(e.ends[1], c.eval(*t1));
-                }
-            }
+            b.vertices
+                .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
             let s = floor();
-            let local = Local {
-                edges: (0..b.edges.len()).collect(),
-                vertices: vec![vertex(1), vertex(2)],
+            let (local, v) = if short_of_f {
+                (
+                    Local {
+                        edges: vec![0, 1, 3],
+                        vertices: vec![vertex(1)],
+                    },
+                    (-0.02, 0.02),
+                )
+            } else {
+                (
+                    Local {
+                        edges: vec![0, 1, 2],
+                        vertices: vec![vertex(1), vertex(2)],
+                    },
+                    (-0.02, 0.06),
+                )
             };
             let piece = Piece {
                 face: FaceKey::default(),
@@ -20758,40 +20769,109 @@ mod presentation_rows {
                 whole: false,
                 boundary: &b,
                 u: (0.98, 1.02),
-                v: (-0.02, 0.06),
+                v,
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
             read(present_plane(&piece, &[1], &[vertex(1)], band()))
         };
-        let up = (0.9, 0.5);
         assert!(
-            matches!(with(Some(up), Vec::new(), None), Read::Of(_, (0.0, _))),
+            matches!(with(up, None), Read::Of(_, (0.0, _))),
             "the wall up from the arc's end: the line's face side: {:?}",
-            with(Some(up), Vec::new(), None)
+            with(up, None)
         );
         assert_eq!(
-            with(Some((1.05, -0.5)), Vec::new(), None),
+            with((1.05, -0.5), None),
             Read::Local,
             "the wall through the line's continuation"
         );
         assert_eq!(
-            with(Some(up), Vec::new(), Some((1.01, 0.03))),
+            with((0.99, 0.04), None),
             Read::Local,
-            "a lone vertex in reach"
+            "the wall's own far end in the cell"
         );
-        // A third wall on the line `y = 0` itself, from `(0.5, 0)` to
-        // `(1.5, 0)`, its ends far off: exactly on the line's continuation
-        // in `R`. (The arc's end is left with no wall from it: the cell
-        // reads three walls.)
         assert_eq!(
-            with(
-                None,
-                vec![segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0))],
-                None
-            ),
+            with(up, Some(segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0)))),
             Read::Local,
             "a wall on the line's continuation"
+        );
+    }
+
+    /// **A line corner refuses its line's own far end `Q` in reach**, where
+    /// the cell stops at the line, so the wall check reads nothing past
+    /// it: the next edge from `Q` leaves across the line, the face comes
+    /// round `Q`, and the line's continuation past `Q` in `R` holds face
+    /// points that are not the line's edge.
+    ///
+    /// - [`present_plane_corner`]: [`quarter`] with its line cut to
+    ///   `(0.98, 0)`–`(1, 0)` and the segment from `(0.9, −0.5)` reaching
+    ///   `Q = (0.98, 0)`, the cell `(0.97, 1.01) × (0, 0.02)`.
+    /// - [`present_line_corner`]: [`ruling_corner`] with its ruling cut to
+    ///   `v ∈ [½, 0.52]` and the curve `u = 1 + t`, `v = 0.52 + t` leaving
+    ///   `Q = (1, 0.52)` into `u > 1`, the cell `(0.95, 1) × (0.45, 0.55)`.
+    ///
+    /// Each red if the line corner admits `Q`.
+    #[test]
+    fn a_line_corner_refuses_its_lines_own_far_end_in_reach() {
+        let mut plane = quarter(
+            segment(20, [3, 1], (0.98, 0.0), (1.0, 0.0)),
+            vec![segment(21, [5, 3], (0.9, -0.5), (0.98, 0.0))],
+        );
+        plane
+            .vertices
+            .insert(vertex(3), Point3::new(iv0(0.98), iv0(0.0), iv0(0.0)));
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(1), vertex(3)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &plane,
+            u: (0.97, 1.01),
+            v: (0.0, 0.02),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        assert_eq!(
+            read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band())),
+            Read::Local,
+            "the plane's line, its far end in reach"
+        );
+        let mut ruling = ruling_corner(
+            harmonic_rim(
+                11,
+                [3, 1],
+                harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                (0.5, 1.0),
+            ),
+            vec![harmonic_rim(
+                12,
+                [2, 5],
+                harmonic([1.0, 0.52], 1.0, (0.0, 0.0, 1.0)),
+                (0.0, 0.3),
+            )],
+            (0.5, 1.0),
+        );
+        if let Some(e) = ruling.edges.first_mut() {
+            e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+            if let Some(u) = e.uses.first_mut() {
+                u.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
+            }
+        }
+        ruling.vertices.insert(vertex(2), on_cyl(1.0, 0.52));
+        assert_eq!(
+            by_ruling_holding(
+                ruling,
+                vec![0, 1, 2],
+                &[vertex(1), vertex(2)],
+                &[vertex(1), vertex(2)],
+                ((0.95, 1.0), (0.45, 0.55)),
+            ),
+            Read::Local,
+            "the ruling, its far end in reach"
         );
     }
 
@@ -22358,15 +22438,17 @@ mod presentation_rows {
         ruling_at([0.0, 1.501], "the curve a millimetre off along v");
     }
 
-    /// **An edge or a vertex in reach of a line corner's rectangle but
-    /// not of the cell is read**: the cell `(0.9, 0.98) × (0.45, 0.55)`
-    /// stops short of the ruling, so the rectangle is widened to the
-    /// vertex, and the ruling `u = 1.015`, whose ends are far off, lies
-    /// in its reach though clear of the cell's; so does a ring's lone
-    /// vertex on it. Red if [`present_line_corner`] admits any edge but
-    /// the corner's two, or any vertex but the corner's.
+    /// **What lies in reach of a line corner's rectangle but not in it
+    /// or the cell**: the cell `(0.9, 0.98) × (0.45, 0.55)` stops short of
+    /// the ruling, so the rectangle is widened to the vertex. The ruling
+    /// `u = 1.015` from `v = −0.5` to `1.5`, its ends far off (an edge with
+    /// no use on this chart, so its reach alone is read), lies in its reach
+    /// though clear of the cell's: read, as a wall beside with no point in
+    /// the rectangle or the cell ([`walls_within`]). A ring's lone
+    /// vertex on it is not: red if [`present_line_corner`] admits any
+    /// vertex but the corner's and its other edge's far end.
     #[test]
-    fn an_edge_in_reach_of_a_widened_line_corner_refuses() {
+    fn a_widened_line_corner_reads_a_wall_clear_of_it_and_refuses_a_lone_vertex() {
         let cell = ((0.9, 0.98), (0.45, 0.55));
         let other = || {
             harmonic_rim(
@@ -22395,10 +22477,10 @@ mod presentation_rows {
             }],
             (0.5, 1.0),
         );
-        assert_eq!(
-            on_cylinder(&crowded, cell.0, cell.1),
-            Read::Local,
-            "a third edge in reach of the widened rectangle"
+        assert!(
+            matches!(on_cylinder(&crowded, cell.0, cell.1), Read::Of(..)),
+            "a wall in reach of the widened rectangle, clear of it and the cell: {:?}",
+            on_cylinder(&crowded, cell.0, cell.1)
         );
         let mut ringed = ruling_corner(other(), Vec::new(), (0.5, 1.0));
         ringed.vertices.insert(vertex(7), on_cyl(1.015, 0.5));
