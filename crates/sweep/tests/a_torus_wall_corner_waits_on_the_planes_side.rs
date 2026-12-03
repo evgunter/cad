@@ -14,17 +14,15 @@
 //!   spirics of two planes, which meet on each torus face: corners of two
 //!   wall images of different spirics.
 //!
-//! The plane's side of every such pair is not read: a plane face bounded
-//! by a spiric has no chart image of it
-//! (`work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`,
-//! under design). So each body refuses the door, `Departure` on a pair
-//! holding a plane face bounded by a spiric, in each of the program's
-//! five poses (as built, turned about a generic axis, a hundred units
-//! out, on non-dyadic coordinates, mirrored across a generic plane) at
-//! both scalars, and is never read to cross. The door names the first
-//! pair it refuses: the pierced ring's cap against its torus, the lens's
-//! end square against its side, two planes each holding a spiric arc.
-//! These rows are re-pinned when the plane's image lands.
+//! Each body refuses the door, `Departure` on a pair holding a plane face
+//! bounded by a spiric, in each of the program's five poses (as built,
+//! turned about a generic axis, a hundred units out, on non-dyadic
+//! coordinates, mirrored across a generic plane) at both scalars, and is
+//! never read to cross. The door names the first pair it refuses: in
+//! both bodies a plane cap against its torus. A plane face now reads its
+//! spiric by the row's enclosures alone (`Form::Row`), so the plane side
+//! is read; which exit each pair now refuses at is not traced
+//! (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -198,9 +196,7 @@ fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body:
 /// **The pierced ring refuses on a pair holding a cap's plane, in every
 /// pose at both scalars.** Its torus corners are a wall image against a
 /// parallel; it has no corner of two wall images, so it cannot reach
-/// that reading, and the door stops on the plane before any torus
-/// reading decides its verdict. It stays to pin the plane's exit until
-/// the plane's image lands.
+/// that reading.
 #[test]
 fn the_pierced_ring_waits_on_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
@@ -215,10 +211,8 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
 /// both scalars.** Its torus corners are of two wall images, but every
 /// one is a wedge, both arcs on one side of the vertex's `v` column,
 /// which the two-wall run does not read
-/// (`work/embedchart/a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run.md`);
-/// and the door stops on a plane pair first. So it cannot see the
-/// two-wall run either. It stays to pin the plane's exit until the
-/// plane's image lands, when its wedges become the next exit.
+/// (`work/embedchart/a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run.md`),
+/// so it cannot see the two-wall run either.
 #[test]
 fn the_lens_waits_on_its_caps_plane() {
     for (pose, body) in poses(&lens::<f64>()) {
