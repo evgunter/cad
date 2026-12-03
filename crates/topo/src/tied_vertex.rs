@@ -378,7 +378,15 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 };
                 match settle(x, y, decided) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::StraightPair => {}
+                    Settled::StraightPair => {
+                        if std::env::var_os("TMP_GATE").is_some() {
+                            eprintln!(
+                                "TMPSTRAIGHT test={} vertex={vertex:?} edges={:?}",
+                                std::thread::current().name().unwrap_or("?"),
+                                [x.edge, y.edge]
+                            );
+                        }
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
