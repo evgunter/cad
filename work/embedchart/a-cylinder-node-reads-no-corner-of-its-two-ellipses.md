@@ -2,11 +2,12 @@
 id: a-cylinder-node-reads-no-corner-of-its-two-ellipses
 kind: issue
 title: Where two equal cylinders with meeting axes are tangent at a node, no reading parts their faces at the node's corners: both ellipses shared (a lens pinched to the vertex, coincident to first order), one shared, or the vertex alone
-status: dispatched
+status: closed
+closed: 2026-12-03
+pr: 8052
 opened: 2026-12-02
 priority: P0
 cost: H
-branch: embedchart/node-corner
 refs: [departure-reads-no-curved-corner-off-its-shared-edge]
 ---
 

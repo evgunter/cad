@@ -985,7 +985,7 @@ apart from `R`. The four-arc barrel's caps and the compound corner of
 two arcs now hold at `f64`. Still unread, typed `Structural` at the
 vertex as before: the same corner on a cylinder's, cone's, sphere's or
 torus's chart (pinned by
-`injective::presentation_rows::a_curved_next_edge_on_a_periodic_chart_is_not_read`);
+`injective::presentation_rows::a_curved_next_edge_on_a_periodic_chart_is_read_alone_and_never_as_a_run`);
 a corner of two curves at a vertex the pair shares alone (this row's
 first bullet; `reading` gives an alone corner only `Reading::Conic`);
 and a corner whose two edges are a graph over neither chart axis (no
@@ -1024,7 +1024,7 @@ are this row's second bullet alone. Cheapest reproducers:
 
 ## 2026-11-24 — a pencil's cut cap (`embed/cone-image`)
 
-A cylinder with a coaxial frustum on its top, one revolved profile, split by a tilted plane across the seam circle between the two walls: the cut cap is bounded by an arc of the cylinder's section ellipse and an arc of the cone's, meeting at two vertices on the seam circle. Eight such bodies (four tilts, both sides) are honest and refuse `Uncertified { Departure }` at `f64`, and at `Interval` where they build, on a pair that holds the cap: its corner of two different conics has no reading. Pinned refusing, as the negative of the one-conic reading, by `self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner`; the pin moves when this row's corner is read.
+A cylinder with a coaxial frustum on its top, one revolved profile, split by a tilted plane across the seam circle between the two walls: the cut cap is bounded by an arc of the cylinder's section ellipse and an arc of the cone's, meeting at two vertices on the seam circle. Eight such bodies (four tilts, both sides) are honest and refuse `Uncertified { Departure }` at `f64`, and at `Interval` where they build, on a pair that holds the cap: its corner of two different conics has no reading. Pinned refusing, as the negative of the one-conic reading, by `self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below`; the pin moves when this row's corner is read.
 
 
 ## Traced on curve-corner's head, and split (EMBEDCHART, 2026-12-02)
