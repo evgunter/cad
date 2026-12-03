@@ -1750,7 +1750,7 @@ impl Sweep {
                 sweep: self,
                 injective,
                 shared: &shared,
-                at_refusal: if injective {
+                at_refusal: if injective && std::env::var_os("TMP_READON").is_none() {
                     AtRefusal::End
                 } else {
                     AtRefusal::ReadOn
@@ -2231,6 +2231,9 @@ impl<W, F> Bound<'_, W, F> {
     /// site's: a split the walk refused has counted it, and every other
     /// site lands it in its [`Bucket`].
     fn refuse_below(&mut self, refusal: EngineRefusal) -> ControlFlow<()> {
+        if tmp_on() {
+            eprintln!("TMPREFUSAL {refusal:?}");
+        }
         self.keep_below(refusal);
         match self.at_refusal {
             AtRefusal::End => ControlFlow::Break(()),
@@ -2380,9 +2383,18 @@ where
         // decided at the clearance site, and no discharge width
         // is recorded, because none was paid. The two roots
         // minus cells decided outside still contain the faces.
-        if self.region.ask(false, task.i, x, pair.a) == CellRegion::Outside
-            || self.region.ask(true, task.j, y, pair.b) == CellRegion::Outside
+        let tmp = |what: &str| {
+            if tmp_on() && x.face != y.face {
+                eprintln!(
+                    "TMPN {what} d={} a={:?} b={:?} au={:?} av={:?} bu={:?} bv={:?}",
+                    pair.depth, x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v
+                );
+            }
+        };
+        let oa = self.region.ask(false, task.i, x, pair.a) == CellRegion::Outside;
+        if oa || self.region.ask(true, task.j, y, pair.b) == CellRegion::Outside
         {
+            tmp(if oa { "outside-a" } else { "outside-b" });
             walk.receipt.discharged += 1;
             walk.receipt.outside += 1;
             return ControlFlow::Continue(());
@@ -2480,6 +2492,7 @@ where
                     },
                     other => other,
                 };
+                tmp(&format!("near {:?} -> {outcome:?}", near.as_ref().map(|n| &n.0)));
                 match outcome {
                     Outcome::Certified { corner } => {
                         discharge(&mut walk.receipt, &mut self.widths);
@@ -2681,6 +2694,7 @@ where
                 }
             }
         }
+        tmp(&format!("distance split={} {:?}", split.below, r.below.as_ref().map(|r| matches!(r, Reading::Clear))));
         if !split.below && !split.above {
             if bucket == Bucket::Discharged {
                 discharge(&mut walk.receipt, &mut self.widths);
@@ -8487,4 +8501,10 @@ mod first_finding_rows {
         assert_eq!((r.refused, r.violated), (1, 0), "{r:?}");
         assert!(r.holds(), "{r:?}");
     }
+}
+
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TMP_NODES").is_some())
 }

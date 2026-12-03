@@ -1449,7 +1449,9 @@ pub(crate) fn arc_distance_floor<T: Decide>(
         .ok()?
         .distance_range(&Site::Point(q))
         .0;
-    let pieces = (!geom_brep::extent::cover_is_exact(carrier)).then_some(ArcPieces {
+    let pieces = (!geom_brep::extent::cover_is_exact(carrier)
+        && !(std::env::var_os("TMP_NOWALK").is_some() && matches!(carrier, geom::Curve3::Ellipse(_))))
+    .then_some(ArcPieces {
         carrier,
         span: (t0, t1),
         q,

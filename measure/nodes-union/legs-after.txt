@@ -1,0 +1,17 @@
+TMPLEG on the grid, as built f64: Holds [2269 ms] splits: splits 1946
+TMPLEG on the grid, as built Interval: Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }) [5525 ms] splits: splits 6100
+TMPLEG on the grid, turned about a generic axis f64: Holds [3043 ms] splits: splits 2590
+TMPLEG on the grid, turned about a generic axis Interval: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }) [10397 ms] splits: splits 9544
+TMPLEG on the grid, a hundred units off f64: Holds [1846 ms] splits: splits 1954
+TMPLEG on the grid, a hundred units off Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(7v5) }) [6397 ms] splits: splits 6563
+TMPLEG on the grid, mirrored f64: Holds [3775 ms] splits: splits 3004
+TMPLEG on the grid, mirrored Interval: Holds [9154 ms] splits: splits 9221
+TMPLEG off the grid, as built f64: Holds [2536 ms] splits: splits 2430
+TMPLEG off the grid, as built Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }) [7422 ms] splits: splits 7330
+TMPLEG off the grid, turned about a generic axis f64: Holds [3252 ms] splits: splits 2644
+TMPLEG off the grid, turned about a generic axis Interval: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }) [11000 ms] splits: splits 10321
+TMPLEG off the grid, a hundred units off f64: Holds [2595 ms] splits: splits 2431
+TMPLEG off the grid, a hundred units off Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(5v5) }) [8577 ms] splits: splits 8527
+TMPLEG off the grid, mirrored f64: Holds [3441 ms] splits: splits 3225
+TMPLEG off the grid, mirrored Interval: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }) [10298 ms] splits: splits 10457
+real	1m33.487s

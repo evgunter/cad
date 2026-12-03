@@ -10854,3 +10854,86 @@ fn a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below() {
         "every cut above, at f64 and wherever it splits at Interval: {embedded:?}"
     );
 }
+
+/// MEASUREMENT ONLY: every leg of the cross's union, printed. `TMP_LEG`
+/// (a substring of the leg's name, scalar appended) picks the legs run.
+#[test]
+fn tmp_nodes_union() {
+    let only = std::env::var("TMP_LEG").ok();
+    let builds = [
+        ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
+        ("off the grid", 0.7, 1.1),
+    ];
+    for (grid, r, theta) in builds {
+        let [_, (_, float), _] = node_operations::<f64>(r, theta);
+        let [_, (_, twin), _] = node_operations::<Interval>(r, theta);
+        let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+            .into_iter()
+            .map(|(pose, m)| {
+                (
+                    format!("{grid}, {pose}"),
+                    in_pose(float.clone(), m.as_ref()),
+                    in_pose(twin.clone(), m.as_ref()),
+                )
+            })
+            .collect();
+        poses.push((
+            format!("{grid}, mirrored"),
+            mirrored_generically(&float.clone().into_body()),
+            mirrored_generically(&twin.clone().into_body()),
+        ));
+        for (what, float, twin) in poses {
+            for scalar in ["f64", "Interval"] {
+                let leg = format!("{what} {scalar}");
+                if only.as_deref().is_some_and(|o| !leg.contains(o)) {
+                    continue;
+                }
+                let t = std::time::Instant::now();
+                eprintln!("TMPLEG start {leg}");
+                let r = if scalar == "f64" {
+                    injective(&float, None, BUDGET)
+                } else {
+                    injective(&twin, None, BUDGET)
+                };
+                eprintln!(
+                    "TMPLEG {leg}: {:?} receipt {:?} cornered {} across {:?} ms {}",
+                    r.verdict,
+                    r.receipt,
+                    r.cornered,
+                    r.across,
+                    t.elapsed().as_millis()
+                );
+            }
+        }
+        if only.is_some() {
+            continue;
+        }
+    }
+    if let Some(leg) = only {
+        let body = mirrored_generically(&node_operations::<Interval>(1.0, core::f64::consts::FRAC_PI_2)[1].1.clone().into_body());
+        let _ = leg;
+        for (k, _) in body.faces() {
+            eprintln!("TMPFACE {k:?}: {:?}", surface(&body, k));
+        }
+        let face_of = |he| {
+            body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+                .unwrap()
+                .face
+        };
+        let point = |v| {
+            let p: Point3<Interval> = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            [0.5 * (p.x.lo() + p.x.hi()), 0.5 * (p.y.lo() + p.y.hi()), 0.5 * (p.z.lo() + p.z.hi())]
+        };
+        for (k, e) in body.edges() {
+            let (h, m) = (e.he_plus, e.he_minus);
+            let (s, t) = (body.get_half_edge(h).unwrap().start, body.get_half_edge(m).unwrap().start);
+            eprintln!(
+                "TMPEDGE {k:?} {:?}|{:?} {s:?} {:?} -> {t:?} {:?}",
+                face_of(h),
+                face_of(m),
+                point(s),
+                point(t)
+            );
+        }
+    }
+}

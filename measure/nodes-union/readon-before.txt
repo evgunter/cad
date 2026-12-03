@@ -1,0 +1,1321 @@
+TMPLEG start on the grid, as built Interval
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v5), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPLEG on the grid, as built Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }) [7250 ms]
+TMPLEG start on the grid, turned about a generic axis Interval
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(3v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(11v3) }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(11v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(11v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(11v3) }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(11v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(11v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(11v3), shared: Edge(EdgeKey(3v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(11v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(11v3) }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(11v3), shared: Edge(EdgeKey(3v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(7v5), shared: Edge(EdgeKey(27v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(7v5), shared: Edge(EdgeKey(27v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(7v5), shared: Edge(EdgeKey(27v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(7v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(7v5), shared: Edge(EdgeKey(27v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v5), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPLEG on the grid, turned about a generic axis Interval: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }) [14033 ms]
+TMPLEG start on the grid, a hundred units off Interval
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(7v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(7v5), shared: Edge(EdgeKey(27v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(7v5), shared: Edge(EdgeKey(27v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(7v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(7v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v5), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v5), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v5), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v5), b: FaceKey(10v5) }
+TMPREFUSAL Uncertified { a: FaceKey(7v5), b: FaceKey(10v5), shared: Edge(EdgeKey(16v5)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(12v7), shared: Edge(EdgeKey(26v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(17v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(9v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(9v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPLEG on the grid, a hundred units off Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }) [7323 ms]
+TMPLEG start on the grid, mirrored Interval
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(8v3), b: FaceKey(9v3) }
+TMPLEG on the grid, mirrored Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }) [12125 ms]
+TMPLEG start off the grid, as built Interval
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(11v5), shared: Edge(EdgeKey(9v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v3), b: FaceKey(11v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(10v3), b: FaceKey(11v5), shared: Edge(EdgeKey(28v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPLEG off the grid, as built Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }) [10600 ms]
+TMPLEG start off the grid, turned about a generic axis Interval
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(5v5) }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(8v3), shared: Edge(EdgeKey(5v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(8v3), shared: Edge(EdgeKey(5v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(8v3), shared: Edge(EdgeKey(5v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(8v3), shared: Edge(EdgeKey(5v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(3v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(6v3) }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(6v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(6v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(3v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(3v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v3), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v3) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v3), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(11v5), shared: Edge(EdgeKey(9v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(11v5), shared: Edge(EdgeKey(9v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(11v5), shared: Edge(EdgeKey(9v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(8v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(7v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(8v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(8v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(7v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(10v3), b: FaceKey(11v5), shared: Edge(EdgeKey(28v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(10v3), b: FaceKey(11v5), shared: Edge(EdgeKey(28v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPLEG off the grid, turned about a generic axis Interval: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }) [14844 ms]
+TMPLEG start off the grid, a hundred units off Interval
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(5v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(5v5) }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(8v3), shared: Edge(EdgeKey(5v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(8v3), shared: Edge(EdgeKey(5v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(3v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(3v1) }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(3v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(3v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(6v3) }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(6v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(3v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(6v3) }
+TMPREFUSAL Uncertified { a: FaceKey(3v1), b: FaceKey(6v3), shared: Edge(EdgeKey(3v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v3), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(10v3) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(10v3), shared: Edge(EdgeKey(22v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(11v5), shared: Edge(EdgeKey(9v3)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(4v3), b: FaceKey(11v5), shared: Edge(EdgeKey(9v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(8v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(7v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(8v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(8v1)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v5), b: FaceKey(8v3) }
+TMPREFUSAL Uncertified { a: FaceKey(5v5), b: FaceKey(8v3), shared: Edge(EdgeKey(7v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(12v7), shared: Edge(EdgeKey(30v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(12v7) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(7v3), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(7v3), b: FaceKey(16v1), shared: Edge(EdgeKey(13v7)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v3), b: FaceKey(11v5) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v3), b: FaceKey(11v5) }
+TMPREFUSAL Uncertified { a: FaceKey(10v3), b: FaceKey(11v5), shared: Edge(EdgeKey(28v3)), arm: Departure }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(12v7), b: FaceKey(16v1) }
+TMPREFUSAL Uncertified { a: FaceKey(12v7), b: FaceKey(16v1), shared: Edge(EdgeKey(14v7)), arm: Departure }
+TMPLEG off the grid, a hundred units off Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(5v5) }) [11841 ms]
+TMPLEG start off the grid, mirrored Interval
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(6v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPREFUSAL Uncertified { a: FaceKey(2v1), b: FaceKey(6v3), shared: Edge(EdgeKey(2v1)), arm: Departure }
+TMPLEG off the grid, mirrored Interval: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }) [14435 ms]

@@ -1,0 +1,17 @@
+TMPLEG on the grid, as built f64: Holds [1947 ms] splits: splits 2164
+TMPLEG on the grid, as built Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }) [6390 ms] splits: splits 7721
+TMPLEG on the grid, turned about a generic axis f64: Holds [3364 ms] splits: splits 3120
+TMPLEG on the grid, turned about a generic axis Interval: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(1v1)), arm: Departure }) [12649 ms] splits: splits 14539
+TMPLEG on the grid, a hundred units off f64: Holds [1978 ms] splits: splits 2172
+TMPLEG on the grid, a hundred units off Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }) [6536 ms] splits: splits 8214
+TMPLEG on the grid, mirrored f64: Holds [3662 ms] splits: splits 3573
+TMPLEG on the grid, mirrored Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(10v5) }) [11775 ms] splits: splits 12690
+TMPLEG off the grid, as built f64: Holds [3005 ms] splits: splits 2840
+TMPLEG off the grid, as built Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v3), b: FaceKey(11v5) }) [10537 ms] splits: splits 8741
+TMPLEG off the grid, turned about a generic axis f64: Holds [3676 ms] splits: splits 3168
+TMPLEG off the grid, turned about a generic axis Interval: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }) [13439 ms] splits: splits 11983
+TMPLEG off the grid, a hundred units off f64: Holds [2962 ms] splits: splits 2844
+TMPLEG off the grid, a hundred units off Interval: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(5v5) }) [11341 ms] splits: splits 9936
+TMPLEG off the grid, mirrored f64: Holds [4074 ms] splits: splits 3728
+TMPLEG off the grid, mirrored Interval: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v1)), arm: Departure }) [13182 ms] splits: splits 12439
+real	1m52.329s
