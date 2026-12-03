@@ -7526,12 +7526,13 @@ fn reading_in(
 /// **Whether a corner of two curves at a vertex the pair shares alone is
 /// read as one run through it** ([`Reading::Curve`] at an `alone`
 /// corner, [`present_corner`]'s "one run through the vertex"): a
-/// straight angle, or any angle the two curves' lean on each other
-/// ([`curves_lean`]) does not decide, which no quadrant reads
+/// straight angle, the two arcs leaving the vertex in directions
+/// decided opposed ([`away_product`]) at a lean on each other
+/// ([`curves_lean`]) not decided, which no quadrant reads
 /// ([`curves_corner`]), of two arcs whose carriers are conics, the
-/// other spanning less than a turn, and the two not one conic lying
-/// back over itself ([`lies_back`]). Two arcs of one conic as one value
-/// are [`Reading::Conic`]'s, read before this.
+/// other spanning less than a turn. Two arcs of one conic as one value
+/// are [`Reading::Conic`]'s, read before this; two leaving along one
+/// ray, a cusp, are not read here.
 ///
 /// The conics are what [`past_read`] rests on: over less than a turn a
 /// conic meets each point once, so of the run only the vertex has the
@@ -7567,7 +7568,8 @@ fn alone_run(
         curves_lean(s, b, v, [(e, &ce), (o, &co)])
             .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
     };
-    conic(e) && conic(o) && under_a_turn && !lies_back(e, o, v) && undecided()
+    let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
+    conic(e) && conic(o) && under_a_turn && opposed && undecided()
 }
 
 /// **Whether two edges' carriers are one conic, as one value**: a
