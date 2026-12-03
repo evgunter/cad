@@ -579,16 +579,17 @@ impl<T: Decide> SurfaceCurve<T> {
                 // it is a difference where `cos v < 0`: at the sheet's apex
                 // it reads rounding of either sign, not zero. Its pose is
                 // decided there before the mint, over the larger of the two
-                // terms that formed it, `max(|R|, r)`, which no sum
-                // overflows (`on_surface_parallel_radius`, at the rounding a
-                // sum carries): in the band it is the apex's point circle,
+                // terms that formed it, which is `r` (a sheet holds
+                // `|R| ≤ r`) and which no sum overflows
+                // (`on_surface_parallel_radius`, at the rounding a sum
+                // carries): in the band it is the apex's point circle,
                 // unsettled it escalates, and only a radius decided past it
                 // reaches the mint.
                 let rho = major + minor * cos;
                 if matches!(chart.arm(), ChartArm::Spindle { .. }) {
                     match geom_core::k_stats::decide(
                         "on_surface_parallel_radius",
-                        Margin::over_lever(rho, major.abs().max(minor)),
+                        Margin::over_lever(rho, minor),
                         Band::rounding(),
                     ) {
                         Ok(Sign::Positive | Sign::Negative) => {}
@@ -1710,8 +1711,8 @@ mod tests {
             "a great circle at the top of the range refuses at its seam: {}",
             told(&great)
         );
-        // A sheet's parallel is posed over `max(|R|, r)`, which holds at
-        // the top of the range where `|R| + r` does not: at `v = π/2` on
+        // A sheet's parallel is posed over `r`, its larger term, which
+        // holds at the top of the range where `|R| + r` does not: at `v = π/2` on
         // the sheet `(1e308, 1.5e308)` its radius `R` reads positive, and
         // refuses at its seam, never as the apex's point.
         let wide = sheet(1e308, 1.5e308);

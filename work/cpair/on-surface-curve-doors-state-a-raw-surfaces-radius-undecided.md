@@ -58,7 +58,7 @@ frame (`on_surface_circle_frame`). Every door's radius is a magnitude
 (a held size, an absolute value, a norm, a ring torus's `R + r·cos v`
 positive by its ring) but a spindle sheet's parallel `R + r·cos v`,
 whose pose the parallel door decides first over
-`max(|R|, r)` at the rounding band (`on_surface_parallel_radius`): in
+`r` (a sheet holds `|R| ≤ r`) at the rounding band (`on_surface_parallel_radius`): in
 the band it is a sheet apex's point circle, unsettled it escalates.
 A radius exactly zero (a cone's apex) is the point circle
 (`FamilyRefusal::PointCircle`); one past the range, not a number, or

@@ -885,6 +885,16 @@ pub enum ReplaceFaceError<T: Real> {
 }
 
 impl<T: Real> ReplaceFaceError<T> {
+    /// [`Self::refusal`], for a row outside this crate that pins a refusal's standing.
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    #[doc(hidden)]
+    #[allow(clippy::missing_errors_doc)] // as `refusal`
+    pub fn standing_for_tests(
+        &self,
+    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        self.refusal()
+    }
+
     /// **This refusal's standing** ([`geom_brep::ladder::Refusal`]), each
     /// variant's `[failure.taxonomy]` row as its doc states it:
     /// [`Escalated`](Self::Escalated), row 1(b), is kept by its margin and
@@ -905,20 +915,6 @@ impl<T: Real> ReplaceFaceError<T> {
     ///
     /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel or
     /// stored-data fault and a payload that mixes classes.
-    /// [`Self::refusal`], for a row outside this crate that pins a
-    /// refusal's standing.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::refusal`].
-    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
-    #[doc(hidden)]
-    pub fn standing_for_tests(
-        &self,
-    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-        self.refusal()
-    }
-
     pub(crate) fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
         match self {
             Self::Escalated { source } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
@@ -3538,8 +3534,11 @@ fn carried_alike<T: Decide>(
         // A side whose circle collapses has no image, as a side with no
         // lane has none: the section reads the collapse. A side whose
         // circle grows past the range refuses, a limit (DESIGN `[sizes]`
-        // Q6): the moved surfaces' section holds the same circle, so no
-        // other witness has it.
+        // Q6), where the climb reaches it: a collapse read on the other
+        // side answers first, and the edge goes to the moved surfaces'
+        // section, which reads the same circle: its pose, or the closed
+        // form's mint, refuses it there (an overflowing circle's mint is
+        // `SectionError::Size`, a limit).
         match transport_curve(&c.old_surface, c.nappe, c.d, old, mid, band) {
             Ok(image) => Ok(image),
             Err(Unmoved::Collapses) => Ok(None),

@@ -180,8 +180,6 @@ impl Pose {
         (start(-gap), start(gap))
     }
 
-    /// The worst distance of a served conic from the plane and from the
-    /// double cone, and its farthest point from the apex.
     /// The closed form of a tilted section's major axis: its half-length
     /// and its midpoint. Its ends are where the two generators in the
     /// plane of the axis and the plane's normal meet the plane, each at
@@ -196,6 +194,8 @@ impl Pose {
         ((a - b).norm() / 2.0, a + (b - a) * 0.5)
     }
 
+    /// The worst distance of a served conic from the plane and from the
+    /// double cone, and its farthest point from the apex.
     fn residuals(&self, c: &Curve3<f64>) -> (f64, f64, f64) {
         let gap = self.realized_gap();
         let mut worst = (0.0_f64, 0.0_f64, 0.0_f64);
