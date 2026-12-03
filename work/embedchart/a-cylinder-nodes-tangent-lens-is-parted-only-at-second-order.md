@@ -1,0 +1,35 @@
+---
+id: a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order
+kind: issue
+title: At a cylinder node where both ellipses are shared, the two faces are a lens pinched to the vertex, coincident to first order: only a second-order reading parts them
+status: open
+opened: 2026-12-03
+priority: P1
+cost: H
+refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052]
+---
+
+
+## Finding
+
+Split by the orchestrator from `a-cylinder-node-reads-no-corner-of-its-two-ellipses` when node-corner (PR 8052, head `325be1e81c`) read that row's other two corner kinds and left this one refused.
+
+The case: two equal cylinders with meeting axes, tangent at a node, both ellipses shared at the corner. Each face is the wedge of its cylinder between the same two arcs, a lens pinched to the vertex and coincident to first order there. On node-corner's census door it accounts for 280 asks that still refuse (`bisector_nodes`, `verbs_germarms2`, `node_probe_rows`).
+
+What node-corner's implementer found:
+- The trace's `f₁ − f₂` (`y² − z²`) does **not** part the lens: it has the same sign on both faces.
+- `s₁f₁ + s₂f₂`, with each sign read off its face, does part it, wherever each carrier has one strict sign on the other face's part of the cell. That separator vanishes on both arcs and quadratically at the vertex, so reading it needs a wedge presentation and a product (or Hessian) reading.
+
+## The question
+
+Either:
+- build that second-order arm, which changes the `injective.rs` module doc's "second order … is not built"; or
+- refuse the lens under a reason of its own, so it is typed rather than falling to `beside_curve`'s unread corner.
+
+The orchestrator weighs this with designers before any unit is dispatched.
+
+## Decided (Ev, PR 8077, 2026-12-03)
+
+The lens rests on PR 8059's `[topology.tiers]` sentence: a contact leaving along one tangent ray is read one order up, at edges and vertices, and the lens node is such a tied vertex. "The two curvatures decided apart" is read off what the faces share: the relative curvature vanishes along both shared arcs and is decided strictly between them. Ev: "the proposal sounds good! and i have no strong opinion on decision 2, so that is fine."
+
+Build the pencil product (both designers): on one cylinder's face, the other's carrier equals μ·P₊·P₋ + R, with R enclosed over the face's image and decided within the band; each plane is signed at first order. The second-derivative rule waits for a witness. Interim, built by node-corner's fix pass on PR 8052: `Uncertified { shared: Vertex(V), arm: SecondOrder }`. Implementer notes from the designers (`analysis/design-fork/node-lens`, round2-A/B): `corner_of`'s both-shared case must admit the one-arc presentation; the cone needs its quadratic form on one nappe; `turn_read` per arc; separator 1 runs only under `two && creased`, so check tier 3's classes on the node arcs first; `parts`'s doc needs one sentence on a carrier moved by ε. Build after PR 8052 lands, and coordinate with EMBEDCORNER, which builds 8059's arm.

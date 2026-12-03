@@ -86,3 +86,12 @@ here for an edge–edge record). The pin
 `a_nested_aligned_touch_answers_every_op` asserts tier 3 alone on the
 `fat ∖ thin` row, so it goes red, correctly, when the census learns the
 second-order side.
+
+## Evidence: the embedding question reads it `Crosses` (EMBEDCORNER, 2026-12-03)
+
+EMBEDCORNER's second-order spike (`measure/second-order-spike.md` on
+`embedcorner/second-order-spike`, `d05bbd1aea`, item 5) put the census door
+(`TMP_GATE`) on `wedge_end_doors::a_nested_aligned_touch_answers_every_op`. It
+reads that body's solid `Crosses` at 8.9e-16 between `3v1` and `7v5`. On 6 of
+the 8 contacts the shared ray is the tangent ruling, and κ_rel along it is 0.
+That is the embedding question's view of this row's invalid crescent.

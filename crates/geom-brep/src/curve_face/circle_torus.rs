@@ -134,9 +134,9 @@
 //!   `On` arc only under `reduce::lying_on`'s certificates.
 //! - **A Villarceau circle** also has `F ≡ 0` and no rung: the ladder
 //!   answers it `Unsettled`, so no arm records it as lying on the
-//!   carrier. The reduction still reads an `Unsettled` refusal span through
-//!   `carrier_touch::off_face`, which can place every touch off the
-//!   face.
+//!   carrier. The reduction still reads an `Unsettled` window through
+//!   the face reading (`face_reading::window_off_face`), which can place
+//!   every touch off the face.
 //! - **A tangency** — the carrier grazing the tube, a double root — is a
 //!   contour-reach margin in band on the parallel arm, and on the
 //!   general arm a piece neither clear nor monotone down to the band's
@@ -227,7 +227,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
         Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
+        Err(PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
     }
 }
 

@@ -132,7 +132,7 @@ use std::ops::ControlFlow;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::{Channel, Pcurve, SpiricImage, WallTorus};
+use geom_brep::{Channel, Pcurve};
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
 use geom_core::{
@@ -2449,6 +2449,7 @@ where
                         Outcome::Split {
                             arm: CertificateArm::Monotone,
                             shared: SharedCell::Face(x.face),
+                            refine: None,
                         }
                     }
                 } else if let Some((near, la, lb)) = &near {
@@ -2473,6 +2474,7 @@ where
                     Outcome::Cusp { shared } => Outcome::Split {
                         arm: CertificateArm::SecondOrder,
                         shared,
+                        refine: None,
                     },
                     other => other,
                 };
@@ -2503,7 +2505,11 @@ where
                     Outcome::Cusp { .. } => {
                         unreachable!("read as a split or a refusal above")
                     }
-                    Outcome::Split { arm, shared } => {
+                    Outcome::Split {
+                        arm,
+                        shared,
+                        refine,
+                    } => {
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
                         // other: three pairs, two splits' worth of
@@ -2518,7 +2524,7 @@ where
                             walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
                         } else {
                             walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric)
+                                split_by(pair, x, y, Axes::Metric, refine)
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -2711,8 +2717,9 @@ where
             open: split,
             ..task
         };
-        if let Err(stop) = walk.split(task, || split_by(pair, x, y, axes).map(|(lo, hi)| [lo, hi]))
-        {
+        if let Err(stop) = walk.split(task, || {
+            split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
+        }) {
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
@@ -4363,7 +4370,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         (
                             [end(t0), end(t1)],
                             iso_of(&row.pcurve, lift),
-                            curve_of(&row.pcurve, lift),
+                            row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
                 }
@@ -4388,7 +4395,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     Use {
                         plus: e.record().he_plus == *he,
                         image: found.map(|(image, ..)| *image),
-                        curve: found.and_then(|(.., c)| *c),
+                        curve: found.and_then(|(.., c)| c.clone()).and_then(|(row, span)| {
+                            injective::ChartCurve::of(row, span, ends[0] == ends[1])
+                        }),
                         iso: found
                             .and_then(|(_, iso, ..)| *iso)
                             .map(|(held, at, angle)| Iso {
@@ -4446,7 +4455,8 @@ pub(crate) fn chart_use(
         Use {
             plus,
             image: Some([end(t0), end(t1)]),
-            curve: curve_of(pcurve, lift),
+            curve: row_at_interval(pcurve, (t0, t1), lift)
+                .and_then(|(row, span)| injective::ChartCurve::of(row, span, closed)),
             iso: iso_of(pcurve, lift).map(|(held, at, angle)| Iso {
                 held,
                 at,
@@ -4462,50 +4472,55 @@ enum Row {
     /// ([`monotone_line`]): its two ends' chart points `[u, v]`, whose
     /// hull is the row's.
     Ends([[Interval; 2]; 2]),
-    /// A harmonic, wall or focal image, which may bulge past its ends: its
-    /// enclosure over its whole span, `[u, v]`, which holds it.
+    /// Any other image, which may bulge past its ends: its chart box over
+    /// its whole span, `[u, v]`, which holds it.
     Bulging([Interval; 2]),
 }
 
 /// **One row of a loop's lift as [`extent_of`] reads it**: a monotone
-/// coordinate line by its `ends`, its chart points at `t0` and `t1`; a
-/// harmonic, spiric wall or focal image by its enclosure over its whole span,
-/// its coefficients crossed by `lift`; `None` for any other image.
+/// coordinate line by its `ends`, its chart points at `t0` and `t1`; any
+/// other row by its chart box over its whole span
+/// ([`geom_brep::Pcurve::chart_box`], the row crossed by `lift` and read
+/// at the interval scalar, so the box holds the row for every member of
+/// its numbers and of `t0`, `t1`). `None` where the box does not
+/// certify.
 ///
 /// **A row that is no monotone line is never read by its ends.** Its
 /// extreme on an axis can lie between them: a harmonic channel's
-/// anywhere, and a focal image's slant at the section's far or near
-/// vertex wherever the arc runs through one, which an arc cut under a
-/// generic tilt does. An extent drawn too small is not a refusal that a
+/// anywhere, a focal image's slant at the section's far or near vertex
+/// wherever the arc runs through one, a projected or spline image's
+/// wherever it turns. An extent drawn too small is not a refusal that a
 /// smaller cell repairs: a cell that misses it reads the face as absent
 /// (in [`injective`], `sheets` answers `Sheets::Missed`, which
 /// `present_chart` reads as a vacuous cell; the enum is private to that
 /// module, so it is named here and not linked), so the part of the face
-/// it leaves out is never asked. The enclosure over the whole span holds every point of
-/// the row, so the hull it enters is a superset.
+/// it leaves out is never asked. The box over the whole span holds every
+/// point of the row, so the hull it enters is a superset.
 fn row_of<T: CertifiedBounds>(
     pcurve: &Pcurve<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
     lift: Lift<'_, T>,
 ) -> Option<Row> {
-    if !monotone_line(pcurve, lift) {
-        let t = Interval::from_bounds(t0.lo(), t1.hi());
-        return Some(Row::Bulging(curve_of(pcurve, lift)?.at(t)));
+    if monotone_line(pcurve, lift) {
+        return Some(Row::Ends(ends));
     }
-    Some(Row::Ends(ends))
+    let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+    Some(Row::Bulging([
+        injective::bounds(w.u_min, w.u_max)?,
+        injective::bounds(w.v_min, w.v_max)?,
+    ]))
 }
 
 /// **The face's own extent in its chart** ([`Boundary::extent`]): the
 /// hull, on each axis, of the outer loop's lifted chain. A row that is a
-/// monotone coordinate line contributes its ends, which are its hull; a
-/// harmonic, wall or focal row its enclosure over its span, which holds
-/// it, so the extent is then a superset. A superset spanning a whole turn on an
-/// axis `periodic` marks is not taken: a reader would read it as a loop
-/// that wraps. On an axis that is not periodic no width means a wrap. Any
-/// other row, or an end or enclosure not certified, is `None` (`None`
-/// as an item: a row with no closed form), and no reader may take the
-/// face's extent as known.
+/// monotone coordinate line contributes its ends, which are its hull;
+/// any other row its chart box over its span, which holds it, so the
+/// extent is then a superset. A superset spanning a whole turn on an axis
+/// `periodic` marks is not taken: a reader would read it as a loop that
+/// wraps. On an axis that is not periodic no width means a wrap. A row
+/// whose box or end does not certify (`None` as an item) is `None`, and
+/// no reader may take the face's extent as known.
 fn extent_of(
     periodic: [bool; 2],
     rows: impl Iterator<Item = Option<Row>>,
@@ -4562,108 +4577,28 @@ fn monotone_line<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> bool {
 type IsoImage = (Axis, Interval, bool);
 
 /// A half-edge's chart image as the boundary lifts it: its two end
-/// points, the coordinate line it is, and its closed form on the curve's
-/// parameter where it has one (harmonic, spiric wall or focal).
+/// points, the coordinate line it is, and the row itself at the interval
+/// scalar with its span where it is no iso image ([`row_at_interval`]).
 type Image = (
     [Point2<Interval>; 2],
     Option<IsoImage>,
-    Option<injective::ChartCurve>,
+    Option<(Pcurve<Interval>, (f64, f64))>,
 );
 
-/// **A chart image's closed form on its curve's parameter, crossed by
-/// `lift`** ([`injective::ChartCurve`]): a harmonic row, a spiric's wall
-/// image, or a focal section's image whose numbers make its azimuth
-/// monotone ([`injective::Focal::of`]); `None` for every other image.
-fn curve_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<injective::ChartCurve> {
-    use injective::ChartCurve;
-    if let Pcurve::FocalSection(f) = *p {
-        let image = geom_brep::FocalImage {
-            u0: lift.of(f.u0),
-            t0: lift.of(f.t0),
-            v0: lift.of(f.v0),
-            va: lift.of(f.va),
-            vb: lift.of(f.vb),
-            vl: lift.of(f.vl),
-            beta: lift.of(f.beta),
-            sense: lift.of(f.sense),
-        };
-        return injective::Focal::of(&image).map(ChartCurve::Focal);
-    }
-    harmonic_of(p, lift)
-        .map(ChartCurve::Harmonic)
-        .or_else(|| wall_of(p, lift).map(ChartCurve::Wall))
-}
-
-/// **A harmonic chart image's coefficients, crossed by `lift`**
-/// ([`injective::Harmonic`]); `None` for every other variant.
-///
-/// An angle channel's rate is its winding count, read off the count:
-/// the rate is a ratio of two equal periods
-/// ([`geom_brep::pcurve_cache::angle_rate`]), which an interval scalar
-/// encloses wider than the integer it is.
-fn harmonic_of<T: CertifiedBounds>(
+/// **A row crossed by `lift` to the interval scalar, with its span**
+/// `(t0, t1)` read as `(t0.lo, t1.hi)`: what the certificate reads a
+/// curved edge's chart curve off ([`injective::ChartCurve`]). `None` for
+/// an iso image, which the certificate reads as the line it is
+/// ([`iso_of`]).
+fn row_at_interval<T: CertifiedBounds>(
     p: &Pcurve<T>,
+    (t0, t1): (Interval, Interval),
     lift: Lift<'_, T>,
-) -> Option<injective::Harmonic> {
-    let Pcurve::Harmonic { u, v } = *p else {
-        return None;
-    };
-    let channel = |ch: Channel<T>| match ch {
-        Channel::Angle { phase, winding } => {
-            let zero = Interval::from_f64(0.0);
-            [
-                lift.of(phase),
-                zero,
-                zero,
-                Interval::from_f64(f64::from(winding)),
-            ]
-        }
-        Channel::Free { c, a, b, l } => [c, a, b, l].map(|x| lift.of(x)),
-    };
-    let ([cu, au, bu, lu], [cv, av, bv, lv]) = (channel(u), channel(v));
-    Some(injective::Harmonic {
-        p0: [cu, cv],
-        pa: [au, av],
-        pb: [bu, bv],
-        pl: [lu, lv],
-    })
-}
-
-/// **A spiric's wall image, crossed by `lift`** ([`injective::Wall`]); `None` for
-/// every other image, and for a wall whose `sense` does not lift to
-/// exactly `±1`, which every minted image's does.
-fn wall_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<injective::Wall> {
-    let Pcurve::Spiric {
-        major,
-        minor,
-        offset,
-        image:
-            SpiricImage::Wall {
-                u0,
-                v0,
-                sense,
-                torus,
-            },
-    } = *p
-    else {
-        return None;
-    };
-    let sigma = [1.0, -1.0]
-        .into_iter()
-        .find(|&s| injective::exactly(lift.of(sense), s))?;
-    let mu = match torus {
-        WallTorus::Own => 1.0,
-        WallTorus::Mirror => -1.0,
-    };
-    Some(injective::Wall {
-        u0: lift.of(u0),
-        v0: lift.of(v0),
-        sigma,
-        kappa: sigma * mu,
-        major: lift.of(major),
-        minor: lift.of(minor),
-        offset: lift.of(offset),
-    })
+) -> Option<(Pcurve<Interval>, (f64, f64))> {
+    match p {
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
+        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+    }
 }
 
 /// **A chart image that is a coordinate line, by variant**: which
@@ -4985,10 +4920,13 @@ fn support_separation(
         .reduce(|p, q| if q.lo() > p.lo() { q } else { p })
 }
 
-/// **The split rule** (D9: fixed, total): split the cell whose
-/// enclosure box is larger in diameter — ties to the first — on its
-/// axis of greatest RELATIVE width against its own root window, ties to
-/// `u`, bisected at the midpoint.
+/// **The distance lane's split rule**, one of three, each fixed and
+/// total (D9): this one splits the cell whose enclosure box is larger
+/// in diameter — ties to the first — on its axis of greatest RELATIVE
+/// width against its own root window, ties to `u`, bisected at the
+/// midpoint. The touching lane leans toward the side a smaller cell
+/// would help ([`split_by`], within [`LEAN`]), and a cell paired with
+/// itself halves into three pairs ([`split_self`]).
 ///
 /// Relative width rather than absolute is what makes the rule
 /// scale-free across two axes in different units (metres against
@@ -5002,7 +4940,7 @@ fn split<T: Real>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
 ) -> Option<(CellPair, CellPair)> {
-    split_by(pair, x, y, Axes::Relative)
+    split_by(pair, x, y, Axes::Relative, None)
 }
 
 /// How a split chooses the axis it halves.
@@ -5055,66 +4993,75 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
     rv.total_cmp(&ru) == core::cmp::Ordering::Greater
 }
 
-/// [`split`], with the axis chosen by `axes`.
+/// How far a touching pair's split follows the side a smaller cell would
+/// help ([`split_by`]): it halves that side while its cell's box is at
+/// least `1/LEAN` of the other's across, and the larger cell past that,
+/// so a failure no smaller cell of its own side clears never starves
+/// the other side of its halvings.
+///
+/// Why 2: it is the smallest value that holds the holed plate's `f64`
+/// legs at `1e-6` (1.5 reaches the depth floor there), and following the
+/// side without bound starves the other cell of halvings it needs: the
+/// notched rod, the cone cut out through its base at its line corner,
+/// and the holed plate turned then run out of depth. The rows guarding
+/// each side: `self_intersection_proves_injectivity`'s
+/// `a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`
+/// (too little lean), and
+/// `a_notched_rod_holds_across_its_reflex_corners_in_every_pose` and
+/// `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+/// (too much).
+const LEAN: f64 = 2.0;
+
+/// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
+/// the one side a smaller cell would help
+/// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
+/// cell bisects; else the cell with the larger enclosure.
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
+    refine: Option<Which>,
 ) -> Option<(CellPair, CellPair)> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
     // strictly-greater keeps the tie on the first cell.
-    let split_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
-    let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-    let axis_v = split_axis(cell, root, axes);
-    let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = geom::mid_param(lo, hi);
-    if !(lo < mid && mid < hi) {
-        return None;
-    }
-    let halves = |lo: f64, mid: f64, hi: f64| {
+    let larger_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
+    let leaned = refine.filter(|side| {
+        let (failed, other) = match side {
+            Which::First => (da, db),
+            Which::Second => (db, da),
+        };
+        failed * LEAN >= other
+    });
+    let halve = |split_b: bool| {
+        let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
+        let axis_v = split_axis(cell, root, axes);
+        let (lo, hi) = if axis_v { cell.v } else { cell.u };
+        let mid = geom::mid_param(lo, hi);
+        if !(lo < mid && mid < hi) {
+            return None;
+        }
         let on = |u, v| Cell::on(&root.surface, u, v);
-        if axis_v {
+        let (first, second) = if axis_v {
             (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
         } else {
             (on((lo, mid), cell.v), on((mid, hi), cell.v))
-        }
+        };
+        let depth = pair.depth + 1;
+        let of = |c: Cell| CellPair {
+            a: if split_b { pair.a } else { c },
+            b: if split_b { c } else { pair.b },
+            depth,
+            fresh: false,
+        };
+        Some((of(first), of(second)))
     };
-    let (first, second) = halves(lo, mid, hi);
-    let depth = pair.depth + 1;
-    Some(if split_b {
-        (
-            CellPair {
-                a: pair.a,
-                b: first,
-                depth,
-                fresh: false,
-            },
-            CellPair {
-                a: pair.a,
-                b: second,
-                depth,
-                fresh: false,
-            },
-        )
-    } else {
-        (
-            CellPair {
-                a: first,
-                b: pair.b,
-                depth,
-                fresh: false,
-            },
-            CellPair {
-                a: second,
-                b: pair.b,
-                depth,
-                fresh: false,
-            },
-        )
-    })
+    match leaned {
+        Some(side) => halve(side == Which::Second).or_else(|| halve(larger_b)),
+        None => halve(larger_b),
+    }
 }
 
 /// **A cell paired with itself, split**: the cell halved on its
@@ -6032,6 +5979,133 @@ mod extent_rows {
         );
     }
 
+    /// **A spline section's row gives its face an extent that holds it.**
+    /// A rational quadratic on the unit cylinder, its height bulging past
+    /// both ends, is stored as its projected image, which no closed form
+    /// reads; its row is read by its chart box over its span, so the face
+    /// has an extent, and the extent holds the image at 201 parameters.
+    /// Red if a projected row reads `None` (no extent) or is read by its
+    /// ends.
+    #[test]
+    fn a_spline_rows_extent_holds_its_projected_image() {
+        // The ellipse `(cos θ, sin θ, 0.5·cos θ)`, `θ ∈ [−α, α]`, as a
+        // rational quadratic: exactly on the cylinder, its height greatest
+        // at `θ = 0`.
+        let alpha = 1.1f64;
+        let at = |x: f64, y: f64| geom_core::Point3::new(x, y, 0.5 * x);
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("a clamped quadratic"),
+            vec![
+                at(alpha.cos(), -alpha.sin()),
+                at(1.0 / alpha.cos(), 0.0),
+                at(alpha.cos(), alpha.sin()),
+            ],
+            vec![1.0, alpha.cos(), 1.0],
+        )
+        .expect("a rational quadratic");
+        let (t0, t1) = net.domain();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let surface = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let band = geom_core::predicate::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let p = geom_brep::chart_pcurve_over(&carrier, t0, t1, &surface, band)
+            .expect("the ellipse lies on the cylinder");
+        assert!(
+            matches!(p, Pcurve::Projected(_)),
+            "a spline's image is projected"
+        );
+        let end = |t: f64| {
+            let q = p.eval(t);
+            [q.x, q.y].map(|x| Interval::from_bounds(x, x))
+        };
+        let row = super::certified_lift(|lift| {
+            row_of(
+                &p,
+                (Interval::from_f64(t0), Interval::from_f64(t1)),
+                [end(t0), end(t1)],
+                lift,
+            )
+        })
+        .flatten();
+        assert!(matches!(row, Some(Row::Bulging(_))), "read by its box");
+        let [(u_lo, u_hi), (v_lo, v_hi)] =
+            extent_of(CYLINDER, [row].into_iter()).expect("an extent");
+        let top = (0..=200)
+            .map(|k| p.eval(t0 + (t1 - t0) * f64::from(k) / 200.0))
+            .inspect(|q| {
+                assert!(
+                    u_lo <= q.x && q.x <= u_hi && v_lo <= q.y && q.y <= v_hi,
+                    "the extent holds {q:?}: [{u_lo}, {u_hi}] × [{v_lo}, {v_hi}]"
+                );
+            })
+            .map(|q| q.y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            top > p.eval(t0).y.max(p.eval(t1).y) + 0.1,
+            "the height's extreme is between the ends: {top}"
+        );
+    }
+
+    /// **A fitted row gives its face an extent that holds it.** A fitted
+    /// net whose height bulges well past both its ends is read by its
+    /// chart box over its span (the fitted net's hull), so the face has
+    /// an extent, and the extent holds the net at 201 parameters, the
+    /// bulge included. Red if a fitted row reads `None` (no extent) or is
+    /// read by its ends.
+    #[test]
+    fn a_fitted_rows_extent_holds_its_net() {
+        let net = geom::NurbsCurve2::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
+                .expect("a clamped quadratic"),
+            vec![
+                geom_core::Point2::new(0.2, 0.0),
+                geom_core::Point2::new(0.4, 2.0),
+                geom_core::Point2::new(0.7, 1.8),
+                geom_core::Point2::new(0.9, 0.1),
+            ],
+            vec![1.0; 4],
+        )
+        .expect("a net");
+        let p = Pcurve::Fitted(std::sync::Arc::new(net));
+        let end = |t: f64| {
+            let q = p.eval(t);
+            [q.x, q.y].map(|x| Interval::from_bounds(x, x))
+        };
+        let row = super::certified_lift(|lift| {
+            row_of(
+                &p,
+                (Interval::from_f64(0.0), Interval::from_f64(1.0)),
+                [end(0.0), end(1.0)],
+                lift,
+            )
+        })
+        .flatten();
+        assert!(matches!(row, Some(Row::Bulging(_))), "read by its box");
+        let [(u_lo, u_hi), (v_lo, v_hi)] =
+            extent_of(CYLINDER, [row].into_iter()).expect("an extent");
+        let top = (0..=200)
+            .map(|k| p.eval(f64::from(k) / 200.0))
+            .inspect(|q| {
+                assert!(
+                    u_lo <= q.x && q.x <= u_hi && v_lo <= q.y && q.y <= v_hi,
+                    "the extent holds {q:?}: [{u_lo}, {u_hi}] × [{v_lo}, {v_hi}]"
+                );
+            })
+            .map(|q| q.y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            top > p.eval(0.0).y.max(p.eval(1.0).y) + 1.0,
+            "the height's extreme is between the ends: {top}"
+        );
+    }
+
     /// A spiric's wall image: `R = 2`, `r = 0.5`, `d = 0.3`, on the
     /// carrier's own torus or its mirror, wound with `sense`.
     fn wall(sense: f64, torus: geom_brep::WallTorus) -> Pcurve<f64> {
@@ -6049,18 +6123,25 @@ mod extent_rows {
     }
 
     /// **A wall row's lift is the pcurve's own image**
-    /// ([`super::wall_of`]): its chart point encloses the pcurve's at
-    /// each parameter, wound either way on either torus, and a sense
-    /// that is no unit sign is not lifted. Red if the azimuth's sign
+    /// ([`super::row_at_interval`], read as the certificate's chart curve):
+    /// its chart point encloses the pcurve's at each parameter, wound
+    /// either way on either torus, and a sense that is no unit sign is
+    /// not read. Red if the lift moves the row, or the azimuth's sign
     /// forgets the torus's.
     #[test]
     fn a_wall_rows_lift_is_its_pcurves_image() {
         use geom_brep::WallTorus::{Mirror, Own};
+        let curve = |p: &Pcurve<f64>| {
+            super::certified_lift(|lift| {
+                super::row_at_interval(p, (Interval::from_f64(-2.0), Interval::from_f64(3.0)), lift)
+            })
+            .flatten()
+            .and_then(|(row, span)| crate::injective::ChartCurve::of(row, span, false))
+        };
         for (sense, torus) in [(1.0, Own), (-1.0, Own), (1.0, Mirror), (-1.0, Mirror)] {
             let p = wall(sense, torus);
-            let w = super::certified_lift(|lift| super::wall_of(&p, lift))
-                .flatten()
-                .expect("a wall image");
+            let w = curve(&p).expect("a wall image");
+            assert!(w.wall().is_some(), "{sense} {torus:?}: read as a wall");
             for k in 0..8 {
                 let t = -2.0 + 0.6 * f64::from(k);
                 let q = p.eval(t);
@@ -6071,12 +6152,7 @@ mod extent_rows {
                 );
             }
         }
-        assert!(
-            super::certified_lift(|lift| super::wall_of(&wall(0.5, Own), lift))
-                .flatten()
-                .is_none(),
-            "no unit sign"
-        );
+        assert!(curve(&wall(0.5, Own)).is_none(), "no unit sign");
     }
 
     /// **A wall row's extent holds its bulge**: over `t ∈ [−1, 1]` its
@@ -6111,7 +6187,7 @@ mod extent_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod winding_rate {
-    use super::harmonic_of;
+    use super::row_at_interval;
     use crate::injective;
     use geom_brep::{Channel, Pcurve};
     use geom_core::Real;
@@ -6136,9 +6212,17 @@ mod winding_rate {
                     l: zero,
                 },
             };
-            let h = super::certified_lift(|lift| harmonic_of(&image, lift))
-                .flatten()
-                .expect("a harmonic image");
+            let h = super::certified_lift(|lift| {
+                row_at_interval(
+                    &image,
+                    (Interval::from_f64(0.0), Interval::from_f64(1.0)),
+                    lift,
+                )
+            })
+            .flatten()
+            .and_then(|(row, span)| injective::ChartCurve::of(row, span, false))
+            .and_then(|c| c.harmonic())
+            .expect("a harmonic image");
             assert!(
                 injective::exactly(h.pl[0], f64::from(winding)),
                 "winding {winding}: rate {:?}",

@@ -100,7 +100,13 @@ pub const UMBRELLA: &str = "work/splice/curved-demo-joins-build.md";
 
 /// One curved demo join's current stop: the scene and wall number its
 /// probe narrates, and the ids of the tracker rows its pinned refusal
-/// waits on, at every ε row the probe is measured at.
+/// waits on.
+///
+/// `rows` is the union over the ε rows the probe is measured at. A
+/// wall whose stop differs by ε (teapot wall 3, lily wall 8) lists every
+/// ε's rows in one list, and which row stops which ε is said by the
+/// probe and by [`UMBRELLA`]'s table, not here: the umbrella's
+/// `blocked_on` needs only the union.
 #[derive(Debug)]
 pub struct JoinStop {
     /// The scene name the probe narrates.
@@ -113,19 +119,23 @@ pub struct JoinStop {
 
 /// **The curved demo joins' stops**, one entry per join whose probe is
 /// [`join_wall`]. The union of their rows is [`UMBRELLA`]'s
-/// `blocked_on`, exactly (`the_umbrella_waits_on_every_join_stop`), so
+/// `blocked_on`, exactly (the tour suite's
+/// `walls::the_umbrella_waits_on_every_join_stop`), so
 /// the tracker's band rule (a parked row's blocker carries its band)
 /// reaches each stop the moment a probe is re-pinned onto it.
 pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
+    // The union, and the subtract with it, stops at the germ frame of
+    // the bulb's flare cone against a spline wall of the loop
+    // (`klein::wall3_pinned`, `GermFrameUnsupported { Cone, Nurbs }`).
     JoinStop {
         scene: "bottle",
         wall: 3,
-        rows: &["a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band"],
+        rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
     },
     JoinStop {
         scene: "bottle",
         wall: 4,
-        rows: &["a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band"],
+        rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
     },
     // The handle's union builds; the joined pot does not mesh, on the
     // section edge between the vessel's sphere and the handle's torus.
@@ -137,12 +147,16 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
             "a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound",
         ],
     },
-    // At ε 1e-6 and 1e-9 the union builds; at 1e-12 it stops in the
-    // join (`teapot::wall3_probe`).
+    // At ε 1e-6 and 1e-9 the union builds and does not mesh, on the
+    // section edge's projected spline image on the vessel's sphere; at
+    // 1e-12 it stops in the join (`teapot::wall3_probe`).
     JoinStop {
         scene: "teapot",
         wall: 3,
-        rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
+        rows: &[
+            "cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm",
+            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
+        ],
     },
     // At the tour's scalar the union gets past its torus × spline
     // sections and the pierce pass, and stops at a leaf rim arc asked
@@ -160,66 +174,3 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         ],
     },
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::{CURVED_JOIN_STOPS, UMBRELLA};
-    use std::collections::BTreeSet;
-
-    /// The umbrella's `blocked_on`, read off its front matter.
-    fn umbrella_blocked_on() -> BTreeSet<String> {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(UMBRELLA);
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("{} reads: {e}", path.display()));
-        let line = text
-            .lines()
-            .skip(1)
-            .take_while(|l| *l != "---")
-            .find_map(|l| l.strip_prefix("blocked_on:"))
-            .unwrap_or_else(|| panic!("{UMBRELLA} has a blocked_on in its front matter"));
-        line.trim()
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .split(',')
-            .map(|id| id.trim().to_owned())
-            .filter(|id| !id.is_empty())
-            .collect()
-    }
-
-    /// A probe re-pinned onto a new stop has to move the umbrella with
-    /// it: the rows the join walls wait on and the umbrella's
-    /// `blocked_on` are one set.
-    #[test]
-    fn the_umbrella_waits_on_every_join_stop() {
-        let stops: BTreeSet<String> = CURVED_JOIN_STOPS
-            .iter()
-            .flat_map(|s| s.rows.iter().map(|r| (*r).to_owned()))
-            .collect();
-        assert_eq!(
-            umbrella_blocked_on(),
-            stops,
-            "{UMBRELLA}'s blocked_on must be exactly the rows walls::CURVED_JOIN_STOPS names"
-        );
-    }
-
-    #[test]
-    fn each_join_wall_has_one_entry_and_a_stop() {
-        let mut seen = BTreeSet::new();
-        for s in CURVED_JOIN_STOPS {
-            assert!(
-                seen.insert((s.scene, s.wall)),
-                "{} wall {} listed twice",
-                s.scene,
-                s.wall
-            );
-            assert!(
-                !s.rows.is_empty(),
-                "{} wall {} names no stop",
-                s.scene,
-                s.wall
-            );
-        }
-    }
-}

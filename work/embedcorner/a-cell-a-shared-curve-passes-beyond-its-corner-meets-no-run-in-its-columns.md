@@ -7,6 +7,7 @@ opened: 2026-12-03
 priority: P1
 cost: M
 refs: [a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth]
+pr: 8075
 branch: embedcorner/past-corner
 ---
 

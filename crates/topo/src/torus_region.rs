@@ -499,6 +499,12 @@ impl<T: Decide> Legs<T> for TorusFaceRegion<T> {
     fn outward(&self, y: Point3<T>) -> Vec3<T> {
         geom_brep::OutwardNormal::from_chart(self.chart_normal(y), self.sense).vec()
     }
+
+    fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value> {
+        let surface = self.charted.surface().value_view();
+        let normal = geom_brep::implicit_gradient(&surface, y).normalize();
+        geom_brep::OutwardNormal::from_chart(normal, self.sense).vec()
+    }
 }
 
 #[cfg(test)]

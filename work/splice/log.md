@@ -1835,7 +1835,167 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - The logged rule (12-01 entry) was not enough as written: "merge in its own call" still let a later call commit.
   - My practice from here: merge in its own Bash call, read its exit status and `--diff-filter=U` output, and only in a NEXT call edit and commit, never chained after a merge or a lint.
   - Stretch lane `session_01VyvYnJjpdi2RAVv8oQkv74`, dispatched 14:13Z.
+- 2026-12-02 20:50Z — **PR 8039 (stretch reading) reported**, head `c17d4e17`, CI run 46951925093. Every red is main's and filed; the lane filed two new ones on GREEN, the rustdoc links and the prism corner at 1e-12.
+  - **The build:**
+    - `curve_face::stretch`: probes at Kε/4·2^k, then bisection;
+    - `located_stretched`;
+    - topo's `stretch_reading::read_run`, with the soundness step written once;
+    - the twin localizers made one;
+    - the own-place fallback retired from `joined_on_face`.
+  - **The witnesses moved:**
+    - klein walls 3/4 → `GermFrameUnsupported{Cone, Nurbs}`, as predicted;
+    - the sweep rim-arc row → ssiedge's `TubeStraddles` (filed);
+    - TANG's pole-to-pole row → `CurvedBooleanUnsupported{Sphere}`.
+  - **Not wired, filed:** `lying_on`/`overlap::edge_witness`.
+  - **Two departures from the ruled C5 text**, for the reviewers to judge:
+    - stretches are computed only in `located_stretched`;
+    - an unreadable member HOLDS the run instead of escalating as the pair reading's refusal.
+- 2026-12-02 20:50Z — **PR 8039 dual review dispatched**, concurrent on frozen head `c17d4e17`, identical briefs with eight claims. Slot order was drawn (byte 123) and recorded on the analysis branch.
+  - Reviewers: R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`.
+  - Blinding was checked: the branch's model-naming commit messages are merged-in commits from main (another orchestrator's and mine), none naming this unit's implementer.
+- 2026-12-02 21:12Z — **PR 8039 R1 reported**: NOT-MERGEABLE-AS-IS. The MAJOR, DEMONSTRATED: the stretch probe never probes the span's end, so a short span's end piece absorbs a tail decided off the cell, and the answer flips with span length. Evidence `splice/review-8039-a7c2` @ `2035f115`. Adjudication waits for R2.
+- 2026-12-02 21:20Z — **PR 8039 dual review, both reports in** (frozen `c17d4e17`; R1 evidence `splice/review-8039-a7c2` @ `2035f115`, R2 `splice/review-8039-a3f1` @ `cddd72af`). Both say NOT-MERGEABLE-AS-IS.
+  - **The MAJOR is BILATERAL and DEMONSTRATED by both.** `reach_toward` never probes the span's end, so an end's `within` runs over a tail decided off its cell.
+    - A span entering the face past its stretch reads `off_face == Ok(true)` at 76 nm, 4.9 µm and 5 mm. That is a silent drop; main kept it.
+    - Unilateral (R2): `Cut::of` ignores the opposite end's meeting as a second meeting.
+  - **Raised by both:**
+    - surviving mutants (R1: M2 widen-to-reach, M3, M5 second-meeting hold; R2: M2b, M3, M5 K≥4, M6 ball arm);
+    - the bounds entry needs its own ratification or a recast;
+    - a third copy of the piece walk (`read_run` = `Walk::clusters`, `parting` verbatim, two predicate names for one test);
+    - an undisclosed end-chord settle on windows;
+    - an incomplete red list.
+  - **Unilateral:**
+    - R1: joined ends' refusal text is wrong and the pass's why is dropped; placement by tries, not one point decided clear; `BoundaryMeeting::stretch` Option ambiguity; `run_side` swallows faults.
+    - R2: the ball arm is uncovered by the soundness step; the README joined-end sentence disagrees with the code (`Vertex`); undecided order at Interval leans to `End`.
+  - **Departure 5(b):** R1 would ask Ev; R2 notes the ratified README text is met and the "own refusal" wording is in PR 7887's body, not the README. Adjudicated: carry the pass's why for joined ends, which meets both readings, so no `[ev]` question.
+  - **Adjudication:** all taken; the bounds entry is recast through `decide`. One fix pass went to the lane, and the same two reviewers confirm after.
+  - **Class (logged):** a probe ladder that stops at the last doubling below the span's length never samples the span's end. A stretch or window read off that ladder over-claims its tail, and what it owns then depends on where the length falls against the ladder. Any doubling search used as an ownership certificate must close its last interval.
 - 2026-12-02 22:10Z — **PR 7923 fix pass accepted** (head `957bcc3b`, CI run 46974528053; every red is main's and filed). This was the orchestrator's read.
   - **The quadric Lane arm is kept, by the brief's own escape clause.** Dropping it turns five rows red at 1e-12 that are green on main (four topo `boxes::tests` rows and sweep's `session_box_reach`). Each is `KernelLimit` on a cylinder's circular edge. The m10/sym counts returned to the pre-fix-pass values and were re-measured.
   - **The rest is taken:** the M2t-killing row, the GERM-filed doc-link red, the kissing-tori acceptance traced, and S1–S8.
 - 2026-12-02 22:10Z — **State sync for PR 7923:** closed `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice`. The model-comparison row is the last commit.
+- 2026-12-02 22:15Z — **PR 7923 merged** (`0d7d0166`, head `bd6a9754`; the model-comparison row is its last commit). The implementer session is archived. `germ/a-villarceau-circle-lying-on-a-torus-is-unsettled` is settled by it, if still open: check it at the next state sync.
+- 2026-12-02 23:58Z — **PR 8039 fix pass reported** (head `62a53c55`, CI run 46994372048; the lane reports every red as a filed main red).
+  - **MAJOR:** `reach_toward` probes the span's end and bisects to escalate/4. `Cut::of` withholds an end's piece where any other meeting lies in its reach.
+  - **MINORs:** admission is a decision. The cut's classes are the decided premise. The ball arm is removed. The two mutant rows are added.
+  - **Filed:** P3 grazing-at-1e-4 and green `main-red-short-arcs-at-a-crescents-tip-...`.
+  - **Lane's doubts:** the grouping of unordered cut points; the ball arm's removal; M3 has no killing row.
+  - **Confirming review** sent to the same pair concurrently (R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`), with those three doubts named.
+- 2026-12-03 00:15Z — **PR 8039 confirming review, R2** (Opus, `session_01VyvYnHZrp9r9Hbm2d6Ukdx`, @ `62a53c55`): **APPROVE-WITH-FIXES**, MAJOR 0 / MINOR 2 / NOTE 4.
+  - **The round-1 MAJOR:** CONFIRMED-FIXED, DEMONSTRATED (mutant R1 killed by both adopted rows).
+  - **NEW MINOR:** M7 survives. The far-end half of `Cut::of`'s fix has no row.
+  - **NEW MINOR:** `RunRead::side_at`'s `None` conflates "past the run" with "unproved", and `joined_on_face` maps it to `Vertex`. That is permissive at Interval. By inspection.
+  - **NOTEs:**
+    - the cancelled python suite and gate jobs need a re-run before merge;
+    - the `sort_by` comparator answers Equal on undecided pairs, so it may panic at Interval;
+    - the grouped sliver is unread and not documented;
+    - M10 has no row.
+  - Adjudication waits for R1.
+- 2026-12-03 00:25Z — **PR 8039 confirming review, R1** (Fable, `session_01VyvYnKEHtoLRfMTW1Mx4PP`, evidence `splice/review-8039-a7c2` @ `aea0b8d5`): **NOT-MERGEABLE-AS-IS**, MAJOR 1 / MINOR 3 / NOTE 4.
+  - **Round 1's MAJOR:** confirmed fixed.
+  - **NEW MAJOR-A (DEMONSTRATED):** an arc with both ends on an edge, bulging 1.05·Kε into the face, reads off. Both end meetings are granted the whole span, because `Cut::of`'s other-end clause is inert: the other end sits exactly at `reach`. Mutants M5 and M5b survive.
+  - **MINORs:**
+    - `side_at`'s `None` conflation, shared with R2;
+    - no row pins the 3Kε/4 premise;
+    - M5 and M10 survive.
+  - **NOTEs:**
+    - sorting with a non-total order, shared with R2;
+    - removing the ball arm is right, as R2 also says;
+    - `Cut::of` silently drops a meeting with no stretch;
+    - knobs that no row varies.
+- 2026-12-03 00:25Z — **PR 8039 round-2 adjudication** (UNBLINDED):
+  - **Taken:** everything.
+  - **Coding:**
+    - MAJOR-A is unilateral to R1, though R2's surviving M7 is the row gap for the same defect without the demonstration;
+    - the `side_at` MINOR and the sort NOTE are bilateral;
+    - the M10 gap is bilateral.
+  - **Fix pass 2** went to the lane, then the same pair confirms.
+- 2026-12-03 01:45Z — **PR 8039 fix pass 2 reported** (head `3c10c894`, CI run 47007281487; every job completed).
+  - **CI:** the python suite and lint are green. Kernel, tools and demos are red, which the lane reports as main's filed reds.
+  - **MAJOR-A:** an inclusive reach bound, with the arc row.
+  - **`RunRead::at`:** answers `On`/`Past`/`Unproved`.
+  - **Sorting:** `proved_order`. The sweep is filed as green P3 `a-sort-comparator-reads-an-unordered-pair-as-equal`.
+  - **Rows:** one row pins the 3Kε/4 premise.
+  - **Other items:** a missing stretch is a typed fault; the sliver doc is added; the grazing hold is measured as the walk's budget.
+  - **Round 3** sent to both reviewers concurrently.
+- 2026-12-03 00:35Z — **A crossed message:** the lane reported the duplicate GREEN row handled (head `04d4122c`) before it read fix pass 2. I pointed it at fix pass 2.
+- 2026-12-03 01:57Z — **PR 8039 round 3, R2** (Opus, @ `3c10c894`, evidence `splice/review-8039-a3f1-r3` @ `99b19a8f`): **APPROVE**, 0/0/3.
+  - **MAJOR-A:** CONFIRMED-FIXED, DEMONSTRATED. Mutants M7 and M11 are killed.
+  - **The hug-and-bulge argument:** R2 probed 360 cases and found no counterexample.
+  - **NOTEs:**
+    - M12 (`Unproved` read as `Vertex`) survives. It is unreachable at f64, and no Interval joined-root row exists.
+    - At Interval, `proved_order` can leave an inversion, which is grouped or skipped.
+    - M13 and M10 survive, as a placement preference and a near-vacuous guard respectively.
+  - Waiting on R1.
+- 2026-12-03 02:00Z — **PR 8039 round 3, R1** (Fable, evidence `splice/review-8039-a7c2` @ `67a5240f`): **APPROVE-WITH-FIXES**, 0/2/3.
+  - **MAJOR-A:** CONFIRMED-FIXED, DEMONSTRATED.
+  - **MINOR-1 (DEMONSTRATED):** mutant M3b, which halves every `within`, survives. No row pins how far a meeting's `within` extends, so the 3Kε/4 premise is unpinned.
+  - **MINOR-2:** M10 is unpinned in principle, for a carrier of small reach.
+  - **NOTEs:**
+    - `Unproved` has no row, and cannot have one at f64;
+    - the mid-span hug-and-bulge case rests on the candidate generator;
+    - the second-meeting hold is broader, a new refusal for short spans between two boundary cells.
+- 2026-12-03 02:00Z — **PR 8039 round-3 adjudication** (UNBLINDED):
+  - **Taken:** everything.
+  - **Coding:**
+    - MINOR-1 is unilateral to R1. R2 argued the premise had no separate mutation site; R1 built one.
+    - M10 is bilateral, with R2 calling it a NOTE.
+    - The f64-unreachable `Unproved` row is bilateral.
+  - **Fix pass 3:** rows and body text only. It is the orchestrator's read; no fourth review round.
+- 2026-12-03 02:20Z — **PR 8039 blind coding returned** (Opus 5.5 subagent; A/B byte 7, so A = R2 and B = R1, on the analysis branch).
+  - **Round 1:** one bilateral MAJOR, demonstrated by both (`reach_toward` never probes the end). The secondary items are almost all bilateral.
+  - **Tally:** 0 / 0.
+  - **The near-miss:** R1's round-2 MAJOR-A (the other-end clause inert) is coded BILATERAL with R2's surviving M7 at the same clause, which is an equivalent mutant, with a severity divergence. Coded unilateral instead, it would be B (R1) over A (R2) 1. The coder's call stands, per rule 7.
+  - Not an M-tier miss: the unit is H.
+- 2026-12-03 02:58Z — **PR 8039 fix pass 3 accepted** (head `7afc506b`, CI run 47017006137, every job completed). This was the orchestrator's read.
+  - **The commit:** `2e3d16fa` adds only rows. The crossing row reads just inside each end of `within` and between `within` and `reach`, and the lane saw M3b go red.
+  - **The body:** lists M10 as unpinned, the broader second-meeting hold, and the hug-and-bulge case resting on `meet`'s candidate generator.
+  - **CI:** the kernel reds are exactly main's five filed rows, checked from the job log. The tools and demos reds are main's.
+- 2026-12-03 02:58Z — **State sync for PR 8039:**
+  - closed `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` and `a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band`;
+  - `curved-demo-joins-build` no longer blocks on the seam, and klein walls 3 and 4 now stop at the NURBS × cone germ frame;
+  - the lying_on/edge_witness residue was already filed by the lane;
+  - the model-comparison row rides as the last commit.
+- 2026-12-03 03:05Z — **PR 8039 merged** (`30652394`, head `ad0036f4`; the model-comparison row is its last commit). The implementer and both reviewer sessions are archived. The orchestrator branch's merge of main conflicted on the closed stretch row; main's copy was taken.
+- 2026-12-03 03:15Z — **The lily wall 8 P0 is parked** on SHELL's `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`, the fix the row itself names. That row is re-banded P1 → P0 by the band-inheritance rule, with a note in it.
+- 2026-12-03 03:15Z — **`the-teapots-spout-union-builds-and-the-montage-draws-it-apart` (P1) specced for dispatch.**
+  - **Letter L; tier single STYLE review.** The reason: demo plumbing (the montage, the exports and the gallery row draw the joined union where it builds). It can be believed by reading it; whether the joined body meshes is measured, not reasoned.
+  - Branch `splice/teapot-joined-montage`. The implementer is drawn after this commit.
+- 2026-12-03 03:20Z — **Teapot montage unit dispatched.** The implementer draw is byte 2, Opus, on the analysis branch. Lane `session_01VyvYnHDE6Y6y59qoq8SAza`, branch `splice/teapot-joined-montage`. The joined body's mesh is to be measured at each ε, with any mesh stop filed rather than drawn over.
+- 2026-12-03 05:15Z — **PR 8068 (teapot montage) reported** (head `c88ffcd3`, CI run 47037230381; lint green; demos red only on main's impeller digest, filed by GREEN).
+  - **The joined teapot does NOT mesh** at 1e-6 or 1e-9: `chords::chart_image` refuses `UnsupportedCurve` on the sphere × NURBS section edge. That is wall 2's stop, `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`. At 1e-12 the join refusal is unchanged.
+  - **Nothing ships joined.** The PR pins the mesh stop (`wall3_mesh_pinned`), makes the prose true, and parks the unit on the tesslane row.
+  - **Filed:** splice `the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it`. The tour lib's `test = false` means `walls.rs`'s umbrella check never compiles.
+- 2026-12-03 05:15Z — **My slip, found by that lane:** 8039's state sync took the closed seam row off `curved-demo-joins-build`'s blocked_on without adding klein's new stop. `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm` is added here. The code side (`CURVED_JOIN_STOPS` naming the closed row) is in the lane's filing.
+  - **Class:** a state sync that moves a witness past a stop must re-point the umbrella's blocked_on at the new stop, not only remove the old one.
+- 2026-12-03 05:15Z — **PR 8068's single STYLE review** is drawn after this commit, on frozen head `c88ffcd3`.
+- 2026-12-03 05:20Z — **PR 8068 STYLE review dispatched.** Reviewer draw: byte 243, Fable, on the analysis branch. Session `session_01VyvYnLNmQ9Cz29faQKLbrQ`, frozen `c88ffcd3`.
+- 2026-12-03 05:35Z — **PR 8068 STYLE review** (Fable, `session_01VyvYnLNmQ9Cz29faQKLbrQ`, frozen `c88ffcd3`): **APPROVE-WITH-FIXES**, MAJOR 0 / MINOR 2 / NOTE 4, plus 7 style items.
+  - **DEMONSTRATED:** the pin goes red with "MOVED" when the partner kind changes. The mesh attempt costs 142 µs, so the 976 s is the union.
+  - **MINOR 1:** the retire text names a joined pot that does not exist.
+  - **MINOR 2:** a stale "which refuses" doc on `spout_union`.
+  - **NOTEs:** the caption is ε-static; the "then" cell is by analogy; a claim rests on an uncommitted probe; the "by geometry" wording.
+  - **Style:** a duplicated pin closure, among others.
+  - **Adjudication:** all taken, in one fix pass. The orchestrator reads it.
+- 2026-12-03 06:15Z — **PR 8068 fix pass accepted** (head `67a5b560`, CI run 47043730837: lint green; demos red only on main's impeller digest, checked from the job log). This was the orchestrator's read.
+  - **Taken:** every item. One retire line per branch; the 1e-12 caption; the "then" cell worded as an analogy; the both-joined claim dropped; the pin wording made true; one private pin helper.
+  - Not re-run at 1e-9; that branch's logic is unchanged.
+- 2026-12-03 06:15Z — **State sync for PR 8068:** the unit row is parked on `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`, as the PR leaves it. The model-comparison row rides as the last commit.
+- 2026-12-03 06:25Z — **PR 8068 merged** (`d21a7a0e`, head `29774808`; the model-comparison row is its last commit). The implementer and reviewer sessions are archived. The teapot unit is parked on tesslane's sphere-arm row.
+- 2026-12-03 06:25Z — **`the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it` (P1, E) specced.**
+  - **Tier: orchestrator's read.** The reason: it mounts two existing tests where they compile and re-derives a hand list from what the probes pin; correctness and style are not meaningfully at risk.
+  - It is outside the model comparison (rule 1). Branch `splice/umbrella-check-runs`.
+- 2026-12-03 06:30Z — **The umbrella-check unit dispatched**, lane `session_01VyvYnKKwxzpqUCeTHtdU7w`.
+- 2026-12-02 — **From SCALAR:** SCALAR's P0 (`work/scalar/a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge`, PR 7746) is being re-ported onto the rebuilt composite walk (`curve_face/composite/walk.rs`, `curve_face::cross::place`, `NurbsLane::admit_crossing`). Rule: DL5.2's paragraph from PR 7641 (nothing is decided from an admitted proposal beyond what its check bounded; the door returns the value with that bound). What it will touch in your files: `admit_crossing` and the walk return the crossing with its reach along the edge; `cross::place`'s at-end and roots-apart readings take a reach every door states. The lane is told not to restructure the walk or the table, to charge no rounding at `f64` (`[simple.conditioned]`), and to stop and report where the walk's design and that rule pull apart. Your rows `a_leafs_stored_crossing_sits_bands_along_the_edge_from_its_witnesss` and `on_a_thin_torus_the_crossing_sits_bands_along_the_edge_from_the_residuals_root` pin the defect and will turn over. If a change is in flight in those files, say so on SCALAR's log.
+- 2026-12-03 07:55Z — **PR 8081 (umbrella check) accepted** on the orchestrator's read (head `294e8d39`, CI run 47048321257).
+  - **The tests:** `walls::the_umbrella_waits_on_every_join_stop` and `each_join_wall_has_one_entry_and_a_stop` now run in the tour suite and PASS in CI. Demos is red only on main's impeller digest.
+  - **The stops:** bottle walls 3 and 4 re-pointed at `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`; teapot 2/3 and lily 8 checked unchanged. `JoinStop.rows` stays flat, documented as the union over ε.
+  - **The row:** closed in the PR.
+- 2026-12-03 08:00Z — **PR 8081 merged** (`84d6eb7a`); the lane is archived.
+- 2026-12-03 08:00Z — **SPLICE handed back (`ready`).** This sitting merged PRs 7908, 7920, 7923, 8039, 8068 and 8081; Ev approved `[ev]` PRs 7887 and 7898. Nothing at P0 or P1 is dispatchable:
+  - lily wall 8 at 1e-12 is parked on SHELL's thin-torus conditioning row, re-banded to P0;
+  - the teapot spout is parked on tesslane's sphere trim arm;
+  - `curved-demo-joins-build` and `an-unread-rider-…` are parked;
+  - `a-creased-spline-…` is parked on the crease retirement.
+  
+  The top dispatchable band is P2, with 21 rows. A successor starts from the board. The orchestrator branch `splice/orchestrator-1129` lands through a tracker PR. The check-in scheduled task is deleted.
