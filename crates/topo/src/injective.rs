@@ -33,8 +33,12 @@
 //!   other's, so a coincidence can only happen on the shared cell, where
 //!   `f` is injective. The separators and their order are listed at
 //!   [`departure`].
-//! - **Second order**, at a wedge-0/2π edge, is not built: such an edge
-//!   refuses typed, naming it.
+//! - **Second order** ([`second_order_edge`]), across a wedge-0/2π edge
+//!   (tier 3's [`crate::EdgeClass::End`]): one face's carrier `ψ`, the
+//!   other face leaving it across the edge at a sine that is zero to the
+//!   band, and curving off it at a relative curvature decided one strict
+//!   sign over the cell, its sagitta at tier 3's run past the band
+//!   ([`curving`], [`curves_off`]).
 //!
 //! Each arm's sign is read off a [`Presented`] face: the face's part of
 //! the cell written as the image of a rectangle on whose sides the shared
@@ -198,6 +202,10 @@ pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
 /// the two faces' unit outward normals at the shared side's middle,
 /// times the ball's reach, metres. `Zero` is opposed normals.
 pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
+/// The funnel site of the second-order arm: a relative curvature's
+/// sagitta at tier 3's run, `κ_rel·run²/2`, metres; only a definite
+/// `Positive` certifies ([`curves_off`]).
+pub(crate) const SELF_INTERSECTION_SECOND_ORDER: &str = "self_intersection_second_order";
 /// The funnel site of the monotone arm: the least eigenvalue of the
 /// symmetric part of the projected chart's Jacobian, each column scaled
 /// by the rectangle's span on its axis, metres.
@@ -500,6 +508,19 @@ pub(crate) struct Facts {
     edge_runs: BTreeMap<EdgeKey, Lever<Interval>>,
     vertex_runs: BTreeMap<VertexKey, Lever<Interval>>,
     singular: BTreeSet<VertexKey>,
+    ties: BTreeMap<VertexKey, Vec<Tie>>,
+}
+
+/// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
+/// as the question reads it: the two edges leaving the vertex along one
+/// ray, the direction the second stands past the first, the arm the
+/// parting was decided at, and the face it is the horn of, if any.
+#[derive(Clone, Copy, Debug)]
+struct Tie {
+    edges: [EdgeKey; 2],
+    across: Vec3<Interval>,
+    arm: Lever<Interval>,
+    horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
 }
 
 impl Facts {
@@ -546,7 +567,35 @@ impl Facts {
                 .filter_map(|&v| Some((v, lever(kept.vertex_run(face, v)?)?)))
                 .collect(),
             singular: kept.singular(face).iter().copied().collect(),
+            ties: vertices
+                .keys()
+                .map(|&v| {
+                    let ties = kept
+                        .ties(v)
+                        .iter()
+                        .filter_map(|t| {
+                            Some(Tie {
+                                edges: t.edges(),
+                                across: t.across().map(Interval::from_certified),
+                                arm: lever(t.arm())?,
+                                horn: t.horn(),
+                            })
+                        })
+                        .collect();
+                    (v, ties)
+                })
+                .collect(),
         }
+    }
+
+    /// The tie kept at `v` between the edges `e` and `o`, in either
+    /// order; `None` where tier 3 kept none.
+    fn tie(&self, v: VertexKey, e: EdgeKey, o: EdgeKey) -> Option<Tie> {
+        self.ties
+            .get(&v)?
+            .iter()
+            .find(|t| t.edges == [e, o] || t.edges == [o, e])
+            .copied()
     }
 
     /// The stations' `run` from the edge on `carrier`, or the spanned
@@ -611,6 +660,7 @@ impl Boundary {
                 .collect(),
             vertex_runs: BTreeMap::new(),
             singular: BTreeSet::new(),
+            ties: BTreeMap::new(),
         });
         self
     }
@@ -1239,6 +1289,110 @@ fn parts(
         Margin::levered(sum * lipschitz, extent),
         band,
     ) == Some(Sign::Positive)
+}
+
+/// **How a presented face curves off a separator across its zero**, at
+/// second order: `(ψ∘Φ)_ww / (|∇ψ|·|Φ_w|²)` over the whole rectangle,
+/// `w` the axis across the zero side or curve, a relative curvature
+/// (1/m). `None` where the zero is not one side or one curve lying on
+/// `ψ` at the band ([`is_zero`]), not run on past the shared cell or
+/// through a vertex, or `ψ` has no second derivative read
+/// ([`Psi::second`]).
+///
+/// **What its sign proves.** Along every line of `R` across the zero,
+/// `ψ∘Φ` is zero at the zero (to the band) and its rate there is the
+/// sine the face leaves `ψ` at, which a pair this is asked of holds at
+/// zero to the band too (a wedge-0/2π edge, tier 3's
+/// [`crate::EdgeClass::End`]). Taylor's theorem with the second
+/// derivative enclosed over `R` then puts every point of the line past
+/// the zero strictly on the enclosure's side, but those within the
+/// conceded first-order terms: a point whose distance off `ψ` is within
+/// the band of the zero's own.
+fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
+    let axis = match &p.zero {
+        Zero::Side(s, _) => {
+            let b = p.bound(*s);
+            let (x, y) = match s.axis() {
+                Axis::U => ((b, b), p.y),
+                Axis::V => (p.x, (b, b)),
+            };
+            if !on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band)) {
+                return None;
+            }
+            s.axis()
+        }
+        Zero::Curve(s, c) => {
+            if c.past.is_some() || c.run.is_some() || !c.psi(psi).is_some_and(|v| is_zero(v, band))
+            {
+                return None;
+            }
+            s.axis()
+        }
+        Zero::None | Zero::Past(..) | Zero::Through(..) | Zero::Corner(..) | Zero::Point(..) => {
+            return None;
+        }
+    };
+    let (fw, fww) = p.along_twice(axis);
+    let second = psi.second(p.whole(), fw, fww)?;
+    Some(second / (psi.gradient_norm() * fw.norm_squared()))
+}
+
+/// **Whether a face curves off a separator by more than the band**: its
+/// relative curvature ([`curving`]) decided one strict sign over its
+/// rectangle ([`departing`]), and its sagitta at `extent` decided past the
+/// band at [`SELF_INTERSECTION_SECOND_ORDER`], strictly. `extent` is tier
+/// 3's run, never the cell's: the ball about a contact read at second
+/// order does not shrink with the cell.
+fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
+    let Some(extent) = extent else {
+        return false;
+    };
+    departing(kappa).is_some()
+        && definite_as(
+            SELF_INTERSECTION_SECOND_ORDER,
+            Margin::sagitta(kappa.abs(), extent),
+            band,
+        ) == Some(Sign::Positive)
+}
+
+/// **The second-order arm at a wedge-0/2π edge** ([`departure`]): one
+/// face's carrier `ψ` ([`implicit_of`]), every piece of the other face
+/// presented with its zero on `edge` and curving off `ψ` strictly
+/// past the band ([`curves_off`]), at the pair's extent (tier 3's run
+/// from the edge, [`extent_of`]). The separating face lies on `ψ`, and
+/// the other is off it but on its zero, the shared edge, so the two
+/// meet only there.
+///
+/// `Ok(true)` certifies; `Ok(false)` is unread here and a smaller cell
+/// may read it (an enclosure that is not decided, a cylinder's wide cell
+/// whose `sin² + cos²` encloses to zero); `Err` where neither face has an
+/// analytic carrier, which no depth changes.
+fn second_order_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+    edge: EdgeKey,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Result<bool, ()> {
+    let mut carried = false;
+    for (sep, other) in [(x, py), (y, px)] {
+        let Some(imp) = implicit_of(sep, band) else {
+            continue;
+        };
+        carried = true;
+        let Ok(other) = other else {
+            continue;
+        };
+        let psi = Psi::Carrier(imp);
+        if every_piece(&other.pieces(), |p| {
+            p.zero.along(edge) && curving(&psi, p, band).is_some_and(|k| curves_off(k, extent, band))
+        }) {
+            return Ok(true);
+        }
+    }
+    if carried { Ok(false) } else { Err(()) }
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -2047,6 +2201,26 @@ impl<'a> Presented<'a> {
             Axis::V => fy,
         };
         f * at(s.into())
+    }
+
+    /// **The chart's first and second derivatives along `axis` over the
+    /// whole rectangle**: `(Φ_w, Φ_ww)`, the velocity and acceleration
+    /// of every line of `R` along that axis.
+    fn along_twice(&self, axis: Axis) -> (Vec3<Interval>, Vec3<Interval>) {
+        let (u, v) = self.chart(iv(self.x), iv(self.y));
+        let j = self.surface.jet(u, v);
+        let (a, b) = match self.map {
+            Map::Chart => ([at(1.0), at(0.0)], [at(0.0), at(1.0)]),
+            Map::Affine { a, b, .. } => (a, b),
+        };
+        let d = match axis {
+            Axis::U => a,
+            Axis::V => b,
+        };
+        (
+            j.du * d[0] + j.dv * d[1],
+            j.duu * (d[0] * d[0]) + j.duv * (at(2.0) * d[0] * d[1]) + j.dvv * (d[1] * d[1]),
+        )
     }
 
     /// The unit axes a [`Zero::Point`]'s corner leaves into the rectangle
@@ -7793,6 +7967,143 @@ fn leaving(
     })
 }
 
+/// How many pieces [`horn_leaves`] cuts the other edge's span into to
+/// find the piece of it that leaves the vertex inside `R`.
+const HORN_PIECES: usize = 64;
+
+/// **A horn's other edge, decided onto the read curve's face side at
+/// second order** ([`present_corner`]'s step 1, at a plane face's corner
+/// whose two edges leave the vertex along one ray): `None` where the
+/// corner is no horn tier 3 kept as this face's ([`Tie::horn`],
+/// `Cusp`), `Some(true)` where it is decided, `Some(false)` where it is
+/// not here.
+///
+/// **The reading.** On the plane's chart, which is affine, the other
+/// edge `O` is read by its height over the curve `E`'s graph across the
+/// columns, `H(t) = b_O(t) − g(a_O(t))`, `g` the graph over `E`'s
+/// parameters `ts` in `R`. Its value at the vertex is the two ends' gap,
+/// decided one point ([`on_vertex`]); its rate there is the two edges'
+/// sine, zero to the band (the tie); so by Taylor's theorem `O` stands
+/// strictly on the face's side wherever `H″`, enclosed over the piece of
+/// `O` that leaves the vertex inside `R`, is decided one strict sign
+/// toward the face, but within the conceded first-order terms (a point
+/// of `O` within the band of `E`'s graph). The piece is `O`'s parameters
+/// from the vertex through the last of a run of pieces each of which
+/// meets `R`, every later piece missing it: never the hull of the
+/// edge's parameters in `R`. The side read is the face's, which is the
+/// side tier 3's fact puts `O` on (`Cusp`: the face is the horn between
+/// them); it is not chosen from the edges. Its relative curvature,
+/// `H″·|S_b| / |C_O′|²`, is levered at the tie's arm, tier 3's, never at
+/// the cell's ([`SELF_INTERSECTION_SECOND_ORDER`]).
+///
+/// Only the face tier 3 kept as the horn reads it: a second face whose
+/// corner the same two edges are, at an angle, would part them partly
+/// out of its plane, which the kept fact does not hold, and that corner
+/// stays unread.
+#[allow(clippy::too_many_arguments)]
+fn horn_leaves(
+    piece: &Piece<'_>,
+    th: &Through,
+    column: Axis,
+    above: bool,
+    vertex: [Interval; 2],
+    ts: Interval,
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<bool> {
+    let Surface::Plane { .. } = piece.surface else {
+        return None;
+    };
+    let b = piece.boundary;
+    let (e, o) = (b.edges.get(th.corner.read)?, b.edges.get(th.corner.other)?);
+    let tie = b.facts.as_ref()?.tie(th.corner.vertex, e.key, o.key)?;
+    if tie.horn != Some((piece.face, geom_brep::WedgeEnd::Cusp)) {
+        return None;
+    }
+    Some(horn_parts(piece, &tie, (e, o), th.corner.vertex, column, above, vertex, ts, r, band).is_some())
+}
+
+/// [`horn_leaves`]'s reading of a kept horn: `Some` where it is decided.
+#[allow(clippy::too_many_arguments)]
+fn horn_parts(
+    piece: &Piece<'_>,
+    tie: &Tie,
+    (e, o): (&Rim, &Rim),
+    v: VertexKey,
+    column: Axis,
+    above: bool,
+    vertex: [Interval; 2],
+    ts: Interval,
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<()> {
+    let surface = piece.surface;
+    let ((ce, _), (co, span)) = (e.arc.as_ref()?, o.arc.as_ref()?);
+    // The plane's chart as two linear functionals: the dual basis of its
+    // constant derivatives, about the chart point of `R`'s low corner.
+    let (fu, fv, _) = rect_jet(surface, r.0, r.1);
+    let (guu, guv, gvv) = (fu.dot(fu), fu.dot(fv), fv.dot(fv));
+    let det = guu * gvv - guv * guv;
+    let du = (fu * gvv - fv * guv) / det;
+    let dv = (fv * guu - fu * guv) / det;
+    let origin = surface.eval(at(r.0.0), at(r.1.0));
+    let chart = |p: Point3<Interval>| {
+        let w = p - origin;
+        [at(r.0.0) + du.dot(w), at(r.1.0) + dv.dot(w)]
+    };
+    let (da, db) = match column {
+        Axis::U => (du, dv),
+        Axis::V => (dv, du),
+    };
+    let end = End::of(o, v)?;
+    let (t0, t1) = (span.0.lo(), span.1.hi());
+    if !(t0 < t1 && (t1 - t0).is_finite()) {
+        return None;
+    }
+    let at_vertex = end.pick((span.0, span.1));
+    if !on_vertex(chart(co.eval(at_vertex)), vertex, speeds((fu, fv, fu)), band) {
+        return None;
+    }
+    // The piece of `O` that leaves the vertex inside `R`.
+    let mut pieces = pieces_of((t0, t1), HORN_PIECES);
+    if end == End::Finish {
+        pieces.reverse();
+    }
+    let inside: Vec<bool> = pieces
+        .iter()
+        .map(|&t| meets_rect(chart(co.eval(t)), r))
+        .collect();
+    let leaving = inside.iter().take_while(|&&m| m).count();
+    if leaving == 0 || inside[leaving..].iter().any(|&m| m) {
+        return None;
+    }
+    let last = pieces.get(leaving - 1)?;
+    let t = match end {
+        End::Start => Interval::from_bounds(t0, last.hi()),
+        End::Finish => Interval::from_bounds(last.lo(), t1),
+    };
+    // `E`'s graph over the columns, its slope and bend over `ts`.
+    let (e1, e2) = (ce.deriv(ts), ce.deriv2(ts));
+    let (ea1, eb1, ea2, eb2) = (da.dot(e1), db.dot(e1), da.dot(e2), db.dot(e2));
+    let slope = eb1 / ea1;
+    let bend = (eb2 * ea1 - eb1 * ea2) / ea1.powi(3);
+    let (o1, o2) = (co.deriv(t), co.deriv2(t));
+    let (oa1, ob2, oa2) = (da.dot(o1), db.dot(o2), da.dot(o2));
+    let height = ob2 - bend * oa1.powi(2) - slope * oa2;
+    let speed_b = match column {
+        Axis::U => fv.norm(),
+        Axis::V => fu.norm(),
+    };
+    let kappa = height * speed_b / o1.norm_squared() * at(if above { 1.0 } else { -1.0 });
+    let decided = matches!(departing(kappa), Some(Departs::At(Sign::Positive, _)))
+        && definite_as(
+            SELF_INTERSECTION_SECOND_ORDER,
+            Margin::sagitta(kappa, tie.arm),
+            band,
+        ) == Some(Sign::Positive);
+    decided.then_some(())
+}
+
 /// **The corner's other edge leaves the curve read through it toward
 /// the face's side** ([`leaving`]), for a reading with no run through
 /// the vertex ([`present_wall`]): `None` where this is not decided; a
@@ -8946,9 +9257,17 @@ fn graph_read(
             Axis::V => [held, ends.along(th.t)],
         };
         let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
+        // A horn tier 3 kept as this face's: its other edge decided onto
+        // the face's side at second order, or not here.
+        let horn = (!th.conic)
+            .then(|| horn_leaves(piece, th, column, above, vertex, ts, (x, y), band))
+            .flatten();
+        if horn == Some(false) {
+            return None;
+        }
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
-        if !th.conic {
+        if !th.conic && horn.is_none() {
             let o = piece.boundary.edges.get(th.corner.other)?;
             // An edge that runs on from the vertex crosses the columns the
             // way the curve came to it.
@@ -9650,6 +9969,41 @@ impl Psi {
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => (m - t * slope).norm(),
         }
+    }
+
+    /// **`ψ`'s second derivative along a curve over a box**:
+    /// `∇ψ(q)·a + Hψ(q)[v, v]` for every `q` in `p`, `v` the curve's
+    /// velocity and `a` its acceleration, so `(ψ∘γ)″` for any curve `γ`
+    /// through the box with `γ′ ∈ v`, `γ″ ∈ a`. The Hessian term of a
+    /// distance from an axis or a centre is `(|v⊥|² − (ŵ·v⊥)²)/|w|`,
+    /// `w` the offset from it and `v⊥` the part of `v` square to the
+    /// axis (all of `v`, about a centre); a cone's is a cylinder's about
+    /// its axis times `cos`, its height term being linear. `None` for the
+    /// graph separator, whose second derivative is not read.
+    fn second(&self, p: Point3<Interval>, v: Vec3<Interval>, a: Vec3<Interval>) -> Option<Interval> {
+        let bend = |w: Vec3<Interval>, v: Vec3<Interval>| {
+            let rho = w.norm();
+            (v.norm_squared() - (w.dot(v) / rho).powi(2)) / rho
+        };
+        Some(match *self {
+            Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.dot(a),
+            Self::Carrier(Implicit::Cylinder { o, axis, .. }) => {
+                let line = geom::Line {
+                    origin: o,
+                    dir: axis,
+                };
+                self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v))
+            }
+            Self::Carrier(Implicit::Sphere { c, .. }) => self.rate(p, a) + bend(p - c, v),
+            Self::Carrier(Implicit::Cone { apex, axis, cos, .. }) => {
+                let line = geom::Line {
+                    origin: apex,
+                    dir: axis,
+                };
+                self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v)) * cos
+            }
+            Self::Graph { .. } => return None,
+        })
     }
 
     /// **`inf|∇ψ| / sup|∇ψ|`, from below**: what a difference in `ψ`
@@ -10360,21 +10714,41 @@ fn departure(
         .filter_map(|&i| x.boundary.edges.get(i))
         .map(|e| (e.key, class_of(x, e.key)))
         .collect();
+    let extent = extent_of(x, y, near);
     // An end: no first-order separator parts two faces that leave an
-    // edge in one tangent plane to one side. The second-order arm that
-    // would is not built, so the pair refuses naming it, at once.
+    // edge in one tangent plane to one side; the second-order arm reads
+    // it, or a smaller cell may. Where neither face has a carrier it
+    // reads, or a face is stuck, no depth does, and the pair refuses
+    // naming the edge at once.
     if let Some(&(edge, _)) = classes
         .iter()
         .find(|(_, class)| matches!(class, Some(crate::EdgeClass::End(_))))
     {
-        return Outcome::Refuse(EngineRefusal::Uncertified {
+        let refused = Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
+        return match second_order_edge(x, y, &px, &py, edge, extent, band) {
+            Ok(true) => Outcome::Certified {
+                corner: [&px, &py]
+                    .into_iter()
+                    .filter_map(|p| p.as_ref().ok())
+                    .any(|p| p.pieces().iter().any(|q| q.corner)),
+            },
+            Ok(false) if stuck(x, &px).is_none() && stuck(y, &py).is_none() => Outcome::Split {
+                arm: CertificateArm::SecondOrder,
+                shared: SharedCell::Edge(edge),
+                refine: match (needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)) {
+                    (true, false) => Some(Which::First),
+                    (false, true) => Some(Which::Second),
+                    _ => None,
+                },
+            },
+            Ok(false) | Err(()) => refused,
+        };
     }
-    let extent = extent_of(x, y, near);
     // One face's carrier, the other departing it: a separator only
     // across a crease (a seam's faces are tangent to each other's
     // carriers), or where tier 3 read no class. Not between two faces of

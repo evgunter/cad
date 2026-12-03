@@ -68,6 +68,7 @@ impl EdgeClass {
 #[derive(Clone, Copy, Debug)]
 pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
+    pub(crate) edges: [EdgeKey; 2],
     pub(crate) ray: geom_core::Vec3<T>,
     pub(crate) across: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
@@ -81,6 +82,12 @@ impl<T: geom_core::Real> TiedVertex<T> {
     #[must_use]
     pub fn sides(&self) -> [HalfEdgeKey; 2] {
         self.sides
+    }
+
+    /// The edges of [`Self::sides`], in their order.
+    #[must_use]
+    pub fn edges(&self) -> [EdgeKey; 2] {
+        self.edges
     }
 
     /// The first side's unit direction out of the vertex.
