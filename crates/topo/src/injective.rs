@@ -895,6 +895,13 @@ pub(crate) enum Outcome {
     Split {
         arm: CertificateArm,
         shared: SharedCell,
+        /// The one side a smaller cell of its own would help
+        /// ([`needs_smaller`]): its cell holds boundary its reading does
+        /// not part, a [`Unpresented::Local`] failure or a presentation
+        /// with no zero over an edge the pair shares. `None` where both
+        /// sides or neither do, a [`Unpresented::Structural`] failure
+        /// included, which no smaller cell of that side changes.
+        refine: Option<Which>,
     },
     /// No arm can hold at any depth: refused now, typed.
     Refuse(EngineRefusal),
@@ -973,6 +980,7 @@ pub(crate) fn certify_self(
         _ => Outcome::Split {
             arm: CertificateArm::Departure,
             shared: near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face)),
+            refine: None,
         },
     }
 }
@@ -10298,10 +10306,6 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
-    let split = Outcome::Split {
-        arm: CertificateArm::Departure,
-        shared,
-    };
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
     for (piece, side) in [(x, Which::First), (y, Which::Second)] {
@@ -10462,8 +10466,17 @@ fn departure(
             arm: CertificateArm::Departure,
         });
     }
+    let refine = match (needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)) {
+        (true, false) => Some(Which::First),
+        (false, true) => Some(Which::Second),
+        _ => None,
+    };
     let (Ok(px), Ok(py)) = (&px, &py) else {
-        return split;
+        return Outcome::Split {
+            arm: CertificateArm::Departure,
+            shared,
+            refine,
+        };
     };
     // A plane or the graph holds the faces of a wedge `θ` and of
     // `2π − θ` apart alike, so it carries no turn and none is checked.
@@ -10587,7 +10600,35 @@ fn departure(
     {
         return Outcome::Cusp { shared };
     }
-    split
+    Outcome::Split {
+        arm: CertificateArm::Departure,
+        shared,
+        refine,
+    }
+}
+
+/// **Whether a smaller cell of `piece`'s face is what its reading
+/// needs**: the cell holds more boundary than its presentation reads
+/// ([`Unpresented::Local`]), or it is presented with no zero while the
+/// cell holds one of `shared`, the edges the pair shares (a shared wall
+/// admitted beside the curve it is read by). No separator parts the
+/// second, as that edge's points are the partner's too; a smaller cell
+/// past the other wall changes both.
+fn needs_smaller(
+    piece: &Piece<'_>,
+    shared: &[usize],
+    read: &Result<Presentation<'_>, Unpresented>,
+) -> bool {
+    match read {
+        Err(Unpresented::Local) => true,
+        Ok(p) => {
+            let pieces = p.pieces();
+            !pieces.is_empty()
+                && shared.iter().any(|i| piece.local.edges.contains(i))
+                && pieces.iter().all(|q| matches!(q.zero, Zero::None))
+        }
+        Err(_) => false,
+    }
 }
 
 /// **Every piece of a face, and at least one.** A face presented in two
