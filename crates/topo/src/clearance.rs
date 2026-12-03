@@ -4333,37 +4333,43 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
             if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
+                // Each row's chart points at its span's ends, `[at t0, at
+                // t1]`, are the lift's joints: a row/column corner is the
+                // meet of the two held lines, and no image's end is read.
+                let ends: Vec<[Point2<Interval>; 2]> = (0..rows.rows().len())
+                    .map(|i| {
+                        let chart = |q: Point2<T>| Point2::new(lift.of(q.x), lift.of(q.y));
+                        let (entry, exit) = (chart(rows.joint_point(i)), chart(rows.exit_point(i)));
+                        if rows.rows()[i].plus {
+                            [entry, exit]
+                        } else {
+                            [exit, entry]
+                        }
+                    })
+                    .collect();
                 if role.is_outer() {
                     let surface = f.surface().ok()?;
                     let periodic =
                         [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
                     out.extent = extent_of(
                         periodic,
-                        rows.iter().map(|row| {
+                        rows.iter().zip(&ends).map(|(row, &[a, b])| {
                             let (t0, t1) = row.params();
-                            let end = |t: T| {
-                                let q = row.pcurve.eval(t);
-                                [lift.of(q.x), lift.of(q.y)]
-                            };
                             row_of(
                                 &row.pcurve,
                                 (lift.of(t0), lift.of(t1)),
-                                [end(t0), end(t1)],
+                                [[a.x, a.y], [b.x, b.y]],
                                 lift,
                             )
                         }),
                     );
                 }
-                for row in rows {
+                for (row, image) in rows.iter().zip(ends) {
                     let (t0, t1) = row.params();
-                    let end = |t: T| {
-                        let q = row.pcurve.eval(t);
-                        Point2::new(lift.of(q.x), lift.of(q.y))
-                    };
                     images.insert(
                         row.half_edge,
                         (
-                            [end(t0), end(t1)],
+                            image,
                             iso_of(&row.pcurve, lift),
                             row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
                         ),
