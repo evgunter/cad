@@ -2735,3 +2735,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - N3 adds an off-face searched-root row through the door; the refusal mutant goes red.
   - Docs and a test row only, so merged over running CI (lane: fast set 10444/10444; end_rule rows green at three ε).
   - The U4d lane is archived.
+- 2026-12-03 08:12 — **S5 frozen:** PR 8072 at `d5a5a071c0`.
+  - Conics hold `Size`; the doors are infallible.
+  - Retired: `conic_size_read` and its readers' finiteness halves, `ellipse_decided`, check 1's curve half, and two `ValidationError` variants. CPAIR's and TRACE's rows are closed with notes.
+  - Mutants A–G are red except deviation 6. The lane's tests: fast set green apart from main's two 1e-12 reds. Hosted reds are all main's.
+  - **Dual review dispatched:** two Opus reviewers concurrently, no draw (outage). The brief asks the reviewers to check whether `TryLift`'s relaxed doc contract was ratified text.
