@@ -1428,8 +1428,8 @@ pub(crate) fn carrier_loop<T: Decide>(
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
 /// distance over the span ([`geom::cover::Cover::distance_range`]: a
-/// line's segment, a conic's own arc and its annulus), and a spiric's or
-/// a spline's arc's pieces past it ([`ArcPieces`]), each its own reading
+/// line's segment, a conic's own arc and its annulus), and any curved
+/// carrier's arc's pieces past it ([`ArcPieces`]), each its own reading
 /// ([`ArcFloor`]). `None` for a carrier with no cover over the span. The
 /// one home, over every carrier, of the question "is this edge clear of
 /// that point by more than a radius", which the clearance cell door and
@@ -1446,18 +1446,19 @@ pub(crate) fn arc_distance_floor<T: Decide>(
         .ok()?
         .distance_range(&Site::Point(q))
         .0;
+    let pieces = ArcPieces {
+        carrier,
+        span: (t0, t1),
+        q,
+    };
     Some(match carrier {
         geom::Curve3::Line(_) => ArcFloor::Segment(near),
-        geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => ArcFloor::Conic(near),
+        geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => ArcFloor::Conic {
+            cover: near,
+            pieces,
+        },
         geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-            ArcFloor::Ball {
-                ball: near,
-                pieces: ArcPieces {
-                    carrier,
-                    span: (t0, t1),
-                    q,
-                },
-            }
+            ArcFloor::Ball { ball: near, pieces }
         }
     })
 }
@@ -1470,8 +1471,15 @@ pub(crate) enum ArcFloor<'c, T: geom_core::Real> {
     /// A line's: its cover's nearest distance, its segment's.
     Segment(T),
     /// A conic's: its cover's nearest distance, which reads its arc and
-    /// its whole annulus.
-    Conic(T),
+    /// its whole annulus, and the arc's pieces, read when that is not
+    /// clear: a short arc of a long conic is far from points its annulus
+    /// passes through.
+    Conic {
+        /// The cover's nearest distance.
+        cover: T,
+        /// The arc, to read piece by piece.
+        pieces: ArcPieces<'c, T>,
+    },
     /// A spiric's or a spline's: its cover's nearest distance, and the
     /// arc's pieces, read when that is not clear.
     Ball {
@@ -1483,12 +1491,16 @@ pub(crate) enum ArcFloor<'c, T: geom_core::Real> {
 }
 
 impl<T: Decide> ArcFloor<'_, T> {
-    /// Whether `clear` decides the floor clear: a segment's or a conic's,
-    /// or a ball's, or else every piece of its arc's.
+    /// Whether `clear` decides the floor clear: a segment's, or a
+    /// conic's or a ball's cover, or else every piece of its arc's.
     pub(crate) fn clears(self, clear: impl Fn(T) -> bool) -> bool {
         match self {
-            Self::Segment(d) | Self::Conic(d) => clear(d),
-            Self::Ball { ball, pieces } => clear(ball) || pieces.clear(clear),
+            Self::Segment(d) => clear(d),
+            Self::Conic {
+                cover: near,
+                pieces,
+            }
+            | Self::Ball { ball: near, pieces } => clear(near) || pieces.clear(clear),
         }
     }
 }
