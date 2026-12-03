@@ -402,11 +402,13 @@ pub(crate) struct Boundary {
     /// at a pole is its pcurve's value there, a rounding to either side
     /// of the singular latitude, and [`face_extent`] puts the latitude
     /// in. A row that is a coordinate line whose moving
-    /// coordinate is monotone gives its ends, which bound it; a harmonic,
-    /// spiric wall or focal row its enclosure over its span, so the hull may be
-    /// a superset, which holds the face. It is the FACE's extent only
-    /// where the loop does not wrap a periodic axis. `None` where the loop
-    /// has no lift or a row has no closed form. Read only through
+    /// coordinate is monotone gives its ends, which bound it; any other
+    /// row its chart box over its span (`geom_brep::Pcurve::chart_box`),
+    /// so the hull may be a superset, which holds the face. It is the
+    /// FACE's extent only where the loop does not wrap a periodic axis.
+    /// `None` where the loop has no lift, a row's box or end does not
+    /// certify, or a superset spans a whole turn on a periodic axis
+    /// (`clearance::extent_of`). Read only through
     /// [`face_extent`], which reads it against the face's own lines.
     ///
     /// **Why a loop that does not wrap holds the face**: that rests on
@@ -5264,8 +5266,9 @@ impl Form {
     /// a cone it is what a line's corner reads leaving the line,
     /// [`reading`]'s line arm,
     /// `work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`);
-    /// a harmonic row no [`Trig`] images, and a general or fitted row,
-    /// no body reaches.
+    /// a harmonic row no [`Trig`] images; and a general or fitted row,
+    /// which no reading reads: [`present_curved`] types its side unread
+    /// (`chart_curve_rows::a_general_or_fitted_row_is_presented_as_a_curve_by_no_reading`).
     fn of(surface: &Surface<Interval>, chart: ChartCurve) -> Option<Self> {
         if let Some(h) = chart.harmonic() {
             return Trig::of(surface, &h).map(|image| Self::Harmonic {
@@ -31047,6 +31050,56 @@ mod chart_curve_rows {
             None,
             "ends a turn and 1e-6 apart close on no turn"
         );
+    }
+
+    /// **A run read by its enclosures alone is monotone only where every
+    /// piece of it advances one way** ([`super::monotone_run`]). A general
+    /// row whose `u` rises, turns back inside the columns `(0.1, 1.9)` and
+    /// rises again past them starts and ends beyond the columns, as a
+    /// monotone run would; only the sign of each piece's advance tells
+    /// them apart. Red if the run's first piece alone is read.
+    #[test]
+    fn a_run_that_turns_back_inside_its_columns_is_not_monotone() {
+        use super::{PIECES, Pieces, monotone_run};
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let run = || -> Vec<((i64, usize), f64)> { (0..PIECES).map(|i| ((0, i), 0.0)).collect() };
+        for (pts, monotone) in [
+            (&[(0.0, 0.0), (1.2, 0.1), (0.3, 0.2), (2.0, 0.3)], false),
+            (&[(0.0, 0.0), (0.7, 0.1), (1.3, 0.2), (2.0, 0.3)], true),
+        ] {
+            let c = ChartCurve::of(general(pts).0, (0.0, 1.0), false).expect("a chart curve");
+            let p = Pieces::of(&c, Axis::U, (0.0, 1.0), false);
+            let read = monotone_run(&p, run(), (0.1, 1.9), 1.0, band);
+            assert_eq!(
+                read.as_ref().map(|(_, rising)| *rising),
+                monotone.then_some(true),
+                "{pts:?}: monotone across the columns only if every piece rises"
+            );
+        }
+    }
+
+    /// **A general or fitted row is presented as a curve by no reading**
+    /// ([`super::Form::of`]): no form on the cylinder or on a plane, so
+    /// [`super::present_curved`] types the side unread.
+    #[test]
+    fn a_general_or_fitted_row_is_presented_as_a_curve_by_no_reading() {
+        use super::Form;
+        let (_, cylinder) = ring();
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let (row, _) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
+        let geom_brep::Pcurve::General(net) = row.clone() else {
+            unreachable!("a general row")
+        };
+        let fitted = geom_brep::Pcurve::Fitted(net);
+        for (what, row) in [("general", row), ("fitted", fitted)] {
+            let c = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
+            for surface in [&cylinder, &plane] {
+                assert!(Form::of(surface, c.clone()).is_none(), "{what}: no form");
+            }
+        }
     }
 
     /// A nine-point rational ring `centre + r·(cos θ·e1 + sin θ·e2)` on
