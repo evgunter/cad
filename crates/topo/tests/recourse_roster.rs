@@ -112,6 +112,7 @@ const VALIDATION: Door = Door {
         "pm_census_",
         "ring_outer_",
         "self_intersection_",
+        "tied_vertex_",
     ],
     error: std::any::type_name::<topo::ValidationError>,
 };

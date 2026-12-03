@@ -3298,6 +3298,12 @@ const TIE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// The ending of a tie [`TIE`] left in band, read at rest.
+fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
+    TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
+        .into()
+}
+
 /// The ending a kernel defect gets: nothing the user can change in
 /// the model repairs a body whose structure a kernel operation (or a
 /// damaged file) left wrong. A body at rest may have been read, so it
@@ -5179,7 +5185,7 @@ impl ValidationError {
                         ),
                         ". {}"
                     ),
-                    TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
+                    tie_ending(source)
                 ),
                 crate::TieRefused::Unbounded => write!(
                     f,
@@ -9611,7 +9617,7 @@ fn ray_pair<T: Decide>(
         return Ok(RayPair::Unread);
     };
     if !crate::tied_vertex::tied(&x, &y, band) {
-        return Ok(RayPair::Apart);
+        return Ok(RayPair::TwoRays);
     }
     match crate::tied_vertex::turn_about(nrm, &x, &y, band) {
         Ok(sign) => Ok(RayPair::Ordered(sign)),
@@ -9713,7 +9719,7 @@ pub(crate) enum RayPair {
     Unread,
     /// They leave along two rays decided apart
     /// ([`crate::tied_vertex::tied`] false); read at first order.
-    Apart,
+    TwoRays,
     /// They leave along one ray, the second counterclockwise of the
     /// first about the corner's normal (Positive) or clockwise, one
     /// order down.
@@ -9759,7 +9765,9 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
     let left_as = |name, x, y, tied: RayPair| match tied {
         RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
-        RayPair::Unread | RayPair::Apart => read_as(name, x, y, &off).map(|s| s == Sign::Positive),
+        RayPair::Unread | RayPair::TwoRays => {
+            read_as(name, x, y, &off).map(|s| s == Sign::Positive)
+        }
     };
     let (after_a, before_b) = (
         left_as(names.after_leaving(), a, d, after),
@@ -9769,13 +9777,13 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     // ray: a horn holds no side apart from it, the whole turn but a horn
     // every such side.
     match (turn, after, before) {
-        (RayPair::Ordered(Sign::Positive), RayPair::Apart, RayPair::Apart) => return Ok(false),
-        (RayPair::Ordered(Sign::Negative), RayPair::Apart, RayPair::Apart) => return Ok(true),
+        (RayPair::Ordered(Sign::Positive), RayPair::TwoRays, RayPair::TwoRays) => return Ok(false),
+        (RayPair::Ordered(Sign::Negative), RayPair::TwoRays, RayPair::TwoRays) => return Ok(true),
         _ => {}
     }
     let turned = match turn {
         RayPair::Ordered(sign) => sign,
-        RayPair::Unread | RayPair::Apart => read_as(names.turn(), a, b, &off)?,
+        RayPair::Unread | RayPair::TwoRays => read_as(names.turn(), a, b, &off)?,
     };
     match turned {
         // Under a half turn: inside both bounds.
@@ -15672,7 +15680,7 @@ mod tests {
     /// **A tied corner, read by the corner arm**: the whole turn but a
     /// horn about `+x` holds a side leaving along `−x`, and the horn
     /// itself does not, each with both sides apart from the side read
-    /// ([`RayPair::Apart`]) and the corner's own order handed in. Read
+    /// ([`RayPair::TwoRays`]) and the corner's own order handed in. Read
     /// at first order, the opposed side's sines are zero and neither
     /// wedge would hold it, so the whole turn's crossing would be
     /// missed. Red if the shortcut for a side apart from a tied corner
@@ -15693,7 +15701,7 @@ mod tests {
                 a,
                 b,
                 d,
-                [RayPair::Ordered(turn), RayPair::Apart, RayPair::Apart],
+                [RayPair::Ordered(turn), RayPair::TwoRays, RayPair::TwoRays],
                 band,
             )
         };
@@ -15732,7 +15740,7 @@ mod tests {
         );
         assert_eq!(
             ray_pair(&p.body, nrm, outer, kiss, band),
-            Ok(RayPair::Apart)
+            Ok(RayPair::TwoRays)
         );
     }
 

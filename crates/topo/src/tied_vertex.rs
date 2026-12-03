@@ -276,7 +276,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod rows {
     use super::{Leaving, TieUnread, tied, turn_about};
-    use geom_core::{Band, Decide, Interval, Lever, Sign, Tol, Vec3};
+    use geom_core::{Band, Decide, Interval, Sign, Tol, Vec3};
     use slotmap::KeyData;
 
     fn band() -> Band {
@@ -292,7 +292,10 @@ mod rows {
             edge: KeyData::from_ffi(k | 1 << 32).into(),
             dir: v(dir).normalize(),
             bend: v(bend),
-            extent: Lever::of_consumed_extent(T::from_f64(extent)),
+            extent: geom_brep::ExtentBall::point(
+                geom_core::Point3::origin() + v([extent, 0.0, 0.0]),
+            )
+            .lever_from(geom_core::Point3::origin()),
         }
     }
 
