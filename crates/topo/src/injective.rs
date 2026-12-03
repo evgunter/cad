@@ -3478,7 +3478,9 @@ fn posed_sphere(
 /// sphere a circle is a parallel of the chart about its own axis, and a
 /// great circle through that axis a meridian, which the mint stores as
 /// coordinate lines by variant; any other circle's image is the projected
-/// one, which no presentation reads as a line. **A pose reads circles
+/// one, lifted with no chart curve: no presentation reads it as a line,
+/// and a corner's line reading reads it off its carrier in the pose's
+/// chart ([`sphere_image`]). **A pose reads circles
 /// only**, by this check: a sphere holds no other conic, and a side a
 /// pose reads is then a line or circle's, which is what
 /// [`Along::under_graph`]'s reading of a side with no parameters rests on.
@@ -3986,9 +3988,9 @@ fn lines(b: &Boundary, at: &[usize]) -> bool {
 /// **A corner no chart reads, at a vertex the pair touches through**
 /// (`near_vertices`): two or more edges of the face meet at it in the
 /// cell's reach, and neither the stored chart nor any pose reads them
-/// there, as coordinate lines all or by a corner reading ([`reading`]).
-/// Every smaller pair
-/// touching through the vertex holds that corner, so it is read at no
+/// there, as coordinate lines all or by a corner reading
+/// ([`corner_read`]). Every smaller pair touching through the vertex
+/// holds that corner, so it is read at no
 /// depth, as [`beside_curve`] types an unread corner. Read off the cell's
 /// own local boundary, not a pose's wider rectangle, and only where that
 /// vertex is the one the pair is near in reach: a split parts two such
@@ -4024,9 +4026,7 @@ fn unread_corner(
             })
             .collect();
         let reads = |s: &Surface<Interval>, b: &Boundary, whole: bool| {
-            lines(b, &at)
-                || corner_of(b, &at, near_edges, near_vertices, &[*v])
-                    .is_some_and(|c| reading_in(s, b, whole, c).is_some())
+            lines(b, &at) || corner_read(s, b, whole, &at, near_edges, near_vertices, *v)
         };
         at.len() > 1
             && !reads(piece.surface, b, piece.whole)
@@ -5177,6 +5177,13 @@ impl Focal {
 /// rectangle of the chart's other sheet across a pole finds no point of
 /// the curve at its vertex ([`leaves_line`]'s `on_vertex`), and one
 /// through a pole is not argued ([`chart_regular`]).
+///
+/// **Interim.** Enclosing the 3-D carrier through the chart's inverse
+/// here is the form the curved-presentation decision puts in
+/// `geom_brep`'s stored chart row instead
+/// (`work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`).
+/// Once the face's chart row carries that image (`embedchart/chart-image`),
+/// this type is replaced by the lifted row.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OnSphere {
     /// The centre, cosine and sine coefficients, each `[x, y, z]` in the
@@ -5208,7 +5215,7 @@ impl OnSphere {
             Axis::U => geom::Azimuth::of(y, x)
                 .about_middle()
                 .map(|u| u + turns(turns_toward(u, self.toward))),
-            Axis::V => geom::Azimuth::of(z, (x.powi(2) + y.powi(2)).sqrt()).about_middle(),
+            Axis::V => geom::Azimuth::latitude(z, (x.powi(2) + y.powi(2)).sqrt()).about_middle(),
         };
         read.unwrap_or_else(whole_line)
     }
@@ -5512,8 +5519,11 @@ fn conic(c: &Curve3<Interval>) -> Option<Trig> {
 
 /// **A face's chart curve on an edge it is not presented by lines
 /// on**: a plane's image of a conic carrier, through its affine chart;
-/// any other face's stored closed form. Which of these a face reads is
-/// [`Form::of`]'s to say, and nobody else's.
+/// any other face's stored closed form. Which of these a curved
+/// presentation reads is [`Form::of`]'s to say; a corner's line reading
+/// reads its own ([`reading_in`]), and on a sphere, where a circle off
+/// the chart's lines stores no closed form, reads it off the carrier
+/// ([`sphere_image`]).
 fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use) -> Option<ChartCurve> {
     match surface {
         Surface::Plane { .. } => plane_conic(surface, rim).map(ChartCurve::Harmonic),
@@ -5638,6 +5648,41 @@ fn beside_wall<'a>(
         .ok_or(Unpresented::Local)
 }
 
+/// **Whether a corner reading reads the corner at `v`** that the edges
+/// `at_v` make, on the chart `s` of a face bounded there by `b` (`whole`
+/// where the cell is the whole face): [`reading_in`] on what
+/// [`corner_of`] makes of them, or [`vertex_corner_in`] where `v` is
+/// shared alone. Each is asked as the pair near `v` alone asks it, with
+/// the shared edges at `v` and `v` itself where it is shared: that is
+/// the pair every split of a cell holding `v` comes to, so a corner this
+/// does not read is read at no depth. The one test of a corner unread,
+/// for [`beside_curve`] on the stored chart and for [`poses_of`] on the
+/// stored chart and each pose.
+#[allow(clippy::too_many_arguments)]
+fn corner_read(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    whole: bool,
+    at_v: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    v: VertexKey,
+) -> bool {
+    let near_at_v: Vec<usize> = near_edges
+        .iter()
+        .copied()
+        .filter(|&i| b.edges.get(i).is_some_and(|e| e.ends.contains(&v)))
+        .collect();
+    let shared_v: &[VertexKey] = if near_vertices.contains(&v) {
+        core::slice::from_ref(&v)
+    } else {
+        &[]
+    };
+    corner_of(b, at_v, &near_at_v, shared_v, &[v])
+        .is_some_and(|c| reading_in(s, b, whole, c).is_some())
+        || vertex_corner_in(s, b, whole, at_v, &near_at_v, shared_v).is_some()
+}
+
 /// **Why a cell is not presented beside a curved edge that is not its
 /// one boundary edge**: a corner where a curved edge meets another at
 /// a vertex of the shared cell, which no corner reading reads
@@ -5679,18 +5724,18 @@ fn beside_curve(
                     .filter(|&w| ends(w).contains(v))
                     .collect()
             };
-            let (at_v, near_at_v) = (here(walls), here(near_edges));
-            // The pair near `v` alone shares `v` or no vertex.
-            let shared_v: &[VertexKey] = if near_vertices.contains(v) {
-                core::slice::from_ref(v)
-            } else {
-                &[]
-            };
+            let at_v = here(walls);
             on_shared(v)
                 && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-                && corner_of(b, &at_v, &near_at_v, shared_v, &[*v])
-                    .is_none_or(|c| reading(piece, c).is_none())
-                && vertex_corner(piece, &at_v, &near_at_v, shared_v).is_none()
+                && !corner_read(
+                    piece.surface,
+                    b,
+                    piece.whole,
+                    &at_v,
+                    near_edges,
+                    near_vertices,
+                    *v,
+                )
         })
         .collect();
     if !unread_at.is_empty() {
@@ -5793,18 +5838,23 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// **Whether a rectangle `x × y` of a cone's or a sphere's chart is one
 /// the curved readings are argued on**: off the apex (`v = 0`) or the
 /// poles (`v = ±π/2`), where every `u` is one point, so the chart is no
-/// longer one-to-one and a chart length along `u` is no length at all,
-/// and under a turn wide in `u`. There the chart is one-to-one and
+/// longer one-to-one and a chart length along `u` is no length at all.
+/// Under a turn wide in `u` too, there the chart is one-to-one and
 /// orthogonal (`|S_v| = 1` and `|S_u| = |v|·sin α` on a cone,
 /// `|S_v| = r` and `|S_u| = r·cos v` on a sphere), as
 /// [`present_line_corner`]'s region argument and [`on_vertex`]'s metre
 /// bound take it to be; on a sphere it is the principal sheet, the one
 /// [`OnSphere`]'s latitude is read on. Every other chart is such a
 /// rectangle wherever those readings read it: a cylinder's and a ring
-/// torus's never collapse, and each reading refuses a rectangle a turn
-/// wide on its own terms.
+/// torus's never collapse. A turn wide is not asked here: the one caller,
+/// the line corner, refuses a rectangle that [`wraps`] first, which bars
+/// every width this would.
 ///
-/// **Stated defence, pinned at a unit fixture only.** A face whose
+/// **On a sphere the guard is load-bearing**: a face can hold a pole
+/// inside it, with no vertex there for [`only`] to refuse
+/// (`posed_rows`' `a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner`).
+///
+/// **On a cone it is stated defence, pinned at a unit fixture only.** A face whose
 /// closure holds the apex has it as a vertex, and a rectangle holding a
 /// vertex that is not the corner's is refused by [`only`], which the
 /// line corner asks after this. A face off the apex can still have a
@@ -5817,12 +5867,11 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// read, and not that none can. Its row is a unit fixture with no apex
 /// vertex (`focal_rows`'
 /// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
-fn chart_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bool {
-    use core::f64::consts::FRAC_PI_2;
+fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     match surface {
-        Surface::Cone { .. } => (y.0 > 0.0 || y.1 < 0.0) && x.1 - x.0 < TURN,
-        // `FRAC_PI_2` rounds below `π/2`, so the poles lie outside.
-        Surface::Sphere { .. } => -FRAC_PI_2 < y.0 && y.1 < FRAC_PI_2 && x.1 - x.0 < TURN,
+        Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
+        // Strictly inside every value each pole's latitude may take.
+        Surface::Sphere { .. } => pole_latitude(false).hi() < y.0 && y.1 < pole_latitude(true).lo(),
         _ => true,
     }
 }
@@ -6791,7 +6840,9 @@ enum Reading {
     /// The shared edge is a coordinate line of a cylinder's chart, the
     /// other edge a harmonic chart curve; or a parallel of a torus's,
     /// the other edge a wall image; or a ruling or a rim's arc of a
-    /// cone's, the other edge a section ellipse's focal image.
+    /// cone's, the other edge a section ellipse's focal image; or a
+    /// parallel or a meridian of a sphere's, the other edge a circle off
+    /// it, read off its carrier ([`OnSphere`]).
     Line(ChartCurve),
     /// The shared edge is a plane's line edge, the other edge a conic,
     /// its chart curve this.
@@ -6799,7 +6850,9 @@ enum Reading {
 }
 
 /// **Which reading a corner has, if any**: one fixed by the two edges'
-/// kinds, so a corner with none has none at any depth.
+/// kinds and the corner's vertex (on a sphere, its circle's image is read
+/// toward the vertex, [`sphere_image`]), so a corner with none has none
+/// at any depth.
 fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
     reading_in(piece.surface, piece.boundary, piece.whole, c)
 }
@@ -6846,9 +6899,9 @@ fn reading_in(s: &Surface<Interval>, b: &Boundary, whole: bool, c: Corner) -> Op
     } else {
         // The argument is made on a rectangle the chart maps one-to-one
         // with no collapse: any of a cylinder's or a ring torus's, and a
-        // cone's and a sphere's off its apex or poles and under a turn
-        // wide ([`chart_regular`], which the line reading asks of its
-        // rectangle). On a sphere the line is a parallel or a meridian,
+        // cone's and a sphere's off its apex or poles ([`chart_regular`])
+        // and under a turn wide ([`wraps`]), which the line reading asks
+        // of its rectangle. On a sphere the line is a parallel or a meridian,
         // of the stored chart or of a pose ([`present_posed`]), and the
         // curve a circle off it, read by the chart's own inverse
         // ([`OnSphere`]). On a torus the line is a parallel, and the curve a
@@ -7544,7 +7597,7 @@ fn present_line_corner<'a>(
     // held axis `R` lies within the cell and its line, and a cell meeting
     // two copies of the face's extent is refused by [`sheets`] before any
     // corner is read.
-    if wraps(periodic_axes(surface), [x, y]) || !chart_regular(surface, x, y) {
+    if wraps(periodic_axes(surface), [x, y]) || !chart_regular(surface, y) {
         return Err(Unpresented::Local);
     }
     let reach = Presented {
@@ -7731,12 +7784,30 @@ fn vertex_corner(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
 ) -> Option<(VertexKey, usize, usize, Harmonic)> {
-    let b = piece.boundary;
+    vertex_corner_in(
+        piece.surface,
+        piece.boundary,
+        piece.whole,
+        walls,
+        near_edges,
+        near_vertices,
+    )
+}
+
+/// [`vertex_corner`] on the chart `surface` of a face whose boundary
+/// there is `b`, `whole` where the cell is the whole face.
+fn vertex_corner_in(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    whole: bool,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+) -> Option<(VertexKey, usize, usize, Harmonic)> {
     let (&[e, f], &[v]) = (walls, near_vertices) else {
         return None;
     };
-    let surface = piece.surface;
-    if piece.whole || !matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
+    if whole || !matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
         return None;
     }
     if near_edges.contains(&e) || near_edges.contains(&f) {
@@ -28035,68 +28106,163 @@ mod posed_rows {
     }
 
     /// **A sphere's circle off the chart's lines is enclosed, point and
-    /// rate, by its image read off the carrier** ([`OnSphere`]): a circle
-    /// about a generic axis on the unit sphere, its parameter cut into
-    /// ranges of 0.3 and of 1e-3 round a whole turn (some straddling the
-    /// azimuth's cut), each sampled at nine parameters. At each sample the
-    /// carrier's chart point, read by the chart's own inverse, lies in
-    /// the range's enclosure, the azimuth by some whole turn; and the
-    /// rate on each axis, the chart point's derivative along the carrier,
-    /// lies in the range's rate. Red if a range's azimuth is read narrower
-    /// than its box (its middle's alone), if the latitude is read off
-    /// another sheet, or if a rate's sign or form is wrong.
+    /// rate, by its image read off the carrier** ([`OnSphere`]), checked
+    /// against an oracle that shares none of its formulas: on a sphere of
+    /// radius 2.7 a hundred units out, charted about a generic axis from a
+    /// generic seam, each sample's chart point is the chart's own
+    /// convention ([`Surface::point_eval`] at it lands on the carrier's
+    /// point), and its rate on each axis a central difference of those
+    /// chart points along the carrier. Two circles: a small one about a
+    /// generic axis, and a great circle tilted 1e-7 off the chart's poles,
+    /// passing within 3e-7 of each. Their parameters are cut into ranges
+    /// of 0.3, 1e-3 and 1e-7 round a whole turn (some straddling the
+    /// azimuth's cut, some the near-polar passes), each sampled at nine
+    /// parameters: the sample's chart point lies in the range's
+    /// enclosure, the azimuth by some whole turn, and its rate, where the
+    /// difference resolves it, in the range's rate. Red if a range's
+    /// azimuth is read narrower than its box (its middle's alone), if the
+    /// latitude is read off another sheet, or if a rate's sign or form is
+    /// wrong.
     #[test]
     fn a_spheres_circle_image_encloses_its_chart_points_and_rates() {
-        let n = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
-        let rim = circle_rim(
-            1,
-            [1, 2],
-            (
-                pt(0.6 * n[0], 0.6 * n[1], 0.6 * n[2]),
-                v3(n[0], n[1], n[2]),
-                v3(2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0),
-                0.8,
+        let (o, r) = ([100.3, -57.1, 33.7], 2.7);
+        let axis = [2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0];
+        let seam = [3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0];
+        let s = Surface::Sphere {
+            frame: geom::Frame::new(
+                pt(o[0], o[1], o[2]),
+                v3(axis[0], axis[1], axis[2]),
+                v3(seam[0], seam[1], seam[2]),
             ),
-            (0.0, TURN),
-            curve_use(true, (0.0, 0.0), (0.0, 0.0)),
-        );
-        let Some(ChartCurve::Sphere(image)) = sphere_image(&sphere(), &rim, 0.4) else {
-            panic!("a circle on a sphere has an image")
+            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
         };
-        let carrier = &rim.arc.as_ref().unwrap().0;
-        let chart = |t: f64| {
-            let (p, d) = (carrier.eval(at(t)), carrier.deriv(at(t)));
-            let (x, y, z) = (mid(p.x), mid(p.y), mid(p.z));
-            let (dx, dy, dz) = (mid(d.x), mid(d.y), mid(d.z));
-            let rho2 = x * x + y * y;
-            (
-                [y.atan2(x), z.atan2(rho2.sqrt())],
-                [
-                    (x * dy - y * dx) / rho2,
-                    (dz * rho2 - z * (x * dx + y * dy)) / (rho2.sqrt() * (rho2 + z * z)),
-                ],
+        let small = {
+            let n = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
+            circle_rim(
+                1,
+                [1, 2],
+                (
+                    pt(
+                        o[0] + 0.6 * r * n[0],
+                        o[1] + 0.6 * r * n[1],
+                        o[2] + 0.6 * r * n[2],
+                    ),
+                    v3(n[0], n[1], n[2]),
+                    v3(2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0),
+                    0.8 * r,
+                ),
+                (0.0, TURN),
+                curve_use(true, (0.0, 0.0), (0.0, 0.0)),
             )
         };
-        let holds = |e: Interval, x: f64| e.lo() - 1e-12 <= x && x <= e.hi() + 1e-12;
-        for width in [0.3, 1e-3] {
-            let mut lo = -0.05;
-            while lo < TURN {
-                let t = Interval::from_bounds(lo, lo + width);
-                let (u, v) = (image.on(Axis::U, t), image.on(Axis::V, t));
-                for k in 0..=8 {
-                    let tk = lo + width * f64::from(k) / 8.0;
-                    let ([cu, cv], rate) = chart(tk);
-                    let turned = cu + TURN * ((mid(u) - cu) / TURN).round();
-                    assert!(holds(u, turned), "azimuth at {tk}: {cu} in {u:?}");
-                    assert!(holds(v, cv), "latitude at {tk}: {cv} in {v:?}");
-                    for (axis, r) in [(Axis::U, rate[0]), (Axis::V, rate[1])] {
-                        let e = image.rate(axis, t);
-                        assert!(holds(e, r), "{axis:?} rate at {tk}: {r} in {e:?}");
+        let near_poles = {
+            // The seam tilted 1e-7 toward the axis is the great circle's
+            // own axis; the chart's third leg, square to both, its seam.
+            let tilt: [f64; 3] = core::array::from_fn(|i| seam[i] + 1e-7 * axis[i]);
+            let l = (tilt[0] * tilt[0] + tilt[1] * tilt[1] + tilt[2] * tilt[2]).sqrt();
+            let leg = [
+                axis[1] * seam[2] - axis[2] * seam[1],
+                axis[2] * seam[0] - axis[0] * seam[2],
+                axis[0] * seam[1] - axis[1] * seam[0],
+            ];
+            circle_rim(
+                1,
+                [1, 2],
+                (
+                    pt(o[0], o[1], o[2]),
+                    v3(tilt[0] / l, tilt[1] / l, tilt[2] / l),
+                    v3(leg[0], leg[1], leg[2]),
+                    r,
+                ),
+                (0.0, TURN),
+                curve_use(true, (0.0, 0.0), (0.0, 0.0)),
+            )
+        };
+        let holds = |e: Interval, x: f64, slack: f64| e.lo() - slack <= x && x <= e.hi() + slack;
+        let (mut azimuths, mut rates) = (0, 0);
+        for (name, rim) in [
+            ("the small circle", small),
+            ("the near-polar circle", near_poles),
+        ] {
+            let Some(ChartCurve::Sphere(image)) = sphere_image(&s, &rim, 2.0) else {
+                panic!("{name} has an image")
+            };
+            let carrier = &rim.arc.as_ref().unwrap().0;
+            let point = |t: f64| {
+                let p = carrier.eval(at(t));
+                [mid(p.x), mid(p.y), mid(p.z)]
+            };
+            // The chart point at `t`, by the chart's convention: the
+            // angles whose `point_eval` is the carrier's point.
+            let chart = |t: f64| {
+                let p = point(t);
+                let w: [f64; 3] = core::array::from_fn(|i| p[i] - o[i]);
+                let along = |e: Vec3<Interval>| {
+                    let e = vmid(e);
+                    w[0] * e.x + w[1] * e.y + w[2] * e.z
+                };
+                let Surface::Sphere { frame, .. } = s else {
+                    unreachable!()
+                };
+                let (x, y, z) = (
+                    along(frame.u_ref()),
+                    along(frame.v_ref()),
+                    along(frame.axis()),
+                );
+                let c = [y.atan2(x), z.atan2(x.hypot(y))];
+                let q = s.point_eval(c[0], c[1]);
+                let gap = (0..3)
+                    .map(|i| ([mid(q.x), mid(q.y), mid(q.z)][i] - p[i]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                assert!(gap < 1e-9, "{name}: the chart's convention at {t}: {gap}");
+                c
+            };
+            for width in [0.3, 1e-3, 1e-7] {
+                let mut lo = -0.05;
+                while lo < TURN {
+                    let t = Interval::from_bounds(lo, lo + width);
+                    let (u, v) = (image.on(Axis::U, t), image.on(Axis::V, t));
+                    for k in 0..=8 {
+                        let tk = lo + width * f64::from(k) / 8.0;
+                        let [cu, cv] = chart(tk);
+                        let turned = cu + TURN * ((mid(u) - cu) / TURN).round();
+                        // Unbounded only where the box reaches the axis.
+                        if u.hi() - u.lo() < TURN {
+                            assert!(
+                                holds(u, turned, 1e-12),
+                                "{name}: azimuth at {tk}: {cu} in {u:?}"
+                            );
+                            azimuths += 1;
+                        }
+                        assert!(
+                            holds(v, cv, 1e-12),
+                            "{name}: latitude at {tk}: {cv} in {v:?}"
+                        );
+                        // A central difference, the azimuth's taken across
+                        // the cut by whole turns, where it resolves the rate.
+                        let h = 1e-6;
+                        let ([up, vp], [um, vm]) = (chart(tk + h), chart(tk - h));
+                        let wrap = |d: f64| d - TURN * (d / TURN).round();
+                        let fd = [wrap(up - um) / (2.0 * h), (vp - vm) / (2.0 * h)];
+                        for (axis, d) in [(Axis::U, fd[0]), (Axis::V, fd[1])] {
+                            let e = image.rate(axis, t);
+                            if cv.abs() < 1.5 && e.hi() - e.lo() < 1e6 {
+                                let slack = 1e-5 * d.abs().max(1.0);
+                                assert!(
+                                    holds(e, d, slack),
+                                    "{name}: {axis:?} rate at {tk}: {d} in {e:?}"
+                                );
+                                rates += 1;
+                            }
+                        }
                     }
+                    lo += if width < 0.1 { 0.0371 } else { width * 7.3 };
                 }
-                lo += width * 7.3;
             }
         }
+        assert!(azimuths > 3_000, "the azimuths checked: {azimuths}");
+        assert!(rates > 3_000, "the rates checked: {rates}");
     }
 
     /// **A sphere's line corner reads no rectangle that reaches a pole**
@@ -28125,15 +28291,258 @@ mod posed_rows {
             "up to the pole"
         );
         let s = sphere();
-        assert!(chart_regular(&s, (0.0, 6.0), (-1.5, 1.5)));
-        assert!(!chart_regular(&s, (0.0, TURN), (0.0, 1.0)), "a turn wide");
-        assert!(
-            !chart_regular(&s, (0.0, 1.0), (0.0, FRAC_PI_2)),
-            "to the north pole"
+        assert!(chart_regular(&s, (-1.5, 1.5)));
+        assert!(!chart_regular(&s, (0.0, FRAC_PI_2)), "to the north pole");
+        assert!(!chart_regular(&s, (-FRAC_PI_2, 0.0)), "to the south pole");
+    }
+
+    /// **A face corner on a sphere's meridian**: at `P` (azimuth `phi`,
+    /// latitude `lat`), the meridian `u = phi` leaving `P` northward
+    /// (edge 0, a coordinate line of the stored chart) and a great circle
+    /// arriving at `P` along `east·de + north·dn` (edge 1), read off its
+    /// carrier ([`OnSphere`]). Counter-clockwise about the outward normal
+    /// where `sense`, so the face lies west of the meridian, and convex
+    /// where the circle arrives turning toward it: `de > 0` exactly where
+    /// `sense`.
+    fn meridian_corner(phi: f64, lat: f64, (de, dn): (f64, f64), sense: bool) -> Boundary {
+        let (sp, cp) = phi.sin_cos();
+        let (sl, cl) = lat.sin_cos();
+        let p = [cp * cl, sp * cl, sl];
+        let (east, north) = ([-sp, cp, 0.0], [-cp * sl, -sp * sl, cl]);
+        let n = de.hypot(dn);
+        let d: [f64; 3] = core::array::from_fn(|i| (east[i] * de + north[i] * dn) / n);
+        let axis = [
+            p[1] * d[2] - p[2] * d[1],
+            p[2] * d[0] - p[0] * d[2],
+            p[0] * d[1] - p[1] * d[0],
+        ];
+        let top = lat + 0.3;
+        let start: [f64; 3] = core::array::from_fn(|i| p[i] * 0.3_f64.cos() - d[i] * 0.3_f64.sin());
+        let lonlat = |q: [f64; 3]| (q[1].atan2(q[0]), q[2].atan2(q[0].hypot(q[1])));
+        let at3 = |q: [f64; 3]| pt(q[0], q[1], q[2]);
+        let to3 = |q: [f64; 3]| v3(q[0], q[1], q[2]);
+        Boundary {
+            sense,
+            edges: vec![
+                circle_rim(
+                    1,
+                    [1, 2],
+                    (pt(0.0, 0.0, 0.0), v3(sp, -cp, 0.0), v3(cp, sp, 0.0), 1.0),
+                    (lat, top),
+                    Use {
+                        iso: Some(Iso {
+                            held: Axis::U,
+                            at: iv0(phi),
+                            full: false,
+                        }),
+                        ..curve_use(true, (phi, lat), (phi, top))
+                    },
+                ),
+                circle_rim(
+                    2,
+                    [4, 1],
+                    (pt(0.0, 0.0, 0.0), to3(axis), to3(start), 1.0),
+                    (0.0, 0.3),
+                    curve_use(true, lonlat(start), (phi, lat)),
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), at3(p)),
+                (vertex(2), pt(cp * top.cos(), sp * top.cos(), top.sin())),
+                (vertex(4), at3(start)),
+            ]),
+            extent: Some([(phi - 1.0, phi + 1.0), (lat - 0.5, top)]),
+            outer: None,
+            facts: None,
+        }
+    }
+
+    /// **A sphere's meridian corner is read where it is convex and never
+    /// where it is reflex** ([`leaves_line`] on the azimuth): the corner
+    /// of [`meridian_corner`] at four places (one a hair off the
+    /// azimuth's cut, one near the north pole), the great circle arriving
+    /// east or west, rising or falling, in both loop senses, in a cell
+    /// about the vertex, asked with each edge shared and with the vertex
+    /// alone. A reflex corner is
+    /// presented by no chart; each convex one is presented, by the
+    /// meridian's face side, wherever the meridian is shared. Red, a reflex
+    /// corner presented, if the circle's rate on the azimuth is read with
+    /// the wrong sign.
+    #[test]
+    fn a_spheres_meridian_corner_is_read_where_convex_and_never_where_reflex() {
+        let s = sphere();
+        let mut convex_read = 0;
+        for (phi, lat) in [(0.7, 0.2), (0.0, -0.4), (2.0, 1.3), (-3.1, 0.5)] {
+            for de in [1.0, -1.0] {
+                for dn in [0.4, -0.4] {
+                    for sense in [true, false] {
+                        let b = meridian_corner(phi, lat, (de, dn), sense);
+                        let convex = (de > 0.0) == sense;
+                        let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
+                        let face = if sense { Side::XHi } else { Side::XLo };
+                        for shared in [&[0][..], &[1], &[]] {
+                            let what = format!(
+                                "at ({phi}, {lat}), arriving ({de}, {dn}), sense {sense}, \
+                                 sharing {shared:?}"
+                            );
+                            let got = posed(&s, &b, cell, (shared, &[vertex(1)]));
+                            if !convex {
+                                assert!(got.is_err(), "a reflex corner, {what}: {got:?}");
+                            } else if shared == [0] {
+                                match got {
+                                    Ok((Zero::Side(side, along), ..)) if side == face => {
+                                        assert_eq!(along.edges, vec![edge(1)], "{what}");
+                                        convex_read += 1;
+                                    }
+                                    other => panic!("a convex corner, {what}: {other:?}"),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(convex_read, 4 * 2 * 2, "every convex corner read");
+    }
+
+    /// **A sphere's parallel corner is read across the azimuth's cut, on
+    /// the copy through the vertex** ([`OnSphere`]'s turn toward the
+    /// vertex): at `V = (−1, 0, 0)`, azimuth `π` on the cut, the equator
+    /// leaving east (edge 0) and a great circle leaving north-east (edge
+    /// 1) that runs over the far side to end a hair past half a turn of
+    /// azimuth from `V`. Each range of the circle reads its azimuth on the
+    /// copy within half a turn of `V`'s, so the ranges near `V` read one
+    /// copy, the vertex's, whichever side of the cut they lie. Presented
+    /// by the equator's side in a cell about `V` and one ten times
+    /// smaller. Red, refused, if a range's azimuth is moved by whole turns
+    /// the wrong way (the ranges past the cut then read two turns off), or
+    /// toward the circle's far end (whose azimuth is more than half a
+    /// turn on, so the ranges a hair east of `V` read a turn off the
+    /// vertex's copy and meet the cell on another).
+    #[test]
+    fn a_spheres_parallel_corner_is_read_across_the_azimuths_cut() {
+        use core::f64::consts::PI;
+        let (a, past) = (0.6_f64, 0.01_f64);
+        let w = [0.0, -a.cos(), a.sin()];
+        let along = |t: f64| [-t.cos(), t.sin() * w[1], t.sin() * w[2]];
+        let span = PI + past / a.cos();
+        let q = along(span);
+        let (qu, qv) = (q[1].atan2(q[0]) + TURN, q[2].atan2(q[0].hypot(q[1])));
+        let e = PI + 0.5;
+        let at3 = |p: [f64; 3]| pt(p[0], p[1], p[2]);
+        let to3 = |p: [f64; 3]| v3(p[0], p[1], p[2]);
+        let closing = {
+            let ep = [e.cos(), e.sin(), 0.0];
+            let c = [
+                ep[1] * q[2] - ep[2] * q[1],
+                ep[2] * q[0] - ep[0] * q[2],
+                ep[0] * q[1] - ep[1] * q[0],
+            ];
+            let l = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+            let ang = (q[0] * ep[0] + q[1] * ep[1] + q[2] * ep[2]).acos();
+            (c.map(|x| x / l), ang)
+        };
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                circle_rim(
+                    1,
+                    [1, 2],
+                    (pt(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0), 1.0),
+                    (PI, e),
+                    Use {
+                        iso: Some(Iso {
+                            held: Axis::V,
+                            at: iv0(0.0),
+                            full: false,
+                        }),
+                        ..curve_use(true, (PI, 0.0), (e, 0.0))
+                    },
+                ),
+                circle_rim(
+                    2,
+                    [1, 3],
+                    (
+                        pt(0.0, 0.0, 0.0),
+                        v3(0.0, w[2], -w[1]),
+                        v3(-1.0, 0.0, 0.0),
+                        1.0,
+                    ),
+                    (0.0, span),
+                    curve_use(false, (PI, 0.0), (qu, qv)),
+                ),
+                circle_rim(
+                    3,
+                    [2, 3],
+                    (
+                        pt(0.0, 0.0, 0.0),
+                        to3(closing.0),
+                        v3(e.cos(), e.sin(), 0.0),
+                        1.0,
+                    ),
+                    (0.0, closing.1),
+                    curve_use(true, (e, 0.0), (qu, qv)),
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), pt(-1.0, 0.0, 0.0)),
+                (vertex(2), pt(e.cos(), e.sin(), 0.0)),
+                (vertex(3), at3(q)),
+            ]),
+            extent: Some([(PI - 0.1, qu + 0.1), (qv - 0.1, a + 0.1)]),
+            outer: None,
+            facts: None,
+        };
+        for cell in [
+            ((PI - 0.02, PI + 0.03), (-0.02, 0.03)),
+            ((PI - 0.002, PI + 0.003), (-0.002, 0.003)),
+        ] {
+            match posed(&sphere(), &b, cell, (&[0], &[vertex(1)])) {
+                Ok((Zero::Side(Side::YLo, along), ..)) => {
+                    assert_eq!(
+                        along.edges,
+                        vec![edge(1)],
+                        "the equator is the zero, {cell:?}"
+                    );
+                }
+                other => panic!("across the cut, {cell:?}: {other:?}"),
+            }
+        }
+    }
+
+    /// **A sphere circle's rate is unbounded over a range reaching the
+    /// chart's axis** ([`OnSphere::rate`]): the great circle `x = 0`
+    /// through both poles, over a range across the north pole, where its
+    /// azimuth jumps by half a turn and its latitude turns back. The
+    /// quotient forms are the derivatives only off the axis: there the
+    /// azimuth's numerator is exactly zero (`x ≡ 0`), so unguarded it
+    /// reads the rate `[0, 0]`, an azimuth constant across a jump of `π`.
+    /// Red if a rate is read where `ρ` is not certified above zero.
+    #[test]
+    fn a_sphere_circles_rate_is_unbounded_over_a_range_reaching_the_axis() {
+        use core::f64::consts::FRAC_PI_2;
+        let rim = circle_rim(
+            1,
+            [1, 2],
+            (pt(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), 1.0),
+            (0.0, TURN),
+            curve_use(true, (0.0, 0.0), (0.0, 0.0)),
         );
+        let Some(ChartCurve::Sphere(image)) = sphere_image(&sphere(), &rim, 0.3) else {
+            panic!("a circle on a sphere has an image")
+        };
+        let across = Interval::from_bounds(FRAC_PI_2 - 0.1, FRAC_PI_2 + 0.1);
+        for axis in [Axis::U, Axis::V] {
+            let r = image.rate(axis, across);
+            assert!(
+                r.lo() == f64::NEG_INFINITY && r.hi() == f64::INFINITY,
+                "{axis:?} across the pole: {r:?}"
+            );
+        }
+        let off = Interval::from_bounds(0.2, 0.4);
         assert!(
-            !chart_regular(&s, (0.0, 1.0), (-FRAC_PI_2, 0.0)),
-            "to the south pole"
+            image.rate(Axis::V, off).hi().is_finite(),
+            "off the pole, the latitude's rate is read"
         );
     }
 }
@@ -30846,16 +31255,9 @@ mod focal_rows {
             assert_eq!(on_wall(&b, &[0], true, u, v), Read::Local, "{what}");
         }
         let s = cone();
-        assert!(chart_regular(&s, (0.0, 6.0), (0.5, 1.0)));
-        assert!(!chart_regular(&s, (0.0, TURN), (0.5, 1.0)), "a turn wide");
-        assert!(
-            !chart_regular(&s, (0.0, 1.0), (-1.0, 1.0)),
-            "across the apex"
-        );
-        assert!(
-            chart_regular(&s, (0.0, 1.0), (-1.0, -0.5)),
-            "the other nappe"
-        );
+        assert!(chart_regular(&s, (0.5, 1.0)));
+        assert!(!chart_regular(&s, (-1.0, 1.0)), "across the apex");
+        assert!(chart_regular(&s, (-1.0, -0.5)), "the other nappe");
     }
 
     /// **A corner's two edges a gap apart in azimuth are one point only

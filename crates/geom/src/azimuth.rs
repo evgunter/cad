@@ -228,6 +228,14 @@ impl<T: Real> Azimuth<T> {
         Self::of(height, rho - major_radius)
     }
 
+    /// **A point's direction in a sphere's meridian half-plane**: the
+    /// point at `height` along the axis and `rho` from it, `(height, ρ)`.
+    /// Its angle is the point's latitude, `(−π/2, π/2)` where `rho` is
+    /// positive. The one spelling of a sphere chart's latitude read.
+    pub fn latitude(height: T, rho: T) -> Self {
+        Self::of(height, rho)
+    }
+
     /// The direction's length: the radius its angle is read at.
     pub fn length(self) -> T {
         (self.x.powi(2) + self.y.powi(2)).sqrt()
