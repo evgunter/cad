@@ -972,7 +972,16 @@ tiers".
   fact of the face that tier 3 keeps, never a cell of the question's
   own subdivision, which shrinks as the walk cuts; and a certified
   cell is discharged whole, so the pair that holds it answers for
-  every such part in it. Where tier 3
+  every such part in it. Where the two leave what they share along
+  one tangent ray (an edge's end, a cusp or a knife slit; at a
+  vertex, two faces' corners sharing a ray, or one face's two edges
+  leaving it along one), the angle is zero and the parting is read
+  one order up: half the run squared times their relative curvature
+  passes by more than the band, the two curvatures decided apart. A
+  cell holding such a contact is read by that reading and never cut
+  down to the walk's floor; where the curvatures are not decided
+  apart it refuses at once as ambiguous, naming the contact, its
+  recourse the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
   holds no fact, that reading is the only one. A cell holds none of a
   face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
