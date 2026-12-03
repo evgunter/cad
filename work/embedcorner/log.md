@@ -712,3 +712,21 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - `tied_apart` reads only faces presented with their corner at the vertex (`Zero::Point`). Pairs whose face has a side running through v (`Zero::Through`) stay undecided and split as on main, e.g. 4v1 against 12v1 at 8v1 and 3v1 against 8v3/9v3.
   - The lane proposes accepting `Zero::Through` by the same Taylor argument, reading the side on both sides of v.
   - Consequence for the composed rule: an exit keyed on "no arm shape applies" would refuse those `Through` pairs, which first order certifies at depth 6–8. So the exit is keyed on the arm's own refuse-at-once conditions (no analytic carrier, no run), not on "no shape matched". The fix pass measures what time saving that leaves.
+
+## 2026-12-03 23:20Z: second-order-arm adjudicated (EMBEDCORNER orchestrator)
+
+- **Review B** (`review/second-order-arm.md` at `cf65b6135` on `embedcorner/review-second-order-arm-b`): APPROVE-WITH-FIXES. Both reviewers are archived.
+- **Both MAJORs agree.**
+  1. No row pins the arm's soundness guards: 9 mutants across the two reports leave every row green.
+  2. 8153 does not compose: demonstrated by both, B on an actual merge.
+- **Fix pass sent:**
+  - **The guards:** unit rows over hand-built `Presented` pieces, one negative per guard, each pinned by its mutant.
+  - **The composed rule:** the exit fires only where the arm itself refuses at once (no analytic carrier, no run; `extent: None` joins the `Err` path), and is pinned by a mutant restoring 8153's placement. It is re-scoped after 8153 lands.
+  - **Mirrored `sides`:** moved under a reflection, with B's probe as a row.
+  - **`parts`:** `tied_apart` puts a band on the opening, as every other separator does (B M3).
+  - **Rows:** restore the deleted curved-chart horn row (B M5). Note on the wedge-end stations row that this PR is the first to certify from that verdict. File a P1 follow-up for `Zero::Through`.
+  - **Style:** `Tie::across` renamed; one "side on ψ at the band" helper (three copies today); a typed tri-state; stale prose fixed.
+- **Class rows to file:**
+  - the guard-no-row-reds class across other E7 arms that lean on tier 3 refusing first (A S-9);
+  - `link/second_order` charging the first-order residue where `tied_apart` concedes it, with the sagitta decided at four K sites (B Q1), P2.
+- **Delta review:** single FULL, on the fix pass's frozen head.
