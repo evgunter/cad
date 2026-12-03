@@ -1,0 +1,8 @@
+TMPLEG AsBuilt f64: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG AsBuilt Interval: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG Turned f64: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG Turned Interval: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG Out f64: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG Out Interval: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG Mirrored f64: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })
+TMPLEG Mirrored Interval: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Edge(EdgeKey(1v3)), arm: Departure })

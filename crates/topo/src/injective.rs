@@ -11250,6 +11250,7 @@ fn departure(
         }
     }
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
+        if crate::clearance::tmp_on() { eprintln!("TMPARM vacuous x={} y={}", matches!(px, Ok(Presentation::Vacuous)), matches!(py, Ok(Presentation::Vacuous))); }
         return Outcome::Certified { corner: false };
     }
     // What tier 3 decided on the shared edges the pair is near, and the
@@ -11350,6 +11351,7 @@ fn departure(
                     }
                 }
             }
+            if crate::clearance::tmp_on() { eprintln!("TMPARM carrier"); }
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -11407,6 +11409,7 @@ fn departure(
             || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        if crate::clearance::tmp_on() { eprintln!("TMPARM planes-or-graph"); }
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
@@ -11487,6 +11490,7 @@ fn departure(
                     .into_iter()
                     .any(|sep| apart(rx, ry, sep))
             }) {
+                if crate::clearance::tmp_on() { eprintln!("TMPARM one-shared-vertex"); }
                 return Outcome::Certified {
                     corner: corner(&rxs) || corner(&rys),
                 };

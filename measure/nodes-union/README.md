@@ -13,3 +13,12 @@ decisions on the on-grid mirrored Interval leg), `edges.txt` (the leg's
 edges, faces either side, end points in the mirrored frame),
 `geo.py`/`oracle.py` (the cylinder chart, w = axis × u_ref, checked against
 the Outside placements: `python3 oracle.py <TMP_NODES log>`).
+
+## The cone cut beside the wrap (`BASE_CUT_BESIDE_THE_WRAP`)
+
+`tmp_cone_beside_wrap` (`TMP_PSI`, `TMP_LEG`) runs its eight legs;
+`TMPARM` (in `injective::departure`, under `TMP_NODES`) names the arm
+each certificate took. `cone-legs-*.txt`: first exits after/before;
+`cone-*.pair.gz`: wall 3v1 × base 6v1's decisions, as built at f64;
+`cone_oracle.py`: the as-built faces, analytic, against the Outside
+placements.

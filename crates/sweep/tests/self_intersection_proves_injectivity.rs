@@ -10937,3 +10937,64 @@ fn tmp_nodes_union() {
         }
     }
 }
+
+/// MEASUREMENT ONLY: the cone cut beside the wrap, every pose, both scalars.
+#[test]
+fn tmp_cone_beside_wrap() {
+    let only = std::env::var("TMP_LEG").ok();
+    let psi: f64 = std::env::var("TMP_PSI").map_or(0.4, |p| p.parse().unwrap());
+    let cut: SplitCone = (BASE_CUT_BESIDE_THE_WRAP.0, (0.052, 0.031, psi), true);
+    eprintln!("TMPCUT {cut:?} eps {:e}", tol().eps());
+    for pose in SPLIT_POSES {
+        for scalar in ["f64", "Interval"] {
+            let leg = format!("{pose:?} {scalar}");
+            if only.as_deref().is_some_and(|o| !leg.contains(o)) {
+                continue;
+            }
+            eprintln!("TMPLEG start {leg}");
+            let v = if scalar == "f64" {
+                let b = split_cone::<f64>(cut, pose);
+                if only.is_some() {
+                    tmp_print_body(&b);
+                }
+                door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET)
+            } else {
+                match try_split_cone::<Interval>(cut, pose) {
+                    Ok(b) => door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET),
+                    Err(e) => {
+                        eprintln!("TMPLEG {leg}: unbuilt {e:?}");
+                        continue;
+                    }
+                }
+            };
+            eprintln!("TMPLEG {leg}: {:?} receipt {:?} arcs {}", v.verdict, v.receipt, 0);
+        }
+    }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_print_body(body: &Body<f64>) {
+    for (k, _) in body.faces() {
+        eprintln!("TMPFACE {k:?}: {:?}", surface(body, k));
+    }
+    let face_of = |he| {
+        body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+            .unwrap()
+            .face
+    };
+    let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    for (k, e) in body.edges() {
+        let (h, m) = (e.he_plus, e.he_minus);
+        let (s, t) = (
+            body.get_half_edge(h).unwrap().start,
+            body.get_half_edge(m).unwrap().start,
+        );
+        eprintln!(
+            "TMPEDGE {k:?} {:?}|{:?} {s:?} {:?} -> {t:?} {:?}",
+            face_of(h),
+            face_of(m),
+            point(s),
+            point(t)
+        );
+    }
+}
