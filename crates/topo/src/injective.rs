@@ -10333,12 +10333,13 @@ fn planes_through(
             .collect();
         // A circle a side through the shared vertex names: a sphere
         // through it too.
+        let vertex = anchor(x, near).map(pmid);
         if let Some((r, side, other)) = named
             && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
             && let [(q, n)] = frames[..]
         {
             let lean = || {
-                let at_v = pmid(anchor(x, near)?);
+                let at_v = vertex?;
                 let across = vmid(side.leaving(side.zero.leaving()?));
                 let toward = match other.corner_axes() {
                     Some(axes) => axes.to_vec(),
@@ -16124,7 +16125,8 @@ mod presentation_rows {
         ];
         // Each wall: its name, carrier, boundary, the circle's chart point
         // and held axis, and whether the face lies below that line.
-        let mut walls: Vec<(String, Surface<Interval>, Boundary, (f64, f64), Axis, bool)> = vec![(
+        type Wall = (String, Surface<Interval>, Boundary, (f64, f64), Axis, bool);
+        let mut walls: Vec<Wall> = vec![(
             "rim circle".into(),
             cylinder_through_origin(),
             wall_through_vertex_1(Axis::V, [2, 3]),
