@@ -967,25 +967,25 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: ring_outer_contact: body", CARRIER_CALL),
     ("validate.rs: ring_outer_contact_about_as: $name", FORWARDS),
     ("validate.rs: tier3_local_checks_marked: body", CARRIER_CALL),
-    ("validate.rs: wedge_holds_named: ", ACCESSOR_LIKE_A_DOOR),
+    ("validate.rs: wedge_holds_tied: ", ACCESSOR_LIKE_A_DOOR),
     (
-        "validate.rs: wedge_holds_named: (name, names.straddle())",
+        "validate.rs: wedge_holds_tied: (name, names.straddle())",
         CLOSURE_FORWARDS,
     ),
-    ("validate.rs: wedge_holds_named: name", CLOSURE_FORWARDS),
+    ("validate.rs: wedge_holds_tied: name", CLOSURE_FORWARDS),
     (
-        "validate.rs: wedge_holds_named: names.after_leaving()",
+        "validate.rs: wedge_holds_tied: names.after_leaving()",
         CARRIER_CALL,
     ),
     (
-        "validate.rs: wedge_holds_named: names.before_arriving()",
+        "validate.rs: wedge_holds_tied: names.before_arriving()",
         CARRIER_CALL,
     ),
     (
-        "validate.rs: wedge_holds_named: names.straight()",
+        "validate.rs: wedge_holds_tied: names.straight()",
         CARRIER_CALL,
     ),
-    ("validate.rs: wedge_holds_named: names.turn()", CARRIER_CALL),
+    ("validate.rs: wedge_holds_tied: names.turn()", CARRIER_CALL),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
 ];
