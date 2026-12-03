@@ -256,3 +256,32 @@ Fix-pass progress:
 **Still running:**
 - fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
 - fold-back.
+
+## 2026-12-03 05:35Z: 8044 merged; a slow-set test is red on main; lens round 2
+
+**unparted-vertex (PR 8044)** merged at `42ac7bcc4a` after its fix pass. Every fix landed:
+- the ground-truth row goes red on an off-axis centre;
+- one Gordan solver (`gordan`, `PLANE_LEAN`);
+- the circle with no frame cannot happen, so it is gone;
+- M8 is equivalent, because the axis is a `UnitVec3`;
+- the f64/Interval split is not this PR's, and is filed P2.
+
+Its row is closed, and the session is archived. I deferred the departure row's vertex-alone re-measure until node-corner (PR 8052) lands too: both readings touch that shape, and one measurement after both is cleaner.
+
+**A slow-set test is red on main.** `self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk` gives "head x 0.1: 247 splits, measured 129". I reproduced it locally on main at `d4c64ad55c`.
+- It passed in 8046's CI at `4e63deded7`.
+- Since then only PR 8050 (ours) and PR 8056 (EMBEDCORNER's which-end) have landed.
+- 8044's and 8049's CI show the same receipt. Main's own CI never runs the slow set on a PR that leaves this file untouched, so 8050's CI never saw it.
+- Bisecting at 8050's merge, `3869c00125`.
+
+**torus-wall-corner (PR 8053)**: the fix pass is accepted, with all 11 fixes. Two departures, both sound:
+- the share unit is fixed at `line_onward`, its source;
+- `monotone_run`'s every-piece check is argued not load-bearing for walls.
+
+The PR went `dirty` once 8046 and 8050 landed, so its session is merging main.
+
+**Lens fork, round 1.** The positions crossed:
+- A now backs the pencil product and says DESIGN's finished-body clause needs amending.
+- B now backs A's second-derivative rule and says `[tolerance.epsilon]`'s 1/κ_rel lever already covers it.
+
+Round 2 asks both whether the clause certifies a zero-angle tangency at its sagitta or needs amending, and weighs reach with no witness against fewer new parts. If they still split, the fork goes to Ev.
