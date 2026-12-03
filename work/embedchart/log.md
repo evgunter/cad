@@ -242,3 +242,17 @@ Fix-pass progress:
 - the fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
 - fold-back;
 - node-corner reviewers A and B.
+
+## 2026-12-03 04:50Z: lens round 0 in, round 1 out
+
+**Lens designers.** Both recommend reading the lens, with a typed `SecondOrder` refusal for what stays. Both concede a ball of about √(band/κ) at the node.
+- **They split on mechanism.** A wants a second-derivative lemma in `sign_on` with a `Zero::Lens` presentation, which reaches any partner that has an implicit. B wants a pencil-product identity: two first-order plane signs, which reaches split pencils only.
+- **They split on ratified text.** A says none is touched. B says the concession changes what DESIGN's finished-body clause certifies at a tangency.
+- **Round 1** hands each designer the other's report, with both questions. The reports are on `analysis/design-fork/node-lens` (`2d5354f808`).
+- **Common ground either way:** the typed `SecondOrder` refusal at a vertex where two shared curves are tangent. It may ride node-corner's fix pass.
+
+**node-corner.** Reviewer B is done; A is still running.
+
+**Still running:**
+- fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
+- fold-back.
