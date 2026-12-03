@@ -10811,6 +10811,10 @@ fn loop_cycle_of<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Option<Vec<HalfEdg
 }
 
 /// The point a vertex stands at.
+pub(crate) fn vertex_point_pub<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core::Point3<T>> {
+    vertex_point(body, vertex)
+}
+
 fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core::Point3<T>> {
     body.points.get(body.vertices.get(vertex)?.point).copied()
 }

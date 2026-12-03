@@ -235,6 +235,29 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                     },
                     None => decide_tie(x, y, None, band),
                 };
+                if std::env::var_os("TIED_TRACE").is_some() {
+                    let test = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+                    let p = crate::validate::vertex_point_pub(body, vertex);
+                    let line = format!(
+                        "TIED {} | {} | v={vertex:?} p={p:?} | {:?}x{:?} | corner={:?} | {}\n",
+                        test,
+                        std::any::type_name::<T>(),
+                        x.edge,
+                        y.edge,
+                        corner.map(|(f, ..)| f),
+                        match &decided {
+                            Ok(t) => format!("DECIDED horn={:?} kappa_rel={:?} arm={:?}", t.horn, t.kappa_rel, t.arm.length()),
+                            Err(e) => format!("REFUSED {e:?}"),
+                        }
+                    );
+                    if let Some(path) = std::env::var_os("TIED_TRACE_FILE") {
+                        use std::io::Write;
+                        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+                        let _ = f.write_all(line.as_bytes());
+                    } else {
+                        eprint!("{line}");
+                    }
+                }
                 match decided {
                     Ok(tie) => facts.keep_tie(vertex, tie),
                     Err(cause) => errors.push(crate::ValidationError::TiedVertexUnread {
