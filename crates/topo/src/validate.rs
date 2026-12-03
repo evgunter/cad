@@ -9357,7 +9357,7 @@ fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceK
 /// regular: a corner of a smooth face is, to first order, a corner of
 /// its tangent plane. Two of the three sides that leave one vertex
 /// along one ray, a cusp corner's own two among them, are ordered one
-/// order down about that normal from the tie tier 3 kept ([`ray_pair`]);
+/// order down about that normal from the tie tier 3 kept ([`TieReads::ray_pair`]);
 /// a pair whose tie tier 3 refused is not read again; two straight sides
 /// that coincide, and two tied sides at two vertices of one point, are
 /// read at first order, which escalates in band. Silent, the residue:
