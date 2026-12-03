@@ -2,11 +2,13 @@
 id: a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge
 kind: unit
 title: A stored crossing parameter is admitted by a check that bounds distance across the face, and its readers decide on position along the edge
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P0
 cost: H
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+closed: 2026-12-03
+pr: 7746
 ---
 
 
