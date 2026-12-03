@@ -2069,6 +2069,9 @@ fn turned_copies(r: Interval, near: f64, periodic: bool) -> impl Iterator<Item =
 /// are taken [`inward`]: an ε concession, since an edge that truly stops
 /// that short of the side reads as covering it.
 fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
+    if std::env::var_os("TMP_OLDCOVER").is_some() {
+        return tmp_covered_old(want, ranges, periodic);
+    }
     let want = inward(want);
     if want.0 >= want.1 {
         return true;
@@ -2110,6 +2113,42 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
         .any(|r| r.lo() < want.1 && want.0 < r.hi())
+}
+
+/// MEASUREMENT ONLY: `covered` before the unification.
+fn tmp_covered_old(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
+    let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
+    if want.0 > want.1 {
+        return true;
+    }
+    if ranges.iter().any(|r| r.lo() <= want.0 && want.1 <= r.hi()) {
+        return true;
+    }
+    let near = geom::mid_param(want.0, want.1);
+    let mut rs: Vec<(f64, f64)> = ranges
+        .iter()
+        .map(|&r| if periodic { wrap(r, near) } else { r })
+        .map(|r| (r.lo(), r.hi()))
+        .collect();
+    if periodic {
+        let more: Vec<(f64, f64)> = rs
+            .iter()
+            .flat_map(|&(a, b)| [(a - TURN, b - TURN), (a + TURN, b + TURN)])
+            .collect();
+        rs.extend(more);
+    }
+    rs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut reach = want.0;
+    for (a, b) in rs {
+        if a > reach {
+            break;
+        }
+        reach = reach.max(b);
+        if reach >= want.1 {
+            return true;
+        }
+    }
+    reach >= want.1
 }
 
 /// One line a presentation clips its rectangle by.

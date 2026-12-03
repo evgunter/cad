@@ -7526,7 +7526,13 @@ fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
             Embedding::Embedded,
             "the wedge through the collar {what} at f64: {float:?}"
         );
+        let body_i = interval.clone();
         let interval = embedding(&interval);
+        if let Embedding::Refused(EngineRefusal::Uncertified { a, b, shared: SharedCell::Edge(e), .. }) = &interval.verdict {
+            let ed = body_i.get_edge(*e).unwrap();
+            let pt = |he| *body_i.get_point(body_i.get_vertex(body_i.get_half_edge(he).unwrap().start).unwrap().point).unwrap();
+            eprintln!("TMPDIAG {what}: a {a:?} {:?}\n b {b:?} {:?}\n e {e:?} faces {:?} ends {:?} {:?}", body_i.face_surface(*a), body_i.face_surface(*b), topo::edge_faces(&body_i, *e), pt(ed.he_plus), pt(ed.he_minus));
+        }
         if what == "turned about a generic axis" {
             assert!(
                 matches!(
