@@ -1848,3 +1848,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `curved-demo-joins-build` no longer blocks on the seam, and klein walls 3 and 4 now stop at the NURBS × cone germ frame;
   - the lying_on/edge_witness residue was already filed by the lane;
   - the model-comparison row rides as the last commit.
+- 2026-12-03 06:15Z — **PR 8068 fix pass accepted** (head `67a5b560`, CI run 47043730837: lint green; demos red only on main's impeller digest, checked from the job log). This was the orchestrator's read.
+  - **Taken:** every item. One retire line per branch; the 1e-12 caption; the "then" cell worded as an analogy; the both-joined claim dropped; the pin wording made true; one private pin helper.
+  - Not re-run at 1e-9; that branch's logic is unchanged.
+- 2026-12-03 06:15Z — **State sync for PR 8068:** the unit row is parked on `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`, as the PR leaves it. The model-comparison row rides as the last commit.
