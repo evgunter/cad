@@ -2,10 +2,12 @@
 id: main-red-three-torus-ring-rows-read-their-winding-verdict-count-off-its-new-pin
 kind: issue
 title: Main red (slow set): three chord_join::torus_ring_rows read their winding's verdict count off the pin re-taken on 2026-12-01 (13,007,040 against 10,887,360 and two like it)
-status: open
+status: closed
 opened: 2026-12-02
 priority: P0
 cost: E
+closed: 2026-12-03
+pr: 8109
 ---
 
 
@@ -43,3 +45,11 @@ grew (the earlier row's histogram by predicate is the method), then
 re-pin with that account or undo the move. These are slow-set rows in a
 file most diffs do not edit, so only the nightly and a PR that edits
 the file run them.
+
+## Done (2026-12-03, GREEN U24, PR 8109)
+
+**The merge is SPLICE's PR 7920 (`12307984c5`, `splice/one-end-rule`).** Bisected over main's first parents in hosted CI, with a probe that printed the winding's recorded verdicts by predicate. `4fd40b8a69`, `6fe96cb11c` (7998), `f1919f7e27` (8010), `57dabe837d` (7918) and `7693ee98bb` (7920's first parent) read the old pins exactly: 10,887,360, 11,096,640 and 8,643,840. `12307984c5` reads the row's 13,007,040, 13,323,840 and 10,333,440 exactly.
+
+**The cause is one decision added per end-side read.** Between `7693ee98bb` and `12307984c5` the histogram differs in one predicate only. `curve_face_end_run_at` goes from 0 to 105,984 / 111,360 / 84,480 (islands / spiric / crest), which equals each row's `curve_pair_span_end_side` count: 110 to 116 a run. That predicate is `geom_brep::curve_face::carrier_distance::run_within`'s first question, whether the middle of the run's first piece is decided on the surface. The end rule (C5) now asks it of a root beside a span's end. In these rows the answer is no, so the run answers `false` at once and the chord reads as before. Every other predicate's count is unchanged, and every winding and decided path still reads the oracle's.
+
+Re-pinned in twentieths a run: 11,341 → 13,549, 11,559 → 13,879 and 11,255 → 13,455. The comment above the assertion now names the new decision.
