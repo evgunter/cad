@@ -3372,6 +3372,7 @@ pub(in crate::boolean) mod tests {
             "conic_stored_root_on",
             "spline_face_stored_root_on",
             "curve_face_lift_slope",
+            super::super::face_reading::RUN_BOX_APART,
         ] {
             let words = super::super::decision_words(name);
             assert!(

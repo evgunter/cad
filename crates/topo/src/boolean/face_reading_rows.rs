@@ -893,3 +893,41 @@ fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
         }
     );
 }
+
+/// **A joined run's ball is clear of an edge whose box it is decided
+/// clear of, with no arc read** ([`super::run_clear_of_boundary`]'s box
+/// reject, as `edge_clear_of_ball` reads at `T`). The line tangent to
+/// the wall just past the face's edge at azimuth `½`, over the run
+/// `±0.05` about the touch: with the edges' own boxes its ball meets
+/// that edge, so the run is not clear. Read with every edge's box stated
+/// far off the wall, the ball is decided clear of each box on a side, so
+/// it is clear with no edge's arc read, which still meets the ball.
+///
+/// Mutant: the box reject removed (each edge read by its arc alone), red.
+#[test]
+fn a_run_whose_ball_is_off_an_edges_box_is_clear_without_its_arc() {
+    let (y, face) = wall_face();
+    let u = 0.5 + 0.1 * band().escalate().sqrt();
+    let normal = Vec3::new(u.cos(), u.sin(), 0.0);
+    let line = Curve3::Line(geom::Line {
+        origin: Point3::origin() + normal * (1.0 + band().zero() / 2.0) + Vec3::new(0.0, 0.0, 0.5),
+        dir: geom::stated_direction(Vec3::new(-u.sin(), u.cos(), 0.0)),
+    });
+    let run = (-0.05, 0.05);
+    let pad = crate::boxes::sweep_pad(band());
+    let own = |edge| crate::boxes::edge_box(&y, edge, pad);
+    let clear = |edge_box: &dyn Fn(crate::entity::EdgeKey) -> bvh::Aabb| {
+        super::run_clear_of_boundary(&y, face, &unit_wall(), &line, run, edge_box, band())
+            .unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    assert!(!clear(&own), "the ball meets the edge at azimuth ½");
+    let far = |_| bvh::Aabb {
+        min_x: 100.0,
+        min_y: 100.0,
+        min_z: 100.0,
+        max_x: 101.0,
+        max_y: 101.0,
+        max_z: 101.0,
+    };
+    assert!(clear(&far), "every edge's box is off the ball");
+}

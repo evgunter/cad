@@ -662,6 +662,40 @@ fn a_flat_or_straddling_slope_refuses_its_lift() {
     );
 }
 
+/// **A slope is read by its sign, not held against the band in metres**:
+/// a line at 45° to the plane `z = h`, as a degree-one spline whose knots
+/// run over `[0, 10¹⁰]`, rises `2·10⁻¹⁰` m per parameter unit, below the
+/// band's zero. Its crossing at `t = L(h + 1)/2` is stored at `Dual64`
+/// with `dt/dh = L/2`, as the `f64` build stores it, against the closed
+/// form and finite differences.
+#[test]
+fn a_slope_reparameterized_below_the_band_still_lifts() {
+    let long = 1e10;
+    let h = 0.137_5;
+    let read = lifted(h, |h| {
+        (
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(
+                    KnotVector::clamped(vec![0.0, 0.0, long, long], 1).unwrap(),
+                    vec![Point3::new(-1.0, 0.0, -1.0), Point3::new(1.0, 0.0, 1.0)],
+                    vec![1.0; 2],
+                )
+                .unwrap(),
+            )),
+            (0.0, long),
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x()),
+            },
+        )
+    });
+    assert!(
+        (read.base - long * (h + 1.0) / 2.0).abs() <= 1e-6 * long,
+        "the f64 build stores the crossing: {}",
+        read.base
+    );
+    read.check("a reparameterized line across a plane", long / 2.0);
+}
+
 /// **A bisected conic root is checked at `f64` before it is stored**: a
 /// candidate of [`leaning_circle`]'s on the cylinder through its point at
 /// `0.3` is admitted, and one at `0.9`, off the cylinder, refuses as read

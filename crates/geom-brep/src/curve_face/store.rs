@@ -171,12 +171,16 @@ where
                 let (on_surface, on_carrier) = (surface.value_view(), carrier.value_view());
                 let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
                     .dot(on_carrier.deriv(value));
-                // A slope that reads zero, or straddles it, bounds no
-                // tangent: refused typed rather than divided by.
+                // A slope that is zero, or whose enclosure straddles zero,
+                // bounds no tangent: refused typed rather than divided by.
+                // Its side of zero is the whole answer, and it is metres
+                // per parameter unit, so a reparameterized curve's slope
+                // is no length the run's band could be held against: it
+                // is decided as a sign under the enclosure's own band.
                 match geom_core::k_stats::decide(
                     "curve_face_lift_slope",
-                    geom_core::Margin::of(slope),
-                    band,
+                    geom_core::Margin::sign_of(slope),
+                    Band::enclosure_sign(),
                 ) {
                     Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
                         Ok(Self::new(value, -(held.deriv / slope)))

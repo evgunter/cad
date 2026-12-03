@@ -1369,8 +1369,9 @@ the bracket the search closed on and its point, on the value channel
 (DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal through
 one door (`Place::decide`: its answer is a sealed selection, and its
 closure is `Copy`, so neither its answer nor a capture it owns can carry a
-`T` out; a shared cell, a thread-local or a caught panic payload could,
-and convention alone holds those), or, where its decision joins
+`T` out; a shared borrow with interior mutability, a sending end, a
+thread-local or a caught panic payload could, and convention alone holds
+those), or, where its decision joins
 many meetings (point containment's ray, a region's legs), places them
 all on the value channel; a dual reads the arm's selection as its base
 does. A proposal becomes a stored

@@ -364,8 +364,10 @@ impl<T: Real> Place<T> {
     /// type here can close, and convention alone holds (no reader does
     /// any of them):
     ///
-    /// - a shared borrow of a cell that takes a `T` (`&RefCell`,
-    ///   `&Cell`), written through from inside the closure;
+    /// - any shared borrow with interior mutability that takes a `T`
+    ///   (`&Cell`, `&RefCell`, `&Mutex`, `&OnceLock`, an atomic), or a
+    ///   sending end (`&mpsc::Sender`), written through from inside the
+    ///   closure;
     /// - a `thread_local!` (or any static) the closure writes;
     /// - `std::panic::panic_any` carrying the `T`, caught by the caller's
     ///   `catch_unwind`;

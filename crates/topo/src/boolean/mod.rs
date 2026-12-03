@@ -442,6 +442,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "spline_face_stored_root_on" => {
             "whether a line's crossing a spline face's search found lies on the face"
         }
+        face_reading::RUN_BOX_APART => {
+            "whether a face's boundary edge stands clear of the ball that holds a \
+             crossing's run to its edge's end"
+        }
         // The storing door's dual side (`geom_brep::curve_face::store`).
         "curve_face_lift_slope" => {
             "whether a searched crossing's curve leaves the face's carrier at a slope \

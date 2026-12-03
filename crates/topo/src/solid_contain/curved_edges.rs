@@ -168,8 +168,10 @@ pub(super) fn read<T: Decide>(
     // A face's own carrier crossings on this ray, where it reads them:
     // `None` for a face read whole or not at all (a closed sphere or torus
     // group, an untrimmable face, a plane the ray runs beside).
-    // An analytic carrier's root is solved ([`RootCross::solved`]); one
-    // that is not is a broken face.
+    // An analytic carrier's root is solved ([`RootCross::solved`]):
+    // `cross`'s table places it in closed form. One that is not is a
+    // kernel fault, not damage to the face; it fails loud through the
+    // walk's one fatal answer, `CorruptFace`, which names the face read.
     let crossings = |f: FaceKey| -> Result<Option<Vec<(Cross, T)>>, RayFault<PointInSolidError>> {
         if let Some(c) = planes.iter().find(|c| c.face == f) {
             return Ok(Some(vec![(Cross::Plane, c.t)]));

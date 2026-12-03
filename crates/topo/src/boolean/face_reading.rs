@@ -693,6 +693,10 @@ fn ball_clear_of_boundary<T: Decide, S: Decide>(
     }
 }
 
+/// The run ball's box decided apart from a boundary edge's on one side
+/// ([`run_clear_of_boundary`]).
+pub(super) const RUN_BOX_APART: &str = "bool_touch_run_box_apart";
+
 /// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band
 /// of the face's carrier (`geom_brep::curve_face::OnSpan::Joined`),
 /// lies in a disc of that carrier no boundary member of `face` reaches**
@@ -711,16 +715,20 @@ fn ball_clear_of_boundary<T: Decide, S: Decide>(
 /// root's), so the ball is read there: the carrier and the surface
 /// without their tangents, and each boundary edge by its arc's distance
 /// floor ([`super::carrier_touch::arc_clear_of_ball`]) on its carrier
-/// without its tangent. That floor has no edge-box quick reject, so an
-/// edge only its box clears reads not clear, and each edge's certified
-/// curve is one more refusal
-/// (`work/germ/a-joined-runs-trim-read-on-the-value-channel-has-no-edge-box-reject.md`).
+/// without its tangent. Ahead of it, as
+/// [`super::carrier_touch::edge_clear_of_ball`] reads at `T`, an edge
+/// whose padded box (`edge_box`) the ball's padded box is decided clear
+/// of on one side is clear at once, with no certified curve read: each
+/// side's gap is decided on the value channel less the box's `f64`
+/// bound ([`Margin::less`]), and a gap not decided positive (a poison
+/// box's infinite or NaN bound among them) leaves the floor to read.
 fn run_clear_of_boundary<T: Decide>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     (lo, hi): (T::Value, T::Value),
+    edge_box: impl Fn(crate::entity::EdgeKey) -> bvh::Aabb,
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (surface, carrier) = (surface.value_view(), carrier.value_view());
@@ -734,7 +742,26 @@ fn run_clear_of_boundary<T: Decide>(
     let radius = geom_core::bisect::reach(speed, (lo, hi))
         + dist.abs()
         + <T::Value as Real>::from_f64(band.escalate());
+    let pad = crate::boxes::sweep_pad(band);
+    // The ball's box past the edge's on one side: its near face, less the
+    // ball's own pad, beyond the edge box's far face.
+    let apart = |gap: T::Value, past: f64| {
+        matches!(
+            geom_core::k_stats::decide(RUN_BOX_APART, Margin::of(gap).less(past + pad), band),
+            Ok(Sign::Positive)
+        )
+    };
     let clear_of = |edge| {
+        let b = edge_box(edge);
+        let off_box = apart(foot.x - radius, b.max_x)
+            || apart(foot.y - radius, b.max_y)
+            || apart(foot.z - radius, b.max_z)
+            || apart(-(foot.x + radius), -b.min_x)
+            || apart(-(foot.y + radius), -b.min_y)
+            || apart(-(foot.z + radius), -b.min_z);
+        if off_box {
+            return Ok(true);
+        }
         let curve = super::reduce::certified(y.proven_edge(edge))?;
         let (t0, t1) = curve.params();
         Ok(super::carrier_touch::arc_clear_of_ball(
@@ -799,7 +826,8 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
 ) -> Result<JoinedRead<T>, BooleanError> {
     use geom_brep::curve_face::OwnPlace;
     let carrier = span.carrier();
-    if run_clear_of_boundary(y, face, surface, carrier, run, band)? {
+    let edge_box = |edge| crate::boxes::edge_box(y, edge, crate::boxes::sweep_pad(band));
+    if run_clear_of_boundary(y, face, surface, carrier, run, edge_box, band)? {
         return Ok(JoinedRead::Vertex);
     }
     let refused = |fault| {

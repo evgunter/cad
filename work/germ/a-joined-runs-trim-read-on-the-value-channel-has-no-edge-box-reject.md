@@ -2,8 +2,9 @@
 id: a-joined-runs-trim-read-on-the-value-channel-has-no-edge-box-reject
 kind: issue
 title: A joined run's trim read on the value channel lost the edge-box quick reject: clear can read not clear, each boundary edge adds a certified() error path, and an f64 joined end can split
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-03
 ---
 
 
@@ -39,12 +40,23 @@ face reading, so the quick reject is gone. That has three consequences:
 
 Every row in 7920's suite passes on this branch.
 
-**Checked:** that `Margin` has no op that widens a value-channel bound
-by an f64 allowance, so a box test on `T::Value` would carry `Bounds`.
-**Not checked:** a fixture where the box clears and the floor does
-not.
+**Checked (wrongly, as filed):** that `Margin` has no op that widens a
+value-channel bound by an f64 allowance. It has one: `Margin::less(f64)`,
+and `joined_on_face` already carries `Bounds`, so `boxes::edge_box` is
+read there (R2 at review, N1).
 
 **What it needs:** either `Bounds` for `T::Value` within the face
 reading, or a value-channel box (`Bounds` implemented for each scalar's
 `Value`) so the quick reject is restored. Then a row where only the box
 clears.
+
+## Resolved
+
+Same PR (8019). `run_clear_of_boundary` takes the edges' padded boxes
+from `joined_on_face` and decides each of the ball's six sides against
+an edge's box on the value channel (`Margin::of(gap).less(bound + pad)`,
+`bool_touch_run_box_apart`) before it reads the edge's certified curve.
+That restores main's quick reject, so none of the three consequences
+above stands. Row:
+`face_reading_rows::a_run_whose_ball_is_off_an_edges_box_is_clear_without_its_arc`;
+with the reject removed, it goes red.
