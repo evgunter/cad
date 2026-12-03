@@ -6,6 +6,7 @@ status: dispatched
 opened: 2026-10-29
 priority: P0
 cost: H
+pr: 8138
 branch: embedchart/vertex-curves
 ---
 
