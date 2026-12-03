@@ -119,7 +119,7 @@ fn reach_toward<T: Decide>(
     let delta = to - from;
     // The probe step, a fraction of the run: `escalate/4` metres at the
     // span's greatest speed.
-    let quarter = T::from_f64(band.escalate()) * T::from_f64(0.25);
+    let quarter = band.escalate_width().at::<T>() * T::from_f64(0.25);
     let first = quarter / (span.speeds().1.get() * delta.abs());
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));
