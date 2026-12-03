@@ -5498,7 +5498,9 @@ fn curved_walls<'a>(
 /// the face's side of the curve in every column ([`graph_beside`]); or
 /// a cell holding three, read at a corner of two of them
 /// ([`present_corner`]), whose readings admit the third the same way
-/// ([`graph_beside`], [`wall_within`]). `Local` where none reads it.
+/// ([`graph_beside`], [`wall_within`]), its ends out of reach or one of
+/// them the far end of the corner's other edge. `Local` where none
+/// reads it.
 fn beside_wall<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -5742,7 +5744,9 @@ fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bo
 ///    exactly one point of that run, `(a, g(a))`.
 /// 2. No other run, nor any other copy of this one across the other
 ///    axis, meets `R` ([`apart`]); every vertex in reach of `R`'s ball is
-///    an end of the curve, and every other edge in reach is a wall
+///    an end of the curve, or through a corner the far end of its other
+///    edge where that edge is decided onto the face's side ([`far_end`]),
+///    and every other edge in reach is a wall
 ///    beside it, every point of which in `R`, on every copy, is decided
 ///    strictly on the face's side of the curve in its column
 ///    ([`beside_of`], [`graph_beside`]). So on the curve's other side `R`
@@ -6551,13 +6555,19 @@ fn corner_of(
 /// or its curve's graph, continued past `V` — from the face:
 ///
 /// 1. Nothing in reach of `R` bounds the face but `E`, the other edge
-///    `O` and walls beside, no end of them in reach, decided strictly on
-///    `E`'s face side of its line or graph wherever they are in `R` or
-///    the cell ([`beside_of`] and [`graph_beside`]; [`corner_beside`] and
-///    [`wall_within`] for a line), and `O` leaves `V` strictly into `E`'s
-///    face side and stays there within `R` ([`leaving`],
-///    [`leaves_line`]). So `D`, and the continuation of `E` past `V`,
-///    hold no point of the boundary.
+///    `O` and walls beside, decided strictly on `E`'s face side of its
+///    line or graph wherever they are in `R` or the cell ([`beside_of`]
+///    and [`graph_beside`]; [`corner_beside`] and [`wall_within`] for a
+///    coordinate line; the affine `y > 0` for a plane's line), and `O`
+///    leaves `V` strictly into `E`'s face side and stays there within
+///    `R` ([`leaving`], [`leaves_line`]): over its whole length in `R`,
+///    so its far end `F`, where it is in `R`, is strictly there too
+///    ([`far_end`]). No vertex is in reach but `V`, `E`'s other end and
+///    `F`, so no end of a wall is but `F`. So `D`, and the continuation of
+///    `E` past `V`, hold no point of the boundary. `F` is admitted only
+///    where `O` is read that way, not where `O` is on the run read (a
+///    conic's next arc, or one run through `V`, below), whose
+///    continuation past `F` would be no boundary.
 /// 2. `D` is connected: across a line it is a convex set; across a
 ///    graph, every column of it reaches the side of `R` the curve is
 ///    not on.
@@ -7373,9 +7383,11 @@ fn curve_onward(
 /// **Present a cell at a corner by its coordinate line** ([`present_corner`]):
 /// `R` the cell and the vertex's chart point, clipped to the line's face
 /// side, its side on the line the zero. Nothing in reach of `R` may bound
-/// the face but the line's edge and the other one, whose chart curve
-/// leaves the vertex into the face's side ([`leaves_line`]); every
-/// vertex in reach is the corner's.
+/// the face but the line's edge, the other one, whose chart curve
+/// leaves the vertex into the face's side ([`leaves_line`]), and walls
+/// beside decided on that side ([`corner_beside`], [`wall_within`]);
+/// every vertex in reach is the corner's or the other edge's far end
+/// ([`far_end`]).
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -7509,15 +7521,16 @@ fn present_line_corner<'a>(
 /// **Present a cell at a corner by a plane's line edge**
 /// ([`present_corner`]), in [`present_plane`]'s affine chart: the line
 /// `y = 0`, the face's side `y > 0`. `R` is the cell's affine hull
-/// widened to hold the vertex and the line; nothing in reach of it may
-/// bound the face but the two edges, every vertex in reach is the
-/// corner's, and the other edge's chart curve `h` leaves the vertex into
-/// `y > 0` and stays there within `R` ([`leaves_line`]). So `R`'s part
-/// below the line and the line's continuation past the vertex hold no
-/// boundary, and, meeting the vertex's outside, lie outside the face:
-/// the face's part of the cell is in `R` at `y ≥ 0`, and its points on
-/// the line are the line's edge. The far end needs no span check: it is
-/// out of reach.
+/// widened to hold the vertex and the line; the other edge's chart curve
+/// `h` leaves the vertex into `y > 0` and stays there within `R`
+/// ([`leaves_line`]), its far end with it if that is in `R`; every other
+/// edge in reach is a wall decided at `y > 0` wherever it is in `R`; and
+/// every vertex in reach is the corner's or that far end
+/// ([`far_end`]). So `R`'s part below the line and the line's
+/// continuation past the vertex hold no boundary, and, meeting the
+/// vertex's outside, lie outside the face: the face's part of the cell
+/// is in `R` at `y ≥ 0`, and its points on the line are the line's edge.
+/// The line's own far end needs no span check: it is out of reach.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
