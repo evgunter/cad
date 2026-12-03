@@ -16642,7 +16642,12 @@ mod presentation_rows {
                 stated: None,
                 key: edge(key),
                 arc: Some((
-                    Curve3::circle(pt(c), vc(axis), iv0(radius), vc(x)),
+                    Curve3::circle(
+                        pt(c),
+                        vc(axis),
+                        geom_core::Size::fixture(iv0(radius)),
+                        vc(x),
+                    ),
                     (iv0(a), iv0(b)),
                 )),
                 ends: ends.map(vertex),
