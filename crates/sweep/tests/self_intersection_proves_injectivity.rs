@@ -6911,7 +6911,6 @@ fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_e
 fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, holed_plate};
     use geom_core::{Affine3, Vec3};
-    use topo::clearance::Embedding;
     fn row<T: Scalar + geom_core::Certifies>(
         wrong: &mut Vec<String>,
         scalar: &str,
@@ -6937,21 +6936,32 @@ fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
         ] {
             let report = embedding(&posed);
             println!("[split-arm] {what}, {pose}: {report:?}");
-            let got = match &report.verdict {
-                Embedding::Embedded => None,
-                Embedding::Refused(
-                    EngineRefusal::Uncertified { a, b, .. } | EngineRefusal::Budget { a, b, .. },
-                ) => Some([kind(&posed, *a), kind(&posed, *b)]),
-                _ => {
-                    wrong.push(format!(
-                        "{what}, {pose}: embedded or refused, got {report:?}"
-                    ));
-                    continue;
-                }
+            // The refusing legs, at the floor on the top plane against the
+            // strip's cylinder across their line, read off this pose's
+            // own faces.
+            let got = format!("{:?}", report.verdict);
+            let pin = if holds {
+                "Embedded".to_string()
+            } else {
+                let face = |k: &str| {
+                    posed
+                        .faces()
+                        .map(|(f, _)| f)
+                        .find(|f| format!("{f:?}") == format!("FaceKey({k})"))
+                        .unwrap_or_else(|| panic!("{what}, {pose}: no face {k}"))
+                };
+                let (a, b) = (face("1v1"), face("33v1"));
+                assert_eq!(
+                    [kind(&posed, a), kind(&posed, b)],
+                    ["plane", "cylinder"],
+                    "{what}, {pose}: the plane and the strip's cylinder"
+                );
+                format!(
+                    "Refused(Budget {{ stop: Depth {{ max_cell_depth: {DEFAULT_MAX_CELL_DEPTH} }}, a: {a:?}, b: {b:?} }})"
+                )
             };
-            let pin = (!holds).then_some(["plane", "cylinder"]);
             if got != pin {
-                wrong.push(format!("{what}, {pose}: {pin:?}, got {report:?}"));
+                wrong.push(format!("{what}, {pose}: {pin}, got {report:?}"));
             }
         }
         let mirrored = mirrored_generically(&body);

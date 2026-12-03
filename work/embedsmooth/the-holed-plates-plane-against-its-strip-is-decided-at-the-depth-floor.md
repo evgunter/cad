@@ -53,7 +53,19 @@ every system-libm `hypot` or `sincos` result nudged one ulp either way
 (an `LD_PRELOAD` shim); one ulp on `atan2` or `tan` moves the `f64`
 as-built receipt (6,521 / 6,378), not a verdict.
 
-**Candidates, none tried:** the axis a one-sided split halves taken from
+**Which split takes the last levels (review of PR 8054).** The turned
+`Interval` refusal is `Budget(Depth)`, not `Uncertified`: the depth
+stop came from a split on the distance lane (`clearance::split`,
+`split_by(.., Axes::Relative, None)`), whose rule is the larger box. A
+touching split that reaches the floor refuses `Uncertified` with its
+arm instead. So the pair's last halvings near the line go to whichever
+cell's box is larger, the cylinder's, and not to the plane the touching
+lane leaned toward.
+
+**Candidates, none tried:** the distance lane's split choice where the
+pair was last split leaning to one side (it reads both boxes and has no
+failed side of its own, but the touching lane's last `refine` names
+the cell that still holds the arc); the axis a one-sided split halves taken from
 what the failed reading needs (the gap between the shared edge and the
 wall beside it lies across one chart axis), the item's other half that
 this unit left; a depth floor per cell rather than per pair; or a reading

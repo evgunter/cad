@@ -895,14 +895,13 @@ pub(crate) enum Outcome {
     Split {
         arm: CertificateArm,
         shared: SharedCell,
-        /// The side whose cell held more boundary than its presentation
-        /// reads where the other's did not: [`Unpresented::Local`], or
-        /// presented with no zero while its cell holds a shared edge
-        /// ([`departure`]'s last split). The cell the reading needs
-        /// smaller. `None` where no one side's failure stopped it, a
-        /// [`Unpresented::Structural`] one included, which no smaller cell
-        /// of that side changes.
-        unread: Option<Which>,
+        /// The one side a smaller cell of its own would help
+        /// ([`needs_smaller`]): its cell holds boundary its reading does
+        /// not part, a [`Unpresented::Local`] failure or a presentation
+        /// with no zero over an edge the pair shares. `None` where both
+        /// sides or neither do, a [`Unpresented::Structural`] failure
+        /// included, which no smaller cell of that side changes.
+        refine: Option<Which>,
     },
     /// No arm can hold at any depth: refused now, typed.
     Refuse(EngineRefusal),
@@ -981,7 +980,7 @@ pub(crate) fn certify_self(
         _ => Outcome::Split {
             arm: CertificateArm::Departure,
             shared: near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face)),
-            unread: None,
+            refine: None,
         },
     }
 }
@@ -10148,15 +10147,16 @@ fn departure(
             arm: CertificateArm::Departure,
         });
     }
+    let refine = match (needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)) {
+        (true, false) => Some(Which::First),
+        (false, true) => Some(Which::Second),
+        _ => None,
+    };
     let (Ok(px), Ok(py)) = (&px, &py) else {
         return Outcome::Split {
             arm: CertificateArm::Departure,
             shared,
-            unread: match (&px, &py) {
-                (Err(Unpresented::Local), Ok(_)) => Some(Which::First),
-                (Ok(_), Err(Unpresented::Local)) => Some(Which::Second),
-                _ => None,
-            },
+            refine,
         };
     };
     // A plane or the graph holds the faces of a wedge `θ` and of
@@ -10281,22 +10281,34 @@ fn departure(
     {
         return Outcome::Cusp { shared };
     }
-    // A face presented with no zero while its cell holds an edge the pair
-    // shares (a shared wall admitted beside the curve it is read by) is
-    // parted by no separator: that edge's points are the partner's too.
-    // Only a smaller cell of that face, one past the other wall, changes it.
-    let unnamed = |p: &Piece<'_>, edges: &[usize], qs: &[&Presented<'_>]| {
-        edges.iter().any(|i| p.local.edges.contains(i))
-            && qs.iter().all(|q| matches!(q.zero, Zero::None))
-    };
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
-        unread: match (unnamed(x, &ex, &qxs), unnamed(y, &ey, &qys)) {
-            (true, false) => Some(Which::First),
-            (false, true) => Some(Which::Second),
-            _ => None,
-        },
+        refine,
+    }
+}
+
+/// **Whether a smaller cell of `piece`'s face is what its reading
+/// needs**: the cell holds more boundary than its presentation reads
+/// ([`Unpresented::Local`]), or it is presented with no zero while the
+/// cell holds one of `shared`, the edges the pair shares (a shared wall
+/// admitted beside the curve it is read by). No separator parts the
+/// second, as that edge's points are the partner's too; a smaller cell
+/// past the other wall changes both.
+fn needs_smaller(
+    piece: &Piece<'_>,
+    shared: &[usize],
+    read: &Result<Presentation<'_>, Unpresented>,
+) -> bool {
+    match read {
+        Err(Unpresented::Local) => true,
+        Ok(p) => {
+            let pieces = p.pieces();
+            !pieces.is_empty()
+                && shared.iter().any(|i| piece.local.edges.contains(i))
+                && pieces.iter().all(|q| matches!(q.zero, Zero::None))
+        }
+        Err(_) => false,
     }
 }
 

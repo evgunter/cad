@@ -44,13 +44,21 @@ Moved from CLEAR (no orchestrator) by the claiming rule (`work/README.md`, Filin
 
 Branch `embedsmooth/split-arm` (EMBEDSMOOTH lane split-arm).
 
-- `injective::Outcome::Split` carries `unread: Option<Which>`, the side
-  whose cell answered `Unpresented::Local` while the other side was
-  presented (`departure`'s let-else). Every other split carries `None`:
-  both failed, a `Structural` failure (its doc: no smaller cell of that
-  side changes it), the separators failing on two presented faces, the
-  monotone arm, a cusp, a self pair with several edges near.
-- `clearance::split_by` halves the `unread` side while its cell's box is
+- `injective::Outcome::Split` carries `refine: Option<Which>`, the one
+  side a smaller cell of its own would help, by one predicate evaluated
+  per side (`injective::needs_smaller`): its cell holds boundary its
+  reading does not part, either presented with no zero while the cell
+  holds an edge the pair shares, or `Unpresented::Local`. `None` where
+  both sides or neither satisfy it: a `Structural` failure (its doc: no
+  smaller cell of that side changes it), the separators failing on two
+  faces that name their zeros, the monotone arm, a cusp, a self pair
+  with several edges near. **The zero-less half is what does the work
+  on the merged tree**: EMBEDCORNER's converging walls (PR 8029) read a
+  plane cell holding a shared line and an unshared arc beside it by the
+  arc, the line admitted beside; that presentation names no zero, so no
+  separator parts it, and only a smaller plane cell, one past the arc,
+  changes it.
+- `clearance::split_by` halves the `refine` side while its cell's box is
   at least half the other's across (`LEAN = 2`), and while that cell
   bisects; otherwise the larger cell as before. `split_self` and the
   distance lane are unchanged.
@@ -63,14 +71,6 @@ Branch `embedsmooth/split-arm` (EMBEDSMOOTH lane split-arm).
   Following `Structural` failures as well cost +1.3% at 2. At 1.5 the
   holes body's `f64` legs at `1e-6` still reach the floor; at 2 they
   hold. So 2.
-- **A face presented with no zero while its cell holds a shared edge**
-  is the `unread` side too (`departure`'s last split), where the other
-  side is not. EMBEDCORNER's converging walls (PR 8029, merged into this
-  branch at `2f470b346d`) read a plane cell holding a shared line with
-  an unshared arc beside it by the arc, the line admitted beside; that
-  presentation names no zero, so no separator parts it, and only a
-  smaller cell of that face, one past the arc, changes it. Without this
-  the merged head refused the holes body as built (below).
 - **The holes body** (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`),
   default ε, `discharged / splits`: `Embedded` at `f64` as built and
   non-dyadic (6,549 / 6,406), turned and turned 100 out (9,931 /
@@ -87,7 +87,7 @@ Branch `embedsmooth/split-arm` (EMBEDSMOOTH lane split-arm).
   same verdict and the same receipt to the count; the 7,976 / 7,833 the
   lane recorded was taken before main was merged. On the merged head
   the plane is presented in 737 of 790 visits (by the arc, naming no
-  zero) and `Local` in 53, so the split carried `unread: None`. The
+  zero) and `Local` in 53, so the split named no side. The
   row's verdicts and receipts do not move with any system-libm `hypot`
   or `sincos` result nudged one ulp.
 - **The distance lane's choice is left as it is.** Its reading is the

@@ -2449,7 +2449,7 @@ where
                         Outcome::Split {
                             arm: CertificateArm::Monotone,
                             shared: SharedCell::Face(x.face),
-                            unread: None,
+                            refine: None,
                         }
                     }
                 } else if let Some((near, la, lb)) = &near {
@@ -2474,7 +2474,7 @@ where
                     Outcome::Cusp { shared } => Outcome::Split {
                         arm: CertificateArm::SecondOrder,
                         shared,
-                        unread: None,
+                        refine: None,
                     },
                     other => other,
                 };
@@ -2500,7 +2500,7 @@ where
                     Outcome::Split {
                         arm,
                         shared,
-                        unread,
+                        refine,
                     } => {
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
@@ -2516,7 +2516,7 @@ where
                             walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
                         } else {
                             walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric, unread)
+                                split_by(pair, x, y, Axes::Metric, refine)
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -4902,10 +4902,13 @@ fn support_separation(
         .reduce(|p, q| if q.lo() > p.lo() { q } else { p })
 }
 
-/// **The split rule** (D9: fixed, total): split the cell whose
-/// enclosure box is larger in diameter — ties to the first — on its
-/// axis of greatest RELATIVE width against its own root window, ties to
-/// `u`, bisected at the midpoint.
+/// **The distance lane's split rule**, one of three, each fixed and
+/// total (D9): this one splits the cell whose enclosure box is larger
+/// in diameter — ties to the first — on its axis of greatest RELATIVE
+/// width against its own root window, ties to `u`, bisected at the
+/// midpoint. The touching lane leans toward the side a smaller cell
+/// would help ([`split_by`], within [`LEAN`]), and a cell paired with
+/// itself halves into three pairs ([`split_self`]).
 ///
 /// Relative width rather than absolute is what makes the rule
 /// scale-free across two axes in different units (metres against
@@ -4972,15 +4975,27 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
     rv.total_cmp(&ru) == core::cmp::Ordering::Greater
 }
 
-/// How far a touching pair's split follows the side whose presentation
-/// failed ([`split_by`]): it halves that side while its cell's box is at
+/// How far a touching pair's split follows the side a smaller cell would
+/// help ([`split_by`]): it halves that side while its cell's box is at
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
 /// the other side of its halvings.
+///
+/// Why 2: it is the smallest value that holds the holed plate's `f64`
+/// legs at `1e-6` (1.5 reaches the depth floor there), and following the
+/// side without bound starves the other cell of halvings it needs: the
+/// notched rod, the cone cut out through its base at its line corner,
+/// and the holed plate turned then run out of depth. The rows guarding
+/// each side: `self_intersection_proves_injectivity`'s
+/// `a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`
+/// (too little lean), and
+/// `a_notched_rod_holds_across_its_reflex_corners_in_every_pose` and
+/// `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+/// (too much).
 const LEAN: f64 = 2.0;
 
-/// [`split`], with the axis chosen by `axes`, and the cell by `unread`:
-/// the side whose presentation failed where the other's held
+/// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
+/// the one side a smaller cell would help
 /// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
 /// cell bisects; else the cell with the larger enclosure.
 fn split_by<T: Real>(
@@ -4988,14 +5003,14 @@ fn split_by<T: Real>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
-    unread: Option<Which>,
+    refine: Option<Which>,
 ) -> Option<(CellPair, CellPair)> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
     // strictly-greater keeps the tie on the first cell.
     let larger_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
-    let leaned = unread.filter(|side| {
+    let leaned = refine.filter(|side| {
         let (failed, other) = match side {
             Which::First => (da, db),
             Which::Second => (db, da),
