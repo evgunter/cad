@@ -55,8 +55,9 @@ same question at the section arms.
 The doors' one circle mint, `SurfaceCurve::circle`, mints the radius
 through the one mint (`geom_core::Size::new`) and then decides the
 frame (`on_surface_circle_frame`). Every door's radius is a magnitude
-(a held size, an absolute value, a norm) but a torus parallel's
-`R + r·cos v`, whose pose the parallel door decides first over
+(a held size, an absolute value, a norm, a ring torus's `R + r·cos v`
+positive by its ring) but a spindle sheet's parallel `R + r·cos v`,
+whose pose the parallel door decides first over
 `max(|R|, r)` at the rounding band (`on_surface_parallel_radius`): in
 the band it is a sheet apex's point circle, unsettled it escalates.
 A radius exactly zero (a cone's apex) is the point circle
