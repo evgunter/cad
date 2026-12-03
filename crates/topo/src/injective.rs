@@ -7223,9 +7223,11 @@ fn corner_of(
 ///    so its far end `F`, where it is in `R`, is strictly there too
 ///    ([`far_end`]). The vertices admitted in reach are `V` and `F`, and
 ///    for a curve `E`'s other end, which the run read passes outside `R`.
-///    A line's other end is refused: in `R` the face could come round it.
-///    So `D`, and the continuation of `E` past `V`, hold no point of the
-///    boundary. `F` is admitted only
+///    A line's other end `V'` is refused, as in `R` the face could come
+///    round it, unless the edge leaving it is read from `V'` as `O` is
+///    from `V` ([`far_corner`]); then `V'` and that edge's far end are
+///    admitted too. So `D`, and the continuation of `E` past `V` (and
+///    past `V'`), hold no point of the boundary. `F` is admitted only
 ///    where `O` is read that way, not where `O` is on the run read (a
 ///    conic's next arc, or one run through `V`, below), whose
 ///    continuation past `F` would be no boundary.
@@ -8244,7 +8246,9 @@ fn curve_onward(
 /// beside decided on that side ([`corner_beside`], [`walls_read`] through
 /// [`wall_within`]);
 /// every vertex in reach is the corner's or the other edge's far end
-/// ([`far_end`]).
+/// ([`far_end`]). Where the line's own far end is in reach, `R` holds it
+/// too, the edge leaving it is read from it as the other is from the
+/// vertex, and the walls beside strictly off the line ([`far_corner`]).
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -8433,9 +8437,10 @@ fn present_line_corner<'a>(
 /// continuation past the vertex hold no boundary, and, meeting the
 /// vertex's outside, lie outside the face: the face's part of the cell
 /// is in `R` at `y ≥ 0`, and its points on the line are the line's edge.
-/// The line's own far end needs no span check: it is out of `R`, refused
-/// in reach unless it is also the other edge's far end, which
-/// [`leaves_line`] does not place strictly off the line it lies on.
+/// The line's own far end needs no span check: out of `R` it is refused
+/// in reach, and where it is in reach `R` is widened to hold it and the
+/// edge leaving it is read from it as the other is from the vertex
+/// ([`far_corner`]).
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -22217,6 +22222,9 @@ mod presentation_rows {
     ///   it: not. The
     ///   first red if `F'` is not admitted, the second if any vertex but
     ///   the corner's two and the two far ends is.
+    /// - `O'` the parallel `v = 0.52` to `F' = (0.98, 0.52)`, and a wall
+    ///   from `F'`: read. Red if `F'` is not admitted: the corner at `Q`
+    ///   is two coordinate lines, which no line corner reads from `Q`.
     ///
     /// `O'` leaving `Q` into `u > 1` is
     /// [`a_line_corner_refuses_its_lines_own_far_end_in_reach`]'s.
@@ -22304,6 +22312,40 @@ mod presentation_rows {
             with(false, vec![up(0.02), wall(0.3)], vec![0, 1, 2], &held),
             Read::Of((0.95, 1.0), (0.45, 0.55)),
             "the wall from the far end of the edge leaving Q"
+        );
+        // `O'` the parallel `v = 0.52` to `F' = (0.98, 0.52)`: the corner at
+        // `Q` is two coordinate lines, which no line corner reads, so only
+        // the far end's reading admits `F'`.
+        let parallel = || {
+            let mut r = harmonic_rim(
+                12,
+                [2, 5],
+                harmonic([1.0, 0.52], -1.0, (0.0, 0.0, 0.0)),
+                (0.0, 0.02),
+            );
+            if let Some(u) = r.uses.first_mut() {
+                u.curve = None;
+                u.image = Some([p2((1.0, 0.52)), p2((0.98, 0.52))]);
+                u.iso = Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.52),
+                    full: false,
+                });
+            }
+            r
+        };
+        let along = |to: f64| {
+            harmonic_rim(
+                13,
+                [5, 6],
+                harmonic([0.98, 0.52], -1.0, (0.0, 0.0, 1.0)),
+                (0.0, to),
+            )
+        };
+        assert_eq!(
+            with(false, vec![parallel(), along(0.3)], vec![0, 1, 2], &held),
+            Read::Of((0.95, 1.0), (0.45, 0.55)),
+            "the wall from the far end of the parallel leaving Q"
         );
         assert_eq!(
             with(
