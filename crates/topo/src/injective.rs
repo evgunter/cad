@@ -4292,7 +4292,11 @@ fn present_posed<'h>(
 /// a cell holding two walls and no vertex, one of them curved (`W`),
 /// presented by the other alone, `S`, as though `W` were not in reach,
 /// where every point of `W` in the cell lies in the rectangle `R` that
-/// reading presents ([`wall_within`]). `None` where it is not read so.
+/// reading presents ([`wall_within`]), and strictly off `S`'s line where
+/// that is `R`'s zero, wherever the cell stops ([`wall_past`]): a zero
+/// side's points are the shared cell's, which the face leaves across
+/// into `R`, and `W` on it would meet `S` there with no vertex in reach.
+/// `None` where it is not read so.
 ///
 /// **Why the face's part of the cell is in `R`.** `R` is the cell less
 /// two kinds of part, each of which the reading by `S` alone argues
@@ -4351,8 +4355,8 @@ fn beside_line<'a>(
     }
     let cell = (piece.u, piece.v);
     let periodic = periodic_axes(piece.surface);
-    // `S`'s line, `R`'s side on it, may be the cell's own side, where
-    // [`wall_within`] does not ask strictness.
+    // `R`'s side on `S`'s line, its zero, may be the cell's own side,
+    // where [`wall_within`] reads a wall on it.
     let line = r.zero.leaving().map(|side| {
         let axis = side.axis();
         let (lo, hi) = axis.of((r.x, r.y));
@@ -4396,14 +4400,18 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
     }
 }
 
-/// How many pieces of a wall [`wall_within`] reads before it gives up.
+/// How many pieces of a wall [`wall_told`] reads before it gives up.
 const WITHIN: usize = 1 << 12;
 
 /// **Every point of the chart curve `h` over `span` in the chart
 /// rectangle `cell` lies in the rectangle `r`**, on every copy of the
 /// curve by whole turns that can meet `cell`; strictly inside each side
 /// of `r` that lies inside `cell`, so off the line that side is on
-/// ([`wall_told`]).
+/// ([`wall_told`]). At a side of `r` that is `cell`'s own, a wall on it
+/// or crossing it is read: [`beside_line`]'s `R` lies within the cell
+/// and claims nothing past it, and its wall crosses the cell's sides
+/// wherever it runs on through them. Its zero's side, which does claim
+/// the points on it, it asks strictly itself ([`wall_past`]).
 fn wall_within(
     h: &ChartCurve,
     span: (f64, f64),
@@ -4412,9 +4420,7 @@ fn wall_within(
     r: ((f64, f64), (f64, f64)),
 ) -> bool {
     // Where the part of a range within `c` lies within `r`: strictly where
-    // `r`'s end lies inside `c`. Where it is `c`'s own side, a wall on it
-    // is read, which may be unsound
-    // (`work/embedcorner/a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within.md`).
+    // `r`'s end lies inside `c`.
     let inside = |(lo, hi): (f64, f64), (c0, c1): (f64, f64), (r0, r1): (f64, f64)| {
         let (lo, hi) = (lo.max(c0), hi.min(c1));
         (r0 <= c0 || lo > r0) && (r1 >= c1 || hi < r1)
