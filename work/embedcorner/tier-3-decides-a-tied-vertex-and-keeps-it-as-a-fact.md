@@ -2,11 +2,12 @@
 id: tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact
 kind: issue
 title: Tier 3 decides a tied vertex (two faces' corners, or one face's two edges, leaving it along one ray) from its jets and keeps it as a fact of the vertex in the verdict
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: H
 refs: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties, 8059]
+branch: embedcorner/tied-vertex
 ---
 
 ## What
