@@ -54,3 +54,21 @@ the plane corner's strict test: every point of the wall in `R` strictly
 on the face side, wherever the cell stops. Measure first: the tour walk
 did not move when the plane corner went strict (the review's V2), and
 the ruling's census rows have not been asked.
+
+## Closed (2026-12-03)
+
+Not soundly: the line corner's zero claims its side on the line in
+`R`, the line's continuation past the vertex, as the line's edge, and
+a wall touching or crossing the continuation there lets the face come
+round it, whether or not that side is the cell's own.
+`present_line_corner` now asks every point of a wall beside in the hull
+of `R` and the cell strictly on the line's face side (`wall_past`, the
+plane corner's test, which now reads through it too). `beside_line`
+had the same hole at its zero's side, `S`'s line, where the cell stops
+there: a wall on `S` read `Of`. It asks that side strictly too, and
+keeps `wall_within`'s relaxed rule at the cell's other sides, where
+its `R`, within the cell, claims nothing and a wall runs on through.
+The review's probe is a row
+(`a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops`),
+in a cell across the ruling and one at it, with one-ulp mutants on
+each side red.
