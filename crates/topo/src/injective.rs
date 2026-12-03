@@ -28806,7 +28806,8 @@ mod posed_rows {
     /// the row by whole turns onto the copy through the vertex and finds
     /// every other copy clear of the cell. Presented by the
     /// equator's side in a cell about `V` and one ten times smaller. Red,
-    /// refused, if the row is read on a copy other than the vertex's.
+    /// refused, if the sphere's line reading reads no projected row, or
+    /// reads its rate with the wrong sign.
     #[test]
     fn a_spheres_parallel_corner_is_read_across_the_azimuths_cut() {
         use core::f64::consts::PI;
