@@ -2730,3 +2730,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - S3c (8043) and S5 get no row (dispatched during the outage, rule 12); they are noted in draws.md (`2abe568a500`).
   - Rule 12 read strictly would drop rows for interrupted units. The rows follow the second-outage note and PR 8001's precedent, and each row says so.
   - S3b's blind coding was not done (unblinded, as in PR-7998).
+- 2026-12-03 07:00 — **U4d notes merged:** PR 8091 at head `15c458d8`.
+  - N1 and N2 are doc fixes.
+  - N3 adds an off-face searched-root row through the door; the refusal mutant goes red.
+  - Docs and a test row only, so merged over running CI (lane: fast set 10444/10444; end_rule rows green at three ε).
+  - The U4d lane is archived.
