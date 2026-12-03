@@ -606,3 +606,5 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Routed:** two inherited slow-set reds on main, notes left on EMBEDCONE's and EMBEDCHART's logs.
   - EMBEDCONE: `BASE_CUT_BESIDE_THE_WRAP`, pinned refusing, reads Embedded.
   - EMBEDCHART: the node lens "on the grid, ∪, mirrored" at Interval, pinned refusing, Holds.
+
+- 2026-12-03 — **Seam note from EMBEDCHART.** Since PR 8075 (`embedcorner/past-corner`), `sweep::all self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses` (slow set) is red on main: its ∪, mirrored, at `Interval` leg Holds against a pin of refusing away from the nodes (found by EMBEDCHART's PR 8129; row `work/green/main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner.md`). EMBEDCHART's trace lane `embedchart/nodes-union-trace` is checking whether the new certificate is sound; if it is not, it files the defect here against 8075's reading.
