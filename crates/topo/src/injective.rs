@@ -1435,6 +1435,9 @@ fn tied_apart(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
+    if tmp_mut("novertex") {
+        return false;
+    }
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
@@ -1471,7 +1474,7 @@ fn tied_apart(
     };
     let (tx, ty) = (tied_side(&psi, qx, v, tie, band), tied_side(&psi, qy, v, tie, band));
     if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED {v:?} {:?}/{:?} rx={:?}x{:?} ry={:?}x{:?} x={tx:?} y={ty:?}", x.face, y.face, qx.x, qx.y, qy.x, qy.y);
+        eprintln!("TMPTIED {v:?} {:?}/{:?} zx={} zy={} rx={:?}x{:?} ry={:?}x{:?} x={tx:?} y={ty:?}", x.face, y.face, qx.zero_kind(), qy.zero_kind(), qx.x, qx.y, qy.x, qy.y);
     }
     let (Some((sx, lx, hx)), Some((sy, ly, hy))) = (tx, ty) else {
         return false;
@@ -11763,6 +11766,9 @@ fn departure(
             arm: CertificateArm::SecondOrder,
         });
         let extent = if tmp_mut("cellrun") { Some(Lever::curvature_radius(x.ball.reach().min(y.ball.reach()))) } else { extent };
+        if tmp_mut("noarm") {
+            return refused;
+        }
         return match second_order_edge(x, y, &px, &py, edge, extent, band) {
             Ok(true) => Outcome::Certified {
                 corner: tmp_arm("edge", x.face, y.face) || [&px, &py]
@@ -37556,4 +37562,11 @@ fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) -> bool {
 /// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
 fn tmp_mut(name: &str) -> bool {
     std::env::var("TMP_MUT").is_ok_and(|m| m == name)
+}
+
+impl Presented<'_> {
+    /// MEASUREMENT ONLY.
+    fn zero_kind(&self) -> &'static str {
+        match self.zero { Zero::None => "None", Zero::Side(..) => "Side", Zero::Past(..) => "Past", Zero::Through(..) => "Through", Zero::Corner(..) => "Corner", Zero::Point(..) => "Point", Zero::Curve(..) => "Curve" }
+    }
 }
