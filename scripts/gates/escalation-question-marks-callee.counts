@@ -72,8 +72,11 @@ crates/topo/src/boolean/join.rs 1
 # face_reading: face_crossings' meetings, a joined end's run against the
 # boundary (1), a touch's arc inside the span (1), an end-touch's arc's
 # stretch inside it (1) and a crossing's placement (1), which meeting the
-# face holds first is the event: WHICH.
-crates/topo/src/boolean/face_reading.rs 4
+# face holds first is the event: WHICH. The placement's `?` is not
+# counted here: it stands after a call that takes the band in a closure
+# (`contain::placed_within_reach`, a searched crossing placed for every
+# candidate within its reach).
+crates/topo/src/boolean/face_reading.rs 3
 # boolean mod: vertex_at, which vertex is at the point: WHICH.
 crates/topo/src/boolean/mod.rs 1
 # node: listed_node's node_side (1) names which listed node stands on a

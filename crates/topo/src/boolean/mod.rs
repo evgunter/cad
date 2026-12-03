@@ -463,7 +463,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // reading and `geom_brep::curve_pair`'s span reading.
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
-        | "curve_pair_span_end_straddle" => CrossingDecision::OnEdge.subject(),
+        | "curve_pair_span_end_straddle"
+        // A searched crossing's chord to its edge's end, read for every
+        // candidate within its reach (`geom_brep::curve_face::Along`).
+        | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
         // a crossing is its edge's end's.
@@ -5537,6 +5540,12 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
+        U::Reach => {
+            "it crosses the face at so shallow an angle, or the face is so large beside the \
+             tolerance, that where the crossing lies along the edge is known only to a \
+             stretch with no bound, or one that reaches a boundary of the face: move the \
+             edge off that boundary, or steepen the crossing"
+        }
         U::KernelLimit => {
             "the kernel cannot read whether it lies on the face to within the tolerance"
         }

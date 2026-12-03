@@ -20,7 +20,7 @@ Filed by the SPLICE orchestrator from the design fork "what a span end owns in t
 Today three readers state the end rule three ways:
 
 - **`topo::boolean::reduce::wall_crossing`'s doc:** "a root the band cannot separate from an endpoint is that endpoint's own incidence".
-- **`geom_brep::curve_face::cross::place`:** refuses a root whose end chord is in the gap (`PlaceWhy::End`).
+- **`geom_brep::curve_face::cross::place`:** refuses a root whose end chord is in the gap (`PlaceWhy::End`), and a searched root whose reach along the carrier holds the end with no run joining its candidates to it (`PlaceWhy::Reach`, PR 7746). The ring composite's walk answers before it for a crossing bracketed within the band's zero of an end that itself reads ON: the end's meeting, at the end's own parameter (`composite::walk::near_end`).
 - **`geom_brep::curve_pair::span`:** `Span::place_param`/`ends_place` refuses a gap chord, and `Span::held_end` holds an undecided order at the end.
 
 ## The rule (as PR 7887 words it)

@@ -2451,6 +2451,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::CountDisagrees { .. }
                 | Unsettled::AtApex
                 | Unsettled::Crease
+                | Unsettled::Reach
                 | Unsettled::KernelLimit,
             )
             | MeetFault::Unsupported { .. } => Refused::Unread,
