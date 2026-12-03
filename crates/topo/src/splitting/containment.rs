@@ -2114,6 +2114,52 @@ mod tests {
         }
     }
 
+    /// **A ball in a short arc's annulus, far from the arc, is cleared of
+    /// it piece by piece; a ball the arc enters is not**
+    /// ([`arc_distance_floor`]). The arc `t ∈ [0, 1]` of the ellipse of
+    /// semi-axes 2 along x and 0.2 along y sweeps polar angles to 0.155
+    /// over radii from 1.09 to 2. The ball (radius 1e-2) about
+    /// `(0.5, 0.025, 0)`, at polar angle 0.05 and radius 0.5, lies in the
+    /// cover's annulus, so the cover does not clear it; it is 0.6 from the
+    /// arc, and the arc's pieces do. About the ellipse's point at
+    /// `t = 1.005`, past the arc's end by 0.0085, the ball holds the arc's
+    /// end: not cleared, nor is the ball about the arc's middle.
+    #[test]
+    fn a_ball_in_a_short_arcs_annulus_away_from_it_is_cleared_of_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            2.0,
+            0.2,
+        ));
+        let clears = |q: Point3<f64>| {
+            arc_distance_floor(&e, (0.0, 1.0), q)
+                .expect("an ellipse's arc has a cover")
+                .clears(|gap| gap - 1e-2 > band.zero())
+        };
+        let inside = Point3::new(0.5, 0.025, 0.0);
+        let Some(ArcFloor::Conic { cover, .. }) = arc_distance_floor(&e, (0.0, 1.0), inside) else {
+            panic!("an ellipse's floor is a conic's");
+        };
+        assert!(
+            cover < 1e-2,
+            "the cover reads the ball in the annulus as on the arc: {cover}"
+        );
+        assert!(
+            clears(inside),
+            "the ball in the annulus, 0.6 from the arc, is not cleared of it"
+        );
+        assert!(
+            !clears(e.eval(1.005)),
+            "the ball the arc's end enters is cleared of it"
+        );
+        assert!(!clears(e.eval(0.5)), "the ball on the arc is cleared of it");
+    }
+
     /// [`ConicArc::of`] over a fixture span, its extent decided forward
     /// as certification decides it.
     fn conic_of<T: Decide>(
