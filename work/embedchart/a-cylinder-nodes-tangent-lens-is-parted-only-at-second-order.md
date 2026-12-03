@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-03
 priority: P1
 cost: H
-design: false
 refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052]
 ---
 
