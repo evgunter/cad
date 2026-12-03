@@ -1956,3 +1956,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `curved-demo-joins-build` no longer blocks on the seam, and klein walls 3 and 4 now stop at the NURBS × cone germ frame;
   - the lying_on/edge_witness residue was already filed by the lane;
   - the model-comparison row rides as the last commit.
+- 2026-12-03 03:05Z — **PR 8039 merged** (`30652394`, head `ad0036f4`; the model-comparison row is its last commit). The implementer and both reviewer sessions are archived. The orchestrator branch's merge of main conflicted on the closed stretch row; main's copy was taken.
