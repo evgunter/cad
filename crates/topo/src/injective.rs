@@ -9738,8 +9738,16 @@ fn departure(
                 y.v,
                 near.edges.len(),
                 near.vertices.len(),
-                if wx.is_empty() { String::new() } else { format!(" WALLS_X[{wx}]") },
-                if wy.is_empty() { String::new() } else { format!(" WALLS_Y[{wy}]") },
+                if wx.is_empty() {
+                    String::new()
+                } else {
+                    format!(" WALLS_X[{wx}]")
+                },
+                if wy.is_empty() {
+                    String::new()
+                } else {
+                    format!(" WALLS_Y[{wy}]")
+                },
             ));
         }
     };
@@ -9805,6 +9813,28 @@ fn departure(
                 })
             };
             let pieces = other.pieces();
+            if tmp_on() {
+                let raw: Vec<String> = pieces
+                    .iter()
+                    .map(|p| {
+                        let r = sign_on(&psi, None, p, None, band);
+                        let leave = match &p.zero {
+                            Zero::Curve(s, c) => {
+                                format!("psi_on_curve={:?} rate={:?}", c.psi(&psi), {
+                                    let f = p.leaving(*s);
+                                    psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm())
+                                })
+                            }
+                            _ => String::new(),
+                        };
+                        format!("{r:?} {leave}")
+                    })
+                    .collect();
+                eprintln!(
+                    "TMPCARRIER sep={} extent={extent:?} classes={classes:?} reads={raw:?}",
+                    tmp_kind(sep.surface)
+                );
+            }
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };
@@ -9871,6 +9901,35 @@ fn departure(
     }
     let (Ok(px), Ok(py)) = (&px, &py) else {
         note("split:unpresented");
+        if tmp_on() {
+            let loc = |p: &Piece<'_>, ne: &[usize]| {
+                p.local
+                    .edges
+                    .iter()
+                    .filter_map(|&i| p.boundary.edges.get(i).map(|e| (i, e)))
+                    .map(|(i, e)| {
+                        format!(
+                            "{:?}{}{}{}",
+                            e.key,
+                            tmp_curve(e),
+                            if ne.contains(&i) { "S" } else { "" },
+                            if is_curved(p.surface, e) { "c" } else { "" }
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            tmp_note(format!(
+                "{} DETAIL x.local=[{}] lv={:?} | y.local=[{}] lv={:?} near={:?} nv={:?}",
+                tmp_meas::NOTE.with(|n| n.borrow().clone()),
+                loc(x, &ex),
+                x.local.vertices,
+                loc(y, &ey),
+                y.local.vertices,
+                near.edges,
+                near.vertices
+            ));
+        }
         return split;
     };
     // A plane or the graph holds the faces of a wedge `θ` and of
@@ -9993,6 +10052,43 @@ fn departure(
         return Outcome::Cusp { shared };
     }
     note("split:unparted");
+    if tmp_on() {
+        let loc = |p: &Piece<'_>, ne: &[usize]| {
+            p.local
+                .edges
+                .iter()
+                .filter_map(|&i| p.boundary.edges.get(i).map(|e| (i, e)))
+                .map(|(i, e)| {
+                    format!(
+                        "{:?}{}{}",
+                        e.key,
+                        tmp_curve(e),
+                        if ne.contains(&i) { "S" } else { "" }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let z = |q: &Presented<'_>| match &q.zero {
+            Zero::Curve(s, c) => format!(
+                "Curve({s:?},{:?},t={:?}) R={:?}x{:?}",
+                c.along.edges, c.t, q.x, q.y
+            ),
+            _ => format!("{} R={:?}x{:?}", tmp_zero(&q.zero), q.x, q.y),
+        };
+        let pz = |ps: &[&Presented<'_>]| ps.iter().map(|q| z(q)).collect::<Vec<_>>().join(" + ");
+        tmp_note(format!(
+            "{} DETAIL x.local=[{}] lv={:?} x.p=[{}] | y.local=[{}] lv={:?} y.p=[{}] near={:?}",
+            tmp_meas::NOTE.with(|n| n.borrow().clone()),
+            loc(x, &ex),
+            x.local.vertices,
+            pz(&qxs),
+            loc(y, &ey),
+            y.local.vertices,
+            pz(&qys),
+            near.edges
+        ));
+    }
     split
 }
 
@@ -10045,9 +10141,17 @@ fn tmp_curve(e: &Rim) -> String {
         ),
     }
 }
-fn tmp_walls(piece: &Piece<'_>, walls: &[usize], near_edges: &[usize], near_vertices: &[VertexKey]) {
+fn tmp_walls(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+) {
     let b = piece.boundary;
-    let mut out = format!("cellu{:?} v{:?} lv={:?}", piece.u, piece.v, piece.local.vertices);
+    let mut out = format!(
+        "cellu{:?} v{:?} lv={:?}",
+        piece.u, piece.v, piece.local.vertices
+    );
     for &i in walls {
         let Some(e) = b.edges.get(i) else { continue };
         let ends: Vec<String> = e
@@ -10056,7 +10160,11 @@ fn tmp_walls(piece: &Piece<'_>, walls: &[usize], near_edges: &[usize], near_vert
             .map(|v| {
                 format!(
                     "{v:?}{}{}",
-                    if piece.local.vertices.contains(v) { "*" } else { "" },
+                    if piece.local.vertices.contains(v) {
+                        "*"
+                    } else {
+                        ""
+                    },
                     if near_vertices.contains(v) { "S" } else { "" }
                 )
             })
