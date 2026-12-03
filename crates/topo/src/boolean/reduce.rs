@@ -11778,18 +11778,43 @@ mod end_rule_rows {
     /// **A joined end's searched root off the face is the end's, through
     /// the door**: the cubic of
     /// [`the_spline_count_reads_a_joined_end_through_the_trim`] run the
-    /// other way, started `18K·ε` inside the face's edge at `x = 0`, so its
+    /// other way, started inside the face's edge at `x = 0` so that its
     /// crossing, the composite's proposal, lies `2K·ε` past the edge, off
-    /// the face. The edge cuts the run, so the ball guard does not clear
-    /// it, and the stretch reading walks it through the place's door
-    /// ([`Place::decide`]): the root is in a piece off the face, the
-    /// vertex's (the end rule), and the span reads no interior, at `f64`
-    /// and at `Dual64` alike. Red where a searched root's run is refused
-    /// rather than walked (the door's arm answering a refusal).
+    /// the face. The start is placed from the crossing an oracle finds,
+    /// bisecting the cubic's Bernstein heights: the crossing stands about
+    /// `√(ε/3)` along the cubic, not a fixed multiple of `ε`. The edge cuts
+    /// the run, so the ball guard does not clear it, and the stretch
+    /// reading walks it through the place's door ([`Place::decide`]): the
+    /// root is in a piece off the face, the vertex's (the end rule), and
+    /// the span reads no interior, at `f64` and at `Dual64` alike. Red
+    /// where a searched root's run is refused rather than walked (the
+    /// door's arm answering a refusal).
     #[test]
     fn a_joined_ends_searched_root_off_the_face_is_the_ends_through_the_door() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let x0 = 18.0 * band.escalate();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        // The oracle: the cubic's height along its parameter `s`, bisected
+        // for its zero on the Bernstein form of the control heights.
+        let slope = 0.5 * zero / (20.0 * k * zero);
+        let h = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+        let height = |s: f64| {
+            let r = 1.0 - s;
+            h[0] * r * r * r + 3.0 * h[1] * s * r * r + 3.0 * h[2] * s * s * r + h[3] * s * s * s
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let x0 = lo - 2.0 * band.escalate();
+        assert!(
+            x0 > 2.0 * band.escalate(),
+            "the start is inside the face, clear of its edge: {x0}"
+        );
         let base = joined_cubic_verdict::<f64>(x0, -1.0, &|x| x);
         assert!(
             matches!(base, SpanVerdict::NoInterior),
