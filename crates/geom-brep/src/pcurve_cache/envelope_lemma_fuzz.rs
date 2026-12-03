@@ -379,8 +379,8 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         }
         Class::AxisCircle => {
             // A circle ⊥ the axis and centred on it, on the chart: a cone's
-            // rim at its own height, a sphere's polar circle, a near-horn
-            // torus's inner equator (the parallel nearest the axis). From
+            // rim at its own height, a sphere's polar circle, a lemon
+            // sheet's parallel beside its apex. From
             // inside the band (the winding, metered at the circle's own
             // radius, reads Zero) to well clear of it; the plane tilted
             // off ⊥ by an angle the axial decision still reads Zero at
@@ -416,19 +416,21 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     (chart, sign(s) * (radius * radius - rho * rho).sqrt())
                 }
                 _ => {
-                    // The circle is the chart's equator about its axis,
-                    // `R + r = ρ` for a radius that may lie in the band:
-                    // a lemon spindle sheet's (`R < 0`), read by the torus
-                    // chart's parallel arm. A ring torus holds `R − r`
-                    // past the band (`geom::RingTorus`), so its inner
-                    // equator never comes this near its axis.
+                    // The circle is a lemon spindle sheet's parallel of
+                    // radius `ρ` beside its upper or lower apex,
+                    // `R + r·cos v = ρ`, read by the torus chart's
+                    // parallel arm. A ring torus holds `R − r` past the
+                    // band (`geom::RingTorus`), and a sheet its far end
+                    // `R + r` (`geom::SpindleSheet`), so neither one's
+                    // equator comes this near its axis.
                     let minor = s.range(0.2, 1.5);
+                    let major = -0.5 * minor;
                     let chart = Surface::Spindle {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        major_radius: -minor,
-                        minor_radius: minor + rho,
+                        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
                     };
-                    (chart, 0.0)
+                    let height = minor * (1.0 - ((rho - major) / minor).powi(2)).sqrt();
+                    (chart, sign(s) * height)
                 }
             };
             (
@@ -532,8 +534,8 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
         }
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
+            ..
         } => {
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -543,8 +545,7 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
             let (axis, u_ref) = off(s, axis, u_ref);
             Surface::Spindle {
                 frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
+                sheet,
             }
         }
         _ => unreachable!("on_chart builds periodic charts only"),
@@ -1326,11 +1327,14 @@ fn every_arm_and_term_is_load_bearing_in_a_pinned_sweep() {
 /// `Interval`, which the row that pins the witness reads.
 fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     let (rho, reach) = (axis_rho(), TAU);
-    // On the chart: the cone's rim at its own height, the near-horn
-    // lemon sheet's equator.
+    // On the chart: the cone's rim at its own height, the lemon sheet's
+    // parallel of radius `ρ` near its upper apex, `R + r·cos v = ρ`.
     let h = match *chart {
         Surface::Cone { half_angle, .. } => rho / half_angle.tan(),
-        Surface::Spindle { .. } => 0.0,
+        Surface::Spindle { sheet, .. } => {
+            let (big, r) = sheet.radii();
+            r * (1.0 - ((rho - big) / r).powi(2)).sqrt()
+        }
         _ => unreachable!("zero_winding_axis_circle: a cone or a spindle sheet"),
     };
     let on_axis = circle(
@@ -1775,11 +1779,13 @@ fn axis_rho() -> f64 {
 /// The charts [`zero_winding_axis_circle`] is drawn on, with the arm each
 /// selects: a cone narrow enough that a rim of [`axis_rho`] sits clear
 /// of the apex's sliver (its height `ρ/tan α` a hundred radii up, two
-/// and a half times the band's escalation), and a near-horn lemon
-/// spindle sheet (`R < 0`) whose equator is that rim, read by the torus
+/// and a half times the band's escalation), and a lemon spindle sheet
+/// (`R < 0`) whose parallel near its apex is that rim, read by the torus
 /// chart's parallel arm. A ring torus holds `R − r` past the band
-/// (`geom::RingTorus`), so no parallel of one is within the band of its
-/// axis: the sheet is where the arm still meets such a circle.
+/// (`geom::RingTorus`), and a sheet its far end `R + r` past it
+/// (`geom::SpindleSheet`), so no ring's parallel and no sheet's equator
+/// is within the band of its axis: a sheet's parallel beside its apex is
+/// where the arm still meets such a circle.
 fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
     [
         (
@@ -1792,8 +1798,7 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
         (
             Surface::Spindle {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: -1.5,
-                minor_radius: 1.5 + axis_rho(),
+                sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
             },
             "torus parallel, zero winding",
         ),

@@ -6359,7 +6359,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_spindle",
             "degenerate_torus",
             "degenerate_torus_escalated",
             "description_not_adjacent",

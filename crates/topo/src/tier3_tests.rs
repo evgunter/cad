@@ -440,18 +440,18 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// Two halves. A datum that is not a number (NaN or `±∞`), or a stored
 /// direction (`normal`, `axis`, `u_ref`) that is the zero vector, is
 /// `PoisonedSurfaceDatum`; a finite datum outside its variant's
-/// convention is `UnrepresentableSurfaceDatum`. The first six rungs are the
+/// convention is `UnrepresentableSurfaceDatum`, which no surface a face
+/// holds now states: each kind's convention is held by its type (a
+/// radius, a ring, a sheet, a half-angle). The first six rungs are the
 /// measurement the carried row took before check 1 read any analytic
 /// datum, when every one of them was refused only by checks 3–5's
 /// escalations.
 #[test]
 fn check_1_names_the_analytic_datum_that_describes_no_locus() {
-    use geom::ConventionEnd::Lower;
     use geom::SurfaceDatum as D;
     use geom::SurfaceKind as K;
     enum Verdict {
         Poisoned,
-        Unrepresentable(geom::ConventionEnd),
     }
     let tol = Tol::witness();
     let o = Point3::new(0.0, 0.0, 0.0);
@@ -492,17 +492,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             K::Plane,
             D::URef,
             Verdict::Poisoned,
-        ),
-        (
-            "spindle, zero tube",
-            Surface::Spindle {
-                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 0.5,
-                minor_radius: 0.0,
-            },
-            K::Spindle,
-            D::MinorRadius,
-            Verdict::Unrepresentable(Lower),
         ),
         (
             "cone, NaN apex",
@@ -618,14 +607,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                 },
             ],
             Verdict::Poisoned => vec![ValidationError::PoisonedSurfaceDatum { face, kind, datum }],
-            Verdict::Unrepresentable(end) => {
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind,
-                    datum,
-                    end,
-                }]
-            }
         };
         assert_eq!(
             errs.first(),

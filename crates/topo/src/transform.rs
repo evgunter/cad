@@ -313,12 +313,10 @@ fn map_surface<T: Real>(
         },
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
         } => Surface::Spindle {
             frame: mapped(&carrier_frame, false),
-            major_radius,
-            minor_radius,
+            sheet,
         },
         // A net maps by its control points, weights and knots
         // untouched — the exact image, not a re-fit, so there is no
