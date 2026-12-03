@@ -314,3 +314,136 @@ fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
         near.every
     );
 }
+
+/// **At `Interval` the readers answer as at `f64`, or refuse**: the
+/// fixtures of the `f64` rows beside this one, every datum a point.
+///
+/// - Two candidates five escalations apart on a unit-speed carrier, each
+///   with the reach of a crossing at a sine of `10⁻³`: neither is found, a
+///   window over both. At `0.3` and `0.7`: two meetings inside.
+/// - A polyline that rises at 30° through the plane `2.4` escalations
+///   from its crease: no meeting is found, and a window refuses.
+/// - A shallow line whose zero stands `10⁻¹³` inside the span's end: the
+///   end's meeting or a window, never a crossing placed inside.
+/// - The thin torus of
+///   [`on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses`],
+///   its span cut a hundred thousand zero bands past the `f64` crossing:
+///   no crossing is placed inside, and a window refuses.
+#[test]
+fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let lifted =
+        |net: &NurbsCurve3<f64>| geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
+    let ground = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    }
+    .map_scalar(geom_core::lift::Stated(&point));
+    let unit_span = (point(0.0), point(1.0));
+    let on = |_: (Interval, Interval)| false;
+
+    // Roots apart.
+    let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));
+    let span = Span::new(&carrier, unit_span);
+    let along = |t: f64| {
+        Along::stated(
+            point(0.0),
+            Some(point(1e3)),
+            (point(t - 1e-6), point(t + 1e-6)),
+        )
+    };
+    let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
+    let near = place(
+        &span,
+        &[point(a), point(b)],
+        &[along(a), along(b)],
+        &on,
+        band(),
+    );
+    assert!(
+        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach)]),
+        "two candidates within each other's reach are a window"
+    );
+    let far = place(
+        &span,
+        &[point(0.3), point(0.7)],
+        &[along(0.3), along(0.7)],
+        &on,
+        band(),
+    );
+    assert!(
+        matches!(far.meetings[..], [(_, OnSpan::Inside), (_, OnSpan::Inside)])
+            && far.refused.is_empty(),
+        "two crossings far past their reaches are two meetings"
+    );
+
+    // A crease within the reach.
+    let (dip, rise) = (-1.2 * 10.0 * ZERO, core::f64::consts::FRAC_PI_6.tan());
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, -1.0),
+        Point3::new(0.5, 0.0, dip),
+        Point3::new(1.0, 0.0, dip + 0.5 * rise),
+    ];
+    let carrier = lifted(&NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap());
+    let span = Span::new(&carrier, unit_span);
+    let creased = cross(&span, &ground, band());
+    assert!(
+        matches!(&creased, Err(refused) if refused.found.is_empty() && !refused.windows.is_empty()),
+        "a crossing within its reach of a crease refuses"
+    );
+
+    // A crossing bracketed within the zero of an end that reads ON.
+    let root = 1.0 - 1e-13;
+    let z = |t: f64| 1e-3 * (t - root);
+    let carrier = lifted(&segment(
+        3,
+        Point3::new(0.0, 0.0, z(0.0)),
+        Point3::new(1.0, 0.0, z(1.0)),
+    ));
+    let span = Span::new(&carrier, unit_span);
+    let inside = match cross(&span, &ground, band()) {
+        Ok(found) => found
+            .meetings
+            .iter()
+            .any(|m| matches!(m.on_span, OnSpan::Inside)),
+        Err(refused) => refused
+            .found
+            .iter()
+            .any(|m| matches!(m.on_span, OnSpan::Inside)),
+    };
+    assert!(!inside, "the end's meeting or a window, never one inside");
+
+    // The thin torus, its span cut within the reach.
+    let (major, minor, sin) = (100.0, 0.1, 1e-3);
+    let n = unit(Vec3::new(0.3, 0.5, 0.81));
+    let e1 = unit(n.cross(Vec3::unit_z()));
+    let e2 = n.cross(e1);
+    let q = Point3::new(0.1, 0.2, 0.3);
+    let ring = Surface::Torus {
+        frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+    };
+    let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
+    let len = 0.5 * (major + minor) * sin;
+    let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
+    let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
+    let Some(found) = read(&net, &ring, 1.0, at_f64).stored else {
+        panic!("the f64 crossing is stored on the whole span");
+    };
+    let carrier = lifted(&net);
+    let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
+    let span = Span::new(&carrier, (point(0.0), point(found + 1e5 * ZERO / len)));
+    let walked = super::method(&span, &fat_ring, band());
+    let placed = place(&span, &walked.roots, walked.reaches(), &on, band());
+    assert!(
+        placed
+            .meetings
+            .iter()
+            .all(|m| !matches!(m.1, OnSpan::Inside)),
+        "no crossing is placed inside an end within its reach"
+    );
+    assert!(
+        !placed.refused.is_empty() || !walked.windows.is_empty(),
+        "and a window refuses"
+    );
+}
