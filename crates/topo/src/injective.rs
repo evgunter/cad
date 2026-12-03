@@ -1744,7 +1744,8 @@ enum Presentation<'a> {
     Of(Box<Presented<'a>>),
     /// Two pieces that together hold the face's part of the cell: a
     /// plane face's sector at a two-line corner, cut by a ray into the
-    /// face ([`present_plane`]).
+    /// face ([`present_plane`]), or a face between two shared walls, cut
+    /// by a level between them ([`shared_walls`]).
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
 }
 
@@ -5493,9 +5494,11 @@ fn curved_walls<'a>(
 }
 
 /// **A curve with a wall beside it**: a cell holding two walls and no
-/// vertex, read by a curve of the two alone ([`present_curved`]), the
-/// shared one first, which admits the other only where it decides it on
-/// the face's side of the curve in every column ([`graph_beside`]); or
+/// vertex, read as the face between them where both are shared
+/// ([`shared_walls`]), else by a curve of the two alone
+/// ([`present_curved`]), the shared one first, which admits the other
+/// only where it decides it on the face's side of the curve in every
+/// column ([`graph_beside`]); or
 /// a cell holding three, read at a corner of two of them
 /// ([`present_corner`]), whose readings admit the third the same way
 /// ([`graph_beside`], [`wall_within`]). `Local` where none reads it.
@@ -5524,6 +5527,13 @@ fn beside_wall<'a>(
     if walls.len() != 2 || !piece.local.vertices.is_empty() {
         return Err(Unpresented::Local);
     }
+    if let &[i, j] = walls
+        && near_edges.contains(&i)
+        && near_edges.contains(&j)
+        && let Some(pair) = shared_walls(piece, (i, j), near_edges, near_vertices, band)
+    {
+        return Ok(pair);
+    }
     let mut order: Vec<usize> = walls
         .iter()
         .copied()
@@ -5538,6 +5548,154 @@ fn beside_wall<'a>(
         .into_iter()
         .find_map(|i| present_curved(piece, i, None, near_edges, near_vertices, band).ok())
         .ok_or(Unpresented::Local)
+}
+
+/// **Two shared walls, the face between them**: a cell holding the
+/// curved edges `i` and `j`, both on the shared cell, and no vertex, read
+/// as two pieces ([`Presentation::Pair`]) each with one wall as its zero.
+///
+/// **Why the two pieces hold the face's part of the cell.** Each wall is
+/// read by [`present_curved`] over one column axis `a`, the other wall
+/// admitted beside it ([`graph_beside`]): the face's part of the cell
+/// lies over the cell's columns, on the face's side of each wall's graph,
+/// so above one (`A`) and below the other (`B`), the two read on opposite
+/// sides. On the sheared axis `ℓ = b − m·a`, which at each column orders
+/// points as `b` does, every point of `A` over the columns lies strictly
+/// below a level `c` and every point of `B` strictly above it
+/// ([`ell_reach`]). A point `p` of the face in its column is at or above
+/// `A`'s point there and at or below `B`'s, so where `ℓ(p) ≤ c` the
+/// segment down its column to `A` stays in `columns × [ℓ_A, c]`, and
+/// where `ℓ(p) ≥ c` the segment up to `B` stays in `columns × [c, ℓ_B]`:
+/// each piece is that parallelogram, presented in its affine frame, its
+/// zero the one wall it reaches, the face on the side the wall's own
+/// reading put it. Along the column the shear moves nothing, so a
+/// separator vanishing on a piece's wall and strictly monotone across it
+/// over the piece takes one sign on its points off the wall
+/// ([`sign_on`]), and the other wall, on which a separator through both
+/// vanishes too, lies in neither piece.
+///
+/// `None` where the walls are read over no common column axis on
+/// opposite sides, or no level parts them there: a smaller cell, whose
+/// walls bend less across it, may.
+fn shared_walls<'a>(
+    piece: &Piece<'a>,
+    (i, j): (usize, usize),
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Presentation<'a>> {
+    [Axis::U, Axis::V].into_iter().find_map(|column| {
+        let read = |w: usize| match present_curved_over(
+            piece,
+            w,
+            None,
+            &[column],
+            near_edges,
+            near_vertices,
+            band,
+        ) {
+            Ok(Presentation::Of(p)) => match &p.zero {
+                Zero::Curve(s, c) if c.past.is_none() && c.run.is_none() => {
+                    Some((*s, c.clone(), p))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let (sa, ca, pa) = read(i)?;
+        let (sb, cb, pb) = read(j)?;
+        let other = column.other();
+        let columns = column.of((pa.x, pa.y));
+        if sa.axis() != other || sb != sa.far() || column.of((pb.x, pb.y)) != columns {
+            return None;
+        }
+        // `A` the wall the face lies above, `B` the one it lies below.
+        let above = |s: Side| s.into() > 0.0;
+        let ((s_lo, c_lo, p_lo), (s_hi, c_hi, p_hi)) = if above(sa) {
+            ((sa, ca, pa), (sb, cb, pb))
+        } else {
+            ((sb, cb, pb), (sa, ca, pa))
+        };
+        let slope = |c: &Curved| {
+            let tm = at(geom::mid_param(c.t.0, c.t.1));
+            let chart = c.form.chart();
+            mid(chart.rate(other, tm)) / mid(chart.rate(column, tm))
+        };
+        let (m_lo, m_hi) = (slope(&c_lo), slope(&c_hi));
+        [0.5 * (m_lo + m_hi), m_lo, m_hi]
+            .into_iter()
+            .filter(|m| m.is_finite())
+            .find_map(|m| {
+                let lo = ell_reach(piece.surface, &c_lo, &p_lo, column, m)?;
+                let hi = ell_reach(piece.surface, &c_hi, &p_hi, column, m)?;
+                if lo.1 >= hi.0 {
+                    return None;
+                }
+                let cut = geom::mid_param(lo.1, hi.0);
+                let sheared = |ell: (f64, f64), s: Side, c: &Curved| {
+                    let (zero, one) = (at(0.0), at(1.0));
+                    let (x, y, a, b) = match column {
+                        Axis::U => (columns, ell, [one, at(m)], [zero, one]),
+                        Axis::V => (ell, columns, [one, zero], [at(m), one]),
+                    };
+                    Box::new(Presented {
+                        surface: piece.surface,
+                        map: Map::Affine {
+                            o: [zero, zero],
+                            a,
+                            b,
+                        },
+                        x,
+                        y,
+                        zero: Zero::Curve(s, Box::new(c.clone())),
+                        corner: false,
+                        cache: Cache::default(),
+                    })
+                };
+                Some(Presentation::Pair(
+                    sheared((lo.0, cut), s_lo, &c_lo),
+                    sheared((cut, hi.1), s_hi, &c_hi),
+                ))
+            })
+    })
+}
+
+/// **A curved zero's reach on the sheared axis** `ℓ = b − m·a`, `a` the
+/// `column` coordinate and `b` the other: the hull, over [`STRIPS`]
+/// pieces of its parameters, of each piece's `ℓ` on the copy by whole
+/// turns its presentation `p` reads it on ([`ChartCurve::narrow`]).
+/// `None` where it is not bounded.
+fn ell_reach(
+    surface: &Surface<Interval>,
+    c: &Curved,
+    p: &Presented<'_>,
+    column: Axis,
+    m: f64,
+) -> Option<(f64, f64)> {
+    let other = column.other();
+    let ChartCurve::Harmonic(h) = c.form.chart() else {
+        return None;
+    };
+    let rect = (p.x, p.y);
+    let k = |axis: Axis| {
+        let (lo, hi) = axis.of(rect);
+        if periodic(surface, axis) {
+            turns_toward(h.on(axis, iv(c.t)), geom::mid_param(lo, hi))
+        } else {
+            0.0
+        }
+    };
+    let shift = turns(k(other)) - turns(k(column)) * at(m);
+    let sheared = ChartCurve::Harmonic(in_frame(&h, [at(0.0), at(0.0)], |x| {
+        let mut out = x;
+        out[other.index()] = x[other.index()] - x[column.index()] * at(m);
+        out
+    }));
+    let reach = pieces_of(c.t, STRIPS)
+        .into_iter()
+        .map(|t| sheared.narrow(other, (t.lo(), t.hi()), shift))
+        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
+    Real::is_bounded(Interval::from_bounds(reach.0, reach.1)).then_some(reach)
 }
 
 /// **Why a cell is not presented beside a curved edge that is not its
@@ -5781,6 +5939,27 @@ fn present_curved<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    present_curved_over(
+        piece,
+        ei,
+        corner,
+        &[Axis::U, Axis::V],
+        near_edges,
+        near_vertices,
+        band,
+    )
+}
+
+/// [`present_curved`] over the column axes `columns` alone, in order.
+fn present_curved_over<'a>(
+    piece: &Piece<'a>,
+    ei: usize,
+    corner: Option<Corner>,
+    columns: &[Axis],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
     let e = piece.boundary.edges.get(ei).ok_or(Unpresented::Local)?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
@@ -5815,7 +5994,7 @@ fn present_curved<'a>(
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
     let mut unread: Option<Unpresented> = None;
-    for column in [Axis::U, Axis::V] {
+    for &column in columns {
         let span = through.as_ref().map_or((t0, t1), |th| th.span);
         let pieces = Pieces::of(&chart, column, span, continued);
         let Graph {
@@ -10093,7 +10272,7 @@ fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option
             }
             _ => None,
         },
-        // A plane's two pieces: neither's zero is a curve.
+        // Two pieces: neither's zero is a curve run past the shared cell.
         Ok(Presentation::Pair(..) | Presentation::Vacuous) => None,
         Err(Unpresented::Local | Unpresented::Collapsed(_)) => None,
     }
