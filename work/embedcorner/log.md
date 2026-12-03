@@ -244,3 +244,18 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - Kernel red is only the cone-legs row.
   - Dual Opus review dispatched on the frozen head: A `session_013QoYWW549Wcn8x8RDcsLAF`, B `session_013QoYWYBVfWWtv9wxR8r1Bu`, brief `briefs/review-short-other-edge.md` (`7690b49b7a`).
 - **04:07Z, which-end landed (PR 8056).** On `6492611c78`, run 47030946451 passed 4346 of 4347 kernel tests. The one failure is the cone-legs row (`work/green/`). App, lint and corrupt input are green.
+
+## 2026-12-03 05:42Z: short-other-edge reviewed; fix pass out (EMBEDCORNER orchestrator)
+
+- **PR 8062, dual review on `b667d58cbb`.**
+  - Review A (`8c2577f51c`) says approve with fixes; review B (`c2d5c5ed8d`) says approve. Neither finds a false certificate. Both reproduce the PR's mutants and the tour walk byte for byte. B's run with `F` never admitted (M0) gives the "before" walk byte for byte, so all four split drops come from admitting `F`.
+  - **The one disagreement: why M6, M7 and M9 survive.** A holds that `line_onward`'s `passes` and the re-clear's `None` each cover for the other, and its seam probe reads `Of` with both removed. B holds the far-end filters are dead, because every vertex has an even use count. Both agree that M6 with `passes` removed reds an existing row. Both agree the PR's account ("the wall at F refuses", "only at an analytic seam") and the "not load-bearing" comment on `passes` are wrong. The lane settles which reading holds, checking A's probe for an odd use count at `F`. It then deletes the filters with the invariant stated at the site, or keeps them under a row in the shape of the copies-scan row.
+  - **Taken into the fix pass:**
+    - M10 has no row (A MINOR-2).
+    - The plane row's `W` far vertex is misplaced (A MINOR-3), and the same `quarter` fixture class needs a sweep.
+    - Row (d) gains `F` out of the cell but in reach (B MINOR-2).
+    - Each rule gets one spelling: `above` against `wall_within`, the plane corner's reach preamble against `reach_holds_only`, and `beside_of` against `alone`.
+    - Rotted "admits only" prose is fixed, and the shadowed `far` parameter renamed.
+    - Main is merged in, now that `End` has landed.
+  - Sent to the lane (`session_013QoYWV8K5oQm8554oLbHvu`). A single delta review follows.
+- **Past-corner:** PR 8075 is open at `c2024f4bfc`. The lane is still on its census re-run; a single FULL review follows its report.
