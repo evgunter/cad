@@ -48,3 +48,17 @@ for a wall image is the natural home, once 8028 lands.
 **Not owed a refusal.** The wedge is a genuine corner of the face
 (the bar's end plane against its side plane, both spirics), so it is
 owed a reading, not a named refusal.
+
+## 2026-12-03: with PR 8028 merged, a wedge never reaches `curve_onward`
+
+`embedchart/torus-wall-corner`'s fix pass merged main with PR 8028's
+`curve_onward` in. `reading` (`injective.rs`, its `if curved(e)` arm)
+returns `Reading::Walls` for every corner whose shared edge and other
+edge are both wall images, before the `onward` closure that would give
+`Reading::Curve` is asked. `present_walls` then types the wedge
+`Structural` at the vertex (`Stuck::at(c.vertex)`, its step-1 advance
+check), so the corner is never offered to `curve_onward`. Two things
+stand between a wedge and `curve_onward` today, not one: that dispatch
+order, and `onward`'s own scope (`periodic_axes(s) == [false; 2]`),
+which a torus never meets. Left as it is in that pass; reading the
+wedge as a run over `u` changes both.
