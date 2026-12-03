@@ -1852,7 +1852,7 @@ impl Sweep {
                     // subdivided. A free-form face, whole or trimmed, is
                     // walked: the monotone arm reads a chart rectangle,
                     // which holds the face's part of it either way.
-                    match injective::by_kind(x.face, &x.surface, self.band) {
+                    match injective::by_kind(x.face, &x.surface) {
                         Ok(()) => {
                             receipt.discharged += 1;
                             receipt.by_kind += 1;
@@ -3903,12 +3903,8 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
             });
             superset(u, v)
         }
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let sheet = sheet_latitude(*major_radius, *minor_radius);
+        Surface::Spindle { sheet, .. } => {
+            let sheet = sheet_latitude(sheet.major_radius(), sheet.minor_radius());
             let v = sheet_lat()
                 .and_then(lifted_ends)
                 .filter(|&(lo, hi)| -core::f64::consts::PI < lo && hi < core::f64::consts::PI)
@@ -8196,7 +8192,7 @@ mod first_finding_rows {
     };
     use crate::Body;
     use geom::Surface;
-    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -8232,9 +8228,9 @@ mod first_finding_rows {
     }
 
     /// **A face its kind does not make injective ends the ask where it
-    /// is met.** A brick's second window is given a spindle sheet whose
-    /// datums are a ring torus's (`R > r`), which the band does not decide
-    /// a sheet's (`spindle_sheet`). The first face is discharged by its kind, the
+    /// is met.** A brick's second window is given an approximating
+    /// surface, a free-form kind the walk does not reach the monotone arm
+    /// for. The first face is discharged by its kind, the
     /// second refuses, and every other candidate is abandoned unread. Red
     /// where the site keeps its refusal and reads on: nothing is
     /// abandoned.
@@ -8242,16 +8238,10 @@ mod first_finding_rows {
     fn a_face_refused_by_its_kind_ends_the_ask_before_the_walk() {
         let body = brick();
         let mut w = windows(&body);
-        let p = |x: f64| Interval::from_bounds(x, x);
-        w.of[1].surface = Surface::Spindle {
-            frame: geom::Frame::new(
-                Point3::new(p(0.0), p(0.0), p(0.0)),
-                Vec3::new(p(0.0), p(0.0), p(1.0)),
-                Vec3::new(p(1.0), p(0.0), p(0.0)),
-            ),
-            major_radius: p(2.0),
-            minor_radius: p(1.0),
-        };
+        w.of[1].surface =
+            Surface::Approx(std::sync::Arc::new(crate::fixtures::bowed_offset_approx::<
+                Interval,
+            >()));
         let face = w.of[1].face;
         let report = strict().run(&w, &w, true, |_| Err::<(), _>("unasked".to_owned()));
         assert!(

@@ -10916,13 +10916,18 @@ mod shell_reference_rows {
                     mass_properties(&finished, tol, crate::test_support::pinned_resolution(tol))
                 }
                 Err(errors) => {
+                    let errors = crate::test_support::but_mergeable_at(
+                        Err(errors),
+                        &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+                    );
                     assert!(
                         errors.iter().all(|e| matches!(
                             e,
                             ValidationError::ScaffoldAtRest { .. }
                                 | ValidationError::LoopRoleInverted { .. }
                         )),
-                        "{name}: tier 3 refuses the body for more than its scaffolding: {errors:?}"
+                        "{name}: tier 3 refuses the body for more than its scaffolding and \
+                         its planted faces: {errors:?}"
                     );
                     // Raw door: a body still carrying construction scaffolding or a loop flipped against its role, which tier 3 refuses (ScaffoldAtRest, LoopRoleInverted), as the assert above admits.
                     crate::test_support::measure_unvalidated(

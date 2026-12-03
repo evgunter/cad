@@ -33,15 +33,23 @@ fn plane_y<T: geom_core::Decide>(y: f64, ny: f64) -> SplitPlane<T> {
     )
 }
 
-/// `body` does not finish, for one reason: the edge its straight profile
-/// corner leaves between two coplanar walls stays a scaffold. So no split
-/// door takes it, and the row reads the reduction past the door.
+/// `body` does not finish, for one reason: its straight profile corner
+/// leaves an edge between two coplanar walls, which stays a scaffold and
+/// which the merge would kill. So no split door takes it, and the row
+/// reads the reduction past the door.
 fn refused_for_its_straight_corner(body: &Body<f64>) {
     let errors = topo::finish(topo::Built::of(body.clone()), Tol::witness())
         .expect_err("a straight corner keeps a scaffold between coplanar walls");
     assert!(
-        matches!(errors.as_slice(), [ValidationError::ScaffoldAtRest { .. }]),
-        "the one finding is the straight corner's scaffold: {errors:?}"
+        matches!(
+            errors.as_slice(),
+            [
+                ValidationError::ScaffoldAtRest { edge },
+                ValidationError::MergeableFacesAtRest { edge: across, .. },
+            ] if edge == across
+        ),
+        "the findings are the straight corner's scaffold and its two walls' one plane: \
+         {errors:?}"
     );
 }
 

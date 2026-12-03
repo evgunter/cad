@@ -5959,8 +5959,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Spindle => Surface::Spindle {
                         frame: geom::Frame::new(o, z, x),
-                        major_radius: -0.3,
-                        minor_radius: 0.5,
+                        sheet: geom::SpindleSheet::fixture(-0.3, 0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Nurbs => geom::test_support::unit_patch(),
                     SurfaceKind::Approx => Surface::Approx(std::sync::Arc::new(

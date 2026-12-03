@@ -49,14 +49,9 @@ pub(super) fn wall_surface<T: Real>(
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
             ring,
         },
-        WallKind::Spindle {
-            center_sk,
-            major,
-            minor,
-        } => Surface::Spindle {
+        WallKind::Spindle { center_sk, sheet } => Surface::Spindle {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
-            major_radius: major,
-            minor_radius: minor,
+            sheet,
         },
     }
 }

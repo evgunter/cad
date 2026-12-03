@@ -482,6 +482,8 @@ mod a_widened_rotation_moves_a_body;
 mod an_all_pending_cube_at_public_doors;
 #[path = "certified_enclosure_impl_census.rs"]
 mod certified_enclosure_impl_census;
+#[path = "check_12_is_what_the_merge_leaves.rs"]
+mod check_12_is_what_the_merge_leaves;
 #[path = "cleave_mint_doors.rs"]
 mod cleave_mint_doors;
 #[path = "divided_cell_carry.rs"]
