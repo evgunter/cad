@@ -72,6 +72,7 @@ pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) ray: geom_core::Vec3<T>,
     pub(crate) across: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
+    pub(crate) parting: geom_core::Vec3<T>,
     pub(crate) arm: Lever<T>,
     pub(crate) horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
 }
@@ -111,6 +112,15 @@ impl<T: geom_core::Real> TiedVertex<T> {
     #[must_use]
     pub fn kappa_rel(&self) -> T {
         self.kappa_rel
+    }
+
+    /// The whole parting: the second side's curvature vector less the
+    /// first's, square to [`Self::ray`]. At a horn [`Self::across`] and
+    /// [`Self::kappa_rel`] are its part in the face's plane; a reader in
+    /// another plane (a second face's corner at an angle) reads it here.
+    #[must_use]
+    pub fn parting(&self) -> geom_core::Vec3<T> {
+        self.parting
     }
 
     /// The arm it was decided at: the shorter side's extent from below.

@@ -156,3 +156,20 @@ row's margins. `SELF_INTERSECTION_CORNER` now meters three quantities
 at three scales: the ray's stand-off over an edge's length (a two-line
 corner), a strip end's leans over a far end and over the cell's reach,
 and a line-and-curve corner's second axis.
+
+**Witness at `leaves_line` (EMBEDCORNER, `embedcorner/short-other-edge`,
+2026-12-03).** `band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness`
+(67 E, 4 R at `f64` through the census door, before and after that
+lane): plane `2v1` × cylinder `9v1`, depth 40, the plane `Local`. Its
+cell holds the line corner at `14v1` (the line `21v1` shared, the circle
+`20v1`, about 1e-6 rad long, leaving it) and the circle's far end
+`13v1`. That lane now admits the far end, so the cell reaches
+`present_plane_corner`, and it refuses at `leaves_line`. The circle's
+height above the line grows over its whole span by about 1.3e-8 m, ten
+times the band (`zero` 1e-9). Each of the 64 pieces it is cut into rises
+about 2e-10, under the band. Halving makes each piece smaller: traced at
+depth 17 to 24, the rises are 6.2e-15 to 4.4e-17, all `Def` and positive,
+none decided. So the edge is not read at any depth, though its far end
+stands more than the band off the line. This is the second kind above
+(levered at a piece of the edge's span), and the edge's shortness is
+what makes the piece's rise fall under the band.

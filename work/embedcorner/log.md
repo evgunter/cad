@@ -321,4 +321,236 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
 - **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
 - **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
-- 2026-12-03 — **The second-order arm** (lane `embedcorner/second-order-arm`, stacked on tied-vertex): one arm at a wedge-0/2π edge, at a plane face's kept horn and at a vertex two faces share alone, each levered at tier 3's run. Closes `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` and the parked `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`; files the lens (P0) and a horn on a curved chart (P2). (EMBEDCORNER lane second-order-arm)
+- 2026-12-03 — **The second-order arm** (lane `embedcorner/second-order-arm`, stacked on tied-vertex): one arm at a wedge-0/2π edge and at a vertex two faces share alone, each levered at tier 3's run. Closes `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` and the parked `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`; files the lens (P0). A horn reading was built and dropped: load-bearing on no witness. (EMBEDCORNER lane second-order-arm)
+
+## 2026-12-03 10:10Z: past-corner reviewed; its fix pass out (EMBEDCORNER orchestrator)
+
+- **PR 8075, dual review on `333e53eb0f`:** A (`44c8cc49b6`) and B (`75f85806cd`) both approve with fixes.
+  - **No false clear.** A ran 4,000 random conic/ball cases and B ran 30,000, at f64 and `Interval`, through the production readers. A's probe reds 1,718 times under a halved speed bound, so it can fail.
+  - **Nothing moves from `Crosses`.**
+  - **The brief's premises were partly wrong:** `Curve3` has no parabola or hyperbola, and no chart image reaches the floor.
+- **Both demonstrated the PR's M2 argument false.** A near-round ellipse exhausts the piece budget before it dips into the ball. Under M2 both readers clear it. The guard is load-bearing and had no row.
+- **A also found:**
+  - no row reaches the touch gate's new path (a marker fired 0 times over topo and sweep);
+  - the reader census is short: `Local::of`'s five reach readers, plus `arc_clear_of_ball`'s junction-end and value-channel readers;
+  - the M4 argument covers only the distance arm.
+- **Both note** the piece walk's cost on a circle. B argues a circle's cover is already exact, so the walk there can never clear.
+- **Fix pass sent to the lane**, with a single delta review to follow:
+  - M2's row;
+  - a gate row (on GERM's ground);
+  - the full census and M4 argument;
+  - skip the walk on circles if B is right, and measure the cost;
+  - update the stale `boxes` and `splice` rows and the unit's title;
+  - one `ArcFloor` variant and one home for the row-name match;
+  - doc lines, and the GREEN assertion named as scope.
+
+## 2026-12-03 11:20Z: short-other-edge's fix pass not mergeable; a second fix out (EMBEDCORNER orchestrator)
+
+- The delta review (`47c9016236`) finds the PR **not mergeable as is**, on one MAJOR the fix pass made.
+  - Folding the plane corner's `above` into `walls_within(…, (x, (0, y.1)))` made its face-side check non-strict wherever the cell's hull starts at `y = 0`, because `inside` is strict only where `r0 > c0`.
+  - Demonstrated at the presentation: a wall crossing the line's continuation inside `R` reads `Of` in a cell at the line, where `b667` read `Local`.
+  - The tour cannot see it: the strict walk is byte-identical.
+- **Also found:**
+  - The re-read widened row's wall has no use, so its wall check is vacuous (MINOR-1).
+  - The plane corner now reads non-harmonic walls unnamed (NOTE-1).
+  - `far_end` re-spells `End::of` and is not fail-loud.
+- **Sent back to the lane:**
+  - Restore strictness, with the reviewer's probe as a row.
+  - Give the widened row's wall a use.
+  - Name or refuse non-harmonic walls.
+  - Build `far_end` on `End::of`.
+- **The same relaxation is older** in the coordinate-line corner and `beside_line` (`wall_within`'s `r0 <= c0`, since `2375974a0`). Its soundness at a cell side the line bounds is its own question. The lane files it P1 with the reviewer's ruling probe as the witness, and does not change it here.
+- **Review:** the same reviewer re-reads the delta.
+
+## 2026-12-03 12:28Z: tied-vertex to dual review; short-other-edge's second fix to re-read (EMBEDCORNER orchestrator)
+
+- **Tied-vertex (PR 8097), frozen at `4b7bf86dd5`.**
+  - **What it does:** tier 3 detects ties at first order, fail-closed, and decides them at second order through `tied_germ_turn`, at the shorter extent. It keeps a `TiedVertex` fact (sides, ray, parting direction, κ_rel at the vertex, arm, horn face and end), read through the bundle. An in-band tie refuses `TiedVertexUnread`. `Alike`, a Zero parting, is left to the census. Check 9's corner arm orders tied sides.
+  - **The spike's findings 4–5** were already satisfied.
+  - **Measured:** sweep has 1002 ties decided, 0 refused, 48 `Alike`. The tour is byte-identical. Ten mutants, all red.
+  - **Kernel CI red on four rows**, attributed to main: the cone-legs row, `recourse_roster`, `every_offered_tolerance_passes_just_below_it` and `the_square_wall_arm_agrees_with_the_traced_section`. The last two were seen red on main by past-corner's lane. The reviewers confirm.
+  - **Dual Opus review out:** A `session_013QoYWWvFqwTcNSGy9fve9c`, B `session_013QoYWVcdBEpsCVjwH3kFA3`, brief `briefs/review-tied-vertex.md`.
+- **Short-other-edge (PR 8062), second fix at `4634454e27`.**
+  - **MAJOR-1 fixed:** one walker, `walls_read`. The plane corner keeps its strict `y > 0` test, and the probe is now an assertion. S1 reds it.
+  - **The pre-existing relaxation** is filed P1 (`a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within`).
+  - **Other fixes:** the widened row reads a real wall. `wall_paths` refuses a rim with no use. `far_end` is built on `End::of`.
+  - **Checks:** `injective::` 321 green. CI is red only on the cone-legs row.
+  - The same delta reviewer re-reads it.
+
+## 2026-12-03 12:51Z: short-other-edge's second fix approved (EMBEDCORNER orchestrator)
+
+- **Delta review 2 of PR 8062** (`4634454e27`): APPROVE-WITH-FIXES.
+  - The plane corner is strict at `y = 0` again. Two one-ulp mutants red it.
+  - `wall_paths`' callers treat `None` as a refusal, and production rims always have a use.
+  - `far_end`'s `None` refuses.
+  - The main merge is clean.
+- **MINOR-A, demonstrated:** no row pinned the empty-`uses` guard. The lane's "W1 reds 4 rows" was four unrelated rows, flaky or red locally only.
+  - The fix: the reviewer's probe becomes the pinning row, and the PR body is corrected.
+  - It lands on the orchestrator's read of the fix, with no further review.
+
+## 2026-12-03 13:10Z: tied-vertex dual review adjudicated (EMBEDCORNER orchestrator)
+
+- **PR 8097's dual review: both reviewers say APPROVE-WITH-FIXES.**
+  - Reports: `review/tied-vertex.md` on `embedcorner/review-tied-vertex-a|b`.
+  - **They converge:** `Alike` passes tier 3 with no fact and no refusal. That covers three cases:
+    - an unreadable or straddling parting (`(Unbounded, None) → Alike`, demonstrated at unit level by both);
+    - a third-order parting (an ellipse against its osculating circle);
+    - coincident edges. The PR's own filed row says the census reads no contact between edges that share a vertex, so "left to the census" confirms nothing.
+  - **Ruling:** a fail-open against `[topology.tiers]` ("legal only where jet-determinate"). Zero is decided explicitly, inf/NaN refuses `Unbounded`, a straddle refuses `InBand`, and `Alike` refuses typed unless a row proves a downstream reader. The sweep's 48 `Alike` are classified first; the lane stops and reports if any valid body would be refused.
+- **Other findings sent to the lane** (`session_013QoYWXLGUZkhgCgtmjgbEc`):
+  - an undecided sense on a sub-band arm reads apart; detection must be fail-closed;
+  - an escalated corner normal is silently downgraded to the two-faces reading;
+  - the roster is red for the PR's own names (`tied_vertex_` stale prefix; `TIED_RAY` and `TIED_SENSE` consts), hidden behind main's first panic, so the PR body's claim was false;
+  - one-ulp mutants survive at both strict decisions, so band-edge rows are wanted;
+  - the trace branch `embedcorner/tied-vertex-measure` is absent from origin, so the tallies were unreproducible;
+  - the PR body's CI section is stale;
+  - a double refusal for one cause;
+  - style: a split doc comment, a comment claiming `ray_pair` reads the kept ties (it recomputes them), a duplicated closure, mirrored enums, and a positional `[RayPair; 3]`.
+- **Class findings filed by the lane:**
+  - four policies over `tied_germ_turn`'s Zero/Singular across five sites;
+  - two readings of a half-edge's departure, levered differently;
+  - the censusread/splitdoor near-duplicate rows, consolidated into one.
+- **Next:** a delta review after the fix. At merge, the tangent-contact arm row is unparked (its blockers will both be done).
+
+## 2026-12-03 13:21Z: the `Alike` ruling (EMBEDCORNER orchestrator)
+
+- **The tied-vertex lane's STOP-gate classification of `Alike`.**
+  - **Line/line coincident:** 42 of 48 sweep ties and 429 of 439 topo ties. The census reads these as a collinear overlap (row `census::tests::an_overlap_with_one_shared_bound_is_owed_its_edge_edge_record`). Refusing them would red 13 valid-body rows.
+  - **Same-circle arc/arc:** 6 in sweep and 10 in topo. Exactly one body reds: `bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window`. It is a hairline slit (δ·R < ε), passed by tier 3 today and refused typed at its props door.
+  - **Third order:** no tie in either suite.
+- **Ruling:**
+  - Line/line `Alike` passes, restricted by carrier kind and naming the census row.
+  - Any other `Alike` refuses typed (`HigherOrder`), the `bool5r1` body included.
+    - It is refused typed today, so nothing accepted becomes refused; the refusal moves earlier, to where the reading is undecided.
+    - A sub-ε slit that nothing at tier 3′ reads is not jet-determinate, per `[topology.tiers]`.
+  - The probe's expectation moves, with a note on its program's log.
+- **The record:** the filed row's "census reads no contact between edges sharing a vertex" is false for lines, and is corrected. The remaining gap is that the census has no arc-overlap lane.
+
+## 2026-12-03 13:45Z: short-other-edge landed; past-corner to delta review; two lanes out (EMBEDCORNER orchestrator)
+
+- **PR 8062 (short-other-edge) merged at `a7fbf066a3`.**
+  - The head was `aef77abdb`, after a main merge whose one conflict was a doc line.
+  - The reviewer's probe is an ordinary row, `a_wall_with_no_use_beside_a_line_corner_is_refused`. G1 (the guard removed) reds it alone.
+  - The PR body's W1/E1/G1 entries are corrected.
+  - CI run 47113729260 is red only on the cone-legs row.
+  - The unit row closed with the merge. Lane and reviewer archived.
+- **PR 8075 (past-corner) fix pass in at `03a7667f3`.**
+  - M2 has a row, `a_grazing_arc_that_exhausts_the_walk_is_not_cleared`, which pins its band at 1e-9.
+  - The touch gate has a row, red under M0.
+  - The full reader census is in the PR body.
+  - M4 is argued unreachable at every reader: a ball's radius is the interval `[0, half-diagonal]`, so M4 bites only below 2·zero. It is a stated finding with no row.
+  - Circles are no longer walked: `cover_is_exact` is the one home of that split, and the verdicts are identical. Cost: 1,371 s against main's 1,403 s.
+  - The stale BOXES and SPLICE rows are updated in place.
+  - CI is red only on the cone-legs row.
+  - **Single delta review:** `session_013QoYWY5huKmDZkxL8P3hhZ`, brief `briefs/review-past-corner-delta.md` (`a1f4817acd`).
+- **Dispatched, both on main at `a7fbf066a3`, briefs `e48c2c08b8`:**
+  - `a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading` (P0, M), branch `embedcorner/short-shared-edge`, lane `session_013QoYWU2aGaVHVwFL7PGAGX`.
+    - **Review tier: dual Opus.** The same admission shape as 8062, whose dual review and both deltas each found a guard.
+  - `a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within` (P1, M), branch `embedcorner/wall-strict`, lane `session_013QoYWWhpjjt2ytCRcNGbaN`.
+    - **Review tier: single FULL.** One strictness and its callers, falsifiable by mutant and probe.
+  - **Parallel on purpose:** both touch `present_line_corner`. Short-shared-edge is told not to rest on `wall_within`'s relaxed side rule. The second to land merges main.
+
+## 2026-12-03 14:40Z: past-corner's delta review approves (EMBEDCORNER orchestrator)
+
+- **Delta review of PR 8075** (`03a7667f3`; `review/past-corner-delta.md`, `61776cbcd5`): APPROVE-WITH-FIXES, with no MAJOR. Every code claim holds by execution:
+  - M2 reds its row at every ε, and the 1e-9 pin hides no ε-dependence. At 1e-6, 44 exhausting grazes all clear under M2.
+  - The marker now reaches the gate.
+  - The census matches the grep. M4 can act only at a radius of 2z or less, and no production reader builds a tight radius.
+  - Circle covers are exact: 0 of 3,863 fuzzed circles cleared by pieces where the cover did not, at f64 and point Interval.
+  - The engine-leaves pins pass.
+- **Fixes are text only:**
+  - SPLICE's row has the ellipse looseness backwards;
+  - the cost table's "main" row is M0, and its 2% is noise;
+  - the PR body's claim that both functions name their difference holds for one;
+  - style: a hand-copied step in the grazing row's premise, and a positional `[&str; 3]`.
+- **Gate coverage:** the gate's own entry `edge_clear_of_ball` still fires 0 times on the elliptic-pieces path. The row goes through it if that is cheap; otherwise the PR body says so.
+- **Next:** land on the orchestrator's read once fixed. Reviewer archived.
+
+## 2026-12-03 16:30Z: past-corner landed (EMBEDCORNER orchestrator)
+
+- **PR 8075 merged at `94dde70c93`**, from head `30d8e633b`.
+  - **Text fixes:**
+    - SPLICE's row corrected;
+    - the gate row now enters through `edge_clear_of_ball` and reds under M0;
+    - the cost table relabelled;
+    - `FloorRows` has named fields;
+    - the grazing premise runs the real `ArcPieces::walk`.
+  - **Not done:** `floor_reads` still re-reads the cover. A test accessor trips `engine-leaves` or `unreachable_pub`; this is stated in the PR body.
+  - **CI kernel reds**, both main's:
+    - the cone-legs row;
+    - `geom-core flagged_census::every_shipped_site_cites_a_ledger_row_that_exists`. It runs only because the branch touched a `geom-core` doc comment. It flags `classify(` at `cone_pair_search.rs:1102`, which is identical on main. The branch's only `geom-core` change is `Band::linear_at`'s doc. Filed by the lane on GREEN as `main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression`.
+  - **Corrupt input** went red once on the known torn-body seed. Evidence added to CHARTTAIL's row; the re-run passed.
+- The unit row closed here, because the branch left it at `review`. Lane archived.
+
+## 2026-12-03 16:44Z: wall-strict in review (EMBEDCORNER orchestrator)
+
+- **PR 8128 (wall-strict), head `bc112ee3c6`.**
+  - **The new function:** one wall test, `wall_past`, built on `wall_told`. The plane corner's `above` reads through it.
+  - **Line corner:** strict over hull(R, cell) wherever the cell stops.
+  - **`beside_line`:** the same hole, at a wall lying on the ruling. It now asks its zero side strictly. It keeps `wall_within`'s relaxed rule at the cell's own sides, where the claim is only "cell \ R holds no boundary"; M5 shows that relaxation is load-bearing.
+  - **Mutants:** M1–M6 each red.
+  - **Moved:** nothing at a body. The tour is byte-identical, and the census door is identical (4424 E / 147 C / 36 R over 4607 solids).
+  - **Filed:** P3 `beside-line-asks-no-strictness-at-its-line-where-the-reading-has-no-zero`.
+  - **CI:** red only on the cone-legs row.
+- **Single FULL review:** `session_013QoYWVXrRsqg8v3NfX3E9n`, brief `briefs/review-wall-strict.md` (`9fb7b17aa9`).
+- **Coupling:** short-shared-edge (PR 8126) is to read walls through `wall_past` once this lands.
+
+## 2026-12-03 17:02Z: tied-vertex's fix pass in; delta review out (EMBEDCORNER orchestrator)
+
+- **PR 8097 at `8b3d551c95`.**
+  - **The reading:** the parting is read at both bounds of the shorter side.
+    - zero at both → `HigherOrder`;
+    - in band, or the bounds disagree → `InBand`;
+    - inf or NaN → `Unread` on both paths.
+    - An escalated corner normal refuses.
+  - **Detection is fail-closed:** an undecided sense counts as tied.
+  - **Coincident lines:** `settle` is the one home of the exception and names the census row.
+  - **Check 9** reads the kept tie from `Tier3Facts`, so it refuses once.
+  - **Roster:** decision names are now literals. The helpers are renamed, so the roster does not count them as decision sites; the delta review checks whether that is honest.
+  - **Mutants:** M1–M13 and the one-ulp mutants each red a row. Dropping the line exception reds 27 slit and keel rows.
+  - **Sweep:** 1002 ties = 890 decided + 106 coincident lines + 6 `HigherOrder` at the bool5r1/bool5r2 hairline poles. The tour is byte-identical.
+  - **Moved rows:** `bool5r1_probes` (per the ruling), `bool5r2_wedge_reach`, and `neighbours_across_a_closed_edge` (c), whose body was already refused on main.
+  - **Filed:**
+    - the higher-order row → P2;
+    - new `a-sides-departure-is-read-twice-levered-two-ways`;
+    - the sign row extended;
+    - CENSUSREAD's row consolidated, with SPLITDOOR's duplicate closed into it;
+    - BIND's `TieRefused` row.
+  - **CI:** kernel red only on main's rows (cone-legs, `offer_rows`, `square_search`, and the roster stopping first on main's `containment_test_gap`).
+- **Delta review:** reviewer B (`session_013QoYWVcdBEpsCVjwH3kFA3`), brief `briefs/review-tied-vertex-delta.md` (`41e50cbe83`).
+
+## 2026-12-03 17:05Z: wall-strict NOT-MERGEABLE-AS-IS (EMBEDCORNER orchestrator)
+
+- **Review of PR 8128** (`bc112ee3c6`; `review/wall-strict.md`, `d523e7d3ed`): NOT-MERGEABLE-AS-IS.
+  - **Holds:** the line corner is strict, `wall_past` equals the plane corner's old `above`, M1–M6 reproduce, and nothing moved.
+  - **MAJOR-1, demonstrated:** `beside_line` takes its strict bound from the line's far bound. A wall inside an Interval-bracketed ruling reads `Of`. The line corner uses the near bound: two spellings of "strictly off the line".
+  - **MAJOR-2, demonstrated:** `present_chart_in` widens R past the cell (`clips_it`), but walls are asked over the cell, not hull(R, cell). A wall touching or crossing the ruling outside the cell reads `Of`. The PR's domain pass rested on "the cell holds R", which is false. So does `wall_within`'s doc.
+  - **MINOR-1:** every fixture line is a point, so no row pins which bound is used.
+- **Class (logged):** any check made over `cell` where R may be widened past it. The lane sweeps it, re-argues `wall_within`'s relaxed rule without the premise, and fixes or files each site.
+- **Next:** the fix pass, sent to the lane. The same reviewer does the delta review.
+
+## 2026-12-03 17:35Z: tied-vertex's delta review approves (EMBEDCORNER orchestrator)
+
+- **Delta review of PR 8097** (`8b3d551c95`; `review/tied-vertex-delta.md`, `495ca854d6`): APPROVE.
+  - Every old probe now refuses, typed. There is no silent pass beyond `settle`.
+  - Two lines along one ray always overlap, so the census owes a record.
+  - Fail-closed detection, the escalated normal and the one-ulp mutants are all pinned.
+  - The roster escape is honest: the census reads all four literal names.
+  - The sweep reproduces at 2947/2947, and CI is red only on main's rows.
+- **MINOR-1, demonstrated:** the both-bounds guard is unpinned, because every band-edge row has inf == sup. The reviewer's row `d4` (inf < sup) becomes a suite row.
+- **Notes:**
+  - A horn's kept `kappa_rel` holds only its in-plane part. This matters to the tangent-contact arm, which reads it: the lane keeps the full vector or files a row and points the arm row at it.
+  - Opposed lines on a sub-band arm pass under `Coincident`, so the name lies.
+- **Next:** the lane does these fixes, unparks the arm row and the interim row on its branch, and closes the unit row. It lands on the orchestrator's read.
+- **17:35Z: interim dispatched, stacked.** `a-cell-holding-a-tied-vertex-refuses-second-order-at-once` (P0, M) goes out on branch `embedcorner/tied-interim`, stacked on `embedcorner/tied-vertex`, because 8097 is approved and only text fixes remain.
+  - Lane: `session_013QoYWY7Jtv4D9kaqjSwqQ5`. Brief: `briefs/tied-interim.md` (`0aef5a4799`).
+  - **Review tier: single FULL.** It is a fail-closed typed refusal that reads the kept fact. The claims to falsify are that it fires exactly on the cells holding a decided tie, and never on coincident lines.
+  - The row's status moves to dispatched with 8097's merge, which unparks it.
+  - The arm itself (`a-tangent-contact-…`, P0, H) follows the interim.
+- **17:36Z: the second-order arm dispatched, stacked.** The arm goes out as one unit covering both halves, on branch `embedcorner/second-order-arm`, stacked on `embedcorner/tied-vertex`.
+  - **Vertex half:** `a-tangent-contact-…` (P0, H).
+  - **Edge half:** EMBEDSMOOTH's `the-second-order-arm-certifies-a-declared-wedge-0-edge`, built here by the agreement logged on 8059.
+  - Lane: `session_013QoYWUgS6RobmCmHfx32jo`. Brief: `briefs/second-order-arm.md` (`ecf5c5d62b`).
+  - **Review tier: dual Opus.** It is a new E7 local certificate; a wrong one certifies a self-intersection.
+  - **Why now:** dispatched alongside the interim rather than after it, for latency. The design is settled (8059 plus the spike's five pitfalls), and the interim's refusal shape is kept identical so their merge is mechanical.
+  - **Known gap carried into the brief:** `kappa_rel` holds only its in-plane part. The arm refuses where the out-of-plane part is unread.

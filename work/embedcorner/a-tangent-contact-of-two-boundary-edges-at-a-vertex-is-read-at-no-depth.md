@@ -117,22 +117,20 @@ Measured on `embedcorner/converging-walls-measure` (census door
 ## Closed
 
 Built with EMBEDSMOOTH's edge half as one arm (`embedcorner/second-order-arm`;
-`injective.rs`: `second_order_edge`, `horn_leaves`, `tied_apart`). Each
-reads a relative curvature's per-cell enclosure, decided one strict sign,
-its sagitta at tier 3's run (the edge's run, or the tie's arm) past the
-band, strictly; the direction it is read toward is tier 3's (the horn's
-face side under `Cusp`; the tie's ray and parting for a vertex shared
-alone).
+`injective.rs`: `second_order_edge`, `tied_apart`). Each reads a relative
+curvature's per-cell enclosure, its sagitta at tier 3's run (the edge's
+run, or the tie's arm) past the band, in a direction tier 3 decided (the
+tie's ray and parting).
 
-- **The horn** (a zero-angle corner of a plane face's two curves): the
-  other edge's height over the read curve's graph, over the piece of it
-  leaving the vertex inside `R`, decided onto the face's side.
 - **A vertex two faces share alone** (a plane tangent to a hole): the
   witness holds; `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`
   closes with it.
+- **The horn** (a zero-angle corner of a plane cap's two arcs): once the
+  strut below it is read at second order, every horn cell of the witnesses
+  is read by the corner readings already on main. A horn reading was built
+  (the other edge's height over the read curve's graph) and measured
+  load-bearing on no witness: with it made never to decide, not one of the
+  census door's verdicts moved, so it was dropped.
 
-Residue:
-- the lens, `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`
-  (P0): both its witnesses still refuse `Departure`;
-- a horn on a curved face's chart, `a-horn-on-a-curved-faces-chart-is-read-by-no-corner`
-  (P2, from the code).
+Residue: the lens, `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`
+(P0): both its witnesses still refuse.

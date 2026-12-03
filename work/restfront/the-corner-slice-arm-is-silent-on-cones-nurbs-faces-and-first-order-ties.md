@@ -1,7 +1,7 @@
 ---
 id: the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties
 kind: issue
-title: Check 9's corner arm does not read a cone or NURBS/Approx face, a NURBS side, or two sides leaving along one tangent
+title: Check 9's corner arm does not read a cone or NURBS/Approx face, a NURBS side, or two sides along one ray at two vertex keys of one point
 status: open
 opened: 2026-10-07
 priority: P3
