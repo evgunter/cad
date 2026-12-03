@@ -1373,7 +1373,7 @@ fn run_params(
     } else {
         (iso.moving(q), iso.moving(p))
     };
-    let range = mv + (mf - mv) * iv((0.0, share));
+    let range = if std::env::var("RVB_MC").is_ok() { let d = mf - mv; let sg = if d.lo() > 0.0 { 1.0 } else { -1.0 }; mv + at(sg) * iv((0.0, share)) } else { mv + (mf - mv) * iv((0.0, share)) };
     if !range.is_certified() {
         return None;
     }
@@ -5675,7 +5675,7 @@ fn present_walls<'a>(
     // Each edge's parameters at `v` on its copy.
     let held = |w: &Wall, k: f64, v: f64| (at(v) - w.v0 - turns(k)) * at(w.sigma);
     // `E` lies on the side of `V`'s column it comes from, `O` on the other.
-    let (e_far, o_far) = if rising { (a.0, a.1) } else { (a.1, a.0) };
+    let (e_far, o_far) = if rising != std::env::var("RVB_MD").is_ok() { (a.0, a.1) } else { (a.1, a.0) };
     let (tf_e, tf_o) = (held(&we, ke[1], e_far), held(&wo, ko[1], o_far));
     // Each edge's far end lies past the columns: its parameter there is
     // strictly short of the far end's. At `V`'s end the columns stop at
@@ -5684,7 +5684,7 @@ fn present_walls<'a>(
     let short = |t: Interval, start: bool, (lo, hi): (f64, f64)| {
         if start { t.hi() < hi } else { lo < t.lo() }
     };
-    if !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
+    if std::env::var("RVB_MA").is_err() && !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
         return Err(Unpresented::Local);
     }
     let (t_e, t_o) = (hull(tf_e, at(te)), hull(tf_o, at(to)));
@@ -5716,7 +5716,7 @@ fn present_walls<'a>(
         return Err(Unpresented::Local);
     }
     let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
-    if whole_turn(x.0, x.1) || whole_turn(a.0, a.1) {
+    if std::env::var("RVB_MB").is_err() && (whole_turn(x.0, x.1) || whole_turn(a.0, a.1)) {
         return Err(Unpresented::Local);
     }
     let ball = Ball::holding(
@@ -6086,6 +6086,9 @@ fn run_from_line<'a>(
     };
     let curve = piece.boundary.edges.get(c.other);
     if !curve.is_some_and(|r| reads_curve(piece.surface, r)) {
+        return Err(unread);
+    }
+    if std::env::var("RVB_ME").is_ok() && matches!(piece.surface, Surface::Plane { .. }) {
         return Err(unread);
     }
     present_curved(piece, c.other, Some(run), near_edges, near_vertices, band)
@@ -20769,6 +20772,163 @@ mod presentation_rows {
             "two faces' sides: {:?}",
             got.as_ref().err()
         );
+    }
+
+    /// REVIEW-B probe: the run's share of the parallel, its parameters
+    /// against what the presented rectangle holds of the parallel.
+    #[test]
+    fn review_b_run_share_params_against_held() {
+        for du in [0.5, 0.05, 2.0] {
+            let reflex = wall_corner(du, false, 1.0);
+            let got = corner_cell(&reflex, 1);
+            let Ok(Presentation::Of(q)) = &got else {
+                println!("REVIEWB du={du}: not presented {:?}", got.as_ref().err());
+                continue;
+            };
+            let Zero::Curve(_, c) = &q.zero else { panic!() };
+            let (a, b) = c.along.params.expect("params").t;
+            println!(
+                "REVIEWB du={du}: x={:?} y={:?} params=({a}, {b}) held_from_vertex=({}, {}) params_len={} held_len={}",
+                q.x, q.y, g(1.0), q.x.1, b - a, q.x.1 - g(1.0)
+            );
+        }
+    }
+
+    /// REVIEW-B probe: claim 1 guards and claim 2 shapes.
+    #[test]
+    fn review_b_guards() {
+        // (a) reflex, the parallel's far end inside the columns.
+        for du in [0.005, 0.02, 0.1] {
+            let b = wall_corner(du, false, 1.0);
+            println!("REVIEWB short du={du} wall-shared: {:?}", run_on(&corner_cell(&b, 0)).ok_or(corner_cell(&b, 0).err()));
+            println!("REVIEWB short du={du} line-shared: {:?}", run_on(&corner_cell(&b, 1)).ok_or(corner_cell(&b, 1).err()));
+        }
+        // (b) a fold: the wall arrives at V moving -u from below, the
+        // parallel leaves +u.
+        let fold = |du: f64| {
+            let mut b = walled(
+                vec![
+                    wall_rim(1, [2, 1], (0.0, 1.0), true),
+                    parallel(2, [1, 3], 1.0, (g(1.0), g(1.0) + du), true),
+                ],
+                &[
+                    (1, on_ring(g(1.0), 1.0)),
+                    (2, on_ring(g(0.0), 0.0)),
+                    (3, on_ring(g(1.0) + du, 1.0)),
+                ],
+                true,
+            );
+            b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (-0.5, 2.5)]);
+            b
+        };
+        for du in [0.5, -0.5] {
+            let b = fold(du);
+            for sh in [0, 1] {
+                let got = corner_cell(&b, sh);
+                println!("REVIEWB fold du={du} shared={sh}: {:?} {:?}", run_on(&got), got.as_ref().err());
+            }
+        }
+        // (c) one oval split at its u turning point t = 0.
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let mk = |split: f64, cell: ((f64, f64), (f64, f64))| {
+            let mut b = walled(
+                vec![
+                    wall_rim(1, [1, 2], (split, split + 1.0), true),
+                    wall_rim(2, [3, 1], (split - 1.0, split), true),
+                ],
+                &[
+                    (1, on_ring(g(split), split)),
+                    (2, on_ring(g(split + 1.0), split + 1.0)),
+                    (3, on_ring(g(split - 1.0), split - 1.0)),
+                ],
+                true,
+            );
+            b.extent = Some([(-3.0, 3.0), (split - 1.5, split + 1.5)]);
+            let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+            println!("REVIEWB oval split={split} cell={cell:?}: {:?} {:?}", run_on(&got), got.as_ref().err());
+        };
+        mk(0.0, ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01)));
+        mk(0.0, ((g(0.0) - 0.01, g(0.0) + 0.001), (-0.01, 0.01)));
+        mk(core::f64::consts::PI, ((g(3.14159) - 0.01, g(3.14159) + 0.01), (3.13, 3.15)));
+        // (d) far end of the other arc in the columns: its vertex in R.
+        let [u, v] = second_spiric().1.at(iv0(0.995));
+        let near_end = walls_corner(second_rim(2, [3, 1], (0.995, 1.0), true), on_ring(mid(u), mid(v)));
+        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let got = on_wall(&s, &near_end, &local, (&[0], &[vertex(1)]), cell);
+        println!("REVIEWB far end in columns: {:?} {:?}", run_on(&got), got.as_ref().err());
+    }
+
+    /// REVIEW-B probe: present_walls' rectangle and zero parameters.
+    #[test]
+    fn review_b_walls_rect() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let [u, v] = second_spiric().1.at(iv0(0.4));
+        let two = walls_corner(second_rim(2, [3, 1], (0.4, 1.0), true), on_ring(mid(u), mid(v)));
+        let pi = core::f64::consts::PI;
+        for cell in [
+            ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01)),
+            ((g(1.0) - 0.01, g(1.0) + 0.01), (0.9, 1.1)),
+            ((g(1.0) - pi, g(1.0) + pi + 0.1), (0.99, 1.01)),
+            ((g(1.0) - 4.0, g(1.0) + 4.0), (0.99, 1.01)),
+        ] {
+            let got = on_wall(&s, &two, &local, (&[0], &[vertex(1)]), cell);
+            match &got {
+                Ok(Presentation::Of(q)) => {
+                    let t = match &q.zero { Zero::Curve(_, c) => Some((c.t, c.along.params.map(|p| p.t))), _ => None };
+                    println!("REVIEWB walls cell={cell:?}: x={:?} y={:?} t={t:?}", q.x, q.y);
+                }
+                e => println!("REVIEWB walls cell={cell:?}: {:?}", e.as_ref().err()),
+            }
+        }
+    }
+
+    /// REVIEW-B probe: two spirics tangent at V (both at their u turning
+    /// point t = 0, so du/dt = 0 on each), and a mirrored one (kappa -1).
+    #[test]
+    fn review_b_tangent_spirics() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        for (d, kappa) in [(0.2, 1.0), (0.2, -1.0), (0.3, -1.0)] {
+            let rho: f64 = 2.5;
+            let u_at = g(0.0);
+            let theta = (rho * rho - d * d).sqrt().atan2(d);
+            let phi = u_at - kappa * theta;
+            let w2 = Wall { u0: iv0(phi), offset: iv0(d), kappa, ..wall() };
+            let at2 = |t: f64| {
+                let [u, v] = w2.at(iv0(t));
+                p2((mid(u), mid(v)))
+            };
+            let frame = geom::Frame::new(origin(), ez(), Vec3::new(iv0(phi.cos()), iv0(phi.sin()), iv0(0.0)));
+            let carrier = Curve3::Spiric {
+                frame,
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+                offset: iv0(d),
+            };
+            let o = Rim {
+                stated: None,
+                key: edge(2),
+                arc: Some((carrier, (iv0(-1.0), iv0(0.0)))),
+                ends: [3, 1].map(vertex),
+                uses: vec![Use { plus: true, image: Some([at2(-1.0), at2(0.0)]), iso: None, curve: Some(ChartCurve::Wall(w2)) }],
+            };
+            let far = at2(-1.0);
+            let mut b = walled(
+                vec![wall_rim(1, [1, 2], (0.0, 1.0), true), o],
+                &[(1, on_ring(g(0.0), 0.0)), (2, on_ring(g(1.0), 1.0)), (3, on_ring(mid(far.x), mid(far.y)))],
+                true,
+            );
+            b.extent = Some([(-3.0, 3.0), (-1.5, 1.5)]);
+            for cell in [
+                ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01)),
+                ((g(0.0) - 0.001, g(0.0) + 0.001), (-0.001, 0.001)),
+            ] {
+                let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+                println!("REVIEWB tangent d={d} kappa={kappa} cell={cell:?}: {:?} {:?} x={:?}", run_on(&got), got.as_ref().err(),
+                    match &got { Ok(Presentation::Of(q)) => Some(q.x), _ => None });
+            }
+        }
     }
 
     /// **A line corner on a torus whose cell stops at the line on its
