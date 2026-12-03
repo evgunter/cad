@@ -2551,7 +2551,7 @@ def fully_revolved(doc, axis, meridian):
 slow_set = unittest.skipUnless(
     os.environ.get("CAD_PY_SLOW") == "1",
     "slow set, nightly only (CAD_PY_SLOW=1): evaluating the teapot's spout union costs minutes, "
-    "work/quad/the-python-teapot-rows-spend-1600-s-evaluating-the-spout-union.md",
+    "QUAD row the-python-teapot-rows-spend-1600-s-evaluating-the-spout-union",
 )
 
 
