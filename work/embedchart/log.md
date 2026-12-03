@@ -300,3 +300,9 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 
 - Lens fork converged in round 2 (both designers): build the pencil product now, the second-derivative rule later on a witness; certifying needs a sentence in `[topology.tiers]`'s finished-body clause, so `[ev]` PR 8077 asks it, with the fork-log row's recommendation half. Rounds on `analysis/design-fork/node-lens`. Designers kept until Ev answers.
 - Still running: sphere-corner fix (8049), torus merge of main (8053), fold-back (8073 draft), node-corner reviewer A, sphere-split-cost.
+
+## 2026-12-03 06:40Z
+
+- Node-corner (PR 8052): both reviews APPROVE-WITH-FIXES, no false certificate. Findings: a G1 joint on a periodic chart now reads `Local` at every depth instead of a typed refusal (A); a random row red at one seed of 7 from a wrong oracle (B); nine surviving mutants on defence steps; two duplicated presentations; module doc reversed. Fix brief `briefs/fix-node-corner.md` (e332f7327d) includes the typed `SecondOrder` vertex refusal for the lens, which both lens designers agree on whatever Ev decides on PR 8077. Fix pass `session_01BJC3B2p7jLWFizZ1mRpv5Y` dispatched; reviewers archived.
+- Sphere-corner (PR 8049) fix pass done at 15f88d5d53; CI red only on main's two reds (identical receipts). Asked the lane to re-run the census door and tour walk before merge.
+- Torus (PR 8053): merged main; its CI shows `corrupt input` red besides main's; the lane is on it.
