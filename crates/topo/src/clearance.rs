@@ -8412,3 +8412,59 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: 'static>(body: &Body<T>, tol: geom_core::Tol, door: &str)
+where
+    T: geom_core::Real,
+{
+    use std::any::Any;
+    let Ok(band) = crate::validate::tmp_band(tol) else { return };
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    let any: &dyn Any = body;
+    fn one<
+        U: geom_core::Certifies
+            + CertifiedBounds
+            + crate::props::AtRestPolicy
+            + geom_brep::ScalarLanes
+            + geom_core::Decide
+            + geom_core::Bounds,
+    >(
+        b: &Body<U>,
+        tol: geom_core::Tol,
+        band: Band,
+        test: &str,
+        door: &str,
+        scalar: &str,
+    ) {
+        let Ok(g) = crate::geometric(b, tol) else {
+            eprintln!("TMPGATE test={test} door={door} {scalar} geometric-refused");
+            return;
+        };
+        for (solid, _) in b.solids() {
+            let faces = b.faces_of_solid(solid).unwrap_or_default();
+            if faces.is_empty() {
+                continue;
+            }
+            let n = faces.len();
+            let r = embedded(
+                &g,
+                faces,
+                band,
+                Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 1 << 16 },
+            );
+            let v = match &r.verdict {
+                Embedding::Embedded => "Embedded".to_string(),
+                Embedding::Crosses(_) => "Crosses".to_string(),
+                Embedding::Refused(x) => format!("Refused({x:?})").chars().take(160).collect(),
+            };
+            eprintln!("TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={n} verdict={v}");
+        }
+    }
+    if let Some(b) = any.downcast_ref::<Body<f64>>() {
+        one(b, tol, band, &test, door, "f64");
+    } else if let Some(b) = any.downcast_ref::<Body<geom_core::interval::Interval>>() {
+        one(b, tol, band, &test, door, "Interval");
+    }
+}
