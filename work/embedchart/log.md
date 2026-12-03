@@ -354,3 +354,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - Sphere-split-cost (PR 8108): reviewer running; the implementer re-running a kernel-test red that is green locally on latest main.
 
 - 2026-12-03 11:30Z check-in. 8049 (sphere-corner) at ddbcbfed0d after main merge, 322/322 local; CI running. 8052 node-corner fix pass running census/CI (head 7344d302e2). 8073 fold-back fix pass: 332/333 rows, mutant sweep running. 8108 sphere-split-cost: reviewer running census door and mutants; implementer idle (kernel red reproduces on main).
+
+- 2026-12-03 11:48Z: merged 8049 (sphere-corner, ddbcbfed0d); CI red only on main's ruled_region 30/29 and off_axis_sphere 243/129. Row closed. Node-corner fix pass told to merge main and fold curves_corner into corner_read. Sphere-corner lane archived.
