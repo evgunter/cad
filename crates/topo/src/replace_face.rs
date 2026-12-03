@@ -6434,8 +6434,9 @@ mod moved_radius_rows {
     }
 
     /// The moved radius of the circle of `radius` at height `z` about
-    /// the z axis: `Ok(Some(_))` its image's, `Err(Collapses)` decided
-    /// not positive, `Err(())` escalated.
+    /// the z axis: `Ok(Some(_))` its image's, `Err(Some(Collapses))`
+    /// decided not positive, `Err(Some(Beyond))` decided positive and no
+    /// size, `Err(None)` escalated.
     fn moved_at<T: Decide>(
         old: &Surface<T>,
         d: T,
@@ -6476,19 +6477,27 @@ mod moved_radius_rows {
         moved_at(old, d, radius, z)
     }
 
-    /// [`moved_at`] at `Interval`, every operand a point: whether the
-    /// image escalates.
-    fn escalates_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
-        let iv = Interval::from_f64;
+    /// Whether a move refused as past the range: decided positive, and
+    /// no size because unbounded.
+    fn beyond<T>(got: &Result<Option<T>, Option<Unmoved>>) -> bool {
         matches!(
-            moved_at(
-                &old.map_scalar(geom_core::lift::Stated(&iv)),
-                iv(d),
-                iv(radius),
-                iv(z)
-            ),
-            Err(None)
+            got,
+            Err(Some(Unmoved::Beyond(
+                geom_core::SizeRefusal::Unbounded { .. }
+            )))
         )
+    }
+
+    /// [`moved_at`] at `Interval`, every operand a point: whether the
+    /// image refuses as past the range.
+    fn beyond_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
+        let iv = Interval::from_f64;
+        beyond(&moved_at(
+            &old.map_scalar(geom_core::lift::Stated(&iv)),
+            iv(d),
+            iv(radius),
+            iv(z),
+        ))
     }
 
     /// A stored circle whose radius is not its cylinder's: the surface's
@@ -6509,35 +6518,60 @@ mod moved_radius_rows {
             Ok(Some(1.25)),
             "the control"
         );
+        let got = moved(&cylinder, f64::INFINITY, 1.0, 0.0);
+        assert!(beyond(&got), "no finite radius: {got:?}");
         assert_eq!(
-            moved(&cylinder, f64::INFINITY, 1.0, 0.0),
+            moved(&cylinder, f64::NAN, 1.0, 0.0),
             ESCALATES,
-            "no finite radius"
+            "a NaN distance escalates at the pose decision"
         );
     }
 
     /// The homothety's ratio `(R + d)/R` overflows at a finite `d` that
-    /// the floor passes.
+    /// the floor passes: the moved radius is decided positive and is no
+    /// size, a limit (`Unmoved::Beyond`, Q6), and no longer an
+    /// escalation.
+    ///
+    /// Mutant: `moved_radius` deciding its pose after the mint (the mint's
+    /// refusal first) reads red on the collapse rows, a decided negative
+    /// sum refused as `Beyond(Negative)`.
     #[test]
-    fn a_sphere_circle_moved_past_the_float_range_escalates() {
+    fn a_sphere_circle_moved_past_the_float_range_refuses_past_the_range() {
         let sphere = Surface::Sphere {
             frame: frame_at(0.0),
             radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
         };
-        assert_eq!(
-            moved(&sphere, 1e306, 1e-3, 0.0),
-            ESCALATES,
-            "the ratio overflows"
-        );
-        assert_eq!(
-            moved(&sphere, f64::INFINITY, 1e-3, 0.0),
-            ESCALATES,
-            "an infinite move"
-        );
+        let got = moved(&sphere, 1e306, 1e-3, 0.0);
+        assert!(beyond(&got), "the ratio overflows: {got:?}");
+        let got = moved(&sphere, f64::INFINITY, 1e-3, 0.0);
+        assert!(beyond(&got), "an infinite move: {got:?}");
         assert_eq!(
             moved(&sphere, 1e-3, 1e-3, 0.0),
             Ok(Some(2e-3)),
             "the control"
+        );
+    }
+
+    /// **A cone parallel moved onto the apex collapses** (claim 3's zero
+    /// on the cone arm): the 45° cone's parallel of radius 1 at height 1
+    /// stands `√2` down the slant, and a move by `−√2` takes it to the
+    /// apex, where `offset_moved_radius` decides its magnitude `Zero`
+    /// before the mint reads it; a move by `−1` is the control.
+    #[test]
+    fn a_cone_parallel_moved_onto_the_apex_collapses() {
+        let cone = Surface::Cone {
+            frame: frame_at(0.0),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
+        assert_eq!(
+            moved(&cone, -core::f64::consts::SQRT_2, 1.0, 1.0),
+            COLLAPSES,
+            "onto the apex"
+        );
+        let got = moved(&cone, -1.0, 1.0, 1.0);
+        assert!(
+            matches!(got, Ok(Some(r)) if (r - (1.0 - core::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-15),
+            "the control: {got:?}"
         );
     }
 
@@ -6595,40 +6629,36 @@ mod moved_radius_rows {
 
     /// **At `Interval` a size past the float range has an infinite
     /// upper end** (`[MAX, ∞]` from the sum), whose own width is not
-    /// poison: each arm reads it through the
-    /// constructors' predicate (`geom::conic_size_read`) and escalates,
-    /// where a read of `is_finite_length` decided it positive and the
-    /// constructor panicked.
+    /// poison: each arm decides it positive and its mint refuses it as
+    /// unbounded (`Unmoved::Beyond`), where a read of `is_finite_length`
+    /// would pass it.
     ///
-    /// Mutant: `conic_size_read` asking `is_finite_length` instead
-    /// panics in `Circle::new` at each arm.
+    /// Mutant: the mint's finiteness read switched to `is_finite_length`
+    /// (geom-core's own mutant row) builds a circle at `[MAX, ∞]` here.
     #[test]
-    fn a_size_past_the_float_range_escalates_at_interval() {
+    fn a_size_past_the_float_range_refuses_past_the_range_at_interval() {
         let max = f64::MAX;
         let cylinder = Surface::Cylinder {
             frame: frame_at(0.0),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        assert!(escalates_at_interval(&cylinder, max, 1.0, 0.0), "cylinder");
+        assert!(beyond_at_interval(&cylinder, max, 1.0, 0.0), "cylinder");
         let sphere = Surface::Sphere {
             frame: frame_at(0.0),
             radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
         };
-        assert!(escalates_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
+        assert!(beyond_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
         let torus = Surface::Torus {
             frame: frame_at(0.0),
             ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
-        assert!(
-            escalates_at_interval(&torus, max, 1.25, 0.0),
-            "torus parallel"
-        );
+        assert!(beyond_at_interval(&torus, max, 1.25, 0.0), "torus parallel");
         // A parallel of the 45° cone at height 1: radius 1.
         let cone = Surface::Cone {
             frame: frame_at(0.0),
             half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
-        assert!(escalates_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
+        assert!(beyond_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
         let control = moved_at(
             &cylinder.map_scalar(geom_core::lift::Stated(&iv)),

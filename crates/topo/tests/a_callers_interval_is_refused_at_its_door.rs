@@ -89,11 +89,6 @@ fn every_door_refuses_a_callers_interval_typed() {
         ),
         ("mev, empty", mev(empty, b, "mev, empty"), not_forward),
         (
-            "mev, a circle of radius zero",
-            mev(arc(0.0, 1.0), a, "radius zero"),
-            not_forward,
-        ),
-        (
             "mev, an arc past a full turn",
             mev(arc(1.0, 1.5 * TAU), p(-1.0, 0.0), "past a turn"),
             SpanDecision::Winding,

@@ -1512,6 +1512,45 @@ mod tests {
         }
     }
 
+    /// **A door's circle past the range refuses typed**: a torus whose
+    /// outer equator `R + r` passes `MAX` states its start there past the
+    /// range too, so the frame mint refuses it first
+    /// (`FamilyRefusal::NoFrame`, a non-finite seam), where it panicked in
+    /// `Circle::new`; the radius's mint after it (`FamilyRefusal::Size`)
+    /// is the backstop for a radius past the range at a finite start. A
+    /// finite torus's outer equator is the control.
+    #[test]
+    fn a_door_circle_past_the_range_refuses_typed() {
+        let torus = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(1.7e308, 1e308, geom_core::Tol::witness()),
+        };
+        match SurfaceCurve::parallel(&on(&torus), Point2::new(0.0, 0.0), true) {
+            Err(FamilyRefusal::NoFrame {
+                family: "parallel",
+                error:
+                    geom_core::OrthonormalizeError {
+                        error: geom_core::UnitVec3Error::NonFiniteLength,
+                        ..
+                    },
+            }) => {}
+            other => panic!(
+                "the outer equator past the range refuses: {:?}",
+                other.map(|c| c.carrier())
+            ),
+        }
+        let unit = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
+        };
+        let outer =
+            SurfaceCurve::parallel(&on(&unit), Point2::new(0.0, 0.0), true).map(|c| c.carrier());
+        assert!(
+            matches!(&outer, Ok(Curve3::Circle(c)) if c.radius() == 3.0),
+            "a finite torus's outer equator is the control: {outer:?}"
+        );
+    }
+
     fn cone() -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z(), x()),

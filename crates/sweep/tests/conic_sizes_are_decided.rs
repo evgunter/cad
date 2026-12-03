@@ -324,10 +324,12 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
 /// A sphere moved by an infinite distance has no radius its witness
 /// holds (the offset mint's `RadiusBeyondRange`), and one moved by a
 /// distance whose section radius is past the float range has no circle
-/// to meet its cap in.
+/// to meet its cap in: the zone's section circle refuses at its mint
+/// (`SectionError::Size`, a limit), and the dome's pole agreement
+/// escalates first.
 ///
-/// Mutant: `plane_sphere_section_read` without the read of the radius'
-/// width panics in `Circle::new: radius inf` at the first finite move.
+/// Mutant: `plane_sphere_section_read` mapping its mint's refusal to an
+/// escalation (as it read before) reads red on the zone.
 #[test]
 fn a_sphere_face_moved_past_every_finite_radius_refuses() {
     let t = Tol::witness();
@@ -352,9 +354,32 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
                         ),
                         "{name}, {d:e}: the moved radius is no size: {got:?}"
                     );
-                } else {
+                } else if name == "the zone" {
+                    // The moved sphere's section with its cap: decided a
+                    // circle, whose radius's mint refuses it, a limit.
                     assert!(
-                        matches!(got, Err(ReplaceFaceError::Escalated { .. })),
+                        matches!(
+                            &got,
+                            Err(ReplaceFaceError::EdgeSection {
+                                verdict: topo::SectionVerdict::Closed(
+                                    geom_brep::SectionError::Size {
+                                        refusal: geom_core::SizeRefusal::Unbounded { .. },
+                                        ..
+                                    }
+                                ),
+                                ..
+                            })
+                        ),
+                        "{name}, {d:e}: the section's circle is past the range: {got:?}"
+                    );
+                } else {
+                    // The dome's pole vertex reads no agreement first.
+                    assert!(
+                        matches!(
+                            &got,
+                            Err(ReplaceFaceError::Escalated { source })
+                                if source.predicate == Some("offset_vertex_agreement")
+                        ),
                         "{name}, {d:e}: the move escalates: {got:?}"
                     );
                 }
@@ -395,12 +420,10 @@ fn a_ball_moved_by_an_infinite_distance_refuses() {
 }
 
 /// **The dome at `Interval`**: a moved sphere whose section radius is
-/// past the float range has an infinite upper end, whose own width is not poison;
-/// each site reads it through the constructors' predicate
-/// (`geom::conic_size_read`) and escalates.
-///
-/// Mutant: `conic_size_read` asking `is_finite_length` panics in
-/// `Circle::new` at every distance.
+/// past the float range has an infinite upper end, whose own width is
+/// not poison; the move refuses typed, the vertex agreement escalating
+/// before any circle is minted, or the offset's own mint refusing at
+/// `MAX`.
 #[test]
 fn the_dome_moved_past_the_float_range_escalates_at_interval() {
     let t = Tol::witness();

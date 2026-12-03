@@ -2230,6 +2230,8 @@ fn mint_carrier<T: Decide>(
     let (ca, cb) = charts;
     let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialEdge { edge, what };
     let translate = |delta: Vec3<T>| crate::replace_face::translate_curve(old, delta);
+    // A latitude's refusals name the edge and its first chart's move.
+    let latitude = (edge, ca.distance);
 
     // A SEAM is not an intersection of two surfaces — the two are the
     // same surface — so it moves under that chart's OWN offset map.
@@ -2249,7 +2251,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            return latitude_circle((edge, ca.distance), frame, p_start, seam.frame());
+            return latitude_circle(latitude, frame, p_start, seam.frame());
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2609,7 +2611,7 @@ fn mint_carrier<T: Decide>(
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            latitude_circle((edge, ca.distance), frame, p_start, circle)
+            latitude_circle(latitude, frame, p_start, circle)
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -5031,13 +5033,10 @@ mod frame_extent_rows {
     }
 }
 
-/// **A latitude's radius past the float range escalates at every
-/// scalar.** At `Interval` the norm of a corner at `(MAX, MAX)` is
-/// `[1.3e154, ∞]`, whose own width is not poison: the mint reads it through
-/// the constructors' predicate (`geom::conic_size_read`).
-///
-/// Mutant: `conic_size_read` asking `is_finite_length` panics in
-/// `Circle::new` at `Interval`.
+/// **A latitude's radius is minted** ([`latitude_circle`]): past the
+/// float range it refuses as a limit at every scalar (at `Interval` the
+/// norm of a corner at `(MAX, MAX)` is `[1.3e154, ∞]`, whose own width is
+/// not poison), and through a corner on the axis it collapses.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod latitude_radius_rows {

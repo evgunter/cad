@@ -652,10 +652,10 @@ fn a_bound_inside_the_band_escalates() {
 /// **A bound just past the band is the section's.**
 /// - The flat cone's axis-normal circle is served, on both surfaces and
 ///   at the oracle's reach.
-/// - The tilted pose's ellipse has semi-axes inside `Kε` of each other
-///   (its semi-major is at most the reach), so the carrier door refuses
-///   it typed: never the apex point, and never an escalation of the
-///   reach.
+/// - The tilted pose's ellipse is served, on both surfaces and within
+///   the oracle's reach, its semi-axes inside `Kε` (DESIGN `[sizes]`: the
+///   pose decided it, and its door decides no size): never the apex
+///   point, and never an escalation of the reach.
 /// - The pair's hyperbola and the tangent's near-parabola are each
 ///   served as their open conic.
 #[test]
@@ -675,10 +675,18 @@ fn a_bound_just_past_the_band_is_the_section() {
                      reaching {far:e} beside the oracle's {reach:e}"
                 );
             }
-            Apex::Point => assert!(
-                matches!(got, Err(SectionError::Carrier(_))),
-                "{label}: the sliver ellipse's carrier refuses, got {got:?}"
-            ),
+            Apex::Point => {
+                let reach = pose.reach().expect("an ellipse");
+                let Ok(PlaneConeSection::TiltedEllipse(c)) = &got else {
+                    panic!("{label}: the {reach:e} m ellipse is the section, got {got:?}");
+                };
+                let (on_plane, on_cone, far) = pose.residuals(c);
+                assert!(
+                    on_plane < k * e && on_cone < k * e && far <= reach * (1.0 + 1e-6),
+                    "{label}: served {on_plane:e} off the plane, {on_cone:e} off the cone, \
+                     reaching {far:e} beside the oracle's {reach:e}"
+                );
+            }
             Apex::Pair | Apex::Tangent => {
                 let conic = if apex == Apex::Pair {
                     OpenConic::Hyperbola

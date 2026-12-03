@@ -750,9 +750,10 @@ pub enum SectionError {
     Carrier(EllipseInvalid),
     /// A size the arm computed for its section curve is no size
     /// ([`geom_core::Size`]'s mint), after the arm's pose decided the
-    /// curve exists: unbounded where the closed form's value is past what
-    /// the representation carries, and otherwise a mint disagreeing with
-    /// the pose that decided it.
+    /// curve exists: unbounded, or not a number, where the closed form's
+    /// value is past what the representation carries (an overflow, or a
+    /// quotient of two), and otherwise a mint disagreeing with the pose
+    /// that decided it.
     Size {
         /// Which size, in the arm's words.
         what: &'static str,
@@ -864,9 +865,9 @@ impl SectionError {
             | Self::NoMarch { .. }
             | Self::BeyondOperandExtent { .. } => Ok(Refusal::Limit),
             // A section curve past what the representation carries (row
-            // 1(b), no margin).
+            // 1(b), no margin): unbounded, or a quotient of two overflows.
             Self::Size {
-                refusal: SizeRefusal::Unbounded { .. },
+                refusal: SizeRefusal::Unbounded { .. } | SizeRefusal::NaN,
                 ..
             } => Ok(Refusal::Limit),
             // A caller's defect (row 4), and a constructor refusing what
@@ -875,7 +876,7 @@ impl SectionError {
             | Self::NoRegion { .. }
             | Self::Carrier(EllipseInvalid::Frame(_))
             | Self::Size {
-                refusal: SizeRefusal::Zero { .. } | SizeRefusal::Negative { .. } | SizeRefusal::NaN,
+                refusal: SizeRefusal::Zero { .. } | SizeRefusal::Negative { .. },
                 ..
             }
             | Self::Spiric(SpiricInvalid::Frame(_))
@@ -4103,7 +4104,7 @@ mod section_error_standing_rows {
                 "size past the range",
                 SectionError::Size {
                     what: "circle's radius",
-                    refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+                    refusal: geom_core::Size::new(f64::INFINITY).expect_err("no size"),
                 },
                 Ok(Refusal::Limit),
             ),
@@ -4111,7 +4112,7 @@ mod section_error_standing_rows {
                 "size zero",
                 SectionError::Size {
                     what: "circle's radius",
-                    refusal: geom_core::Size::new(0.0).unwrap_err(),
+                    refusal: geom_core::Size::new(0.0).expect_err("no size"),
                 },
                 Err(Aborts),
             ),

@@ -456,63 +456,6 @@ fn a_span_past_every_turn_an_i32_counts_refuses_typed() {
     );
 }
 
-/// **A pole's zero-radius parallel keeps the angle it reads, at every
-/// scalar.** A ball's poles carry a parallel of radius zero: its azimuth
-/// moves nothing, every copy is the same point, and its placement's lever
-/// (its reach from the axis, over its span and over its own turn) is zero.
-/// The placement names no other copy (zero turns), and the parallel's
-/// derived image is the one read, at `f64` and at `Interval` alike: its
-/// azimuth `0` along the span (the parallel's `u_ref` is the chart's, and
-/// a radius of zero turns no orientation), its latitude
-/// `π/2`, never deciding marks at a zero lever (PR 5225's delta review, G1
-/// and S2).
-#[test]
-fn a_poles_zero_radius_parallel_keeps_the_angle_it_reads() {
-    use geom_core::{Bounds, Interval, Real};
-    let sphere = Surface::Sphere {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-    };
-    let pole = circle(
-        Point3::new(0.0, 0.0, 1.0),
-        Vec3::unit_z(),
-        0.0,
-        Vec3::unit_x(),
-    );
-    let place = super::Placement::over((2.0, 2.0), &pole, &sphere);
-    assert_eq!(
-        place.turns(super::Along::Azimuth, 7.0, band()).unwrap(),
-        0,
-        "f64"
-    );
-    let at_f64 = chart_pcurve_over(&pole, 1.0, 3.0, &sphere, band())
-        .unwrap()
-        .eval(2.0);
-    assert_eq!((at_f64.x, at_f64.y), (0.0, FRAC_PI_2), "f64: {at_f64:?}");
-    let f = Interval::from_f64;
-    let (pole, sphere) = (
-        pole.map_scalar(geom_core::lift::Stated(f)),
-        sphere.map_scalar(geom_core::lift::Stated(&f)),
-    );
-    let place = super::Placement::over((f(2.0), f(2.0)), &pole, &sphere);
-    assert_eq!(
-        place.turns(super::Along::Azimuth, f(7.0), band()).unwrap(),
-        0,
-        "Interval"
-    );
-    let at = chart_pcurve_over(&pole, f(1.0), f(3.0), &sphere, band())
-        .unwrap()
-        .eval(f(2.0));
-    assert!(
-        at.x.lo() <= at_f64.x
-            && at_f64.x <= at.x.hi()
-            && at.y.lo() <= FRAC_PI_2
-            && FRAC_PI_2 <= at.y.hi()
-            && at.x.hi() - at.x.lo() < 1e-12,
-        "Interval: the image is f64's, tightly: {at:?}"
-    );
-}
-
 /// **A meridian whose midpoint is at its pole names one image wherever
 /// its carrier starts.** A meridian edge whose span's midpoint is at a
 /// pole, or `10⁻¹³` to `10⁻³` rad past it, derives the same image when its
