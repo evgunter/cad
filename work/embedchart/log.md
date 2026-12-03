@@ -126,3 +126,22 @@ Briefs: `review-sphere-corner.md`, `review-torus-wall-corner.md` (`3e66d75df0`).
 - It does not block 8050's merge.
 
 The chart-image implementer session is archived. Six reviews are in progress (8044, 8046, 8049, 8050, 8053), and node-corner (PR 8052) is still at work.
+
+## 2026-12-03 01:21Z: clip-end-cover adjudicated, fix pass out (EMBEDCHART orchestrator)
+
+Both reviewers of PR 8046 returned **APPROVE-WITH-FIXES** with no unsound finding: A `session_01BJC3B5mGuFiDBLy8PPfzCJ` (probes `embedchart/clip-end-cover-review-A`), B `session_01BJC3B3hwBSrcS8z46ncKRw` (`…-review-B`).
+
+The fix list, all of it taken:
+- **A row for the joint run-through in reach.** A's M5 survives every row and errs toward a false `Vacuous`.
+- **Rows killing B's surviving mutants:** M6 (a non-certifying line dropped, the over-certifying direction), M8 (concession width) and M7 (the turn ladder).
+- **The body row's `Interval` pin checks its pair.**
+- **Three stale docs** in `injective.rs`.
+- **`meets` named as its own concession**, with the count updated rather than kept at six by nesting.
+- **The filed `Interval` issue sharpened** with the ε-scale mechanism both reviewers traced: `few_ulps` is taken at the cell's end after a whole-turn shift.
+- **Style:** `meets`/`covered` unified through the `turns(k)` door if that is behaviour-preserving, else filed; the same-side filter shared; redundant calls removed.
+
+Fix pass: `session_01BJC3B2oiQwGnCTYD6d8y4Z`, brief `briefs/fix-clip-end-cover.md` (`c47bba0c7a`). The reviewer sessions are archived.
+
+Still waiting:
+- Single reviewer reports are in for 8044, 8049 and 8050 (B in each); their A partners are still running.
+- Designer A on the run-past-end fork is in; B is still running.

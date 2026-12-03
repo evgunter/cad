@@ -992,8 +992,11 @@ fn circles_just_past_the_axis_class_threshold_measure() {
         } else {
             Surface::Spindle {
                 frame,
-                major_radius: T::from_f64(big),
-                minor_radius: T::from_f64(r),
+                sheet: geom::SpindleSheet::fixture(
+                    T::from_f64(big),
+                    T::from_f64(r),
+                    geom_core::Tol::witness(),
+                ),
             }
         };
         // `∫∫ r·(R + r·cos v) du dv` over `u ∈ [0, 1]`.
@@ -1628,8 +1631,11 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
         // `R < r`: an apple sheet (a torus holds a ring, `geom::RingTorus`).
         let s = Surface::Spindle {
             frame: geom::Frame::new(p3(o[0], o[1], o[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            major_radius: T::from_f64(big),
-            minor_radius: T::from_f64(r),
+            sheet: geom::SpindleSheet::fixture(
+                T::from_f64(big),
+                T::from_f64(r),
+                geom_core::Tol::witness(),
+            ),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|fc| {
             let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
