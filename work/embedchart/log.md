@@ -424,3 +424,4 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - It also saw main read `a_cone_cut_out_through_its_base…` Embedded
   against its pin; added to the nodes-union trace lane's scope.
 - both-shared (8129) still in dual review; lens-pencil working.
+- 2026-12-03 — (`embedchart/nodes-union-repin`) The cross's union mirrored on the grid now holds at `Interval`, a true certificate, and is re-pinned. PR 8075's ellipse piece walk lets `cell_region` place the cells past the seam-crossing vertex `Outside`, clearing the four symmetric vertex-alone wall pairs in every on-grid pose. `a-crosss-cap-and-wall-refuse-across-their-rim-at-interval` stays open on its seven other legs, re-measured. Also re-pinned: the cone cut beside the wrap, `Embedded` by the same floor through `departure`'s carrier arm (EMBEDCONE's row closed).

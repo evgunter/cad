@@ -10505,18 +10505,24 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 /// `1e-12` ([`Fine`]), and one that is not built there is skipped,
 /// printed, and asserts nothing.
 ///
-/// **The reading does not reach a cut the wall's wrap edge comes
-/// near.** Tilted toward azimuth 1.0 ([`BASE_CUT_WRAPPED`]) the wrap
-/// edge crosses the section, which is stated as two arcs, the wall and
-/// the cut cap sharing both and the vertex between them, a corner no
-/// reading presents
+/// **Beside the wall's wrap edge.** Tilted toward azimuth 0.4
+/// ([`BASE_CUT_BESIDE_THE_WRAP`]) the section is one arc, and the wrap
+/// edge ends on the kept rim 0.09 of a radian from one of its rim
+/// vertices; it is `Embedded` too. The wall's cell at the wrap edge's
+/// rim vertex is clear of the section arc, which leaves the vertex beside
+/// it the long way round: read piece by piece
+/// (`splitting::containment::arc_distance_floor`), not by the cover of
+/// its sector, which holds that cell. So the wall is presented there by
+/// its chart's lines, and the base's carrier signs it, zero on the rim
+/// alone.
+///
+/// **The reading does not reach a cut whose section the wrap edge
+/// crosses.** Tilted toward 1.0 ([`BASE_CUT_WRAPPED`]) the section is
+/// stated as two arcs, the wall and the cut cap sharing both and the
+/// vertex between them, a corner no reading presents
 /// (`work/embedcone/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
-/// Tilted toward 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]) the section is one
-/// arc and the wrap edge ends on the kept rim beside one of its rim
-/// vertices
-/// (`work/embedcone/a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure.md`).
-/// Each, in every pose and at both scalars, refuses `Departure` on a
-/// pair that holds the wall.
+/// In every pose and at both scalars it refuses `Departure` on a pair
+/// that holds the wall.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
     use Fine::{Departure, Embedded, Unbuilt};
@@ -10538,6 +10544,11 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             BASE_CUT_UPRIGHT_OFF_GRID,
             3,
             [Departure, Departure, Departure, Unbuilt],
+        ),
+        (
+            BASE_CUT_BESIDE_THE_WRAP,
+            4,
+            [Embedded, Unbuilt, Embedded, Unbuilt],
         ),
     ] {
         for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
@@ -10565,30 +10576,14 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             "{what}: the refused pair holds the wall: {a:?} {b:?}"
         );
     }
-    for (cut, arcs, fine) in [
-        (BASE_CUT_WRAPPED, 2, [Unbuilt; 4]),
-        (
-            BASE_CUT_BESIDE_THE_WRAP,
-            1,
-            [Departure, Unbuilt, Departure, Unbuilt],
-        ),
-    ] {
-        for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
-            let what = format!("{cut:?}, {pose:?}");
-            let body = split_cone::<f64>(cut, pose);
-            assert_eq!(section_arcs(&body).len(), arcs, "{what}: its section arcs");
-            refuses(&what, &body);
-            if let Some(twin) = twin(cut, pose, fine) {
-                // Finer than `1e-11` the pair refused may hold no wall.
-                if tol().eps() >= 1e-11 {
-                    refuses(&what, &twin);
-                } else {
-                    assert!(
-                        door_class(&twin).starts_with("Uncertified Departure"),
-                        "{what} at Interval"
-                    );
-                }
-            }
+    let cut = BASE_CUT_WRAPPED;
+    for pose in SPLIT_POSES {
+        let what = format!("{cut:?}, {pose:?}");
+        let body = split_cone::<f64>(cut, pose);
+        assert_eq!(section_arcs(&body).len(), 2, "{what}: its section arcs");
+        refuses(&what, &body);
+        if let Some(twin) = twin(cut, pose, Unbuilt) {
+            refuses(&what, &twin);
         }
     }
 }

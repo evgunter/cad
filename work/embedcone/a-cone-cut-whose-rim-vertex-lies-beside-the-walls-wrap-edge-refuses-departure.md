@@ -2,8 +2,10 @@
 id: a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure
 kind: issue
 title: A cone cut whose rim vertex lies beside the wall's wrap edge refuses departure
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-03
+branch: embedchart/nodes-union-repin
 priority: P1
 cost: M
 ---
@@ -49,3 +51,40 @@ corner every one of these refuses, so nothing held that now refuses.
 `self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
 pins the cut at 0.4 refusing in every pose at both scalars, one section
 arc asserted; the leg moves when this is read.
+
+## Closed (2026-12-03, `embedchart/nodes-union-repin`)
+
+Read by EMBEDCORNER's PR 8075 (`embedcorner/past-corner`), soundly,
+and re-pinned `Embedded`. It came to light as a main red: the row
+read `Embedded` at `BASE_CUT_BESIDE_THE_WRAP, AsBuilt` against its pin.
+
+- **What moved.** At `psi` 0.4 all eight legs (four poses, both
+  scalars) read `Embedded`, and so do all eight at 0.45. With the
+  ellipse piece walk off (`TMP_NOWALK`, measurement only) every leg
+  refuses as this row says, at wall `3v1` × base `6v1` across the rim
+  arc `1v3`.
+- **The reading.** The pair has two near-arm decisions as built at
+  `f64`: depth 5, wall `u ∈ [2.749, π]`, `v ∈ [−1.906, −1.189]`, and
+  depth 15. Each went from `Split { Departure, Edge(1v3) }` to
+  `Certified` by separator 1 (`departure`'s carrier arm). The wall cell
+  holds the wrap edge's rim vertex `(1.9, 0, 0)`, at azimuths
+  `[0, 0.39]` and `r ∈ [1.19, 1.9]`. The section arc `6v5` leaves the
+  vertex beside it (azimuth −0.089) the long way round, so it never
+  enters the cell. Only the cover of its sector held the cell, and
+  `arc_distance_floor`'s piece walk now clears it. Without the arc the
+  wall is presented by its chart's lines, and the base's carrier `y = 0`
+  signs it, zero only on the rim. The mirrored `Interval` leg moves the
+  same way (three pairs).
+- **Oracle.** The wall's height is `(1.9 − r)/13 > 0` off the rim
+  (sampled ratio exactly `1/13`), so wall and base meet on the shared
+  rim arcs alone. The three cells this leg places `Outside` lie off
+  their faces by at least `4.9e-3`.
+- **Pin.** `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+  holds the cut `Embedded` beside the other four, its `Interval` legs at
+  `1e-12` read `[Embedded, Unbuilt, Embedded, Unbuilt]`. At `1e-12`
+  the cut at 0.45 (not pinned) refuses `Departure` on another pair, base
+  `6v1` × cut cap `7v3` across the chord `11v1`, in the far pose at
+  `Interval`. That is the ground of
+  `work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`.
+
+Evidence: `embedchart/nodes-union-repin-measure`, `measure/nodes-union/`.
