@@ -251,15 +251,14 @@ impl<T: Decide> TorusFaceRegion<T> {
     fn on(charted: Charted<T>, sense: bool, edges: Vec<Edge<T>>) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
-            geom::Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => (
-                frame,
-                minor_radius,
-                Some(geom::sheet_apex(major_radius, minor_radius).height),
-            ),
+            geom::Surface::Spindle { frame, sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                (
+                    frame,
+                    minor_radius,
+                    Some(geom::sheet_apex(major_radius, minor_radius).height),
+                )
+            }
             _ => unreachable!("a torus region is built on a torus or a sheet record"),
         };
         Self {
@@ -644,8 +643,7 @@ mod tests {
         fn region(&self, edges: Vec<Edge<f64>>) -> TorusFaceRegion<f64> {
             let sheet = geom::Surface::Spindle {
                 frame: self.frame,
-                major_radius: self.big,
-                minor_radius: 1.0,
+                sheet: geom::SpindleSheet::fixture(self.big, 1.0, geom_core::Tol::witness()),
             };
             TorusFaceRegion::on(Charted::record(Default::default(), &sheet), true, edges)
         }

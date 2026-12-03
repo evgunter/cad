@@ -117,6 +117,14 @@ there as `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`,
 which passes in every placement. Parked on that unit; it closes when
 the unit lands with that row green.
 
+## Seam note: the pin is gone; the defect does not reproduce through `shell` (STRUT U2, PR 7941, 2026-12-02)
+
+Check 12 (maximal faces, Ev's PR 7891 ruling 1) refuses the two-arc lune's hand-cut equator seam at rest: its two sphere faces are a pair the merge glues. `shell` takes only finished operands, so it no longer reaches the seamed lune, and the pin `a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval` is deleted.
+
+What replaces it is the live row `self_intersection_proves_injectivity::the_revolve_built_lune_hollows_at_interval`. The partial revolve now ends with the merge, so the same profile is one sphere face with no seam, and the `Interval` shell hollows it to a tier-3-valid body.
+
+So this row's `Departure` refusal does not reproduce through `shell` on any finished lune measured. The hollow rows now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`), at either scalar since the merge with PR 7974: `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`, the row this one closed on, holds on that `Interval` hollow, read on tier 3's facts less check 12's (`topo::test_support::geometric_but_mergeable`).
+
 ## Closed (2026-12-02)
 
 Closed by PR 7974, as parked: stuck-typing landed with

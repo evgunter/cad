@@ -193,8 +193,10 @@
 //! **The re-author's turned ends have door-built rows**: a revolved
 //! point whose ends the moved meridian caps turn about the axis — the
 //! klein elbow's equator seams (`torax_axial`, `verbs_shell`,
-//! `shell7_seam_corner`, `torax_interval`) and the two-arc lune's,
-//! which certifies at the attach layer (`torax_axial`).
+//! `shell7_seam_corner`, `torax_interval`). The two-arc lune's seam,
+//! cut by hand, is construction state since tier 3's check 12, so its
+//! `shell` row is retired; the partial revolve ends with the merge,
+//! which glues cocircular arcs' walls into one.
 //!
 //! **The near-tangent arms have door-built rows**, all on a dome over a
 //! cylinder (`shell_curved_mouth`, `sf2b_axial`): [`branch`]'s side of
@@ -207,13 +209,22 @@
 //!
 //! **The carried arms themselves have door-built rows**: a full tube's
 //! seam vertex (torus circle), a drum's collinear wall vertex
-//! (cylinder line), a frustum's collinear generator vertex (cone
-//! line) and a cap's collinear vertex (station line) all shell through
-//! `shell7_seam_corner`. A sphere's same-surface latitude (sphere
-//! circle) is door-built only by a partial revolve of cocircular arcs
-//! (the two-arc lune, `torax_axial`); a full revolve builds the arc run
-//! as one wall, so `shell7_seam_corner`'s two-arc sphere has its
-//! latitude cut through the Euler door. **No row at all**, written for correctness:
+//! (cylinder line) and a frustum's collinear generator vertex (cone
+//! line) all shell through `shell7_seam_corner`. A cap's collinear
+//! vertex (station line) is read only by this door on a body in
+//! construction state (`shell7_seam_corner`'s collinear-cap row): a
+//! vertex whose only surface is a plane has every face round it on
+//! that plane, which tier 3 refuses at rest (check 12), so `shell`'s
+//! finished operands never carry one. A sphere's same-surface vertex is
+//! carried by a finished operand only where the merge records its run as
+//! skipped (a period closed): the two-lune ball's poles, which `shell`
+//! hollows (`step-import`'s `poles_inside_a_seam_region`), and a
+//! sphere-circle vertex on the meridian-split side-cut ball's equator,
+//! which `shell` refuses earlier at the side cut's corner. No revolve
+//! builds a same-surface latitude (the partial revolve ends with the
+//! merge, which glues cocircular arcs' walls), so the sphere-circle arm
+//! has a direct-door row only: `shell7_seam_corner`'s two-arc sphere,
+//! its latitude cut through the Euler door. **No row at all**, written for correctness:
 //! the latitude posture's off-axis-centre refusal (no door-built
 //! operand carries a circle between two distinct non-torus,
 //! non-sphere charts with its centre off the axis; `torax_axial`

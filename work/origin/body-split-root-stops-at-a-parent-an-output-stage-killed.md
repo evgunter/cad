@@ -81,3 +81,11 @@ above.
   row asks for could take the copies as a second lookup.
 - Measure the readers' outcomes with the copies followed, as the emit
   row did for the naming chase.
+
+Seam note (STRUT U2, PR 7941, 2026-12-02): check 12 now refuses hand-split curved faces at rest, so rows cited above that shelled a hand-split operand are retired or read at construction state:
+- `shell7_seam_corner::a_two_arc_sphere_shells_to_its_closed_form` is now `a_two_arc_sphere_cavity_is_at_its_closed_form`, the direct door alone;
+- `shell9_r2_probes::r2_e2e_two_arc_sphere_hollows_and_tessellates` is retired;
+- `torax_axial::torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows` is retired;
+- editor-core's `names::emit_shell::tests` are retired.
+
+The two-arc lune's hollow rows in `self_intersection_proves_injectivity` now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`). The dispositions are in `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.

@@ -484,32 +484,37 @@ pub fn probe_offset() -> f64 {
     (1e6 * Tol::witness().get().eps).clamp(1e-3, 0.1)
 }
 
-/// **A half turn's caps are left on the start cap's record, with the row
-/// naming start cap then end cap.** `start_record` is the plane the same
-/// profile's start cap wears where the caps stay two records (a turn
-/// short of π with the same sign): the start cap's plane depends on the
-/// turn's sign alone, so the record that survives must state it bit for
-/// bit, and an act that kept the end cap's record (the turned plane)
-/// fails here. The cells are compared in the order the act writes them,
-/// not sorted.
+/// **A half turn's caps are one face on the start cap's record, with the
+/// row naming it twice.** `start_record` is the plane the same profile's
+/// start cap wears where the caps stay two records (a turn short of π
+/// with the same sign): the start cap's plane depends on the turn's sign
+/// alone, so the record that survives must state it bit for bit, and an
+/// act that kept the end cap's record (the turned plane) fails here. The
+/// merge the half turn ends with absorbed one cap into the other.
 pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surface<f64>) {
     let sweep::RevolvedKind::Partial {
         start_cap,
         end_cap,
-        coplanar_caps,
+        closing_merge,
         ..
     } = &t.kind
     else {
         panic!("a partial revolve");
     };
-    let key = |f: &topo::FaceKey| t.body.get_face(*f).unwrap().surface;
-    assert_eq!(key(start_cap), key(end_cap), "the caps wear one record");
-    let kept = t.body.get_surface(key(start_cap)).unwrap();
+    assert_eq!(start_cap, end_cap, "the caps are one face");
+    let cap = t.body.get_face(*start_cap).expect("the one cap is live");
+    let kept = t.body.get_surface(cap.surface).unwrap();
     assert!(
         kept.same_content_by(start_record, |a, b| a == b),
         "the start cap's record survives: kept {kept:?}, start cap's {start_record:?}"
     );
-    let row = coplanar_caps.expect("the caps' coincidence is recorded");
+    let closing = closing_merge
+        .as_ref()
+        .expect("the half turn reports its closing merge");
+    let row = closing
+        .caps
+        .as_ref()
+        .expect("the caps' coincidence is recorded");
     let cells = row.cells.map(|c| match c {
         topo::RowCell::Result {
             cell: topo::Cell::Face(f),
@@ -518,8 +523,16 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
     });
     assert_eq!(
         cells,
-        [Some(*start_cap), Some(*end_cap)],
-        "the row names the start cap, then the end cap: {row:?}"
+        [Some(*start_cap); 2],
+        "the row names the one cap twice: {row:?}"
+    );
+    let merge = &closing.merge;
+    assert!(
+        merge
+            .groups
+            .iter()
+            .any(|g| g.kept == *start_cap && g.absorbed.len() == 1),
+        "one cap absorbed the other: {merge:?}"
     );
 }
 
