@@ -16,3 +16,12 @@ lines; `Embedded` asks dropped for the window cut).
 | `band_turn_overrun_fillet_model::the_model_…` | 67 E 4 R, plane `2v1` `Local` | same; the cell now reaches `present_plane_corner` and refuses at `leaves_line` (rises 6.2e-15 … 4.4e-17 at depth 17–24, band 1e-9) |
 | `reach_split_gate_window::a_cut_clear_…` | 621 E 69 R (47 min) | 621 E 69 R (47 min); plane `3v1` × torus `4v1` (3 asks) read, its solid now refusing at plane `3v1` × plane `8v3` across the short line `13v1` between corners `3v1`, `9v1` (2 asks); every other exit the same |
 | `split_section_rings::a_plane_through_a_seam_corner_…` | 19 asks in 15 min, then cut off; its refusals `split:unparted` | not run |
+
+## Tour walk (`demos/tour`, `embed_walk`, release)
+
+Before: main at `3a83e0811` (the lane's merge parent). After: the lane at
+`b667d58cb`. `walk-before.txt` / `walk-after.txt`. 82 of 85 hold both
+times; `bench`, `bench60`, `bench90` `Crosses (1v1, 8v1)` both times. No
+verdict moved. Four bodies certify with fewer splits: `tiltedcut_above`
+569 → 541, `tiltedcut_below` 106 → 78, `cutaway_above` 1144 → 1079,
+`cutaway_below` 2272 → 2173.
