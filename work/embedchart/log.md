@@ -185,3 +185,12 @@ Fix pass: `session_01BJC3B1ZyPnwH8R2DXfFzdU`, brief `briefs/fix-chart-image.md` 
 **Dispatched**: `embedchart/fold-back`, stacked on 8050. It opens as a draft PR until 8050 lands. Row `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it` (P0, M, **dual**). Session `session_01BJC3B3apJY9rjauESg8y8T`, brief `briefs/fold-back.md` (`37185ff089`).
 
 The chart-image reviewer and designer sessions are archived. Reviews still running: 8044 A, 8049 A, and both of 8053. The clip-end-cover fix pass is running. node-corner (PR 8052) is still at work.
+
+## 2026-12-03 02:45Z — three units reviewed, fix passes dispatched
+
+All three came back APPROVE-WITH-FIXES from both reviewers, with no false certificate.
+- **sphere-corner (PR 8049)**: fixes are a soundness row on the meridian arm (an azimuth-rate sign flip certifies a reflex corner and no row reds), the unpinned turn shift and guards, an independent oracle, `OnSphere` marked interim, one unread-corner predicate, one pole constant, stale docs, and a merge of main (PR 7974's `Stuck`). Session `session_01BJC3B4w7Tsj44Gfsy1jMiQ`, brief `briefs/fix-sphere-corner.md` (`a23931f1f4`).
+- **torus-wall-corner (PR 8053)**: `run_params` reads `line_onward`'s share (a chart length) as an edge fraction (only costs refusals); `R`'s `u` hull, the two-wall zero's parameters and `whole_turn` are unpinned; docs rotted; the census claim is restated as measured. A merge of main against PR 8028's `GraphRun` and PR 7974's `Stuck`. Session `session_01BJC3B4nb1gHTzcp21HFMBb`, brief `briefs/fix-torus-wall-corner.md`.
+- **unparted-vertex (PR 8044)**: a ground-truth random-corner row (the one that reds on an off-axis sphere), the tangent case pinned for its reason, a wrong test comment, `Along::of`'s doc, one Gordan solver, a circle with no frame, and an `f64`/`Interval` budget split on one mirrored pose (fix or file). Session `session_01BJC3B2JitqiUc55yMJWobs`, brief `briefs/fix-unparted-vertex.md`.
+
+The six reviewer sessions are archived. Still running: the clip-end-cover and chart-image fix passes, fold-back, node-corner (PR 8052).
