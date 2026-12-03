@@ -2,11 +2,12 @@
 id: a-cylinders-whole-turn-window-leaves-a-sliver-past-its-ruling-at-an-arcs-end-vertex
 kind: issue
 title: A cylinder face's walk window is its whole turn, so the cell past a shared ruling is a sliver; where the shared cell there is an arc's end vertex no heading reaches it, and the rounded octagon refuses at Interval
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P0
 cost: M
 refs: [three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced, the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam]
+branch: embedsmooth/cylinder-window
 ---
 
 
