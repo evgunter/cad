@@ -2693,3 +2693,13 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The PR is also dirty again.
   - **To attribute:** the sweep `a_ruling_lying_on_a_wall` fast-set bar (5.77 s).
   - All three were sent back to the lane.
+- 2026-12-03 03:20 — **U4d × 8039 (SPLICE's stretch reading): ruling D.**
+  - **The fork:** 8039 rewrote `joined_on_face` around `read_run` over `Body<T>`, reading the root at T. Under ruling C a searched root has no T, and there is no Body lowering.
+  - **D:**
+    - solved roots read exactly as 8039 does;
+    - a proposed root whose run the ball guard does not clear refuses typed (`Unbuilt`, routed to a filed issue).
+  - **Condition:** stop if any row moves from an answer to a refusal under D.
+  - **Rejected:**
+    - B, a `T::Value → T` door: a new re-entry door against DL5.3 and the from-f64 gate, which is Ev's call.
+    - A (the reader inside `Place::decide`, with seal decisions) and C (port to the value channel) are deferred. They are filed as a design fork for designers after the Fable reset on 12-06, per the user's hold on tricky design work.
+  - One reviewer will confirm the merge and D before the merge.
