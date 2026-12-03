@@ -1,0 +1,42 @@
+---
+id: a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner
+kind: issue
+title: A plane face's lens, two edges meeting tangent at both ends with both vertices in one cell (a plane touching a bore's rim), is read by no corner, so the pair refuses Departure
+status: open
+opened: 2026-12-03
+priority: P0
+cost: M
+---
+
+
+## Finding
+
+The residue of `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`
+after the second-order arm (`embedcorner/second-order-arm`). The arm reads
+a kept horn at a plane face's corner (`injective.rs`: `horn_leaves`,
+called from `graph_read` through a `Corner`). A lens has no corner to read:
+`corner_of` returns `None` where the two edges' two common ends are both
+among the cell's local vertices, so the horn reading is never asked.
+
+## Evidence
+
+Measured through the census door on `embedcorner/second-order-arm-measure`
+(`TMP_GATE`), before and after the arm, unchanged:
+
+- `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal`:
+  every solid that refused still refuses `Uncertified { Departure }`, at
+  edges (`6v1`, `12v3`, `14v3`, `9v7`, `16v1`, `15v3`, `22v1`) and at
+  vertex `6v3`.
+- `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal`:
+  the same, at edge `6v1` and vertices `6v3`, `2v1`.
+
+That these exits are the lens and not a second cause beside it is read off
+the parent row's trace (cells holding both vertices of the rim circle and
+the touching ellipse), not re-traced on the arm's head.
+
+## What a fix needs
+
+A lens read at one of its ends with the other end's piece decided onto the
+face's side as `horn_parts` decides it, the piece leaving each vertex taken
+separately (the spike's second pitfall: the hull of the rim circle's
+parameters in the cell encloses `|C′|²` to zero).

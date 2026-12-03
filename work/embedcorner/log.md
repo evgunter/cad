@@ -321,3 +321,4 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
 - **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
 - **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
+- 2026-12-03 — **The second-order arm** (lane `embedcorner/second-order-arm`, stacked on tied-vertex): one arm at a wedge-0/2π edge, at a plane face's kept horn and at a vertex two faces share alone, each levered at tier 3's run. Closes `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` and the parked `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`; files the lens (P0) and a horn on a curved chart (P2). (EMBEDCORNER lane second-order-arm)
