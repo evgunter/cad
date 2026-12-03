@@ -93,7 +93,7 @@ fn rim(r: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -513,7 +513,7 @@ fn rim_at(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }

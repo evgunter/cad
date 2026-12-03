@@ -1678,8 +1678,12 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                         let normal = (tan * g.sin() + w * g.cos()).normalize();
                         let in_plane = normal.cross(w.cross(tan)).normalize();
                         let common = tan.cross(normal.cross(in_plane)).normalize();
-                        let circle =
-                            Curve3::circle(t - in_plane + common * lift, normal, 1.0, in_plane);
+                        let circle = Curve3::circle(
+                            t - in_plane + common * lift,
+                            normal,
+                            geom_core::Size::fixture(1.0),
+                            in_plane,
+                        );
                         for (door, other, span_o, first) in [
                             ("line", &line, (0.0, 4.0), true),
                             ("circle", &circle, (-1.0, 1.0), false),

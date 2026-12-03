@@ -37,7 +37,7 @@ fn an_odd_cone_circle_mints_or_is_a_finding_never_excused() {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, h),
             Vec3::new(0.0, -tilt.sin(), tilt.cos()),
-            h * alpha.tan(),
+            geom_core::Size::fixture(h * alpha.tan()),
             Vec3::new(1.0, 0.0, 0.0),
         );
         match analytic_derive(

@@ -1025,8 +1025,8 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
-            CarrierLaneUnsupported, MovedCircleCollapses,
-            IsoRow, VertexDisagreement, EdgeSection, CornerSection,
+            CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
+            IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
             ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
@@ -2710,8 +2710,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "Section(Carrier)",
                 J::Section {
                     face,
-                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(
-                        payloads::named("ellipse_minor_positive"),
+                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(
+                        geom_core::OrthonormalizeError {
+                            axis: geom_core::OrthoAxis::V,
+                            error: geom_core::UnitVec3Error::Escalated(payloads::named(
+                                "ellipse_frame",
+                            )),
+                        },
                     )),
                 },
             ),
@@ -6360,6 +6365,14 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             (
+                "MovedCircleBeyondRange",
+                R::MovedCircleBeyondRange {
+                    edge,
+                    distance: f64::MAX,
+                    refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+                },
+            ),
+            (
                 "IsoRow",
                 R::IsoRow {
                     edge,
@@ -6370,6 +6383,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "VertexDisagreement",
                 R::VertexDisagreement { vertex, gap: 0.01 },
             ),
+            ("VertexBeyondRange", R::VertexBeyondRange { vertex }),
             (
                 "EdgeSection",
                 R::EdgeSection {

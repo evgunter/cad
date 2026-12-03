@@ -16,7 +16,7 @@ fn circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     )
 }
@@ -24,8 +24,8 @@ fn circle() -> Curve3<f64> {
 fn ellipse(a: f64, b: f64) -> Curve3<f64> {
     Curve3::Ellipse(crate::Ellipse::new(
         crate::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -757,7 +757,7 @@ fn a_box_about_the_arcs_end_ray_reads_a_floor_no_lower_than_the_clearance() {
     let c: Curve3<geom_core::Interval> = Curve3::circle(
         boxed(Point3::new(0.0, 0.0, 1.0), 0.0),
         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-        iv(2.0),
+        geom_core::Size::fixture(iv(2.0)),
         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
     );
     let span = (iv(0.0), iv(FRAC_PI_2));
@@ -805,8 +805,8 @@ fn a_foot_over_an_interval_is_no_farther_than_its_ends() {
             Vec3::new(0.0, 0.866_025_403_784_438_5, -0.5),
             Vec3::new(0.0, 0.5, 0.866_025_403_784_438_5),
         ),
-        2.0,
-        1.0,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
     ));
     let span = (-FRAC_PI_2, FRAC_PI_2 - 0.4);
     let q = Point3::new(

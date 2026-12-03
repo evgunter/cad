@@ -439,7 +439,7 @@ mod tests {
             let arc = geom::Curve3::circle(
                 Point3::origin(),
                 geom_core::Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 geom_core::Vec3::unit_x(),
             );
             let spec = geom_brep::EdgeCurveSpec::arc_of_circle(arc.clone(), t0, t1).unwrap();
