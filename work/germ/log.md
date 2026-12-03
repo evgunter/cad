@@ -2669,3 +2669,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
 - 2026-12-03 01:32 — **S3c merged:** PR 8043 at `3a83e081140`, head `99d6da1ec1`. The last commit is work/ only (the Drift-weakening issue, P3). The code is as confirmed at `5cdb62d98`. The lane is archived.
 - 2026-12-03 01:33 — **S5 dispatched:** Opus, no draw (Fable outage, rule 12). Session `session_01BJC3B5WJFLMvBuL5jCWq3X`, branch `germ/sizes-s5`. Tier: dual.
   - The brief carries the stage lessons: mint on the held numbers, the proven-≥0 zero argument, invariants not silent arms, mutant tables, a no-weakening measure for changed fuzz, named format arguments, and a hosted-CI ledger before the freeze.
+- 2026-12-03 — **U4d R2 confirm (Opus): CONFIRMED-WITH-NOTES** `f5413541`. All 10 Required items are fixed or disclosed; all mutants are red, including M6.
+  - **N1:** deviation 5's reason is false. `Margin::of(..).less(f64)` gives a cheap box reject; a sketch compiles and 30/30 rows pass.
+  - **N2:** `curve_face_lift_slope` decides a slope on the metre band, so the refusal depends on the parameterization (knots over [0, 1e10] refuse at Dual64). Fix: decide it as a sign.
+  - **N3:** stale body prose.
+  - Awaiting R1.
