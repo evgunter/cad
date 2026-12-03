@@ -1386,3 +1386,46 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
     );
     assert!(!run.off_face(), "the span crosses into the face");
 }
+
+/// Review 8039 r3: a span from the edge hugging it in the band's gap,
+/// bulging deep into the face between two doubling probes, hugging again
+/// and leaving into the face. It lies on the face throughout.
+#[test]
+fn review_8039_hug_and_bulge_is_not_off() {
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let esc = band().escalate();
+    let mut read = Vec::new();
+    for h in [0.3, 0.6, 0.9] {
+        for bulge in [2.0, 20.0, 1e4] {
+            let y = -h * esc;
+            let pts = vec![
+                Point3::new(0.5, 0.0, 0.0),
+                Point3::new(0.501, y, 0.0),
+                Point3::new(0.5015, -bulge * esc, 0.0),
+                Point3::new(0.502, y, 0.0),
+                Point3::new(0.5030, y, 0.0),
+                Point3::new(0.6, -0.1, 0.0),
+            ];
+            let c = polyline(pts);
+            for i in 0..40 {
+                let t1 = 3.0 + f64::from(i) * 0.05;
+                let got = off_face(&body, face, &surface, &c, (0.0, t1), band());
+                if matches!(got, Ok(true)) {
+                    read.push((h, bulge, t1));
+                }
+            }
+        }
+    }
+    assert!(read.is_empty(), "spans on the face read off it: {read:?}");
+}
