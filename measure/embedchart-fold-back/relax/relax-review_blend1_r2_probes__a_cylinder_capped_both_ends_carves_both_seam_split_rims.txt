@@ -1,0 +1,13 @@
+
+running 1 test
+test review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims ... TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 1481, violated: 0, within: 0, refused: 0, splits: 1474, outside: 56, certified: 329, by_kind: 4, abandoned: 0 } ms=636
+TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 1481, violated: 0, within: 0, refused: 0, splits: 1474, outside: 56, certified: 329, by_kind: 4, abandoned: 0 } ms=628
+TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 2166, violated: 0, within: 0, refused: 0, splits: 2157, outside: 112, certified: 465, by_kind: 5, abandoned: 0 } ms=1209
+TMPGATE test=review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 2166, violated: 0, within: 0, refused: 0, splits: 2157, outside: 112, certified: 465, by_kind: 5, abandoned: 0 } ms=1182
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 3.71s
+

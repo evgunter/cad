@@ -1,0 +1,37 @@
+
+running 1 test
+test a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_between_their_cones ... [verdict-read] the wedge whole at f64: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) })
+
+thread 'a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_between_their_cones' (18513) panicked at crates/sweep/tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:288:9:
+assertion `left == right` failed: the wedge at f64: by its two cones
+  left: [FaceKey(1v1), FaceKey(9v1)]
+ right: [FaceKey(4v1), FaceKey(9v1)]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<alloc::vec::Vec<topo::entity::FaceKey>, alloc::vec::Vec<topo::entity::FaceKey>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: at<f64>
+             at ./tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:288:9
+   5: the_hollows_refuse_whole_at_the_depth_budget_between_their_cones
+             at ./tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:290:5
+   6: {closure#0}
+             at ./tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:276:70
+   7: call_once<all::a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_between_their_cones::{closure_env#0}, ()>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+
+failures:
+
+failures:
+    a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_between_their_cones
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 5.86s
+

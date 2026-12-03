@@ -1,0 +1,105 @@
+
+running 1 test
+test split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole ... TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 66, violated: 0, within: 0, refused: 0, splits: 57, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 66, violated: 0, within: 0, refused: 0, splits: 57, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 68, violated: 0, within: 0, refused: 0, splits: 43, outside: 0, certified: 42, by_kind: 8, abandoned: 0 } ms=21
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 20, discharged: 86, violated: 0, within: 0, refused: 0, splits: 66, outside: 0, certified: 34, by_kind: 6, abandoned: 0 } ms=31
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 76, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=19
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 76, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=19
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 72, violated: 0, within: 0, refused: 0, splits: 47, outside: 0, certified: 42, by_kind: 8, abandoned: 0 } ms=22
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 66, violated: 0, within: 0, refused: 0, splits: 57, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 66, violated: 0, within: 0, refused: 0, splits: 57, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 68, violated: 0, within: 0, refused: 0, splits: 43, outside: 0, certified: 42, by_kind: 8, abandoned: 0 } ms=21
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 68, violated: 0, within: 0, refused: 0, splits: 43, outside: 0, certified: 42, by_kind: 8, abandoned: 0 } ms=21
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.3383030695326872, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.3383030695326872, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.3383030695326872, 0.21559590728975042))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.3383030695326872, 0.21559590728975042))
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 147, violated: 0, within: 0, refused: 0, splits: 126, outside: 2, certified: 40, by_kind: 7, abandoned: 0 } ms=116
+TMPRELAX moved face=FaceKey(9v3) column=U cell=((0.7853981633974484, 1.5707963267948968), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(9v3) column=U cell=((0.7853981633974484, 1.5707963267948968), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(12v5) column=U cell=((4.712388980384691, 5.497787143782139), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(12v5) column=U cell=((4.712388980384691, 5.497787143782139), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(9v3) column=U cell=((0.7853981633974484, 1.5707963267948968), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(9v3) column=U cell=((0.7853981633974484, 1.5707963267948968), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(9v3) column=U cell=((0.7853981633974484, 1.5707963267948968), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(12v5) column=U cell=((4.712388980384691, 5.497787143782139), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(12v5) column=U cell=((4.712388980384691, 5.497787143782139), (0.49999999999999645, 1.7499999999999982))
+TMPRELAX moved face=FaceKey(12v5) column=U cell=((4.712388980384691, 5.497787143782139), (0.49999999999999645, 1.7499999999999982))
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 1125, violated: 0, within: 0, refused: 0, splits: 1098, outside: 112, certified: 220, by_kind: 8, abandoned: 0 } ms=619
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 20, discharged: 86, violated: 0, within: 0, refused: 0, splits: 66, outside: 0, certified: 34, by_kind: 6, abandoned: 0 } ms=31
+TMPRELAX moved face=FaceKey(8v3) column=V cell=((0.32104630796716455, 0.6605231539835825), (-0.4735317487087466, -0.23676587435437332))
+TMPRELAX moved face=FaceKey(8v3) column=V cell=((0.32104630796716455, 0.6605231539835825), (0.2367658743543732, 0.4735317487087465))
+TMPRELAX moved face=FaceKey(8v3) column=V cell=((0.32104630796716455, 0.6605231539835825), (-0.4735317487087466, -0.23676587435437332))
+TMPRELAX moved face=FaceKey(8v3) column=V cell=((0.32104630796716455, 0.6605231539835825), (0.2367658743543732, 0.4735317487087465))
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 20, discharged: 474, violated: 0, within: 0, refused: 0, splits: 454, outside: 26, certified: 124, by_kind: 6, abandoned: 0 } ms=396
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 13, discharged: 209, violated: 0, within: 0, refused: 0, splits: 196, outside: 8, certified: 66, by_kind: 5, abandoned: 0 } ms=251
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 72, violated: 0, within: 0, refused: 0, splits: 47, outside: 0, certified: 42, by_kind: 8, abandoned: 0 } ms=21
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974942), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-2.220446049250313e-16, 0.9999999999999999), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974942), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974942), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-2.220446049250313e-16, 0.9999999999999999), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-2.220446049250313e-16, 0.9999999999999999), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-2.220446049250313e-16, 0.9999999999999999), (-0.33830306953268724, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-2.220446049250313e-16, 0.9999999999999999), (-0.33830306953268724, 0.2155959072897503))
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(11v3) b=FaceKey(17v3)
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(11v3), b: FaceKey(17v3), shared: Edge(EdgeKey(42v1)), arm: Departure }) receipt=CellReceipt { candidates: 26, discharged: 19051, violated: 0, within: 0, refused: 1, splits: 28351, outside: 1348, certified: 35, by_kind: 8, abandoned: 9325 } ms=29012
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v3) b=FaceKey(12v5)
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(9v3), b: FaceKey(12v5), shared: Edge(EdgeKey(29v3)), arm: Departure }) receipt=CellReceipt { candidates: 26, discharged: 19062, violated: 0, within: 0, refused: 1, splits: 28361, outside: 1402, certified: 40, by_kind: 8, abandoned: 9324 } ms=29229
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 68, violated: 0, within: 0, refused: 0, splits: 43, outside: 0, certified: 42, by_kind: 8, abandoned: 0 } ms=21
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.8922020463551248, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(11v3) column=U cell=((5.497787143782139, 6.283185307179587), (2.3750000000000027, 3.0000000000000044))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (-0.9999999999999998, 4.440892098500626e-16))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.1077979536448748, -0.21559590728974964), (4.440892098500626e-16, 1.0000000000000007))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.33830306953268724, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.33830306953268724, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(11v3) column=U cell=((-5e-324, 0.7853981633974484), (2.3750000000000027, 3.0000000000000044))
+TMPRELAX moved face=FaceKey(11v3) column=U cell=((5.497787143782139, 6.283185307179587), (2.3750000000000027, 3.0000000000000044))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-1.0000000000000007, -4.440892098500626e-16), (-0.33830306953268724, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(8v7) column=U cell=((-4.440892098500626e-16, 0.9999999999999998), (-0.33830306953268724, 0.2155959072897503))
+TMPRELAX moved face=FaceKey(11v3) column=U cell=((-5e-324, 0.7853981633974484), (2.3750000000000027, 3.0000000000000044))
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(11v3) b=FaceKey(17v3)
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(11v3), b: FaceKey(17v3), shared: Edge(EdgeKey(42v1)), arm: Departure }) receipt=CellReceipt { candidates: 26, discharged: 20486, violated: 0, within: 0, refused: 1, splits: 29103, outside: 1387, certified: 38, by_kind: 8, abandoned: 8642 } ms=28993
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(9v3) b=FaceKey(12v5)
+TMPGATE test=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(9v3), b: FaceKey(12v5), shared: Edge(EdgeKey(29v3)), arm: Departure }) receipt=CellReceipt { candidates: 26, discharged: 20507, violated: 0, within: 0, refused: 1, splits: 29124, outside: 1430, certified: 55, by_kind: 8, abandoned: 8642 } ms=29740
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 118.78s
+

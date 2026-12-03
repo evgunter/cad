@@ -1,0 +1,7 @@
+
+running 1 test
+test s16_box_soundness::a_body_beside_the_cylinder_is_still_cleared_by_containment ... TMPGATE test=s16_box_soundness::a_body_beside_the_cylinder_is_still_cleared_by_containment door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 199, violated: 0, within: 0, refused: 0, splits: 185, outside: 80, certified: 16, by_kind: 5, abandoned: 0 } ms=43
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.05s
+

@@ -1,0 +1,6 @@
+
+running 1 test
+test wire_loft_end_profile_lift::interval::the_cone_loft_refuses_at_the_carriers_door_at_interval ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.00s
+

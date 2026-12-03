@@ -1,0 +1,38 @@
+
+running 1 test
+test shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack ... [r1] sphere-capped cone: apex_y -0.125, images (0.023670761717614595, 0.0018948095705963591, 0.03125) (0.05492076171761459, 0.12689480957059635, 0.0625), spheres c0=-0.10889411864993057 R0=0.11328941511255655 c1=-0.10889411864993187 R1=0.24210061697366325
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+[r1] widening upward (above apex): faces ["Sphere", "Cone", "Sphere"]
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+[r1] widening upward (above apex) d=-0.0078125 chosen=true: BUILT volume 0.007029230599588096 -> 0.006756725698643151, tier3 Ok(())
+[r1]   minted Cone { frame: Frame { origin: Point3 { x: 0.0, y: -0.09278823729986202, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   want   Cone { frame: Frame { origin: Point3 { x: 0.0, y: -0.09278823729986202, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   closed form 0.006756725698643152
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+[r1] widening upward (above apex) d=0.0078125 chosen=false: BUILT volume 0.007029230599588096 -> 0.007349725920022848, tier3 Ok(())
+[r1]   minted Cone { frame: Frame { origin: Point3 { x: 0.0, y: -0.15721176270013798, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   want   Cone { frame: Frame { origin: Point3 { x: 0.0, y: -0.15721176270013798, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   closed form 0.007349725920022847
+[r1] sphere-capped cone: apex_y 0.25, images (0.05492076171761459, -0.0018948095705963452, 0.0625) (0.023670761717614595, 0.12310519042940364, 0.03125), spheres c0=0.23389411864993187 R0=0.24210061697366325 c1=0.23389411864993018 R1=0.11328941511255618
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+[r1] narrowing upward (below apex): faces ["Sphere", "Cone", "Sphere"]
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+[r1] narrowing upward (below apex) d=-0.0078125 chosen=true: BUILT volume 0.007029230599588034 -> 0.0067567256986430894, tier3 Ok(())
+[r1]   minted Cone { frame: Frame { origin: Point3 { x: 0.0, y: 0.21778823729986202, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   want   Cone { frame: Frame { origin: Point3 { x: 0.0, y: 0.21778823729986202, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   closed form 0.00675672569864309
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=shell6_r1_probes::r1_per_chart_cone_offset_reachability_attack door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+[r1] narrowing upward (below apex) d=0.0078125 chosen=false: BUILT volume 0.007029230599588034 -> 0.007349725920022784, tier3 Ok(())
+[r1]   minted Cone { frame: Frame { origin: Point3 { x: 0.0, y: 0.282211762700138, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   want   Cone { frame: Frame { origin: Point3 { x: 0.0, y: 0.282211762700138, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.24497866312686414 }
+[r1]   closed form 0.0073497259200227885
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.07s
+

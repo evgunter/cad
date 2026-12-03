@@ -1,0 +1,16 @@
+
+running 1 test
+test shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows ... TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 90, violated: 0, within: 0, refused: 0, splits: 76, outside: 0, certified: 30, by_kind: 5, abandoned: 0 } ms=107
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 90, violated: 0, within: 0, refused: 0, splits: 76, outside: 0, certified: 30, by_kind: 5, abandoned: 0 } ms=35
+TMPREFUSE site=refuse depth=6 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) receipt=CellReceipt { candidates: 39, discharged: 287, violated: 0, within: 0, refused: 1, splits: 547, outside: 0, certified: 43, by_kind: 10, abandoned: 298 } ms=239
+TMPREFUSE site=refuse depth=6 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) receipt=CellReceipt { candidates: 39, discharged: 287, violated: 0, within: 0, refused: 1, splits: 547, outside: 0, certified: 43, by_kind: 10, abandoned: 298 } ms=231
+[measured] the three-quarter frustum: volume 0.6180772974681563 ± 0.000000000157977191808396, oracle 0.6180772974645259
+TMPREFUSE site=refuse depth=6 r=Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }
+TMPGATE test=shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(9v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) receipt=CellReceipt { candidates: 39, discharged: 287, violated: 0, within: 0, refused: 1, splits: 547, outside: 0, certified: 43, by_kind: 10, abandoned: 298 } ms=163
+[measured] the three-quarter frustum: area 24.73874016805321 oracle 24.738740167748887 pad 9.024997527085077e-9
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.89s
+

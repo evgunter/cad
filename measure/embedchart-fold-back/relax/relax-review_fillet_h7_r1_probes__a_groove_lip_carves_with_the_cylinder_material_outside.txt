@@ -1,0 +1,12 @@
+
+running 1 test
+test review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside ... TMPGATE test=review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 95, violated: 0, within: 0, refused: 0, splits: 68, outside: 0, certified: 40, by_kind: 8, abandoned: 0 } ms=16
+TMPGATE test=review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 95, violated: 0, within: 0, refused: 0, splits: 68, outside: 0, certified: 40, by_kind: 8, abandoned: 0 } ms=16
+TMPGATE test=review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 95, violated: 0, within: 0, refused: 0, splits: 68, outside: 0, certified: 40, by_kind: 8, abandoned: 0 } ms=16
+TMPGATE test=review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 95, violated: 0, within: 0, refused: 0, splits: 68, outside: 0, certified: 40, by_kind: 8, abandoned: 0 } ms=16
+TMPGATE test=review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 504, violated: 0, within: 0, refused: 0, splits: 467, outside: 32, certified: 152, by_kind: 10, abandoned: 0 } ms=77
+TMPGATE test=review_fillet_h7_r1_probes::a_groove_lip_carves_with_the_cylinder_material_outside door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 504, violated: 0, within: 0, refused: 0, splits: 467, outside: 32, certified: 152, by_kind: 10, abandoned: 0 } ms=77
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.24s
+

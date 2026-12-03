@@ -1,0 +1,240 @@
+
+running 1 test
+test review_5956_r2_probes::r2_cone_on_a_cylinder ... TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=6
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 352, violated: 0, within: 0, refused: 0, splits: 346, outside: 11, certified: 89, by_kind: 3, abandoned: 0 } ms=189
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) receipt=CellReceipt { candidates: 8, discharged: 4, violated: 0, within: 0, refused: 1, splits: 1, outside: 0, certified: 0, by_kind: 4, abandoned: 4 } ms=5
+TMPRELAX moved face=FaceKey(9v3) column=V cell=((-1.5543122344752205e-15, 0.6598882358936207), (0.6793726513807586, 1.0190589770711393))
+TMPRELAX moved face=FaceKey(9v3) column=V cell=((-1.5543122344752205e-15, 0.6598882358936207), (0.6793726513807586, 1.0190589770711393))
+TMPRELAX moved face=FaceKey(9v3) column=V cell=((-1.5543122344752205e-15, 0.6598882358936207), (0.6793726513807586, 1.0190589770711393))
+TMPRELAX moved face=FaceKey(9v3) column=V cell=((-1.5543122344752205e-15, 0.6598882358936207), (0.6793726513807586, 1.0190589770711393))
+TMPRELAX moved face=FaceKey(9v3) column=V cell=((-1.5543122344752205e-15, 0.6598882358936207), (0.6793726513807586, 1.0190589770711393))
+TMPRELAX moved face=FaceKey(9v3) column=V cell=((-1.5543122344752205e-15, 0.6598882358936207), (0.6793726513807586, 1.0190589770711393))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 266, violated: 0, within: 0, refused: 0, splits: 260, outside: 15, certified: 46, by_kind: 3, abandoned: 0 } ms=172
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(6v7)), arm: Departure }) receipt=CellReceipt { candidates: 8, discharged: 4, violated: 0, within: 0, refused: 1, splits: 1, outside: 0, certified: 0, by_kind: 4, abandoned: 4 } ms=5
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 322, violated: 0, within: 0, refused: 0, splits: 316, outside: 5, certified: 91, by_kind: 3, abandoned: 0 } ms=137
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 114, violated: 0, within: 0, refused: 0, splits: 106, outside: 1, certified: 39, by_kind: 4, abandoned: 0 } ms=80
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 197, violated: 0, within: 0, refused: 0, splits: 191, outside: 8, certified: 40, by_kind: 3, abandoned: 0 } ms=82
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 111, violated: 0, within: 0, refused: 0, splits: 103, outside: 4, certified: 34, by_kind: 4, abandoned: 0 } ms=69
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 300, violated: 0, within: 0, refused: 0, splits: 294, outside: 10, certified: 85, by_kind: 3, abandoned: 0 } ms=156
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 130, violated: 0, within: 0, refused: 0, splits: 122, outside: 2, certified: 42, by_kind: 4, abandoned: 0 } ms=87
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 259, violated: 0, within: 0, refused: 0, splits: 253, outside: 7, certified: 58, by_kind: 3, abandoned: 0 } ms=86
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 195, violated: 0, within: 0, refused: 0, splits: 187, outside: 6, certified: 68, by_kind: 4, abandoned: 0 } ms=107
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 229, violated: 0, within: 0, refused: 0, splits: 223, outside: 20, certified: 44, by_kind: 3, abandoned: 0 } ms=96
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 127, violated: 0, within: 0, refused: 0, splits: 119, outside: 8, certified: 46, by_kind: 4, abandoned: 0 } ms=70
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 209, violated: 0, within: 0, refused: 0, splits: 200, outside: 20, certified: 51, by_kind: 4, abandoned: 0 } ms=135
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 141, violated: 0, within: 0, refused: 0, splits: 132, outside: 2, certified: 51, by_kind: 4, abandoned: 0 } ms=107
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 144, violated: 0, within: 0, refused: 0, splits: 135, outside: 14, certified: 48, by_kind: 4, abandoned: 0 } ms=109
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 155, violated: 0, within: 0, refused: 0, splits: 146, outside: 12, certified: 48, by_kind: 4, abandoned: 0 } ms=134
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((1.0440943432703815, 1.5661415149055733), (-1.0101734774687403, 4.662936703425664e-15))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((1.0440943432703815, 1.5661415149055733), (-1.0101734774687403, 4.662936703425664e-15))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 216, violated: 0, within: 0, refused: 0, splits: 207, outside: 18, certified: 52, by_kind: 4, abandoned: 0 } ms=187
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((1.0440943432703815, 1.5661415149055733), (-4.662936703425664e-15, 1.0101734774687403))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((1.0440943432703815, 1.5661415149055733), (-4.662936703425664e-15, 1.0101734774687403))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 49, by_kind: 4, abandoned: 0 } ms=120
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((1.0440943432703813, 1.5661415149055729), (-1.0101734774687403, 4.440892098500633e-15))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((1.0440943432703813, 1.5661415149055729), (-1.0101734774687403, 4.440892098500633e-15))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((1.0440943432703813, 1.5661415149055729), (-1.0101734774687403, 4.440892098500633e-15))
+TMPRELAX moved face=FaceKey(5v7) column=U cell=((2.3561944901923453, 3.1415926535897936), (-1.000000000000004, -0.5000000000000012))
+TMPRELAX moved face=FaceKey(5v7) column=U cell=((2.3561944901923453, 3.1415926535897936), (-1.000000000000004, -0.5000000000000012))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 163, violated: 0, within: 0, refused: 0, splits: 154, outside: 11, certified: 51, by_kind: 4, abandoned: 0 } ms=189
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((1.0440943432703813, 1.5661415149055729), (-4.440892098500633e-15, 1.0101734774687403))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((1.0440943432703813, 1.5661415149055729), (-4.440892098500633e-15, 1.0101734774687403))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((1.0440943432703813, 1.5661415149055729), (-4.440892098500633e-15, 1.0101734774687403))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 159, violated: 0, within: 0, refused: 0, splits: 150, outside: 12, certified: 50, by_kind: 4, abandoned: 0 } ms=143
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.5661415149055733, -1.0440943432703815), (-1.01017347746874, 4.662936703425665e-15))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.5661415149055733, -1.0440943432703815), (-1.01017347746874, 4.662936703425665e-15))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 222, violated: 0, within: 0, refused: 0, splits: 213, outside: 18, certified: 54, by_kind: 4, abandoned: 0 } ms=155
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.5661415149055733, -1.0440943432703818), (-4.662936703425665e-15, 1.01017347746874))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.5661415149055733, -1.0440943432703818), (-4.662936703425665e-15, 1.01017347746874))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 160, violated: 0, within: 0, refused: 0, splits: 151, outside: 0, certified: 49, by_kind: 4, abandoned: 0 } ms=117
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.5661415149055733, -1.0440943432703815), (-1.0101734774687405, 5.329070518200761e-15))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.5661415149055733, -1.0440943432703815), (-1.0101734774687405, 5.329070518200761e-15))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.5661415149055733, -1.0440943432703815), (-1.0101734774687405, 5.329070518200761e-15))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 178, violated: 0, within: 0, refused: 0, splits: 169, outside: 22, certified: 44, by_kind: 4, abandoned: 0 } ms=126
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.5661415149055733, -1.0440943432703818), (-5.329070518200761e-15, 1.0101734774687405))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.5661415149055733, -1.0440943432703818), (-5.329070518200761e-15, 1.0101734774687405))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 149, violated: 0, within: 0, refused: 0, splits: 140, outside: 10, certified: 45, by_kind: 4, abandoned: 0 } ms=106
+TMPRELAX moved face=FaceKey(6v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.500000000000001))
+TMPRELAX moved face=FaceKey(6v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.500000000000001))
+TMPRELAX moved face=FaceKey(6v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.500000000000001))
+TMPRELAX moved face=FaceKey(6v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.500000000000001))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 182, violated: 0, within: 0, refused: 0, splits: 173, outside: 15, certified: 57, by_kind: 4, abandoned: 0 } ms=167
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((-5e-324, 0.7853981633974484), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((-5e-324, 0.7853981633974484), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((3.1415926535897936, 3.9269908169872423), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((-5e-324, 0.7853981633974484), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((3.1415926535897936, 3.9269908169872423), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((-5e-324, 0.7853981633974484), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((3.1415926535897936, 3.9269908169872423), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((-5e-324, 0.7853981633974484), (-0.500000000000001, 1.9984014443252818e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((3.1415926535897936, 3.9269908169872423), (-0.500000000000001, 1.9984014443252818e-15))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 172, violated: 0, within: 0, refused: 0, splits: 163, outside: 13, certified: 57, by_kind: 4, abandoned: 0 } ms=167
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 181, violated: 0, within: 0, refused: 0, splits: 172, outside: 0, certified: 66, by_kind: 4, abandoned: 0 } ms=104
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 162, violated: 0, within: 0, refused: 0, splits: 153, outside: 8, certified: 62, by_kind: 4, abandoned: 0 } ms=109
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 138, violated: 0, within: 0, refused: 0, splits: 129, outside: 16, certified: 46, by_kind: 4, abandoned: 0 } ms=91
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 128, violated: 0, within: 0, refused: 0, splits: 119, outside: 16, certified: 47, by_kind: 4, abandoned: 0 } ms=89
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 171, violated: 0, within: 0, refused: 0, splits: 162, outside: 0, certified: 62, by_kind: 4, abandoned: 0 } ms=102
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 157, violated: 0, within: 0, refused: 0, splits: 148, outside: 8, certified: 62, by_kind: 4, abandoned: 0 } ms=111
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060275, 1.0606601700120566), (-2.1213203329530517, -1.0606601664765232))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060275, 1.0606601700120566), (-2.1213203329530517, -1.0606601664765232))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060275, 1.0606601700120566), (-2.1213203329530517, -1.0606601664765232))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060275, 1.0606601700120566), (-2.1213203329530517, -1.0606601664765232))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 153, violated: 0, within: 0, refused: 0, splits: 144, outside: 18, certified: 42, by_kind: 4, abandoned: 0 } ms=110
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060275, 1.0606601700120566), (1.0606601664765232, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060275, 1.0606601700120566), (1.0606601664765232, 2.1213203329530517))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 146, violated: 0, within: 0, refused: 0, splits: 137, outside: 18, certified: 44, by_kind: 4, abandoned: 0 } ms=95
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120566, -0.5303300850060275), (-2.121320332953051, -1.0606601664765227))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120566, -0.5303300850060275), (-2.121320332953051, -1.0606601664765227))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120566, -0.5303300850060275), (-2.121320332953051, -1.0606601664765227))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 203, violated: 0, within: 0, refused: 0, splits: 194, outside: 0, certified: 62, by_kind: 4, abandoned: 0 } ms=121
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120568, -0.5303300850060277), (1.0606601664765227, 2.121320332953051))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120568, -0.5303300850060277), (1.0606601664765227, 2.121320332953051))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120568, -0.5303300850060277), (1.0606601664765227, 2.121320332953051))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 163, violated: 0, within: 0, refused: 0, splits: 154, outside: 12, certified: 55, by_kind: 4, abandoned: 0 } ms=118
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120564, -0.5303300850060274), (-2.1213203329530517, -1.0606601664765234))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120564, -0.5303300850060274), (-2.1213203329530517, -1.0606601664765234))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120564, -0.5303300850060274), (-2.1213203329530517, -1.0606601664765234))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120564, -0.5303300850060274), (-2.1213203329530517, -1.0606601664765234))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120564, -0.5303300850060274), (-2.1213203329530517, -1.0606601664765234))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0606601700120564, -0.5303300850060274), (-2.1213203329530517, -1.0606601664765234))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((2.3561944901923453, 3.1415926535897936), (-1.0000000000000036, -0.500000000000001))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((2.3561944901923453, 3.1415926535897936), (-1.0000000000000036, -0.500000000000001))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 157, violated: 0, within: 0, refused: 0, splits: 148, outside: 12, certified: 47, by_kind: 4, abandoned: 0 } ms=106
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0606601700120566, -0.5303300850060276), (1.0606601664765234, 2.1213203329530517))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 6.283185307179587), (-0.500000000000001, 1.5543122344752192e-15))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 6.283185307179587), (-0.500000000000001, 1.5543122344752192e-15))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 148, violated: 0, within: 0, refused: 0, splits: 139, outside: 13, certified: 48, by_kind: 4, abandoned: 0 } ms=108
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060276, 1.0606601700120568), (-2.1213203329530512, -1.060660166476523))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060276, 1.0606601700120568), (-2.1213203329530512, -1.060660166476523))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060276, 1.0606601700120568), (-2.1213203329530512, -1.060660166476523))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060276, 1.0606601700120568), (-2.1213203329530512, -1.060660166476523))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.5303300850060276, 1.0606601700120568), (-2.1213203329530512, -1.060660166476523))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 158, violated: 0, within: 0, refused: 0, splits: 149, outside: 12, certified: 41, by_kind: 4, abandoned: 0 } ms=106
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060276, 1.0606601700120568), (1.060660166476523, 2.1213203329530512))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060276, 1.0606601700120568), (1.060660166476523, 2.1213203329530512))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060276, 1.0606601700120568), (1.060660166476523, 2.1213203329530512))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060276, 1.0606601700120568), (1.060660166476523, 2.1213203329530512))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.5303300850060276, 1.0606601700120568), (1.060660166476523, 2.1213203329530512))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 148, violated: 0, within: 0, refused: 0, splits: 139, outside: 13, certified: 44, by_kind: 4, abandoned: 0 } ms=108
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 119, violated: 0, within: 0, refused: 0, splits: 110, outside: 0, certified: 52, by_kind: 4, abandoned: 0 } ms=18
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 129, violated: 0, within: 0, refused: 0, splits: 120, outside: 0, certified: 50, by_kind: 4, abandoned: 0 } ms=19
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 68, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 65, violated: 0, within: 0, refused: 0, splits: 56, outside: 0, certified: 29, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 107, violated: 0, within: 0, refused: 0, splits: 98, outside: 0, certified: 38, by_kind: 4, abandoned: 0 } ms=16
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 101, violated: 0, within: 0, refused: 0, splits: 92, outside: 0, certified: 38, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 83, violated: 0, within: 0, refused: 0, splits: 74, outside: 1, certified: 31, by_kind: 4, abandoned: 0 } ms=16
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 82, violated: 0, within: 0, refused: 0, splits: 73, outside: 1, certified: 32, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 152, violated: 0, within: 0, refused: 0, splits: 143, outside: 0, certified: 45, by_kind: 4, abandoned: 0 } ms=25
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 143, violated: 0, within: 0, refused: 0, splits: 134, outside: 0, certified: 47, by_kind: 4, abandoned: 0 } ms=25
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 82, violated: 0, within: 0, refused: 0, splits: 73, outside: 4, certified: 26, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 85, violated: 0, within: 0, refused: 0, splits: 76, outside: 4, certified: 29, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 88, violated: 0, within: 0, refused: 0, splits: 79, outside: 4, certified: 30, by_kind: 4, abandoned: 0 } ms=16
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 81, violated: 0, within: 0, refused: 0, splits: 72, outside: 4, certified: 25, by_kind: 4, abandoned: 0 } ms=15
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 141, violated: 0, within: 0, refused: 0, splits: 132, outside: 8, certified: 58, by_kind: 4, abandoned: 0 } ms=117
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 146, violated: 0, within: 0, refused: 0, splits: 137, outside: 2, certified: 54, by_kind: 4, abandoned: 0 } ms=115
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 122, violated: 0, within: 0, refused: 0, splits: 113, outside: 18, certified: 42, by_kind: 4, abandoned: 0 } ms=95
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 129, violated: 0, within: 0, refused: 0, splits: 120, outside: 16, certified: 42, by_kind: 4, abandoned: 0 } ms=110
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 139, violated: 0, within: 0, refused: 0, splits: 130, outside: 8, certified: 58, by_kind: 4, abandoned: 0 } ms=130
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 131, violated: 0, within: 0, refused: 0, splits: 122, outside: 2, certified: 51, by_kind: 4, abandoned: 0 } ms=133
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762177, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762177, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762177, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762177, -1.0604477495881064))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 150, violated: 0, within: 0, refused: 0, splits: 141, outside: 12, certified: 43, by_kind: 4, abandoned: 0 } ms=105
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881064, 2.1208954991762177))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881064, 2.1208954991762177))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 18, certified: 44, by_kind: 4, abandoned: 0 } ms=124
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.060589378503925, -0.5302946892519618), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.060589378503925, -0.5302946892519618), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.060589378503925, -0.5302946892519618), (-2.1208954991762172, -1.0604477495881064))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 159, violated: 0, within: 0, refused: 0, splits: 150, outside: 12, certified: 55, by_kind: 4, abandoned: 0 } ms=122
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.060589378503925, -0.5302946892519618), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.060589378503925, -0.5302946892519618), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.060589378503925, -0.5302946892519618), (1.0604477495881064, 2.1208954991762172))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 192, violated: 0, within: 0, refused: 0, splits: 183, outside: 0, certified: 58, by_kind: 4, abandoned: 0 } ms=137
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0605893785039258, -0.5302946892519621), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0605893785039258, -0.5302946892519621), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0605893785039258, -0.5302946892519621), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0605893785039258, -0.5302946892519621), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0605893785039258, -0.5302946892519621), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((-1.0605893785039258, -0.5302946892519621), (-2.1208954991762172, -1.0604477495881064))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((4.712388980384691, 5.497787143782139), (-0.5000000000000012, 1.5543122344752192e-15))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((2.3561944901923453, 3.1415926535897936), (-0.5000000000000012, 1.5543122344752192e-15))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((4.712388980384691, 5.497787143782139), (-0.5000000000000012, 1.5543122344752192e-15))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((2.3561944901923453, 3.1415926535897936), (-0.5000000000000012, 1.5543122344752192e-15))
+TMPRELAX moved face=FaceKey(1v3) column=U cell=((2.3561944901923453, 3.1415926535897936), (-0.5000000000000012, 1.5543122344752192e-15))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 151, violated: 0, within: 0, refused: 0, splits: 142, outside: 13, certified: 51, by_kind: 4, abandoned: 0 } ms=126
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((-1.0605893785039258, -0.5302946892519621), (1.0604477495881064, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.5000000000000012))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.5000000000000012))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 6.283185307179587), (-1.000000000000004, -0.5000000000000012))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 5.890486225480863), (-1.000000000000004, -0.5000000000000012))
+TMPRELAX moved face=FaceKey(3v1) column=U cell=((5.497787143782139, 5.890486225480863), (-1.000000000000004, -0.5000000000000012))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 161, violated: 0, within: 0, refused: 0, splits: 152, outside: 12, certified: 47, by_kind: 4, abandoned: 0 } ms=124
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762172, -1.0604477495881062))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762172, -1.0604477495881062))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762172, -1.0604477495881062))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762172, -1.0604477495881062))
+TMPRELAX moved face=FaceKey(9v1) column=U cell=((0.530294689251962, 1.0605893785039255), (-2.1208954991762172, -1.0604477495881062))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 147, violated: 0, within: 0, refused: 0, splits: 138, outside: 13, certified: 42, by_kind: 4, abandoned: 0 } ms=115
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881062, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881062, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881062, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881062, 2.1208954991762172))
+TMPRELAX moved face=FaceKey(10v3) column=U cell=((0.530294689251962, 1.0605893785039255), (1.0604477495881062, 2.1208954991762172))
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 159, violated: 0, within: 0, refused: 0, splits: 150, outside: 18, certified: 43, by_kind: 4, abandoned: 0 } ms=126
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 138, violated: 0, within: 0, refused: 0, splits: 130, outside: 10, certified: 42, by_kind: 4, abandoned: 0 } ms=64
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 304, violated: 0, within: 0, refused: 0, splits: 298, outside: 30, certified: 79, by_kind: 3, abandoned: 0 } ms=116
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 143, violated: 0, within: 0, refused: 0, splits: 135, outside: 11, certified: 49, by_kind: 4, abandoned: 0 } ms=74
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 181, violated: 0, within: 0, refused: 0, splits: 175, outside: 24, certified: 45, by_kind: 3, abandoned: 0 } ms=85
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 129, violated: 0, within: 0, refused: 0, splits: 121, outside: 9, certified: 37, by_kind: 4, abandoned: 0 } ms=55
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 262, violated: 0, within: 0, refused: 0, splits: 256, outside: 25, certified: 69, by_kind: 3, abandoned: 0 } ms=91
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 129, violated: 0, within: 0, refused: 0, splits: 121, outside: 10, certified: 46, by_kind: 4, abandoned: 0 } ms=65
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 147, violated: 0, within: 0, refused: 0, splits: 141, outside: 17, certified: 38, by_kind: 3, abandoned: 0 } ms=63
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(9v3), shared: Edge(EdgeKey(10v3)), arm: Departure }
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(9v3), shared: Edge(EdgeKey(10v3)), arm: Departure }) receipt=CellReceipt { candidates: 8, discharged: 4, violated: 0, within: 0, refused: 1, splits: 2, outside: 0, certified: 0, by_kind: 4, abandoned: 5 } ms=7
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 328, violated: 0, within: 0, refused: 0, splits: 322, outside: 19, certified: 88, by_kind: 3, abandoned: 0 } ms=194
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 195, violated: 0, within: 0, refused: 0, splits: 187, outside: 2, certified: 75, by_kind: 4, abandoned: 0 } ms=129
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 258, violated: 0, within: 0, refused: 0, splits: 252, outside: 14, certified: 75, by_kind: 3, abandoned: 0 } ms=108
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 121, violated: 0, within: 0, refused: 0, splits: 113, outside: 1, certified: 40, by_kind: 4, abandoned: 0 } ms=78
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 225, violated: 0, within: 0, refused: 0, splits: 219, outside: 8, certified: 43, by_kind: 3, abandoned: 0 } ms=96
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_5956_r2_probes::r2_cone_on_a_cylinder door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+R2 cone h 1 on a cylinder ε 1e-9: 63/63 landed; refusals []
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 8.74s
+

@@ -1,0 +1,12 @@
+
+running 1 test
+test verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim ... TMPGATE test=verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 9, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 4, by_kind: 4, abandoned: 0 } ms=5
+TMPGATE test=verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 34, discharged: 98, violated: 0, within: 0, refused: 0, splits: 64, outside: 0, certified: 52, by_kind: 10, abandoned: 0 } ms=2
+TMPGATE test=verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 9, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 4, by_kind: 4, abandoned: 0 } ms=5
+TMPGATE test=verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 29, discharged: 29, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 8, by_kind: 8, abandoned: 0 } ms=11
+TMPGATE test=verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 34, discharged: 98, violated: 0, within: 0, refused: 0, splits: 64, outside: 0, certified: 52, by_kind: 10, abandoned: 0 } ms=2
+TMPGATE test=verbs_shell::a_designated_face_with_a_hole_records_its_promoted_rim door=validate f64 solid=SolidKey(1v1) faces=20 verdict=Embedded receipt=CellReceipt { candidates: 81, discharged: 646, violated: 0, within: 0, refused: 0, splits: 565, outside: 176, certified: 100, by_kind: 20, abandoned: 0 } ms=12
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.06s
+

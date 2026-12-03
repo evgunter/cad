@@ -1,0 +1,8 @@
+
+running 1 test
+test a_swept_cusp_is_legal_at_rest::a_hole_cusp_extrudes_to_a_legal_slit ... TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }
+TMPGATE test=a_swept_cusp_is_legal_at_rest::a_hole_cusp_extrudes_to_a_legal_slit door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 32, discharged: 13, violated: 0, within: 0, refused: 1, splits: 16, outside: 0, certified: 4, by_kind: 9, abandoned: 34 } ms=30
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.05s
+

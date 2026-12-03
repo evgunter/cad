@@ -1,0 +1,10 @@
+
+running 1 test
+test self_intersection_proves_injectivity::a_revolved_cone_holds ... TMPGATE test=self_intersection_proves_injectivity::a_revolved_cone_holds door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=1
+[rimscalar] the cone: f64 Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } cornered = 0 | Interval Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } cornered = 0
+[selfx] the cone: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } DischargeWidths { widest: Some(3.0000000000000058), narrowest: Some(3.0000000000000058), deepest: 0 } touching pairs = 1
+[selfx] the cone at Interval: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } DischargeWidths { widest: Some(3.0000000000000093), narrowest: Some(3.0000000000000093), deepest: 0 } touching pairs = 1
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.01s
+

@@ -1,0 +1,8 @@
+
+running 1 test
+test fillet_h5_hostless_rim::a_pole_touching_revolve_builds_its_plane_walls_whole ... TMPGATE test=fillet_h5_hostless_rim::a_pole_touching_revolve_builds_its_plane_walls_whole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 111, violated: 0, within: 0, refused: 0, splits: 103, outside: 0, certified: 38, by_kind: 4, abandoned: 0 } ms=47
+TMPGATE test=fillet_h5_hostless_rim::a_pole_touching_revolve_builds_its_plane_walls_whole door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 8, discharged: 111, violated: 0, within: 0, refused: 0, splits: 103, outside: 0, certified: 38, by_kind: 4, abandoned: 0 } ms=46
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.10s
+

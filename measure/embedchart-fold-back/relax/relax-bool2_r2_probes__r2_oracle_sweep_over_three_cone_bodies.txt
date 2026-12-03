@@ -1,0 +1,10 @@
+
+running 1 test
+test bool2_r2_probes::r2_oracle_sweep_over_three_cone_bodies ... TMPGATE test=bool2_r2_probes::r2_oracle_sweep_over_three_cone_bodies door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=1
+TMPGATE test=bool2_r2_probes::r2_oracle_sweep_over_three_cone_bodies door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+TMPGATE test=bool2_r2_probes::r2_oracle_sweep_over_three_cone_bodies door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 80, violated: 0, within: 0, refused: 0, splits: 70, outside: 1, certified: 39, by_kind: 4, abandoned: 0 } ms=20
+r2 oracle: 1776 points judged, 0 escalations, 0 wrong answers
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.41s
+

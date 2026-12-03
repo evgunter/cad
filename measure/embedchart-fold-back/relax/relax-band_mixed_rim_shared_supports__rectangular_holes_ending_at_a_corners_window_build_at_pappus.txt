@@ -1,0 +1,303 @@
+
+running 1 test
+test band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus ... TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 280, violated: 0, within: 0, refused: 0, splits: 224, outside: 6, certified: 109, by_kind: 14, abandoned: 0 } ms=100
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 280, violated: 0, within: 0, refused: 0, splits: 224, outside: 6, certified: 109, by_kind: 14, abandoned: 0 } ms=142
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4129, violated: 0, within: 0, refused: 0, splits: 3993, outside: 27, certified: 1040, by_kind: 30, abandoned: 0 } ms=1807
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 280, violated: 0, within: 0, refused: 0, splits: 224, outside: 6, certified: 109, by_kind: 14, abandoned: 0 } ms=171
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4129, violated: 0, within: 0, refused: 0, splits: 3993, outside: 27, certified: 1040, by_kind: 30, abandoned: 0 } ms=1572
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 265, violated: 0, within: 0, refused: 0, splits: 209, outside: 6, certified: 102, by_kind: 14, abandoned: 0 } ms=155
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4729, violated: 0, within: 0, refused: 0, splits: 4593, outside: 27, certified: 1224, by_kind: 30, abandoned: 0 } ms=2182
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 265, violated: 0, within: 0, refused: 0, splits: 209, outside: 6, certified: 102, by_kind: 14, abandoned: 0 } ms=108
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4729, violated: 0, within: 0, refused: 0, splits: 4593, outside: 27, certified: 1224, by_kind: 30, abandoned: 0 } ms=2259
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 280, violated: 0, within: 0, refused: 0, splits: 224, outside: 6, certified: 109, by_kind: 14, abandoned: 0 } ms=97
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 280, violated: 0, within: 0, refused: 0, splits: 224, outside: 6, certified: 109, by_kind: 14, abandoned: 0 } ms=97
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4129, violated: 0, within: 0, refused: 0, splits: 3993, outside: 27, certified: 1040, by_kind: 30, abandoned: 0 } ms=1740
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 280, violated: 0, within: 0, refused: 0, splits: 224, outside: 6, certified: 109, by_kind: 14, abandoned: 0 } ms=98
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4129, violated: 0, within: 0, refused: 0, splits: 3993, outside: 27, certified: 1040, by_kind: 30, abandoned: 0 } ms=1636
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 265, violated: 0, within: 0, refused: 0, splits: 209, outside: 6, certified: 102, by_kind: 14, abandoned: 0 } ms=85
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4729, violated: 0, within: 0, refused: 0, splits: 4593, outside: 27, certified: 1224, by_kind: 30, abandoned: 0 } ms=2190
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 265, violated: 0, within: 0, refused: 0, splits: 209, outside: 6, certified: 102, by_kind: 14, abandoned: 0 } ms=147
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 136, discharged: 4729, violated: 0, within: 0, refused: 0, splits: 4593, outside: 27, certified: 1224, by_kind: 30, abandoned: 0 } ms=2104
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 326, violated: 0, within: 0, refused: 0, splits: 268, outside: 17, certified: 115, by_kind: 14, abandoned: 0 } ms=100
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 326, violated: 0, within: 0, refused: 0, splits: 268, outside: 17, certified: 115, by_kind: 14, abandoned: 0 } ms=201
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4149, violated: 0, within: 0, refused: 0, splits: 4011, outside: 32, certified: 1044, by_kind: 30, abandoned: 0 } ms=1573
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 326, violated: 0, within: 0, refused: 0, splits: 268, outside: 17, certified: 115, by_kind: 14, abandoned: 0 } ms=99
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4149, violated: 0, within: 0, refused: 0, splits: 4011, outside: 32, certified: 1044, by_kind: 30, abandoned: 0 } ms=1831
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 311, violated: 0, within: 0, refused: 0, splits: 253, outside: 17, certified: 108, by_kind: 14, abandoned: 0 } ms=193
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4749, violated: 0, within: 0, refused: 0, splits: 4611, outside: 32, certified: 1228, by_kind: 30, abandoned: 0 } ms=2316
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 311, violated: 0, within: 0, refused: 0, splits: 253, outside: 17, certified: 108, by_kind: 14, abandoned: 0 } ms=101
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4749, violated: 0, within: 0, refused: 0, splits: 4611, outside: 32, certified: 1228, by_kind: 30, abandoned: 0 } ms=2279
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 326, violated: 0, within: 0, refused: 0, splits: 268, outside: 17, certified: 115, by_kind: 14, abandoned: 0 } ms=105
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 326, violated: 0, within: 0, refused: 0, splits: 268, outside: 17, certified: 115, by_kind: 14, abandoned: 0 } ms=105
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4149, violated: 0, within: 0, refused: 0, splits: 4011, outside: 32, certified: 1044, by_kind: 30, abandoned: 0 } ms=1688
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 326, violated: 0, within: 0, refused: 0, splits: 268, outside: 17, certified: 115, by_kind: 14, abandoned: 0 } ms=121
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4149, violated: 0, within: 0, refused: 0, splits: 4011, outside: 32, certified: 1044, by_kind: 30, abandoned: 0 } ms=1704
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 311, violated: 0, within: 0, refused: 0, splits: 253, outside: 17, certified: 108, by_kind: 14, abandoned: 0 } ms=100
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4749, violated: 0, within: 0, refused: 0, splits: 4611, outside: 32, certified: 1228, by_kind: 30, abandoned: 0 } ms=2209
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 58, discharged: 311, violated: 0, within: 0, refused: 0, splits: 253, outside: 17, certified: 108, by_kind: 14, abandoned: 0 } ms=96
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 138, discharged: 4749, violated: 0, within: 0, refused: 0, splits: 4611, outside: 32, certified: 1228, by_kind: 30, abandoned: 0 } ms=2195
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 268, violated: 0, within: 0, refused: 0, splits: 212, outside: 0, certified: 108, by_kind: 14, abandoned: 0 } ms=121
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 268, violated: 0, within: 0, refused: 0, splits: 212, outside: 0, certified: 108, by_kind: 14, abandoned: 0 } ms=97
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 148, discharged: 4330, violated: 0, within: 0, refused: 0, splits: 4182, outside: 72, certified: 1068, by_kind: 30, abandoned: 0 } ms=1541
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 268, violated: 0, within: 0, refused: 0, splits: 212, outside: 0, certified: 108, by_kind: 14, abandoned: 0 } ms=99
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 148, discharged: 4330, violated: 0, within: 0, refused: 0, splits: 4182, outside: 72, certified: 1068, by_kind: 30, abandoned: 0 } ms=1603
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 254, violated: 0, within: 0, refused: 0, splits: 198, outside: 0, certified: 102, by_kind: 14, abandoned: 0 } ms=77
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 148, discharged: 4966, violated: 0, within: 0, refused: 0, splits: 4818, outside: 72, certified: 1260, by_kind: 30, abandoned: 0 } ms=2113
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 254, violated: 0, within: 0, refused: 0, splits: 198, outside: 0, certified: 102, by_kind: 14, abandoned: 0 } ms=75
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 148, discharged: 4966, violated: 0, within: 0, refused: 0, splits: 4818, outside: 72, certified: 1260, by_kind: 30, abandoned: 0 } ms=2091
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 262, violated: 0, within: 0, refused: 0, splits: 206, outside: 0, certified: 108, by_kind: 14, abandoned: 0 } ms=94
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 262, violated: 0, within: 0, refused: 0, splits: 206, outside: 0, certified: 108, by_kind: 14, abandoned: 0 } ms=94
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 140, discharged: 4136, violated: 0, within: 0, refused: 0, splits: 3996, outside: 24, certified: 1044, by_kind: 30, abandoned: 0 } ms=1558
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 262, violated: 0, within: 0, refused: 0, splits: 206, outside: 0, certified: 108, by_kind: 14, abandoned: 0 } ms=120
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 140, discharged: 4136, violated: 0, within: 0, refused: 0, splits: 3996, outside: 24, certified: 1044, by_kind: 30, abandoned: 0 } ms=1735
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 248, violated: 0, within: 0, refused: 0, splits: 192, outside: 0, certified: 102, by_kind: 14, abandoned: 0 } ms=77
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 140, discharged: 4736, violated: 0, within: 0, refused: 0, splits: 4596, outside: 24, certified: 1228, by_kind: 30, abandoned: 0 } ms=2111
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 56, discharged: 248, violated: 0, within: 0, refused: 0, splits: 192, outside: 0, certified: 102, by_kind: 14, abandoned: 0 } ms=73
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 140, discharged: 4736, violated: 0, within: 0, refused: 0, splits: 4596, outside: 24, certified: 1228, by_kind: 30, abandoned: 0 } ms=2040
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 52, discharged: 298, violated: 0, within: 0, refused: 0, splits: 246, outside: 0, certified: 122, by_kind: 14, abandoned: 0 } ms=112
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 52, discharged: 298, violated: 0, within: 0, refused: 0, splits: 246, outside: 0, certified: 122, by_kind: 14, abandoned: 0 } ms=112
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 132, discharged: 4156, violated: 0, within: 0, refused: 0, splits: 4024, outside: 24, certified: 1056, by_kind: 30, abandoned: 0 } ms=1517
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(1v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((0.5000000000000003, 1.0000000000000007), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (-0.3000000000000001, 0.0))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPRELAX moved face=FaceKey(2v1) column=V cell=((-1.0000000000000007, -0.5000000000000003), (0.0, 0.3000000000000001))
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 52, discharged: 298, violated: 0, within: 0, refused: 0, splits: 246, outside: 0, certified: 122, by_kind: 14, abandoned: 0 } ms=153
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate f64 solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 132, discharged: 4156, violated: 0, within: 0, refused: 0, splits: 4024, outside: 24, certified: 1056, by_kind: 30, abandoned: 0 } ms=1537
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 52, discharged: 272, violated: 0, within: 0, refused: 0, splits: 220, outside: 0, certified: 116, by_kind: 14, abandoned: 0 } ms=82
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 132, discharged: 4756, violated: 0, within: 0, refused: 0, splits: 4624, outside: 24, certified: 1240, by_kind: 30, abandoned: 0 } ms=2082
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=14 verdict=Embedded receipt=CellReceipt { candidates: 52, discharged: 272, violated: 0, within: 0, refused: 0, splits: 220, outside: 0, certified: 116, by_kind: 14, abandoned: 0 } ms=76
+TMPGATE test=band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus door=validate Interval solid=SolidKey(1v1) faces=30 verdict=Embedded receipt=CellReceipt { candidates: 132, discharged: 4756, violated: 0, within: 0, refused: 0, splits: 4624, outside: 24, certified: 1240, by_kind: 30, abandoned: 0 } ms=2115
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 60.15s
+

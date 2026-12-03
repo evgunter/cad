@@ -1,0 +1,320 @@
+
+running 283 tests
+test injective::by_kind_rows::a_torus_is_injective_by_its_kind_and_decides_no_ring ... ok
+test injective::by_kind_rows::a_spindle_sheet_is_injective_on_its_range_alone ... ok
+test injective::chart_curve_rows::a_closed_rows_join_is_read_across_its_lift_and_an_open_rows_past_its_span_is_not ... ok
+test injective::chart_curve_rows::a_rows_ends_no_whole_turn_apart_read_no_join ... ok
+test injective::focal_rows::a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading ... ok
+test injective::focal_rows::a_cones_corner_gap_is_metred_at_the_rectangles_far_slant ... ok
+test injective::focal_rows::a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle ... ok
+test injective::focal_rows::a_focal_image_builds_only_with_its_kepler_parameter_strictly_inside_one ... ok
+test injective::focal_rows::a_focal_image_is_presented_as_a_curve_on_no_chart ... ok
+test injective::chart_curve_rows::a_row_read_in_a_frame_holds_the_frames_image ... ok
+test injective::focal_rows::a_focal_images_enclosure_over_an_arc_holds_its_ends_and_its_slants_extreme ... ok
+test injective::focal_rows::a_focal_images_enclosures_hold_its_stored_row_member_by_member ... ok
+test injective::focal_rows::a_focal_images_enclosure_over_a_random_arc_holds_the_arc ... ok
+test injective::focal_rows::a_fold_through_a_cones_reflex_corner_at_a_rim_is_not_certified ... ok
+test injective::focal_rows::a_rims_corner_with_a_section_arc_on_a_cone_is_read_by_the_rim ... ok
+test injective::focal_rows::a_rulings_corner_with_a_section_arc_on_a_cone_is_read_by_the_ruling ... ok
+test injective::focal_rows::a_section_arc_stored_a_turn_off_its_vertex_is_read_on_the_vertexs_sheet ... ok
+test injective::focal_rows::a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none ... ok
+test injective::iso_circle_rows::a_sheets_meridians_and_parallels_trace_its_chart ... ok
+test injective::margin_reach_rows::a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike ... ok
+test injective::margin_reach_rows::a_crossing_no_enclosure_decides_is_no_count ... ok
+test injective::margin_reach_rows::a_curling_sliver_inside_the_band_of_its_plate_refuses ... ok
+test injective::margin_reach_rows::a_face_spans_its_rim_by_an_odd_crossing_of_its_axis_half_plane ... ok
+test injective::margin_reach_rows::a_flat_strip_inside_the_band_of_its_plate_refuses ... ok
+test injective::margin_reach_rows::a_fold_certifies_by_its_sine_at_the_narrower_faces_run ... ok
+test injective::margin_reach_rows::a_graphs_sum_is_scaled_by_its_gradients_range ... ok
+test injective::margin_reach_rows::a_pair_lifted_with_no_verdict_refuses_naming_it ... ok
+test injective::margin_reach_rows::a_sine_that_changes_sign_over_the_rectangle_decides_nothing ... ok
+test injective::margin_reach_rows::a_turn_read_at_a_cones_apex_is_no_turn ... ok
+test injective::margin_reach_rows::a_wide_wedge_reads_its_chord_under_the_plane_arm ... ok
+test injective::margin_reach_rows::a_zero_arm_and_an_uncertified_arm_decide_nothing ... ok
+test injective::margin_reach_rows::an_eared_strip_in_band_reads_its_ears_run ... ok
+test injective::focal_rows::a_focal_images_enclosures_hold_random_members_of_random_brackets ... ok
+test injective::margin_reach_rows::the_carrier_arm_is_barred_across_a_seam ... ok
+test injective::margin_reach_rows::the_class_decides_which_separators_run ... ok
+test injective::margin_reach_rows::the_extent_does_not_count_a_strips_run_along_its_edge ... ok
+test injective::margin_reach_rows::the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign ... ok
+test injective::margin_rows::a_departure_is_levered_at_its_arm_never_at_its_rectangle ... ok
+test injective::margin_rows::a_departures_rate_is_read_as_a_sine_whatever_the_charts_speed ... ok
+test injective::margin_rows::a_pole_is_read_by_the_sines_limit_and_two_regular_sides_are_not ... ok
+test injective::margin_rows::a_quadrant_of_no_width_departs_at_its_arm ... ok
+test injective::margin_rows::the_extent_is_the_narrower_faces_run_the_least_over_what_the_pair_is_near ... ok
+test injective::posed_rows::a_cap_holding_its_poses_pole_is_granted_no_extent ... ok
+test injective::posed_rows::a_cell_holding_its_poses_pole_is_not_placed ... ok
+test injective::margin_reach_rows::every_half_plane_on_the_line_counts_one_parity ... ok
+test injective::posed_rows::a_cell_outside_the_face_beside_its_poses_parallel_misses_the_posed_extent ... ok
+test injective::posed_rows::a_cone_crossing_a_posed_sphere_face_past_its_circle_is_not_certified ... ok
+test injective::posed_rows::a_face_stuck_in_its_chart_and_in_its_poses_is_stuck_where_both_are ... ok
+test injective::posed_rows::a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it ... ok
+test injective::posed_rows::a_face_thinner_than_its_rows_chords_is_granted_no_extent ... ok
+test injective::posed_rows::a_face_with_a_row_off_its_sphere_is_granted_no_extent ... ok
+test injective::posed_rows::a_face_whose_bounded_side_in_a_pose_is_not_it_is_granted_no_extent ... ok
+test injective::posed_rows::a_face_with_an_edge_of_no_enclosure_is_granted_no_extent ... ok
+test injective::posed_rows::a_face_with_its_poses_pole_on_its_boundary_is_granted_no_extent ... ok
+test injective::posed_rows::a_pose_is_not_tried_where_a_shared_edge_is_no_conic ... ok
+test injective::posed_rows::a_loop_round_its_poses_pole_is_granted_no_extent_there ... ok
+test injective::posed_rows::a_pose_reads_a_corner_zero ... ok
+test injective::posed_rows::a_pose_reads_a_side_run_on_past_the_shared_cell ... ok
+test injective::posed_rows::a_poses_hull_holds_a_rows_last_piece ... ok
+test injective::posed_rows::a_poses_reach_is_its_own_rectangles ... ok
+test injective::posed_rows::a_sphere_face_beside_an_off_axis_circle_reads_it_as_a_parallel_of_its_pose ... ok
+test injective::presentation_rows::a_cap_lean_inside_the_band_is_not_read ... ok
+test injective::presentation_rows::a_caps_reach_starts_at_the_corner ... ok
+test injective::presentation_rows::a_carriers_rate_along_its_ruling_reads_tight_on_a_tilted_axis_near_and_far ... ok
+test injective::presentation_rows::a_carriers_rate_encloses_every_members_rate_where_the_axis_is_a_bracket ... ok
+test injective::presentation_rows::a_cell_a_whole_turn_wide_beside_a_wall_is_not_presented ... ok
+test injective::presentation_rows::a_cell_across_the_seam_is_not_presented_in_either_order ... ok
+test injective::presentation_rows::a_cell_beside_the_rim_is_not_read_past_an_edge_in_the_gap ... ok
+test injective::presentation_rows::a_cell_holding_a_thin_faces_end_presents_it ... ok
+test injective::presentation_rows::a_cell_past_a_far_edge_facing_away_is_not_vacuous ... ok
+test injective::presentation_rows::a_cell_past_an_edges_far_end_is_refused_before_it_is_vacuous ... ok
+test injective::presentation_rows::a_cell_past_one_side_of_a_slot_is_read_by_the_other ... ok
+test injective::presentation_rows::a_cell_past_the_extent_on_a_flat_axis_holds_none_of_the_face ... ok
+test injective::presentation_rows::a_cell_the_rim_passes_beside_is_read_by_the_rim_over_its_columns ... ok
+test injective::presentation_rows::a_centre_held_ellipse_is_one_with_its_exact_restatements_alone ... ok
+test injective::presentation_rows::a_chart_side_run_on_past_its_edges_end_answers_nothing_under_the_graph ... ok
+test injective::presentation_rows::a_chart_side_stops_at_the_corners_it_makes_and_at_no_other_end ... ok
+test injective::presentation_rows::a_clip_holding_a_shared_edge_beside_an_unshared_one_is_the_side_past_it ... ok
+test injective::presentation_rows::a_cone_cell_about_the_wedge_planes_second_ruling_is_parted_at_the_apex ... ok
+test injective::presentation_rows::a_cone_cell_across_both_nappes_at_its_apex_is_presented_on_its_nappe ... ok
+test injective::presentation_rows::a_cone_face_at_its_apex_is_read_on_its_own_nappe ... ok
+test injective::presentation_rows::a_cone_face_whose_extent_has_no_height_on_its_nappe_refuses ... ok
+test injective::presentation_rows::a_cone_face_whose_extent_starts_a_rounding_off_its_apex_places_the_apex ... ok
+test injective::presentation_rows::a_cone_face_with_no_one_nappe_refuses_at_its_apex ... ok
+test injective::presentation_rows::a_cones_rate_reads_its_radial_and_axial_parts_on_each_nappe ... ok
+test injective::presentation_rows::a_convex_corner_of_a_curved_shared_edge_is_read_through_its_vertex ... ok
+test injective::presentation_rows::a_coordinate_line_is_a_circle_where_its_kind_says_so ... ok
+test injective::presentation_rows::a_corner_of_a_shared_parallel_is_read_by_the_line_only_where_the_wall_rises_into_the_face ... ok
+test injective::presentation_rows::a_corner_of_a_shared_wall_is_read_only_where_the_parallel_leaves_into_the_face ... ok
+test injective::presentation_rows::a_corner_one_clips_edges_run_through_is_not_convex ... ok
+test injective::presentation_rows::a_corner_presents_though_its_lines_are_wider_than_its_edges_ends ... ok
+test injective::presentation_rows::a_corner_runs_its_edge_on_from_its_own_end_only ... ok
+test injective::presentation_rows::a_corner_side_past_its_vertex_is_zero_under_the_graph_only_within_its_piece ... ok
+test injective::presentation_rows::a_crossing_quadrant_tangent_to_the_conic_at_a_vertex_alone_is_not_parted ... ok
+test injective::presentation_rows::a_curve_is_zero_where_its_separator_lists_its_edge ... ok
+test injective::presentation_rows::a_curve_past_the_shared_cell_reads_only_where_admitted ... ok
+test injective::presentation_rows::a_curve_starting_off_the_vertex_by_more_than_the_band_is_not_read_as_leaving_it ... ok
+test injective::presentation_rows::a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line ... ok
+test injective::presentation_rows::a_curve_that_comes_back_into_the_rectangle_is_not_read_by_the_line ... ok
+test injective::presentation_rows::a_curve_that_curls_back_across_the_ruling_is_not_read_by_the_line ... ok
+test injective::presentation_rows::a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line ... ok
+test injective::presentation_rows::a_curved_corner_folded_on_itself_is_a_cusp ... ok
+test injective::presentation_rows::a_curved_next_edge_that_comes_back_into_r ... ok
+test injective::presentation_rows::a_curved_side_names_the_faces_side_of_the_curve ... ok
+test injective::presentation_rows::a_cylinders_corner_at_a_vertex_alone_is_its_quadrant ... ok
+test injective::presentation_rows::a_disks_rim_is_presented_at_its_join_and_its_turning_points ... ok
+test injective::presentation_rows::a_face_laid_over_a_slots_far_side_is_not_certified ... ok
+test injective::presentation_rows::a_face_short_of_its_pole_reads_no_pole ... ok
+test injective::presentation_rows::a_face_through_the_unshared_arc_of_a_side_is_not_certified ... ok
+test injective::presentation_rows::a_face_whose_extent_its_line_contradicts_is_not_vacuous_below_the_guard ... ok
+test injective::presentation_rows::a_face_whose_lines_contradict_its_nappe_is_not_vacuous_on_both ... ok
+test injective::presentation_rows::a_face_whose_lines_contradict_its_nappe_refuses_in_every_cell ... ok
+test injective::presentation_rows::a_finger_beside_a_shared_wall_is_not_presented_by_its_clip ... ok
+test injective::presentation_rows::a_fixture_segment_ends_on_its_vertex_by_enclosure_at_any_angle ... ok
+test injective::presentation_rows::a_fold_back_refuses_where_the_curve_runs_again_past_the_vertexs_column ... ok
+test injective::presentation_rows::a_fold_past_a_line_that_crosses_back_is_not_certified ... ok
+test injective::presentation_rows::a_fold_through_a_reflex_corner_is_not_certified ... ok
+test injective::presentation_rows::a_fold_through_a_tangent_joint_is_not_certified ... ok
+test injective::presentation_rows::a_half_band_is_not_read_vacuous_where_it_lies ... ok
+test injective::presentation_rows::a_joint_is_read_at_an_edges_high_end_whichever_way_its_curve_runs ... ok
+test injective::presentation_rows::a_keyed_side_is_cut_at_the_vertex_however_far_past_it_reaches ... ok
+test injective::presentation_rows::a_lens_is_read_through_its_one_end_in_the_cell ... ok
+test injective::presentation_rows::a_line_a_turns_rounding_moves_past_its_extent_agrees_with_it ... ok
+test injective::presentation_rows::a_line_apart_from_the_faces_extent_contradicts_it ... ok
+test injective::presentation_rows::a_line_corner_cell_reaching_the_line_from_outside_is_read_on_the_line ... ok
+test injective::presentation_rows::a_line_is_read_against_the_stored_extent_not_the_one_moved_to_the_pole ... ok
+test injective::presentation_rows::a_line_tangent_to_the_arc_at_the_corner_is_read_with_it_as_one_run ... ok
+test injective::presentation_rows::a_line_that_runs_back_over_the_columns_is_not_a_run ... ok
+test injective::presentation_rows::a_line_the_continued_arc_comes_back_across_is_read_as_one_run ... ok
+test injective::presentation_rows::a_lines_edges_joined_across_the_seam_cover_a_side_together ... ok
+test injective::presentation_rows::a_lines_edges_joined_at_a_vertex_cover_a_side_together ... ok
+test injective::presentation_rows::a_loose_vertex_adds_a_zero_and_never_forbids_one ... ok
+test injective::presentation_rows::a_meridian_corner_of_a_wall_refuses_typed ... ok
+test injective::presentation_rows::a_meridian_ending_at_the_poles_vertex_runs_on_to_the_poles_side ... ok
+test injective::presentation_rows::a_meridian_ending_off_the_pole_does_not_run_on_where_the_extent_moved ... ok
+test injective::presentation_rows::a_parallel_off_the_walls_vertex_is_not_read_through_it ... ok
+test injective::presentation_rows::a_parallels_corner_at_a_vertex_alone_is_its_quadrant ... ok
+test injective::presentation_rows::a_partial_zero_side_is_one_clip_past_the_shared_edge ... ok
+test injective::presentation_rows::a_partner_on_one_edge_crossing_the_other_piece_is_never_parted ... ok
+test injective::presentation_rows::a_plane_presents_the_face_side_of_its_one_edge ... ok
+test injective::presentation_rows::a_plane_side_is_zero_under_the_graph_only_within_its_piece ... ok
+test injective::presentation_rows::a_plane_through_a_line_edge_answers_nothing_at_a_vertex_off_it ... ok
+test injective::presentation_rows::a_plane_through_a_turning_line_edge_holds_it_for_every_member ... ok
+test injective::presentation_rows::a_plane_wedge_at_a_spheres_pole_is_parted_by_the_heading_plane ... ok
+test injective::presentation_rows::a_planes_corner_at_a_vertex_alone_is_its_quadrant ... ok
+test injective::presentation_rows::a_planes_line_edge_is_read_through_its_corner_with_an_arc ... ok
+test injective::presentation_rows::a_planes_reflex_corner_of_two_lines_is_not_its_wedge ... ok
+test injective::presentation_rows::a_poisoned_line_direction_is_refused_by_every_reader ... ok
+test injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random ... ok
+test injective::presentation_rows::a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses ... ok
+test injective::presentation_rows::a_rectangle_a_whole_turn_wide_is_not_read ... ok
+test injective::presentation_rows::a_rectangle_its_own_clips_leave_no_width_refuses ... ok
+test injective::presentation_rows::a_rectangle_wholly_past_the_pole_is_not_presented ... ok
+test injective::presentation_rows::a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck ... ok
+test injective::presentation_rows::a_reflex_corner_whose_curve_falls_along_its_column_is_read_by_no_cell_and_not_typed_stuck ... ok
+test injective::presentation_rows::a_reflex_corner_whose_line_runs_on_across_the_columns_is_one_run ... ok
+test injective::presentation_rows::a_reflex_line_corners_thin_cell_is_not_read_vacuous ... ok
+test injective::presentation_rows::a_reflex_pieces_side_is_refused_past_its_edges_far_end ... ok
+test injective::presentation_rows::a_refused_line_bounds_no_rectangle ... ok
+test injective::presentation_rows::a_refused_separator_bounds_nothing_along_a_curve ... ok
+test injective::presentation_rows::a_rim_folded_on_itself_is_a_cusp_and_across_it_certifies ... ok
+test injective::presentation_rows::a_rim_the_continued_curve_comes_back_across_is_read_as_one_run ... ok
+test injective::presentation_rows::a_row_with_no_form_past_its_vertex_at_a_reflex_corner_is_stuck ... ok
+test injective::presentation_rows::a_row_with_no_form_past_its_vertex_folds_back_at_the_vertexs_column ... ok
+test injective::presentation_rows::a_row_with_no_form_past_its_vertex_runs_on_along_a_line_that_advances ... ok
+test injective::presentation_rows::a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face ... ok
+test injective::presentation_rows::a_run_is_not_zero_under_the_plane_of_its_conic ... ok
+test injective::posed_rows::a_poses_extent_holds_its_face ... ok
+test injective::presentation_rows::a_run_with_a_third_edge_in_reach_is_not_read ... ok
+test injective::presentation_rows::a_seam_line_without_the_faces_extent_is_not_placed ... ok
+test injective::presentation_rows::a_second_run_in_reach_of_the_widened_rectangle_refuses ... ok
+test injective::presentation_rows::a_separator_along_a_curve_on_its_zero_set_reads_rounding ... ok
+test injective::presentation_rows::a_separator_along_a_wall_reads_zero_only_on_the_spirics_plane ... ok
+test injective::presentation_rows::a_separator_the_curve_is_off_reads_no_zero_along_it ... ok
+test injective::presentation_rows::a_side_on_a_meridian_reads_a_plane_through_it_off_its_closed_form ... ok
+test injective::presentation_rows::a_side_on_no_key_is_read_past_the_vertex_by_no_distance ... ok
+test injective::presentation_rows::a_side_past_the_shared_cell_reads_only_where_admitted ... ok
+test injective::presentation_rows::a_side_stopped_at_a_corner_by_a_line_of_two_joined_edges ... ok
+test injective::presentation_rows::a_side_through_a_vertex_is_zero_only_under_a_plane_holding_its_line ... ok
+test injective::presentation_rows::a_sides_parameters_are_read_only_off_an_affine_moving_channel ... ok
+test injective::presentation_rows::a_sphere_face_whose_extent_stops_ulps_short_of_its_pole_places_the_pole ... ok
+test injective::presentation_rows::a_spheres_pole_is_a_collapsed_side_of_its_chart ... ok
+test injective::presentation_rows::a_spheres_south_pole_is_the_low_side_of_its_chart ... ok
+test injective::presentation_rows::a_spike_is_structural_only_in_a_cell_holding_its_vertex ... ok
+test injective::presentation_rows::a_spike_or_a_slit_within_the_band_is_not_cut ... ok
+test injective::presentation_rows::a_spiric_shared_by_two_tori_refuses_at_once ... ok
+test injective::presentation_rows::a_spline_charts_edges_are_not_joined ... ok
+test injective::presentation_rows::a_spline_side_reads_a_plane_off_its_restricted_iso_net ... ok
+test injective::presentation_rows::a_strip_beside_a_shared_line_is_presented_however_thin ... ok
+test injective::presentation_rows::a_strip_end_read_off_a_real_ball_presents ... ok
+test injective::presentation_rows::a_strip_end_turned_in_its_chart_presents_its_short_side ... ok
+test injective::presentation_rows::a_strip_middle_is_not_read ... ok
+test injective::presentation_rows::a_structural_refusal_at_an_end_stands ... ok
+test injective::presentation_rows::a_thin_cylinders_corner_at_a_vertex_alone_leans_in_the_surfaces_metric ... ok
+test injective::presentation_rows::a_thin_faces_end_certifies_across_its_short_side_and_not_folded ... ok
+test injective::presentation_rows::a_thin_wedge_on_a_convex_corners_edge_is_certified_from_the_rays_sine ... ok
+test injective::presentation_rows::a_torus_folded_back_across_its_caps_plane_is_not_certified ... ok
+test injective::presentation_rows::a_two_line_corner_is_two_pieces_that_cover_its_sector ... ok
+test injective::presentation_rows::a_two_piece_corner_along_a_crease_whose_turn_does_not_read_refuses ... ok
+test injective::presentation_rows::a_two_piece_corner_with_one_piece_unsigned_is_not_certified ... ok
+test injective::presentation_rows::a_vertex_two_edges_of_the_line_begin_at_joins_none ... ok
+test injective::presentation_rows::a_wall_and_a_corner_at_a_vertex_mid_line_certify_under_the_lines_plane ... ok
+test injective::presentation_rows::a_wall_image_presents_the_faces_side_of_its_spiric ... ok
+test injective::presentation_rows::a_wall_is_read_on_its_faces_side_for_each_sign_of_its_image ... ok
+test injective::presentation_rows::a_wall_read_through_a_corner_is_continued_less_than_a_turn ... ok
+test injective::presentation_rows::a_wedge_plane_holding_the_cones_second_ruling_is_not_parted ... ok
+test injective::presentation_rows::a_weight_the_net_cannot_certify_falls_back_off_the_iso_net ... ok
+test injective::presentation_rows::a_wrapping_band_places_its_lines_on_a_periodic_axis ... ok
+test injective::presentation_rows::a_wrapping_outer_loop_bounds_nothing ... ok
+test injective::presentation_rows::a_zero_side_across_a_joint_lies_on_its_edges ... ok
+test injective::presentation_rows::a_zero_sides_heading_on_a_sliver_is_the_faces_way_off_it ... ok
+test injective::presentation_rows::an_arc_held_ellipse_is_one_with_its_exact_restatements_alone ... ok
+test injective::presentation_rows::an_arc_of_one_circle_that_does_not_continue_the_shared_arc_is_not_read ... ok
+test injective::presentation_rows::an_edge_ending_short_of_a_line_it_shares_no_vertex_with_is_not_run_on ... ok
+test injective::presentation_rows::an_edge_in_reach_of_a_widened_line_corner_refuses ... ok
+test injective::presentation_rows::an_edge_in_reach_of_the_widened_corner_refuses ... ok
+test injective::presentation_rows::an_edge_runs_on_only_where_its_image_ends_at_the_pole_by_the_band ... ok
+test injective::presentation_rows::an_edge_that_does_not_certify_bounds_no_half_plane ... ok
+test injective::presentation_rows::an_end_narrower_than_the_band_is_not_read ... ok
+test injective::presentation_rows::an_extent_moves_where_its_stored_end_is_at_the_singular_point_by_the_band ... ok
+test injective::presentation_rows::an_iso_use_with_a_refused_end_reads_no_direction_or_range ... ok
+test injective::presentation_rows::an_open_wall_rim_ending_in_the_columns_is_not_presented ... ok
+test injective::presentation_rows::an_other_edge_off_the_vertex_is_not_read_through_it ... ok
+test injective::presentation_rows::an_unread_corner_is_asked_as_the_pair_near_its_vertex_alone_asks_it ... ok
+test injective::presentation_rows::another_edge_in_reach_of_a_walls_rectangle_is_not_presented ... ok
+test injective::presentation_rows::another_edge_in_reach_of_the_widened_rectangle_refuses ... ok
+test injective::presentation_rows::continues_reads_a_restated_arcs_direction_off_its_own_statement ... ok
+test injective::presentation_rows::convex_reads_a_corner_the_edges_leave_into ... ok
+test injective::presentation_rows::each_side_of_the_seam_presents_its_own_part_in_both_orders ... ok
+test injective::presentation_rows::edge_piece_narrows_to_the_parameters_the_boxes_hold ... ok
+test injective::presentation_rows::edges_of_a_line_that_share_no_vertex_are_not_joined ... ok
+test injective::presentation_rows::edges_with_the_face_on_opposite_sides_are_not_joined ... ok
+test injective::presentation_rows::a_run_out_on_one_axis_is_stuck_only_with_the_other ... FAILED
+test injective::presentation_rows::every_copy_a_cell_can_meet_is_tried ... ok
+test injective::presentation_rows::face_side_reads_the_loop_and_its_orientation ... ok
+test injective::presentation_rows::faces_sharing_a_vertex_alone_are_parted_piece_by_piece ... ok
+test injective::presentation_rows::faces_sharing_an_edge_of_the_corner_are_parted_or_refused ... ok
+test injective::presentation_rows::lines_not_of_one_convex_end_are_local ... ok
+test injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting ... ok
+test injective::presentation_rows::no_piece_is_not_every_piece ... ok
+test injective::presentation_rows::one_conic_compares_each_component ... ok
+test injective::presentation_rows::parting_normal_parts_two_cones_exactly_where_they_share_no_ray ... ok
+test injective::presentation_rows::rows_joined_at_a_vertex_are_one_line_whatever_values_they_hold ... ok
+test injective::presentation_rows::rulings_joined_through_an_apex_are_not_one_line ... ok
+test injective::presentation_rows::stuck_parts_are_refused_together_only_at_a_common_point ... ok
+test injective::presentation_rows::the_carrier_arm_reads_each_piece_of_a_two_piece_corner ... ok
+test injective::presentation_rows::the_drums_disc_and_annulus_certify_across_the_ring_at_the_windows_tangent ... ok
+test injective::presentation_rows::the_extent_moves_for_a_vertex_the_band_reads_at_the_pole ... ok
+test injective::presentation_rows::the_graph_does_not_run_on_along_an_edge_that_turns_back_along_t ... ok
+test injective::presentation_rows::the_graph_runs_on_along_a_runs_other_edge ... ok
+test injective::presentation_rows::the_graph_separators_rate_subtracts_its_slope_along_t ... ok
+test injective::presentation_rows::the_graph_through_a_vertex_alone_parts_a_corner_off_the_disc_and_not_one_across_it ... ok
+test injective::presentation_rows::the_graphs_piece_holds_a_whole_sides_parameters_past_its_edge ... ok
+test injective::presentation_rows::the_plane_through_a_sides_line_is_normal_to_it_and_on_it ... ok
+test injective::presentation_rows::the_two_pieces_hold_the_sector_in_the_cell_and_no_more ... ok
+test injective::presentation_rows::the_walls_closed_form_encloses_the_separator_along_its_image ... ok
+test injective::presentation_rows::the_wedge_plane_reads_a_curved_corners_axes_over_its_rectangle ... ok
+test injective::presentation_rows::the_wedge_plane_turns_each_corner_axis_into_its_rectangle ... ok
+test injective::presentation_rows::two_arcs_of_one_circle_are_read_on_through_their_vertex ... ok
+test injective::presentation_rows::two_arcs_of_one_circle_at_a_vertex_alone_are_read_on_through_it ... ok
+test injective::presentation_rows::two_conics_hold_one_plane_only_as_one_value ... ok
+test injective::presentation_rows::two_cylinder_corners_at_a_vertex_alone_certify_only_where_their_quadrants_part ... ok
+test injective::presentation_rows::two_ellipses_mirrored_across_their_tangent_at_one_anchor_are_two ... ok
+test injective::presentation_rows::two_faces_run_on_along_one_circle_from_both_sides_do_not_certify ... ok
+test injective::presentation_rows::two_lines_on_one_side_stay_two_lines ... ok
+test injective::presentation_rows::two_plane_wedges_at_a_vertex_alone_certify_only_where_a_plane_parts_them ... ok
+test injective::presentation_rows::two_spikes_at_one_vertex_are_refused_without_a_split ... ok
+test injective::presentation_rows::two_stored_circles_are_one_only_with_every_axis_one_up_to_its_sign ... ok
+test injective::presentation_rows::two_stored_ellipses_are_one_only_where_stated_alike ... ok
+test injective::presentation_rows::two_walls_glued_across_a_circle_of_two_arcs_certify_beside_its_joint ... ok
+test injective::presentation_rows::unit_refuses_a_vector_out_of_the_format_or_zero ... ok
+test injective::presentation_rows::zero_of_reads_a_shared_vertex_on_one_clips_side_through_it ... ok
+test injective::presentation_rows::zero_of_reads_sides_corners_and_points ... ok
+test injective::rate_rows::a_plane_cell_crossing_a_cylinders_carrier_along_a_ruling_is_not_signed ... ok
+test injective::rate_rows::each_carriers_gradient_norm_is_its_rate_along_its_steepest_direction ... ok
+test injective::rate_rows::each_carriers_rate_at_a_point_is_its_values_derivative ... ok
+test injective::rate_rows::each_carriers_rate_over_a_box_holds_every_sampled_members_derivative ... ok
+test injective::rate_rows::no_sign_is_read_off_a_rate_over_a_box_holding_the_axis ... ok
+test injective::rate_rows::the_graph_arms_rate_holds_every_slopes_rate ... ok
+test injective::rate_rows::the_graph_arms_rate_names_its_slope_once ... ok
+test injective::rate_rows::the_sphere_arms_rate_names_w_once_in_its_dot ... ok
+test injective::rows::coverage_reads_unions_and_turns ... ok
+test injective::presentation_rows::every_cell_the_rim_passes_beside_is_read_on_the_faces_side ... ok
+
+failures:
+
+---- injective::presentation_rows::a_run_out_on_one_axis_is_stuck_only_with_the_other stdout ----
+TMPRELAX moved face=FaceKey(null) column=U cell=((0.4071067811865476, 1.0071067811865475), (0.4071067811865475, 0.7971067811865474))
+
+thread 'injective::presentation_rows::a_run_out_on_one_axis_is_stuck_only_with_the_other' (25407) panicked at crates/topo/src/injective.rs:16521:9:
+assertion `left == right` failed: out over v, not graphed over u in this cell
+  left: None
+ right: Some(Local)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<core::option::Option<topo::injective::Unpresented>, core::option::Option<topo::injective::Unpresented>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: a_run_out_on_one_axis_is_stuck_only_with_the_other
+             at ./src/injective.rs:16521:9
+   5: {closure#0}
+             at ./src/injective.rs:16478:60
+   6: call_once<topo::injective::presentation_rows::a_run_out_on_one_axis_is_stuck_only_with_the_other::{closure_env#0}, ()>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    injective::presentation_rows::a_run_out_on_one_axis_is_stuck_only_with_the_other
+
+test result: FAILED. 282 passed; 1 failed; 0 ignored; 0 measured; 3347 filtered out; finished in 5.09s
+

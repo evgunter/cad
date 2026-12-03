@@ -1,0 +1,12 @@
+
+running 1 test
+test verbs_pierce_r1_probes::r1_a_box_down_a_circular_hole_in_a_square_plate ... TMPGATE test=verbs_pierce_r1_probes::r1_a_box_down_a_circular_hole_in_a_square_plate door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 84, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 50, by_kind: 8, abandoned: 0 } ms=25
+TMPGATE test=verbs_pierce_r1_probes::r1_a_box_down_a_circular_hole_in_a_square_plate door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=verbs_pierce_r1_probes::r1_a_box_down_a_circular_hole_in_a_square_plate door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 84, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 50, by_kind: 8, abandoned: 0 } ms=25
+TMPGATE test=verbs_pierce_r1_probes::r1_a_box_down_a_circular_hole_in_a_square_plate door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+R1[circular-hole-plate+box-down-the-hole] BODY shells=2 tier3=Ok(()) volume=Ok(15.454601836602556)
+R1[circular-hole-plate] truth=15.454601836602551 got=Some(15.454601836602556)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.07s
+

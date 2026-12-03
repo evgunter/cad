@@ -1,0 +1,90 @@
+
+running 1 test
+test a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed ... TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 84, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 50, by_kind: 8, abandoned: 0 } ms=26
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(9v3)
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(9v3), shared: Edge(EdgeKey(14v1)), arm: Departure }) receipt=CellReceipt { candidates: 6, discharged: 26967, violated: 0, within: 0, refused: 1, splits: 38304, outside: 1490, certified: 4, by_kind: 3, abandoned: 11342 } ms=37814
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(8v1), shared: Edge(EdgeKey(12v1)), arm: Departure }
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v1), shared: Edge(EdgeKey(12v1)), arm: Departure }) receipt=CellReceipt { candidates: 9, discharged: 4, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 0, by_kind: 4, abandoned: 8 } ms=8
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=16
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=15
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -2.220446049250313e-16))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-2.220446049250313e-16, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -0.5000000000000003))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -0.5000000000000003))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (0.49999999999999983, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (0.49999999999999983, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -0.5000000000000003))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (-1.0000000000000004, -0.5000000000000003))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (0.49999999999999983, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(15v3) column=V cell=((0.39999999999999947, 1.1999999999999997), (0.49999999999999983, 0.9999999999999999))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.566045976336587, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.566045976336587, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((1.0000000000000022, 1.5000000000000033), (1.566045976336587, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((1.0000000000000022, 1.5000000000000033), (1.566045976336587, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.5000000000000027, -1.0000000000000018), (1.5660459763365866, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.5000000000000027, -1.0000000000000018), (1.5660459763365866, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.5660459763365866, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.5660459763365866, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.566045976336587, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.566045976336587, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.5660459763365866, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.5660459763365866, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.5000000000000011, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.5000000000000009), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.8270536390593528, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.8270536390593524, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.7500000000000017, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.7500000000000013), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (1.9575574704207357, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (1.9575574704207352, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (2.022809386101427, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (2.022809386101427, 2.088061301782118))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (2.022809386101427, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(17v3) column=U cell=((0.875000000000002, 1.0000000000000022), (2.022809386101427, 2.0880613017821186))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (2.022809386101427, 2.088061301782118))
+TMPRELAX moved face=FaceKey(18v1) column=U cell=((-1.0000000000000018, -0.8750000000000016), (2.022809386101427, 2.088061301782118))
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(10v3)
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v3), shared: Vertex(VertexKey(19v1)), arm: Departure }) receipt=CellReceipt { candidates: 27, discharged: 14480, violated: 0, within: 0, refused: 1, splits: 20693, outside: 10, certified: 200, by_kind: 8, abandoned: 6239 } ms=3166
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Crosses(Crossing { faces: (FaceKey(14v1), FaceKey(16v1)), stations: [(-3.6669706141132997e-31, 7.494005416219816e-15), (2.002967142162727e-31, 7.494005416219816e-15)], distance: 8.881784197001256e-16 }) receipt=CellReceipt { candidates: 27, discharged: 8, violated: 1, within: 0, refused: 0, splits: 18, outside: 0, certified: 0, by_kind: 8, abandoned: 36 } ms=11
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(10v3) b=FaceKey(13v1)
+TMPGATE test=a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(10v3), b: FaceKey(13v1), shared: Vertex(VertexKey(10v1)), arm: Departure }) receipt=CellReceipt { candidates: 27, discharged: 262, violated: 0, within: 0, refused: 1, splits: 240, outside: 0, certified: 57, by_kind: 8, abandoned: 4 } ms=50
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 41.20s
+

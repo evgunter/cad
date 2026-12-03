@@ -1,0 +1,8 @@
+
+running 1 test
+test germ_cone_apex_closure::the_merged_full_cone_agrees_with_the_closed_form ... TMPGATE test=germ_cone_apex_closure::the_merged_full_cone_agrees_with_the_closed_form door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=1
+TMPGATE test=germ_cone_apex_closure::the_merged_full_cone_agrees_with_the_closed_form door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=1
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.19s
+

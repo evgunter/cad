@@ -1,0 +1,13 @@
+
+running 1 test
+test review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result ... TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 366, violated: 0, within: 0, refused: 0, splits: 352, outside: 94, certified: 37, by_kind: 5, abandoned: 0 } ms=65
+TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 366, violated: 0, within: 0, refused: 0, splits: 352, outside: 94, certified: 37, by_kind: 5, abandoned: 0 } ms=64
+TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 31, discharged: 307, violated: 0, within: 0, refused: 0, splits: 276, outside: 120, certified: 40, by_kind: 10, abandoned: 0 } ms=53
+TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=19 verdict=Embedded receipt=CellReceipt { candidates: 61, discharged: 258, violated: 0, within: 0, refused: 0, splits: 197, outside: 70, certified: 78, by_kind: 19, abandoned: 0 } ms=82
+TMPGATE test=review_m5_pr9_boss_probe::a_second_curved_boolean_chains_on_the_first_result door=validate f64 solid=SolidKey(1v1) faces=19 verdict=Embedded receipt=CellReceipt { candidates: 61, discharged: 258, violated: 0, within: 0, refused: 0, splits: 197, outside: 70, certified: 78, by_kind: 19, abandoned: 0 } ms=81
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.39s
+

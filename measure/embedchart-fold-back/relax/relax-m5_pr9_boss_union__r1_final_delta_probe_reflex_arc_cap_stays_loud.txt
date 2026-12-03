@@ -1,0 +1,9 @@
+
+running 1 test
+test m5_pr9_boss_union::r1_final_delta_probe_reflex_arc_cap_stays_loud ... TMPGATE test=m5_pr9_boss_union::r1_final_delta_probe_reflex_arc_cap_stays_loud door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 20, violated: 0, within: 0, refused: 0, splits: 11, outside: 0, certified: 9, by_kind: 4, abandoned: 0 } ms=14
+TMPGATE test=m5_pr9_boss_union::r1_final_delta_probe_reflex_arc_cap_stays_loud door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+reflex-arc cap + tangent ball verdict: Err([CensusUndecidable { a: Face(FaceKey(5v1)), b: Face(FaceKey(1v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts until their bounding boxes no longer overlap", reason: MayOverlap }, CensusUndecidable { a: Solid(SolidKey(1v1)), b: Solid(SolidKey(2v1)), what: "another finding left their boundaries unchecked, and this one cannot be decided until that is resolved. Recourse: resolve that finding first", reason: MayOverlap }])
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.03s
+

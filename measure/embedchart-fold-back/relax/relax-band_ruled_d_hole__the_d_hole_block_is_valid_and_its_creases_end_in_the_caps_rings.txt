@@ -1,0 +1,7 @@
+
+running 1 test
+test band_ruled_d_hole::the_d_hole_block_is_valid_and_its_creases_end_in_the_caps_rings ... TMPGATE test=band_ruled_d_hole::the_d_hole_block_is_valid_and_its_creases_end_in_the_caps_rings door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 87, violated: 0, within: 0, refused: 0, splits: 62, outside: 0, certified: 48, by_kind: 8, abandoned: 0 } ms=54
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.08s
+

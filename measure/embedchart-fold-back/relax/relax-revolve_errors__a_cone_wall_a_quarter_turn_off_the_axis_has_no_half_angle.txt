@@ -1,0 +1,6 @@
+
+running 1 test
+test revolve_errors::a_cone_wall_a_quarter_turn_off_the_axis_has_no_half_angle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4204 filtered out; finished in 0.00s
+
