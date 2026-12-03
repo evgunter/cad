@@ -2,10 +2,12 @@
 id: main-red-walked-and-lifted-differ-on-three-moved-sym-interval-faces
 kind: issue
 title: main red: walked and lifted parameter boxes differ bitwise on three faces of moved Sym<Interval> door bodies
-status: open
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8085
 ---
 
 
@@ -31,3 +33,7 @@ traced to the commit that moved it.
 
 The commit that parted the two readings found, and the invariant
 restored or the row's claim revised on its owner's ruling.
+
+## Closed
+
+Held and filed (PR 8085, GREEN U27). Bisected on hosted CI at 1e-6 to PR 7659 (`onehome/anchor-at-a-point`, `ca6b6414cf`); `4096468a92` before it passes. Red at the default ε, 1e-6 and 1e-12 (probe run 47049820759), so the test is `test_utils::pinned_red::row` at every ε. The row's invariant stands, so nothing was re-pinned. The fix is `work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md` (P1).

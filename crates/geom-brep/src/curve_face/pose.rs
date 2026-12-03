@@ -472,7 +472,7 @@ pub(super) fn culled<T: Decide>(
     matches!(
         decide(
             "curve_face_pose_clearance",
-            Margin::of(g.abs() - reach * lipschitz - T::from_f64(band.escalate())),
+            Margin::of(g.abs() - reach * lipschitz - band.escalate_width().at::<T>()),
             band
         ),
         Ok(Sign::Positive)
@@ -751,7 +751,7 @@ fn local<T: Decide>(span: &Span<'_, T>, window: (T, T), band: Band) -> Option<(T
 /// excluded `Lies`, so outside the reach its form, and the residual, is
 /// past `Kε`: no meeting lies there.
 fn graze_reach<T: Real>(g: &Graze<T>, band: Band) -> (T, T) {
-    let r = arc(g, T::from_f64(band.escalate()));
+    let r = arc(g, band.escalate_width().at::<T>());
     (g.at - r, g.at + r)
 }
 
@@ -860,7 +860,7 @@ fn curvature<T: Decide>(
             band,
         ));
     }
-    let half = arc(&g, T::from_f64(band.zero()));
+    let half = arc(&g, band.zero_width().at::<T>());
     Ok(Pose::Tangent(Touch {
         at: g.at,
         point: span.carrier().eval(g.at),

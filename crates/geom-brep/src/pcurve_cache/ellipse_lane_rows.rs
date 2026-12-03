@@ -861,7 +861,7 @@ fn oracle_row(
                 p(apex),
                 v(axis),
                 half_angle.get(),
-                projected::nappe_sign(nappe)
+                f64::from(projected::nappe_sign(nappe))
             )
         }
         Surface::Torus { frame, ring, .. } => {
