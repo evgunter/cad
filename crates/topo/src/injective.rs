@@ -20633,6 +20633,127 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (node-corner, A): the top sector with `Q₋` replaced
+    /// by `T`, `u = t`, `v = c + α·cos t + β·sin t`, tangent to `P` at
+    /// the node (slope 1 at `t = 1`) from `u < 1`: a G1 joint. `α < 0`
+    /// bends `T` above `P` continued (the face's side), `α > 0` below it.
+    fn review_tangent_top(alpha: f64) -> Boundary {
+        let k = 1.0 / 1f64.cos();
+        let beta = (1.0 + alpha * 1f64.sin()) / 1f64.cos();
+        let c = 0.5 - alpha * 1f64.cos() - beta * 1f64.sin();
+        let t_edge = harmonic_rim(
+            14,
+            [5, 1],
+            Harmonic {
+                p0: [iv0(0.0), iv0(c)],
+                pa: [iv0(0.0), iv0(alpha)],
+                pb: [iv0(0.0), iv0(beta)],
+                pl: [iv0(1.0), iv0(0.0)],
+            },
+            (0.5, 1.0),
+        );
+        let mut b = node_sector(10, Sector::Top, true);
+        b.edges = vec![node_arc(11, [1, 2], k, (1.0, 1.5), true), t_edge];
+        b.vertices.insert(
+            vertex(5),
+            on_cyl(0.5, c + alpha * 0.5f64.cos() + beta * 0.5f64.sin()),
+        );
+        b.with_runs().with_vertex_runs(&[vertex(1)])
+    }
+
+    fn review_tangent_reads(alpha: f64) -> Vec<(f64, String)> {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let b = review_tangent_top(alpha);
+        let mut seen = Vec::new();
+        for w in [0.02, 0.005, 1e-3, 1e-4, 1e-5, 1e-6] {
+            for off in [0.0, 0.3] {
+                // the cell about the node, and one off-centre holding it
+                let cell = ((1.0 - w * (1.0 + off), 1.0 + w * (1.0 - off)), (0.5 - w, 0.5 + w));
+                let piece = quadrant_piece(&s, &b, &local, 1, cell);
+                let got = present_chart(&piece, &[0], &[vertex(1)], band());
+                let what = match &got {
+                    Ok(Presentation::Of(q)) => format!("Of zero={:?}", core::mem::discriminant(&q.zero)),
+                    Ok(_) => "Ok(other)".to_string(),
+                    Err(e) => format!("{e:?}"),
+                };
+                seen.push((w, what));
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn review_a_g1_joint_on_a_cylinder_above_its_continuation() {
+        let seen = review_tangent_reads(-0.3);
+        eprintln!("REVIEW G1 above: {seen:#?}");
+        assert!(
+            seen.iter().all(|(_, r)| r.starts_with("Structural")),
+            "a G1 joint of two curves on a cylinder, one shared, is read at no depth: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn review_a_g1_joint_on_a_cylinder_below_its_continuation_is_never_read_alone() {
+        let seen = review_tangent_reads(0.3);
+        eprintln!("REVIEW G1 below: {seen:#?}");
+        assert!(
+            seen.iter().all(|(_, r)| !r.starts_with("Of")),
+            "T below P continued: no reading of P alone holds the face: {seen:?}"
+        );
+    }
+
+    /// REVIEW PROBE (node-corner, A): two convex sectors at the node that
+    /// overlap. `X` is the right sector (between `Q₊` and `P₊`); `Y` is
+    /// bounded by `R₁`, leaving the node into `u > 1` level in the chart
+    /// (`v = c + α cos t + β sin t`, slope 0 at `t = 1`), and `Q₋`, its
+    /// face above `R₁`: it holds the wedge between `R₁` and `P₊`, which is
+    /// `X`'s too. Each is presented by its quadrant; no plane may part them.
+    #[test]
+    fn review_two_overlapping_node_sectors_are_not_certified() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let alpha = 0.2;
+        let beta = alpha * 1f64.tan();
+        let c = 0.5 - alpha * 1f64.cos() - beta * 1f64.sin();
+        let r1 = harmonic_rim(
+            31,
+            [1, 6],
+            Harmonic {
+                p0: [iv0(0.0), iv0(c)],
+                pa: [iv0(0.0), iv0(alpha)],
+                pb: [iv0(0.0), iv0(beta)],
+                pl: [iv0(1.0), iv0(0.0)],
+            },
+            (1.0, 1.5),
+        );
+        let mut by = node_sector(20, Sector::Top, true);
+        by.edges[0] = r1;
+        by.vertices.insert(
+            vertex(6),
+            on_cyl(1.5, c + alpha * 1.5f64.cos() + beta * 1.5f64.sin()),
+        );
+        let by = by.with_runs().with_vertex_runs(&[vertex(1)]);
+        let bx = node_sector(10, Sector::Right, true);
+        let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
+        let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
+        let py = present_chart(&y, &[], &[vertex(1)], band());
+        eprintln!("REVIEW overlap: Y presented {:?}", read(py));
+        let got = certify_pair(&x, &y, &near, band());
+        eprintln!("REVIEW overlap: {got:?}");
+        assert!(!matches!(got, Outcome::Certified { .. }), "overlapping sectors: {got:?}");
+    }
+
     /// **A plane face's wedge at the origin** (vertex 1): the plane the
     /// origin, `d1` and `d2` span, its face the convex wedge from `d1`
     /// round to `d2` about `d1 × d2`, bounded by the lines out to
