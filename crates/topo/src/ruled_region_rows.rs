@@ -255,7 +255,7 @@ fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     });
     RuledFaceRegion {
         charted,
@@ -778,7 +778,7 @@ fn cone_window(
 fn cone_z() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     }
 }
 

@@ -354,7 +354,7 @@ impl<T: Decide> QueryFoot<T> {
 /// A reading in band, a component in band, or a touch sets the path
 /// aside; a limit of the ring composite's blocks it on the edge
 /// ([`RayFault::Blocked`]). No landing is read off a refusal.
-pub(crate) fn landings<T: Decide, D: Legs<T>>(
+pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
     leg: &Leg<T, D::Course>,
@@ -449,8 +449,12 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
         }
         let (t, sideless) = match m.on_edge {
             OnSpan::Inside { t } => (t, false),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
+            // An end's meeting, by its chord or by a run on the leg's
+            // plane, which is no face: a landing at the vertex.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                geom_brep::curve_pair::SpanEnd::Start => (edge.t0, true),
+                geom_brep::curve_pair::SpanEnd::Stop => (edge.t1, true),
+            },
         };
         out.push((m.point, t, sideless));
     }
@@ -943,7 +947,7 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
 ///
 /// [`RegionRefusal::RayExhausted`] where no path settled, or the first
 /// in-band one's refusal.
-pub(crate) fn walk<T: Decide, D: Paths<T>>(
+pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     door: &D,
     p: QueryFoot<T>,
     band: Band,
@@ -968,7 +972,7 @@ pub(crate) fn walk<T: Decide, D: Paths<T>>(
 }
 
 /// One path from `p`: whether `p` is in the face.
-pub(crate) fn read_path<T: Decide, D: Paths<T>>(
+pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
     door: &D,
     p: QueryFoot<T>,
     path: Path<T>,
@@ -1004,7 +1008,7 @@ pub(crate) fn read_path<T: Decide, D: Paths<T>>(
 }
 
 /// A path of the one leg `leg`: whether its start is in the face.
-pub(crate) fn read_leg<T: Decide, D: Legs<T>>(
+pub(crate) fn read_leg<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
     band: Band,
@@ -1028,7 +1032,7 @@ fn side<T: Decide, D: Legs<T>>(
 /// edge by edge, at its place along the leg ([`Leg::place`]). Each edge's landings are all read
 /// ([`landings`]) before any of them is placed. Whether one was
 /// offered.
-fn offer<T: Decide, D: Legs<T>>(
+fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
     crossings: &mut Crossings<T, Hit<T>>,

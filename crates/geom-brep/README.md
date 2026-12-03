@@ -24,7 +24,7 @@ escalated typed refusal, never a raw comparison.
 | Decisions | Lives in |
 |---|---|
 | C1 locus ladder | `crates/geom/src/curves.rs` (`Curve3`: Line, Circle, Ellipse, Spiric, Nurbs); `crates/geom-brep/src/intersect.rs` (`Rung`); `crates/geom-brep/src/intersect/conic_arc.rs` (the plane×cone parabola and hyperbola arcs) |
-| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class on analytic charts) |
+| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class on analytic charts); `crates/geom-brep/src/within_band.rs` (the within-band reader limbs 1 and 2 read, and `ScalarLanes`, the per-scalar trait a scalar reaches it through) |
 | C4 pcurves | `crates/geom-brep/src/pcurve_cache.rs` (value, certificate), `pcurve.rs` (conic constructors), `crates/topo/src/pcurves.rs` and `pcurves/` (storage, minting, branch walk); description form in `description.rs` |
 | C5 dispatch table | `crates/geom-brep/src/intersect.rs` (`route`, the section functions); for curve pairs `crates/geom-brep/src/curve_pair.rs` (`method`, `meet`) and `curve_pair/{span,pose,polish,walk,on_surface}.rs`; for a curve against a face `crates/geom-brep/src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `curve_face/{pose,cross}.rs`, and its doors `curve_face/{plane_crossing,line_quadric,conic_quadric,circle_torus,ellipse_torus,circle_roots,spiric_plane,composite,spline_face}.rs` |
 | C6 structure certified for every member, values in the scalar, generic certification | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
@@ -1440,7 +1440,22 @@ with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
 span's ends, refuses the face reading, naming the window and its
 why.
-Implemented: the table (`curve_face::route`), the boundary pass
+Implemented: the table (`curve_face::route`), the end rule
+(`curve_pair::Span::place_root`, which `cross` places every root by and
+the pose reads a graze's place by, its run read on a plane, a sphere, a
+cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
+on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+run with it, so a root `50ε` inside the span from an end `0.5ε` off the
+surface is that end's meeting and no inside one. The run is read on the
+carrier, so each reader says what it is to a face: the boolean's face
+reading and its spline count take a joined end as its vertex's where the
+face's boundary is clear of the run, and where it is not read the run's
+one root at its own place on the span, as with no run (several roots
+refuse); the planar lane sets a joined touch aside by its own tangency
+reading; the covered posture and the bisector planes read the root at
+its own place; the split plane takes the end by that end's vertex's
+record; and a reader of an untrimmed plane or carrier takes it as the
+end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, and the spline span × analytic

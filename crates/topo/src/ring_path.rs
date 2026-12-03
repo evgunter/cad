@@ -140,12 +140,15 @@ impl<T: Decide> Quadric<T> {
             }
             geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle,
+                half_angle: half_angle.get(),
             }),
-            geom::Surface::Torus { major_radius, .. } => Some(Self::Torus {
-                axis: surface.axis_line()?,
-                major: major_radius,
-            }),
+            geom::Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                Some(Self::Torus {
+                    axis: surface.axis_line()?,
+                    major: major_radius,
+                })
+            }
             _ => None,
         }
     }
@@ -857,8 +860,8 @@ impl<T: Real> ConicArc<T> {
 pub(crate) struct Oval<T: Real> {
     /// The spiric carrier's frame, as the carrier holds it.
     frame: geom::Frame<T>,
-    major: T,
-    minor: T,
+    /// The spiric's ring, its torus's.
+    ring: geom::RingTorus<T>,
     offset: T,
     /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
     plane: geom::Frame<T>,
@@ -1046,7 +1049,7 @@ impl<T: Decide> LoopArc<T> {
             &Self::Oval(o) => Some(SectionArc {
                 plane: o.plane,
                 span: o.span,
-                speed: o.minor,
+                speed: o.ring.minor_radius(),
                 own: o.own,
             }),
             Self::Line { .. } | Self::Crest { .. } | Self::Spline { .. } => None,
@@ -1070,8 +1073,7 @@ impl<T: Decide> Oval<T> {
     fn carrier(&self) -> geom::Curve3<T> {
         geom::Curve3::Spiric {
             frame: self.frame,
-            major_radius: self.major,
-            minor_radius: self.minor,
+            ring: self.ring,
             offset: self.offset,
         }
     }
@@ -1227,8 +1229,7 @@ impl<T: Decide> Quadric<T> {
             Self::Torus { .. },
             &geom::Curve3::Spiric {
                 frame: spiric_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             },
         ) = (*self, carrier)
@@ -1242,8 +1243,7 @@ impl<T: Decide> Quadric<T> {
         );
         Some(LoopArc::Oval(Oval {
             frame: spiric_frame,
-            major: major_radius,
-            minor: minor_radius,
+            ring,
             offset,
             plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center + u_ref * offset,
@@ -1462,7 +1462,7 @@ impl<T: Decide> Quadric<T> {
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn path_parity<T: Decide>(
+pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
     arcs: &[LoopArc<T>],
     arrives_on: Option<usize>,
@@ -2290,7 +2290,7 @@ fn coplanar_apart<T: Decide>(
 /// fails loud ([`refused`]). On the arrival arc (`arrival`), the meeting nearest the
 /// piece's end is the arrival and only the others are read: the last, as
 /// the reading orders them, with no decision of its own.
-fn plane_roots<T: Decide>(
+fn plane_roots<T: geom_brep::ScalarLanes>(
     p: &CircleArc<T>,
     plane: &geom::Frame<T>,
     arrival: bool,
@@ -2328,8 +2328,12 @@ fn plane_roots<T: Decide>(
         .iter()
         .map(|m| match m.on_span {
             OnSpan::Inside { t } => InSpan::Inside(t),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => InSpan::End(p.span.0),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => InSpan::End(p.span.1),
+            // An end's meeting, by its chord or by a run on the plane,
+            // which is no face.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                geom_brep::curve_pair::SpanEnd::Start => InSpan::End(p.span.0),
+                geom_brep::curve_pair::SpanEnd::Stop => InSpan::End(p.span.1),
+            },
         })
         .collect();
     // The meetings ascend along the span, so the last is the nearer the
@@ -2399,13 +2403,13 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
     };
     match why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag),
-        CrossWhy::Pose(PoseRefusal::Meter { .. }) => Refused::Unread,
+        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_)) => Refused::Unread,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
-        CrossWhy::Pose(
-            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)),
-        ) => unreachable!("a circle against a plane raised {refusal:?}, a kernel fault"),
+        CrossWhy::Pose(refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_))) => {
+            unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
+        }
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.
@@ -2417,7 +2421,8 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::Resolvent
                 | Unsettled::CountDisagrees { .. }
                 | Unsettled::AtApex
-                | Unsettled::Crease,
+                | Unsettled::Crease
+                | Unsettled::KernelLimit,
             )
             | MeetFault::Unsupported { .. } => Refused::Unread,
             MeetFault::Desync | MeetFault::Contradiction { .. } | MeetFault::Unwalked(_) => {

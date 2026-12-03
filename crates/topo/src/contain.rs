@@ -473,7 +473,7 @@ fn face_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<AreaLoops<'_, 
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub fn contfp<T: Decide>(
+pub fn contfp<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -485,7 +485,7 @@ pub fn contfp<T: Decide>(
 
 /// Whether `q`, placed off every edge of a loop by the boundary pass, is
 /// inside that loop's region: the walk that trusts the pass.
-fn inside_read<T: Decide>(
+fn inside_read<T: geom_brep::ScalarLanes>(
     normal: Vec3<T>,
     q: Point3<T>,
     band: Band,
@@ -504,7 +504,7 @@ fn inside_read<T: Decide>(
 /// # Errors
 ///
 /// As [`contfp`].
-pub(crate) fn loop_placement<T: Decide>(
+pub(crate) fn loop_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     r#loop: LoopKey,
     normal: Vec3<T>,
@@ -542,7 +542,7 @@ pub(crate) fn loop_placement<T: Decide>(
 /// # Errors
 ///
 /// As [`contfp`].
-pub(crate) fn contfp_decided<T: Decide>(
+pub(crate) fn contfp_decided<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -852,7 +852,7 @@ const ROWS: BoundaryRows = crate::rows::CONTACT;
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub fn curved_face_containment<T: Decide>(
+pub fn curved_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -898,7 +898,7 @@ pub(crate) enum CurvedPlacement {
 ///
 /// [`PlacementError::OnPlane`] where the on-plane margin is in band, and
 /// [`PlacementError::Door`] carrying the containment door's own refusal.
-pub(crate) fn face_placement<T: Decide>(
+pub(crate) fn face_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -915,7 +915,7 @@ pub(crate) fn face_placement<T: Decide>(
 /// # Errors
 ///
 /// As [`face_placement`].
-pub(crate) fn face_placement_charted<T: Decide>(
+pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -949,7 +949,7 @@ pub(crate) fn face_placement_charted<T: Decide>(
 ///
 /// The containment door's own refusal.
 #[track_caller]
-pub(crate) fn placement_on_carrier<T: Decide>(
+pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     held: crate::held::Held<T>,
@@ -971,7 +971,7 @@ pub(crate) fn placement_on_carrier<T: Decide>(
 ///
 /// The containment door's own refusal.
 #[track_caller]
-pub(crate) fn interior_placement_on_carrier<T: Decide>(
+pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     held: crate::held::Held<T>,
@@ -993,7 +993,7 @@ pub(crate) fn interior_placement_on_carrier<T: Decide>(
 /// # Errors
 ///
 /// The containment door's own refusal.
-pub(crate) fn placement_unheld<T: Decide>(
+pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -1025,7 +1025,7 @@ pub(crate) enum PlacementError {
 /// # Errors
 ///
 /// As [`curved_face_containment`].
-pub(crate) fn curved_face_placement<T: Decide>(
+pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -1048,7 +1048,7 @@ pub(crate) type ChartedPlacement = (CurvedPlacement, Option<MarginDiag>, Option<
 /// # Errors
 ///
 /// As [`curved_face_containment`].
-fn curved_face_placement_decided<T: Decide>(
+fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -1066,7 +1066,7 @@ fn curved_face_placement_decided<T: Decide>(
 /// ([`crate::region::Region::keep_cycles`]), read with no carrier
 /// decision ([`cycle_side`]); a spline face has no such region and
 /// answers `Trim(None)`.
-fn curved_interior_placement<T: Decide>(
+fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -1096,7 +1096,7 @@ fn curved_interior_placement<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle,
+                half_angle.get(),
                 None,
                 q,
             );
@@ -1140,7 +1140,7 @@ fn curved_interior_placement<T: Decide>(
 /// arc nor a spline arc, or a point on the region's
 /// boundary that the walk above did not place. A region no ray
 /// settles refuses as a planar face's does.
-fn sphere_face_containment<T: Decide>(
+fn sphere_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     carrier: SphereCarrier<T>,
@@ -1219,9 +1219,12 @@ impl<T: Decide> TorusCarrier<T> {
         let (frame, major_radius, minor_radius, sheet) = match *surface {
             geom::Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
-            } => (frame, major_radius, minor_radius, false),
+                ring: torus_ring,
+            } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
+                (frame, major_radius, minor_radius, false)
+            }
             geom::Surface::Spindle {
                 frame,
                 major_radius,
@@ -1274,7 +1277,7 @@ impl<T: Decide> TorusCarrier<T> {
 /// and is no spline arc, or a point on the region's
 /// boundary that the walk above did not place. A region no path
 /// settles refuses as a planar face's does.
-fn torus_face_containment<T: Decide>(
+fn torus_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     carrier: TorusCarrier<T>,
@@ -1312,7 +1315,7 @@ fn torus_face_containment<T: Decide>(
 /// circle or an ellipse, or a point on the region's boundary that the
 /// walk above did not place. A region no path settles refuses as a
 /// planar face's does.
-fn ruled_face_containment<T: Decide>(
+fn ruled_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     elevation: T,
@@ -1352,7 +1355,7 @@ fn ruled_face_containment<T: Decide>(
 /// As [`curved_face_containment`]'s doors': a builder refusing, `q` in
 /// the band of an edge kept, no path decided, or an arc wound past a
 /// turn.
-pub(crate) fn cycle_side<T: Decide>(
+pub(crate) fn cycle_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     keep: &[usize],

@@ -134,8 +134,9 @@ fn the_tangent_predicates_reach_the_k_funnel() {
         "tangent_on_surface_2",
         "tangent_second_order",
         "tangent_normal_parallel",
-        // The witness between samples is C2's limb 2, under its own name.
-        "ssi_hull_sup",
+        // The witness between samples is the within-band reader (C2's
+        // limb 2 is its last stage), which logs its answer by its name.
+        "within_band",
         "tangent_tube_margin",
         "tangent_gap",
         "tangent_gap_orientation",
@@ -445,8 +446,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Plane {
             frame: geom::Frame::new(
@@ -499,7 +499,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(
@@ -556,7 +556,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
@@ -684,7 +684,7 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
@@ -878,7 +878,7 @@ fn certify_line_at_interval(
         Point3::new(x, 0.0, 0.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     )
-    .map_scalar(lift);
+    .map_scalar(geom_core::lift::Stated(lift));
     let (t0, t1) = (lift(0.0), lift(1.0));
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
     let spec = EdgeCurveSpec {

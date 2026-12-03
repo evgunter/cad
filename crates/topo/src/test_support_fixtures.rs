@@ -182,7 +182,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     );
     let cone = || Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        half_angle: f(alpha),
+        half_angle: geom::HalfAngle::fixture(f(alpha)),
     };
     let r = z * alpha.tan();
     let on = |u: f64| p(r * u.cos(), r * u.sin(), z);
@@ -891,7 +891,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
                 .map(|t| (t.turn(), value(t.extent().get()).to_bits()));
             format!(
                 "{:?} | {:?} | {:?}",
-                edge.carrier().map_scalar(value),
+                edge.carrier().map_scalar(geom_core::lift::Stated(value)),
                 [value(mid.x), value(mid.y), value(mid.z)].map(f64::to_bits),
                 turn
             )
@@ -1673,7 +1673,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
-            carrier: ellipse.map_scalar(T::from_computed),
+            carrier: ellipse.map_scalar(geom_core::lift::Stated(T::from_computed)),
             param_start: T::from_computed(pi - half),
             param_end: T::from_computed(pi + half),
         }
@@ -2535,8 +2535,7 @@ pub fn spiric_cap(
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, tol),
         offset,
     };
     let (p0, p1) = (spiric.eval(v0), spiric.eval(v1));
@@ -2563,8 +2562,7 @@ pub fn spiric_cap(
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, tol),
     });
     let e = body
         .mev(

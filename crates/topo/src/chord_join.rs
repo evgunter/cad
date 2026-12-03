@@ -1207,7 +1207,7 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
 /// where `face` is the plane the boolean cuts it with.
-fn section_reach<T: Decide>(
+fn section_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     at: VertexKey,
     face: FaceKey,
@@ -1902,12 +1902,7 @@ fn plane_wall_case<T: Decide>(
     // the section value reads it, over the torus's ball
     // ([`geom_brep::plane_torus_closed_form`]), so a chord takes the
     // closed form exactly where the value and the join's frame do.
-    if let geom::Surface::Torus {
-        frame,
-        major_radius,
-        ..
-    } = *wall
-    {
+    if let geom::Surface::Torus { frame, ring, .. } = *wall {
         let (center, axis) = (frame.origin(), frame.axis());
         let Some((_, normal)) = plane_s.site() else {
             return Err(invariant("the pair normalization put no plane first"));
@@ -1922,8 +1917,12 @@ fn plane_wall_case<T: Decide>(
         let loops = |l1, l2| {
             Ok(SectionCase::Loops {
                 loops: [l1, l2],
-                split: LoopSplit::plane_torus(&section, (center, axis, major_radius), normal)
-                    .ok_or_else(carried)?,
+                split: LoopSplit::plane_torus(
+                    &section,
+                    (center, axis, ring.major_radius()),
+                    normal,
+                )
+                .ok_or_else(carried)?,
             })
         };
         // The concentric circles are stood in for a plane the table read
@@ -1942,12 +1941,9 @@ fn plane_wall_case<T: Decide>(
             }
             geom_brep::PlaneTorusSection::SpiricOvals { s1, s2 } => {
                 let oval = |s: &geom::Curve3<T>| match *s {
-                    geom::Curve3::Spiric {
-                        major_radius,
-                        minor_radius,
-                        offset,
-                        ..
-                    } => {
+                    geom::Curve3::Spiric { ring, offset, .. } => {
+                        let major_radius = ring.major_radius();
+                        let minor_radius = ring.minor_radius();
                         let (f_min, f_max) =
                             geom::spiric_f_range(major_radius, minor_radius, offset);
                         Ok(SectionCurve::Oval(SectionOval {
@@ -2496,7 +2492,7 @@ fn section_pin_refusal<T: Decide>(
 ///    contract) — certification then pins endpoints, residuals, and
 ///    transversality through the ordinary gate.
 #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
-fn chord_spec<T: Decide>(
+fn chord_spec<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     band: Band,
     lane: JoinLane<'_, T>,
@@ -2736,7 +2732,7 @@ fn chord_spec<T: Decide>(
 /// [`JoinError::SectionInvariant`] for a face that is not a cone;
 /// the face's reach's refusals; the lane's ([`JoinError::Escalated`]
 /// on an escalation).
-pub(crate) fn cone_apex_plane_section<T: Decide>(
+pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     (origin, normal): (Point3<T>, UnitVec3<T>),
@@ -2783,7 +2779,7 @@ pub(crate) fn cone_apex_plane_section<T: Decide>(
 ///
 /// [`JoinError::SectionUnarmed`] for a kind no section arm
 /// reads; the table's refusals ([`section_case`]).
-pub(crate) fn wall_section<T: Decide>(
+pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     origin: Point3<T>,
@@ -2841,7 +2837,7 @@ pub(crate) fn wall_section<T: Decide>(
 ///
 /// [`ApexRulingFault`].
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn apex_section_ruling<T: Decide>(
+pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     (origin, normal): (Point3<T>, UnitVec3<T>),
@@ -3050,7 +3046,7 @@ pub(crate) struct WallSection<T: Real> {
 /// both operands' chords of one polygon side are one geometric arc —
 /// which is what keeps the zip's seams antiparallel-congruent.
 #[allow(clippy::too_many_arguments)]
-fn bool_planar_chord_spec<T: Decide>(
+fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     band: Band,
     face: FaceKey,
@@ -4255,7 +4251,7 @@ fn loop_points<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<Point3<T>>, 
 /// the lane does not read
 /// ([`JoinError::RingIslandUnread`]); an outer loop no point of
 /// which a path decides refuses typed.
-pub(crate) fn path_island_winding<T: Decide>(
+pub(crate) fn path_island_winding<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     run: (HalfEdgeKey, HalfEdgeKey),
@@ -4268,7 +4264,7 @@ pub(crate) fn path_island_winding<T: Decide>(
 /// [`path_island_winding`] closed by `closing`, whose arc, where it is a
 /// spline, is `arc`: the carried chord's, with its evidence of lying on
 /// the face ([`SplineArc::of_section`]).
-pub(crate) fn path_island_winding_closed_by<T: Decide>(
+pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     run: (HalfEdgeKey, HalfEdgeKey),
@@ -4482,7 +4478,10 @@ impl<T: Decide> IslandReading<T> {
         body: &Body<T>,
         face: FaceKey,
         band: Band,
-    ) -> Result<Result<Option<Sign>, Indeterminate>, JoinError> {
+    ) -> Result<Result<Option<Sign>, Indeterminate>, JoinError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let mut offered = false;
         let wound = self.read_paths(body, face, band, |path| {
             offered = true;
@@ -4558,7 +4557,10 @@ impl<T: Decide> IslandReading<T> {
     /// The winding `path` reads: its lean against the left normal
     /// (**`split_ring_path_lean`**) and its parity across the closed
     /// curve; `None` where either is in the zero band.
-    pub(crate) fn read(&self, path: Path<T>, band: Band) -> Result<Option<Sign>, PathRefusal> {
+    pub(crate) fn read(&self, path: Path<T>, band: Band) -> Result<Option<Sign>, PathRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let Some(lever) = self.carrier.lean_lever(&self.surface, self.q, &path) else {
             return Ok(None);
         };
@@ -4712,7 +4714,7 @@ impl PathRefusal {
 /// annulus, two closed curves cross an even number of times), so a run
 /// edge of any carrier the lane reads, a spline chord's included, is read
 /// as a loop arc and never through a chart image.
-fn path_ring_side<T: Decide>(
+fn path_ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (surface, carrier): (&geom::Surface<T>, &Carrier<T>),
     (oldf, newf): (FaceKey, FaceKey),
@@ -5519,7 +5521,7 @@ impl ChordJoiner {
     /// for a chord that is minted, so an aux surface it mints is always
     /// referenced; `None` is a join whose two chords are both skipped,
     /// which mints nothing.
-    pub(crate) fn segment_curve<T: Decide>(
+    pub(crate) fn segment_curve<T: geom_brep::ScalarLanes>(
         &self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -5902,7 +5904,7 @@ impl ChordJoiner {
     /// the point-in-face door ([`strut_in_run`]), the reading
     /// `boolean::fate::rehome` re-homes its rings by. Any other ring no
     /// reading places refuses.
-    fn rehome_rings<T: Decide>(
+    fn rehome_rings<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
@@ -6068,7 +6070,7 @@ impl ChordJoiner {
 ///   carrier, is [`JoinError::SectionInvariant`]. A face the door finds
 ///   stale panics ([`crate::contain::driver_face_stale`]): the joiner read
 ///   `newf` out of the body.
-fn strut_in_run<T: Decide>(
+fn strut_in_run<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ring: LoopKey,
     newf: FaceKey,
@@ -6142,7 +6144,7 @@ fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, Join
 /// verdict is decided, so the ring is on the run. A kept refusal refuses
 /// only where no vertex decides; the premise's residual is
 /// [`paths_rung`]'s.
-fn ring_side<T: Decide>(
+fn ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ring: LoopKey,
     run: LoopKey,
@@ -8288,7 +8290,7 @@ mod cone_window_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         for (u1, (z0, z1)) in [
             (1.0, (0.5, 1.0)),

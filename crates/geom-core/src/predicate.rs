@@ -921,6 +921,21 @@ impl<T: crate::real::Real> Lever<T> {
         self.0
     }
 
+    /// **This arm on the `Interval` lane**, its length carried through
+    /// the one certified crossing ([`crate::Interval::from_certified`]):
+    /// the arm a verdict kept at the body's scalar, read by a question
+    /// asked in enclosures. The source is the arm's own and the crossing
+    /// is fixed here, so no caller can state a length of its own through
+    /// it. The enclosure's lower end is then the arm from below, which
+    /// is the end a definite reading levered at it is decided on.
+    #[must_use]
+    pub fn certified(self) -> Lever<crate::Interval>
+    where
+        T: crate::CertifiedBounds,
+    {
+        Lever(crate::Interval::from_certified(self.0))
+    }
+
     /// The larger of two arms: a read of the union of their extents
     /// where both are read from one pivot. Read each from its own point
     /// and the union's reach is across both, which this does not bound.
@@ -2157,6 +2172,18 @@ pub enum MissSource {
 impl MarginDiag {
     /// A poisoned margin.
     pub const INVALID: Self = Self(Reading::Invalid);
+
+    /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
+    /// enclosure, exactly as classified; `None` where it was poisoned.
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
+    #[cfg(feature = "test-support")]
+    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+        match self.0 {
+            Reading::Value(x, ..) => Some((x, x)),
+            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
+            Reading::Invalid => None,
+        }
+    }
 
     /// The reading of a point margin, as `f64` classification mints it.
     #[must_use]

@@ -158,7 +158,7 @@
 use geom_core::{Decide, Point3, Real, Rounded, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow};
+use crate::cover::{Cover, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
@@ -350,6 +350,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         Cover::arc(&self.frame(), self.semi_axes(), window)
     }
 
+    /// **The arc in pieces over `windows`, read for each piece's
+    /// nearest from a point**: each piece as [`Self::cover_over`]
+    /// covers it.
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        Pieced::arcs(&self.frame(), self.semi_axes(), windows)
+    }
+
     /// **`p`'s height over the conic's plane**, `(p − x)·axis`, `x` the
     /// point the conic stores: its centre, or the anchor of an ellipse held
     /// on its arc, which lies in the plane as stored. Read at `p`'s own
@@ -530,6 +537,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
         (**self).cover_over(window)
     }
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        (**self).pieces_over(windows)
+    }
     fn along(&self, n: Vec3<T>) -> (T, T) {
         (**self).along(n)
     }
@@ -606,11 +616,10 @@ pub fn conic_size_read<T: Real>(x: T) -> T {
 /// **A conic's size as it may be stored**: `x` itself, where it is a
 /// finite length that is not definitely negative.
 ///
-/// `−x` decides above zero ([`Real::select_le_zero`] picks its second
-/// candidate) exactly where `x` is negative at every point it carries;
-/// an enclosure across zero hulls both candidates, so the second read,
-/// with the poison first, tells a decided negative from a straddle,
-/// which is representable. At `f64` it is `x < 0`.
+/// `x` is negative exactly where `−x` reads above zero at every point
+/// it carries ([`geom_core::size::le_zero`] is `Some(false)`); a
+/// straddle of zero is undecided there, and representable. At `f64` it
+/// is `x < 0`.
 ///
 /// # Panics
 ///
@@ -618,10 +627,7 @@ pub fn conic_size_read<T: Real>(x: T) -> T {
 /// negative, naming `door` and `name`. Only kernel code constructs a
 /// conic; a door taking a caller's size decides it first.
 fn stored_size<T: Real>(x: T, door: &str, name: &str) -> T {
-    let poison = T::from_f64(f64::NAN);
-    let minus = T::zero() - x;
-    let negative = minus.select_le_zero(T::zero(), poison).is_poison()
-        && !minus.select_le_zero(poison, T::zero()).is_poison();
+    let negative = geom_core::size::le_zero(T::zero() - x) == Some(false);
     assert!(
         x.is_bounded() && !negative,
         "{door}: {name} {x:?} is not a finite non-negative length \
@@ -1714,6 +1720,13 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         match self.held {
             Held::Centre => Cover::arc(&self.at, self.semi_axes(), window),
             Held::Arc { .. } => Cover::arc_of(*self, window),
+        }
+    }
+
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        match self.held {
+            Held::Centre => Pieced::arcs(&self.at, self.semi_axes(), windows),
+            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w))),
         }
     }
 

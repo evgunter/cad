@@ -478,8 +478,8 @@ pub(crate) fn ellipse_step(target: f64, ellipse: &geom::Ellipse<f64>) -> f64 {
 }
 
 /// The per-chord parameter step for chord deviation ≤ `target` on a
-/// spiric `Curve3::Spiric { major_radius: R, minor_radius: r, offset:
-/// d, .. }`, capped at [`MAX_ANGULAR_STEP`].
+/// spiric `Curve3::Spiric { ring, offset: d, .. }` (its torus's ring
+/// `(R, r)`), capped at [`MAX_ANGULAR_STEP`].
 ///
 /// Certified-conservative from [`curvature_step`] with
 /// [`geom::spiric_curvature_sup`], the one spelling of the kind's

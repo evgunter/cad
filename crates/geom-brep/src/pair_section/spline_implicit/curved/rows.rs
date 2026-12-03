@@ -48,8 +48,7 @@ fn cylinder(origin: Point3<f64>, radius: f64) -> Surface<f64> {
 fn torus(major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(pt(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -916,8 +915,7 @@ fn a_small_partner_resting_on_a_saddle_touches_it() {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(pt(0.5, 0.5, 1.0 + r), Vec3::unit_x(), Vec3::unit_y()),
-                major_radius: 1.0,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(1.0, r, geom_core::Tol::witness()),
             },
         ),
     ];

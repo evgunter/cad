@@ -1810,8 +1810,7 @@ mod square {
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let s = std::f64::consts::FRAC_1_SQRT_2;
         let poses: Vec<Pose> = vec![
@@ -1857,7 +1856,7 @@ mod square {
                 "cone beside a plane holding its axis",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: std::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
                 },
                 plane(o, x, y),
                 line(o, geom::stated_direction(Vec3::new(0.0, s, s))),
@@ -2337,7 +2336,7 @@ mod graze_reach {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::origin(),

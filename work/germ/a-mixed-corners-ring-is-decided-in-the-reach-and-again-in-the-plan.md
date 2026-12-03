@@ -49,3 +49,18 @@ surgery's invariant (`BlendError::SurgeryInvariant`, its detail
 `sweep::blend::arms::BALL_PAST_THE_BAND`), and a mutant minting the
 ball on `Band::least()` stays green through the door. The same fix
 serves both: the plan reading the geometry the reach minted.
+
+## S3b: `CornerRing` becomes the invariant it is
+
+Filed by GERM's S3b lane (`germ/sizes-s3b`). The torus now holds its
+ring (`geom::RingTorus`), and the corner's is minted by
+`arms::corner_ring` (`RingTorus::of_sizes` over `Size(r + r)` and the
+ball's size, the tube under `torus_tube_positive`). As the measurement
+above says, no request reaches its refusal past predicate 1, so S3b
+types it as the sphere's is: `BlendError::CornerRing` retires into
+`BlendError::SurgeryInvariant` (`arms::RING_PAST_THE_BAND`), its
+`pncad-py` tag `corner_ring` with it. The in-crate row reaching it by
+calling the plan directly
+(`open::planar::tests::a_mixed_corners_ring_is_minted_on_the_runs_band`)
+now reads that invariant. The double decision per corner stands as
+above, for the ring and the sphere alike.

@@ -107,7 +107,6 @@ macro_rules! each_cited {
     ($err:expr, $c:ident) => {
         match $err {
             BooleanError::CurvedBooleanUnsupported { operand, face, .. }
-            | BooleanError::DegenerateTorus { operand, face, .. }
             | BooleanError::NormalAtConeApex { operand, face, .. }
             | BooleanError::VertexPairAtConeApex { operand, face }
             | BooleanError::VertexNearConeAxis { operand, face, .. }

@@ -859,7 +859,9 @@ fn at_departure<T: Decide>(
 /// tangent plane to show, is outvoted by any bound that does show it,
 /// and a bound riding the locus reads an exact `On`. The locus gates
 /// the descent: it exists exactly where the witness lane reaches, and
-/// nowhere else.
+/// for the coaxial circle the glue decided the pair tangent along
+/// (`glued`, [`geom_brep::coaxial_tangent`]), whose pairs are one-signed
+/// off it too, and nowhere else.
 ///
 /// The lump opens for every tangency the glue door decides, whichever
 /// side the two materials lie on (C7): an internal tangency reads `In`
@@ -886,12 +888,15 @@ pub(super) fn tangent_lump<T: Decide>(
     sector_face: FaceKey,
     bounds: [(Vec3<T>, Lever<T>); 2],
     arm: Lever<T>,
+    glued: Option<geom::Curve3<T>>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
     use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
     match tangent_locus(sector_surface, other_surface, reach, band) {
         Ok(TangentLocus::Line { .. }) => {}
+        Err(TangentLocusError::Unsupported { .. })
+            if matches!(glued, Some(geom::Curve3::Circle(_))) => {}
         Err(TangentLocusError::Escalated(diag)) => {
             return Err(BooleanError::coincidence(
                 Coincide::TangentLocus,
@@ -1889,7 +1894,7 @@ enum PlaneRead {
 /// over the face's plane decided first (`bool_germ_tie_plane`), then its
 /// place in the face's trim ([`crate::solid_contain::point_in_face`]).
 /// A trim the walk cannot read is refused.
-fn on_planar_face<T: Decide>(
+fn on_planar_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1911,7 +1916,7 @@ fn on_planar_face<T: Decide>(
 /// **Where `p`, on the plane of `face`, sits in its trim**
 /// ([`crate::solid_contain::point_in_face`]); `None` where the face is
 /// not a plane. A trim the walk cannot read is refused.
-fn in_trim<T: Decide>(
+fn in_trim<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1924,7 +1929,7 @@ fn in_trim<T: Decide>(
 }
 
 /// [`in_trim`] on the face's plane normal `normal`.
-fn trim_read<T: Decide>(
+fn trim_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -1952,7 +1957,7 @@ fn trim_read<T: Decide>(
 /// in. `None`: undecided — a midpoint or a closed edge on the face's
 /// boundary, a face that is not a plane, or no single face across `pe`.
 /// A trim the walk cannot read is refused.
-fn runs_in<T: Decide>(
+fn runs_in<T: geom_brep::ScalarLanes>(
     (side, e, closed): (GermSide<'_, T>, Along, Option<ClosedTouch>),
     (partner, pe): (GermSide<'_, T>, Along),
     band: Band,
@@ -2625,7 +2630,7 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// the two fans are one cone's. A pair meeting along a ray within both
 /// sectors is a crossing; a coincident pair overlaps or only touches
 /// ([`sector_overlap`], [`super::fan::fans_overlap`]).
-pub(super) fn pair_search<T: Decide>(
+pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
@@ -4889,6 +4894,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4909,6 +4915,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4939,6 +4946,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.25),
             geom_core::test_support::fixture_lever(0.25),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4960,6 +4968,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(zero_arm),
             geom_core::test_support::fixture_lever(zero_arm),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -5007,6 +5016,7 @@ mod tests {
                 FaceKey::default(),
                 bounds,
                 geom_core::test_support::fixture_lever(arm),
+                None,
                 DeclarationRead::Spent(GlueClass::Tangent),
                 b,
             )
@@ -5077,6 +5087,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         ) {
@@ -5103,6 +5114,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         ) {
@@ -5200,7 +5212,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    half_angle: 0.5,
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
                 sense: true,
             },
@@ -5238,7 +5250,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());

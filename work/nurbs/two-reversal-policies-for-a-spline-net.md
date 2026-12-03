@@ -2,10 +2,13 @@
 id: two-reversal-policies-for-a-spline-net
 kind: issue
 title: NurbsSurface::reversed_u/v keep the domain and refuse an asymmetric vector, while geom_brep::reversed_column negates the domain and never refuses: two reversal policies
-status: open
+status: closed
 opened: 2026-10-10
 priority: P3
 cost: E
+closed: 2026-11-30
+branch: strut/surface-reversal-through-zero
+pr: 7918
 ---
 
 (NURBS lane, from the delta review of PR 4479. Not a defect in either
@@ -37,3 +40,11 @@ too (a reparameterization `v ↦ −v` onto `[−hi, −lo]`, exact for every
 vector), or say in their docs why a chart keeps its domain where an
 edge carrier need not. Not changed in PR 4479.
 
+## Closed
+
+Ev ruled on `[ev]` PR 7902: the surface doors take
+`geom_brep::reversed_column`'s policy. `NurbsSurface::reversed_u` /
+`reversed_v` reflect through 0 (`Knots::negated`), total and exact on
+`[−hi, −lo]`, and `KnotVector::mirror_symmetric` with `KnotMirrorError`
+is deleted. One policy, on both doors. Built with
+`work/strut/interpolate-columns-averaged-knots-could-be-mirror-symmetric.md`.

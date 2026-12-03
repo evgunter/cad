@@ -132,7 +132,11 @@ impl<T: geom_core::Real> Read<T> {
     clippy::disallowed_methods,
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn face_read<T: Decide>(body: &Body<T>, f: FaceKey, band: Band) -> Option<Read<T>> {
+pub(crate) fn face_read<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    band: Band,
+) -> Option<Read<T>> {
     let face = body.proven_face(f);
     let cover = face_cover(body, f, band).ok()?;
     let mut depths: Vec<Proposed<T>> = cover
@@ -235,7 +239,7 @@ fn greatest_on<T: Decide>(read: &Read<T>, around: &Around<T>) -> Option<T> {
 /// A lower bound on the depth about `around` over the face `f`, read as
 /// `read`, `around` in the face's coordinates; `None` for a face with
 /// no claim.
-fn least_on<T: Decide>(
+fn least_on<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceKey,
     read: &Read<T>,
@@ -275,7 +279,7 @@ struct Carried<T: geom_core::Real> {
 /// # Panics
 ///
 /// As [`face_read`].
-pub(crate) fn gaps_in_depth<'r, T: Decide>(
+pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
     (seat_a, a, ra): (Seat<'r, T>, FaceKey, &'r Read<T>),
     (seat_b, b, rb): (Seat<'r, T>, FaceKey, &'r Read<T>),
     band: Band,
@@ -323,7 +327,7 @@ pub(crate) fn gaps_in_depth<'r, T: Decide>(
 /// # Panics
 ///
 /// As [`face_read`].
-pub(super) fn apart_in_depth<T: Decide>(
+pub(super) fn apart_in_depth<T: geom_brep::ScalarLanes>(
     (x, a, ra): (&Body<T>, FaceKey, &Read<T>),
     (y, b, rb): (&Body<T>, FaceKey, &Read<T>),
     band: Band,
@@ -592,7 +596,7 @@ mod tests {
     }
 
     /// **A carrier's cover reads its level about its own site**: a ring
-    /// or horn torus at its minor radius from its core, a sphere at its
+    /// torus or a horn sheet at its minor radius from its core, a sphere at its
     /// radius from its centre, a tube radius by its magnitude; a spindle's
     /// points come nearer its core, so it reads from zero. Red where a
     /// shell is read as its solid tube (every least reads zero), or
@@ -606,13 +610,18 @@ mod tests {
         };
         let torus = |major_radius, minor_radius| Surface::Torus {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
+        };
+        // A torus holds a ring (`geom::RingTorus`); the horn and the
+        // spindle are sheets' data.
+        let sheet = |major_radius, minor_radius| Surface::Spindle {
+            frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             major_radius,
             minor_radius,
         };
         assert_eq!(about(torus(2.0, 0.5)), (0.5, 0.5), "a ring torus");
-        assert_eq!(about(torus(0.5, 0.5)), (0.5, 0.5), "a horn torus");
-        assert_eq!(about(torus(0.75, -0.3)), (0.3, 0.3), "a negative tube");
-        assert_eq!(about(torus(0.4, 0.5)), (0.0, 0.5), "a spindle torus");
+        assert_eq!(about(sheet(0.5, 0.5)), (0.5, 0.5), "a horn sheet");
+        assert_eq!(about(sheet(0.4, 0.5)), (0.0, 0.5), "a spindle sheet");
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
@@ -636,8 +645,7 @@ mod tests {
         let face = |minor: f64| {
             let carrier = Surface::Torus {
                 frame,
-                major_radius: 2.0,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
             }
             .cover()
             .unwrap();
@@ -749,7 +757,7 @@ mod tests {
         let key = body.get_face(top).unwrap().surface;
         *body.surface_mut(key).expect("its surface") = Surface::Cone {
             frame: geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
-            half_angle: 0.3,
+            half_angle: geom::HalfAngle::fixture(0.3),
         };
         (body, top)
     }

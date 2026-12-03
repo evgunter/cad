@@ -273,6 +273,9 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
 /// the dip from a point read off the exact pose stand outside the solid,
 /// where the line × torus door is silent
 /// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// The glue door glues neither circle (`glue::decided_glue`): the hub's
+/// lies on the donut's own top seam, and the sleeve's bottom rim stands
+/// within one parting radius of the equator.
 #[test]
 fn a_touch_along_a_parallel_refuses_off_its_face() {
     let d = donut(1.0);

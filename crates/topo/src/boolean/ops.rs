@@ -1265,7 +1265,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     ];
     let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
     let substituted = connected.fates.substituted.clone();
-    let tangent_lines = red.tangent_lines.clone();
+    let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
@@ -1415,7 +1415,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         body,
         kind: BooleanResultKind::Seamed,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines, &point_touches),
+        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_loci, &point_touches),
         coincidences,
     }))
 }
@@ -2156,7 +2156,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// definitely off a curved face's carrier (a planar face's placement
 /// never says so): the section did not put it there
 /// ([`witness_reads`]).
-pub(crate) fn place_witness<T: Decide>(
+pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -2206,7 +2206,7 @@ pub(crate) struct FaceRow<T: Real> {
 /// # Errors
 ///
 /// The box builder's own errors.
-pub(crate) fn face_rows<T: Decide + Bounds>(
+pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<FaceRow<T>>, BooleanError> {
@@ -2374,7 +2374,7 @@ fn witness_pair(
 /// ([`crate::live::NAMES_ONLY_LIVE`] / [`crate::body::WALKS_CLOSE`];
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
 #[track_caller]
-fn face_boundary_meets<T: Decide + Bounds>(
+fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     (circle, region): (crate::separating::Item<T>, &bvh::Aabb),
@@ -2553,12 +2553,20 @@ pub(crate) enum Exempt<'r> {
     /// junction's departures place every point of it the two faces share
     /// on an edge of each, with the interiors leaving it on opposite
     /// sides (`[topo]` README, C4's `Junction`): no point of it lies in
-    /// both interiors.
+    /// both interiors. And the pairs the glue door glued tangent along a
+    /// coaxial circle ([`geom_brep::coaxial_tangent`]): the circle is every
+    /// point the two carriers share, each carrier in one closed side of
+    /// the other, so the faces touch there and cross nowhere, and no
+    /// interior point of either lies past the other's carrier. Which
+    /// circles the glue door glues, and what that leans on, is its guard's
+    /// (`glue::decided_glue`).
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],
-        /// The junctions on a lone tangent parallel.
-        junctions: &'r [(FaceKey, FaceKey)],
+        /// The pairs glued along one parallel: a rim junction whose held
+        /// section is that lone parallel, and a tangency glued along a
+        /// coaxial circle the guard admits.
+        parallels: &'r [(FaceKey, FaceKey)],
         /// The point touches the declaration door decided
         /// (`point_touch`), held by both faces or at a vertex of one:
         /// the touch is all of where the pair meets, glued on its
@@ -2577,11 +2585,11 @@ impl Exempt<'_> {
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
             Self::NoCrossings {
                 rest,
-                junctions,
+                parallels,
                 touches,
             } => {
                 rest.contains(&(fa, fb))
-                    || junctions.contains(&(fa, fb))
+                    || parallels.contains(&(fa, fb))
                     || touches.contains(&(fa, fb))
             }
         }
@@ -2598,6 +2606,9 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
+    /// The tangencies the glue door glued along a coaxial circle, which
+    /// the section pass answers ([`Exempt::NoCrossings`]).
+    circles: Vec<(FaceKey, FaceKey)>,
     /// The point touches the declaration door decided (`point_touch`),
     /// held by both faces or at a vertex of one, answered without their
     /// section.
@@ -2620,6 +2631,12 @@ impl<'r> Evidence<'r> {
         Self {
             rest: &red.rest_contacts,
             junctions: &red.junction_contacts,
+            circles: red
+                .tangent_loci
+                .iter()
+                .filter(|(_, locus)| matches!(locus, crate::rim_wedge::Locus::Rim(_)))
+                .map(|(&pair, _)| pair)
+                .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
             events,
@@ -2696,6 +2713,7 @@ impl Evidence<'static> {
     const NONE: Self = Self {
         rest: &[],
         junctions: &[],
+        circles: Vec::new(),
         touches: &[],
         settled: &[],
         events: &BTreeSet::new(),
@@ -2746,7 +2764,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     evidence: &Evidence<'_>,
     band: Band,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let junctions: Vec<(FaceKey, FaceKey)> = evidence
+    let parallels: Vec<(FaceKey, FaceKey)> = evidence
         .junctions
         .iter()
         .copied()
@@ -2755,6 +2773,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 .held((a, fa), (b, fb))
                 .is_some_and(super::section_cert::lone_tangent_parallel)
         })
+        .chain(evidence.circles.iter().copied())
         .collect();
     section_pairs(
         a,
@@ -2764,7 +2783,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         SectionPath::Fallback,
         Exempt::NoCrossings {
             rest: evidence.rest,
-            junctions: &junctions,
+            parallels: &parallels,
             touches: evidence.touches,
         },
         |fa, fb| evidence.events.contains(&(fa, fb)),
@@ -4272,7 +4291,7 @@ pub(super) enum DoorInBand {
 /// [`BooleanError::Escalated`] on the door's margin in band, typed as
 /// `door` says; [`BooleanError::ClassificationInvariant`] where the point
 /// reads off the carrier.
-pub(super) fn piece_reading<T: Decide>(
+pub(super) fn piece_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -7388,7 +7407,7 @@ fn sphere_pair_cut<T: Decide>(
 /// escape, so it is asked of the ball whatever part of the sphere the
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
-fn ball_may_reach<T: Decide>(
+fn ball_may_reach<T: geom_brep::ScalarLanes>(
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
@@ -7993,7 +8012,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     let p = meeting.point;
                     let (theta, at_end) = match meeting.on_span {
                         geom_brep::curve_face::OnSpan::Inside { t } => (t, false),
-                        geom_brep::curve_face::OnSpan::End(_) => (t0, true),
+                        geom_brep::curve_face::OnSpan::End(_)
+                        | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
                         "bool_sphere_cut_pole",
@@ -8595,7 +8615,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 naming,
                 verdicts: GlueVerdict::of_rows(
                     &coincidences,
-                    &red.tangent_lines,
+                    &red.tangent_loci,
                     &red.point_touches,
                 ),
                 coincidences,
@@ -8946,7 +8966,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         body,
         kind,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines, &red.point_touches),
+        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_loci, &red.point_touches),
         coincidences,
     }))
 }
@@ -10365,8 +10385,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let normal = Vec3::new(sin, 0.0, -cos);
         let bitangent = geom::Surface::Plane {

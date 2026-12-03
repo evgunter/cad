@@ -669,7 +669,10 @@ pub mod test_support {
 
     /// What each solid's aimed rays read before the volume, as text
     /// (`side_reader`): the edge-meeting ray's probes read it.
-    pub fn aimed_rays<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
+    pub fn aimed_rays<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> Vec<String> {
         crate::side_reader::aimed_rays_report(body, band)
     }
 
@@ -681,13 +684,16 @@ pub mod test_support {
 
     /// Each face's aimed ray's own reading, every face aimed at
     /// (`side_reader`): the curved edge-meeting ray's probes read it.
-    pub fn each_aim<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
+    pub fn each_aim<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> Vec<String> {
         crate::side_reader::each_aim_report(body, band)
     }
 
     /// One aimed ray at `aim` on `face`, at the aimed incidence to
     /// `normal` (`side_reader`): the probes aim it at and about an edge.
-    pub fn ray_at<T: geom_core::Decide>(
+    pub fn ray_at<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         aim: geom_core::Point3<T>,
@@ -1211,7 +1217,7 @@ pub mod test_support {
     ///
     /// The carrier gate's or the sweep's refusal.
     #[allow(clippy::type_complexity)]
-    pub fn split_carrier_gate<T: geom_core::Decide>(
+    pub fn split_carrier_gate<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         plane: &crate::SplitPlane<T>,
         tol: geom_core::Tol,
@@ -1242,9 +1248,6 @@ pub mod test_support {
             }
             BooleanError::CurvedSectorSideUnsupported { .. } => {
                 decision(BooleanDecision::PierceCurvature)
-            }
-            BooleanError::DegenerateTorus { convention, .. } => {
-                decision(BooleanDecision::Torus(*convention))
             }
             // A result that does not finish is keyed by its findings'
             // own variants: an in-band reading (a shell certified in
@@ -1532,7 +1535,7 @@ pub mod test_support {
     /// # Errors
     ///
     /// The census's own findings for the read, as above.
-    pub fn face_holds<T: geom_core::Decide>(
+    pub fn face_holds<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
@@ -1554,7 +1557,7 @@ pub mod test_support {
     /// The walk's own [`crate::PointInSolidError`]; a face that is not
     /// planar is `KindUnsupported`, and one with no surface yet
     /// `PendingFace`.
-    pub fn point_in_face<T: geom_core::Decide>(
+    pub fn point_in_face<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
@@ -1585,6 +1588,8 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod rest_facts;
+pub use rest_facts::{EdgeClass, Geometric, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1790,6 +1795,7 @@ pub use splitting::{
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
+pub use validate::geometric;
 pub use validate::{
     AtRestBody, Bar, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
     CrossingSideVerdict, INSIDE_OUT_REFUSAL, OrientationUnread, RingContact, RingPairContact,

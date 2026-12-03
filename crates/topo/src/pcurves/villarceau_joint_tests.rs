@@ -23,8 +23,7 @@ fn a_whole_turn_decides_one_period_on_each_channel() {
     let center = Point3::new(0.3, -0.2, 0.5);
     let surface = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
-        major_radius: big,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
     };
     let chart = DescribedChart::of(&surface);
     let tilt = (r / big).asin();

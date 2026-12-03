@@ -2,7 +2,7 @@
 id: embedchart
 kind: program
 title: EMBEDCHART — a curved face read on its chart: the zeros its clips give, a shared vertex on the chart's sides, and corners of two curves on a sphere, torus or cylinder
-status: ready
+status: active
 opened: 2026-11-30
 group: api/assembly
 prefix: embedchart/

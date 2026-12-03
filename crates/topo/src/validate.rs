@@ -255,7 +255,12 @@
 //! right keeps no verdict to read.
 //!
 //! [`validate`] and [`validate_closed`] (tiers 1 and 2) take no form:
-//! they certify nothing and read no declaration. The measurement doors
+//! they certify nothing and read no declaration. Neither does
+//! [`geometric`], which is no pass: it is tier 3's local battery with
+//! check 7 not made, handing back what the battery decided per entity
+//! ([`crate::Geometric`]) on a body that is not finished. It decides no
+//! sign, so it has no certificate, and it holds no certified lane, so
+//! there is no second form of it to twin. The measurement doors
 //! with the same `_structural` meaning ([`crate::mass_properties_structural`],
 //! [`crate::classify_shells_structural`]) live in `props`, outside this
 //! roster.
@@ -1282,8 +1287,7 @@ pub enum ValidationError {
     },
     /// Tier 3: a face's analytic surface stores a finite datum outside
     /// its variant's convention — a cylinder or sphere radius, or a
-    /// torus tube radius, that is not definitely positive, a cone
-    /// half-angle not definitely inside `(0, π/2)`
+    /// torus tube radius, that is not definitely positive
     /// ([`geom::Surface::representability_margins`], the one place in
     /// code the at-rest bounds are computed). A surface's frame has no
     /// margin: it is a [`geom::Frame`], rigid by its type.
@@ -1291,7 +1295,7 @@ pub enum ValidationError {
     /// **Refused on representability, the torus ring convention's
     /// reason**: such a datum describes no 2-manifold a face can bound
     /// — a radius of zero is a line or a point, not a small cylinder or
-    /// sphere; a half-angle of `0` or `π/2` is a line or a plane. That
+    /// sphere. That
     /// `geom` evaluates it as "well-defined garbage" is `geom`'s
     /// contract with its callers, not a statement that the face is
     /// valid.
@@ -1309,9 +1313,9 @@ pub enum ValidationError {
         kind: geom::SurfaceKind,
         /// The datum outside its convention.
         datum: geom::SurfaceDatum,
-        /// Which end of the convention it fails: `Lower` for a radius
-        /// that is not positive or a cone closed to a line, `Upper` for
-        /// a cone opened to a plane.
+        /// Which end of the convention it fails: `Lower`, a radius that
+        /// is not positive. A cone's half-angle draws no margin here: its
+        /// [`geom::HalfAngle`] holds it inside its range from the mint.
         end: geom::ConventionEnd,
     },
     /// Tier 3: whether a datum a face's surface stores lies inside its
@@ -3384,7 +3388,6 @@ fn convention_breach(field: &'static str, end: geom::ConventionEnd) -> String {
         with_article(&datum_words(field)),
         match end {
             geom::ConventionEnd::Lower => "at or below",
-            geom::ConventionEnd::Upper => "at or above",
         }
     )
 }
@@ -5313,7 +5316,7 @@ impl ValidationError {
                 f,
                 "an edge lies in a face of its own part at {witness}, and whether the face \
                  passes through the material the edge bounds is undecided: {}",
-                why.sentence(at)
+                why.sentence()
             ),
             Self::CoincidentWedgesOverlap { witness, .. } => write!(
                 f,
@@ -5324,7 +5327,7 @@ impl ValidationError {
                 f,
                 "two edges lie along one line at {witness}, and whether the material each \
                  bounds overlaps the other's is undecided: {}",
-                why.sentence_on_line(at)
+                why.sentence_on_line()
             ),
             Self::BoundaryCrossesItself { witness, .. } => write!(
                 f,
@@ -5335,7 +5338,7 @@ impl ValidationError {
                 f,
                 "a part touches itself at {witness}, and whether its faces there bound one \
                  material is undecided: {}",
-                why.sentence(at)
+                why.sentence()
             ),
             Self::InstanceInterference { .. } => write!(
                 f,
@@ -6459,17 +6462,52 @@ pub fn validate_geometric_certificate<
     // and reported first, as the structural doors' one pass reports it
     // (`cleave_mint_doors::split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64`
     // pins both: check 7's verdict, then check 11's).
-    match structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7) {
-        Ok(_) => validate_geometric_certified(body, tol),
+    kept_via(
+        structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7),
+        || validate_geometric_certified(body, tol),
+    )
+    .map(|(certificate, _)| certificate)
+}
+
+/// **The composed door's two halves, joined**: the structural half's
+/// facts beside what the certified half hands back, the certified half
+/// made only behind a structural half that is clean or refused by check
+/// 11 alone (whose findings then follow the certified half's).
+fn kept_via<C, T>(
+    structural: Result<(Option<C>, crate::Tier3Facts<T>), Vec<ValidationError>>,
+    certified: impl FnOnce() -> Result<C, Vec<ValidationError>>,
+) -> Result<(C, crate::Tier3Facts<T>), Vec<ValidationError>> {
+    match structural {
+        Ok((_, facts)) => certified().map(|kept| (kept, facts)),
         Err(joinable) if joinable.iter().all(ValidationError::is_check_11) => {
-            let mut errors = validate_geometric_certified(body, tol)
-                .err()
-                .unwrap_or_default();
+            let mut errors = certified().err().unwrap_or_default();
             errors.extend(joinable);
             Err(errors)
         }
         Err(errors) => Err(errors),
     }
+}
+
+/// **Tier 3's facts on a body that is not finished**: tier 2, the
+/// session box and tier 3's local battery, check 7 not made, over
+/// `body`, and what the battery decided per entity. A caller that holds
+/// construction state and must ask the embedding question of it (the
+/// shell's cavity, before it is inserted) gets the question's input
+/// here; a finished body carries its own ([`AtRestBody::geometric`]).
+///
+/// Check 7 is not made: the facts are the local checks', and a cavity is
+/// a void, whose volume no door of a solid's sign reads.
+///
+/// # Errors
+///
+/// The battery's findings, as [`validate_geometric_structural`] reports
+/// them less check 7's.
+pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
+    structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7)
+        .map(|(_, facts)| crate::Geometric::new(body, std::sync::Arc::new(facts)))
 }
 
 /// **[`validate_geometric`] holding no certified lane** — the whole
@@ -6535,7 +6573,8 @@ pub fn validate_geometric_certificate_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::NoLane).map(certificate_of_a_clean_verdict)
+    structural_via(body, tol, StructuralPhase::NoLane)
+        .map(|(certificate, _)| certificate_of_a_clean_verdict(certificate))
 }
 
 /// **Which of the two callers is running the structural battery**: it
@@ -6561,11 +6600,18 @@ enum StructuralPhase {
 ///
 /// `Ok` carries check 7's certificate — `Some` exactly when the phase
 /// made it ([`certificate_of_a_clean_verdict`]'s invariant).
+/// The structural phase's clean verdict: check 7's certificate where
+/// the phase made it, and the per-entity facts the battery decided.
+type Structural<'b, T> = (
+    Option<crate::props::SignCertificate<'b, T>>,
+    crate::Tier3Facts<T>,
+);
+
 fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
     body: &'b Body<T>,
     tol: Tol,
     phase: StructuralPhase,
-) -> Result<Option<crate::props::SignCertificate<'b, T>>, Vec<ValidationError>> {
+) -> Result<Structural<'b, T>, Vec<ValidationError>> {
     let plus_v = match phase {
         StructuralPhase::NoLane => PlusVCheck::Through(None),
         StructuralPhase::BeforeCertifiedCheck7 => PlusVCheck::NotMade,
@@ -6575,15 +6621,17 @@ fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::A
     let band = Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
     crate::session_box::in_session_box(body, band).map_err(|e| vec![e])?;
     let mut marks = slotmap::SecondaryMap::new();
+    let mut facts = crate::Tier3Facts::default();
     let (errors, certificate) = tier3_local_checks_marked(
         body,
         &mut marks,
+        &mut facts,
         tol,
         plus_v,
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
     if errors.is_empty() {
-        Ok(certificate)
+        Ok((certificate, facts))
     } else {
         Err(errors)
     }
@@ -6984,6 +7032,7 @@ pub(crate) fn tier3_local_checks<
     tier3_local_checks_marked(
         body,
         &mut marks,
+        &mut crate::Tier3Facts::default(),
         tol,
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
@@ -7090,7 +7139,7 @@ fn plus_v_verdict(
 /// body whose loops are wound against its faces' senses reads `Out` by
 /// ray and negative by volume, and is refused as main refused it
 /// (`node_probe_rows`' bicylinder minted the other way round).
-fn plus_v_errors<T: Decide>(
+fn plus_v_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     solid: SolidKey,
     faces: Vec<FaceKey>,
@@ -7283,6 +7332,7 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
     let (errors, _) = tier3_local_checks_marked(
         body,
         &mut marks,
+        &mut crate::Tier3Facts::default(),
         tol,
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
@@ -7525,11 +7575,13 @@ pub(crate) fn poisoned_curve_datums<T: Real>(curve: &geom::Curve3<T>) -> Vec<geo
 
 /// Check 1's reading of one analytic datum, surface or carrier: a point
 /// finite, a direction a direction ([`is_direction`]), a number finite.
+/// A number its type holds ([`geom::DatumValue::Held`]) is not read.
 fn datum_is_number<T: Real>(value: geom::DatumValue<T>) -> bool {
     match value {
         geom::DatumValue::Point(p) => is_finite_point(&p),
         geom::DatumValue::Direction(v) => is_direction(&v),
         geom::DatumValue::Scalar(x) => geom_core::is_finite_length(x),
+        geom::DatumValue::Held(_) => true,
     }
 }
 
@@ -7598,7 +7650,11 @@ pub(crate) fn curve_datum_errors<T: geom_core::Bounds>(
 
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
 /// same pass — never classifying twice; the mark is the verdict the
-/// dihedral/jet loop derives anyway).
+/// dihedral/jet loop derives anyway), and the per-entity facts the
+/// embedding question reads ([`crate::Tier3Facts`]): each face's run
+/// from its edges (check 2) and from the vertices two faces can share
+/// alone, each edge's class (check 4), each face's singular vertices
+/// (check 6).
 ///
 /// `plus_v` is check 7, handed in rather than dispatched ([`PlusVCheck`]
 /// says why): the one check of this battery that CERTIFIES is the one
@@ -7644,6 +7700,7 @@ pub(crate) fn tier3_local_checks_marked<
 >(
     body: &'b Body<T>,
     marks: &mut slotmap::SecondaryMap<EdgeKey, ContactMark>,
+    facts: &mut crate::Tier3Facts<T>,
     tol: Tol,
     plus_v: PlusVCheck<T>,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
@@ -7668,8 +7725,9 @@ pub(crate) fn tier3_local_checks_marked<
     // poison first.
     //
     // An analytic surface is implemented only inside its datum
-    // conventions — a radius that is positive, a cone half-angle inside
-    // `(0, π/2)`, and D3's ring convention `R > r > 0` for a torus,
+    // conventions — a radius that is positive, and D3's ring
+    // convention `R > r > 0` for a torus (a cone's half-angle is inside
+    // `(0, π/2)` by its type, [`geom::HalfAngle`]),
     // whose horn or spindle configuration puts a singular point on the
     // axis that no chart in the tree represents. The check lives HERE,
     // at rest, because that is the one place every door that can mint a
@@ -7752,13 +7810,8 @@ pub(crate) fn tier3_local_checks_marked<
                 // after `r > 0` has held, because `R − r` metered against
                 // a nonpositive `r` would quote it: at `r = −R` the
                 // difference reads `2R`, definitely positive.
-                if let Surface::Torus {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } = surface
-                {
-                    match geom::ring_torus(*major_radius, *minor_radius, band) {
+                if let Surface::Torus { ring, .. } = surface {
+                    match geom::ring_torus(ring.major_radius(), ring.minor_radius(), band) {
                         Ok(decided) => {
                             if let Some(verdict) = Refused::of(decided, band) {
                                 errors.push(ValidationError::DegenerateTorus {
@@ -7859,6 +7912,11 @@ pub(crate) fn tier3_local_checks_marked<
             (t0, t1),
         );
         reaches.insert(edge_key, reach);
+        let faces = [sides.plus.face, sides.minus.face];
+        let runs = wedges.runs_from_edge(faces, curve.carrier(), (t0, t1));
+        for (face, run) in faces.into_iter().zip(runs) {
+            facts.keep_edge_run(face, edge_key, run);
+        }
         if let Err(error) = crate::policy_lane::recertify_stated(
             crate::policy_lane::Origin::Callers,
             curve,
@@ -7926,6 +7984,9 @@ pub(crate) fn tier3_local_checks_marked<
             }
         }
     }
+
+    // The vertices two faces can share with no edge on them.
+    facts.keep_fan_runs(body, &wedges);
 
     // ------------------------------------------------------------------
     // Tier 3, checks 4–5 (one edge sweep, samples shared):
@@ -8026,6 +8087,9 @@ pub(crate) fn tier3_local_checks_marked<
                 continue; // unreachable on tier-1 input
             };
             let wrap = curve.description().is_wrap();
+            if let Some(class) = crate::EdgeClass::of(verdict) {
+                facts.keep_class(edge_key, class);
+            }
             let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
             errors.extend(finding);
             mark
@@ -8510,6 +8574,11 @@ pub(crate) fn tier3_local_checks_marked<
                         point,
                         lies: SingularityLies::InsideEdge { edge: he.edge },
                     });
+                }
+                Ok(Some(Lies::AtVertex { r#loop, edge })) => {
+                    if let Some(he) = body.half_edges.get(flat[r#loop].1[edge]) {
+                        facts.keep_singular(face, he.start);
+                    }
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => match crate::one_region::door_side(body, face, &every, x, band) {
@@ -10401,7 +10470,7 @@ enum RingNestingVerdict {
 /// Run only on a `(outer, ring)` pair [`ring_outer_contact`] has
 /// cleared, and only behind [`plane_gate`]; the banner at check 9
 /// states both and enumerates what they leave out.
-fn ring_nesting<T: Decide>(
+fn ring_nesting<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10827,6 +10896,8 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     records: crate::boolean::ContactRecords,
     bar: Bar,
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
+    /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
+    facts: std::sync::Arc<crate::Tier3Facts<T>>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
 }
 
@@ -10848,10 +10919,13 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
-        let sign = std::sync::Arc::new(
-            geom_core::k_stats::checking(|| validate_geometric_certificate(&body, tol))?
-                .into_parts(),
-        );
+        let (sign, facts) = geom_core::k_stats::checking(|| {
+            kept_via(
+                structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
+                || validate_geometric_certified(&body, tol),
+            )
+            .map(|(certificate, facts)| (certificate.into_parts(), facts))
+        })?;
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
         // citation, and the bar says so.
@@ -10869,7 +10943,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             records,
             bar,
-            sign,
+            sign: std::sync::Arc::new(sign),
+            facts: std::sync::Arc::new(facts),
             held: None,
         })
     }
@@ -10895,10 +10970,13 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             arrivals,
             first_row,
         } = assembled;
-        let sign = std::sync::Arc::new(
-            geom_core::k_stats::checking(|| validate_geometric_certificate(&body, tol))?
-                .into_parts(),
-        );
+        let (sign, facts) = geom_core::k_stats::checking(|| {
+            kept_via(
+                structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
+                || validate_geometric_certified(&body, tol),
+            )
+            .map(|(certificate, facts)| (certificate.into_parts(), facts))
+        })?;
         let band = linear_band(tol)?;
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
@@ -10930,7 +11008,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 body,
                 records,
                 bar,
-                sign,
+                sign: std::sync::Arc::new(sign),
+                facts: std::sync::Arc::new(facts),
                 held: None,
             },
             rows: recorded.rows,
@@ -11055,8 +11134,16 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             records: self.records.clone(),
             bar: self.bar,
             sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
+            facts: std::sync::Arc::clone(&self.facts),
             held: self.held.clone(),
         })
+    }
+
+    /// **This body with tier 3's facts on it**: what the embedding
+    /// question takes ([`crate::clearance::embedded`]).
+    #[must_use]
+    pub fn geometric(&self) -> crate::Geometric<'_, T> {
+        crate::Geometric::new(&self.body, std::sync::Arc::clone(&self.facts))
     }
 
     /// **Relogs the held finish record** into this thread's open frame:
@@ -11157,6 +11244,7 @@ impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
             bar,
             sign,
             held,
+            facts: _,
         } = self;
         f.debug_struct("AtRestBody")
             .field("body", body)
@@ -11247,7 +11335,10 @@ struct CertifiedLanes<T: geom_core::Certifies> {
 }
 
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> CertifiedLanes<T> {
-    fn held() -> Self {
+    fn held() -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self {
             quad: crate::props::QuadLane::certified(),
             region: crate::chart_region::RegionLane::certified(),
@@ -12251,14 +12342,19 @@ mod tests {
     /// and handed to the same door. The rows a scalar-shaped
     /// degradation would red: the zero normal (`[0,0]/[0,0]` is the
     /// empty interval, poison), a NaN datum (NaI at the interval
-    /// scalar), the cone one ulp inside and exactly at `π/2` (where
-    /// `Interval::pi()` is an enclosure, not a point), and a finite
-    /// normal whose norm overflows at `f64` — a direction, refused at
-    /// neither scalar.
+    /// scalar), and a finite normal whose norm overflows at `f64` — a
+    /// direction, refused at neither scalar. A cone one ulp inside
+    /// either end of its range, or over an enclosure that straddles an
+    /// end, draws no finding: its half-angle is held by its type
+    /// ([`geom::HalfAngle`]), and check 1 reads no margin and no poison
+    /// on it.
+    ///
+    /// Mutant: `representability_margins` returning the cone's lower
+    /// margin again reads the straddle of zero undecided.
     #[test]
     fn check_1_analytic_verdicts_agree_at_f64_and_interval() {
+        use geom::SurfaceDatum as D;
         use geom::SurfaceKind as K;
-        use geom::{ConventionEnd, SurfaceDatum as D};
         use geom_core::{Interval, Vec3};
         let face = FaceKey::default();
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -12267,7 +12363,7 @@ mod tests {
         };
         let cone = |half_angle: f64| Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let half_pi = core::f64::consts::FRAC_PI_2;
         // A normal that is not a number poisons the seam squared against
@@ -12306,56 +12402,39 @@ mod tests {
                 vec![],
             ),
             (
-                "cone at pi/2",
-                cone(half_pi),
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind: K::Cone,
-                    datum: D::HalfAngle,
-                    end: ConventionEnd::Upper,
-                }],
-            ),
-            (
                 "cone one ulp below pi/2",
                 cone(f64::from_bits(half_pi.to_bits() - 1)),
                 vec![],
             ),
-            (
-                "cone at 0",
-                cone(0.0),
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind: K::Cone,
-                    datum: D::HalfAngle,
-                    end: ConventionEnd::Lower,
-                }],
-            ),
+            ("cone one ulp above 0", cone(f64::from_bits(1)), vec![]),
         ];
         for (name, surface, expected) in rows {
             let at_f64 = surface_datum_errors(face, &surface, band);
             let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
             let at_interval = surface_datum_errors(face, &lifted, band);
             assert_eq!(at_f64, expected, "{name}, at f64");
-            // `FRAC_PI_2` rounds below π/2, so the cone it builds is
-            // inside the convention: at f64 its margin rounds to zero and
-            // reads outside, and over its rounding the bracket straddles
-            // zero and reads undecided (ONEHOME fork 259), never outside.
-            if name == "cone at pi/2" {
-                assert!(
-                    matches!(
-                        at_interval.as_slice(),
-                        [ValidationError::SurfaceDatumUndecided {
-                            kind: K::Cone,
-                            datum: D::HalfAngle,
-                            end: ConventionEnd::Upper,
-                            ..
-                        }]
-                    ),
-                    "{name}, at Interval: {at_interval:?}"
-                );
-                continue;
-            }
             assert_eq!(at_interval, expected, "{name}, at Interval");
+        }
+        // An enclosure that straddles an end is a half-angle
+        // ([`geom::HalfAngle`]), and check 1 reads no margin on it.
+        for (lo, hi) in [(-0.25, 0.5), (1.0, 2.0)] {
+            let wide = Surface::Cone {
+                frame: geom::Frame::new(
+                    Point3::new(
+                        Interval::from_f64(0.0),
+                        Interval::from_f64(0.0),
+                        Interval::from_f64(0.0),
+                    ),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
+            };
+            assert_eq!(
+                surface_datum_errors(face, &wide, band),
+                vec![],
+                "a cone over [{lo}, {hi}]"
+            );
         }
     }
 
@@ -13933,7 +14012,7 @@ mod tests {
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
         };
         let theta = 3.0 * Tol::witness().get().eps;
         let tilted = plane(Vec3::new(theta.sin(), 0.0, theta.cos()), Vec3::unit_y());
@@ -14896,7 +14975,7 @@ mod tests {
                                 geom_core::Vec3::new(1.0, 0.0, 0.0),
                                 geom_core::Vec3::new(0.0, 0.0, -1.0),
                             ),
-                            half_angle: alpha,
+                            half_angle: geom::HalfAngle::fixture(alpha),
                         },
                         sense: true,
                     },
@@ -16577,8 +16656,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let (p0, p1) = (spiric.eval(-FRAC_PI_2), spiric.eval(FRAC_PI_2));
@@ -16597,8 +16675,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         });
         let arc = body
             .mev(
@@ -18491,8 +18568,14 @@ mod offset_fit_door_rows {
         let tol = Tol::witness();
         let (body, face) = approx_faced_body::<T>();
         let mut marks = slotmap::SecondaryMap::new();
-        let (errors, _) =
-            tier3_local_checks_marked(&body, &mut marks, tol, PlusVCheck::NotMade, door);
+        let (errors, _) = tier3_local_checks_marked(
+            &body,
+            &mut marks,
+            &mut crate::Tier3Facts::default(),
+            tol,
+            PlusVCheck::NotMade,
+            door,
+        );
         (errors, face)
     }
 
@@ -19196,9 +19279,10 @@ mod door_roster {
 
     const SOURCE: &str = include_str!("validate.rs");
     const LIB: &str = include_str!("lib.rs");
-    /// The tier-1 and tier-2 validators: public, and outside the matrix
-    /// because they take no form (the module doc says why).
-    const FORMLESS: [&str; 2] = ["validate", "validate_closed"];
+    /// The tier-1 and tier-2 validators and the battery's kept facts:
+    /// public, and outside the matrix because they take no form (the
+    /// module doc says why).
+    const FORMLESS: [&str; 3] = ["validate", "validate_closed", "geometric"];
     const STEMS: [&str; 3] = [
         "validate_geometric",
         "validate_pseudomanifold",
