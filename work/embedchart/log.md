@@ -316,3 +316,8 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - Fold-back (PR 8073) out of draft at 7879c877be: dual review dispatched (`briefs/review-fold-back.md`, 5769865730; A `session_01BJC3B5tL4j6jY9d4owv1Wt`, B `session_01BJC3B5APB6fwQGbyL6Fhjr`). Row to review.
 - Lens designers archived after PR 8077 merged.
 - Still running: sphere-corner census and tour re-run (8049), torus filing a fuzz-seed panic in `pcurves/site.rs` it reports is on main (8053), node-corner fix pass on fix 3 (8052), sphere-split-cost (sweep passes, 5.1 s against 1.2 s; tracing).
+
+## 2026-12-03 07:40Z
+
+- Fold-back reviewers dispatched at 07:06 never started: a short commit hash as `source_revision` is `ref_not_found` (unrecoverable, the session sits PENDING). Archived and re-dispatched at the full hash of the current head `7d874f5564` (7879c877be plus a main merge): A `session_01BJC3B5RnPdTG2b6tnxkVjf`, B `session_01BJC3B3Bwt466eSaeuAGFUY`. Always pass a full 40-hex hash or a branch name.
+- Running: sphere-corner census door at head (429 pass, 5 fail; base run next), torus CI on e56629d451, node-corner fix pass (a mutant survives the new oracle), sphere-split-cost (mutants on the split row).
