@@ -48,7 +48,7 @@ signed, in every cell, and the pair splits to depth 40.
 **Scope, not attributed.** Across the eleven census tests of
 `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes`
 (172 refusals in all), 26 distinct (face, edge) keys kept a run below
-`1e-15`; keys repeat across tests, and which refusals each one levers
+`1e-15` (a key names a face of one test's body, so two tests may share one), and which refusals each levers
 was not traced.
 
 The raise for a face that spans a closed curve (`wedge_reach::spanned`,
