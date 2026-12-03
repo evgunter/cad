@@ -9064,6 +9064,17 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
+                if th.stops && std::env::var_os("TMP_RPE").is_some() {
+                    eprintln!(
+                        "TMPRPE face={:?} column={column:?} leaves={:?} stays={} run={} beside={} onward={onward} cell={:?}",
+                        piece.face,
+                        l.leaves,
+                        stays_behind(&l, column, onward, band),
+                        th.corner.run,
+                        beside.len(),
+                        (piece.u, piece.v),
+                    );
+                }
                 // The fold-back. Under `run` the shared cell is the
                 // line's, and a zero of the curve alone holds none of it.
                 // No wall beside: a stated defence, as [`graph_beside`]
@@ -9078,11 +9089,17 @@ fn graph_read(
                     // edge's there, which [`on_vertex`] holds only to
                     // within the band of it: the hull of the two, inside
                     // the columns step 2 cleared.
-                    let vc = hull(
-                        column.of((vertex[0], vertex[1])),
-                        column.of((l.near[0], l.near[1])),
-                    );
-                    if !within(vc, (a0, a1)) {
+                    let before = std::env::var_os("TMP_BEFORE").is_some();
+                    let vc = if before {
+                        column.of((vertex[0], vertex[1]))
+                    } else {
+                        hull(
+                            column.of((vertex[0], vertex[1])),
+                            column.of((l.near[0], l.near[1])),
+                        )
+                    };
+                    if !before && !within(vc, (a0, a1)) {
+                        eprintln!("TMPHULL outside the columns");
                         return None;
                     }
                     let clipped = if onward { (a0, vc.hi()) } else { (vc.lo(), a1) };
@@ -9146,7 +9163,8 @@ fn graph_read(
     // A curve with no form past the vertex is read up to it, by an arm
     // above or not at all: the unclipped `R` holds the columns past the
     // vertex, which the curve read does not cross.
-    if through.is_some_and(|th| th.stops) {
+    if through.is_some_and(|th| th.stops) && std::env::var_os("TMP_BEFORE").is_none() {
+        eprintln!("TMPGUARD the stops guard refused");
         return None;
     }
     Some(Ok(Graph {
