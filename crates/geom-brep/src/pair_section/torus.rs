@@ -300,7 +300,7 @@ impl<T: Real> Ring<T> {
 
     /// The parallel of radius `rho` at height `z`: the torus's own frame
     /// moved up its axis, so nothing is decided or re-squared.
-    fn parallel(self, rho: T, z: T) -> Curve3<T> {
+    fn parallel(self, rho: geom_core::Size<T>, z: T) -> Curve3<T> {
         Curve3::Circle(geom::Circle::new(
             self.frame.with_origin(self.center + self.axis.get() * z),
             rho,
@@ -421,12 +421,14 @@ fn pinched(p: Pinch) -> SectionError {
 
 /// Two parallels through the crossings of the tube circle `(R, 0)` of
 /// radius `r` with the circle `(x2, z2)` of radius `r2` in the meridian
-/// half-plane.
+/// half-plane. Each crossing lies on the tube circle, so its distance
+/// from the axis is at least `R − r` in real numbers; no row decides it
+/// at the crossing, and its mint refuses typed ([`SectionError::Size`]).
 fn crossing_parallels<T: Real>(
     ring: Ring<T>,
     (x2, z2, r2): (T, T, T),
     winds: [bool; 2],
-) -> Vec<SectionComponent<T>> {
+) -> Result<Vec<SectionComponent<T>>, SectionError> {
     let (c1, c2) = (Point2::new(ring.big_r(), T::zero()), Point2::new(x2, z2));
     let toward = c2 - c1;
     Circles::new(toward.norm(), ring.r(), r2)
@@ -434,12 +436,13 @@ fn crossing_parallels<T: Real>(
         .crossings()
         .into_iter()
         .map(|p| {
-            SectionComponent::closed_form(
+            let rho = crate::intersect::section_size(p.x, "crossing parallel's radius")?;
+            Ok(SectionComponent::closed_form(
                 ComponentShape::Loop,
                 winds,
                 None,
-                ClassCarrier::Closed(ring.parallel(p.x, p.y)),
-            )
+                ClassCarrier::Closed(ring.parallel(rho, p.y)),
+            ))
         })
         .collect()
 }
@@ -659,12 +662,18 @@ impl<T: Decide> SphereTorusPose<T> {
     /// the tube circle and the sphere's meridian in their half-plane
     /// ([`geom_core::CirclesAt::foot`], external and internal alike),
     /// swept about the axis. `None` for every other pose.
-    pub(crate) fn tangent_parallel(&self) -> Option<Curve3<T>> {
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::Size`] where the contact's distance from the axis
+    /// is no size: it lies on the tube circle, at least `R − r` off the
+    /// axis in real numbers, which no row decides at the contact.
+    pub(crate) fn tangent_parallel(&self) -> Result<Option<Curve3<T>>, SectionError> {
         let StStance::Coaxial { tube, .. } = self.stance else {
-            return None;
+            return Ok(None);
         };
         if tube.0 != Sign::Zero {
-            return None;
+            return Ok(None);
         }
         let ring = self.ring;
         let ca = (self.center - ring.center).dot(ring.axis.get());
@@ -675,7 +684,8 @@ impl<T: Decide> SphereTorusPose<T> {
         let p = Circles::new((c2 - c1).norm(), ring.r(), self.radius)
             .at(c1, c2)
             .foot();
-        Some(ring.parallel(p.x, p.y))
+        let rho = crate::intersect::section_size(p.x, "tangent parallel's radius")?;
+        Ok(Some(ring.parallel(rho, p.y)))
     }
 
     /// The margins that decided [`Self::tangent_parallel`]: the
@@ -737,9 +747,9 @@ pub(super) fn sphere_torus<T: Decide>(
             match tube.0 {
                 Sign::Positive => {
                     let ca = (pose.center - ring.center).dot(ring.axis.get());
-                    crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)
+                    crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)?
                 }
-                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel(), winds)],
+                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel()?, winds)],
                 Sign::Negative => Vec::new(),
             }
         }
@@ -826,6 +836,7 @@ pub struct CylinderTorusPose<T: Real> {
     cylinder_first: bool,
     ring: Ring<T>,
     radius: T,
+    radius_size: geom_core::Size<T>,
     stance: CtStance<T>,
     gap: TorusGap<T>,
 }
@@ -894,6 +905,7 @@ impl<T: Decide> CylinderTorusPose<T> {
                 cylinder_first,
                 ring,
                 radius: radius.get(),
+                radius_size: radius.size(),
                 stance,
                 gap,
             })
@@ -958,7 +970,7 @@ impl<T: Decide> CylinderTorusPose<T> {
     pub(crate) fn tangent_parallel(&self) -> Option<Curve3<T>> {
         match self.stance {
             CtStance::Coaxial { wall, .. } if wall.0 == Sign::Zero => {
-                Some(self.ring.parallel(self.radius, T::zero()))
+                Some(self.ring.parallel(self.radius_size, T::zero()))
             }
             _ => None,
         }
@@ -1010,7 +1022,7 @@ pub(super) fn cylinder_torus<T: Decide>(
                                     ComponentShape::Loop,
                                     winds,
                                     None,
-                                    ClassCarrier::Closed(ring.parallel(rc, z)),
+                                    ClassCarrier::Closed(ring.parallel(pose.radius_size, z)),
                                 )
                             })
                             .collect(),
@@ -1288,7 +1300,7 @@ pub(super) fn torus_torus<T: Decide>(
                         r1,
                         (r2.big_r(), z2, r2.r()),
                         [true, true],
-                    ))
+                    )?)
                 }
                 Sign::Zero => Components::Counted(vec![tangent_component(None, [true, true])]),
                 Sign::Negative => Components::Counted(Vec::new()),

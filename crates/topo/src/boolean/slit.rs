@@ -2097,7 +2097,7 @@ mod torus_rows {
     ) -> geom::Curve3<f64> {
         geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     }
 
@@ -2168,8 +2168,8 @@ mod torus_rows {
                 "an ellipse of semi-axes 3 and 3.001 in the top plane, through (3, 0, 1)",
                 geom::Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                    3.0,
-                    3.001,
+                    geom_core::Size::fixture(3.0),
+                    geom_core::Size::fixture(3.001),
                 )),
                 false,
             ),
@@ -2208,7 +2208,7 @@ mod torus_rows {
         geom::Curve3::circle(
             Point3::new(center[0], center[1], center[2]),
             v(axis).normalize(),
-            radius,
+            geom_core::Size::fixture(radius),
             v(u_ref).normalize(),
         )
     }
@@ -3981,7 +3981,7 @@ mod curved_carrier_rows {
         let axis = Vec3::new(0.0, -tip.sin(), tip.cos());
         let rim = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(centre, axis, Vec3::unit_x()),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         (wall, rim)
     }
@@ -4077,8 +4077,10 @@ mod curved_carrier_rows {
             frame: geom::Frame::new(centre - axis * far, axis, seam),
             radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
-        let rim =
-            geom::Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, axis, seam), 0.5));
+        let rim = geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(centre, axis, seam),
+            geom_core::Size::fixture(0.5),
+        ));
         // Past the pose's meter the within-band reader cannot get its
         // enclosure under the band a billion metres out: its kernel
         // limit, which `slit` leaves unread as it did the meter's refusal.
@@ -4527,7 +4529,7 @@ mod curved_carrier_rows {
         let meridian = geom::Curve3::circle(
             Point3::new(big, 0.0, 0.0),
             Vec3::unit_y(),
-            small,
+            geom_core::Size::fixture(small),
             Vec3::unit_x(),
         );
         let read = conic_or_line_on(&meridian, (0.0, core::f64::consts::TAU), &spindle, band());
@@ -4545,7 +4547,7 @@ mod curved_carrier_rows {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 5.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let spindle = sheet(
@@ -4573,7 +4575,7 @@ mod curved_carrier_rows {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 5.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         // The torus holds its ring: the pose classifies its half `R − r`
@@ -4788,8 +4790,8 @@ mod parting_order_rows {
         assert!(is_one_point(&read(&line, 1e-10)));
         let thin = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            3.0,
-            0.05,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(0.05),
         ));
         assert!(is_escalated(&read(&thin, 1e-8)), "{:?}", read(&thin, 1e-8));
         assert!(is_escalated(&read(&thin, -1e-8)));

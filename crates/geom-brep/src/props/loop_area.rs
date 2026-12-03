@@ -632,7 +632,7 @@ mod tests {
                 Curve3::circle(
                     p(0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 true,
@@ -644,8 +644,8 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    2.0,
-                    1.0,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
                 )),
                 true,
             ),
@@ -696,7 +696,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(1.0, 2.0, 3.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                r,
+                geom_core::Size::fixture(r),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             0.0,
@@ -728,11 +728,18 @@ mod tests {
     fn a_conic_arcs_length_term_is_its_own_stretchs() {
         let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let (r, span) = (2.5, (0.3, 1.7));
-        let SegmentTerm { length, .. } =
-            closed_segment_term((&Curve3::circle(o, z, r, x), span), true).unwrap();
+        let SegmentTerm { length, .. } = closed_segment_term(
+            (&Curve3::circle(o, z, geom_core::Size::fixture(r), x), span),
+            true,
+        )
+        .unwrap();
         assert_eq!(length.to_bits(), (r * (span.1 - span.0)).to_bits());
         let (a, b) = (100.0, 1.0);
-        let flat = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), a, b));
+        let flat = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(o, z, x),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ));
         for ((t0, t1), slack) in [
             ((-0.01, 0.01), 1.1),
             ((3.1, 3.2), 1.1),

@@ -180,8 +180,8 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
     let (keys, lookup) = table(vec![sphere]);
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        1.0,
-        0.5,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(0.5),
     ));
     let (p0, p1) = (carrier.eval(0.0), carrier.eval(1.0));
     let err = EdgeCurve::certify(

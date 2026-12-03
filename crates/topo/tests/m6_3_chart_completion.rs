@@ -67,7 +67,7 @@ fn general_circle<T: Real>() -> Curve3<T> {
     Curve3::circle(
         Point3::origin(),
         Vec3::new(T::from_f64(tilt.sin()), T::zero(), T::from_f64(tilt.cos())),
-        T::from_f64(1.0),
+        geom_core::Size::fixture(T::from_f64(1.0)),
         Vec3::new(T::from_f64(tilt.cos()), T::zero(), T::from_f64(-tilt.sin())),
     )
 }
@@ -219,7 +219,7 @@ fn pole_circle<T: Real>(delta: f64) -> (Curve3<T>, Surface<T>) {
     let circle = Curve3::circle(
         Point3::origin() + v(s * c, 0.0, c * c),
         normal,
-        T::from_f64(s),
+        geom_core::Size::fixture(T::from_f64(s)),
         u_ref,
     );
     (circle, plane)

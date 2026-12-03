@@ -1429,6 +1429,10 @@ impl SsiError {
                 what: "the cone pair's ruling sweep reads disagree, so its section is not \
                        accounted",
             },
+            E::Size { .. } => Self::UnsupportedCertificate {
+                what: "the cone pair's section circle is past what the representation \
+                       carries",
+            },
             E::WrongLane { .. }
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }

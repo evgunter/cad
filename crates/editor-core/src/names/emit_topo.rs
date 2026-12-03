@@ -7327,7 +7327,7 @@ mod track_cover {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -8165,7 +8165,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -8407,7 +8407,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(center[0], center[1], 0.0),
             axis,
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     }
