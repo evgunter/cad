@@ -541,3 +541,8 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - A horn's kept `kappa_rel` holds only its in-plane part. This matters to the tangent-contact arm, which reads it: the lane keeps the full vector or files a row and points the arm row at it.
   - Opposed lines on a sub-band arm pass under `Coincident`, so the name lies.
 - **Next:** the lane does these fixes, unparks the arm row and the interim row on its branch, and closes the unit row. It lands on the orchestrator's read.
+- **17:35Z: interim dispatched, stacked.** `a-cell-holding-a-tied-vertex-refuses-second-order-at-once` (P0, M) goes out on branch `embedcorner/tied-interim`, stacked on `embedcorner/tied-vertex`, because 8097 is approved and only text fixes remain.
+  - Lane: `session_013QoYWY7Jtv4D9kaqjSwqQ5`. Brief: `briefs/tied-interim.md` (`0aef5a4799`).
+  - **Review tier: single FULL.** It is a fail-closed typed refusal that reads the kept fact. The claims to falsify are that it fires exactly on the cells holding a decided tie, and never on coincident lines.
+  - The row's status moves to dispatched with 8097's merge, which unparks it.
+  - The arm itself (`a-tangent-contact-…`, P0, H) follows the interim.
