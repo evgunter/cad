@@ -1947,3 +1947,12 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Tally:** 0 / 0.
   - **The near-miss:** R1's round-2 MAJOR-A (the other-end clause inert) is coded BILATERAL with R2's surviving M7 at the same clause, which is an equivalent mutant, with a severity divergence. Coded unilateral instead, it would be B (R1) over A (R2) 1. The coder's call stands, per rule 7.
   - Not an M-tier miss: the unit is H.
+- 2026-12-03 02:58Z — **PR 8039 fix pass 3 accepted** (head `7afc506b`, CI run 47017006137, every job completed). This was the orchestrator's read.
+  - **The commit:** `2e3d16fa` adds only rows. The crossing row reads just inside each end of `within` and between `within` and `reach`, and the lane saw M3b go red.
+  - **The body:** lists M10 as unpinned, the broader second-meeting hold, and the hug-and-bulge case resting on `meet`'s candidate generator.
+  - **CI:** the kernel reds are exactly main's five filed rows, checked from the job log. The tools and demos reds are main's.
+- 2026-12-03 02:58Z — **State sync for PR 8039:**
+  - closed `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` and `a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band`;
+  - `curved-demo-joins-build` no longer blocks on the seam, and klein walls 3 and 4 now stop at the NURBS × cone germ frame;
+  - the lying_on/edge_witness residue was already filed by the lane;
+  - the model-comparison row rides as the last commit.

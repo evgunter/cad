@@ -58,8 +58,9 @@
 //! operand pair before any edge is split: the operand gate
 //! ([`gate_operand_pairs`]: a kind with no wired arm may not enter an
 //! undeclared pair), and the
-//! maximal-faces gate ([`gate_maximal_faces`]: no operand carries two
-//! coplanar neighbours).
+//! maximal-faces gate ([`gate_maximal_faces`]: no operand carries a
+//! pair the merge would glue; the raw-body instruments' gate, since
+//! the public doors take finished operands).
 
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
@@ -69,7 +70,7 @@ use crate::body::Body;
 use crate::boxes;
 use crate::coincidence::{Cited, Cites};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
@@ -742,103 +743,59 @@ fn vertex_refusal(
     }
 }
 
-/// F7: the maximal-faces precondition through the coincidence ladder —
-/// same surface key, or Same±-oriented planes its margins decide one
-/// ([`geom_brep::oriented_plane_eq`]), across any edge ⇒
-/// [`BooleanError::NonMaximalFaces`]; a near-coplanar dihedral surfaces
-/// as the predicate's own typed escalation instead. The ladder reads a
-/// ball about the shared edge's start that holds the edge, so the offset
-/// is the planes' at the edge and the tilt is levered at its reach. It runs
-/// on a finished operand, so every edge it reads holds a certified
-/// carrier.
-pub(super) fn gate_maximal_faces<T: Decide>(
+/// F7: the maximal-faces precondition — tier 3's check 12
+/// ([`crate::merge_faces::unmerged_pairs`]) as a [`BooleanError`]: a
+/// pair the merge would glue is [`BooleanError::NonMaximalFaces`], and
+/// one the merge cannot read surfaces as that reading's typed refusal.
+///
+/// No public boolean door asks it: they take finished operands, which
+/// check 12 has already read. The pipeline's re-entry over cut operands
+/// must not ask it either: a cut-in divides a curved face along a
+/// meridian on purpose, leaving a pair the merge would glue, which the
+/// output stage's own merge glues back. It is the raw-body instruments'
+/// gate (`sweep-testing`'s sweep doors) and the test vocabulary's
+/// (`test_support::maximal_faces_gate`), so a body built by hand below
+/// tier 3 still meets the reading.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<(), BooleanError> {
-    for view in body.edge_views() {
-        let (edge_key, edge) = (view.key(), view.record());
-        let sides = crate::readback::edge_sides_of(body, edge_key, edge);
-        let (f1, f2) = sides.faces();
-        if f1 == f2 {
-            continue; // seam/strut inside one face: not a coplanar PAIR
-        }
-        let (k1, k2) = sides.surfaces();
-        if k1 == k2 {
-            // Same-key CURVED adjacency is the CANONICAL maximal form
-            // (M5 PR 9, C12.5): a periodic wall cannot be one face
-            // without its parameterization cut, so two half-walls
-            // sharing one cylinder key across a meridian strut are
-            // exactly what a maximal-faced curved operand looks like
-            // (the cosurface merge itself KEEPS such a cut). Only the
-            // PLANAR same-key pair is the F7 defect.
-            let planar = matches!(
-                body.proven_face(f1).expect_described(),
-                geom::Surface::Plane { .. }
-            );
-            if planar {
-                return Err(BooleanError::NonMaximalFaces {
-                    operand,
-                    edge: edge_key,
-                });
-            }
-            continue;
-        }
-        let (Some(p1), Some(p2)) = (
-            crate::face_normal::face_plane(body, f1),
-            crate::face_normal::face_plane(body, f2),
-        ) else {
-            continue;
-        };
-        let at = body.resolve_vertex_point(
-            crate::live::proven(&body.half_edges, edge.he_plus, EntityId::HalfEdge).start,
-            crate::live::Proven,
-        );
-        // The ball about the edge's start that holds all of it: out to
-        // its cover's farthest distance from there.
-        let cover = match crate::cover::edge_cover_linked(body, view) {
-            Ok(cover) => Some(cover),
-            Err(crate::cover::EdgeUncovered::Scaffold) => unreachable!(
-                "{operand:?}'s edge {edge_key:?}, read out of its arena, has no certified \
-                 carrier: the operand gate refuses a null edge as scaffolding"
+    use crate::merge_faces::{ContinuationUnread, UnmergedReading};
+    let Some(pair) = crate::merge_faces::unmerged_pairs(body, band, tol)
+        .into_iter()
+        .next()
+    else {
+        return Ok(());
+    };
+    let [f1, f2] = pair.faces;
+    let sides = [(operand, f1), (operand, f2)];
+    Err(match pair.reading {
+        UnmergedReading::Glued => BooleanError::NonMaximalFaces {
+            operand,
+            edge: pair.edge,
+        },
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Undecided { coincidence, .. },
+        )) => BooleanError::CoplanarNeighbours {
+            operand,
+            faces: pair.faces,
+            offset: super::readable_coincidence(coincidence, sides)?,
+        },
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Escalated { rung, diag },
+        )) => BooleanError::plane_identity(rung, diag),
+        UnmergedReading::Unread(ContinuationUnread::Extent(_)) => BooleanError::InvalidInput {
+            operand,
+            what: concat!(
+                crate::merge_faces::extent_unread!("a face's"),
+                ", so whether it continues its neighbour's carrier is unread"
             ),
-            // A carrier whose own reading refuses (a spline net carrying
-            // poison, a datum or a computed point that is not a finite
-            // number), or an end vertex that is not a finite point: the
-            // edge bounds no region, and levers at poison, which the
-            // ladder escalates as its orientation rung's refusal.
-            Err(crate::cover::EdgeUncovered::Carrier(_) | crate::cover::EdgeUncovered::Ends) => {
-                None
-            }
-        };
-        let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::of_cover_from(
-            cover.as_ref(),
-            at,
-        ));
-        // One plane, decided by its margin: a pair the producing op
-        // should have merged (the merge glues what this decides).
-        match geom_brep::oriented_plane_eq(&p1, &p2, &extent, band) {
-            Ok(geom_brep::CarrierRelation::Distinct) => {}
-            Ok(_) => {
-                return Err(BooleanError::NonMaximalFaces {
-                    operand,
-                    edge: edge_key,
-                });
-            }
-            Err(geom_brep::CarrierEqError::Undecided { coincidence, .. }) => {
-                let pair = [(operand, f1), (operand, f2)];
-                return Err(BooleanError::CoplanarNeighbours {
-                    operand,
-                    faces: [f1, f2],
-                    offset: super::readable_coincidence(coincidence, pair)?,
-                });
-            }
-            Err(geom_brep::CarrierEqError::Escalated { rung, diag }) => {
-                return Err(BooleanError::plane_identity(rung, diag));
-            }
-        }
-    }
-    Ok(())
+        },
+        UnmergedReading::Refused(error) => error.into(),
+    })
 }
 
 /// One sweep direction: every edge (fragment) of `x` against the faces
@@ -5284,8 +5241,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_a_spindle_across_its_apex_stays_unread() {
         let spindle = Surface::Spindle {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 0.5,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(0.5, 1.0, geom_core::Tol::witness()),
         };
         let (c, s) = (0.5_f64, 0.0_f64);
         let at = |deg: f64| {
@@ -5566,22 +5522,13 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
                     OnSpan::Inside { t } => t,
                     // At an end by its chord: the end vertex's.
                     OnSpan::End(_) => continue,
-                    // An end's by a run on the carrier: the vertex's only
-                    // where the face's boundary is clear of the run, and
-                    // otherwise its one root at its own place.
+                    // An end's by a run on the carrier: the vertex's, or
+                    // its root where the face holds the run there.
                     OnSpan::Joined { run, root, .. } => {
                         use super::face_reading::{JoinedRead, joined_on_face};
                         let span = geom_brep::curve_pair::Span::new(carrier, params);
-                        // The ring composite answers crossings alone
-                        // (`geom_brep::curve_face::composite`).
-                        let geom_brep::curve_face::MeetingKind::Cross = m.kind else {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "the ring composite answered a touch",
-                            });
-                        };
-                        let kind = geom_brep::curve_face::JoinedKind::Cross;
-                        match joined_on_face(y, face, surface, &span, (run, root), kind, band)? {
-                            JoinedRead::Vertex | JoinedRead::Past | JoinedRead::OffFace => continue,
+                        match joined_on_face(y, face, surface, &span, (run, root), band)? {
+                            JoinedRead::Vertex => continue,
                             JoinedRead::Inside { t } => t,
                             JoinedRead::Refused(why) => {
                                 return Ok(Counted::Refused(match why.diag() {
@@ -5628,7 +5575,8 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
             what: pose,
         });
     }
-    if super::carrier_touch::off_face(y, face, surface, carrier, params, band)? {
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    if super::carrier_touch::off_face(y, face, surface, &span, params, band)? {
         return Ok(Counted::OffFace);
     }
     Ok(Counted::Refused(match (why.diag(), why) {
@@ -9298,10 +9246,9 @@ mod lying_on_rows {
 #[allow(clippy::expect_used, clippy::panic)]
 mod neighbour_extent_rows {
     use super::gate_maximal_faces;
-    use crate::boolean::{BooleanDecision, BooleanError, Operand};
+    use crate::boolean::{BooleanError, Operand};
     use crate::entity::{EntityId, GeomRef};
     use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
-    use geom_brep::PlaneRung;
     use geom_core::{Band, Point3, Tol};
 
     fn band() -> Band {
@@ -9322,18 +9269,17 @@ mod neighbour_extent_rows {
         (p.body, p.top_face, first)
     }
 
-    /// **The gate levers an edge at its carrier's span, not at its
-    /// vertices' chord**: a unit triangle planted in the top on a key of
-    /// its own holding the top's plane, its corners then drawn in to
-    /// sides in the middle of the run's ambiguity band while its sides'
-    /// carriers keep their unit spans. No public door builds it, since
-    /// an edge that short does not certify. Each edge's cover (its
-    /// carrier's segment hulled with its ends) reaches about 1 m from its
-    /// start, so the one plane the two faces share is decided there, and
-    /// the triangle is a non-maximal face. Levered at the vertices' chord
-    /// (`s`, inside the band) the orientation stayed undecided.
+    /// **The gate levers a pair over both its faces, not over the edge
+    /// they share**: a unit triangle planted in the top on a key of its
+    /// own holding the top's plane, its corners then drawn in to sides in
+    /// the middle of the run's ambiguity band. No public door builds it,
+    /// since an edge that short does not certify. The pair is read over
+    /// the ball enclosing the triangle and the top, as the merge reads it,
+    /// so the one plane the two faces share is decided there, and the
+    /// triangle is a non-maximal face. Levered at the shared edge's chord
+    /// (`s`, inside the band) the orientation would stay undecided.
     #[test]
-    fn a_shrunk_edge_is_levered_at_its_carriers_span() {
+    fn a_shrunk_face_is_levered_at_its_pairs_reach() {
         let tol = Tol::witness();
         let (mut body, top, at) = top();
         let unit = [
@@ -9367,7 +9313,7 @@ mod neighbour_extent_rows {
                 .expect("a corner of the unit triangle");
             body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
         }
-        let err = gate_maximal_faces(&body, Operand::A, band())
+        let err = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
             .expect_err("the triangle shares the top's plane");
         assert!(
             matches!(
@@ -9377,85 +9323,8 @@ mod neighbour_extent_rows {
                     ..
                 }
             ),
-            "the one plane is decided at the carriers' reach: {err:?}"
+            "the one plane is decided at the pair's reach: {err:?}"
         );
-    }
-
-    /// **A short open edge whose carrier is as short leaves the
-    /// orientation undecided** (no over-acceptance): the shrunk triangle
-    /// of [`a_shrunk_edge_is_levered_at_its_carriers_span`], each side
-    /// then certified anew on the segment between its drawn-in corners,
-    /// under a band fine at the side's own length, and planted. Every
-    /// edge's cover now reaches only its chord `s`, inside the run's
-    /// ambiguity band, so the orientation rung cannot read the one plane
-    /// the faces share, and the gate escalates rather than grant.
-    #[test]
-    fn a_short_open_edge_on_a_short_carrier_leaves_the_orientation_undecided() {
-        let tol = Tol::witness();
-        let (mut body, top, at) = top();
-        let unit = [
-            Point3::new(1.0, 1.0, 1.0),
-            Point3::new(2.0, 1.0, 1.0),
-            Point3::new(1.5, 2.0, 1.0),
-        ];
-        let ring = plant_ring_face(&mut body, at, &unit, tol);
-        let host = body.get_face(top).expect("the top").clone();
-        let plane = body.get_surface(host.surface).expect("its plane").clone();
-        body.set_face_surface_unvouched_for_tests(
-            ring.membrane.face,
-            crate::euler::FaceSurface::New {
-                surface: plane,
-                sense: host.sense,
-            },
-        )
-        .expect("the triangle takes a key of its own");
-        let s = (band().zero() + band().escalate()) / 2.0;
-        let outer = body.faces[ring.membrane.face].outer;
-        let crate::LoopBoundary::Cycle { first } = body.loops[outer].boundary else {
-            panic!("the triangle's loop is a cycle");
-        };
-        let small = [(0.0, 0.0), (s, 0.0), (s / 2.0, s)];
-        let cycle = body.loop_cycle(first).expect("the triangle's loop walks");
-        for &he in &cycle {
-            let key = body.vertices[body.half_edges[he].start].point;
-            let i = unit
-                .iter()
-                .position(|&c| c.equals_exactly(body.points[key]))
-                .expect("a corner of the unit triangle");
-            body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
-        }
-        let fine = Band::new(1e-6 * s, 1e-5 * s).expect("a band fine at the side's length");
-        for &he in &cycle {
-            let edge = body.half_edges[he].edge;
-            let e = body.edges[edge].clone();
-            let point = |h| body.points[body.vertices[body.half_edges[h].start].point];
-            let (p0, p1) = (point(e.he_plus), point(e.he_minus));
-            let side = geom_brep::EdgeCurve::certify(
-                geom_brep::EdgeCurveSpec::line_between(p0, p1),
-                p0,
-                p1,
-                |_| Err(crate::SurfaceMiss::Stale),
-                geom_brep::ExtentBall::point(p0).lever_from(p1),
-                fine,
-                geom_brep::NurbsLane::certified(),
-            )
-            .expect("the drawn-in side certifies at its own length");
-            assert!(
-                (side.params().1 - side.params().0 - p0.distance(p1)).abs() <= 1e-12 * s,
-                "the side's carrier spans its chord"
-            );
-            *body.curves.get_mut(e.curve).expect("the side's curve") =
-                crate::null::CurveGeom::Certified(side);
-        }
-        let err = gate_maximal_faces(&body, Operand::A, band())
-            .expect_err("a short edge decides nothing");
-        let BooleanError::Escalated {
-            decision: BooleanDecision::Neighbours(PlaneRung::Orientation),
-            ..
-        } = err
-        else {
-            panic!("the orientation rung is undecided: {err:?}");
-        };
     }
 
     /// **A curve lookup that fails is a kernel bug, never read as a
@@ -9474,7 +9343,7 @@ mod neighbour_extent_rows {
         let curve = body.edges[disc.edge].curve;
         body.curves.remove(curve).expect("the circle's entry");
         let report = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
-            let _ = gate_maximal_faces(&body, Operand::A, band());
+            let _ = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness());
         }));
         let want = format!(
             "{}'s curve names {}, which does not resolve",
@@ -9566,7 +9435,7 @@ mod esc_tests {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod torn_hop_rows {
     use super::*;
-    use crate::entity::GeomRef;
+    use crate::entity::{EntityId, GeomRef};
     use crate::live::OPERATORS_KEEP_LINKS;
     use crate::review_d18::{ROW_FOUR, assert_torn_op_panics};
     use geom_core::{Tol, Vec3};
@@ -11603,11 +11472,11 @@ mod end_rule_rows {
     /// the rim, in the face. The run is decided on the sphere, so the
     /// root is the start's meeting with the carrier, but the rim cuts it:
     /// the start's own placement reads off the face a crossing the face
-    /// holds. The trim is not read along the run, so its one root is read
-    /// at its own place, inside the span past the band from the start,
-    /// and placed in the face: a pierce there, as with no run. Red where
-    /// a joined end is the vertex's whatever the trim: `NoInterior`, the
-    /// crossing lost.
+    /// holds. The stretch reading cuts the run at the rim's meeting and
+    /// places each piece once: the piece holding the root lies in the
+    /// face, so the root, inside the span past the band from the start,
+    /// is a pierce there. Red where a joined end is the vertex's whatever
+    /// the trim: `NoInterior`, the crossing lost.
     #[test]
     fn a_joined_run_the_faces_boundary_reaches_is_read_at_its_root() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
@@ -11626,19 +11495,19 @@ mod end_rule_rows {
         );
     }
 
-    /// **A joined root in its end's gap is read over the window it had
-    /// with no run**: the line heads up the meridian, away from the cap,
-    /// from a start `18.75ε` above the rim, off the face, and crossed the
+    /// **A root joined to an end by a run past the span is that end's
+    /// meeting**: the line heads up the meridian, away from the cap, from
+    /// a start `18.75ε` above the rim, off the face, and crossed the
     /// sphere `5ε` before that start, at slopes that leave the start
-    /// `0.05ε`, `0.5ε` and `0.9ε` off the sphere. The run joins the root
-    /// to the start, the rim is within the guard's ball, and the root's
-    /// chord to the start is in the band's gap: it reads as a window of
-    /// the band's escalation about the root, held to the span, which
-    /// lies off the face. No meeting of the face's. Red where the window
-    /// read is the run, which lies past the span's start: its ball
-    /// reaches the rim, and the reading escalates on the chord.
+    /// `0.05ε`, `0.5ε` and `0.9ε` off the sphere. The run joins the root to
+    /// the start and the rim is within the guard's ball, but the run has
+    /// no part on the span past its start: the root is the start's meeting
+    /// (the end rule), whatever its chord, and the start's own placement,
+    /// off the face, reads it. Red where the root is read at its own place
+    /// (a window about it, `OffFace`), or where the run is read past the
+    /// span, whose ball reaches the rim.
     #[test]
-    fn a_joined_root_in_its_ends_gap_is_read_over_its_own_window() {
+    fn a_root_joined_to_an_end_by_a_run_past_the_span_is_the_ends() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         let phi = f64::asin(0.5) + 18.75 * zero;
         let at = Point3::new(phi.cos(), 0.0, phi.sin());
@@ -11650,7 +11519,7 @@ mod end_rule_rows {
             let sin: f64 = off / 5.0;
             let got = read(at, up * f64::sqrt(1.0 - sin * sin) + inward * sin, -5.0);
             assert!(
-                matches!(got, Ok(SpanVerdict::OffFace)),
+                matches!(got, Ok(SpanVerdict::NoInterior)),
                 "the start {off}ε off the sphere: {got:?}"
             );
         }
@@ -11661,8 +11530,9 @@ mod end_rule_rows {
     /// leaves `0.5ε` above its plane and crosses it `20K·ε` along, then
     /// dives into the brick. Started well inside the face, the crossing
     /// is the start's and no crossing is counted. Started `18K·ε` outside
-    /// the face's edge at `x = 0`, the edge cuts the run, and the
-    /// crossing is counted at its own place, `2K·ε` inside the edge. Red
+    /// the face's edge at `x = 0`, the edge cuts the run, the piece past
+    /// it lies in the face, and the crossing is counted at its parameter,
+    /// `2K·ε` inside the edge. Red
     /// where the count passes every end meeting by: the second counts
     /// none, and the crossing is lost.
     #[test]
@@ -11723,8 +11593,8 @@ mod end_rule_rows {
     /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
     /// `20K·ε` along, `2K·ε` inside that edge. The edge crosses the run
     /// near its far end, `8K·ε` from its middle: the start is off the
-    /// face and the root in it, so the root is read at its own place and
-    /// pierces the face there. Red where the ball is the middle's own, of
+    /// face and the root in it, so the stretch reading places the piece
+    /// past the edge in the face, and the root pierces the face there. Red where the ball is the middle's own, of
     /// the band's reach and not the run's (`NoInterior`, the crossing
     /// lost), and where the planar face is read with no guard.
     #[test]

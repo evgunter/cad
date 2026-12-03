@@ -2,11 +2,11 @@
 id: a-lunes-cavity-refuses-its-shell-at-interval
 kind: issue
 title: A lune's cavity refuses its shell at Interval, at Departure, where f64 holds
-status: parked
+status: closed
 opened: 2026-11-18
+closed: 2026-12-02
 priority: P0
 cost: M
-blocked_on: [an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide]
 ---
 
 
@@ -47,6 +47,63 @@ refused cell at `Interval` and confirm the reading it lacks.
 scalar the shell gate and the document door ask at refuses where `f64`
 holds.
 
+## 2026-12-01: the refusal was the both-stuck return, and the hollow now holds at Interval (`embed/stuck-typing`)
+
+**The trace** (base `7cd091276a`, `Interval`, the shell's cavity
+certificate): the refused ask is a cavity cap (plane) against a cavity
+sphere half at depth 5, near one shared circle and one of its poles
+(`2v1`). Both parts were `Unpresented::Structural`, both typed by
+`beside_curve`'s unread corner, and the pair was refused at
+`departure`'s both-stuck return without a split. They are stuck at
+DIFFERENT vertices: the cap at `4v1`, the sphere half at `2v1`. One
+round of splits below, every sub-pair holding `2v1` is certified.
+
+So the standing sentence above ("the corner is unread and the cell
+`Structural`") is true of each vertex and was false of the pair: no
+reading is missing. `one_conic` at `Interval` is not what refused.
+
+**What certifies it now.** The carrier arm, in both directions, one
+split below the refused pair:
+
+- at the sphere half's vertex, the sphere's implicit carrier over the
+  cap presented through its corner there (`present_corner`, its zero
+  the shared circle as a curve): the zero is on the shared cell, the cap
+  lies on one side of the sphere by sign, the departure's rate is read
+  at the pair's extent (`extent_of`), and the crease's turn tier 3 holds
+  is read back and agrees;
+- at the cap's vertex, the cap's plane over the sphere half presented
+  along the shared circle (a side on the edge), the same four.
+
+**What each row reads now** (default ε):
+
+- `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`
+  (replaces `..._is_refused_by_its_shell_at_interval`): `Embedded` at
+  `f64` and `Interval`, as built, turned about a generic axis, a
+  hundred units out, mirrored across a generic plane (1,254 to 3,800
+  splits).
+- `a_ball_crossing_or_touching_...`, `a_ball_clear_of_...`,
+  `a_lunes_cap_pushed_through_anothers_reads_violated`,
+  `a_two_arc_lunes_hollow_holds_turned_six_ways`: both scalars, the
+  same classes.
+- `a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam`:
+  still refuses. At `f64` the two cavity sphere halves are both stuck
+  at the SAME two vertices (`7v1`, `8v1`, where the seam meets a cap's
+  circle), every sub-pair both-stuck to the search bound; at `Interval`
+  the shell refuses the cavity at `Departure`. That is a missing
+  reading (a small-circle seam against a cap's circle, a corner no
+  pose reads), not this return.
+- `a_two_arc_lune_turned_then_hollowed_holds`: `f64` holds; the
+  `Interval` twin's shell refuses in its OFFSET, before any
+  certificate
+  (`work/shell/a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole.md`).
+- `a_two_arc_lunes_hollow_holds_moved_at_random`: `f64` alone, for its
+  cost (165 s).
+
+**What is left of this row:** nothing of its title. The equator-seam
+hollow is built and holds at `Interval`. What remains under other
+names: the seam off the equator (above; the row
+`a_lunes_hollow_with_its_seam_off_the_equator_...` pins it), and the
+turned lune's offset on SHELL.
 ## Re-measured (2026-12-02): stuck-typing turns it
 
 On main `cff2be1fe6` (`embedcorner/remeasure-main`) the shell still
@@ -59,3 +116,18 @@ split. On EMBED's stuck-typing head `e8d3e2cd5f`
 there as `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`,
 which passes in every placement. Parked on that unit; it closes when
 the unit lands with that row green.
+
+## Seam note: the pin is gone; the defect does not reproduce through `shell` (STRUT U2, PR 7941, 2026-12-02)
+
+Check 12 (maximal faces, Ev's PR 7891 ruling 1) refuses the two-arc lune's hand-cut equator seam at rest: its two sphere faces are a pair the merge glues. `shell` takes only finished operands, so it no longer reaches the seamed lune, and the pin `a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval` is deleted.
+
+What replaces it is the live row `self_intersection_proves_injectivity::the_revolve_built_lune_hollows_at_interval`. The partial revolve now ends with the merge, so the same profile is one sphere face with no seam, and the `Interval` shell hollows it to a tier-3-valid body.
+
+So this row's `Departure` refusal does not reproduce through `shell` on any finished lune measured. The hollow rows now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`), at either scalar since the merge with PR 7974: `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`, the row this one closed on, holds on that `Interval` hollow, read on tier 3's facts less check 12's (`topo::test_support::geometric_but_mergeable`).
+
+## Closed (2026-12-02)
+
+Closed by PR 7974, as parked: stuck-typing landed with
+`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement` green,
+so the hollow's `Interval` shell holds in every placement. The seam off
+the equator and the turned lune's offset stay on their own rows.

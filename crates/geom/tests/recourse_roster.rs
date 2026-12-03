@@ -45,6 +45,8 @@ const CARRIERS: &[NameCarrier] = &[
     // the name it is handed as `decide*` does, so its literal is a name,
     // declared here as every roster whose crate calls it declares it.
     NameCarrier::Call("straddle"),
+    // A spindle sheet's ends, each named at `SpindleEnd::row`.
+    NameCarrier::Table("SpindleEnd"),
 ];
 
 const ROW_FIELD: &str = "a field of a row struct, whose names are read at the struct's literal";
@@ -54,6 +56,9 @@ const CALLERS_CRATE: &str = "a public door whose caller names the row (`Ray::ahe
 const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: the name comes from \
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
+
+const CLOSED_TYPE: &str = "a closed type's `row()`, whose names the census reads where the type \
+                           spells them: a declared `NameCarrier::Table`";
 
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
@@ -71,9 +76,9 @@ const INDIRECT: &[(&str, &str)] = &[
     ("curves.rs: spiric_regime: sites.two_ovals()", ROW_FIELD),
     ("surfaces/radius.rs: decided_positive: site", ROW_FIELD),
     ("surfaces/ring.rs: half: site", ROW_FIELD),
+    ("surfaces/sheet.rs: decided: end.row()", CLOSED_TYPE),
     ("surfaces.rs: regular_as: site", FORWARDS),
     ("surfaces.rs: ring_half_as: name", FORWARDS),
-    ("surfaces.rs: spindle_sheet: name", CLOSURE_FORWARDS),
 ];
 
 /// **The census meets the harness every roster shares**, and reads

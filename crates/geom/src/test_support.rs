@@ -63,58 +63,100 @@ fn dir(x: &[f64]) -> Vec3<f64> {
     Vec3::new(x[0], x[1], x[2])
 }
 
-/// Every analytic surface kind, in declaration order.
+/// [`scalar_base`] as `kind`'s builder reads it: a spindle sheet's two
+/// datums swapped, so its major radius, read before its tube, is the
+/// smaller (`R = 0.25` against `r = 0.875`, an apple past any run's band,
+/// [`crate::SpindleSheet`]); every other kind's as it is.
 #[must_use]
-pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
+pub fn scalar_base_of(kind: SurfaceKind) -> Vec<f64> {
+    let mut base = scalar_base();
+    if kind == SurfaceKind::Spindle {
+        base.swap(6, 7);
+    }
+    base
+}
+
+/// Every analytic surface kind, in declaration order, beside its kind
+/// ([`scalar_base_of`] reads it its scalars).
+#[must_use]
+pub fn analytic_surfaces() -> Vec<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
     SurfaceKind::ALL
         .into_iter()
-        .filter_map(|kind| -> Option<AnalyticKind<Surface<f64>>> {
-            Some(match kind {
-                SurfaceKind::Plane => AnalyticKind {
-                    build: |x, _tol| Surface::Plane {
-                        frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[6..9])),
+        .filter_map(
+            |kind| -> Option<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
+                Some((
+                    kind,
+                    match kind {
+                        SurfaceKind::Plane => AnalyticKind {
+                            build: |x, _tol| Surface::Plane {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[6..9]),
+                                ),
+                            },
+                            scalars: 9,
+                        },
+                        SurfaceKind::Cylinder => AnalyticKind {
+                            build: |x, tol| Surface::Cylinder {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[7..10]),
+                                ),
+                                radius: crate::Radius::fixture(x[6], tol),
+                            },
+                            scalars: 10,
+                        },
+                        SurfaceKind::Cone => AnalyticKind {
+                            build: |x, _tol| Surface::Cone {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[7..10]),
+                                ),
+                                half_angle: crate::HalfAngle::fixture(x[6]),
+                            },
+                            scalars: 10,
+                        },
+                        SurfaceKind::Sphere => AnalyticKind {
+                            build: |x, tol| Surface::Sphere {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[4..7]),
+                                    dir(&x[7..10]),
+                                ),
+                                radius: crate::Radius::fixture(x[3], tol),
+                            },
+                            scalars: 10,
+                        },
+                        SurfaceKind::Torus => AnalyticKind {
+                            build: |x, tol| Surface::Torus {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[8..11]),
+                                ),
+                                ring: crate::RingTorus::fixture(x[6], x[7], tol),
+                            },
+                            scalars: 11,
+                        },
+                        SurfaceKind::Spindle => AnalyticKind {
+                            build: |x, tol| Surface::Spindle {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[8..11]),
+                                ),
+                                sheet: crate::SpindleSheet::fixture(x[6], x[7], tol),
+                            },
+                            scalars: 11,
+                        },
+                        SurfaceKind::Nurbs | SurfaceKind::Approx => return None,
                     },
-                    scalars: 9,
-                },
-                SurfaceKind::Cylinder => AnalyticKind {
-                    build: |x, tol| Surface::Cylinder {
-                        frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        radius: crate::Radius::fixture(x[6], tol),
-                    },
-                    scalars: 10,
-                },
-                SurfaceKind::Cone => AnalyticKind {
-                    build: |x, _tol| Surface::Cone {
-                        frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        half_angle: crate::HalfAngle::fixture(x[6]),
-                    },
-                    scalars: 10,
-                },
-                SurfaceKind::Sphere => AnalyticKind {
-                    build: |x, tol| Surface::Sphere {
-                        frame: crate::Frame::new(pt(&x[0..3]), dir(&x[4..7]), dir(&x[7..10])),
-                        radius: crate::Radius::fixture(x[3], tol),
-                    },
-                    scalars: 10,
-                },
-                SurfaceKind::Torus => AnalyticKind {
-                    build: |x, tol| Surface::Torus {
-                        frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
-                        ring: crate::RingTorus::fixture(x[6], x[7], tol),
-                    },
-                    scalars: 11,
-                },
-                SurfaceKind::Spindle => AnalyticKind {
-                    build: |x, _tol| Surface::Spindle {
-                        frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
-                        major_radius: x[6],
-                        minor_radius: x[7],
-                    },
-                    scalars: 11,
-                },
-                SurfaceKind::Nurbs | SurfaceKind::Approx => return None,
-            })
-        })
+                ))
+            },
+        )
         .collect()
 }
 
