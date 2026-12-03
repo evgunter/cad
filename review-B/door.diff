@@ -1,0 +1,18 @@
+267,269c267,271
+<       2 self_intersection_proves_injectivity::a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam validate f64 f3 Embedded
+<       2 self_intersection_proves_injectivity::a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam validate f64 f4 Embedded
+<       2 self_intersection_proves_injectivity::a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam validate f64 f8 Refused
+---
+>       3 self_intersection_proves_injectivity::a_lunes_hollow_holds_across_its_seam_in_five_poses validate Interval f4 Embedded
+>      15 self_intersection_proves_injectivity::a_lunes_hollow_holds_across_its_seam_in_five_poses validate Interval f8 Embedded
+>       3 self_intersection_proves_injectivity::a_lunes_hollow_holds_across_its_seam_in_five_poses validate f64 f3 Embedded
+>       3 self_intersection_proves_injectivity::a_lunes_hollow_holds_across_its_seam_in_five_poses validate f64 f4 Embedded
+>      15 self_intersection_proves_injectivity::a_lunes_hollow_holds_across_its_seam_in_five_poses validate f64 f8 Embedded
+362d363
+<       1 self_intersection_proves_injectivity::a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval validate Interval f4 Embedded
+435,436c436,437
+<      52 sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named validate f64 f1 Embedded
+<      42 sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named validate f64 f2 Embedded
+---
+>      54 sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named validate f64 f1 Embedded
+>      40 sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named validate f64 f2 Embedded
