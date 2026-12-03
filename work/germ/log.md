@@ -2674,3 +2674,14 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **N2:** `curve_face_lift_slope` decides a slope on the metre band, so the refusal depends on the parameterization (knots over [0, 1e10] refuse at Dual64). Fix: decide it as a sign.
   - **N3:** stale body prose.
   - Awaiting R1.
+- 2026-12-03 — **U4d R1 confirm (Opus): CONFIRMED-WITH-NOTES** `f5413541`. All mutants are red; M12 survives (disclosed, argument accepted); merges are sound.
+  - **Notes:**
+    - the convention-held routes list is incomplete (`Mutex`, `OnceLock`, `mpsc::Sender` also leak);
+    - the slope band (as R2's N2);
+    - curved_edges' wording;
+    - stale body text.
+  - **Last pass sent:**
+    - restore the value-channel box reject via `Margin::of(..).less(f64)`, or correct the reason;
+    - decide the slope as a sign;
+    - the doc and body fixes.
+  - Merge follows with no new round, unless the box reject changes an answer.
