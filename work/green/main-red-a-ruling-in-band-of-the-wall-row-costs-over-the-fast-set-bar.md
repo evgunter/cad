@@ -2,8 +2,10 @@
 id: main-red-a-ruling-in-band-of-the-wall-row-costs-over-the-fast-set-bar
 kind: issue
 title: Main red: sweep's ruling-in-band-of-the-wall row costs 5.77 s on the hosted kernel job, over the fast-set's 1 s bar
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-03
+pr: 8095
 ---
 
 

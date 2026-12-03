@@ -2,12 +2,14 @@
 id: a-test-timed-alone-still-reads-the-runners-speed-class
 kind: issue
 title: A test timed alone still reads the runner's speed class: two drift runs named 134 and 242 tests
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 design: true
 refs: [7448, 7397]
+closed: 2026-12-03
+pr: 7739
 ---
 
 
