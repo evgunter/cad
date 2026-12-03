@@ -6077,7 +6077,7 @@ fn present_curved<'a>(
                     }),
                     past: through
                         .as_ref()
-                        .filter(|th| th.conic || run.is_some())
+                        .filter(|th| (th.conic || run.is_some()) && !th.corner.both)
                         .map(|th| th.corner.vertex),
                     run,
                 }),
@@ -7147,6 +7147,10 @@ struct Corner {
     /// `read` the curve it gives way to at the vertex: the two are read
     /// as one run ([`present_corner`], "one run through the vertex").
     run: bool,
+    /// Both walls are on the shared cell, `read` the one of lower key:
+    /// the curve read through the vertex runs on along `other`, which is
+    /// shared too, so its zero holds no point past the shared cell.
+    both: bool,
 }
 
 /// A curve read through a corner: the corner, the curve's parameter at
@@ -7184,8 +7188,8 @@ fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<Vert
 }
 
 /// **The corner a cell's two walls make**: two open edges with one end
-/// in common, one of them on the shared cell, or neither where that end
-/// is the shared cell alone (`alone`). Two edges meeting at both
+/// in common, one of them on the shared cell, both (`both`), or neither
+/// where that end is the shared cell alone (`alone`). Two edges meeting at both
 /// ends, a lens, make a corner at the one of its ends among `at` (the
 /// cell's local vertices), where exactly one is; `None` for anything
 /// else. A lens is read at one end like any corner: its other end lies
@@ -7230,6 +7234,7 @@ fn corner_of(
             other: f,
             alone: false,
             run: false,
+            both: false,
         }),
         (false, true) => Some(Corner {
             vertex,
@@ -7237,7 +7242,19 @@ fn corner_of(
             other: e,
             alone: false,
             run: false,
+            both: false,
         }),
+        (true, true) => {
+            let (read, other) = if re.key <= rf.key { (e, f) } else { (f, e) };
+            Some(Corner {
+                vertex,
+                read,
+                other,
+                alone: false,
+                run: false,
+                both: true,
+            })
+        }
         (false, false) if vertex_alone(near_edges, near_vertices) == Some(vertex) => {
             // The arc read is the one of lower key, so the reading does not
             // depend on the order the walls come in.
@@ -7248,6 +7265,7 @@ fn corner_of(
                 other,
                 alone: true,
                 run: false,
+                both: false,
             })
         }
         _ => None,
@@ -7312,6 +7330,13 @@ fn corner_of(
 /// **At a vertex the pair shares alone** (`alone`) neither arc is on the
 /// shared cell, and this is the one reading: the region is argued as
 /// above, and only `V` of the run is on the shared cell.
+///
+/// **Both arcs shared** ([`Corner::both`]): `O` is on the shared cell
+/// too, so the run through `V`, which in `R` lies on `E` and `O` (the
+/// argument above, and the run's below), is wholly on it: the zero is
+/// not `past`. Only a straight angle is read ([`reading`]): at a corner
+/// of the two the partner, holding both arcs, is tangent to the face at
+/// `V`, the lens ([`lens`]).
 ///
 /// **One run through the vertex** ([`RunOn`]): where `O` is not decided
 /// to leave onto `E`'s face side ([`Departs`]) — it continues `E` at
@@ -7490,6 +7515,39 @@ fn reading_in(
     if c.alone {
         return None;
     }
+    // A chart curve of an edge with one use, for [`curves_lean`].
+    let chart = |r: &Rim| match r.uses.as_slice() {
+        [u] => chart_curve(s, r, u, band),
+        _ => None,
+    };
+    // Whether the next edge leans off the curve at the vertex by a decided
+    // amount: a corner of the two, at first order.
+    let first_order = || {
+        let (Some(ce), Some(co)) = (chart(e), chart(o)) else {
+            return false;
+        };
+        curves_lean(s, b, c.vertex, [(e, &ce), (o, &co)])
+            .and_then(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band))
+            .is_some()
+    };
+    // Both walls shared: the partner holds both arcs too, so where they
+    // make a corner both faces are tangent there to the plane the arcs'
+    // tangents span, the lens [`lens`] names, which no first-order
+    // reading parts; it is left unread. A straight angle is read: one
+    // conic (above), or the two curves as one run on a chart with no
+    // periodic axis ([`curve_onward`]), the next edge not decided to lean
+    // off the curve.
+    if c.both {
+        let run = curved(e)
+            && reads_curve(s, e, band)
+            && wall_image(s, e).is_none()
+            && curved(o)
+            && reads_curve(s, o, band)
+            && !lies_back(e, o, c.vertex)
+            && periodic_axes(s) == [false; 2]
+            && !first_order();
+        return run.then_some(Reading::Curve);
+    }
     if curved(e) {
         let straight = straight(s, o, c.vertex).is_some();
         if let Some(w) = wall_image(s, e) {
@@ -7511,18 +7569,6 @@ fn reading_in(
         // its rate at the vertex: two curves that lean on each other
         // there by no decided amount ([`curves_lean`], a G1 joint or a
         // cusp) have none at any depth, so they are given no reading.
-        let first_order = || {
-            let chart = |r: &Rim| match r.uses.as_slice() {
-                [u] => chart_curve(s, r, u, band),
-                _ => None,
-            };
-            let (Some(ce), Some(co)) = (chart(e), chart(o)) else {
-                return false;
-            };
-            curves_lean(s, b, c.vertex, [(e, &ce), (o, &co)])
-                .and_then(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band))
-                .is_some()
-        };
         let curve = || {
             curved(o)
                 && reads_curve(s, o, band)
@@ -12025,7 +12071,16 @@ fn edge_piece(
 /// carrier's continuation, and `slope` holds its slopes too
 /// ([`graph_run`]); `ψ`'s gradient is `m − γ′(s)·t` with `γ′` in `slope`
 /// wherever `γ` is differentiable, which is all [`sign_on`] reads of it.
-/// Two such sides answer nothing.
+/// Two such sides are one graph only where both run on along one edge
+/// from one end of `e`; `slope` then holds that edge's slopes over both
+/// images. Two that do not answer nothing.
+///
+/// **Across two shared edges** meeting at a vertex ([`Corner::both`]),
+/// the edge is the one a curve of either face is read along with no
+/// point past the shared cell: the other is that curve's continuation
+/// on one conic, which `e`'s carrier over the piece holds, or the edge
+/// it runs on along, which the graph's run holds. No end is listed, as
+/// across one.
 fn graph_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -12038,6 +12093,24 @@ fn graph_of<'a>(
         // Across a shared edge no end is listed: the piece is not argued
         // to hold an end's parameter, as below it holds `V`'s.
         ([(i, _)], _) => (x.boundary.edges.get(*i)?, Vec::new()),
+        // Two shared edges: the one a curve is read along on the shared
+        // cell, through their common vertex onto the other.
+        ([_, _], _) => {
+            let along = |p: &Presented<'_>| match &p.zero {
+                Zero::Curve(_, c) if c.past.is_none() => match c.along.edges.as_slice() {
+                    &[key] => Some(key),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let key = along(px).or_else(|| along(py))?;
+            let e = near
+                .edges
+                .iter()
+                .filter_map(|&(i, _)| x.boundary.edges.get(i))
+                .find(|r| r.key == key)?;
+            (e, Vec::new())
+        }
         (_, Some(v)) => {
             let past = |p: &Presented<'_>| match &p.zero {
                 Zero::Curve(_, c) if c.past == Some(v) => match c.along.edges.as_slice() {
@@ -12071,13 +12144,13 @@ fn graph_of<'a>(
     };
     let end = match (running(px), running(py)) {
         (None, None) => None,
-        (Some(r), None) | (None, Some(r)) => Some(RunEnd {
+        (Some(a), Some(b)) if a != b => return None,
+        (Some(r), _) | (None, Some(r)) => Some(RunEnd {
             edge: r.edge,
             vertex: r.end.pick((e.ends[0], e.ends[1])),
             at: r.end.pick((span.0.lo(), span.1.hi())),
             end: r.end,
         }),
-        (Some(_), Some(_)) => return None,
     };
     let piece = [px, py]
         .into_iter()
@@ -12114,10 +12187,12 @@ fn graph_of<'a>(
             .zip(end)
             .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m)))
     };
-    let slope = match run_of(px, x.boundary).or_else(|| run_of(py, y.boundary)) {
-        Some(s) => hull(slope, s?),
-        None => slope,
-    };
+    // Each running face's reach of the next edge: the graph runs on over
+    // both where both run on along it.
+    let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
+        .into_iter()
+        .flatten()
+        .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
     let run = end;
     Some((
         Psi::Graph { m, t, slope, piece },
