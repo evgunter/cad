@@ -21556,10 +21556,22 @@ mod presentation_rows {
     /// [`by_ruling`], the cell holding the vertices `holds`, of which
     /// `at` are shared.
     fn by_ruling_holding(
+        b: Boundary,
+        edges: Vec<usize>,
+        holds: &[VertexKey],
+        at: &[VertexKey],
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Read {
+        by_ruling_sharing(b, edges, holds, at, &[0], cell)
+    }
+
+    /// [`by_ruling_holding`], the pair sharing the edges `near`.
+    fn by_ruling_sharing(
         mut b: Boundary,
         edges: Vec<usize>,
         holds: &[VertexKey],
         at: &[VertexKey],
+        near: &[usize],
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Read {
         b.extent = Some([(0.0, 1.5), (0.0, 1.0)]);
@@ -21578,7 +21590,7 @@ mod presentation_rows {
             local: &local,
             ball: Ball::holding(origin(), origin()),
         };
-        read(present_chart(&piece, &[0], at, band()))
+        read(present_chart(&piece, near, at, band()))
     }
 
     /// **A ruling with a curved wall beside it is read by the ruling
@@ -21908,6 +21920,9 @@ mod presentation_rows {
     ///   it, not read, in the cell short of the ruling too, where `R` is
     ///   widened to the ruling past the cell. Red if the test is asked
     ///   over the cell alone.
+    /// - The ruling not shared with the pair, so its reading has no zero:
+    ///   the wall `u = 1` not read, `u = 0.97` read. Red if the ruling's
+    ///   line is asked only where `R`'s zero names it.
     #[test]
     fn a_ruling_with_a_wall_beside_it_reads_it_strictly_off_the_rulings_enclosure() {
         let v = (0.7, 0.8);
@@ -21968,6 +21983,24 @@ mod presentation_rows {
                 Read::Local,
                 "{cell}: an arc crossing the ruling"
             );
+            for (w, want) in [(1.0, Read::Local), (0.97, Read::Of((0.95, 1.0), v))] {
+                let mut b = ruling_corner(
+                    harmonic_rim(
+                        11,
+                        [3, 4],
+                        harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                        (0.55, 0.95),
+                    ),
+                    Vec::new(),
+                    (w, 0.55),
+                );
+                b.vertices.insert(vertex(4), on_cyl(w, 0.95));
+                assert_eq!(
+                    by_ruling_sharing(b, vec![0, 1], &[], &[], &[], (u, v)),
+                    want,
+                    "{cell}: u = {w}, the ruling not shared"
+                );
+            }
         }
     }
 
