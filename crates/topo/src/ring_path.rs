@@ -2327,7 +2327,11 @@ fn plane_roots<T: geom_brep::ScalarLanes>(
     let mut at: Vec<InSpan<T>> = meetings
         .iter()
         .map(|m| match m.on_span {
-            OnSpan::Inside { t } => InSpan::Inside(t),
+            // A circle against a plane is a closed form: solved.
+            OnSpan::Inside => InSpan::Inside(m.place.solved().map_or_else(
+                || unreachable!("a circle's plane crossing is a closed form"),
+                |(t, _)| t,
+            )),
             // An end's meeting, by its chord or by a run on the plane,
             // which is no face.
             OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
@@ -2407,7 +2411,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
-        CrossWhy::Pose(refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_))) => {
+        CrossWhy::Pose(refusal @ PoseRefusal::Unbuilt(_)) => {
             unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
         }
         CrossWhy::Method { fault, .. } => match fault {
