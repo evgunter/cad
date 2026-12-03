@@ -1,0 +1,23 @@
+== M5_shift_wrong_dir: test result: ok. 257 passed; 0 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 0.95s
+== M6_lat_other_branch: test result: FAILED. 251 passed; 6 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 0.74s
+    injective::posed_rows::a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it
+    injective::posed_rows::a_sphere_face_beside_an_off_axis_circle_reads_it_as_a_parallel_of_its_pose
+    injective::posed_rows::a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner
+    injective::posed_rows::a_spheres_circle_image_encloses_its_chart_points_and_rates
+    injective::posed_rows::a_spheres_reflex_corner_of_a_parallel_and_a_circle_is_not_read
+    injective::posed_rows::review_b_on_sphere_encloses_posed_far_and_turned
+== M7_no_rho_guard: test result: ok. 257 passed; 0 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 0.66s
+== M8_no_width_sphere: test result: FAILED. 256 passed; 1 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 1.00s
+    injective::posed_rows::a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner
+== M9_toward_wrong_end: test result: ok. 257 passed; 0 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 0.93s
+== M10_le_pole: test result: FAILED. 256 passed; 1 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 1.01s
+    injective::posed_rows::a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner
+== M11_U_rate_sign: test result: FAILED. 254 passed; 3 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 0.63s
+    injective::posed_rows::a_spheres_circle_image_encloses_its_chart_points_and_rates
+    injective::posed_rows::review_b_meridian_corner_reflex_matrix
+    injective::posed_rows::review_b_on_sphere_encloses_posed_far_and_turned
+== M12_lat_no_abs_rho: test result: FAILED. 253 passed; 4 failed; 0 ignored; 0 measured; 3345 filtered out; finished in 0.76s
+    injective::posed_rows::a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it
+    injective::posed_rows::a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner
+    injective::posed_rows::a_spheres_circle_image_encloses_its_chart_points_and_rates
+    injective::posed_rows::review_b_on_sphere_encloses_posed_far_and_turned
