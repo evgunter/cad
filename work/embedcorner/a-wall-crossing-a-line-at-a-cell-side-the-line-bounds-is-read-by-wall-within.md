@@ -2,11 +2,13 @@
 id: a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within
 kind: issue
 title: wall_within is strict at a side of r only where that side lies inside the cell, so where the cell stops at a corner's line a wall crossing the line's continuation in R is read
-status: dispatched
+status: closed
 opened: 2026-12-03
 priority: P1
 cost: M
+pr: 8128
 branch: embedcorner/wall-strict
+closed: 2026-12-03
 ---
 
 
@@ -54,3 +56,23 @@ the plane corner's strict test: every point of the wall in `R` strictly
 on the face side, wherever the cell stops. Measure first: the tour walk
 did not move when the plane corner went strict (the review's V2), and
 the ruling's census rows have not been asked.
+
+## Closed (2026-12-03)
+
+Not soundly: the line corner's zero claims its side on the line in
+`R`, the line's continuation past the vertex, as the line's edge, and
+a wall touching or crossing the continuation there lets the face come
+round it, whether or not that side is the cell's own.
+
+PR 8128 adds one test, `wall_past`: every point of a wall in a
+rectangle strictly past a chart line's near bound, on the side a
+rectangle's side on it faces into. `present_line_corner` asks it over
+the hull of `R` and the cell; `present_plane_corner`'s `above` reads
+through it. `beside_line` had the same hole and two more (its review,
+`review/wall-strict.md` on `embedcorner/review-wall-strict`): it asks
+`S`'s own placed line, over the hull of `R` and the cell (its `R` is
+widened past the cell to a line the cell stops short of), whatever the
+zero. `wall_within` keeps its relaxed rule at the cell's own sides for
+`beside_line`, re-argued at the site. Rows pin each strictness with
+bracketed lines and cells across, at and short of the line, and the
+plane row records that its frame's rounding absorbs a one-ulp mutant.
