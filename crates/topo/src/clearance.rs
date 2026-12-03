@@ -2495,7 +2495,7 @@ where
                                 "TMPREFUSE test={} site=refuse depth={} r={r:?} :: {}",
                                 std::thread::current().name().unwrap_or("?"),
                                 pair.depth,
-                                injective::tmp_last_note()
+                                ""
                             );
                         }
                         return self.refuse_below(r);
@@ -2530,7 +2530,7 @@ where
                                     pair.depth,
                                     x.face,
                                     y.face,
-                                    injective::tmp_last_note()
+                                    ""
                                 );
                             }
                             return self.refuse_below(match stop {
@@ -8461,20 +8461,16 @@ pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band, door: &st
         let any: &dyn Any = body;
         let started = std::time::Instant::now();
         let report = if let Some(b) = any.downcast_ref::<Body<f64>>() {
-            Some(embedded(
-                &Side {
-                    body: b,
-                    faces: faces.clone(),
-                },
+            crate::geometric(b, geom_core::Tol::witness()).ok().map(|of| embedded(
+                &of,
+                faces.clone(),
                 band,
                 GATE_BUDGETS_TMP,
             ))
         } else if let Some(b) = any.downcast_ref::<Body<Interval>>() {
-            Some(embedded(
-                &Side {
-                    body: b,
-                    faces: faces.clone(),
-                },
+            crate::geometric(b, geom_core::Tol::witness()).ok().map(|of| embedded(
+                &of,
+                faces.clone(),
                 band,
                 GATE_BUDGETS_TMP,
             ))

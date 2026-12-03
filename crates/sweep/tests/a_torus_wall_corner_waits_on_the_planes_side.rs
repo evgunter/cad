@@ -36,7 +36,7 @@ use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, taken};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, Side,
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
 };
 use topo::{AtRestBody, Body};
 
@@ -171,17 +171,20 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 /// **`body` refuses the door on a pair holding a plane face**, which a
 /// spiric bounds in both bodies, `Departure`: never embedded, never read
 /// to cross.
-fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
-    let side = Side {
-        body,
-        faces: body.faces().map(|(k, _)| k).collect(),
-    };
+fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
+    let of = topo::geometric(body, tol())
+        .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
     };
-    let verdict =
-        topo::clearance::embedded(&side, geom_core::Band::linear(tol()).unwrap(), budgets).verdict;
+    let verdict = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).unwrap(),
+        budgets,
+    )
+    .verdict;
     let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
         panic!("{what}: refuses uncertified: {verdict:?}")
     };
