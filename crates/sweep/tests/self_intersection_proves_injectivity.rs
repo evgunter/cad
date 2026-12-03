@@ -747,8 +747,8 @@ fn an_embedded_triangle_loft_holds() {
 /// between the internally tangent circles `(0,1) r 1` and `(0,2) r 2`,
 /// `.cusp()` at the kiss, extruded. The two walls meet along the kiss
 /// strut with their outward normals opposed, so no first-order separator
-/// parts them; they part at second order (relative curvature `1/2`), and
-/// each cap's horn at the strut's ends is read the same way.
+/// parts them; they part at second order (relative curvature `1/2`). As
+/// built at both scalars, and at `f64` in the program's poses.
 #[test]
 fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
     fn kiss<T: Scalar>() -> Body<T> {
@@ -773,6 +773,16 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
             .into()
     }
     holds_at_both("the kiss", kiss::<f64>(), kiss::<Interval>());
+    crate::band_open_mixed_chain::embedded_in_every_pose(
+        "the kiss",
+        sweep::test_support::finished(
+            "the kiss",
+            extrude(&validated::<f64>(&[lune()]), to_offset(1.0), tol())
+                .unwrap()
+                .body,
+            tol(),
+        ),
+    );
 }
 
 /// **`clearance ≥ c` between scopes that share an edge is violated at
