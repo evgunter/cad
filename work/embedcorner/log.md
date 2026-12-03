@@ -191,3 +191,15 @@ The merge lane attributed every red of run 46975815816 on `07b2dae3d0` to main (
 ## 2026-12-02 23:35Z: main's push runs test nothing; a gate run is dispatched on main (EMBEDCORNER orchestrator)
 
 PR 7974's last hosted run was cancelled by its own merge (the PR's concurrency group), and PR 8024 merged within minutes of its push, so neither final head has a completed hosted kernel run, and **main's push runs only prime the caches** (run 46993916623: every test job skipped). A `workflow_dispatch` of `ci.yml` on main (scope `changed`, run 46994725397 on `aa0ce4b8ca`) selects the whole gate and is the hosted read of both landings; a red in it that is theirs is fixed first. Friction finding: a merged PR's final head is tested hosted only if its run finished before the merge, and nothing on main re-takes it before the nightly.
+
+## 2026-12-03 00:10Z: the whole stack is on main (EMBEDCORNER orchestrator)
+
+PRs 8032 (drum-rounding, 23:44Z), 8028 (curve-corner, 23:58Z), 8029 (converging-walls, 00:00Z) and 8036 (tangent-pair, 00:08Z) merged after 7974 and 8024, each by me: the landed base merged first, then main; on each merged tree `cargo check -p topo --tests`, `injective::` and the unit's own suite rows (278 to 300 tests per tree), fmt and the gate's clippy on topo, all green, before the push. What the merges needed, beyond tracker files:
+
+- curve-corner: main's `ChartCurve` and `Use { curve }` (merged meanwhile) replaced the `Harmonic` its shared `sliced` took and the `wall`/`harmonic` fields two rows set.
+- converging-walls: curve-corner's `enum GraphRun` collided with this branch's `struct GraphRun` (renamed `BesideRun`); the run-on arm now refuses a wall beside OR another run of a curved next edge in reach; `graph_beside` reads a harmonic chart only and refuses a wall beside on another (main now presents wall and focal charts there).
+- tangent-pair: main's `Presented::leaving(s)` (EMBEDSMOOTH, PR 8027) is the same computation as its `across(s)`: kept under main's name, one home. Its sliver row moved to EMBEDCHART, its heading-plane row here; the plane-tangent-to-a-hole row no longer rides with its closed carrier.
+
+**Hosted:** the PR runs of the last heads were cancelled by the merges and main's push runs test nothing, so a full gate run is dispatched on main at `0dc976fb87` (run 47000845934) and nothing more merges to main until it reads; a red in it that is the stack's is fixed first.
+
+**The slate now:** five rows at P0/P1, all filed today by the landed units: `a-corner-whose-other-edge-is-short-reads-no-wall-from-its-far-end` (P0, M), `two-shared-walls-converging-are-presented-on-one-and-never-parted` (P0, M), `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` (P0, H, with a design question: read at second order or refuse typed), `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` (P0, M: a plane tangent to a hole, two corners sharing a ray, offered to EMBEDCHART's `unparted-vertex`), `which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites` (P1, E).
