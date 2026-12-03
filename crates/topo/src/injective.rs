@@ -22074,18 +22074,6 @@ mod presentation_rows {
     ///
     /// - The wall `u = 0.97` up from the far end: read. Red if the far end
     ///   is not admitted.
-
-    /// **A ruling's corner whose other edge is short is read by the line
-    /// with the wall leaving that edge's far end, where both stay on the
-    /// line's face side** ([`present_line_corner`], [`far_end`]): the
-    /// convex corner at `(1, ½)` of
-    /// [`a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`],
-    /// its other edge cut to `u = t`, `v = 1.5 − t` over `t ∈ [0.97, 1]`,
-    /// so its far end `(0.97, 0.53)` is in the cell, and a wall from there
-    /// whose own far end is out of reach.
-    ///
-    /// - The wall `u = 0.97` up from the far end: read. Red if the far end
-    ///   is not admitted.
     /// - The wall from the far end down through `u = 1` at `v = 0.47`,
     ///   the ruling's continuation in the cell: not read. Red if the wall
     ///   check is skipped.
