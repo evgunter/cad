@@ -6,6 +6,7 @@ status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: M
+pr: 8128
 branch: embedcorner/wall-strict
 ---
 
