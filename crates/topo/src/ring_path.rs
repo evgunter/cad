@@ -2841,7 +2841,7 @@ mod tests {
         let mut decided = 0;
         for offer in carrier.detours((from, to), guide, band()) {
             for path in offer.unwrap() {
-                if let Some(odd) = path_parity(&path, &arcs, None, band()).unwrap() {
+                if let Some(odd) = path.parity(&arcs, None, band()).unwrap() {
                     assert!(!odd, "a detour between two outside points reads even");
                     decided += 1;
                 }
@@ -2871,7 +2871,7 @@ mod tests {
                     for &g in guides {
                         for offer in carrier.detours((a, b), g, band()) {
                             for path in offer.unwrap() {
-                                if let Some(got) = path_parity(&path, arcs, None, band()).unwrap() {
+                                if let Some(got) = path.parity(arcs, None, band()).unwrap() {
                                     assert_eq!(got, want, "{label}: {a:?} → {b:?} by {g:?}");
                                     decided += 1;
                                     odd += usize::from(got);
