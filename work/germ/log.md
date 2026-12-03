@@ -2813,3 +2813,14 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - main's new raw `Ellipse::new` in topo splitting/containment.rs fails to compile against the Size doors;
     - clippy `disallowed_methods` on `Curve3::circle` (origin to be found).
   - Sent back to the lane: merge main and port.
+- 2026-12-03 21:06 — **S5 merged:** PR 8072 at `f969f558791`, head `22ffe163`.
+  - The last merge of main gave main's four new test-only raw conics their sizes.
+  - The lint red was the same compile error; the `Curve3::circle` lines are main's census warnings.
+  - Hosted kernel reds are all main's, filed: cones legs, offer_rows, lift_agreement, foot-seed, window oracle, square_search, bounds and flagged census.
+  - The S5 lane is archived.
+- 2026-12-03 21:07 — **S7 dispatched:** Opus, no draw (Fable outage, rule 12; it resets 12-06 14:00 UTC). Session `session_01BJC3B2RSxqRUtnMdyHd9ap`, branch `germ/sizes-s7`. Tier: H dual.
+  - This is a spec'd build (no open design), so it is not held for the reset.
+  - The brief carries every stage's lessons plus:
+    - a before/after capture of tier 3 for claim 2;
+    - a dangling-reference check for claim 3;
+    - mutant hygiene before each push.
