@@ -259,3 +259,16 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
     - Main is merged in, now that `End` has landed.
   - Sent to the lane (`session_013QoYWV8K5oQm8554oLbHvu`). A single delta review follows.
 - **Past-corner:** PR 8075 is open at `c2024f4bfc`. The lane is still on its census re-run; a single FULL review follows its report.
+
+## 2026-12-03 06:50Z: PR 8059 decided; the build is cut (EMBEDCORNER orchestrator)
+
+- **Ev's decision on PR 8059** came after two more questions (comments 7369849025, 7369866077). The first asked whether the check promises only no definite interference: it does, by `[topology.tiers]`'s band clauses and `[topology.census]`. The second asked why tier 3 and the embedding question are separate stages; I gave my reading, since the doc states no rationale in one place. Ev: "sounds good!" (7369926262), on the recommendation that tier 3 decide a tied vertex.
+- The diff gains that clause in `[topology.tiers]` (`85b01727b1`): tier 3's legality list adds "a **tied vertex** … kept as a fact of its edge or vertex", and the question's list of verdict reads adds "a tied vertex". The exact text is posted on the PR (7369956069). The fork-log row now carries the decision columns.
+- Not made: the "embedded up to the band" rewording I offered. Left for Ev to ask for.
+- **The build:**
+  1. `tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact` (P0, H). It lands in `validate.rs`, RESTFRONT's ground, and closes the third bullet of RESTFRONT's `the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties`.
+  2. `a-cell-holding-a-tied-vertex-refuses-second-order-at-once` (P0, M), the interim, parked on (1).
+  3. `the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify` (P0, M), the spike both designers asked for.
+  4. The arm itself is the tangent-contact row, design flag off, parked on (1) and (3). It is to be built as one arm with EMBEDSMOOTH's edge-half row.
+  5. `a-germs-second-order-sign-is-spelled-twice` (P2, M) sits beside them. The link's doc gives a reason for its second spelling, so the row asks whether there is one rule before giving it one home.
+- The rider row is parked on the tangent-contact row, design flag off. (1) and (3) are dispatchable once PR 8059 lands.
