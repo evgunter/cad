@@ -11698,7 +11698,9 @@ mod end_rule_rows {
     }
 
     /// [`joined_cubic_read`]'s verdict, failing loud on a refusal.
-    fn joined_cubic_verdict<T>(read: (SpanVerdict<T>, Option<BooleanError>)) -> SpanVerdict<T> {
+    fn joined_cubic_verdict<T: geom_core::Real>(
+        read: (SpanVerdict<T>, Option<BooleanError>),
+    ) -> SpanVerdict<T> {
         if let Some(e) = read.1 {
             panic!("refused: {e:?}");
         }
