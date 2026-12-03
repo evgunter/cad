@@ -483,8 +483,8 @@ mod straddle_rows {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
-            (ZERO / 100.0).sqrt(),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture((ZERO / 100.0).sqrt()),
         ));
         let at = Point3::new(1.0 + 20.0 * ZERO, 0.0, 0.0);
         let (q, d) = (at - Vec3::unit_y(), Vec3::unit_y());
@@ -575,7 +575,12 @@ mod straddle_rows {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let half = 0.5 * (band.zero() + band.escalate());
         let centre = Point3::new(0.0, 0.0, 1.0);
-        let circle = geom::Curve3::circle(centre, Vec3::unit_z(), 2.0, Vec3::unit_x());
+        let circle = geom::Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(2.0),
+            Vec3::unit_x(),
+        );
         let arc = EdgeSpan::of(circle.clone(), (0.5, 2.5));
         let at = circle.eval(0.5 - half / 2.0);
         assert!(

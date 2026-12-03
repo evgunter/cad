@@ -79,8 +79,8 @@ fn reversed(e: &Curve3<f64>) -> Curve3<f64> {
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, -axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -105,8 +105,8 @@ fn seamed(e: &Curve3<f64>, k: u32) -> Curve3<f64> {
     };
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -537,8 +537,8 @@ fn skew_near_circle(alpha: f64, h: f64, phi: f64, off: f64) -> (Curve3<f64>, Sur
             m.transform_vec(u_ref.cross(Vec3::unit_y())),
             m.transform_vec(u_ref),
         ),
-        0.5 * (p1 - p2).norm(),
-        (ta * ta * cz * cz - cx * cx).sqrt(),
+        geom_core::Size::fixture(0.5 * (p1 - p2).norm()),
+        geom_core::Size::fixture((ta * ta * cz * cz - cx * cx).sqrt()),
     ));
     let surface = Surface::Cone {
         frame: geom::Frame::new(
@@ -870,8 +870,8 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center + u_ref * (0.3 * eps()), axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ));
     let off = off_cone(&carrier, &surface);
     let image = match chart_pcurve(&carrier, &surface, band()) {

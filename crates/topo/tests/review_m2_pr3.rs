@@ -731,7 +731,7 @@ fn fixed_planar_face_arc_boundary_bulge_reported_at_tier3() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -792,7 +792,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,

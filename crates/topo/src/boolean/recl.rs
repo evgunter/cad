@@ -3244,7 +3244,12 @@ mod tests {
         let bend_b = crate::bound_side::FaceBend::at(&bore, false, o);
         let (cb, fb) = face_on(bore);
         // The bore's circle through the point, leaving along `x`.
-        let circle = geom::Curve3::circle(Point3::new(0.0, -1.0, 0.0), -z, 1.0, y);
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, -1.0, 0.0),
+            -z,
+            geom_core::Size::fixture(1.0),
+            y,
+        );
         let span = std::f64::consts::FRAC_PI_4;
         let extent = geom_brep::edge_extent_inf(&circle, 0.0, span);
         let tangent = circle.deriv(0.0);

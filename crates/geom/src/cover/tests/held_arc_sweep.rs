@@ -221,8 +221,20 @@ fn anchored(a: f64, b: f64) -> (Stored, Ellipse<f64>, Ellipse<Interval>) {
     let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
     let toward = Vec3::new(2.0, 1.0, -2.0) / 3.0;
     let anchor = Point3::new(40.25, -7.5, 3.125);
-    let e = Ellipse::anchored(anchor, n, toward, a, b);
-    let ie = Ellipse::anchored(ipt(anchor), ivec(n), ivec(toward), iv(a), iv(b));
+    let e = Ellipse::anchored(
+        anchor,
+        n,
+        toward,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    );
+    let ie = Ellipse::anchored(
+        ipt(anchor),
+        ivec(n),
+        ivec(toward),
+        geom_core::Size::fixture(iv(a)),
+        geom_core::Size::fixture(iv(b)),
+    );
     let stored = Stored {
         anchor,
         u: e.u_ref(),
@@ -341,13 +353,25 @@ fn the_interval_box_of_a_world_plane_arc_held_ellipse_is_of_its_size() {
     let anchor = Point3::new(40.25, -7.5, 3.0);
     let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
     let (a, b, half) = (22.0, 17.6, 0.1);
-    let ie = Ellipse::anchored(ipt(anchor), ivec(z), ivec(x), iv(a), iv(b));
+    let ie = Ellipse::anchored(
+        ipt(anchor),
+        ivec(z),
+        ivec(x),
+        geom_core::Size::fixture(iv(a)),
+        geom_core::Size::fixture(iv(b)),
+    );
     let icover = Curve3::Ellipse(ie)
         .cover_over(ParamWindow::new(iv(-half), iv(half)))
         .unwrap();
     let (lo, hi) = icover.box_in(&super::BoxAxes::World);
     let zspan = Bounds::hi(hi.z) - Bounds::lo(lo.z);
-    let e = Ellipse::anchored(anchor, z, x, a, b);
+    let e = Ellipse::anchored(
+        anchor,
+        z,
+        x,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    );
     let c = Curve3::Ellipse(e);
     let certified =
         crate::curves::boxes::ellipse_arc_aabb(&c, -half, half, c.eval(-half), c.eval(half))

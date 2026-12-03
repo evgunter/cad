@@ -44,7 +44,7 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Tol};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Size, Tol};
 use topo::construction::{Construct, MevSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
@@ -583,7 +583,7 @@ pub(super) fn rim_trim_circles<T: Real>(
     edge: EdgeKey,
     blend: &EdgeBlend<T>,
     first_is_a: bool,
-) -> Result<((Point3<T>, T), (Point3<T>, T)), BlendError> {
+) -> Result<((Point3<T>, Size<T>), (Point3<T>, Size<T>)), BlendError> {
     let ((first_trim, _), (other_trim, _)) = blend.trims(first_is_a);
     let Curve3::Circle(conic_k) = *first_trim else {
         return Err(unbuilt_geometry(
@@ -593,7 +593,7 @@ pub(super) fn rim_trim_circles<T: Real>(
     };
     let carrier_frame = conic_k.frame();
     let pc = carrier_frame.origin();
-    let pr = conic_k.radius();
+    let pr = conic_k.radius_size();
     let Curve3::Circle(conic_k) = *other_trim else {
         return Err(unbuilt_geometry(
             EntityId::Edge(edge),
@@ -602,7 +602,7 @@ pub(super) fn rim_trim_circles<T: Real>(
     };
     let carrier_frame = conic_k.frame();
     let sc = carrier_frame.origin();
-    let sr = conic_k.radius();
+    let sr = conic_k.radius_size();
     Ok(((pc, pr), (sc, sr)))
 }
 
@@ -659,7 +659,7 @@ pub(super) fn rim_carrier<T: Decide>(
 pub(super) fn scaled<T: Real>(
     rc: &RimCarrier<T>,
     center: Point3<T>,
-    radius: T,
+    radius: Size<T>,
     forward: bool,
 ) -> (Curve3<T>, T, T) {
     let circle = Curve3::Circle(geom::Circle::new(rc.frame.with_origin(center), radius));

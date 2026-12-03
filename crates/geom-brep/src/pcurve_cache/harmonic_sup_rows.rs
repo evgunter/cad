@@ -160,7 +160,7 @@ pub(super) fn circle(
 ) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -236,8 +236,8 @@ fn cylinder_meridian_a_radial_circle_reads_once() {
     let u_ref = a.normalize();
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(r, 0.0, 1.0), u_ref.cross(Vec3::unit_y()), u_ref),
-        a.norm(),
-        d,
+        geom_core::Size::fixture(a.norm()),
+        geom_core::Size::fixture(d),
     ));
     let image = chart_pcurve(&carrier, &cyl, band()).unwrap();
     let span = (0.0, 2.0 * band().escalate() / d);
@@ -565,7 +565,7 @@ fn general_sphere_circle(shift: Vec3<f64>) -> Curve3<f64> {
     Curve3::circle(
         Point3::origin() + n * 0.6 + shift,
         n,
-        0.8,
+        geom_core::Size::fixture(0.8),
         Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
     )
 }
@@ -799,7 +799,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
         let carrier = Curve3::circle(
             Point3::origin() + n * h,
             n,
-            (1.0 - h * h).sqrt(),
+            geom_core::Size::fixture((1.0 - h * h).sqrt()),
             Vec3::unit_y(),
         )
         .map_scalar(geom_core::lift::Stated(&at));
@@ -887,8 +887,13 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
         let theta = (mid / rho).asin();
         let (s, c) = theta.sin_cos();
         let n = Vec3::new(0.0, -s, c);
-        let carrier = Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x())
-            .map_scalar(geom_core::lift::Stated(&at));
+        let carrier = Curve3::circle(
+            Point3::origin() + n * h,
+            n,
+            geom_core::Size::fixture(rho),
+            Vec3::unit_x(),
+        )
+        .map_scalar(geom_core::lift::Stated(&at));
         let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);

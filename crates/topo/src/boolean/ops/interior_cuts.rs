@@ -105,7 +105,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
     let center = frame.origin();
     Ok(match y {
         &geom::Surface::Plane { frame: plane } => {
-            super::plane_cut_of_sphere((operand, face), center, radius.get(), plane, band)?
+            super::plane_cut_of_sphere((operand, face), center, radius.size(), plane, band)?
         }
         geom::Surface::Sphere { .. } => Some(super::sphere_pair_cut((operand, face), x, y, band)?),
         // The sphere face is the one cut, and the partner's face is not, so
@@ -116,7 +116,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
         | geom::Surface::Cylinder { .. }
         | geom::Surface::Cone { .. } => loop_cut_in(
             (operand, face),
-            (center, radius.get()),
+            (center, radius.size()),
             x,
             y,
             sections,
@@ -140,7 +140,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
 /// lane or with no region, and a march that desyncs, are kernel faults.
 fn loop_cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
-    (center, radius): (geom_core::Point3<T>, T),
+    (center, radius): (geom_core::Point3<T>, geom_core::Size<T>),
     x: &geom::Surface<T>,
     y: &geom::Surface<T>,
     sections: &SectionTable<T>,

@@ -1577,6 +1577,7 @@ pub(super) fn of_pair_section<T: Decide>(
             | SectionError::NoRegion { .. }
             | SectionError::BeyondOperandExtent { .. }
             | SectionError::Carrier(_)
+            | SectionError::Size { .. }
             | SectionError::Spiric(_)
             | SectionError::Unaccounted { .. },
         ) => return Section::Intractable,
@@ -1732,7 +1733,7 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
     let Ok(section) = read else {
         return false;
     };
-    let tangent = section.pose().tangent_parallel().is_some();
+    let tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
     debug_assert!(
         !tangent
             || (section.tangency().is_some()

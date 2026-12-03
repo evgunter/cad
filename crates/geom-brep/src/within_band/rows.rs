@@ -32,7 +32,12 @@ fn villarceau(o: Point3<f64>, big: f64, small: f64) -> Curve3<f64> {
     let tilt = (small / big).asin();
     let m = Vec3::new(-tilt.sin(), 0.0, tilt.cos());
     let u = Vec3::new(tilt.cos(), 0.0, tilt.sin());
-    Curve3::circle(o + Vec3::new(0.0, small, 0.0), m, big, u)
+    Curve3::circle(
+        o + Vec3::new(0.0, small, 0.0),
+        m,
+        geom_core::Size::fixture(big),
+        u,
+    )
 }
 
 /// What a run decided, in order: each verdict's predicate and sign.
@@ -109,8 +114,8 @@ fn an_ellipse_is_decided_to_lie_on_a_surface() {
     let section = |radius: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             fr(o, n, Vec3::unit_y().cross(n).normalize()),
-            radius,
-            radius / cut.cos(),
+            geom_core::Size::fixture(radius),
+            geom_core::Size::fixture(radius / cut.cos()),
         ))
     };
     let wall = Surface::Cylinder {
@@ -122,8 +127,8 @@ fn an_ellipse_is_decided_to_lie_on_a_surface() {
     let planar = |height: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             fr(o + tilt * height, tilt, side),
-            0.7,
-            0.2,
+            geom_core::Size::fixture(0.7),
+            geom_core::Size::fixture(0.2),
         ))
     };
     let plane = Surface::Plane {
@@ -158,7 +163,7 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     let c = Curve3::circle(
         Point3::new(1.5, 0.2, 0.1),
         Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-        0.9,
+        geom_core::Size::fixture(0.9),
         Vec3::unit_y(),
     );
     let start = std::time::Instant::now();
@@ -247,13 +252,23 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
     vec![
         (
             "torus × coaxial",
-            Curve3::circle(at(0.0, 0.0, small), Vec3::unit_z(), big, Vec3::unit_x()),
+            Curve3::circle(
+                at(0.0, 0.0, small),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(big),
+                Vec3::unit_x(),
+            ),
             ring.clone(),
             (0.0, TAU),
         ),
         (
             "torus × meridian",
-            Curve3::circle(at(big, 0.0, 0.0), Vec3::unit_y(), small, Vec3::unit_x()),
+            Curve3::circle(
+                at(big, 0.0, 0.0),
+                Vec3::unit_y(),
+                geom_core::Size::fixture(small),
+                Vec3::unit_x(),
+            ),
             ring,
             (0.0, TAU),
         ),
@@ -262,7 +277,7 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
             Curve3::circle(
                 at(0.0, 0.0, 0.6 * k),
                 Vec3::unit_z(),
-                0.8 * k,
+                geom_core::Size::fixture(0.8 * k),
                 Vec3::unit_x(),
             ),
             ball.clone(),
@@ -270,13 +285,18 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
         ),
         (
             "sphere × tilted great circle",
-            Curve3::circle(at(0.0, 0.0, 0.0), tilt, k, side),
+            Curve3::circle(at(0.0, 0.0, 0.0), tilt, geom_core::Size::fixture(k), side),
             ball,
             (0.0, TAU),
         ),
         (
             "plane × circle",
-            Curve3::circle(at(0.1, 0.2, 0.3) + side * k, tilt, k, side),
+            Curve3::circle(
+                at(0.1, 0.2, 0.3) + side * k,
+                tilt,
+                geom_core::Size::fixture(k),
+                side,
+            ),
             plane,
             (0.0, TAU),
         ),
@@ -411,7 +431,7 @@ fn a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
         let c = Curve3::circle(
             Point3::new(0.0, 0.0, h),
             Vec3::unit_z(),
-            rad,
+            geom_core::Size::fixture(rad),
             Vec3::unit_x(),
         );
         assert!(

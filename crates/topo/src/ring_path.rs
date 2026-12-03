@@ -107,6 +107,8 @@ pub(crate) enum Quadric<T: Real> {
     Sphere {
         centre: Point3<T>,
         radius: T,
+        /// The radius, the sphere's witness's size.
+        size: geom_core::Size<T>,
         /// The sphere's curvature arm, read off the surface.
         arm: Lever<T>,
     },
@@ -135,6 +137,7 @@ impl<T: Decide> Quadric<T> {
                 Some(Self::Sphere {
                     centre: center,
                     radius: radius.get(),
+                    size: radius.size(),
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
@@ -254,6 +257,7 @@ impl<T: Decide> Quadric<T> {
             Self::Sphere {
                 centre,
                 radius,
+                size,
                 arm,
             } => {
                 let slack = resolution(&[from, to, centre]);
@@ -270,7 +274,7 @@ impl<T: Decide> Quadric<T> {
                     return Ok(Vec::new());
                 }
                 let arc = CircleArc {
-                    circle: geom::Circle::new(great_circle(centre, axis, a), radius),
+                    circle: geom::Circle::new(great_circle(centre, axis, a), size),
                     span: (T::zero(), sine.atan2(a.dot(b))),
                 };
                 Ok(vec![Path {
@@ -570,13 +574,30 @@ fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::
 /// ([`PathRefusal::Frame`]). The axis is the caller's: the axis itself,
 /// or a meridian's normal, its decided radial across the axis, which
 /// `from − centre` lies square to.
+///
+/// `radius` is minted after the seam ([`geom_core::Size::new`]). Each
+/// caller hands the norm of the offset the seam reads, so a radius that
+/// is no size is the same degenerate piece the seam names: zero, or a
+/// length past the format, under the seam's site.
 fn parallel<T: Decide>(
     (centre, axis): (Point3<T>, Vec3<T>),
     radius: T,
     (from, to): (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<CircleArc<T>, PathRefusal> {
-    let u = decided_direction(from - centre, "split_ring_path_parallel_seam", band)?.get();
+    const SITE: &str = "split_ring_path_parallel_seam";
+    let u = decided_direction(from - centre, SITE, band)?.get();
+    let radius = geom_core::Size::new(radius).map_err(|refusal| PathRefusal::Frame {
+        site: SITE,
+        cause: match refusal {
+            geom_core::SizeRefusal::Zero { .. } | geom_core::SizeRefusal::Negative { .. } => {
+                UnitVec3Error::Degenerate
+            }
+            geom_core::SizeRefusal::NaN | geom_core::SizeRefusal::Unbounded { .. } => {
+                UnitVec3Error::NonFiniteLength
+            }
+        },
+    })?;
     let w = to - centre;
     let phi = w.dot(axis.cross(u)).atan2(w.dot(u));
     // The way round is a raw pick: either is a path between the same
@@ -832,9 +853,13 @@ impl ConicArc<f64> {
     ) -> Self {
         #[allow(clippy::float_cmp)]
         let carrier = if a == b {
-            geom::Curve3::Circle(geom::Circle::new(frame, a))
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(a)))
         } else {
-            geom::Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            ))
         };
         Self { carrier, span, own }
     }
@@ -1310,7 +1335,7 @@ impl<T: Decide> Quadric<T> {
         let Some(LoopArc::Conic(conic)) = LoopArc::of(carrier, params) else {
             return Ok(None);
         };
-        let (frame, ra, span) = (conic.conic().frame(), radius, conic.span);
+        let (frame, span) = (conic.conic().frame(), conic.span);
         let arc = |own| {
             LoopArc::Conic(ConicArc {
                 own: Some(own),
@@ -1365,7 +1390,7 @@ impl<T: Decide> Quadric<T> {
                     Sign::Zero => return Ok(None),
                 };
                 return Ok(Some(LoopArc::Crest {
-                    circle: geom::Circle::new(frame, ra),
+                    circle: geom::Circle::new(frame, circle.radius_size()),
                     span,
                     core: (centre, axis, major),
                     own: ArcLoop {
@@ -2012,7 +2037,7 @@ impl<T: Decide> ConicArc<T> {
     pub(crate) fn distance_floor(&self, x: Point3<T>) -> T {
         let k = self.conic();
         let (f, (a, b)) = (k.frame(), k.semi_axes());
-        let circle = geom::Curve3::Circle(geom::Circle::new(f, b));
+        let circle = geom::Curve3::Circle(geom::Circle::new(f, k.semi_sizes().1));
         let Some(arc) = circle.distance_within(x, self.span) else {
             unreachable!("a circle's arc distance is closed-form")
         };
@@ -2519,8 +2544,8 @@ pub(crate) fn tilted_section(h: f64, tilt: f64) -> (geom::Curve3<f64>, Vec3<f64>
             normal,
             Vec3::new(alpha.cos(), 0.0, alpha.sin()),
         ),
-        1.0 / alpha.cos(),
-        1.0,
+        geom_core::Size::fixture(1.0 / alpha.cos()),
+        geom_core::Size::fixture(1.0),
     ));
     (ellipse, normal)
 }
@@ -2590,7 +2615,12 @@ mod tests {
                         .unwrap(),
                     )
                 } else {
-                    let circle = geom::Curve3::circle(f.at(0.0, 0.0, h), f.z, radius, f.x);
+                    let circle = geom::Curve3::circle(
+                        f.at(0.0, 0.0, h),
+                        f.z,
+                        geom_core::Size::fixture(radius),
+                        f.x,
+                    );
                     LoopArc::of(&circle, (t0, t1)).unwrap()
                 }
             };
@@ -2704,7 +2734,7 @@ mod tests {
             let rim = geom::Curve3::circle(
                 Point3::new(0.0, 0.0, z),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             );
             for (t0, t1) in cuts(0.5, 1.0) {
@@ -3273,18 +3303,21 @@ mod tests {
             let frame = conic.conic().frame();
             let centre = frame.origin();
             let on = |span| CircleArc {
-                circle: geom::Circle::new(frame, small),
+                circle: geom::Circle::new(frame, geom_core::Size::fixture(small)),
                 span,
             };
             // The same circle travelled the other way: its parameter
             // `t` is the arc's `−t`.
             let back = |(lo, hi): (f64, f64)| CircleArc {
-                circle: geom::Circle::new(frame.reversed(), small),
+                circle: geom::Circle::new(frame.reversed(), geom_core::Size::fixture(small)),
                 span: (-hi, -lo),
             };
             let out = centre - f.o;
             let across = CircleArc {
-                circle: geom::Circle::new(frame.with_origin(f.o - out), small),
+                circle: geom::Circle::new(
+                    frame.with_origin(f.o - out),
+                    geom_core::Size::fixture(small),
+                ),
                 span: (0.0, 6.0),
             };
             assert!((out.norm() - big).abs() < 1e-12, "the meridian's centre");
@@ -3342,7 +3375,7 @@ mod tests {
             let piece = CircleArc {
                 circle: geom::Circle::new(
                     geom::Frame::new(f.at(1.4, 1.4, 0.0), f.z, f.x),
-                    2.0 * f.s,
+                    geom_core::Size::fixture(2.0 * f.s),
                 ),
                 span: (-1.6, 4.0),
             };
@@ -3637,7 +3670,10 @@ mod tests {
             let axis = unit(&mut rng);
             let u_ref = unit(&mut rng).cross(axis).normalize();
             let piece = CircleArc {
-                circle: geom::Circle::new(geom::Frame::new(c, axis, u_ref), 1.0),
+                circle: geom::Circle::new(
+                    geom::Frame::new(c, axis, u_ref),
+                    geom_core::Size::fixture(1.0),
+                ),
                 span: (0.0, core::f64::consts::TAU),
             };
             let n = unit(&mut rng);
@@ -3704,7 +3740,7 @@ mod tests {
         let piece = CircleArc {
             circle: geom::Circle::new(
                 geom::Frame::new(Point3::new(100.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-                1.0,
+                geom_core::Size::fixture(1.0),
             ),
             span: (0.0, 1.0),
         };
@@ -3829,7 +3865,7 @@ mod tests {
             let round = CircleArc {
                 circle: geom::Circle::new(
                     geom::Frame::new(f.at(0.0, 0.0, RADII.1), f.z, f.x),
-                    RADII.0 * f.s,
+                    geom_core::Size::fixture(RADII.0 * f.s),
                 ),
                 span: (-1.0, 1.0),
             };
@@ -3885,11 +3921,16 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
         );
         let piece = CircleArc {
-            circle: geom::Circle::new(geom::Frame::new(o, y, x), 1.0),
+            circle: geom::Circle::new(geom::Frame::new(o, y, x), geom_core::Size::fixture(1.0)),
             span: (-2.0, 1.0),
         };
         let arc = LoopArc::of(
-            &geom::Curve3::circle(Point3::new(10.0, 0.0, h), z, 1.0, x),
+            &geom::Curve3::circle(
+                Point3::new(10.0, 0.0, h),
+                z,
+                geom_core::Size::fixture(1.0),
+                x,
+            ),
             (0.0, 1.0),
         )
         .expect("a circle is a conic arc");
@@ -4045,7 +4086,7 @@ mod frame_cause_rows {
         // The torus about `z`, `R = 1`: its top crest, and a meridian
         // centred on the core line rather than on the core circle.
         let crest = LoopArc::Crest {
-            circle: geom::Circle::new(frame(o + z * 0.5, z, x), 1.0),
+            circle: geom::Circle::new(frame(o + z * 0.5, z, x), geom_core::Size::fixture(1.0)),
             span: (0.0, 1.0),
             core: (o, UnitVec3::exact_z(), 1.0),
             own: ArcLoop {
@@ -4054,7 +4095,7 @@ mod frame_cause_rows {
             },
         };
         let meridian = CircleArc {
-            circle: geom::Circle::new(frame(o, Vec3::unit_y(), x), 0.5),
+            circle: geom::Circle::new(frame(o, Vec3::unit_y(), x), geom_core::Size::fixture(0.5)),
             span: (0.0, 1.0),
         };
         let path = Path {

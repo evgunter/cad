@@ -2,8 +2,10 @@
 id: circle-crossings-take-a-callers-radius-undecided
 kind: issue
 title: trace::circle_crossings and circle_crossings_to hand a caller's radius straight to Circle::new
-status: open
+status: closed
+pr: 8072
 opened: 2026-11-23
+closed: 2026-12-03
 priority: P2
 cost: E
 ---
@@ -32,3 +34,20 @@ a document.
 
 The radius decided before the circle is built, and a `TraceFault` for a
 radius that is not a positive finite length.
+
+
+## Closed (GERM `[sizes]` S5, `germ/sizes-s5`)
+
+`circle_crossings_to` takes no caller's radius: it takes the circle's
+seam, `radial`, decides the frame on it first (`trace_circle_frame`),
+and only then mints the radius (`geom_core::Size::new`) as `radial`'s
+reach along the seam the frame decided. A seam on the centre, or one
+whose length the format cannot square, refuses at the frame
+(`TraceFault::Frame`), as before; past the frame the mint cannot
+refuse, so a refusal there is a kernel invariant (a documented panic).
+Its one production caller, `editor-core`'s `trace::arc_to`, passes the
+radial as drawn. The second door, `circle_crossings`, no longer exists
+in production. Rows: `topo`'s
+`a_circles_radius_is_its_seams_reach_after_its_frame`, and
+`editor-core`'s `an_arc_from_its_own_centre_refuses_at_its_frame` and
+`an_arc_past_the_range_refuses_at_its_frame`.

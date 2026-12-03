@@ -3059,7 +3059,7 @@ mod tests {
         };
         let equator = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let turn = (2.0 * (band().zero() * band().escalate()).sqrt() * radius).sqrt() / radius;
         let bend = ask(&sleeve, &ball, &equator, (0.15, 0.15 + turn));
@@ -4563,7 +4563,7 @@ mod bend_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -4854,7 +4854,7 @@ mod bend_rows {
         let end = geom::Curve3::circle(
             Point3::new(3.0, 0.0, 0.0),
             Vec3::unit_y(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let (t0, t1) = (0.1, 2.0 * PI + 0.1);
