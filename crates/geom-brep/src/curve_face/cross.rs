@@ -289,6 +289,19 @@ impl<T: Decide> Proposal<T> {
 ///     place.decide(|t, _| Leak(t))
 /// }
 /// ```
+///
+/// A refusal's why ([`CrossWhy`]) and a kernel fault's words
+/// (`&'static str`) are selections, so a reading that walks a searched
+/// root's run (the boolean's joined-end reading) answers its verdict,
+/// its refusal or its fault through the door. Neither carries a `T`
+/// beside it:
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::{CrossWhy, Place};
+/// fn kept<T: geom_core::Decide>(place: &Place<T>) -> Result<Result<T, CrossWhy>, &'static str> {
+///     place.decide(|t, _| Ok(Ok(t)))
+/// }
+/// ```
 pub trait Selection: selection::Sealed {}
 
 mod selection {
@@ -302,6 +315,8 @@ mod selection {
     impl Sealed for geom_core::Sign {}
     impl Sealed for crate::curve_pair::SpanEnd {}
     impl Sealed for Indeterminate {}
+    impl Sealed for &'static str {}
+    impl Sealed for super::CrossWhy {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
@@ -315,6 +330,8 @@ impl Selection for usize {}
 impl Selection for Sign {}
 impl Selection for SpanEnd {}
 impl Selection for Indeterminate {}
+impl Selection for &'static str {}
+impl Selection for CrossWhy {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
 impl<S: Selection, E: Selection> Selection for Result<S, E> {}

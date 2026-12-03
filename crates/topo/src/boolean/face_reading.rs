@@ -637,18 +637,14 @@ pub(super) enum JoinedRead<T: Real> {
     Refused(CrossWhy),
 }
 
-/// **A joined run the stretch reading cannot walk yet**: one whose root
-/// a search found (a proposal, which holds no `T`), or one joining
-/// several roots, whose far end is a root the meeting does not carry.
-/// The stretch reading walks the run's part on the span at `T`, over the
-/// face's boundary and its placement on the body
-/// ([`super::carrier_touch::Walk::read_run`]), and the run here is on the
-/// value channel (DUAL-DESIGN DL5.3), so where the ball guard does not
-/// clear it the reading refuses it typed, never answers it.
+/// **A joined run the stretch reading cannot walk**: one joining several
+/// roots, whose far end is a root the meeting does not carry (it carries
+/// its first root's place). Where the ball guard does not clear it, the
+/// reading refuses it typed, never answers it.
 pub(super) const JOINED_RUN_UNWALKED: &str = "a span end's run on the face's carrier that \
-     joins a root a search found, or several roots, has no stretch reading: the reading walks \
-     a run at the body's scalar, and this run is on its value channel \
-     (work/germ/a-joined-run-to-a-searched-root-is-not-walked-by-the-stretch-reading)";
+     joins several roots has no stretch reading: the meeting carries its first root's place, \
+     not the run's far end \
+     (work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading)";
 
 /// **An end's meeting by its run, read through `face`'s trim**
 /// (`geom_brep::curve_face::OnSpan::Joined`: `end`, `run` and `several`
@@ -657,20 +653,14 @@ pub(super) const JOINED_RUN_UNWALKED: &str = "a span end's run on the face's car
 /// member of the face reaches it ([`run_clear_of_boundary`]).
 ///
 /// Where the boundary may reach the run, the stretch reading reads the
-/// face's side of the run's part on the span
-/// ([`super::carrier_touch::Walk::read_run`]): a root past that part, in
-/// the end's stretch, or in a run off the face, is the end vertex's (the
-/// end rule); a root strictly inside the span in a run the face holds, or
-/// inside the `within` of any of the span's meetings with the boundary,
-/// is a meeting there, for the trim to place at its point (on the face,
-/// or on its edge). A root in a run no placement reads, and a run the
-/// reading holds, refuse by `door`'s typed limit; a member the pass
-/// cannot read refuses with the pass's own why.
-///
-/// The stretch reading walks the run at `T`, and only a solved root's
-/// run is there: the end's parameter and the root's. A run joining a
-/// root a search found, or several roots, that the ball guard does not
-/// clear refuses as unbuilt ([`JOINED_RUN_UNWALKED`]).
+/// face's side of the run's part on the span ([`walk_joined`]). A solved
+/// root is read there directly. A root a search found is read through its
+/// place's one door ([`Place::decide`]): the walk runs on the root's
+/// parameter as the search computed it, and only its verdict leaves, a
+/// selection that holds no `T`. A meeting inside is handed back as its
+/// place, for a reader that splits there to store through the door. A run
+/// joining several roots that the guard does not clear refuses as unbuilt
+/// ([`JOINED_RUN_UNWALKED`]).
 ///
 /// # Errors
 ///
@@ -688,44 +678,82 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     ),
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
-    use super::stretch_reading::{At, Side};
     let carrier = span.carrier();
     let boxed = |edge| crate::boxes::edge_box(y, edge, crate::boxes::sweep_pad(band));
     if run_clear_of_boundary(y, face, surface, carrier, run, boxed, band)? {
         return Ok(JoinedRead::Vertex);
     }
+    if several {
+        return Ok(JoinedRead::Refused(CrossWhy::Pose(
+            geom_brep::curve_face::PoseRefusal::Unbuilt(geom_brep::curve_face::Route {
+                door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                implemented: false,
+                note: JOINED_RUN_UNWALKED,
+            }),
+        )));
+    }
+    let walked = match *place {
+        Place::Solved { t, .. } => walk_joined(y, (face, surface), span, end, t, band),
+        Place::Proposed(_) => {
+            place.decide(|t, _| walk_joined(y, (face, surface), span, end, t, band))
+        }
+    };
+    match walked {
+        Ok(Ok(true)) => Ok(JoinedRead::Vertex),
+        Ok(Ok(false)) => Ok(JoinedRead::Inside(*place)),
+        Ok(Err(why)) => Ok(JoinedRead::Refused(why)),
+        Err(what) => Err(BooleanError::ClassificationInvariant { what }),
+    }
+}
+
+/// **The stretch reading of a joined end's one root at `t`**
+/// ([`joined_on_face`]): the run from the end's parameter to `t`, walked
+/// ([`super::carrier_touch::Walk::read_run`]). A root past the run's part
+/// on the span, in the end's stretch, or in a piece off the face, is the
+/// end vertex's (`Ok(Ok(true))`, the end rule); a root strictly inside
+/// the span in a piece the face holds, or inside the `within` of any of
+/// the span's meetings with the boundary, is a meeting there
+/// (`Ok(Ok(false))`). A root in a run no placement reads, and a run the
+/// reading holds, refuse by `door`'s typed limit; a member the pass
+/// cannot read refuses with the pass's own why (`Ok(Err(why))`).
+///
+/// It answers in types that hold no `T` (a sealed
+/// [`geom_brep::curve_face::Selection`]), so a searched root's parameter
+/// is read here through its place's door and leaves only as a verdict.
+///
+/// # Errors
+///
+/// The walk's kernel fault, by its words (`Err(what)`): the stretch
+/// reading refuses only as [`BooleanError::ClassificationInvariant`].
+fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
+    y: &Body<T>,
+    (face, surface): (FaceKey, &geom::Surface<T>),
+    span: &Span<'_, T>,
+    end: geom_brep::curve_pair::SpanEnd,
+    t: T,
+    band: Band,
+) -> Result<Result<bool, CrossWhy>, &'static str> {
+    use super::stretch_reading::{At, Side};
+    let carrier = span.carrier();
     let door = geom_brep::curve_face::route(carrier.kind(), surface.kind()).door;
     let refused = |pose| {
-        JoinedRead::Refused(CrossWhy::Method {
+        Ok(Err(CrossWhy::Method {
             door,
             fault: geom_brep::curve_pair::MeetFault::Unsupported { pose },
-        })
-    };
-    // The run at `T`: the end's parameter and its one solved root.
-    let (t, point) = match (several, *place) {
-        (false, Place::Solved { t, point }) => (t, point),
-        _ => {
-            return Ok(JoinedRead::Refused(CrossWhy::Pose(
-                geom_brep::curve_face::PoseRefusal::Unbuilt(geom_brep::curve_face::Route {
-                    door,
-                    implemented: false,
-                    note: JOINED_RUN_UNWALKED,
-                }),
-            )));
-        }
+        }))
     };
     let at = match end {
         geom_brep::curve_pair::SpanEnd::Start => span.params().0,
         geom_brep::curve_pair::SpanEnd::Stop => span.params().1,
     };
     let walked = (at.min(t), at.max(t));
-    let read = match super::carrier_touch::Walk::read_run(y, face, surface, span, walked, band)? {
-        RunOutcome::Read(read) => read,
-        RunOutcome::Held => return Ok(refused(RUN_ACROSS_THE_TRIM)),
+    let read = match super::carrier_touch::Walk::read_run(y, face, surface, span, walked, band) {
+        Ok(RunOutcome::Read(read)) => read,
+        Ok(RunOutcome::Held) => return refused(RUN_ACROSS_THE_TRIM),
         // The pass's own why: the pair reading's refusal of a member.
-        RunOutcome::Unread(why) => {
+        Ok(RunOutcome::Unread(why)) => {
             use geom_brep::curve_pair::{MeetFault, MeetKind};
-            return Ok(JoinedRead::Refused(CrossWhy::Method {
+            return Ok(Err(CrossWhy::Method {
                 door,
                 fault: match why {
                     BoundaryRefusal::Escalated(diag)
@@ -738,21 +766,23 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
                 },
             }));
         }
+        Err(BooleanError::ClassificationInvariant { what }) => return Err(what),
+        Err(other) => unreachable!(
+            "the stretch reading refuses only as a classification invariant: {other:?}"
+        ),
     };
     // A root past the run's part on the span is the end's (the end rule),
     // as is one in the end's stretch or in a piece off the face.
-    Ok(match read.at(t) {
-        At::Past | At::On(Side::End | Side::Out | Side::Clear) => JoinedRead::Vertex,
+    match read.at(t) {
+        At::Past | At::On(Side::End | Side::Out | Side::Clear) => Ok(Ok(true)),
         At::On(Side::In | Side::Meeting) => match span.place_param(t, band) {
-            Ok(geom_brep::curve_pair::Place::Inside) => {
-                JoinedRead::Inside(Place::Solved { t, point })
-            }
+            Ok(geom_brep::curve_pair::Place::Inside) => Ok(Ok(false)),
             _ => refused(RUN_ACROSS_THE_TRIM),
         },
         // A root the order cannot place in the run, or in a run no
         // placement reads: never the vertex's.
         At::Unproved | At::On(Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),
-    })
+    }
 }
 
 /// What the face reading refuses a joined end's meeting as, where the

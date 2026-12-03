@@ -1477,10 +1477,13 @@ end's stretch or in a piece off the face is the end's, one in a piece
 the face holds or in a boundary meeting's stretch a meeting there for
 the trim to place, and one in a piece no placement reads, or a run the
 reading cannot read, refuses (a member the pass cannot read with the
-pass's own why). The stretch reading walks a run at the body's scalar,
-so it reads a run whose one root is solved; a run joining a root a
-search found, or several roots, refuses as unbuilt there
-(`work/germ/a-joined-run-to-a-searched-root-is-not-walked-by-the-stretch-reading.md`);
+pass's own why). The stretch reading walks a run at the body's scalar:
+a solved root's run directly, and a searched root's inside its place's
+door (`Place::decide`), on the search's own parameter, answering a
+selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
+several roots, whose far end the meeting does not carry, refuses as
+unbuilt there
+(`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 the planar lane sets a joined touch aside by its own tangency
 reading; the covered posture and the bisector planes read the root at
 its own place; the split plane takes the end by that end's vertex's
