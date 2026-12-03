@@ -2666,3 +2666,6 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Both reviewers were resumed to confirm.
 - 2026-12-03 — **S3c confirm (Opus): CONFIRMED-WITH-NOTES** `5cdb62d98`. Both MAJORs are fixed; all 8 mutants are still red; hosted reds are main's.
   - **NOTE:** the new fuzz draw weakens the dominance sweep's catch of a partial Drift under-read (6/8 → 0/8 seeds red). The lane is asked for a deterministic row, or a filed issue, before the merge.
+- 2026-12-03 01:32 — **S3c merged:** PR 8043 at `3a83e081140`, head `99d6da1ec1`. The last commit is work/ only (the Drift-weakening issue, P3). The code is as confirmed at `5cdb62d98`. The lane is archived.
+- 2026-12-03 01:33 — **S5 dispatched:** Opus, no draw (Fable outage, rule 12). Session `session_01BJC3B5WJFLMvBuL5jCWq3X`, branch `germ/sizes-s5`. Tier: dual.
+  - The brief carries the stage lessons: mint on the held numbers, the proven-≥0 zero argument, invariants not silent arms, mutant tables, a no-weakening measure for changed fuzz, named format arguments, and a hosted-CI ledger before the freeze.
