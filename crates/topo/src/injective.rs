@@ -4351,9 +4351,24 @@ fn beside_line<'a>(
     }
     let cell = (piece.u, piece.v);
     let periodic = periodic_axes(piece.surface);
+    // `S`'s line, `R`'s side on it, may be the cell's own side, where
+    // [`wall_within`] does not ask strictness.
+    let line = r.zero.leaving().map(|side| {
+        let axis = side.axis();
+        let (lo, hi) = axis.of((r.x, r.y));
+        let past = if side.into() > 0.0 {
+            Past::Above(lo)
+        } else {
+            Past::Below(hi)
+        };
+        (axis, past)
+    });
     paths
         .iter()
-        .all(|(h, span)| wall_within(h, *span, periodic, cell, (r.x, r.y)))
+        .all(|(h, span)| {
+            wall_within(h, *span, periodic, cell, (r.x, r.y))
+                && line.is_none_or(|(axis, past)| wall_past(h, *span, periodic, cell, axis, past))
+        })
         .then(|| rebind(read, piece.surface))
 }
 
@@ -4409,6 +4424,39 @@ fn wall_within(
     })
 }
 
+/// Which side of a line a wall must lie strictly on ([`wall_past`]).
+#[derive(Clone, Copy, Debug)]
+enum Past {
+    /// Above the bound on its axis.
+    Above(f64),
+    /// Below it.
+    Below(f64),
+}
+
+/// **Every point of the chart curve `h` over `span` in the rectangle
+/// `rect`, on every copy by whole turns that can meet it, lies strictly
+/// `past` a line of `axis`** ([`wall_told`]): a corner reading's wall
+/// beside, decided on its line's face side wherever the cell stops. A
+/// wall touching or crossing the line in `rect` is not read: the
+/// reading claims the line's continuation in its `R` holds no boundary,
+/// and `R`'s side on the line may be the cell's own.
+fn wall_past(
+    h: &ChartCurve,
+    span: (f64, f64),
+    periodic: [bool; 2],
+    rect: ((f64, f64), (f64, f64)),
+    axis: Axis,
+    past: Past,
+) -> bool {
+    wall_told(h, span, periodic, rect, |_, _, [u, v]| {
+        let (lo, hi) = axis.of((u, v));
+        match past {
+            Past::Above(bound) => lo > bound,
+            Past::Below(bound) => hi < bound,
+        }
+    })
+}
+
 /// **Every piece of the chart curve `h` over `span` that meets the chart
 /// rectangle `r`, on every copy of it by whole turns that can, is
 /// `told`**: `told` reads a piece's parameters, its copy's turns
@@ -4416,7 +4464,7 @@ fn wall_within(
 /// [`ChartCurve::narrow`]'s on each axis; a piece not told is halved,
 /// [`WITHIN`] pieces at most over every copy, and one that halving no
 /// longer splits, or one past the budget, answers `false`.
-/// [`wall_within`] and [`graph_beside`] read through it. ([`copy_misses`]
+/// [`wall_within`], [`wall_past`] and [`graph_beside`] read through it. ([`copy_misses`]
 /// keeps its own loop: one copy, the curve's own image as its box, and
 /// [`LEAVES`] halvings per piece, the bound [`leaves_line`] reads by.)
 fn wall_told(
@@ -6476,7 +6524,7 @@ impl ChartCurve {
 }
 
 /// **The chart paths of a wall** a presentation reads beside another
-/// edge ([`wall_within`], [`graph_beside`]), one per use, each over its
+/// edge ([`wall_within`], [`wall_past`], [`graph_beside`]), one per use, each over its
 /// own parameters: a curve's chart curve over its span, and a line's
 /// image — a coordinate line's, or a plane's line edge's in the plane's
 /// chart — as the segment between its ends' chart points, over `[0, 1]`.
@@ -8241,8 +8289,8 @@ fn curve_onward(
 /// side, its side on the line the zero. Nothing in reach of `R` may bound
 /// the face but the line's edge, the other one, whose chart curve
 /// leaves the vertex into the face's side ([`leaves_line`]), and walls
-/// beside decided on that side ([`corner_beside`], [`walls_read`] through
-/// [`wall_within`]);
+/// beside decided strictly on that side wherever the cell stops
+/// ([`corner_beside`], [`walls_read`] through [`wall_past`]);
 /// every vertex in reach is the corner's or the other edge's far end
 /// ([`far_end`]).
 fn present_line_corner<'a>(
@@ -8336,19 +8384,14 @@ fn present_line_corner<'a>(
     if !beside.is_empty() {
         let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
         let whole = (hull(x, cell.0), hull(y, cell.1));
-        let (h0, h1) = held.of(whole);
-        let face = if sigma > 0.0 {
-            (line.hi(), h1)
+        let past = if sigma > 0.0 {
+            Past::Above(line.hi())
         } else {
-            (h0, line.lo())
-        };
-        let r = match held {
-            Axis::U => (face, whole.1),
-            Axis::V => (whole.0, face),
+            Past::Below(line.lo())
         };
         let periodic = periodic_axes(surface);
-        let within = |h: &ChartCurve, span| wall_within(h, span, periodic, whole, r);
-        if !walls_read(piece, &beside, band, within) {
+        let on_face_side = |h: &ChartCurve, span| wall_past(h, span, periodic, whole, held, past);
+        if !walls_read(piece, &beside, band, on_face_side) {
             return Err(Unpresented::Local);
         }
     }
@@ -8463,16 +8506,15 @@ fn present_plane_corner<'a>(
         [at(vx), at(0.0)],
         band,
     )?;
-    // Strictly `y > 0` wherever the cell lies: not [`wall_within`]'s side
-    // rule, which reads a wall on `y = 0` where the cell's hull stops there.
     // Any path is read in the affine frame ([`ChartCurve::in_frame`]).
     let above = |h: &ChartCurve, span| {
-        wall_told(
+        wall_past(
             &h.in_frame(p, lin),
             span,
             [false; 2],
             (x, y),
-            |_, _, [_, v]| v.0 > 0.0,
+            Axis::V,
+            Past::Above(0.0),
         )
     };
     if !walls_read(piece, &beside, band, above) {
@@ -21540,11 +21582,15 @@ mod presentation_rows {
     ///   rectangle's side: not read. Red if that side is not strict.
     /// - `w = 0.99`, `l = 0.1`: crossing the ruling in the cell.
     ///
-    /// Red, all but the first, if [`wall_within`] is not asked.
+    /// Red, all but the first, if [`wall_within`] is not asked. In a cell
+    /// stopping at the ruling, `R`'s side on it is the cell's own: `w = 1`
+    /// is not read there either, and the wall one ulp to the face side
+    /// is, in both cells ([`wall_past`]). Red if the zero's side is not
+    /// asked strictly, or is asked one ulp into the face.
     #[test]
     fn a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side() {
         let (u, v) = ((0.95, 1.05), (0.7, 0.8));
-        let beside = |w: f64, l: f64| {
+        let beside_in = |w: f64, l: f64, u: (f64, f64)| {
             let mut b = ruling_corner(
                 harmonic_rim(
                     11,
@@ -21558,6 +21604,23 @@ mod presentation_rows {
             b.vertices.insert(vertex(4), on_cyl(w, 0.95));
             by_ruling(b, vec![0, 1], &[], (u, v))
         };
+        let beside = |w: f64, l: f64| beside_in(w, l, u);
+        let in_face = 1.0_f64.next_down();
+        for (cell, what) in [
+            (u, "a cell across the ruling"),
+            ((0.95, 1.0), "a cell at it"),
+        ] {
+            assert_eq!(
+                beside_in(in_face, 0.0, cell),
+                Read::Of((0.95, 1.0), v),
+                "{what}: one ulp to the face side"
+            );
+            assert_eq!(
+                beside_in(1.0, 0.0, cell),
+                Read::Local,
+                "{what}: on the ruling's line"
+            );
+        }
         for (w, what) in [(0.97, "on the face side"), (0.97 - TURN, "a turn back")] {
             assert_eq!(
                 beside(w, 0.0),
@@ -21640,6 +21703,87 @@ mod presentation_rows {
             (on_line, "on the ruling's line"),
         ] {
             assert_eq!(with(third), Read::Local, "a third wall {what}");
+        }
+    }
+
+    /// **A ruling's corner reads a wall beside it only strictly on its
+    /// face side, wherever the cell stops** ([`present_line_corner`],
+    /// [`wall_past`]): the corner of
+    /// [`a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side`],
+    /// in a cell across the ruling and in one stopping at it, where `R`'s
+    /// side on the ruling is the cell's own.
+    ///
+    /// - The wall `u = w`, `v ∈ [0.52, 0.9]`, beside the ruling: one ulp
+    ///   short of it, read; on it, not read. Red, the first if the test is
+    ///   asked one ulp into the face, the second if one ulp out of it.
+    /// - A short other edge to `(0.97, 0.53)`, and a wall from `(1.12,
+    ///   0.23)` round to `(1.12, 0.38)` across the ruling's continuation
+    ///   at `v < ½`, in `R`: not read. Red, in the cell at the ruling, if
+    ///   a cell side the line bounds is not asked strictly: the face
+    ///   comes round the crossing, so the continuation holds face points
+    ///   that are not the ruling's, which the zero claims.
+    #[test]
+    fn a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops() {
+        let cells = [
+            (((0.95, 1.03), (0.45, 0.55)), "a cell across the ruling"),
+            (((0.95, 1.0), (0.45, 0.55)), "a cell at it"),
+        ];
+        let along = |w: f64| {
+            harmonic_rim(
+                12,
+                [5, 6],
+                harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                (0.52, 0.9),
+            )
+        };
+        let with = |third: Rim, cell| {
+            let b = ruling_corner(
+                harmonic_rim(
+                    11,
+                    [3, 1],
+                    harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                    (0.5, 1.0),
+                ),
+                vec![third],
+                (0.5, 1.0),
+            );
+            by_ruling(b, vec![0, 1, 2], &[vertex(1)], cell)
+        };
+        let short = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.97, 1.0),
+        );
+        let across = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([1.12, 0.23], -1.0, (0.0, 0.0, 2.0)),
+            (0.0, 0.15),
+        );
+        for (cell, what) in cells {
+            assert!(
+                matches!(with(along(1.0_f64.next_down()), cell), Read::Of(..)),
+                "{what}: a wall one ulp short of the ruling: {:?}",
+                with(along(1.0_f64.next_down()), cell)
+            );
+            assert_eq!(
+                with(along(1.0), cell),
+                Read::Local,
+                "{what}: a wall on the ruling's line"
+            );
+            let b = ruling_corner(short.clone(), vec![across.clone()], (0.97, 0.53));
+            assert_eq!(
+                by_ruling_holding(
+                    b,
+                    vec![0, 1, 2],
+                    &[vertex(1), vertex(3)],
+                    &[vertex(1)],
+                    cell
+                ),
+                Read::Local,
+                "{what}: a wall across the ruling's continuation"
+            );
         }
     }
 
@@ -21737,8 +21881,8 @@ mod presentation_rows {
     /// - `W` down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
     ///   line's continuation in `R`: not read, in a cell reaching past the
     ///   line and in one stopping at it. Red if the wall check is skipped;
-    ///   the second red if it is [`wall_within`]'s, not strict at a cell
-    ///   side the line bounds.
+    ///   the second red if it is not strict at a cell side the line
+    ///   bounds ([`wall_past`]).
     /// - `W` to `(0.99, 0.04)`, its own far end in the cell, on the face
     ///   side: not read. Red if any vertex but the corner's and `F` is
     ///   admitted.
@@ -24115,7 +24259,7 @@ mod presentation_rows {
     /// the ruling, so the rectangle is widened to the vertex. A wall along
     /// `u = 1.015` from `v = −0.5` to `1.5` (a chart curve, its ends far
     /// off) lies in its reach though clear of the cell's: read, no point of
-    /// it in the rectangle or the cell ([`walls_read`], [`wall_within`]).
+    /// it in the rectangle or the cell ([`walls_read`], [`wall_past`]).
     /// Red if a wall in reach is refused unread, or, with no use, a wall
     /// is read vacuously. A ring's lone vertex on it is not read: red if
     /// [`present_line_corner`] admits any vertex but the corner's and its
