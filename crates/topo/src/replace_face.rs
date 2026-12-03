@@ -915,7 +915,7 @@ impl<T: Real> ReplaceFaceError<T> {
     #[doc(hidden)]
     pub fn standing_for_tests(
         &self,
-    ) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         self.refusal()
     }
 
@@ -946,7 +946,7 @@ impl<T: Real> ReplaceFaceError<T> {
                         ..
                     },
                 ..
-            } => Ok(geom_brep::ladder::Refusal::Limit),
+            } => Ok(geom_core::ladder::Refusal::Limit),
             Self::EdgeSection {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(

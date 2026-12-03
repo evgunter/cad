@@ -1128,7 +1128,7 @@ fn a_plane_through_the_apex_from_afar_is_the_apex() {
         2.0_f64.powi(80),
     );
     assert!(
-        matches!(normal, Ok(PlaneConeSection::ApexPoint(p)) if p.distance(Point3::origin()) == 0.0),
+        matches!(normal, Ok(PlaneConeSection::ApexPoint(p)) if p.equals_exactly(Point3::origin())),
         "the axis-normal plane through the apex: {normal:?}"
     );
     let tilted = through_the_apex_from_afar(
@@ -1138,7 +1138,7 @@ fn a_plane_through_the_apex_from_afar_is_the_apex() {
         2.0_f64.powi(40),
     );
     assert!(
-        matches!(tilted, Ok(PlaneConeSection::ApexPoint(p)) if p.distance(Point3::origin()) == 0.0),
+        matches!(tilted, Ok(PlaneConeSection::ApexPoint(p)) if p.equals_exactly(Point3::origin())),
         "the tilted plane through the apex: {tilted:?}"
     );
 }
