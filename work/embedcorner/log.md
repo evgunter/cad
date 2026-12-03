@@ -448,3 +448,35 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - `a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within` (P1, M), branch `embedcorner/wall-strict`, lane `session_013QoYWWhpjjt2ytCRcNGbaN`.
     - **Review tier: single FULL.** One strictness and its callers, falsifiable by mutant and probe.
   - **Parallel on purpose:** both touch `present_line_corner`. Short-shared-edge is told not to rest on `wall_within`'s relaxed side rule. The second to land merges main.
+
+## 2026-12-03 14:40Z: past-corner's delta review approves (EMBEDCORNER orchestrator)
+
+- **Delta review of PR 8075** (`03a7667f3`; `review/past-corner-delta.md`, `61776cbcd5`): APPROVE-WITH-FIXES, with no MAJOR. Every code claim holds by execution:
+  - M2 reds its row at every ε, and the 1e-9 pin hides no ε-dependence. At 1e-6, 44 exhausting grazes all clear under M2.
+  - The marker now reaches the gate.
+  - The census matches the grep. M4 can act only at a radius of 2z or less, and no production reader builds a tight radius.
+  - Circle covers are exact: 0 of 3,863 fuzzed circles cleared by pieces where the cover did not, at f64 and point Interval.
+  - The engine-leaves pins pass.
+- **Fixes are text only:**
+  - SPLICE's row has the ellipse looseness backwards;
+  - the cost table's "main" row is M0, and its 2% is noise;
+  - the PR body's claim that both functions name their difference holds for one;
+  - style: a hand-copied step in the grazing row's premise, and a positional `[&str; 3]`.
+- **Gate coverage:** the gate's own entry `edge_clear_of_ball` still fires 0 times on the elliptic-pieces path. The row goes through it if that is cheap; otherwise the PR body says so.
+- **Next:** land on the orchestrator's read once fixed. Reviewer archived.
+
+## 2026-12-03 16:30Z: past-corner landed (EMBEDCORNER orchestrator)
+
+- **PR 8075 merged at `94dde70c93`**, from head `30d8e633b`.
+  - **Text fixes:**
+    - SPLICE's row corrected;
+    - the gate row now enters through `edge_clear_of_ball` and reds under M0;
+    - the cost table relabelled;
+    - `FloorRows` has named fields;
+    - the grazing premise runs the real `ArcPieces::walk`.
+  - **Not done:** `floor_reads` still re-reads the cover. A test accessor trips `engine-leaves` or `unreachable_pub`; this is stated in the PR body.
+  - **CI kernel reds**, both main's:
+    - the cone-legs row;
+    - `geom-core flagged_census::every_shipped_site_cites_a_ledger_row_that_exists`. It runs only because the branch touched a `geom-core` doc comment. It flags `classify(` at `cone_pair_search.rs:1102`, which is identical on main. The branch's only `geom-core` change is `Band::linear_at`'s doc. Filed by the lane on GREEN as `main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression`.
+  - **Corrupt input** went red once on the known torn-body seed. Evidence added to CHARTTAIL's row; the re-run passed.
+- The unit row closed here, because the branch left it at `review`. Lane archived.

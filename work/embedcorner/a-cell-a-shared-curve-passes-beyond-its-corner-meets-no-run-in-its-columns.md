@@ -2,13 +2,14 @@
 id: a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns
 kind: issue
 title: a conic arc's distance floor read its cover alone, the conic's annulus over the arc's sector, so cells a tenth of a metre from the arc held it near and the pair across it was unpresented at every depth
-status: review
+status: closed
 opened: 2026-12-03
 priority: P1
 cost: M
 refs: [a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth]
 pr: 8075
 branch: embedcorner/past-corner
+closed: 2026-12-03
 ---
 
 
