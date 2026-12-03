@@ -676,3 +676,18 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Not taken:** (c), renaming only main's stuck-together refusal, which is sound but gives back the 865 s → 22 s saving the interim exists for; (d), opposite-turn horns read as parted, which drops the plane-tangent-to-a-hole witness.
   - The second-order arm (8142) is asked to measure whether its "vertex shared alone" shape recovers the boss at depth 0. The arm's row names the boss as a witness it must recover.
   - The `Crosses` pre-emption cause is walk order: the first finding ends the ask (`clearance.rs` near :2236, ruled on PR 7309), not the ranking (near :1909). Filed as `a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached`.
+
+## 2026-12-03 22:26Z: second-order-arm review out (EMBEDCORNER orchestrator)
+
+- **PR 8142 dual review dispatched** on frozen head `04fefe7f4`. Tier: dual. It is E7's third local certificate; a wrong one certifies a self-intersection.
+  - Two Opus reviewers (Fable is out this sitting).
+  - Brief: `briefs/review-second-order-arm.md` at `7f10b22e5a`, with three changes given in the dispatch.
+  - Probe branches: `embedcorner/review-second-order-arm-a` and `-b`.
+- **Lane's results:**
+  - 34 tests move from refused to all-`Embedded`, with the arm firing (527 edge reads, 28 vertex reads).
+  - Nothing moves from `Crosses`; `a_nested_aligned_touch` is still 8.9e-16.
+  - Tour 82/85 on both sides. Every mutant reds a row.
+- **The horn reading (shape 2) was built and dropped.** No verdict moved when it was made never to decide; the corner readings already on main read the cap horns once the strut is read. Another "guard no row can red", here removed rather than kept.
+- **Judgment call accepted:** the lane fixed 8097's moved-facts defect in this PR (`Tier3Facts::moved` now moves ray, across and parting), since this PR is the fact's first reader. Reviewers check it under mirrors.
+- **Inherited reds:** the lane reproduces both slow-set reds on main `14edcbed9`, with no arm firing. They were already routed to EMBEDCONE and EMBEDCHART.
+- **Pending (measurement only):** whether `tied_apart` recovers the boss's 4 walks at depth 0, the tied-interim's stated cost.
