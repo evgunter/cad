@@ -43,5 +43,8 @@ disposition (`crates/geom-core/tests/bounds_census.rs`):
 - `crates/geom-brep/src/pcurve_cache.rs` `limb2_twin` (TANG,
   `7f99220ae1`): a Selection, a basis axis picked on the axis's
   bracket midpoints.
+- `crates/topo/src/clearance.rs` `stated_conic` (GERM's `bc32ea7b6e`, a
+  later arrival named by GREEN's probe run 47051226843): a Payload. It is
+  the conic copied into f64 at each bracket's low end.
 
 The owners' logs have the lines.

@@ -326,3 +326,4 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 
 - Torus-wall-corner (PR 8053) merged at e56629d451: CI red only on main's `ruled_region_rows` row; `corrupt input` green this run (its earlier red was a varying fuzz seed that reproduces on main, filed on CHARTTAIL). The body rows' 73 s / 84 s comes from 8050 reading the spiric on the plane; filed by the lane. Row closed; lane told to stop.
 - Fold-back reviewers both running. Sphere-corner base census building (head: 5 fails, 22 timeouts, to compare). Node-corner fix pass on its mutant sweep. Sphere-split-cost comparing census verdicts.
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `the-endpoint-census-reads-injectives-count-moved-to-259-and-103` (P1). The census line for topo `injective.rs` is pinned at 259/103; each further move of that file reds the census again.

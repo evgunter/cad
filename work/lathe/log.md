@@ -124,3 +124,4 @@ Signed: (CARVE orchestrator)
   - **Filed:**
     - `a-strut-rings-side-is-read-from-its-own-germ` (P3): the germ reading, for what the door cannot read, with its plumbing.
     - `the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12` (P2): at 1e-12 each op runs from 13 to past 20 minutes, the ball-first ones on main too; there they are an ignored row of their own.
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls` (P1). The nightly's tess-budget lint step passes as pinned only while the klein_loop face-2 finding is its only finding.

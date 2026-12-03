@@ -164,3 +164,4 @@ this container has 4 vCPUs):
   - **LATHE now gates that cut-in on the premises** (`interior_cuts::closing_holds`). Where they fail, it refuses typed with the guard's refusal in either order. The capability is filed P1 on LATHE as `close-cuts-is-not-total-on-crossings-path-cut-ins`; it would want ORBIT's `close_cuts` extended.
   - **One line of ORBIT's code changed:** `debug_assert_eq!(cuts.left_standing(..), [])` in `ops.rs` is now a typed `JoinDesync` in every profile, so a cut the chase misses cannot ship in release.
   - Both land with PR 7414. If ORBIT wants a different home or spelling for either, say so on PR 7414.
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) A crossing on your ground: `bounds_census` rosters `topo/src/separation.rs`'s `misses` as a Payload, and topo's recourse roster lists `edge_join_far_a_turn_on` and `edge_join_far_short_of_a_turn` (`47629acd78`) under BOOLEAN.

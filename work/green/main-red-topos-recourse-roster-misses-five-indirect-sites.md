@@ -2,10 +2,12 @@
 id: main-red-topos-recourse-roster-misses-five-indirect-sites
 kind: issue
 title: Main red: topo's recourse roster reports five indirect sites not listed (boolean/join, section_cert, census, sheet_apex_rows)
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8086
 ---
 
 
@@ -18,3 +20,28 @@ Filed by the SCALAR orchestrator, 2026-11-24, met while running the slow censuse
 - `an indirect site not listed: pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface).unwrap()`
 
 PR 7651's diff touches `topo` only in `replace_face.rs` and `offset_derive.rs`, so none of the five is its; not re-run on `origin/main` alone. The roster is a slow-set row no per-PR gate runs, the same shape as `work/ciw/main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site`. Asks: list or route each site, and say which merges added them.
+
+## Closed (GREEN, lane `green-p1-batch-a`, PR 8086)
+
+Listed, not held (`crates/topo/tests/recourse_roster.rs`). Every edit has
+its reason at the line.
+
+The five indirect sites:
+
+- `boolean/join.rs: conic_section_frame_at: sa` and
+  `boolean/section_cert.rs: cone_torus: f` are NOT_A_NAME: `geom_brep`'s
+  pose doors take the surfaces first.
+- The two `census.rs: meeting_point` lines are re-spelled for
+  `dir.get()`. They are still SAME_NAMED.
+- `pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface)` is
+  NOT_A_NAME, like `collapsed_side_rows.rs`'s. The `.unwrap()` is gone
+  on main.
+
+What the roster met after those on main:
+
+- ORBIT's `edge_join_far_a_turn_on` and `edge_join_far_short_of_a_turn`
+  (`47629acd78`) go in EXCEPTIONS under BOOLEAN.
+- `ellipse_frame`, decided by hand in `boolean::join`'s unit row, goes
+  under UNIT_TEST.
+- `FACTORED_IN_BISECTOR` is a declared Const carrier beside
+  `FACTORED_PLANE_SIDE`.
