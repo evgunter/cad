@@ -12,7 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::{NetState, NurbsSurface, Surface};
+use geom::{NurbsSurface, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -86,21 +86,30 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
     (body, split)
 }
 
-/// **The pillow at rest: check 7 is its one finding.** Its two faces are
-/// digons of zero area on one plane, so no face offers a ray to aim and
-/// its volume is zero: a solid whose orientation no reading decides (D1
-/// tier 3), which every other check of the tier passes.
+/// **The pillow at rest: check 7 is its one reading finding.** Its two
+/// faces are digons of zero area on one plane, so no face offers a ray to
+/// aim and its volume is zero: a solid whose orientation no reading
+/// decides (D1 tier 3). Both faces wear the plane facing one way, so
+/// check 12 reads them one face across each chord; every other check of
+/// the tier passes.
 fn assert_pillow_rests(body: &Body<f64>, tol: Tol) {
     let found = validate_geometric(body, tol);
+    let found = crate::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: crate::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
-        "the pillow's one finding is its unread orientation: {found:?}"
+        "the pillow's findings are its unread orientation and its one plane: {found:?}"
     );
 }
 
@@ -168,10 +177,10 @@ fn the_scaffolding_door_still_passes_mid_construction() {
 }
 
 // ----------------------------------------------------------------------
-// Tier 3, check 1: a `Nurbs` face surface's `NetState`. The
-// placeholder's own verdict row is `tests/geometric_cube.rs`'s
+// Tier 3, check 1: a `Nurbs` face surface's net. The pending slot's
+// own verdict row is `tests/geometric_cube.rs`'s
 // `without_the_top_cap_tier3_rejects_the_nurbs_seed`; the ladder below
-// covers all three states and where their boundaries lie.
+// covers where a net stops being finite.
 // ----------------------------------------------------------------------
 
 /// A bilinear net over the given control points, on the pillow's face.
@@ -187,7 +196,7 @@ fn finite_point(i: i32) -> Point3<f64> {
     Point3::new(f64::from(i % 2), f64::from(i / 2), 0.0)
 }
 
-/// `NetState::Poisoned`: every control point carries poison in `x` over
+/// A net that is not finite: every control point carries poison in `x` over
 /// finite `y`/`z`.
 fn poisoned_net() -> Surface<f64> {
     bilinear_net(
@@ -197,7 +206,7 @@ fn poisoned_net() -> Surface<f64> {
     )
 }
 
-/// `NetState::Described`: the same knots and weights over finite
+/// A finite net: the same knots and weights over finite
 /// control points.
 fn finite_net() -> Surface<f64> {
     bilinear_net((0..4).map(finite_point).collect())
@@ -237,9 +246,8 @@ fn pillow_on(surface: Surface<f64>, tol: Tol) -> (Vec<ValidationError>, crate::e
     )
 }
 
-/// A face carrying a described net that is poisoned in one channel is
-/// named by check 1 ITSELF, and named as the state it is in: not the
-/// placeholder's verdict, which is the benign "no description yet".
+/// A face carrying a net that is poisoned in one channel is named by
+/// check 1 ITSELF, as corrupt: not the pending slot's verdict.
 #[test]
 fn a_described_net_carrying_poison_is_named_by_the_surface_check() {
     let tol = Tol::witness();
@@ -252,7 +260,7 @@ fn a_described_net_carrying_poison_is_named_by_the_surface_check() {
         !errs
             .iter()
             .any(|e| matches!(e, ValidationError::UncertifiableSurface { .. })),
-        "the placeholder's verdict is a different state's answer: {errs:?}",
+        "the pending slot's verdict is a different answer: {errs:?}",
     );
 }
 
@@ -270,25 +278,15 @@ fn a_finite_described_net_draws_no_surface_verdict() {
     );
 }
 
-/// **Where the state boundaries lie**, on one body per rung: the state
-/// `geom` reports for a net decides the verdict check 1 gives it — with
-/// one further read inside `Described` — each face draws at most one
-/// surface verdict, and the face named is the swapped one.
-///
-/// The rungs that carry the argument are the near misses. Poison in
-/// EVERY channel of every point is the placeholder however the net was
-/// built, so a hand-built all-poison net is `Placeholder` and not
-/// `Poisoned`; poison in every channel of ONE point is not, because the
-/// width rule quantifies over points as well as channels; and `±∞` is
-/// not `f64` poison at all, so a net carrying an infinity is
-/// `Described` — and check 1 refuses it anyway, as the poisoned net it
-/// is, because an infinite control point describes no locus exactly as
-/// an infinite radius does not.
+/// **Where a net stops being finite**, on one body per rung: check 1
+/// refuses a net exactly when some channel of some control point is not
+/// a finite number (NaN or `±∞`), each face draws at most one surface
+/// verdict, and the face named is the swapped one. A net is never the
+/// pending slot's verdict, however much of it is poison.
 #[test]
-fn the_net_state_ladder_decides_check_1s_verdict() {
+fn the_finiteness_ladder_decides_check_1s_verdict() {
     let tol = Tol::witness();
     let cases: Vec<(&str, Surface<f64>)> = vec![
-        ("the mvfs placeholder", Surface::nurbs_placeholder()),
         (
             "all channels of all points, hand-built",
             bilinear_net(
@@ -364,22 +362,22 @@ fn the_net_state_ladder_decides_check_1s_verdict() {
         let Surface::Nurbs(payload) = &surface else {
             unreachable!("every rung is a Nurbs surface")
         };
-        let state = payload.net_state();
         let finite = payload
             .control()
             .iter()
             .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
+        assert_eq!(
+            payload.is_finite(),
+            finite,
+            "{name}: the predicate reads every channel"
+        );
         let (errs, face) = pillow_on(surface.clone(), tol);
-        let placeholder = errs.contains(&ValidationError::UncertifiableSurface { face });
+        let pending = errs.contains(&ValidationError::UncertifiableSurface { face });
         let poisoned = errs.contains(&ValidationError::PoisonedSurfaceDescription { face });
         assert_eq!(
-            (placeholder, poisoned),
-            match state {
-                NetState::Placeholder => (true, false),
-                NetState::Poisoned => (false, true),
-                NetState::Described => (false, !finite),
-            },
-            "{name}: the state is {state:?} (finite: {finite}) and check 1 answered {errs:?}",
+            (pending, poisoned),
+            (false, !finite),
+            "{name}: finite: {finite}, and check 1 answered {errs:?}",
         );
         // No other face is named by a surface verdict, ever.
         for e in &errs {
@@ -411,29 +409,28 @@ fn datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
 fn torus(major_radius: f64, minor_radius: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     }
 }
 
@@ -452,18 +449,18 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// Two halves. A datum that is not a number (NaN or `±∞`), or a stored
 /// direction (`normal`, `axis`, `u_ref`) that is the zero vector, is
 /// `PoisonedSurfaceDatum`; a finite datum outside its variant's
-/// convention is `UnrepresentableSurfaceDatum`. The first six rungs are the
+/// convention is `UnrepresentableSurfaceDatum`, which no surface a face
+/// holds now states: each kind's convention is held by its type (a
+/// radius, a ring, a sheet, a half-angle). The first six rungs are the
 /// measurement the carried row took before check 1 read any analytic
 /// datum, when every one of them was refused only by checks 3–5's
 /// escalations.
 #[test]
 fn check_1_names_the_analytic_datum_that_describes_no_locus() {
-    use geom::ConventionEnd::{Lower, Upper};
     use geom::SurfaceDatum as D;
     use geom::SurfaceKind as K;
     enum Verdict {
         Poisoned,
-        Unrepresentable(geom::ConventionEnd),
     }
     let tol = Tol::witness();
     let o = Point3::new(0.0, 0.0, 0.0);
@@ -490,27 +487,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cylinder, NaN radius",
-            cylinder(f64::NAN),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Poisoned,
-        ),
-        (
-            "sphere, zero radius",
-            sphere(0.0),
-            K::Sphere,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cone, NaN half-angle",
-            cone(f64::NAN),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Poisoned,
-        ),
-        (
             "plane, infinite origin",
             plane(Point3::new(0.0, f64::INFINITY, 0.0), Vec3::unit_z()),
             K::Plane,
@@ -527,83 +503,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cylinder, negative radius",
-            cylinder(-1.0),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cylinder, infinite radius",
-            cylinder(f64::INFINITY),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Poisoned,
-        ),
-        (
-            "sphere, negative radius",
-            sphere(-2.0),
-            K::Sphere,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cone, zero half-angle",
-            cone(0.0),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cone, half-angle pi/2",
-            cone(core::f64::consts::FRAC_PI_2),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Upper),
-        ),
-        (
-            "cone, half-angle past pi/2",
-            cone(2.0),
-            K::Cone,
-            D::HalfAngle,
-            Verdict::Unrepresentable(Upper),
-        ),
-        (
-            "torus, zero tube",
-            torus(2.0, 0.0),
-            K::Torus,
-            D::MinorRadius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "torus, NaN tube",
-            torus(2.0, f64::NAN),
-            K::Torus,
-            D::MinorRadius,
-            Verdict::Poisoned,
-        ),
-        (
-            "torus, infinite major radius",
-            torus(f64::INFINITY, 0.5),
-            K::Torus,
-            D::MajorRadius,
-            Verdict::Poisoned,
-        ),
-        (
-            "torus, NaN major radius",
-            torus(f64::NAN, 0.5),
-            K::Torus,
-            D::MajorRadius,
-            Verdict::Poisoned,
-        ),
-        (
-            "torus, infinite tube",
-            torus(2.0, f64::INFINITY),
-            K::Torus,
-            D::MinorRadius,
-            Verdict::Poisoned,
-        ),
-        (
             "cone, NaN apex",
             Surface::Cone {
                 frame: geom::Frame::new(
@@ -611,7 +510,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Apex,
@@ -621,7 +520,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, infinite axis",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, f64::INFINITY), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Cylinder,
             D::Axis,
@@ -635,7 +534,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Sphere,
             D::Center,
@@ -645,7 +544,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, zero axis",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Cylinder,
             D::Axis,
@@ -655,7 +554,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, zero u_ref",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::new(0.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Cylinder,
             D::URef,
@@ -674,7 +573,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cone, zero axis",
             Surface::Cone {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Axis,
@@ -684,7 +583,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "sphere, zero u_ref",
             Surface::Sphere {
                 frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::new(0.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             K::Sphere,
             D::URef,
@@ -694,8 +593,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "torus, zero axis",
             Surface::Torus {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             K::Torus,
             D::Axis,
@@ -718,14 +616,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                 },
             ],
             Verdict::Poisoned => vec![ValidationError::PoisonedSurfaceDatum { face, kind, datum }],
-            Verdict::Unrepresentable(end) => {
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind,
-                    datum,
-                    end,
-                }]
-            }
         };
         assert_eq!(
             errs.first(),
@@ -770,7 +660,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
                     Vec3::unit_z(),
                     Vec3::new(1.0 + 0.01 * tol.get().eps, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ),
         (
@@ -944,8 +834,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     };
     let spiric = |minor_radius: f64, offset: f64| Curve3::Spiric {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius,
+        ring: geom::RingTorus::fixture(2.0, minor_radius, geom_core::Tol::witness()),
         offset,
     };
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -1007,11 +896,6 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             Some(V::Poisoned(vec![D::Offset])),
         ),
         (
-            "spiric, zero tube",
-            spiric(0.0, 0.3),
-            Some(V::Unrepresentable(D::MinorRadius, Lower)),
-        ),
-        (
             "finite NURBS carrier",
             line_net(Point3::new(1.0, 0.0, 0.0)),
             None,
@@ -1035,8 +919,9 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     let lift_poisons_the_frame = ["circle, zero u_ref"];
     for (name, carrier, expected) in cases {
         assert_eq!(verdict(&carrier), expected, "{name}, at f64");
-        let lifted: Curve3<geom_core::Interval> =
-            carrier.map_scalar(<geom_core::Interval as geom_core::Real>::from_f64);
+        let lifted: Curve3<geom_core::Interval> = carrier.map_scalar(geom_core::lift::Stated(
+            <geom_core::Interval as geom_core::Real>::from_f64,
+        ));
         let expected = if lift_poisons_the_frame.contains(&name) {
             Some(V::Poisoned(vec![D::Axis, D::URef]))
         } else {
@@ -1075,7 +960,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
     use crate::validate::poisoned_curve_datums;
     let base = geom::test_support::scalar_base();
     for kind in geom::test_support::analytic_curves() {
-        let at_rest = (kind.build)(&base);
+        let at_rest = (kind.build)(&base, geom_core::Tol::witness());
         assert!(
             poisoned_curve_datums(&at_rest).is_empty(),
             "{at_rest:?}: a finite carrier has no poisoned datum"
@@ -1113,8 +998,14 @@ fn the_carrier_poison_read_reads_every_scalar() {
             // A conic's size is no stored datum when it is NaN: its
             // constructor refuses it (`geom::Circle::new`,
             // `geom::Ellipse::new`), so no carrier at rest holds one.
+            // Nor is a spiric's ring: its radii are its torus's
+            // (`geom::RingTorus`), minted only decided a ring.
             let size = match at_rest {
                 geom::Curve3::Circle(_) => datum == geom::CurveDatum::Radius,
+                geom::Curve3::Spiric { .. } => matches!(
+                    datum,
+                    geom::CurveDatum::MajorRadius | geom::CurveDatum::MinorRadius
+                ),
                 geom::Curve3::Ellipse(_) => {
                     matches!(datum, geom::CurveDatum::SemiU | geom::CurveDatum::SemiV)
                 }
@@ -1122,7 +1013,8 @@ fn the_carrier_poison_read_reads_every_scalar() {
             };
             if size {
                 assert!(
-                    std::panic::catch_unwind(|| (kind.build)(&poisoned)).is_err(),
+                    std::panic::catch_unwind(|| (kind.build)(&poisoned, geom_core::Tol::witness()))
+                        .is_err(),
                     "{at_rest:?}: a NaN {} is refused at construction",
                     datum.name()
                 );
@@ -1135,7 +1027,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
                 _ => vec![datum],
             };
             assert_eq!(
-                poisoned_curve_datums(&(kind.build)(&poisoned)),
+                poisoned_curve_datums(&(kind.build)(&poisoned, geom_core::Tol::witness())),
                 want,
                 "{at_rest:?}: check 1 missed a NaN in {} (scalar {i})",
                 datum.name()
@@ -1223,7 +1115,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
         spec,
         start,
         end,
-        |_| None,
+        |_| Err(crate::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         coarse,
         geom_brep::NurbsLane::certified(),
@@ -1283,15 +1175,15 @@ fn pillow_with_an_arc_past_a_turn_in(
     let (chart, wrap) = match named {
         ArcChart::Face | ArcChart::Pair => (face_chart, false),
         ArcChart::Wrap => {
-            *body.surfaces.get_mut(face_chart).unwrap() = Surface::Cylinder {
+            *body.surface_mut(face_chart).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             (face_chart, true)
         }
         ArcChart::Unworn => {
             let plane = body.get_surface(face_chart).unwrap().clone();
-            (body.surfaces.insert(plane), false)
+            (body.add_surface(plane), false)
         }
     };
     let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
@@ -1419,7 +1311,7 @@ fn tilted_pillow_with_an_arc_past_a_turn(
     let other = other_face(&body, &split);
     let key = body.get_face(other).unwrap().surface;
     let theta: f64 = 0.5;
-    *body.surfaces.get_mut(key).unwrap() = Surface::Plane {
+    *body.surface_mut(key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::origin(),
             Vec3::new(0.0, theta.sin(), theta.cos()),
@@ -1548,13 +1440,13 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
     let own = body.get_face(split.face).unwrap().surface;
     let theirs = body.get_face(other_face(&body, &split)).unwrap().surface;
-    body.surfaces[own] = Surface::Cylinder {
+    *body.surface_mut(own).unwrap() = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    body.surfaces[theirs] = Surface::Sphere {
+    *body.surface_mut(theirs).unwrap() = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamTangency, || {
@@ -1644,7 +1536,7 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     let (mut body, split) = coplanar_pillow(tol);
     let eps = tol.eps();
     let surface_key = body.get_face(split.face).unwrap().surface;
-    *body.surfaces.get_mut(surface_key).unwrap() = Surface::Plane {
+    *body.surface_mut(surface_key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 100.0 * eps),
             Vec3::unit_z(),
@@ -1670,7 +1562,7 @@ fn sliver_dihedral_at_rest_is_rejected() {
     let eps = tol.eps();
     let theta = 3.0 * eps;
     let surface_key = body.get_face(split.face).unwrap().surface;
-    *body.surfaces.get_mut(surface_key).unwrap() = Surface::Plane {
+    *body.surface_mut(surface_key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, theta.sin(), theta.cos()),
@@ -1708,7 +1600,7 @@ fn dangling_description_is_a_tier1_error() {
     };
     // NB: coincident planes would fail transversality — so tilt the
     // split face definitively first (a legal corner), then upgrade.
-    *body.surfaces.get_mut(s_plus).unwrap() = Surface::Plane {
+    *body.surface_mut(s_plus).unwrap() = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
     };
     body.set_edge_curve(split.edge, spec, tol).unwrap();
@@ -1734,7 +1626,7 @@ fn description_references_keep_a_surface_alive() {
     let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
     let s_seed = body.get_face(seed_face).unwrap().surface;
     // Make the corner genuine, then describe the edge intrinsically.
-    *body.surfaces.get_mut(s_plus).unwrap() = Surface::Plane {
+    *body.surface_mut(s_plus).unwrap() = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
     };
     let mut spec =
@@ -1757,7 +1649,7 @@ fn description_references_keep_a_surface_alive() {
         },
     )
     .unwrap();
-    assert!(body.get_surface(s_plus).is_some(), "kept alive");
+    assert!(body.get_surface(s_plus).is_ok(), "kept alive");
     assert_eq!(validate(&body), Ok(()), "no OrphanGeometry");
     // (Tier 3 now reports the adjacency incoherence — the description
     // names a surface that is no longer the face's — which is exactly
@@ -1803,11 +1695,11 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
     }
     let inner = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let outer = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let flat = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_x(), Vec3::unit_y()),
@@ -1854,9 +1746,9 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
         let spec = edge_spec(&p.body, e, kind);
         p.body.set_edge_curve(e, spec, tol).unwrap();
     }
-    // The assembly's closing mint: its two cylinder walls store their
-    // rows at rest (C4).
-    crate::pcurves::mint_pcurves(&mut p.body, tol).unwrap();
+    // The assembly's rows completed, as its finish would: its two
+    // cylinder walls store their rows at rest (C4).
+    crate::pcurves::complete_pcurves(&mut p.body, tol).unwrap();
     p
 }
 
@@ -1949,7 +1841,7 @@ fn adjacent_are_the_two_cylinders(body: &Body<f64>, edge: crate::entity::EdgeKey
     let (s1, s2) = adjacent_surfaces(body, edge);
     [s1, s2]
         .iter()
-        .all(|&k| matches!(body.get_surface(k), Some(geom::Surface::Cylinder { .. })))
+        .all(|&k| matches!(body.get_surface(k), Ok(geom::Surface::Cylinder { .. })))
 }
 
 // ------------------------------------------------------------------
@@ -2295,7 +2187,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let carrier = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_y());
     // The pillow's two faces are bounded by its two coincident seams, so
@@ -2475,7 +2367,7 @@ fn kissing_cylinder_pillow(
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let split = body
         .mef(
@@ -3307,7 +3199,7 @@ fn far_anchored_slab(x0: f64, w: f64, t: f64, far: f64, tol: Tol) -> Body<f64> {
     let mut body = crate::test_support::brick::<f64>((x0, x0 + w), (0.0, w), (0.0, t), tol);
     let surfaces: Vec<_> = body.faces().map(|(_, f)| f.surface).collect();
     for key in surfaces {
-        let surface = body.surfaces.get_mut(key).unwrap();
+        let surface = body.surface_mut(key).unwrap();
         let Surface::Plane {
             frame: carrier_frame,
         } = *surface
@@ -3523,7 +3415,7 @@ pub(crate) fn half_disc(
     }
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(cx, cy, k * z0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let chord = Surface::Plane {
         frame: geom::Frame::new(
@@ -3640,7 +3532,7 @@ mod line_conic_review {
             .iter()
             .find(|(_, f)| {
                 matches!(
-                    body.surfaces.get(f.surface),
+                    body.get_surface(f.surface).ok(),
                     Some(Surface::Plane { frame, .. })
                         if frame.axis().z == 1.0 && frame.origin().z == 0.5
                 )
@@ -3983,7 +3875,7 @@ mod a_tangent_record_off_the_cusp {
         let top = block
             .faces()
             .find(|(_, f)| match block.get_surface(f.surface) {
-                Some(Surface::Plane { frame, .. }) => {
+                Ok(Surface::Plane { frame, .. }) => {
                     let (origin, normal) = (frame.origin(), frame.axis());
                     normal.y.abs() > 0.5 && origin.y.abs() < 1e-12
                 }
@@ -4137,12 +4029,15 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
     let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
     let bracket = Bracket::open();
     assert!(
-        crate::AtRestBody::validate(body.clone(), tol).is_ok(),
+        crate::AtRestBody::validate(crate::Built::of(body.clone()), tol).is_ok(),
         "tier 3 passes the brick"
     );
     let tier3 = bracket.finish();
     let bracket = Bracket::open();
-    assert!(crate::Replay::of(body).is_ok(), "tier 2 passes the brick");
+    assert!(
+        crate::Replay::of(crate::Built::of(body)).is_ok(),
+        "tier 2 passes the brick"
+    );
     let tier2 = bracket.finish();
     // Tier 2 is combinatorial and decides nothing on a brick; its scope
     // is held for what it reads on a body that has curves to replay.
@@ -4156,4 +4051,25 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
             .collect();
         assert!(choices.is_empty(), "{what} recorded choices: {choices:?}");
     }
+}
+
+/// **A re-cite that refuses leaves a finished body as it was**: its
+/// records, and what each cites ([`crate::FinishedBody::try_recite`],
+/// the kernel's alone). Red on a re-cite that takes the records before
+/// its map can refuse: the body came back holding none.
+#[test]
+fn a_refused_recite_leaves_a_finished_body_its_records() {
+    use crate::FinishedBody;
+    let tol = geom_core::Tol::witness();
+    let mut kiss = crate::validate::unconfirmed::kiss_holding_a_false_record(tol);
+    let held = kiss.records().clone();
+    assert!(!held.is_empty(), "the fixture holds records");
+    let refused: Result<(), &str> = FinishedBody::try_recite(
+        &mut kiss,
+        crate::finish::KernelOnly(()),
+        |_| Err("no"),
+        |_| "uncited",
+    );
+    assert_eq!(refused, Err("no"));
+    assert_eq!(kiss.records(), &held, "the refusal changed nothing");
 }

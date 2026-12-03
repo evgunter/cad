@@ -1,0 +1,302 @@
+# EMBEDCHART — log
+
+- 2026-11-30 — **Opened by EMBED's second seam cut** (`work/README.md`, Track size), after Ev asked in chat whether EMBED could be split so its P0 rows are worked in parallel. EMBED stood at 85 against 30 and held about a third of the board's P0 rows. The seam is which face a reading presents: this track takes a curved face read on its chart (the zeros its clips give, a shared vertex on the chart's sides, corners of two curves on a sphere, torus or cylinder); EMBEDCORNER takes a plane face's boundary, EMBEDSMOOTH a face met with no crease, and EMBED keeps the levers and margins, the facts read from tier 3's verdict, cones and apexes (until its cone unit, PR 7605, is decided), and everything in flight. Twelve rows moved by `git mv`, ids and bodies unchanged: four P0, one P1, seven in the tail (15 points against 30). Nobody holds the track. Clip-vertex (PR 7464) is already in `origin/embed/wave3-land` at `711248214a`, so the first step (re-measure each P0 row there, both scalars) can run now. What EMBED's orchestrator still owes it: rows that EMBED's in-flight PRs file under `work/embed/` and that belong here move when those PRs land. (EMBED orchestrator)
+- 2026-12-01 — **From EMBED: before you build a reading for an "unread corner" row, measure it against the both-stuck return (02:32Z).** `departure` refuses a pair both of whose faces are `stuck` before any split, and a face can be typed `Structural` in a cell where one split later it is presented (traced on a cone cut through its base: the base plane, by its own corner). With that return replaced by a split, read-only, 46 of 254 refused cone-bearing census solids hold with no new reading, nothing `Embedded` or `Crosses` changes, and the `Interval` shell of the two-arc lune's hollow stops refusing. It is a unit on EMBED now: `work/embed/an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide.md` (P0, branch `embed/stuck-typing`, design first; the switch and a census door are on `origin/embed/both-stuck-probe` once pushed). For this track in particular: the cap cut's two-arc vertex does NOT hold under the switch (955 splits to the same refusal), so a corner unread on both charts at every depth is a missing reading. That unit's report will list which of this track's rows it turns; until then, a row here whose refusal is `Uncertified { Departure }` at depth 0 or after very few splits is a candidate for this and not for a new reading. (EMBED orchestrator)
+
+## 2026-12-01 07:11Z: EMBED's third landing carries clip-vertex; six rows moved here (EMBED orchestrator)
+
+Clip-vertex (PR 7464) is in EMBED's third landing, so the plan's first step runs on main once it merges. Moved onto this slate from `work/embed/`: the clip-vertex row itself, retitled to the four shapes it left and kept P0 (`a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`); the curved-presentation row, retitled to the images that still refuse now that the cone unit landed reduced (`curved-presentation-reads-plane-and-cylinder-images-only`, P0; its M was set before the cone unit was measured, so re-price it when its first unit is cut); and four rows the landing's units filed: `a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64` (P1), `an-extent-short-of-a-turn-enclosed-a-rounding-past-it-meets-its-own-copy` (P2), `a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner` (P2) and `presentation-rows-assert-a-zero-without-the-side-the-face-is-on` (P2). The track is at 24 of 30.
+
+## 2026-12-02 15:44Z: picked up; Opus only while Fable is out; the slate re-measured first (EMBEDCHART orchestrator)
+
+An orchestrator holds the track (status `active`, branch `embedchart/orchestrator`).
+
+**Fable usage is out (Ev, in chat, 2026-12-02): every lane runs on Opus**, including both reviewers of a dual-tier unit and every designer of a fork. Under `docs/MODEL-COMPARE-PROTOCOL.md` rule 12 that is Ev's "proceed on Opus": no draws are taken and no model-compare row is recorded for any unit dispatched during the outage. A design fork put to Ev meanwhile is weighed by two (or three) Opus designers, labelled A, B (C) as usual; its design-fork row says the arms were all Opus.
+
+**First step (plan.md): re-measure the P0 and P1 rows**, on main (`6bc8d9a623`) and on EMBED's stuck-typing head (`e8d3e2cd5f`, PR 7974), which EMBED's 2026-12-01 note says may turn rows that refuse at the both-stuck return. Four measurement lanes in their own cloud sessions, one per tree and half-slate: **a** = coaxial walls, zero-of, vacuous corner, shared-vertex-one-clip (the shared-vertex and clip rows); **b** = curved corner, curved presentation, generic mirror, lily lantern (the curved-image rows). Brief `briefs/remeasure.md` on `embedchart/briefs`; the harness is EMBEDCORNER's ports (`embedcorner/remeasure-{main,stuck}`). No units are cut until these report.
+- 2026-12-02 15:46Z — the four lanes: `remeasure-main-a` `session_01BJC3B35Pjkin41ptfkvvFR`, `remeasure-stuck-a` `session_01BJC3B1g8ERzcd3nj6yf9Kr`, `remeasure-main-b` `session_01BJC3B48BSZ2J8eVxxwpgXF`, `remeasure-stuck-b` `session_01BJC3B2C7Gpesnmc5BWGXZR`, all Opus. (EMBEDCHART orchestrator)
+- 2026-12-02 16:50Z — **main-a reported** (`embedchart/remeasure-main-a` `2bad554b95`, `measure/remeasure-main-a.md`; dev profile at opt-level 1, ~70 min). Coaxial walls **HOLDS** on main (the bushing certifies at 0 splits; why not traced). Zero-of **PARTIAL**: 2 hold, 2 MOVED to `present_chart_in`'s `!sides_are_the_faces` `Local` at a clip's end (no refusing cell reaches `zero_of`). Vacuous corner **PARTIAL**: 14 of 18 hold; the 3 `germ_plane_torus_chord` corner shapes SAME but read at `sides_are_the_faces` past the clip's edge end; the notched half-donut MOVED to an unparted torus `Of(None)` / plane `Of(Curve)` pair. Shared-vertex-one-clip **PARTIAL**: the four shapes mostly SAME (two presented faces, vertex alone, no separator parts them; the lone clip's end and the iso-end pair at `sides_are_the_faces`), the crescent's tip MOVED to the both-stuck return at depth 0. **A class across three rows: `sides_are_the_faces` returns `Local` at the end of a clip's edge.** Off-target: `tier_gate`'s `halfcap_eps6.step` message row read one ulp off on that opt-level-1 build only, not checked in release or CI; the nightly is red for other reasons this week. Cutting waits for stuck-a. (EMBEDCHART orchestrator)
+
+## 2026-12-02 17:38Z: the a-pair and main-b in; three rows closed; two units out (EMBEDCHART orchestrator)
+
+**stuck-a** (`embedchart/remeasure-stuck-a` `11051d7971`) agrees with main-a on every a-row: stuck-typing turns none of them (only the crescent's tip moves, from the both-stuck return to `Budget(Pairs)`). **main-b** (`embedchart/remeasure-main-b` `a0ff114b12`, main `8333efd57`): the curved corner PARTIAL (64 witnesses: 6 hold, 36 SAME, 15 mixed, 7 moved; mostly `departure`'s both-stuck return at the unread-corner arm on corners of two different conics, the pencil cap and the off-equator lune SAME, the snowman holds; two moved to EMBEDCONE's section-arc row); the curved presentation PARTIAL (15: 1 holds, 12 SAME on `Nurbs`/projected and `Spiric` images, the first instance of a spiric wall continued onto its next arc); the generic mirror and the lily lantern HOLD. stuck-b is still running.
+
+- **Closed**, holding on main: `coaxial-walls-glued-across-a-circle-read-one-side-with-no-zero` (also on STUCK), `a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64`, `the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame`.
+- **Re-scoped**, ids kept: the zero-of row to `present_chart_in`'s `!sides_are_the_faces` `Local` at a clip's end (no refusal reaches `zero_of` now); the shared-vertex-one-clip row to two presented faces at a vertex alone that no separator parts. The vacuous row's corner shape is the first exit, so it rides with the zero-of row.
+- **Dispatched**, trace then fix, from main, each **dual** (two Opus reviewers, concurrent on a frozen head: each changes what certifies two faces apart where they touch, the ground where `curve_onward` was once unsound): `embedchart/clip-end-cover` (carrier `zero-of-…`, rider `vacuous-…`; also the lone clip's end, the iso-end pair, and the curved-corner row's 12 cylinder partners), cloud session `session_01BJC3B1YdnNeZww2BfcYsc1`; `embedchart/unparted-vertex` (`a-shared-vertex-…`, plus the notched half-donut's reflex corner and two curved-corner witnesses), cloud session `session_01BJC3B39QqCmNwKs4Kwhfdg`. Briefs `briefs/{clip-end-cover,unparted-vertex,trace-then-fix-common}.md` on `embedchart/briefs` (`95c8a94dcc`). No model-compare draws (Fable out).
+- **Waiting**: the curved-corner and curved-presentation rows wait for stuck-b, and the curved corner's plane-face instances (the pencil's cut cap is a plane bounded by two different conics) overlap EMBEDCORNER's `embedcorner/curve-corner`; those are re-measured when it lands rather than built twice.
+- **Off-target, for whoever owns them**: on main at opt-level 1, `sweep a_vertex_on_a_grazing_plane`'s two rows (volume pads over the ceiling; a `ClassificationInvariant` panic) and `editor-core m10_di_dual_corpus::at_rest_census_verdicts_match_f64_at_interval` (`loft_prism` disagrees across scalars) fail with the harness off; `tier_gate`'s `halfcap_eps6.step` message reads one ulp off. The nightly is red this week across many jobs; these are reported, not traced, and are checked against the nightly before anyone files them.
+
+## 2026-12-02 18:05Z: EMBEDCORNER's units couple with `embedchart/unparted-vertex` (EMBEDCORNER orchestrator)
+
+For EMBEDCHART, answering the 17:40Z note on EMBEDCORNER's log:
+
+- **`embedcorner/tangent-pair` (PR 8036, in review) changes the separators your `unparted-vertex` lane reads.** `heading` reads a zero side's direction off the derivative across that side (not the chord to the strip's middle); `bisector` uses `t × (a + b)` where `a − b` is the shorter vector, so it keeps its bisecting part below a ~1.5e-8 dihedral; the vertex-alone heading plane changes with both. Every side is still decided by `sign_on` and `parts`. It stacks on `embedcorner/reach-preamble` → `embed/stuck-typing`, which EMBEDCORNER is landing now (PR 7974); expect it on main after that.
+- **A witness of yours, probably.** `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` refuses at a plane × cylinder pair sharing vertex `5v1` alone, both presented `Zero::Point`, unparted at depth 40. EMBEDCORNER's row `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local` holds it (re-titled to it); tangent-pair's trace says the two corners at `5v1` share a ray, so only a second-order separator parts them. If `unparted-vertex` reads that shape, move the row to `work/embedchart/` and claim it; say so here and EMBEDCORNER drops it.
+- **Filed for you by tangent-pair** (on its branch, under `work/embed/`, since its base predates the split; it moves to `work/embedchart/` when the PR lands): `a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero` (P0), a cylinder cell just past its seam line keeping a sliver of its extent (overhang 1.5e-14 to 1.3e-13, past `chart_slack`, from `extent_of`'s looser row ends), three `Interval` witnesses, with a design question (take the extent's end off the face's held line, or let the touch vacate a cell at a convex corner).
+- `embedcorner/curve-corner` (PR 8028) is in its fix pass after a dual review; it lands after PR 8024.
+
+## 2026-12-02 18:33Z: stuck-b in; the two curved rows go to trace lanes first (EMBEDCHART orchestrator)
+
+**stuck-b** (`embedchart/remeasure-stuck-b` `2e0df129cd`, release at opt-level 1): agrees with main-b. The curved corner PARTIAL (66: 10 hold, 31 SAME, 15 SAME+MOVED, 10 MOVED); in 46 of the 66 the first exit is `beside_curve`'s unread corner, at the both-stuck return where both faces stick at one vertex (bisector nodes, germ arms, the off-equator lune, all eight pencil cuts) and at the depth floor where one is presented (parallel joins, rings, iso-end rows). The curved presentation PARTIAL (15: 1 holds, 5 SAME, 9 SAME+MOVED), the cone cavities and the spline section at the both-stuck return on their unread images. The generic mirror and the lily lantern hold here too (both already closed).
+
+**Sequencing (mine; alternative: cut build units now).** The curved corner's exit is the arm EMBEDCORNER's `embedcorner/curve-corner` (PR 8028) reads for a plane corner, leaving a periodic chart out of scope; it is in dual review and may still change, so a unit stacked on it could be built on a reading that moves. Both curved rows go first to **trace lanes** (no code that lands; they name the missing reading, its soundness test and its home, and any design question), so that the build unit is cut from a trace and not a guess: `embedchart/trace-curved-corner` on curve-corner's head (`8fd9ded998`), cloud session `session_01BJC3B4p82iFvPvVy26Xgcq`; `embedchart/trace-curved-presentation` on main, the cone halves handed to EMBEDCONE's section-arc row, cloud session `session_01BJC3B4JEgjh1SBKj7dVBcw`. Brief `briefs/trace-curved.md` (`35b27313b8`).
+
+## 2026-12-02 20:10Z: the traces read; the corner row split; three units and two designers out (EMBEDCHART orchestrator)
+
+**trace-curved-corner** (`embedchart/trace-curved-corner` `80b1c67f5b`, on curve-corner's head `8fd9ded998`): curve-corner turns none of the corner row's witnesses (it moves eleven plane partners onto the cylinder's `present_chart_in` reflex arm, clip-end-cover's). What is left parts by shape, each with its reading named: the cylinder node (three corner kinds, the both-shared one a lens coincident to first order), the sphere's seam against an off-axis circle (no chart reads both), the torus's walls (wall onto wall, reflex wall/parallel, one oval continued), and shapes that extend curve-corner itself (both edges shared, where `corner_of`'s `(true, true)` gives none; a periodic chart; two curves at a vertex alone; a plane's four walls). **trace-curved-presentation** (`embedchart/trace-curved-presentation` `8d0a9cf108`, on main): one reading (a sound per-piece enclosure of the image and a signed one of its derivative) covers the spline and the spiric on a plane; probed, the cone cavities' departure pair certifies; no plane/torus witness turns without the torus's wall corners. It names a design question: what the presentation is built from (the 3-D carrier or the stored row) and where that knowledge lives (PCERT's duplicated-image row counts against re-deriving it).
+
+- **Split** (new rows, P0, by `work.py new`): `a-cylinder-node-reads-no-corner-of-its-two-ellipses` (H), `a-spheres-seam-circle-meeting-an-off-axis-circle-has-no-chart-that-reads-both` (M), `a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner` (M).
+- **Re-scoped and parked**: `departure-reads-no-curved-corner-off-its-shared-edge` keeps the shapes that extend curve-corner's reading (re-priced H), parked on PR 8028; its vertex-alone shape is re-measured after unparted-vertex lands.
+- **Dispatched**, from main, each **dual** (two Opus): `embedchart/node-corner` `session_01BJC3B2TbwyM2wByXiJwjnj`, `embedchart/sphere-corner` `session_01BJC3B38TYEdAS1rQhEraUQ`, `embedchart/torus-wall-corner` `session_01BJC3B2kVSNf5tyYp2W4Xgv` (measured under the presentation probe, since its witnesses need the plane's side too). Briefs `f92db5225a`.
+- **Designers** on `curved-presentation-reads-plane-and-cylinder-images-only` (now `design: true`, re-priced H): A `session_01BJC3B1DpwbhNQoG7dwzxja`, B `session_01BJC3B3MoiAZKzKyYqNaEEv`, one problem statement (`briefs/design-curved-presentation.md`, `89311c9b1f`), no candidate answers. Draws on `analysis/design-fork/curved-presentation-image` (`24f73d18ed`): two designers; both Opus during the outage, so the fork's row will say its arms were not an Opus/Fable pair.
+
+Five implementer lanes are live on `injective.rs` at once (different functions, each told of the others). The track's load is back near its budget with the split; the tail is untouched.
+
+## 2026-12-02 20:53Z: the curved presentation decided; chart-image out (EMBEDCHART orchestrator)
+
+Designers A and B on `curved-presentation-reads-plane-and-cylinder-images-only` **agreed** in their first reports (both `likely`): present from the face's own chart image (the stored row; a plane's derived on demand), `geom_brep` the one home of every fact read about it (a new signed derivative box per piece beside `chart_box`), the certificate's `ChartCurve` copies and `plane_conic` deleted, the extent read through `chart_box`, joins and continuations across the lift's joints. Both rejected the trace's probe (the carrier through the chart's inverse in `injective.rs`). The row's "Decided" section records it. **Not put to Ev, my call**: the designers agree and the answer elaborates geom-brep's C4 and DESIGN's lift clause without changing ratified text; alternative was an `[ev]` PR, which would have held a P0 for an agreed answer. So no design-fork row is recorded (rule 1: only forks put to Ev are rows); the analysis branch's draws stay, with this note. Ev reviews it retroactively from the row and this log.
+
+PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, PCERT `ready`, nobody on it) is subsumed: claimed by `git mv`, rides with the carrier. **Dispatched** `embedchart/chart-image` (both rows; **dual**, two Opus: it moves what every curved presentation and extent reads, across `geom_brep` and `topo`), cloud session `session_01BJC3B3ziyXuFw5Duxnqysh`, brief `briefs/chart-image.md` (`68b0e8b44c`). The designer sessions are archived.
+
+## 2026-12-02 22:25Z: clip-end-cover and unparted-vertex in review (EMBEDCHART orchestrator)
+
+**clip-end-cover** reported: PR 8046, head `5cf086b214`.
+- **Fix**: a near line counts as a clip, or as putting the cell inside the face, only where its edges reach the cell's span.
+- **What turned**: the collar wedge (275 → 293 of 293 `Embedded`) and both `emit_union_seam_rank` halves. No `Crosses`; the tour is unchanged.
+- **Filed**: `a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it` (P1).
+- **Implementer's question**: at a reflex corner whose vertex is on the cell's side, keep `Local`, or present the cell and give the vertex a zero? **My call: not a design fork.** `Local` is today's refusal, and presenting the cell is a new reading, i.e. follow-up work. So `design: true` is not set. The reflex half stays open on the carrier row; the vacuous row closes at merge.
+- **Review**: dual, Opus A `session_01BJC3B5mGuFiDBLy8PPfzCJ`, B `session_01BJC3B3hwBSrcS8z46ncKRw`; brief `briefs/review-clip-end-cover.md` (`a0d470d9ae`).
+
+**unparted-vertex** reported: PR 8044, head `69719f2497`.
+- **Fix**: `zero_of` names a circle's side through a lone shared vertex as the face's zero (`Through`). `planes_through` adds the circle's plane and a sphere through the circle.
+- **What turned**: the half rod's rim (4 → 1 refused, the one left being clip-end-cover's), the keel (2 → 0) and the prism edge (4 → 0). Every move was `Refused` → `Embedded`; the tour is unchanged.
+- **Filed**:
+  - `a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero` (P2).
+  - `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (P2). It carries a question about which refusal type to report; it changes no certificate, so it waits on its row.
+- **Review**: dual, Opus A `session_01BJC3B56R4NaZ9T2pvzRYif`, B `session_01BJC3B3Wc3ihsCBydb4yQcd`; brief `briefs/review-unparted-vertex.md` (`ea80cb5d2f`).
+
+**CI**: both PRs are red only on main's reds:
+- `geom-brep` rustdoc links (`circle_roots.rs`, `offset.rs`);
+- GREEN's runner-dependent `ruled_region_rows` 30-vs-29.
+
+Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-corner and chart-image are still running.
+
+## 2026-12-02 23:56Z: sphere-corner and torus-wall-corner in review (EMBEDCHART orchestrator)
+
+**sphere-corner** reported: PR 8049, head `01258e6d80`.
+- **Fix**: a sphere's corner of a shared circle and another circle is now read. The shared circle is a line of the stored chart or of its pose. The other circle is read off its carrier (`ChartCurve::Sphere` / `OnSphere`). `chart_regular` keeps sphere rectangles off the poles, and `unread_corner` asks the readings.
+- **What turned**: both lune hollows now hold, at both scalars in five poses. Its `Interval` shell is EMBEDCORNER's parked `a-lunes-cavity-refuses-its-shell-at-interval`. No `Crosses`/`Violated` moved, and the tour is unchanged.
+- **The lane's question**: `OnSphere` encloses the 3-D carrier inside `injective.rs`. That is the form the 20:53Z decision rejects, and the decision landed after this unit was dispatched.
+- **My call**: review it for soundness and land it as an interim step. Whichever of sphere-corner and chart-image (PR 8050) lands second replaces `OnSphere` with the lifted stored row.
+- **Review**: dual, Opus A `session_01BJC3B4X6M7aMy6AXoLrFLZ`, B `session_01BJC3B3o4FPNi1o2mqVXiFE`.
+
+**torus-wall-corner** reported: PR 8053, head `d9a75f535e`.
+- **Fix**: a reflex wall/parallel corner is read as one run (`Form::Wall`, `run_from_line`, `run_params`). Two wall arcs moving `v` the same way are read as one run over `v` (`present_walls`).
+- **What turned**: no witness, as expected, since the plane's side is unread until chart-image lands. Under the presentation probe the torus side reads and stops at the next exit.
+- **Filed**:
+  - `a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run` (P1, waits on PR 8028)
+  - `a-run-turning-square-at-its-vertex-is-signed-by-no-separator` (P1). It carries a design question: which separator follows a run turning square. It turns nothing until chart-image lands, so it is not put to designers yet.
+  - `a-curved-cell-is-typed-structural-where-one-column-is-and-the-other-is-local` (P2)
+  - `a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run` (P2)
+- **Review**: dual, Opus A `session_01BJC3B1ivf1V9muVKmJd1wX`, B `session_01BJC3B3d7iHp6EyoLW7QmzU`.
+
+Briefs: `review-sphere-corner.md`, `review-torus-wall-corner.md` (`3e66d75df0`). Both implementer sessions are archived. node-corner (PR 8052) and chart-image (PR 8050) are still at work. The reviews of 8046 and 8044 are in progress.
+
+## 2026-12-03 00:40Z: chart-image in review; a design fork on running a row past its end (EMBEDCHART orchestrator)
+
+**chart-image** reported: PR 8050, head `6186177aa7`.
+- **What it builds**: the carrier row's "Decided" design.
+  - `Pcurve::rate_box` in `geom_brep` for every image kind, with typed refusals.
+  - `ChartCurve` is now the lifted row.
+  - The per-kind `on`/`rate` code and `plane_conic` are gone.
+  - The extent is read through `chart_box`, and the join through `wind`.
+  - `Form::Row` presents a projected or spiric-cap row by its enclosures alone.
+- **What moved**: no verdict on any witness. The plane sides and spline rows are presented now, and their refusals exit later, which costs time: the fat bar went from 16 s to 152 s, the spline row from 29 s to 332 s.
+- **Also in it**: the drive-by fix of GERM's two `geom-brep` doc links.
+- **Filed**: `work/honejoin/chord-join-spells-a-harmonic-images-speed-bound-beside-geom-brep.md` (P2) and `work/embed/cusp-reads-each-sides-normal-at-its-own-middle-so-a-wide-cell-reads-a-false-wedge.md`.
+- **The PCERT row**: its three certificate items are gone. The residue is `geom_brep`'s `speed.rs` spelled beside `rate.rs`. It is decided at merge.
+- **Review**: dual, Opus A `session_01BJC3B1psqcHpwhwTHDcL3R`, B `session_01BJC3B1A2VT1YfLGHte3Twn`. Brief `briefs/review-chart-image.md` (`aaffac7ad6`).
+
+**Design fork**: may a corner read a chart row past its end, where the row (projected, NURBS) is not defined beyond the vertex?
+- PR 8050 refuses such a run (`Structural`), which is sound. That refusal is what keeps both cone cavities refusing.
+- Two defensible answers certify different things, so this goes to designers.
+- **Draws**: on `analysis/design-fork/run-past-end` (`fd0b56c`). Arm byte 220, so two designers; both Opus during the outage.
+- **Designers**: A `session_01BJC3B1sueqyQRepMKqHjrB`, B `session_01BJC3B42qitGaQ3A6qp8cKZ`, on one problem statement (`briefs/design-run-past-end.md`), with no candidate answers.
+- It does not block 8050's merge.
+
+The chart-image implementer session is archived. Six reviews are in progress (8044, 8046, 8049, 8050, 8053), and node-corner (PR 8052) is still at work.
+
+## 2026-12-03 01:21Z: clip-end-cover adjudicated, fix pass out (EMBEDCHART orchestrator)
+
+Both reviewers of PR 8046 returned **APPROVE-WITH-FIXES** with no unsound finding: A `session_01BJC3B5mGuFiDBLy8PPfzCJ` (probes `embedchart/clip-end-cover-review-A`), B `session_01BJC3B3hwBSrcS8z46ncKRw` (`…-review-B`).
+
+The fix list, all of it taken:
+- **A row for the joint run-through in reach.** A's M5 survives every row and errs toward a false `Vacuous`.
+- **Rows killing B's surviving mutants:** M6 (a non-certifying line dropped, the over-certifying direction), M8 (concession width) and M7 (the turn ladder).
+- **The body row's `Interval` pin checks its pair.**
+- **Three stale docs** in `injective.rs`.
+- **`meets` named as its own concession**, with the count updated rather than kept at six by nesting.
+- **The filed `Interval` issue sharpened** with the ε-scale mechanism both reviewers traced: `few_ulps` is taken at the cell's end after a whole-turn shift.
+- **Style:** `meets`/`covered` unified through the `turns(k)` door if that is behaviour-preserving, else filed; the same-side filter shared; redundant calls removed.
+
+Fix pass: `session_01BJC3B2oiQwGnCTYD6d8y4Z`, brief `briefs/fix-clip-end-cover.md` (`c47bba0c7a`). The reviewer sessions are archived.
+
+Still waiting:
+- Single reviewer reports are in for 8044, 8049 and 8050 (B in each); their A partners are still running.
+- Designer A on the run-past-end fork is in; B is still running.
+
+## 2026-12-03 02:00Z: chart-image adjudicated; run-past-end decided; fold-back out (EMBEDCHART orchestrator)
+
+**chart-image (PR 8050)**: both reviewers returned **APPROVE-WITH-FIXES**, with no unsound certificate.
+- A: `session_01BJC3B1psqcHpwhwTHDcL3R`, probes `embedchart/chart-image-review-A`.
+- B: `session_01BJC3B1A2VT1YfLGHte3Twn`, probes `…-review-B`.
+
+The fix list, all taken:
+- **The join straddle.** A `t` within `JOIN_GAP` past a closed row's join was clipped without a shift. Measured miss: 3.6e-9. `wind` shifts exactly k turns over a gap it accepts. It must enclose, and the guard must be pinned.
+- `JOIN_GAP` split by unit.
+- The per-piece rotation θ_k pinned, with multi-piece and wide-`Interval` rows.
+- `rate::sqr`'s and `net_rate`'s unpinned guards: pinned, or deleted as dead.
+- A deck-sign row independent of `wind`.
+- `monotone_run`'s every-piece mutant.
+- The fitted extent pinned.
+- Three stale docs.
+- One home each for `scale`/`add`, the IsoArc bracket and the range closure.
+- A stale `wall_of` citation noted on BOXFINISH's row.
+- Filed:
+  - `plane_curve`'s per-cell rebuild (P2);
+  - a hyperbola or parabola cone section minted as a NURBS `Projected` row (EMBEDCONE, P2).
+
+**The PCERT row does not close**: its certificate half is done. It is rewritten to its residue and stands alone at P1, `ready`:
+- `speed.rs` beside `rate.rs`;
+- `speed_bound` refusing `RationalGeneral` where `rate_box` reads it.
+
+Fix pass: `session_01BJC3B1ZyPnwH8R2DXfFzdU`, brief `briefs/fix-chart-image.md` (`568a7406b8`).
+
+**Run-past-end decided**: both designers agreed, so it was not put to Ev; my call, for Ev's retroactive review.
+- Never read a row past its end, not even by a formal extension.
+- Read the corner on the boundary up to the vertex:
+  - the new **fold-back**: `O` does not advance past `V`'s column, so `R` stops there;
+  - else the existing **one run**.
+- Closed forms keep their continuation.
+- Both probes certify the cavities' corner pair (wedge 4 of 4, frustum 3 of 3, asked alone).
+- Recorded on the carrier row. The draws branch notes the outcome.
+
+**Dispatched**: `embedchart/fold-back`, stacked on 8050. It opens as a draft PR until 8050 lands. Row `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it` (P0, M, **dual**). Session `session_01BJC3B3apJY9rjauESg8y8T`, brief `briefs/fold-back.md` (`37185ff089`).
+
+The chart-image reviewer and designer sessions are archived. Reviews still running: 8044 A, 8049 A, and both of 8053. The clip-end-cover fix pass is running. node-corner (PR 8052) is still at work.
+
+## 2026-12-03 02:45Z — three units reviewed, fix passes dispatched
+
+All three came back APPROVE-WITH-FIXES from both reviewers, with no false certificate.
+- **sphere-corner (PR 8049)**: fixes are a soundness row on the meridian arm (an azimuth-rate sign flip certifies a reflex corner and no row reds), the unpinned turn shift and guards, an independent oracle, `OnSphere` marked interim, one unread-corner predicate, one pole constant, stale docs, and a merge of main (PR 7974's `Stuck`). Session `session_01BJC3B4w7Tsj44Gfsy1jMiQ`, brief `briefs/fix-sphere-corner.md` (`a23931f1f4`).
+- **torus-wall-corner (PR 8053)**: `run_params` reads `line_onward`'s share (a chart length) as an edge fraction (only costs refusals); `R`'s `u` hull, the two-wall zero's parameters and `whole_turn` are unpinned; docs rotted; the census claim is restated as measured. A merge of main against PR 8028's `GraphRun` and PR 7974's `Stuck`. Session `session_01BJC3B4nb1gHTzcp21HFMBb`, brief `briefs/fix-torus-wall-corner.md`.
+- **unparted-vertex (PR 8044)**: a ground-truth random-corner row (the one that reds on an off-axis sphere), the tangent case pinned for its reason, a wrong test comment, `Along::of`'s doc, one Gordan solver, a circle with no frame, and an `f64`/`Interval` budget split on one mirrored pose (fix or file). Session `session_01BJC3B2JitqiUc55yMJWobs`, brief `briefs/fix-unparted-vertex.md`.
+
+The six reviewer sessions are archived. Still running: the clip-end-cover and chart-image fix passes, fold-back, node-corner (PR 8052).
+
+## 2026-12-03 03:28Z — node-corner to review; lens split off
+
+node-corner (PR 8052, head `325be1e81c`) had finished at 01:22Z; I missed it at the last two check-ins.
+- It reads the vertex-alone and one-shared corners: 150 census asks moved from Refused to Embedded, none back.
+- The tangent lens (both ellipses shared) still refuses, and the implementer reported it as a question. It is second order: `s₁f₁ + s₂f₂` parts the lens, and `f₁ − f₂` does not.
+- I split the lens into `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order` (P1, design). Designers will weigh it once lanes free up.
+- Reviewers: A `session_01BJC3B5RJrngcs4uK8CWoyn`, B `session_01BJC3B3teMRd81pZmMYcTbw`, brief `briefs/review-node-corner.md` (`fda33b13bf`). The implementer session is archived.
+
+Fix-pass progress:
+- chart-image: all 12 fixes committed, waiting on CI.
+- clip-end-cover: main merged, CI running.
+- sphere-corner, torus-wall-corner, unparted-vertex: mid-pass.
+- fold-back: running its cavity witnesses.
+
+## 2026-12-03 04:15Z — 8046 and 8050 merged; lens designers out
+
+**Merged:**
+- **clip-end-cover (PR 8046)**, head `4e63deded7`, after its fix pass. Everything the brief asked for is in:
+  - the reach site fails loud;
+  - M5, M8 and M7s are pinned red;
+  - M6 cannot be reached and M7 is equivalent, both argued;
+  - the body pin is geometric.
+
+  The vacuous row is closed. The carrier row `zero-of-reads-local-…` is reopened for its reflex half, plus the filed 2π slack issue.
+- **chart-image (PR 8050)**, head `eea8d9b606`, after its fix pass:
+  - all 12 fixes are in;
+  - one mutant survives (the end-point hull), argued and kept;
+  - main merged in, with `wall_paths`/`graph_beside` moved onto the row-backed `ChartCurve`;
+  - the tour is identical.
+
+  The carrier row `curved-presentation-…` is closed. Its residue is on fold-back's row, two filed P2 rows, and the PCERT row, which is now standalone at P1 and open.
+
+**CI on both:** red only on GREEN's filed main reds:
+- `ruled_region_rows` 30 against 29;
+- `a_true_ruling_keeps_the_closed_form_on_both_nappes` at 1e-12.
+
+**fold-back** is told its base merged: merge main, retarget, leave draft.
+
+**Lens design fork:** two designers on `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order`. The draw gave arm byte 107 (two designers) and label byte 63, on branch `analysis/design-fork/node-lens`.
+- Problem statement: `briefs/design-node-lens.md` (`bc30d3cb53`).
+- A: `session_01BJC3B4Z5u9GJEQAPsqgKJp`.
+- B: `session_01BJC3B5DTUjsiWzwcrQD9bq`.
+
+**Still running:**
+- the fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
+- fold-back;
+- node-corner reviewers A and B.
+
+## 2026-12-03 04:50Z: lens round 0 in, round 1 out
+
+**Lens designers.** Both recommend reading the lens, with a typed `SecondOrder` refusal for what stays. Both concede a ball of about √(band/κ) at the node.
+- **They split on mechanism.** A wants a second-derivative lemma in `sign_on` with a `Zero::Lens` presentation, which reaches any partner that has an implicit. B wants a pencil-product identity: two first-order plane signs, which reaches split pencils only.
+- **They split on ratified text.** A says none is touched. B says the concession changes what DESIGN's finished-body clause certifies at a tangency.
+- **Round 1** hands each designer the other's report, with both questions. The reports are on `analysis/design-fork/node-lens` (`2d5354f808`).
+- **Common ground either way:** the typed `SecondOrder` refusal at a vertex where two shared curves are tangent. It may ride node-corner's fix pass.
+
+**node-corner.** Reviewer B is done; A is still running.
+
+**Still running:**
+- fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
+- fold-back.
+
+## 2026-12-03 05:35Z: 8044 merged; a slow-set test is red on main; lens round 2
+
+**unparted-vertex (PR 8044)** merged at `42ac7bcc4a` after its fix pass. Every fix landed:
+- the ground-truth row goes red on an off-axis centre;
+- one Gordan solver (`gordan`, `PLANE_LEAN`);
+- the circle with no frame cannot happen, so it is gone;
+- M8 is equivalent, because the axis is a `UnitVec3`;
+- the f64/Interval split is not this PR's, and is filed P2.
+
+Its row is closed, and the session is archived. I deferred the departure row's vertex-alone re-measure until node-corner (PR 8052) lands too: both readings touch that shape, and one measurement after both is cleaner.
+
+**A slow-set test is red on main.** `self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk` gives "head x 0.1: 247 splits, measured 129". I reproduced it locally on main at `d4c64ad55c`.
+- It passed in 8046's CI at `4e63deded7`.
+- Since then only PR 8050 (ours) and PR 8056 (EMBEDCORNER's which-end) have landed.
+- 8044's and 8049's CI show the same receipt. Main's own CI never runs the slow set on a PR that leaves this file untouched, so 8050's CI never saw it.
+- Bisecting at 8050's merge, `3869c00125`.
+
+**torus-wall-corner (PR 8053)**: the fix pass is accepted, with all 11 fixes. Two departures, both sound:
+- the share unit is fixed at `line_onward`, its source;
+- `monotone_run`'s every-piece check is argued not load-bearing for walls.
+
+The PR went `dirty` once 8046 and 8050 landed, so its session is merging main.
+
+**Lens fork, round 1.** The positions crossed:
+- A now backs the pencil product and says DESIGN's finished-body clause needs amending.
+- B now backs A's second-derivative rule and says `[tolerance.epsilon]`'s 1/κ_rel lever already covers it.
+
+Round 2 asks both whether the clause certifies a zero-angle tangency at its sagitta or needs amending, and weighs reach with no witness against fewer new parts. If they still split, the fork goes to Ev.
+
+## 2026-12-03 05:58Z — the main red is ours (PR 8050); lens fork converged on a question for Ev
+
+**The main red.** Bisected locally: the test passes at `e284fe3ab9` (8046's merge) and fails at `3869c00125` (8050's merge), with the same receipt as on main. The body still holds (`refused: 0`), so this is a cost regression, not a soundness one. Filed as `an-off-axis-sphere-body-costs-247-splits-against-its-ceiling-of-129-since-chart-image` (P0). Dispatched as a trace-then-fix unit: `embedchart/sphere-split-cost`, session `session_01BJC3B2WM9QAXRcqFttU3ot`, brief `briefs/sphere-split-cost.md` (`00e485c43c`). The brief says to tighten the reading, not raise the pin. Coupled with PR 8049.
+
+**Lens fork, round 2.** The two designers converged:
+- **Mechanism:** build the pencil product now, with the second-derivative rule as a later arm once a witness exists.
+- **Ratified text:** certifying the lens needs a sentence added to DESIGN's `[topology.tiers]` clause. Its "run times the angle's sine" is zero at a tangency, and the clause defines its own lever, so `[tolerance.epsilon]`'s 1/κ_rel does not override it.
+
+That makes it Ev's question. Next step is an `[ev]` PR.
+
+## 2026-12-03 06:20Z
+
+- Lens fork converged in round 2 (both designers): build the pencil product now, the second-derivative rule later on a witness; certifying needs a sentence in `[topology.tiers]`'s finished-body clause, so `[ev]` PR 8077 asks it, with the fork-log row's recommendation half. Rounds on `analysis/design-fork/node-lens`. Designers kept until Ev answers.
+- Still running: sphere-corner fix (8049), torus merge of main (8053), fold-back (8073 draft), node-corner reviewer A, sphere-split-cost.

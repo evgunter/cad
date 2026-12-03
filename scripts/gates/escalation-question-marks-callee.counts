@@ -19,10 +19,6 @@
 # editor-core trace: resolve_chain's steps, each read from the pen the
 # step before left: NOT A SEARCH.
 crates/editor-core/src/trace.rs 4
-# curve_face pose: line_cone_read's apex end (1): WHICH, the end the apex
-# is decided at is the root whose spread is read next, so an end in band
-# ahead of it refuses (the `place_off` ruling; the site says so).
-crates/geom-brep/src/curve_face/pose.rs 1
 # props curved: pole_turning (1) sums every arc's turning: NOT A SEARCH.
 # (sphere_region_material_sign and pole_side climb their arcs; pose's
 # one_line reads one identity.)
@@ -34,8 +30,6 @@ crates/geom-brep/src/props/curved.rs 1
 crates/geom-brep/src/pair_section.rs 1
 # quadrature rounds: each round's extent is the premise of its estimate:
 # NOT A SEARCH.
-crates/geom-brep/src/props/quad/patch.rs 1
-crates/geom-brep/src/props/quad/rational.rs 1
 crates/geom-brep/src/props/quad/trimmed.rs 1
 # ssi certify: limb_three's ladder over radii, the rung that certifies is
 # the certificate's tube: WHICH.
@@ -46,6 +40,9 @@ crates/geom-brep/src/ssi/march.rs 1
 crates/geom-brep/src/ssi/refine.rs 1
 # attach: unvouched reads every edge: NOT A SEARCH.
 crates/topo/src/attach.rs 1
+# interior_cuts: cut_ins' cut_in over every refusing pair, each pair's
+# sphere faces all cut or none: NOT A SEARCH.
+crates/topo/src/boolean/ops/interior_cuts.rs 1
 # contain: boundary_pre_pass's per-loop place_off: WHICH (its doc says so).
 crates/topo/src/contain.rs 1
 # edge_join: joinable's regularity read over the two surfaces: HAND-ROLLED
@@ -53,8 +50,13 @@ crates/topo/src/contain.rs 1
 # two reads, a fixpoint where each join is read on the body the last one
 # left: NOT A SEARCH.
 crates/topo/src/boolean/edge_join.rs 3
-# factored_crossing: both parameters' landings are needed: NOT A SEARCH.
-crates/topo/src/boolean/factored_crossing.rs 1
+# factored_crossing: both parameters' landings are needed, a crossing's
+# at a node or off one (2), and each end's node landing and posture (2),
+# both ends read: NOT A SEARCH. node_landing's passes over a face's edges
+# (1) leaves at the first that passes through the node, but an edge in
+# band there refuses the Boolean in its own sweep whichever is read
+# first: a premise of every later reading.
+crates/topo/src/boolean/factored_crossing.rs 5
 # fate: places' corner and place's reading, the side a corner holds: WHICH.
 crates/topo/src/boolean/fate.rs 2
 # insert: walk_order's comparison (a sort): NOT A SEARCH. Not counted
@@ -67,22 +69,35 @@ crates/topo/src/boolean/fate.rs 2
 crates/topo/src/boolean/insert.rs 1
 # join: bool_connect's partners, every segment's: NOT A SEARCH.
 crates/topo/src/boolean/join.rs 1
+# face_reading: face_crossings' meetings, a joined end's run against the
+# boundary (1), a touch's arc inside the span (1), an end-touch's arc's
+# stretch inside it (1) and a crossing's placement (1), which meeting the
+# face holds first is the event: WHICH.
+crates/topo/src/boolean/face_reading.rs 4
 # boolean mod: vertex_at, which vertex is at the point: WHICH.
 crates/topo/src/boolean/mod.rs 1
+# node: listed_node's node_side (1) names which listed node stands on a
+# side of the axes' meeting point, a radius off it, and refuses only an
+# invariant, no band reading: WHICH. mint_nodes' listed_node (2), every
+# recorded node and every arc of it built: NOT A SEARCH.
+crates/topo/src/boolean/node.rs 3
 # overlap: overlap_as's edge_witness `?` carries only refusals of the
 # whole query (its kept ones are in Evidence): NOT A SEARCH.
 crates/topo/src/boolean/overlap.rs 1
 # recl: recl_edges classifies every mention pair: NOT A SEARCH.
 crates/topo/src/boolean/recl.rs 3
-# reduce: arc_chain_reaches' walk (1): NOT A SEARCH; spline_interior (1)
-# and wall_crossing (1), which crossing is the event: WHICH. Not counted
-# here, their `?` standing on a line of its own after a call that takes
-# the band in a closure: spline_interior's and spline_wall_event's
-# placements of a crossing within its reach
-# (`contain::placed_within_reach`), WHICH as the others are.
-# (first_unsupported_pair's two box reads left with main's operand gate,
-# e4516384d5.)
-crates/topo/src/boolean/reduce.rs 3
+# reduce: arc_chain_reaches' walk (1): NOT A SEARCH; spline_interior (2),
+# spline_wall_event (1), the planar lane's spline roots (1, each placed
+# by face_reading::place_meeting until the first the face holds) and
+# composite_count's joined end (1, read through the trim by
+# face_reading::joined_on_face in the meetings' order), which
+# crossing is the event: WHICH. settled_on_locus in settle_deferred's
+# fragment walk (1; the sweep's call sits in no loop the counter reads):
+# the fragment's own event, which every later step of the pair needs: NOT
+# A SEARCH. (first_unsupported_pair's two box reads left with main's
+# operand gate, e4516384d5; wall_crossing's went to face_reading with its
+# meetings.)
+crates/topo/src/boolean/reduce.rs 5
 # rim_wedge: departures's two cover reads: WHICH, the first piece whose
 # covers settle the kind (EdgeKindUnread, Mixed, NoEdge) answers, and
 # pieces can answer different kinds (QML T4; the site says so); reach's
@@ -95,6 +110,9 @@ crates/topo/src/boolean/sectors.rs 2
 # every piece of a cut is closed, so a refusal on one is the op's: NOT A
 # SEARCH.
 crates/topo/src/boolean/slit.rs 2
+# pcurves: completion's fill walk derives every rowless half's image of
+# the loop it walks, each one the loop's closure needs: NOT A SEARCH.
+crates/topo/src/pcurves/complete.rs 1
 # pcurves: site_rows reads every half's pcurve: NOT A SEARCH.
 crates/topo/src/pcurves/site.rs 1
 # containment: place_off (WHICH, ruled). arc_crossings reads its roots

@@ -97,7 +97,7 @@ impl Cone {
     fn surface<T: Real>(&self) -> Surface<T> {
         Surface::Cone {
             frame: geom::Frame::new(pt(self.apex), vt(self.a), vt(self.e1)),
-            half_angle: T::from_f64(self.alpha),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
         }
     }
 
@@ -755,7 +755,7 @@ mod between_samples {
         let edges: Vec<LoopEdge<T>> = vec![topo::edge(e.curve::<T>(), t0, t1, 0, 0)];
         let s: Surface<T> = Surface::Cone {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            half_angle: T::from_f64(alpha),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
         };
         curved_face_loops(&s, &[&edges], true, band()).map(|_| ())
     }

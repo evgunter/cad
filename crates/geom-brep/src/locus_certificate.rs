@@ -280,7 +280,7 @@ mod tests {
     fn cylinder(radius: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -365,8 +365,8 @@ mod tests {
     /// read at a scalar whose derivations mint fresh unknowns.
     #[test]
     fn nothing_is_read_at_the_symbolic_tier() {
-        let lift = |c: &Curve3<f64>| c.map_scalar(Sym::<f64>::from_f64);
-        let lift_s = |s: &Surface<f64>| s.map_scalar(Sym::<f64>::from_f64);
+        let lift = |c: &Curve3<f64>| c.map_scalar::<Sym<f64>>(geom_core::lift::Embed);
+        let lift_s = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
         let budget = geom_core::SymBudget {
             max_terms: 64,
             max_degree: 8,

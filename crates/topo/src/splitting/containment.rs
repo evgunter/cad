@@ -519,12 +519,12 @@ impl PointInLoopError {
             ),
             Self::CorruptLoop { .. } => write!(
                 f,
-                "{subject} cannot be read: {self}. {}",
+                "{subject} cannot be read: {NOT_WALKABLE}. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
             Self::LoneLoop { .. } => write!(
                 f,
-                "{subject} cannot be read: {self}. {}",
+                "{subject} cannot be read: {LONE_VERTEX}. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::OffPlane(o) => write!(f, "{subject} cannot be read: {o}. Recourse: {recourse}"),
@@ -532,7 +532,43 @@ impl PointInLoopError {
     }
 }
 
+/// What a loop that does not walk is, in words.
+const NOT_WALKABLE: &str = "the loop is not walkable";
+/// What a lone-vertex loop is, in words.
+const LONE_VERTEX: &str = "the loop is a lone vertex, which bounds no region";
+
 impl PointInLoopError {
+    /// This refusal's payload with its loop said in words, as a loop of
+    /// `whose` ("one of its faces"), for a sentence a user reads: what
+    /// its `Display` says, without the arena keys.
+    ///
+    /// # Errors
+    ///
+    /// The formatter's.
+    pub fn write_unnamed(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+        whose: &str,
+    ) -> core::fmt::Result {
+        match self {
+            Self::RayExhausted { .. } => write!(
+                f,
+                geom_core::undecided!("whether the point lies in a loop of {}", payload),
+                whose,
+                ray_walk::NoRaySettled
+            ),
+            Self::Uncrossable(u) => write!(
+                f,
+                geom_core::undecided!("whether the point lies in a loop of {}", payload),
+                whose, u
+            ),
+            Self::CorruptLoop { .. } => write!(f, "a loop of {whose}: {NOT_WALKABLE}"),
+            Self::LoneLoop { .. } => write!(f, "a loop of {whose}: {LONE_VERTEX}"),
+            Self::Escalated { .. } | Self::OffPlane(_) => self.write(f, at),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -553,9 +589,10 @@ impl PointInLoopError {
                     at.map(|at| decision.ending(*escalation, diag, at)),
                 )
             ),
-            Self::RayExhausted { .. } => write!(
+            Self::RayExhausted { r#loop } => write!(
                 f,
-                geom_core::undecided!("whether a point lies in a loop", payload),
+                geom_core::undecided!("whether a point lies in loop {:?}", payload),
+                r#loop,
                 ray_walk::NoRaySettled
             ),
             Self::CorruptLoop { r#loop } => {
@@ -566,8 +603,8 @@ impl PointInLoopError {
             }
             Self::Uncrossable(u) => write!(
                 f,
-                geom_core::undecided!("whether a point lies in a loop", payload),
-                u
+                geom_core::undecided!("whether a point lies in loop {:?} at edge {:?}", payload),
+                u.r#loop, u.edge, u
             ),
             Self::OffPlane(o) => write!(f, "{o}"),
         }
@@ -1355,14 +1392,12 @@ pub(crate) fn carrier_loop<T: Decide>(
                 geom::Curve3::Line(_) => LoopEdge::Chord,
                 geom::Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 } => LoopEdge::Spiric(SpiricArc::new(
                     Oval {
                         frame,
-                        major: major_radius,
-                        minor: minor_radius,
+                        ring,
                         offset,
                     },
                     curve.params(),
@@ -1658,7 +1693,7 @@ enum Boundary<'a> {
 /// a lone-vertex loop ([`PointInLoopError::LoneLoop`]), a spiric or
 /// spline edge whose reading ran out, or a broken precondition
 /// ([`PointInLoopError::OffPlane`]).
-pub fn point_in_loop<T: Decide>(
+pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     r#loop: LoopKey,
     plane: geom::Frame<T>,
@@ -1690,7 +1725,7 @@ pub fn point_in_loop<T: Decide>(
 ///
 /// As [`point_in_loop`], but never [`PointInLoopError::OffPlane`], and
 /// never a lone or an unwalkable loop, which the [`CycleLoop`] rules out.
-pub(crate) fn point_in_loop_projected<T: Decide>(
+pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     cycle: CycleLoop<'_, T>,
     normal: Vec3<T>,
     q: Point3<T>,
@@ -1770,7 +1805,7 @@ fn certify_plane<T: Decide>(
 /// # Errors
 ///
 /// As [`point_in_loop`].
-pub(crate) fn carrier_loop_side<T: Decide>(
+pub(crate) fn carrier_loop_side<T: geom_brep::ScalarLanes>(
     r#loop: LoopKey,
     read: &OffLoop<T>,
     normal: Vec3<T>,
@@ -1793,7 +1828,7 @@ enum WalkSide {
     OnBoundary,
 }
 
-fn carrier_walk<T: Decide>(
+fn carrier_walk<T: geom_brep::ScalarLanes>(
     r#loop: LoopKey,
     lp: &CarrierLoop<T>,
     normal: Vec3<T>,
@@ -1914,11 +1949,17 @@ pub(crate) fn loop_reach<T: Decide>(
 /// normal `normal` and the ray's direction `d`, which the walk's
 /// schedule decided in the loop's plane, levered over its extent
 /// (`point_in_arc_loop_arm`, [`walk_schedule`]): the frame they state
-/// ([`geom_core::RigidMotion::squared`]), its stated-point read at an
-/// enclosure scalar kept. The decision is the schedule's, so nothing is
-/// decided again here.
+/// about the normal held as the caller's unit
+/// ([`geom_core::UnitVec3::held`],
+/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// read at an enclosure scalar kept. The decision is the schedule's, so
+/// nothing is decided again here.
 fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> geom::Frame<T> {
-    geom::Frame::of_motion(&geom_core::RigidMotion::squared(q, normal, d))
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        q,
+        geom_core::UnitVec3::held(normal),
+        d,
+    ))
 }
 
 /// How many times the ray `q + d·t`, `t > 0`, crosses the arc `k`, an
@@ -1957,7 +1998,7 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 ///
 /// The raw [`Indeterminate`] of an in-band margin on any of its rows,
 /// which sets the ray aside ([`ray_walk`]).
-pub(in crate::splitting) fn arc_crossings<T: Decide>(
+pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
     on_carrier: bool,
@@ -2008,7 +2049,12 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
     };
     let mut crossings = 0;
     for m in meetings {
-        let advance = Margin::of((m.point - q).dot(d));
+        // The table reads every edge across the ray's plane by a closed
+        // form: a root is solved.
+        let Some((_, point)) = m.place.solved() else {
+            unreachable!("an edge's crossing of the walk's ray's plane is a closed form")
+        };
+        let advance = Margin::of((point - q).dot(d));
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
@@ -2017,13 +2063,13 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
             Sign::Zero => return Ok(None),
         }
         match m.on_span {
-            OnSpan::Inside { .. } => crossings += 1,
+            OnSpan::Inside => crossings += 1,
             // An endpoint's neighbourhood. The endpoint is a vertex of
             // the loop, and a ray through a vertex has already grazed on
             // its side row, so this arm answers only where that row and
             // the crossing reading's span reading disagree inside the
             // band — a graze all the same, never a count.
-            OnSpan::End(_) => return Ok(None),
+            OnSpan::End(_) | OnSpan::Joined { .. } => return Ok(None),
         }
     }
     Ok(Some(crossings))

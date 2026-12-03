@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::join::{
-    FrameError, FrameExtent, SectionLoop, SectionLoops, frame_refusal, germs_face_each_other,
+    FrameError, FrameExtent, SectionLoop, SectionLoops, germs_face_each_other,
     pair_section_frame_at, plane_torus_frame,
 };
 use super::{BooleanError, HalfGerm, Locus};
@@ -27,8 +27,7 @@ const SMALL_R: f64 = 0.5;
 fn donut() -> geom::Surface<f64> {
     geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: BIG_R,
-        minor_radius: SMALL_R,
+        ring: geom::RingTorus::fixture(BIG_R, SMALL_R, geom_core::Tol::witness()),
     }
 }
 
@@ -70,9 +69,6 @@ fn shape(got: &Loops) -> String {
         Err(FrameError::Desync(what)) => format!("desync {what}"),
         Err(FrameError::NoArm) => "no arm".into(),
         Err(FrameError::OpenConic { .. }) => "an open conic".into(),
-        Err(FrameError::DegenerateTorus { convention, .. }) => {
-            format!("degenerate torus {convention:?}")
-        }
     }
 }
 
@@ -362,74 +358,6 @@ fn a_tilted_pose_reaching_the_frame_is_a_desync() {
     }
 }
 
-/// **A torus off its ring convention is refused as the pierce refuses
-/// it** (D4 ¶1 (iv)): the frame reads the table's ring guard, and the
-/// Boolean names the half on the torus face, in band as
-/// [`super::BooleanDecision::Torus`] and decided as
-/// [`BooleanError::DegenerateTorus`], each ending in the half's lever.
-/// Every operand the Boolean reads is validated, which decides the ring
-/// half on this band, so these tori are hand-minted.
-#[test]
-fn a_torus_off_its_ring_is_refused_as_the_pierce_refuses_it() {
-    use geom_brep::TorusConvention::{Ring, Tube};
-    let b = band();
-    let (z, e) = (b.zero(), b.escalate());
-    let mid = (z + e) / 2.0;
-    let face = FaceKey::default();
-    let p = plane([0.0, 0.2, 0.0], Vec3::unit_y());
-    for (what, big_r, r, half, in_band, lever) in [
-        ("tube in band", BIG_R, mid, Tube, true, TUBE_LEVER),
-        ("tube negative", BIG_R, -SMALL_R, Tube, false, TUBE_LEVER),
-        (
-            "ring in band",
-            SMALL_R + mid,
-            SMALL_R,
-            Ring,
-            true,
-            RING_LEVER,
-        ),
-        ("horn", SMALL_R, SMALL_R, Ring, false, RING_LEVER),
-        ("spindle", SMALL_R, BIG_R, Ring, false, RING_LEVER),
-    ] {
-        let torus = geom::Surface::Torus {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: big_r,
-            minor_radius: r,
-        };
-        let got = plane_torus_frame(&torus, &p, b);
-        let Err(e) = got else {
-            panic!("{what}: the frame refuses, got {}", shape(&got));
-        };
-        let err = frame_refusal(e, (face, &torus), (face, &p));
-        match (&err, in_band) {
-            (
-                BooleanError::Escalated {
-                    decision: super::BooleanDecision::Torus(got),
-                    ..
-                },
-                true,
-            )
-            | (
-                BooleanError::DegenerateTorus {
-                    convention: got,
-                    operand: super::Operand::A,
-                    ..
-                },
-                false,
-            ) => assert_eq!(*got, half, "{what}"),
-            _ => panic!("{what}: the pierce's refusal of the half, got {err:?}"),
-        }
-        let text = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            text.contains(lever) && !text.contains("desync") && !text.contains("corrupt"),
-            "{what}: the half's lever: {text}"
-        );
-    }
-}
-
-const TUBE_LEVER: &str = "reshape the torus so its tube is clearly thicker than the tolerance";
-const RING_LEVER: &str = "make the tube radius clearly smaller than the ring radius";
-
 /// **Touching under a germ is the desync**: the plane `y = 0.5` touches
 /// the tube along its top circle, and `y = 0.7` misses it; neither is a
 /// locus a minted germ could lie on.
@@ -515,10 +443,11 @@ fn the_frame_takes_the_section_tables_answer_through_the_production_path() {
     );
     let keyed = |body: &crate::Body<f64>, f: FaceKey| {
         let view = body.proven_face(f);
-        (view.record().surface, view.surface().clone())
+        (view.record().surface, view.surface().unwrap().clone())
     };
     let azimuth = Vec3::new(1.0, -1.0, 0.0).normalize();
-    let surface = |body: &crate::Body<f64>, f: FaceKey| body.proven_face(f).surface().clone();
+    let surface =
+        |body: &crate::Body<f64>, f: FaceKey| body.proven_face(f).expect_described().clone();
     let cover = || crate::cover::face_cover(&torus, face, b);
     let at = super::join::frame_reading(&surface(&torus, face), cover, cover).unwrap();
     let face_reach = crate::cover::face_reach_from(&torus, face, at, b).unwrap();

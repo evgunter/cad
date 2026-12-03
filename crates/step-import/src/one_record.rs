@@ -338,7 +338,7 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
     };
     Some(match (a, b) {
         (&Surface::Cylinder { radius: r1, .. }, &Surface::Cylinder { radius: r2, .. }) => Datums {
-            radii: (r1 - r2).abs(),
+            radii: (r1.get() - r2.get()).abs(),
             on_axis: true,
             turns: true,
             half_angles: None,
@@ -347,23 +347,16 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some((h1 - h2).abs()),
+            half_angles: Some((h1.get() - h2.get()).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
-            point((r1 - r2).abs(), false)
+            point((r1.get() - r2.get()).abs(), false)
         }
-        (
-            &Surface::Torus {
-                major_radius: big1,
-                minor_radius: r1,
-                ..
-            },
-            &Surface::Torus {
-                major_radius: big2,
-                minor_radius: r2,
-                ..
-            },
-        ) => point((big1 - big2).abs() + (r1 - r2).abs(), true),
+        (&Surface::Torus { ring: a, .. }, &Surface::Torus { ring: b, .. }) => point(
+            (a.major_radius() - b.major_radius()).abs()
+                + (a.minor_radius() - b.minor_radius()).abs(),
+            true,
+        ),
         _ => return None,
     })
 }
@@ -441,7 +434,7 @@ mod tests {
         };
         let surface = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), y, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let face = |id: u64, record: u64, sense: bool, edges: [u64; 2]| crate::entities::FaceSpec {
             id,

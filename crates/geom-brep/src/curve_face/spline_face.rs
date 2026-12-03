@@ -316,7 +316,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 d: v(dir.get()),
             },
             Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                let lifted = carrier.map_scalar(Interval::from_certified);
+                let lifted = carrier.map_scalar(geom_core::lift::Certified);
                 let conic = lifted.conic()?;
                 let (e1, e2) = conic.semi_axis_vectors();
                 let at = |v: Vec3<Interval>| [v.x, v.y, v.z];

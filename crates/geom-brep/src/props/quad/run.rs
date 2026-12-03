@@ -1,5 +1,5 @@
 //! **When a lane stops** (module docs of [`super`]): the one home
-//! every face lane runs its rounds through ([`Run`]), the work wall and
+//! every face lane runs its rounds through ([`Run`]), the budget and
 //! the floor share it stops on, the vocabulary a caller drives a lane
 //! with ([`RoundWindow`], [`Accept`], [`LaneRun`]), the funnel wrapper
 //! the lanes decide through, the face-extent gate an accepted round
@@ -17,32 +17,19 @@ use crate::props::{PropsCheck, PropsError};
 /// rule of the cylinder lane and of the spiric lane.
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 
-/// **The work a face may spend over all its rounds**, in weighted cell
-/// evaluations: the unit is a tenth of one cell of the rational lane's
-/// composite arm, and each lane weighs its own cells by a fixed factor
-/// in that unit, so a unit costs about the same in every lane. Spent
-/// cumulatively ([`crate::descent::Work`]): a round runs only if every
-/// round before it and it fit.
+/// **The work one of the kernel's own questions may spend** (`docs/DESIGN.md`
+/// `[tolerance.measure]`: the validity gate, a boolean's decisions, a
+/// document's assertions each state a fixed constant per question), in
+/// weighted cell evaluations: the unit is a tenth of one cell of the
+/// rational lane's composite arm, and each lane weighs its own cells by a
+/// fixed factor in that unit, so a unit costs about the same in every
+/// lane. A question spends it over every face it measures, its reading
+/// (every face's round 0) included; a caller of the public doors states
+/// its own budget instead, as a multiple of that reading.
 ///
-/// **Where it sits: calibrated, not derived.** It is the cumulative
-/// work of the costliest face in the measured corpus that converges
-/// under the per-lane round caps it replaces. The corpus is the
-/// geom-brep, topo and sweep suites with the slow set, the tour and the
-/// python suite, at ε = 1e-9, 1e-12 and 1e-6. That face is `demos/tour`'s
-/// `lily_leaf_a`, the 17-station lofted long leaf: its knot-cut
-/// composite wall certifies at round 7 at ε = 1e-9 after 14,243,680.
-/// The wall is that figure rounded up.
-///
-/// **It bounds work, not rounds**, so it gives a face fewer rounds the
-/// more each of its rounds costs. A face costlier per round than the
-/// calibrating one — more knots, chords, edges or spirics — stops at
-/// [`LaneStop::Wall`] a round or more before the round cap it replaces
-/// would have, and hands back that round's sound bracket rather than
-/// its number. The review of PR 5589 executed two: a quarter torus at
-/// 12× rebuilt on 9×9 conic spans (its cap certified it at round 7; it
-/// stops at round 6) and a flat chart trimmed by a hexagon of curved
-/// arcs (round 4).
-pub const FACE_WORK_WALL: usize = 14_250_000;
+/// **Where it sits: calibrated, not derived** (PR body). It is a backstop
+/// against a question that would not end, not a bound on a body.
+pub const KERNEL_QUESTION_WORK: usize = 64_000_000;
 
 /// **The floor's share**, `2⁻¹⁰`: a lane is at its floor once the part
 /// of a round's width a later round removes is at most this share of
@@ -69,7 +56,8 @@ pub fn narrower(a: Interval, b: Interval) -> bool {
     a.width() < b.width()
 }
 
-/// **The rounds one call of a face lane runs.**
+/// **The rounds one call of a face lane runs, and the work it may
+/// spend on them.**
 ///
 /// The rounds of a lane are INDEPENDENT: each recomputes its composite
 /// sum from scratch over twice the previous round's pieces, and nothing
@@ -78,9 +66,11 @@ pub fn narrower(a: Interval, b: Interval) -> bool {
 /// would have produced inside an uninterrupted run, and a face run as
 /// `0..=k` then `k+1..=…` runs every round the uninterrupted run runs,
 /// once each; each entry re-derives the face's setup, which the
-/// uninterrupted run derives once. What a round's stop reads is a function of the
-/// round alone (its own split of the width, and the work through it), so
-/// a window stops where the uninterrupted run would.
+/// uninterrupted run derives once.
+///
+/// The window's first round runs whatever it costs: its caller admitted
+/// it, having read its cost ([`LaneRun::next_cost`]). A later round runs
+/// only if the work of the call's rounds through it fits `budget`.
 #[derive(Clone, Copy, Debug)]
 pub struct RoundWindow {
     /// The first round to run. `0` starts the schedule; a higher value
@@ -88,24 +78,40 @@ pub struct RoundWindow {
     pub first: usize,
     /// The last round to run. `usize::MAX` runs until the caller accepts
     /// a round or the lane stops ([`LaneStop`]); a lower value also stops
-    /// at that round.
+    /// at that round, unless a ring the round leaves undecided can be
+    /// decided by a later one ([`Run::ringed`]).
     pub last: usize,
+    /// The most the call's rounds spend, its first included, in
+    /// [`KERNEL_QUESTION_WORK`]'s unit.
+    pub budget: usize,
 }
 
 impl RoundWindow {
-    /// Every round, until the caller accepts one or the lane stops.
-    pub const SCHEDULE: Self = Self {
-        first: 0,
-        last: usize::MAX,
-    };
+    /// Every round, until the caller accepts one, the lane stops, or the
+    /// next round would pass `budget`.
+    #[must_use]
+    pub const fn schedule(budget: usize) -> Self {
+        Self {
+            first: 0,
+            last: usize::MAX,
+            budget,
+        }
+    }
 
-    /// Exactly one round of the schedule.
+    /// Exactly one round of the schedule, with no work past it.
     #[must_use]
     pub const fn at(round: usize) -> Self {
         Self {
             first: round,
             last: round,
+            budget: 0,
         }
+    }
+
+    /// The same rounds, spending at most `budget` on them.
+    #[must_use]
+    pub const fn within(self, budget: usize) -> Self {
+        Self { budget, ..self }
     }
 }
 
@@ -114,7 +120,7 @@ impl RoundWindow {
 /// a round's enclosure is enough is the caller's question ([`Accept`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaneStop {
-    /// The next round fits in the work wall and can narrow.
+    /// The next round fits in the call's budget and can narrow.
     Refinable,
     /// Refinement stopped paying: the part of the width a later round
     /// removes (the rule's remainder) is at most [`FLOOR_SHARE`] of the
@@ -124,7 +130,8 @@ pub enum LaneStop {
     /// so a later round may be a little narrower or wider. A lane with no
     /// rounds is at its floor.
     Floor,
-    /// The next round would take the face past [`FACE_WORK_WALL`].
+    /// The next round would take the call past its budget
+    /// ([`RoundWindow::budget`]).
     Wall,
 }
 
@@ -141,11 +148,12 @@ pub enum LaneEnd {
     /// for this reason of its own (a later round exists only where it
     /// is [`LaneStop::Refinable`]).
     Accepted(LaneStop),
-    /// The window's last round, with rounds remaining.
+    /// The window's last round, with rounds remaining (whether the next
+    /// fits is the caller's budget's question).
     Window,
     /// The lane's floor ([`LaneStop::Floor`]).
     Floor,
-    /// The work wall ([`LaneStop::Wall`]).
+    /// The call's budget ([`LaneStop::Wall`]).
     Wall,
 }
 
@@ -167,6 +175,14 @@ pub struct LaneRun {
     pub rounds: usize,
     /// Why the call ended.
     pub end: LaneEnd,
+    /// The work the call's rounds spent.
+    pub spent: usize,
+    /// The work of the round after the last one the call ran: what a
+    /// caller resuming the face admits.
+    pub next_cost: usize,
+    /// The part of the last round's flux width a later round removes
+    /// (the rule's remainder): what refining the face further buys.
+    pub removable: f64,
 }
 
 impl LaneRun {
@@ -232,6 +248,34 @@ pub(in crate::props) fn face_extent<T: Decide>(
 #[cfg(any(test, feature = "test-support"))]
 static ROUNDS_RUN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
+/// Counts `cells` reads toward [`ROUNDS_RUN`]: a knot-span cell read
+/// at a round is one round of that cell, so a one-cell face read at a
+/// round counts as the whole-face [`Run`] does.
+pub(in crate::props) fn count_cell_rounds(cells: usize) {
+    #[cfg(any(test, feature = "test-support"))]
+    ROUNDS_RUN.fetch_add(cells, core::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cells;
+}
+
+std::thread_local! {
+    /// The work every [`Run`] on this thread has spent, wrapping
+    /// ([`work_spent_by`]).
+    static WORK_SPENT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// **`run`'s answer, and the work its face-lane rounds spent on this
+/// thread**, in [`KERNEL_QUESTION_WORK`]'s unit, whether it answered or
+/// refused: a refusal carries no [`LaneRun::spent`], and a walk charges
+/// its question what a refused call ran. A ringed lane can run past its
+/// window's first round before it refuses ([`Run::ringed`]).
+pub fn work_spent_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
+    let before = WORK_SPENT.with(core::cell::Cell::get);
+    let answer = run();
+    let after = WORK_SPENT.with(core::cell::Cell::get);
+    (answer, after.wrapping_sub(before))
+}
+
 /// `run`'s answer, and the face-lane rounds it ran ([`ROUNDS_RUN`]).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -250,36 +294,30 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// flux width a later round removes (the rule's remainder); everything
 /// else in the width is the part no round removes. The stop is
 /// [`LaneStop::Floor`] once the removable part is at most
-/// [`FLOOR_SHARE`] of the width, [`LaneStop::Wall`] when the next round would pass
-/// [`FACE_WORK_WALL`], and [`LaneStop::Refinable`] otherwise. Both read
-/// the round alone: the work through a round is the sum of its rounds'
-/// costs, which `cost` states without running them, so a window entered
-/// at any round stops exactly where the whole schedule would.
+/// [`FLOOR_SHARE`] of the width, [`LaneStop::Wall`] when the next round
+/// would take the call's rounds past its budget, and
+/// [`LaneStop::Refinable`] otherwise. `cost` states a round's work
+/// without running it, so the call answers what the round after its last
+/// one costs ([`LaneRun::next_cost`]), and a caller resuming the face
+/// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
     window: RoundWindow,
     work: Work,
     cost: &'c dyn Fn(usize) -> usize,
     narrowest: Option<(usize, FaceCutBounds)>,
+    removable: f64,
 }
 
 impl<'c> Run<'c> {
-    /// The call over `window`, its earlier rounds' work already spent.
-    /// `cost(round)` is that round's weighted cell count.
+    /// The call over `window`. `cost(round)` is that round's weighted
+    /// cell count.
     pub(in crate::props) fn enter(window: RoundWindow, cost: &'c dyn Fn(usize) -> usize) -> Self {
-        let mut work = Work::new(FACE_WORK_WALL);
-        for round in 0..window.first {
-            work.spend(cost(round));
-        }
-        debug_assert!(
-            window.first == 0 || work.admits(cost(window.first)),
-            "a window resuming at round {} past the work wall",
-            window.first
-        );
         Self {
             window,
-            work,
+            work: Work::new(window.budget),
             cost,
             narrowest: None,
+            removable: 0.0,
         }
     }
 
@@ -299,7 +337,10 @@ impl<'c> Run<'c> {
     ) -> LaneStop {
         #[cfg(any(test, feature = "test-support"))]
         ROUNDS_RUN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        self.work.spend((self.cost)(round));
+        let cost = (self.cost)(round);
+        self.work.spend(cost);
+        WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(cost)));
+        self.removable = removable;
         let width = bounds.flux.width();
         if self
             .narrowest
@@ -348,18 +389,23 @@ impl<'c> Run<'c> {
         bounds: FaceCutBounds,
     ) -> Option<LaneRun> {
         let rounds = round + 1;
+        let (spent, next_cost, removable) =
+            (self.work.spent(), (self.cost)(round + 1), self.removable);
         if accepted {
             return Some(LaneRun {
                 bounds,
                 round,
                 rounds,
                 end: LaneEnd::Accepted(stop),
+                spent,
+                next_cost,
+                removable,
             });
         }
         let end = match stop {
             LaneStop::Floor => LaneEnd::Floor,
+            _ if round >= self.window.last => LaneEnd::Window,
             LaneStop::Wall => LaneEnd::Wall,
-            LaneStop::Refinable if round >= self.window.last => LaneEnd::Window,
             LaneStop::Refinable => return None,
         };
         let (at, narrowest) = self.narrowest.unwrap_or((round, bounds));
@@ -368,6 +414,9 @@ impl<'c> Run<'c> {
             round: at,
             rounds,
             end,
+            spent,
+            next_cost,
+            removable,
         })
     }
 
@@ -378,17 +427,20 @@ impl<'c> Run<'c> {
     ///
     /// - **Accepted**: rings decided, the round is the answer. A ring
     ///   reading that is [`refinable`] at a round the lane can refine
-    ///   past, inside the window, refines instead — the face's flux
-    ///   needs no later round, but the ring's own enclosure narrows. At
-    ///   any other round, or on any other refusal, the reading stands.
+    ///   past refines instead — the face's flux needs no later round, but
+    ///   the ring's own enclosure narrows. At any other round, or on any
+    ///   other refusal, the reading stands.
     /// - **Not accepted**: [`Run::exit`]'s ladder. The enclosure it
     ///   returns encloses the face's flux only if its rings are holes,
-    ///   so the rings must be decided before it is returned.
+    ///   so the rings must be decided before it is returned; a reading
+    ///   that is [`refinable`] at a round the lane can refine past
+    ///   refines on, past the window's last round if need be, since
+    ///   [`LaneRun`] has no end for an enclosure whose rings are
+    ///   undecided.
     ///
-    /// The escalation stands at a window's last round even with rounds
-    /// left: [`LaneRun`] has no end for an enclosure whose rings are
-    /// undecided, and one would claim them holes
-    /// (`work/quad/a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk.md`).
+    /// "Can refine past" is [`LaneStop::Refinable`]: the next round fits
+    /// the call's budget. A window with no budget past its first round
+    /// ([`RoundWindow::at`]) stands on its ring reading there.
     pub(in crate::props) fn ringed(
         &self,
         round: usize,
@@ -397,24 +449,224 @@ impl<'c> Run<'c> {
         bounds: FaceCutBounds,
         rings: impl FnOnce() -> Result<(), PropsError>,
     ) -> Result<Option<LaneRun>, PropsError> {
+        let refines = |reading: &Result<(), PropsError>| {
+            matches!(reading, Err(PropsError::Escalated { cause, .. })
+                if stop == LaneStop::Refinable && refinable(cause))
+        };
         if accepted {
-            return match rings() {
-                Err(PropsError::Escalated { cause, .. })
-                    if stop == LaneStop::Refinable
-                        && round < self.window.last
-                        && refinable(&cause) =>
-                {
-                    Ok(None)
-                }
-                reading => reading.map(|()| self.exit(round, stop, true, bounds)),
-            };
+            let reading = rings();
+            if refines(&reading) {
+                return Ok(None);
+            }
+            return reading.map(|()| self.exit(round, stop, true, bounds));
         }
         let Some(out) = self.exit(round, stop, false, bounds) else {
             return Ok(None);
         };
-        rings()?;
-        Ok(Some(out))
+        let reading = rings();
+        if refines(&reading) {
+            return Ok(None);
+        }
+        reading.map(|()| Some(out))
     }
+}
+
+/// **Which round each span cell of a face is read at** — the cells in
+/// the face's cell order ([`CellsRun::cells`]).
+#[derive(Clone, Copy, Debug)]
+pub enum CellRounds<'a> {
+    /// Every cell at one round.
+    Every(usize),
+    /// Each cell at its own round, `None` for a cell not read; one slot
+    /// per cell.
+    Each(&'a [Option<usize>]),
+}
+
+impl CellRounds<'_> {
+    /// The round cell `cell` is read at, if it is read.
+    #[must_use]
+    pub fn of(self, cell: usize) -> Option<usize> {
+        match self {
+            Self::Every(round) => Some(round),
+            Self::Each(rounds) => rounds.get(cell).copied().flatten(),
+        }
+    }
+}
+
+/// **One span cell of a face, read at one round**: its share of the
+/// face's flux, which the face sums with its other cells' and its own
+/// rest ([`CellsRun`]).
+#[derive(Clone, Copy, Debug)]
+pub struct CellRead {
+    /// The round it was read at.
+    pub round: usize,
+    /// Its flux enclosure.
+    pub flux: Interval,
+    /// The part of its width a later round removes (the rule's
+    /// remainder).
+    pub removable: f64,
+    /// The work of this round.
+    pub spent: usize,
+    /// The work of its next round.
+    pub next_cost: usize,
+}
+
+impl CellRead {
+    /// **Whether refinement stopped paying on this cell**: the part of
+    /// its width a later round removes is at most [`FLOOR_SHARE`] of it
+    /// ([`LaneStop::Floor`]'s test, read on the cell).
+    #[must_use]
+    pub fn at_floor(&self) -> bool {
+        self.removable * FLOOR_SHARE_INV <= self.flux.width()
+    }
+}
+
+/// **A rectangle face read per knot-span cell** — the cells a call read
+/// and what the face adds whole. The face's flux is its cells' summed
+/// and its `rest`; each cell's enclosure is sound at any round, so the
+/// cells of one face may stand at different rounds.
+///
+/// The cells are the face's knot spans, clipped to its rectangle,
+/// u-major: a cell is a function of its span's ends and its round alone,
+/// so a patch read whole and the same patch split into one face per span
+/// read the same cells (`docs/DESIGN.md` `[topology]`'s C⁰-knot split).
+#[derive(Clone, Debug)]
+pub struct CellsRun {
+    /// One slot per cell: the cells read, `None` for those not asked.
+    pub cells: Vec<Option<CellRead>>,
+    /// The flux the face adds once, whatever its cells' rounds: the
+    /// boundary defect's pad.
+    pub rest: Interval,
+    /// The face's area enclosure, read with a read of every cell (a
+    /// walk refining some keeps the area its first reading read), `None`
+    /// otherwise.
+    pub area: Option<Interval>,
+    /// The face's boundary length (m), over which its extent gate meters
+    /// the area ([`cell_face_extent`]).
+    pub perimeter: f64,
+}
+
+/// **The extent gate of a rectangle face read through its cells**
+/// (`props_quad_face_extent`, [`face_extent`]): the area its reading
+/// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
+/// where a resolution is met, as a whole-face caller asks it of the
+/// round it accepts; a sign walk does not.
+///
+/// # Errors
+///
+/// As [`face_extent`].
+pub fn cell_face_extent<T: Decide>(
+    area: Interval,
+    perimeter: f64,
+    band: Band,
+) -> Result<(), PropsError> {
+    face_extent::<T>(area, perimeter, band)
+}
+
+/// **A rectangle lane once set up**: what [`drive_rounds`] and a
+/// per-cell caller read it through.
+pub(in crate::props) struct CellLane<'l> {
+    /// The cells at the rounds asked.
+    pub(in crate::props) read: &'l dyn Fn(CellRounds<'_>) -> Result<CellsRun, PropsError>,
+    /// The work of the round every cell is read at.
+    pub(in crate::props) cost: &'l dyn Fn(usize) -> usize,
+    /// The gate an accepted enclosure passes ([`face_extent`]), on its
+    /// area.
+    pub(in crate::props) gate: &'l dyn Fn(Interval) -> Result<(), PropsError>,
+}
+
+/// **A rectangle lane's rounds, every cell at one round**: the
+/// [`Run`] a whole-face caller drives, over `window`, asking `accept` of
+/// each round's enclosure (its cells summed with the face's rest).
+pub(in crate::props) fn drive_rounds(
+    lane: &CellLane<'_>,
+    window: RoundWindow,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    let mut run = Run::enter(window, lane.cost);
+    let mut round = run.first();
+    loop {
+        let read = (lane.read)(CellRounds::Every(round))?;
+        let Some(area) = read.area else {
+            unreachable!("a read of every cell reads the area")
+        };
+        let (flux, removable) = read
+            .cells
+            .iter()
+            .flatten()
+            .fold((read.rest, 0.0_f64), |(flux, removable), cell| {
+                (flux + cell.flux, removable + cell.removable)
+            });
+        let bounds = FaceCutBounds { flux, area };
+        let (stop, accepted) = run.ask(round, bounds, removable, accept, || (lane.gate)(area))?;
+        if let Some(out) = run.exit(round, stop, accepted, bounds) {
+            return Ok(out);
+        }
+        round += 1;
+    }
+}
+
+/// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
+const YIELD_BITS: u32 = 3;
+
+/// **What refining a unit buys for its cost** (`[tolerance.measure]`:
+/// a measurement refines where its enclosure is widest): the width its
+/// next round removes per unit of work, kept to three bits of its
+/// mantissa. A walk refines the units it buys most of first
+/// ([`batch_end`]).
+///
+/// Two readings of one geometry agree only to their arithmetic's
+/// rounding (a patch read whole and as its tiles, a face and its mirror
+/// image), so a yield ranked at every bit would order them by that
+/// rounding. Truncated to three bits, two yields an ulp apart share a
+/// rank unless an eighth-of-a-binade edge falls between them: `1.0`
+/// ranks `1.0` and its predecessor `0.9375`. Ranks are therefore equal in
+/// practice across such readings, not by construction; an edge between
+/// two of them splits one rank in two, and each is still taken whole.
+#[must_use]
+pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
+    #[allow(clippy::cast_precision_loss)]
+    let y = removable / next_cost.max(1) as f64;
+    if y.is_finite() && y > 0.0 {
+        f64::from_bits(y.to_bits() & !((1u64 << (52 - YIELD_BITS)) - 1))
+    } else {
+        0.0
+    }
+}
+
+/// **How far a batch runs down units ranked widest first**: over
+/// `units`, `(rank, cost)` pairs sorted by [`yield_rank`] most first, the
+/// count a step refines and the work it takes, for a question that has
+/// spent `spent` and has `left` to spend.
+///
+/// The batch takes the ranks in order while the next rank's whole cost
+/// fits `left`, and stops once it holds as much work as `spent`, so each
+/// step about doubles the question's work and a question takes a number
+/// of steps logarithmic in its budget. A rank is the units of one yield,
+/// taken whole or not at all, so the batch depends on the units' yields
+/// and costs alone, never on their order or on how the surface is cut
+/// into faces. `(0, 0)` where nothing can refine or the best rank does
+/// not fit.
+#[must_use]
+pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, usize) {
+    let target = spent.max(1);
+    let (mut taken, mut end) = (0usize, 0usize);
+    while end < units.len() && taken < target {
+        let rank = units[end].0.to_bits();
+        let width = units[end..]
+            .iter()
+            .take_while(|(y, _)| y.to_bits() == rank)
+            .count();
+        let cost = units[end..end + width]
+            .iter()
+            .fold(0usize, |sum, (_, cost)| sum.saturating_add(*cost));
+        if taken.saturating_add(cost) > left {
+            break;
+        }
+        taken += cost;
+        end += width;
+    }
+    (end, taken)
 }
 
 /// **Whether a later round can decide a ring reading this round left
@@ -432,7 +684,7 @@ impl<'c> Run<'c> {
 /// value, so none decides it; a point or poisoned margin is no
 /// enclosure to narrow. Read off the escalation itself, so a predicate
 /// reaching here that is not enclosure-shaped refines nothing.
-fn refinable(cause: &geom_core::Indeterminate) -> bool {
+pub(super) fn refinable(cause: &geom_core::Indeterminate) -> bool {
     cause.margin.kind() == geom_core::MarginKind::Enclosure && !cause.terminal_sliver
 }
 
@@ -526,7 +778,8 @@ mod tests {
     use geom_core::Bounds;
 
     use super::super::net::PatchRect;
-    use super::super::trimmed::{Curvature, OuterRule};
+    use super::super::test_target;
+    use super::super::trimmed::{OuterRule, PolyChart, Quotient};
     use super::super::{patch, rational, rotational};
     use crate::props::bracket::pt;
     use crate::props::spiric;
@@ -539,27 +792,42 @@ mod tests {
         }
     }
 
-    /// The last round [`Run`] admits under `cost`, run from round 0 with
-    /// a width no round's remainder falls under.
+    use super::super::test_target::CALIBRATING_FACE_WORK;
+
+    /// The last round [`Run`] admits under `cost` within
+    /// [`CALIBRATING_FACE_WORK`], run from round 0 with a width no round's
+    /// remainder falls under.
     fn last_admitted(cost: &dyn Fn(usize) -> usize) -> usize {
-        let mut run = Run::enter(RoundWindow::SCHEDULE, cost);
+        let mut run = Run::enter(RoundWindow::schedule(CALIBRATING_FACE_WORK), cost);
         (0..64)
             .find(|&round| run.stop(round, of_width(1.0), 1.0) == LaneStop::Wall)
             .expect("every lane meets the wall")
     }
 
-    /// **The work wall sits at the composite arm's round 7**, and each
-    /// lane's nominal face reaches the round its own weight buys on it.
-    /// The weights are measured per cell on one box; these rounds are
-    /// what they buy.
+    /// **The calibrating face's work buys the composite arm round 7**, and
+    /// each lane's nominal face the round its own weight buys on it. The
+    /// weights are measured per cell on one box; these rounds are what
+    /// they buy.
     #[test]
-    fn the_work_wall_buys_each_lane_its_measured_rounds() {
+    fn one_budget_buys_each_lane_its_measured_rounds() {
         type Cost<'a> = &'a dyn Fn(usize) -> usize;
-        let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
         let bare: (&[f64], &[f64]) = (&[], &[]);
-        let exact = OuterRule::Exact(Vec::new());
-        let composite = OuterRule::Composite(Box::new(Curvature::of(None, None, None)));
-        let rows: [(&str, Cost<'_>, usize); 12] = [
+        // A rule's cost reads its kind and the bidegree it is handed, not
+        // its chart: any net mints one of each.
+        let kv = geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let corners: Vec<_> = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+            .map(|(x, y)| [pt(x), pt(y), pt(1.0)])
+            .to_vec();
+        let flat = test_target::patch(&kv, &kv, &corners, &[1.0; 4]);
+        let tilted = test_target::patch(&kv, &kv, &corners, &[1.0, 1.0, 2.0, 2.0]);
+        let poly = PolyChart::of(&flat);
+        let unit = Interval::from_bounds(0.0, 1.0);
+        let quotient = Quotient::of(&tilted, unit, unit).unwrap();
+        let exact = OuterRule::Exact(Vec::new(), &poly);
+        let composite = OuterRule::Composite(Box::new(poly.integrand()));
+        let rational = OuterRule::Rational(Box::new(quotient.integrand()));
+        let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
+        let rows: [(&str, Cost<'_>, usize); 14] = [
             (
                 "rational composite",
                 &|r| rational::round_cost(unit, bare, false, r),
@@ -612,33 +880,77 @@ mod tests {
                 &|r| composite.round_cost((5, 2), 0, 3, r),
                 5,
             ),
+            (
+                "trimmed rational (2, 3) chart, 1 image and 3 iso chords (the teapot's spout walls)",
+                &|r| rational.round_cost((2, 3), 1, 3, r),
+                5,
+            ),
+            (
+                "trimmed rational bilinear chart, 1 image and 2 iso chords",
+                &|r| rational.round_cost((1, 1), 1, 2, r),
+                9,
+            ),
         ];
         for (lane, cost, want) in rows {
             assert_eq!(last_admitted(cost), want, "{lane}");
         }
     }
 
-    /// **A window stops where the whole schedule does**: the work a
-    /// round's stop reads is the sum of every round's cost through it,
-    /// which the window entering later spends before its first round.
+    /// **A window's first round runs whatever it costs, and a later one
+    /// only within its budget**: the caller admitted the first, and the
+    /// call answers what the round after its last costs, for the caller
+    /// to admit next.
     #[test]
-    fn a_window_stops_where_the_whole_schedule_does() {
-        let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
-        let cost = |r: usize| rational::round_cost(unit, (&[], &[]), false, r);
-        for first in 0..=7 {
-            let mut run = Run::enter(RoundWindow::at(first), &cost);
-            let want = if first == 7 {
-                LaneStop::Wall
-            } else {
-                LaneStop::Refinable
-            };
-            assert_eq!(run.stop(first, of_width(1.0), 1.0), want, "round {first}");
-        }
+    fn a_windows_budget_admits_its_later_rounds_and_states_the_next() {
+        let cost = |r: usize| 10 << (2 * r);
+        let mut run = Run::enter(RoundWindow::at(3).within(0), &cost);
+        assert_eq!(
+            run.stop(3, of_width(1.0), 1.0),
+            LaneStop::Wall,
+            "round 3 runs past a zero budget, and round 4 does not fit it"
+        );
+        let out = run.exit(3, LaneStop::Wall, false, of_width(1.0)).unwrap();
+        assert_eq!(
+            (out.end, out.spent, out.next_cost, out.removable),
+            (LaneEnd::Window, cost(3), cost(4), 1.0),
+            "the window ended at its last round: {out:?}"
+        );
+        let budget = cost(1) + cost(2);
+        let mut run = Run::enter(RoundWindow::schedule(budget), &cost);
+        let stops: Vec<LaneStop> = (0..2).map(|r| run.stop(r, of_width(1.0), 1.0)).collect();
+        assert_eq!(
+            stops,
+            [LaneStop::Refinable, LaneStop::Wall],
+            "rounds 0 and 1 fit {budget}; round 2 would pass it after both"
+        );
     }
 
     /// **The floor is a removable share of at most 2⁻¹⁰**: a round
     /// whose remainder is that share of its width or less stops there;
     /// one whose remainder is more refines, half its width included.
+    /// **A rank is a truncation, so it has edges**: yields an ulp apart
+    /// share a rank away from an eighth-of-a-binade edge, and differ by
+    /// an eighth across one.
+    #[test]
+    fn a_yield_rank_has_hard_edges_at_eighths_of_a_binade() {
+        let below = f64::from_bits(1.0f64.to_bits() - 1);
+        assert_eq!(yield_rank(1.0, 1), 1.0, "an edge ranks itself");
+        assert_eq!(
+            yield_rank(below, 1),
+            0.9375,
+            "its predecessor ranks an eighth below"
+        );
+        let inside: f64 = 1.0 + 1.0 / 16.0;
+        let next = f64::from_bits(inside.to_bits() + 1);
+        assert_eq!(
+            yield_rank(inside, 1),
+            yield_rank(next, 1),
+            "an ulp apart away from an edge is one rank"
+        );
+        assert_eq!(yield_rank(0.0, 1), 0.0, "nothing removable ranks last");
+        assert_eq!(yield_rank(f64::NAN, 1), 0.0, "no yield ranks last");
+    }
+
     #[test]
     fn the_floor_is_a_removable_share_of_at_most_one_in_1024() {
         let cost = |_: usize| 1;
@@ -648,7 +960,7 @@ mod tests {
             (FLOOR_SHARE * 1.000_01, LaneStop::Refinable),
             (0.5, LaneStop::Refinable),
         ] {
-            let mut run = Run::enter(RoundWindow::SCHEDULE, &cost);
+            let mut run = Run::enter(RoundWindow::schedule(usize::MAX), &cost);
             assert_eq!(
                 run.stop(0, of_width(1.0), removable),
                 want,
@@ -664,7 +976,7 @@ mod tests {
     #[test]
     fn an_unaccepted_call_answers_its_narrowest_round() {
         let cost = |_: usize| 1;
-        let mut run = Run::enter(RoundWindow::SCHEDULE, &cost);
+        let mut run = Run::enter(RoundWindow::schedule(usize::MAX), &cost);
         let widths = [4.0, 1.0, 2.0];
         let removable = [3.0, 0.9, 1e-3];
         let mut out = None;

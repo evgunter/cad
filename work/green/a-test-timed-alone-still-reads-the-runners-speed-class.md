@@ -71,3 +71,5 @@ in an `[ev]` PR.
 **Until Ev rules,** the orchestrator moves only tests the drift names at
 0.33 s or more raw. A test that reads that raw costs at least 0.25 s on
 any runner class.
+
+**A reading from ONEROUND (2026-12-01), for whoever takes this row.** `docs/prompts/implementer-discipline.md` §2 says a fast-set test's cost is "scaled to the median hosted runner by a reference workload timed beside it" (PR 7705). A lane timing tests against the bar on main `ba4085464` found no such scaling in `scripts/check-fast-set-times.py` or `scripts/fast_set_alone.py`: both take the fastest of three alone readings on the gate's own runner, unscaled; and a grep of `scripts/`, `.github/` and `.config/` for "reference workload" and "median hosted" finds nothing. Either the scaling lives somewhere that grep does not reach, or the sentence describes what is not built. Not looked into further. The same lane's anchor between its box and one hosted run was 0.613 (hosted 1.082 s against 1.765 s), and the two hosted readings of one test it had were 1.082 s and 1.329 s, the speed classes this row measures.

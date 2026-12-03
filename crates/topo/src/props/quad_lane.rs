@@ -121,7 +121,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             edges
                 .iter()
                 .map(|e| LoopEdge {
-                    carrier: e.carrier.map_scalar(Interval::from_certified),
+                    carrier: e.carrier.map_scalar(geom_core::lift::Certified),
                     carrier_id: e.carrier_id,
                     t0: Interval::from_certified(e.t0),
                     t1: Interval::from_certified(e.t1),
@@ -157,7 +157,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(Interval::from_certified);
+    let surface = surface.map_scalar(geom_core::lift::Certified);
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
@@ -267,21 +267,17 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => Surface::Torus {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
         },
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
         } => Surface::Spindle {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            sheet,
         },
         _ => return None,
     })
@@ -299,13 +295,11 @@ pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> O
         Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => Curve3::Spiric {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         },
         Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
@@ -511,6 +505,32 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     )
 }
 
+/// **A face's knot-span cells at `rounds`** ([`quad::CellsRun`]): a
+/// described spline face on the rectangle lane, about `centre`; `None`
+/// for every other face, which its lane reads as one cell
+/// ([`cut_face_rounds`]).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    _sense: bool,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    _tol: Tol,
+    rounds: quad::CellRounds<'_>,
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<quad::CellsRun>, PropsError> {
+    let Some(payload) = surface.spline_chart() else {
+        return Ok(None);
+    };
+    let [(outer, hes)] = loops else {
+        return Err(PropsError::QuadratureUnsupported {
+            what: "a ring on a described spline face — the patch lanes read one loop",
+        });
+    };
+    nurbs_face_cells(body, payload, (outer, hes), band, rounds, centre)
+}
+
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
 #[allow(clippy::too_many_arguments)]
 fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
@@ -542,12 +562,28 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
         };
         return nurbs_face(body, payload, outer, hes, band, window, centre, accept);
     }
-    // The structural curved-rim arm: a plane or a cone comes here only
-    // when a spiric or a rational spline rim is on its boundary. A torus
-    // wall a spiric bounds is the rotational lane's, below.
+    // The structural curved-rim arm: a plane comes here only when a
+    // spiric or a rational spline rim is on its boundary, a cone when a
+    // trim its closed form does not read is ([`super::takes_quadrature`]).
+    // A torus wall a spiric bounds is the rotational lane's, below.
     if matches!(surface, Surface::Plane { .. } | Surface::Cone { .. }) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
+    let face = rotational_face(body, surface, sense, loops, centre)?;
+    quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
+}
+
+/// **A curved-cut face on a chart of revolution as the rotational lane
+/// reads it** ([`quad::RotationalFaceQ`]): its chart under `sense`, its
+/// chart term about `centre` (the world origin where `None`) and each
+/// loop's edge terms off its stored pcurves.
+fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    sense: bool,
+    loops: &[super::FlatLoop<T>],
+    centre: Option<Point3<Interval>>,
+) -> Result<quad::RotationalFaceQ, PropsError> {
     let iv = Interval::from_certified;
     let (origin, chart) = match surface {
         Surface::Cylinder { frame, radius, .. } => {
@@ -555,7 +591,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
             (
                 origin,
                 quad::RotationalChartQ::Cylinder {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                 },
             )
         }
@@ -564,23 +600,20 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
             (
                 center,
                 quad::RotationalChartQ::Sphere {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                     outward: sense,
                 },
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             (
                 center,
                 quad::RotationalChartQ::Torus {
-                    major: iv(*major_radius),
-                    minor: iv(*minor_radius),
+                    major: iv(major_radius),
+                    minor: iv(minor_radius),
                     outward: sense,
                 },
             )
@@ -596,7 +629,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     let lifted_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(iv),
+        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
         carrier_id: e.carrier_id,
         t0: iv(e.t0),
         t1: iv(e.t1),
@@ -732,7 +765,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
         }
         terms.push(edges);
     }
-    let face = quad::RotationalFaceQ {
+    Ok(quad::RotationalFaceQ {
         chart,
         chart_term: quad::ChartTermQ {
             closed,
@@ -746,8 +779,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
             },
         },
         loops: terms,
-    };
-    quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
+    })
 }
 
 /// An upper bound on an edge's length: a line's speed `|dir|`, an arc's radius (an
@@ -795,13 +827,14 @@ fn spiric_edge_q(
 ) -> Option<spiric::SpiricEdgeQ> {
     let Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = e.carrier
     else {
         return None;
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     Some(spiric::SpiricEdgeQ {
         centre: rv(center - reference),
@@ -875,8 +908,10 @@ fn spiric_wall_edge(
     })
 }
 
-/// **The curved-rim face lane**: a plane or a cone cap with a
-/// `Curve3::Spiric` or a rational spline rim on its boundary, read at the
+/// **The curved-rim face lane**: a plane cap with a `Curve3::Spiric` or
+/// a rational spline rim on its boundary, or a cone cap with a spiric or
+/// a spline rim, past `geom_brep::props::require_cone_cap`'s gates, read
+/// at the
 /// interval scalar and handed to
 /// [`spiric::rim_face_rounds`] (its module docs carry the formulation,
 /// [`geom_brep::props::rational_rim`]'s a rational rim's). Reached only
@@ -894,7 +929,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<LaneRun, PropsError> {
     let centre = centre.unwrap_or_else(Point3::origin);
     let lift = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(Interval::from_certified),
+        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
         carrier_id: e.carrier_id,
         t0: Interval::from_certified(e.t0),
         t1: Interval::from_certified(e.t1),
@@ -914,6 +949,12 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         Surface::Cone {
             frame, half_angle, ..
         } => {
+            let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
+            geom_brep::props::require_cone_cap(
+                (frame.origin(), frame.axis_unit(), half_angle.get()),
+                &edges,
+                band,
+            )?;
             let (apex, axis) = (frame.origin(), frame.axis());
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
@@ -923,7 +964,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
             let (sin_a, _) =
-                geom_brep::implicit::cone_sin_cos(*half_angle, Interval::from_certified);
+                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -975,9 +1016,10 @@ fn cap_about(
         perimeter += length_bound(e)?;
         if let Some(q) = spiric_edge_q(e, anchor) {
             spirics.push(q);
-        } else if let Curve3::Nurbs(c) = &e.carrier
-            && geom_brep::props::is_rational(c)
-        {
+        } else if let Curve3::Nurbs(c) = &e.carrier {
+            // Every spline, a polynomial one too: at this scalar the
+            // closed form's Gauss rule is rounded, not an enclosure
+            // (`geom_brep::props::closed_segment_term`).
             rationals.push(rational_rim::rational_edge_q(
                 c, e.t0, e.t1, e.forward, anchor,
             )?);
@@ -1079,12 +1121,6 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    if payload.is_placeholder() {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "the mvfs Nurbs placeholder reached the quadrature lane — a \
-                   mid-surgery body has no mass properties (tier 2 refuses it at rest)",
-        });
-    }
     // **The dispatch is by pcurve KIND** (TRIM-2 §8.1): a loop whose
     // every image is an iso class may be a rectangle of its chart, and
     // takes the rectangle certificate below; a loop carrying a `General`
@@ -1098,6 +1134,99 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     {
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
     }
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    let net = patch.net(payload)?;
+    let out = quad::nurbs_patch_face_rounds::<T>(
+        &net,
+        patch.rect.corners(),
+        patch.perimeter,
+        patch.boundary_defect,
+        band,
+        window,
+        accept,
+    )?;
+    // The winding carries the S10 orientation into the flux; the area
+    // is unsigned. It applies at whichever round the window ended: the
+    // turn is a property of the traversal, not of the refinement.
+    Ok(out.map_bounds(|b| FaceCutBounds {
+        flux: patch.turn.signed(b.flux),
+        area: b.area,
+    }))
+}
+
+/// [`nurbs_face`]'s knot-span cells at `rounds` ([`quad::CellsRun`]),
+/// for a face on the rectangle lane; `None` for one its general pcurves
+/// route to the trimmed lane, which reads a face as one cell.
+fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    (outer, hes): (&[LoopEdge<T>], &[HalfEdgeKey]),
+    band: Band,
+    rounds: quad::CellRounds<'_>,
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<quad::CellsRun>, PropsError> {
+    if hes
+        .iter()
+        .filter_map(|he| body.pcurve(*he))
+        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
+    {
+        return Ok(None);
+    }
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    let net = patch.net(payload)?;
+    let mut out = quad::nurbs_patch_face_cells::<T>(
+        &net,
+        patch.rect.corners(),
+        patch.perimeter,
+        patch.boundary_defect,
+        band,
+        rounds,
+    )?;
+    // The winding carries the S10 orientation into every cell's flux and
+    // the face's rest, as into the whole face's ([`nurbs_face`]).
+    for cell in out.cells.iter_mut().flatten() {
+        cell.flux = patch.turn.signed(cell.flux);
+    }
+    out.rest = patch.turn.signed(out.rest);
+    Ok(Some(out))
+}
+
+/// **A face on the rectangle lane, as the lane reads it**: its control
+/// net about the walk's centre, its trim rectangle and the way its loop
+/// walks it, its boundary's metric length and the defect its stored
+/// pcurves leave against the rectangle.
+struct RectanglePatch {
+    control: Vec<[Interval; 3]>,
+    rect: ChartRect,
+    turn: Turn,
+    perimeter: f64,
+    boundary_defect: f64,
+}
+
+impl RectanglePatch {
+    /// The patch net the rectangle lane reads: `payload`'s knots and
+    /// weights over this control net.
+    fn net<'p, T: Decide>(
+        &'p self,
+        payload: &'p geom::NurbsSurface<T>,
+    ) -> Result<PatchNet<'p>, PropsError> {
+        PatchNet::new(
+            payload.knots_u_f64_interim(),
+            payload.knots_v_f64_interim(),
+            &self.control,
+            payload.weights_f64_interim(),
+        )
+    }
+}
+
+/// [`RectanglePatch`] of a face whose half-edges carry iso pcurves.
+fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    outer: &[LoopEdge<T>],
+    hes: &[HalfEdgeKey],
+    centre: Option<Point3<Interval>>,
+) -> Result<RectanglePatch, PropsError> {
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
     let mut boundary_defect = 0.0f64;
     let mut perimeter = 0.0f64;
@@ -1197,31 +1326,13 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
             .collect(),
         centre,
     );
-    let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
-        &control,
-        payload.weights_f64_interim(),
-    )?;
-    let out = quad::nurbs_patch_face_rounds::<T>(
-        &net,
-        rect.corners(),
+    Ok(RectanglePatch {
+        control,
+        rect,
+        turn,
         perimeter,
         boundary_defect,
-        band,
-        window,
-        accept,
-    )?;
-    // The winding carries the S10 orientation into the flux; the area
-    // is unsigned. It applies at whichever round the window ended: the
-    // turn is a property of the traversal, not of the refinement.
-    Ok(out.map_bounds(|b| FaceCutBounds {
-        flux: match turn {
-            Turn::CounterClockwise => b.flux,
-            Turn::Clockwise => -b.flux,
-        },
-        area: b.area,
-    }))
+    })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -1245,6 +1356,16 @@ impl ChartRect {
 enum Turn {
     CounterClockwise,
     Clockwise,
+}
+
+impl Turn {
+    /// A chart-normal flux under the loop's winding: the S10 orientation.
+    fn signed(self, flux: Interval) -> Interval {
+        match self {
+            Self::CounterClockwise => flux,
+            Self::Clockwise => -flux,
+        }
+    }
 }
 
 /// The way a piece runs along its line: with its moving channel or
@@ -1823,6 +1944,58 @@ fn about(control: Vec<quad::RVec3>, centre: Option<Point3<Interval>>) -> Vec<qua
     }
 }
 
+/// **The side a cylinder or sphere face's loops encode, read through the
+/// rotational lane** ([`quad::rotational_material_sign`]), for a face no
+/// closed form reads: its loops' chart images (`loops`, the face walk's
+/// own) and, on the sphere, the poles among `held`, the face's wrap
+/// tips, unless a loop passes a pole (or its incidence is in band).
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] on any other kind; the lane's
+/// own refusals.
+pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    loops: &[super::FlatLoop<T>],
+    held: &[Point3<T>],
+    band: Band,
+) -> Result<geom_brep::props::MaterialSign, PropsError> {
+    let at = |a: Point3<T>, b: Point3<T>| {
+        geom_brep::chart_singularity::vertex_at_singular_point(a, b, band)
+    };
+    // The chart's singular points, north first: a sphere's poles, and
+    // none on a cylinder. Any other kind refuses at `rotational_face`.
+    let poles = match geom_brep::chart_singularity::singular_points(surface)[..] {
+        [(_, north), (_, south)] => {
+            let clear = loops.iter().flat_map(|(edges, _)| edges).all(|e| {
+                [north, south]
+                    .iter()
+                    .all(|&p| at(e.traversal_start(), p) == Ok(false))
+            });
+            let holds = |p| {
+                held.iter()
+                    .map(|&h| at(h, p))
+                    .collect::<Result<Vec<_>, _>>()
+            };
+            match (clear, holds(north), holds(south)) {
+                (true, Ok(n), Ok(s)) => Some([n.contains(&true), s.contains(&true)]),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let face = rotational_face(body, surface, true, loops, None)?;
+    quad::rotational_material_sign::<T>(&face, poles, band)
+}
+
+/// **A carrier as the interval carrier holding it**: every scalar crossed
+/// through its certified enclosure ([`geom_core::lift::Certified`]), the
+/// sealed lift a spiric's ring crosses with.
+pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
+    c.map_scalar(geom_core::lift::Certified)
+}
+
 #[cfg(test)]
 mod tests {
     /// **The spiric arm's builder refuses what its terms cannot read**
@@ -1854,8 +2027,7 @@ mod tests {
                         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                     ),
-                    major_radius: iv(major),
-                    minor_radius: iv(minor),
+                    ring: geom::RingTorus::fixture(iv(major), iv(minor), geom_core::Tol::witness()),
                     offset: iv(0.05),
                 },
                 iv(0.3),
@@ -1961,7 +2133,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds as _, Interval, Point3, Vec3};
 
-        use super::super::{length_bound, plane_cap};
+        use super::super::{cap_about, length_bound, plane_cap};
 
         fn iv(x: f64) -> Interval {
             Interval::point(x)
@@ -2044,7 +2216,8 @@ mod tests {
         /// with it every spiric cap a spline edge closed. The cap is the
         /// census's spiric cap (the torus `R = 2, r = 1` in `x = ½`, over
         /// `[−π/2, π/2]`) closed by that spline; it now forms, its spline
-        /// read in closed form and its perimeter at least its chord's.
+        /// read through the certified lane, as every spline rim is, and
+        /// its perimeter at least its chord's.
         #[test]
         fn the_length_bound_reads_a_spline_edge_so_a_spiric_cap_it_closes_forms() {
             use core::f64::consts::FRAC_PI_2;
@@ -2054,8 +2227,7 @@ mod tests {
                     Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                     Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                 ),
-                major_radius: iv(2.0),
-                minor_radius: iv(1.0),
+                ring: geom::RingTorus::fixture(iv(2.0), iv(1.0), geom_core::Tol::witness()),
                 offset: iv(0.5),
             };
             let (p0, p1) = (spiric.eval(iv(-FRAC_PI_2)), spiric.eval(iv(FRAC_PI_2)));
@@ -2074,9 +2246,112 @@ mod tests {
             let face = plane_cap(&[vec![arc, chord]], Point3::origin())
                 .expect("a spiric cap a spline closes forms");
             assert!(
-                face.spirics.len() == 1 && face.rationals.is_empty() && face.perimeter >= span,
-                "one spiric, the spline in closed form, perimeter {}",
+                face.spirics.len() == 1 && face.rationals.len() == 1 && face.perimeter >= span,
+                "one spiric, the spline enclosed, perimeter {}",
                 face.perimeter
+            );
+        }
+
+        /// A cone as its apex, axis and half-angle.
+        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
+
+        /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
+        /// cap on it: the parabola the plane `z = x + 2` cuts, `P(t) =
+        /// ((t² − 4)/4, t, (t² + 4)/4)` over `t ∈ [0, 2]` as a polynomial
+        /// quadratic with middle control point `mid`, the rim `z = 2` from
+        /// `(0, 2, 2)` to `(−2, 0, 2)`, and the generator back to
+        /// `(−1, 0, 1)`.
+        fn parabola_cap(mid: Point3<f64>) -> (Cone, Vec<LoopEdge<f64>>) {
+            use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+            let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let cone = (frame.origin(), frame.axis_unit(), FRAC_PI_4);
+            let (a, b, c) = (
+                Point3::new(-1.0, 0.0, 1.0),
+                Point3::new(0.0, 2.0, 2.0),
+                Point3::new(-2.0, 0.0, 2.0),
+            );
+            let parabola = Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(
+                        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                    ),
+                    vec![a, mid, b],
+                    vec![1.0; 3],
+                )
+                .unwrap(),
+            ));
+            let rim = Curve3::circle(
+                Point3::new(0.0, 0.0, 2.0),
+                Vec3::unit_z(),
+                2.0,
+                Vec3::unit_x(),
+            );
+            let (dir, len) = geom_core::UnitVec3::chord(a - c);
+            (
+                cone,
+                vec![
+                    LoopEdge::hand_built(parabola, 0.0, 1.0, true, 0, 1),
+                    LoopEdge::hand_built(rim, FRAC_PI_2, PI, true, 1, 2),
+                    LoopEdge::hand_built(Curve3::line(c, dir), 0.0, len, true, 2, 0),
+                ],
+            )
+        }
+
+        /// **A cone cap a polynomial spline bounds is enclosed, and holds
+        /// its closed form.** [`parabola_cap`]'s loop passes the cone cap
+        /// gates, its parabola is read through the certified lane, and
+        /// the axial vector area about the apex, the cap's area times
+        /// `sin α`, holds the projected region's `π − 4/3` (the quarter
+        /// disc of radius 2 less the parabola's lobe).
+        #[test]
+        fn a_cone_cap_a_polynomial_spline_bounds_holds_its_closed_form() {
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let (cone, edges) = parabola_cap(Point3::new(-1.0, 1.0, 1.0));
+            geom_brep::props::require_cone_cap(cone, &[edges.as_slice()], band)
+                .expect("the cap lies on one nappe");
+            let lift = |e: &LoopEdge<f64>| {
+                LoopEdge::hand_built(
+                    e.carrier
+                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                    iv(e.t0),
+                    iv(e.t1),
+                    e.forward,
+                    e.start,
+                    e.end,
+                )
+            };
+            let loops = vec![edges.iter().map(lift).collect::<Vec<_>>()];
+            let face = cap_about(
+                &loops,
+                Point3::origin(),
+                Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
+            )
+            .unwrap();
+            assert!(
+                face.spirics.is_empty() && face.rationals.len() == 1,
+                "the parabola is enclosed, the rim and the generator in closed form"
+            );
+            let (arc_va, _) = rational_vector_area_split(&face.rationals[0], 256);
+            let axial = face.closed_va[2] + arc_va[2];
+            let truth = core::f64::consts::PI - 4.0 / 3.0;
+            assert!(
+                axial.is_certified() && axial.lo() <= truth && truth <= axial.hi(),
+                "{axial:?} ∌ π − 4/3 = {truth}"
+            );
+        }
+
+        /// **A cone cap whose spline's hull crosses the apex refuses**:
+        /// [`parabola_cap`] with the parabola's middle control point moved
+        /// to `z = −3`, where the curve itself dips to `z = −7/9` at
+        /// `s = 4/9`, is no longer held on one nappe by its cover, and the
+        /// gate refuses it before the quadrature.
+        #[test]
+        fn a_cone_cap_whose_spline_hull_crosses_the_apex_refuses() {
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let (cone, edges) = parabola_cap(Point3::new(-1.0, 1.0, -3.0));
+            assert_eq!(
+                geom_brep::props::require_cone_cap(cone, &[edges.as_slice()], band),
+                Err(geom_brep::props::PropsError::NappeSpanning)
             );
         }
     }
@@ -2320,7 +2595,7 @@ mod tests {
             };
             for (key, _) in body.faces() {
                 let face = body.proven_face(key);
-                let surface = face.surface();
+                let surface = face.surface().unwrap();
                 let loops = flat_loops(face).unwrap();
                 let rings = vertex_rings(body, surface, &loops, lane)
                     .unwrap()
@@ -2443,7 +2718,9 @@ mod tests {
                     band,
                     &hook,
                     tol,
-                    RoundWindow::SCHEDULE,
+                    crate::props::FaceRead::Window(RoundWindow::schedule(
+                        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    )),
                     &refs,
                     Some(crate::test_support::pinned_len(tol)),
                 )
@@ -2493,7 +2770,7 @@ mod tests {
             for run in &runs {
                 let centre = corner_of(lane, run);
                 let face = body.proven_face(run.face);
-                let surface = face.surface();
+                let surface = face.surface().unwrap();
                 let loops = face_loops(face).unwrap();
                 let (c, _) = super::super::closed_form(
                     surface,
@@ -3169,7 +3446,9 @@ mod tests {
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,
-                geom_brep::props::quad::RoundWindow::SCHEDULE,
+                geom_brep::props::quad::RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                ),
                 None,
                 None,
             );

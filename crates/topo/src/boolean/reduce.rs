@@ -58,8 +58,9 @@
 //! operand pair before any edge is split: the operand gate
 //! ([`gate_operand_pairs`]: a kind with no wired arm may not enter an
 //! undeclared pair), and the
-//! maximal-faces gate ([`gate_maximal_faces`]: no operand carries two
-//! coplanar neighbours).
+//! maximal-faces gate ([`gate_maximal_faces`]: no operand carries a
+//! pair the merge would glue; the raw-body instruments' gate, since
+//! the public doors take finished operands).
 
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
@@ -69,7 +70,7 @@ use crate::body::Body;
 use crate::boxes;
 use crate::coincidence::{Cited, Cites};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
@@ -77,9 +78,6 @@ use crate::sweep_trace::SweepPairs;
 use crate::validate::decide;
 use crate::vertex_section::{Offset, SectionPlane, VertexRefusal};
 use geom_brep::PlaneDesc;
-use geom_brep::curve_face::circle_roots::CircleRoots;
-use geom_brep::curve_face::plane_crossing::{ConicPlaneMeet, PlaneCrossingLane};
-use geom_brep::roots::Unsettled;
 use geom_brep::sector_shape::{SectorShape, sector_shape};
 use geom_core::Tol;
 
@@ -143,10 +141,9 @@ pub(super) struct ContactAcc {
     /// records cite ([`Backing::Decided`](crate::Backing::Decided) names an index here until
     /// the result's carry renumbers it).
     pending: Vec<PendingRow>,
-    seen_vv: std::collections::BTreeMap<(VertexKey, VertexKey), usize>,
-    seen_ab: std::collections::BTreeMap<(VertexKey, FaceKey), usize>,
-    seen_ba: std::collections::BTreeMap<(VertexKey, FaceKey), usize>,
-    seen_ef: std::collections::BTreeMap<(Operand, EdgeKey, FaceKey), usize>,
+    /// Each row the sweep recorded, by its pair, with its index in
+    /// `records`.
+    seen: std::collections::BTreeMap<[(Operand, super::Cell); 2], usize>,
     /// Every line edge the sweep read lying in a planar face's plane,
     /// whose pieces the face holds are recorded once both directions
     /// have split it ([`settle_in_plane`]).
@@ -162,7 +159,23 @@ pub(super) struct ContactAcc {
     /// ([`crate::face_normal::spline_outward_normal_at`]). The first
     /// placement of a pair is kept.
     pub(super) charts: std::collections::BTreeMap<(Operand, VertexKey, FaceKey), (f64, f64)>,
+    /// The node of an equal cylinder pair's section each vertex the sweep
+    /// recorded at one stands at ([`super::node::NodeTag`]): the node
+    /// pass claims those vertices.
+    nodes: NodeTags,
 }
+
+/// A crossing's node, as the sweep tags it: on the wall face of the edge
+/// it read first, and on the edge's other face where that is a face of
+/// the same wall.
+pub(super) type NodeTagged = (super::node::NodeTag, Option<super::node::NodeTag>);
+
+/// Each vertex the sweep recorded at a node, with its nodes
+/// ([`ContactAcc::tag`]).
+pub(super) type NodeTags = std::collections::BTreeMap<
+    (Operand, VertexKey),
+    std::collections::BTreeSet<super::node::NodeTag>,
+>;
 
 /// **A vertex identity the reduction decided**: one with a margin is a
 /// coincidence, whether or not a surviving record cites it, published
@@ -222,39 +235,36 @@ impl ContactAcc {
     }
     pub(super) fn vv(&mut self, c: VvContact, row: PendingRow) {
         let cites = self.decide(row);
-        record(
-            &mut self.seen_vv,
-            &mut self.records.vv,
-            (c.a, c.b),
-            c,
-            cites,
-        );
+        self.record(c.cells(), cites);
     }
     pub(super) fn vf(&mut self, piercing: Operand, c: VfContact, row: PendingRow) {
         let cites = self.decide(row);
-        let (seen, list) = match piercing {
-            Operand::A => (&mut self.seen_ab, &mut self.records.a_on_b),
-            Operand::B => (&mut self.seen_ba, &mut self.records.b_on_a),
-        };
-        record(seen, list, (c.vertex, c.face), c, cites);
+        self.record(c.cells(piercing), cites);
     }
     /// Records `c`, a piece of an edge of `x_is` lying in a face of the
     /// other operand, citing `cites`.
     fn ef(&mut self, x_is: Operand, c: EfContact, cites: Cites) {
-        let list = match x_is {
-            Operand::A => &mut self.records.a_in_b,
-            Operand::B => &mut self.records.b_in_a,
-        };
-        record(&mut self.seen_ef, list, (x_is, c.edge, c.face), c, cites);
+        self.record(c.cells(x_is), cites);
+    }
+    /// Records `pair`, citing `cites`: or, where it is recorded already,
+    /// adds `cites` to the record there.
+    fn record(&mut self, pair: [(Operand, super::Cell); 2], cites: Cites) {
+        match self.seen.get(&pair) {
+            Some(&i) => {
+                let at = self.records.cites_at_mut(i);
+                *at = at.union(&cites);
+            }
+            None => {
+                self.seen.insert(pair, self.records.len());
+                self.records.push(Cited::new(pair, cites));
+            }
+        }
     }
     /// Whether `vertex` of `x_is` is recorded strictly inside `face` of
     /// the other operand.
     fn rests_in(&self, x_is: Operand, vertex: VertexKey, face: FaceKey) -> bool {
-        match x_is {
-            Operand::A => &self.seen_ab,
-            Operand::B => &self.seen_ba,
-        }
-        .contains_key(&(vertex, face))
+        self.seen
+            .contains_key(&VfContact { vertex, face }.cells(x_is))
     }
     /// The citations of the record placing `vertex` of `x_is` on `face`
     /// of the other operand: strictly inside it, or a tie with one of
@@ -270,12 +280,8 @@ impl ContactAcc {
         face: FaceKey,
         bounding: &std::collections::BTreeSet<VertexKey>,
     ) -> Result<Option<&Cites>, BooleanError> {
-        let (seen, list) = match x_is {
-            Operand::A => (&self.seen_ab, &self.records.a_on_b),
-            Operand::B => (&self.seen_ba, &self.records.b_on_a),
-        };
-        if let Some(&i) = seen.get(&(vertex, face)) {
-            return Ok(Some(&list[i].cites));
+        if let Some(&i) = self.seen.get(&VfContact { vertex, face }.cells(x_is)) {
+            return Ok(Some(self.records.cites_at(i)));
         }
         let mut ties = self.ties(x_is, vertex, bounding);
         let tie = ties.next();
@@ -284,7 +290,7 @@ impl ContactAcc {
                 what: "a vertex is tied to two vertices bounding one face",
             });
         }
-        Ok(tie.map(|c| &c.cites))
+        Ok(tie.map(|c| c.cites))
     }
     /// The vertex-vertex records tying `vertex` of `x_is` to one of
     /// `bounding`, a face's vertices.
@@ -293,8 +299,8 @@ impl ContactAcc {
         x_is: Operand,
         vertex: VertexKey,
         bounding: &'b std::collections::BTreeSet<VertexKey>,
-    ) -> impl Iterator<Item = &'s Cited<VvContact>> + use<'s, 'b> {
-        self.records.vv.iter().filter(move |c| match x_is {
+    ) -> impl Iterator<Item = super::KindRow<'s, VvContact>> + use<'s, 'b> {
+        self.records.vv().filter(move |c| match x_is {
             Operand::A => c.a == vertex && bounding.contains(&c.b),
             Operand::B => c.b == vertex && bounding.contains(&c.a),
         })
@@ -318,6 +324,32 @@ impl ContactAcc {
         core::mem::take(&mut self.charts)
     }
 
+    /// Tags `vertex` of `operand`, and the other operand's `partner` a
+    /// contact the sweep recorded pairs it with, at the node `tags` name:
+    /// one tag for each wall face of the edge the sweep read there.
+    pub(super) fn tag(
+        &mut self,
+        operand: Operand,
+        vertex: VertexKey,
+        partner: Option<VertexKey>,
+        (tag, other): NodeTagged,
+    ) {
+        let sites = [
+            Some((operand, vertex)),
+            partner.map(|p| (operand.other(), p)),
+        ];
+        for site in sites.into_iter().flatten() {
+            let at = self.nodes.entry(site).or_default();
+            at.insert(tag);
+            at.extend(other);
+        }
+    }
+
+    /// The node tags the sweep recorded ([`Self::tag`]), taken out.
+    pub(super) fn take_nodes(&mut self) -> NodeTags {
+        core::mem::take(&mut self.nodes)
+    }
+
     /// The bisector planes the sweep recorded ([`Self::planes`]), taken out.
     pub(super) fn take_planes(
         &mut self,
@@ -328,27 +360,6 @@ impl ContactAcc {
     /// The records, each citing rows of the decisions alongside them.
     pub(super) fn finish(self) -> (ReductionContacts, Vec<PendingRow>) {
         (self.records, self.pending)
-    }
-}
-
-/// Records `c` in `list` under `key`, citing `cites`: or, where `seen`
-/// holds `key` already, adds `cites` to the record there.
-fn record<K: Ord, R>(
-    seen: &mut std::collections::BTreeMap<K, usize>,
-    list: &mut Vec<Cited<R>>,
-    key: K,
-    c: R,
-    cites: Cites,
-) {
-    match seen.get(&key) {
-        Some(&i) => {
-            let at = &mut list[i].cites;
-            *at = at.union(&cites);
-        }
-        None => {
-            seen.insert(key, list.len());
-            list.push(Cited::new(c, cites));
-        }
     }
 }
 
@@ -531,7 +542,7 @@ pub(super) struct UnsupportedPair {
 ///
 /// [`BooleanError::ClassificationInvariant`] for a cylinder face whose
 /// axis is no direction (`boxes::face_box`).
-pub(super) fn first_unsupported_pair<T: Decide + Bounds>(
+pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
     band: Band,
@@ -547,7 +558,7 @@ pub(super) fn first_unsupported_pair<T: Decide + Bounds>(
         let mut offenders: Vec<(FaceKey, geom::SurfaceKind)> = Vec::new();
         for f in body.face_views() {
             let key = f.key();
-            let s = f.surface();
+            let s = f.expect_described();
             if !supported(s) {
                 offenders.push((key, s.kind()));
             }
@@ -561,7 +572,7 @@ pub(super) fn first_unsupported_pair<T: Decide + Bounds>(
         let others: Vec<(FaceKey, geom::SurfaceKind, bvh::Aabb)> = other
             .face_views()
             .map(|f| {
-                let (key, kind) = (f.key(), f.surface().kind());
+                let (key, kind) = (f.key(), f.expect_described().kind());
                 Ok((key, kind, crate::boxes::face_box(other, key, pad, band)))
             })
             .collect::<Result<_, BooleanError>>()?;
@@ -663,7 +674,7 @@ pub(super) fn certified<T: geom_core::Real>(
 /// over the face's extent ([`crate::separating::planar_axis`]), and a
 /// far vertex of `x` takes its side from its own offset, under this
 /// door's name.
-fn vertex_face_side<T: Decide>(
+fn vertex_face_side<T: geom_brep::ScalarLanes>(
     (x, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     (y, face, plane): (&Body<T>, FaceKey, &PlaneDesc<T>),
@@ -732,107 +743,59 @@ fn vertex_refusal(
     }
 }
 
-/// F7: the maximal-faces precondition through the coincidence ladder —
-/// same surface key, or Same±-oriented planes its margins decide one
-/// ([`geom_brep::oriented_plane_eq`]), across any edge ⇒
-/// [`BooleanError::NonMaximalFaces`]; a near-coplanar dihedral surfaces
-/// as the predicate's own typed escalation instead. The ladder reads a
-/// ball about the shared edge's start that holds the edge, so the offset
-/// is the planes' at the edge and the tilt is levered at its reach. It runs
-/// on a finished operand, so every edge it reads holds a certified
-/// carrier.
-pub(super) fn gate_maximal_faces<T: Decide>(
+/// F7: the maximal-faces precondition — tier 3's check 12
+/// ([`crate::merge_faces::unmerged_pairs`]) as a [`BooleanError`]: a
+/// pair the merge would glue is [`BooleanError::NonMaximalFaces`], and
+/// one the merge cannot read surfaces as that reading's typed refusal.
+///
+/// No public boolean door asks it: they take finished operands, which
+/// check 12 has already read. The pipeline's re-entry over cut operands
+/// must not ask it either: a cut-in divides a curved face along a
+/// meridian on purpose, leaving a pair the merge would glue, which the
+/// output stage's own merge glues back. It is the raw-body instruments'
+/// gate (`sweep-testing`'s sweep doors) and the test vocabulary's
+/// (`test_support::maximal_faces_gate`), so a body built by hand below
+/// tier 3 still meets the reading.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<(), BooleanError> {
-    for view in body.edge_views() {
-        let (edge_key, edge) = (view.key(), view.record());
-        let sides = crate::readback::edge_sides_of(body, edge_key, edge);
-        let (f1, f2) = sides.faces();
-        if f1 == f2 {
-            continue; // seam/strut inside one face: not a coplanar PAIR
-        }
-        let (k1, k2) = sides.surfaces();
-        if k1 == k2 {
-            // Same-key CURVED adjacency is the CANONICAL maximal form
-            // (M5 PR 9, C12.5): a periodic wall cannot be one face
-            // without its parameterization cut, so two half-walls
-            // sharing one cylinder key across a meridian strut are
-            // exactly what a maximal-faced curved operand looks like
-            // (the cosurface merge itself KEEPS such a cut). Only the
-            // PLANAR same-key pair is the F7 defect.
-            let planar = matches!(body.proven_face(f1).surface(), geom::Surface::Plane { .. });
-            if planar {
-                return Err(BooleanError::NonMaximalFaces {
-                    operand,
-                    edge: edge_key,
-                });
-            }
-            continue;
-        }
-        let (Some(p1), Some(p2)) = (
-            crate::face_normal::face_plane(body, f1),
-            crate::face_normal::face_plane(body, f2),
-        ) else {
-            continue;
-        };
-        let at = body.resolve_vertex_point(
-            crate::live::proven(&body.half_edges, edge.he_plus, EntityId::HalfEdge).start,
-            crate::live::Proven,
-        );
-        // The ball about the edge's start that holds all of it: out to
-        // its cover's farthest distance from there.
-        let cover = match crate::cover::edge_cover_linked(body, view) {
-            Ok(cover) => Some(cover),
-            Err(crate::cover::EdgeUncovered::Scaffold) => unreachable!(
-                "{operand:?}'s edge {edge_key:?}, read out of its arena, has no certified \
-                 carrier: the operand gate refuses a null edge as scaffolding"
+    use crate::merge_faces::{ContinuationUnread, UnmergedReading};
+    let Some(pair) = crate::merge_faces::unmerged_pairs(body, band, tol)
+        .into_iter()
+        .next()
+    else {
+        return Ok(());
+    };
+    let [f1, f2] = pair.faces;
+    let sides = [(operand, f1), (operand, f2)];
+    Err(match pair.reading {
+        UnmergedReading::Glued => BooleanError::NonMaximalFaces {
+            operand,
+            edge: pair.edge,
+        },
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Undecided { coincidence, .. },
+        )) => BooleanError::CoplanarNeighbours {
+            operand,
+            faces: pair.faces,
+            offset: super::readable_coincidence(coincidence, sides)?,
+        },
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Escalated { rung, diag },
+        )) => BooleanError::plane_identity(rung, diag),
+        UnmergedReading::Unread(ContinuationUnread::Extent(_)) => BooleanError::InvalidInput {
+            operand,
+            what: concat!(
+                crate::merge_faces::extent_unread!("a face's"),
+                ", so whether it continues its neighbour's carrier is unread"
             ),
-            // A carrier whose own reading refuses (a spline net carrying
-            // poison, a datum or a computed point that is not a finite
-            // number), or an end vertex that is not a finite point: the
-            // edge bounds no region, and levers at poison, which the
-            // ladder escalates as its orientation rung's refusal.
-            Err(crate::cover::EdgeUncovered::Carrier(_) | crate::cover::EdgeUncovered::Ends) => {
-                None
-            }
-        };
-        let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::of_cover_from(
-            cover.as_ref(),
-            at,
-        ));
-        // One plane, decided by its margin: a pair the producing op
-        // should have merged (the merge glues what this decides).
-        match geom_brep::oriented_plane_eq(&p1, &p2, &extent, band) {
-            Ok(geom_brep::CarrierRelation::Distinct) => {}
-            Ok(_) => {
-                return Err(BooleanError::NonMaximalFaces {
-                    operand,
-                    edge: edge_key,
-                });
-            }
-            Err(geom_brep::CarrierEqError::Undecided { coincidence, .. }) => {
-                let pair = [(operand, f1), (operand, f2)];
-                return Err(BooleanError::CoplanarNeighbours {
-                    operand,
-                    faces: [f1, f2],
-                    offset: super::readable_coincidence(coincidence, pair)?,
-                });
-            }
-            Err(geom_brep::CarrierEqError::Escalated { rung, diag }) => {
-                return Err(BooleanError::plane_identity(rung, diag));
-            }
-            Err(geom_brep::CarrierEqError::OffRing { torus, refusal }) => {
-                return Err(super::off_ring_torus(
-                    torus,
-                    refusal,
-                    [(operand, f1), (operand, f2)],
-                ));
-            }
-        }
-    }
-    Ok(())
+        },
+        UnmergedReading::Refused(error) => error.into(),
+    })
 }
 
 /// One sweep direction: every edge (fragment) of `x` against the faces
@@ -848,7 +811,7 @@ pub(super) fn gate_maximal_faces<T: Decide>(
 /// splits of `y`'s edges only mint vertices ON existing boundary
 /// (within the pad), so the snapshot boxes stay conservative for the
 /// whole direction.
-fn face_tree<T: Decide + Bounds>(
+fn face_tree<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     faces: &[FaceKey],
     knobs: &SweepKnobs,
@@ -1033,6 +996,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                     tol,
                 )?;
+                let event =
+                    settled_on_locus(event, (x, x_is, edge_key), (y, face), declared, band)?;
                 if !matches!(
                     event,
                     CurvedEvent::None
@@ -1052,7 +1017,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // against the piercing side, and the remainder fragment
                 // is re-queued so the second root of the same span is
                 // found on the next pass.
-                let (t, p, at, on, plane, chart, on_edge) = match event {
+                let (t, p, at, on, plane, chart, on_edge, node) = match event {
                     CurvedEvent::Pierce {
                         t,
                         p,
@@ -1061,7 +1026,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         plane,
                         chart,
                         on_edge,
-                    } => (t, p, at, on, plane, chart, on_edge),
+                        node,
+                    } => (t, p, at, on, plane, chart, on_edge, node),
                     CurvedEvent::Deferred => {
                         deferred.push(DeferredTouch {
                             x_is,
@@ -1094,9 +1060,20 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 match at {
                     FaceContainment::Out => continue,
                     FaceContainment::In => {
-                        let w =
-                            split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
+                        let w = split_logged(
+                            x,
+                            x_is,
+                            edge_key,
+                            t,
+                            node.map(|_| p),
+                            super::Cell::Face(face),
+                            tol,
+                            contacts,
+                        )?;
                         push_vf(contacts, x_is, w, face, on);
+                        if let Some(tags) = node {
+                            contacts.tag(x_is, w, None, tags);
+                        }
                         if let Some(plane) = plane {
                             contacts.planes.insert((x_is, w), plane);
                         }
@@ -1117,8 +1094,16 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         )?;
                     }
                     FaceContainment::OnEdge(ey) => {
-                        let w =
-                            split_at(x, x_is, edge_key, t, super::Cell::Edge(ey), tol, contacts)?;
+                        let w = split_logged(
+                            x,
+                            x_is,
+                            edge_key,
+                            t,
+                            node.map(|_| p),
+                            super::Cell::Edge(ey),
+                            tol,
+                            contacts,
+                        )?;
                         let wy = split_other_at_point(
                             y,
                             x_is.other(),
@@ -1130,6 +1115,9 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             contacts,
                         )?;
                         push_vv(contacts, x_is, w, wy, on);
+                        if let Some(tags) = node {
+                            contacts.tag(x_is, w, Some(wy), tags);
+                        }
                         read_then_requeue(
                             &mut worklist,
                             (x, tips, x_is, edge_key, &edge),
@@ -1155,6 +1143,9 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             contacts,
                         )?;
                         push_vv(contacts, x_is, w, vy, on);
+                        if let Some(tags) = node {
+                            contacts.tag(x_is, w, Some(vy), tags);
+                        }
                         read_then_requeue(
                             &mut worklist,
                             (x, tips, x_is, edge_key, &edge),
@@ -1171,114 +1162,262 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }
                 break 'faces;
             };
-            // Conic carriers against a plane (M5 PR 9): crossing
-            // detection is ROOT-BASED and endpoint-verdict-free — the
-            // splitting lane's C12.1 machinery reused verbatim (a
-            // belly arc crosses between same-side endpoints, which the
-            // endpoint-sign match below cannot see). Every interior
-            // root is examined, and the FIRST one the face does not
-            // place `Out` splits exactly like a proper line crossing;
-            // both fragments re-examine the SAME face, so any other
-            // root is found again on them.
-            //
+            // **The planar lane** (C5's curve × face clause, GERM U4 §2.3):
+            // a line's and a conic's crossings of the face's plane are
+            // `cross`'s answer read through the face's trim
+            // ([`span_verdict`], the one event reading both lanes take).
+            // What differs from the curved lane is the vertex rows (the
+            // plane's vertex-section rule, [`vertex_face_side`]) and the
+            // touch treatment (a touch the face holds is split at its
+            // point, the graze net). A spline's pierce is a proposal,
+            // admitted where it is stored ([`spline_verdict`]); a spiric
+            // has no arm.
+            let curve = certified(x.proven_edge(edge_key))?.clone();
+            let (t0, t1) = curve.params();
+            let carrier = curve.carrier();
+            let surface = y.proven_face(face).expect_described().clone();
+            let read = |which| edge_face_read(x, x_is, &edge, face, declared, which);
+            // A window the face may hold, on a plane: the coincidence of
+            // the span with the plane where a pose rung reads in band, a
+            // root's place or order where the placement does, and the
+            // typed frontier for what the band cannot part
+            // ([`plane_refused`]).
+            let refused = |why| {
+                plane_refused(
+                    why,
+                    |diag| BooleanError::Escalated {
+                        decision: BooleanDecision::of_plane_coincidence(read(
+                            Coincide::EdgeOnPlane,
+                        )),
+                        diag,
+                    },
+                    || BooleanError::CurvedPierceUnsupported {
+                        operand: x_is,
+                        face,
+                        edge: edge_key,
+                        band,
+                    },
+                )
+            };
+            let unstored = |why| crossing_unstored(why, (x_is.other(), face), &door_escalates);
+            if let geom::Curve3::Line(_) = carrier {
+                // **A line**: its ends' sides, read record-aware
+                // ([`vertex_face_side`]: a tip or a vertex the record puts
+                // on the face reads `Zero`), decide its posture, and
+                // `cross` places the one crossing a straddle promises.
+                let side = |w: VertexKey, p: Point3<T>| {
+                    vertex_face_side(
+                        (x, tips),
+                        (w, p),
+                        (y, face, &plane),
+                        (plane.origin, plane.normal),
+                        band,
+                    )
+                };
+                let on_face = |w| move |refusal| vertex_refusal(refusal, (x_is, w), &read, band);
+                let d1 = side(u, pu).map_err(on_face(u))?;
+                let d2 = side(v, pv).map_err(on_face(v))?;
+                match (d1.sign, d2.sign) {
+                    (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
+                        // A proper crossing: where the plane crosses the
+                        // carrier, read off the carrier by `cross` (the
+                        // pose's root, posed from the span's own data), not
+                        // interpolated between the ends' offsets.
+                        let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+                        let answer = geom_brep::curve_face::cross(&span, &surface, band);
+                        let verdict = span_verdict(
+                            (y, x_is.other(), face),
+                            &surface,
+                            &span,
+                            answer,
+                            band,
+                            (&door_escalates, &refused, &unstored),
+                        )?;
+                        match verdict {
+                            SpanVerdict::Pierce { t, p, at, on } => {
+                                if let Some(tr) = trace.as_deref_mut() {
+                                    tr.accept_last();
+                                }
+                                // A line meets a plane once off `Lies`, so
+                                // neither piece meets this face again: the
+                                // pieces requeue from the next face.
+                                split_at_crossing(
+                                    &mut worklist,
+                                    (x, tips, x_is, edge_key, &edge),
+                                    (y, face),
+                                    (t, p, at, on),
+                                    j + 1,
+                                    (&lying_in, declared),
+                                    contacts,
+                                    band,
+                                    tol,
+                                )?;
+                                break 'faces;
+                            }
+                            // The crossing lies on the plane outside the
+                            // trim, or in a window read off the face.
+                            SpanVerdict::Elsewhere | SpanVerdict::OffFace => {}
+                            // **A straddle `cross` answers with no crossing
+                            // fails loud** (U4 §2.3, "The ends"): both ends
+                            // decided past the band on opposite sides, so
+                            // the line's affine offset has a zero strictly
+                            // inside the span, and `cross` answered with no
+                            // window (a windowed answer with no crossing is
+                            // `OffFace`, a window the face may hold refused
+                            // above), no crossing inside the span, or none
+                            // at all. Two certified readings of one fact
+                            // disagree, and neither is picked.
+                            SpanVerdict::NoInterior
+                            | SpanVerdict::Miss
+                            | SpanVerdict::LiesOn
+                            | SpanVerdict::Unsettled
+                            | SpanVerdict::AtApex => {
+                                return Err(BooleanError::ClassificationInvariant {
+                                    what: "a line whose ends straddle a plane face's plane was \
+                                           answered with no crossing strictly inside it and no \
+                                           window",
+                                });
+                            }
+                        }
+                    }
+                    // Endpoint(s) on the face plane: `dovertexonface`
+                    // (steps 2–4, 7–8). An edge lying in the plane
+                    // (Zero, Zero) is read at its ends here, its interior
+                    // events surfacing via the face's neighbour faces
+                    // (module docs); a vertex a later split mints on it is
+                    // read against the face as the ends are (`lying_in`),
+                    // and the pieces the face holds are recorded once both
+                    // directions have split it ([`settle_in_plane`]).
+                    //
+                    // **An end the record puts on the face owns the line's
+                    // meeting there.** A line meets a plane once off
+                    // `Lies`, so with an end read `Zero` that meeting is
+                    // the end's: a root of the carrier's own offset just
+                    // inside the span, within the end's escalation reach
+                    // (a tip, or a vertex recorded on the face whose point
+                    // rounds a hair off the plane), is that end vertex's
+                    // row, never a split beside it. `cross` is not read
+                    // here, so no sliver is cut beside a recorded vertex.
+                    (za, zb) => {
+                        if (za, zb) == (Sign::Zero, Sign::Zero) {
+                            lying_in.push(LyingIn::Plane(face));
+                            // An edge bounding a face glued one carrier with
+                            // this one lies in it as part of the two faces'
+                            // overlap, which the glue records.
+                            if !on_declared_shared_carrier(x, x_is, &edge, face, declared) {
+                                contacts.in_plane.push(InPlane {
+                                    x_is,
+                                    fragment: edge_key,
+                                    mark: contacts.splits.mark(x_is),
+                                    face,
+                                });
+                            }
+                        }
+                        let mut hit = false;
+                        if za == Sign::Zero {
+                            hit |= vertex_on_face(
+                                x_is,
+                                y,
+                                u,
+                                pu,
+                                face,
+                                Some(d1.margin),
+                                contacts,
+                                band,
+                                tol,
+                            )?;
+                        }
+                        if zb == Sign::Zero {
+                            hit |= vertex_on_face(
+                                x_is,
+                                y,
+                                v,
+                                pv,
+                                face,
+                                Some(d2.margin),
+                                contacts,
+                                band,
+                                tol,
+                            )?;
+                        }
+                        if hit && let Some(tr) = trace.as_deref_mut() {
+                            tr.accept_last();
+                        }
+                    }
+                }
+                continue;
+            }
+            // **A curved carrier.** Only the line lane's coplanar arm records
+            // a plane, and a conic's or a spline's pieces are not lines, so
+            // none carries one (`LyingIn`).
+            debug_assert!(
+                !lying_in.iter().any(|l| matches!(l, LyingIn::Plane(_))),
+                "a curved edge carries a plane it lies in"
+            );
             // **The one-sided cover** (C4, as on the curved arm): when an
             // edge's parent carrier is certified to lie in one closed side
             // of this face's plane, a conic on it never crosses the plane,
             // and its residual along the carrier circle is a sinusoid of
             // one sign, zero at most once. An endpoint ON the plane is then
             // the edge's one incidence, a touch, and it takes the endpoint
-            // rows; the root lane, which cannot separate the double root
-            // there from a crossing, is not asked. With no endpoint on the
-            // plane the roots still decide, so a touch in the middle of
-            // the edge keeps their typed refusal.
-            {
-                let curve = certified(x.proven_edge(edge_key))?.clone();
-                let (t0, t1) = curve.params();
-                let lane = geom_brep::curve_face::plane_crossing::plane_crossing_lane(
-                    curve.carrier(),
-                    t0,
-                    t1,
-                    plane.origin,
-                    plane.normal,
-                    band,
-                );
-                // A conic's roots are closed forms; a spline's crossings
-                // are admitted by their checks, each with its reach.
-                let mut reaches = None;
-                let meet = match lane {
-                    PlaneCrossingLane::Line => None,
-                    // A spiric or a spline: its endpoints' sides neither
-                    // find its crossings nor place them. A spline span is
-                    // the curve × face table's ring-composite arm, whose
-                    // crossings take the conic's root rows below.
-                    PlaneCrossingLane::Unlaned => {
-                        let (ts, bounds): (Vec<T>, Vec<_>) =
-                            spline_plane_crossings((x, x_is, edge_key), &curve, (y, face), band)?
-                                .into_iter()
-                                .map(geom_core::solved::Admitted::into_parts)
-                                .unzip();
-                        reaches = Some(bounds);
-                        Some(ConicPlaneMeet::Roots(Ok(ts)))
-                    }
-                    PlaneCrossingLane::Conic(meet) => Some(meet),
+            // rows; the crossing reading, which cannot separate the double
+            // root there from a crossing, is not asked. With no endpoint on
+            // the plane the reading still decides, so a touch in the middle
+            // of the edge keeps its window.
+            let covers = edge_covers(x, x_is, &edge, face, declared);
+            let touch_at_end = if covers.is_empty() {
+                None
+            } else {
+                // One decision per end, in the carrier's own residual: the
+                // sign the cover's side is stated in. It differs from the
+                // offset along the OUTWARD normal only by the face's sense
+                // bit, so whether an end is ON the plane reads the same
+                // either way.
+                let &geom::Surface::Plane { frame, .. } = &surface else {
+                    return Err(BooleanError::ClassificationInvariant {
+                        what: "planar lane: the face's plane resolved above",
+                    });
                 };
-                // Only the line lane's coplanar arm records a plane, and a
-                // conic's pieces are conics, so no conic carries one
-                // (`LyingIn`).
-                debug_assert!(
-                    meet.is_none() || !lying_in.iter().any(|l| matches!(l, LyingIn::Plane(_))),
-                    "a conic edge carries a plane it lies in"
-                );
-                let covers = edge_covers(x, x_is, &edge, face, declared);
-                let touch_at_end = if meet.is_none() || covers.is_empty() {
-                    None
-                } else {
-                    let read = |which| edge_face_read(x, x_is, &edge, face, declared, which);
-                    // One decision per end, in the carrier's own residual:
-                    // the sign the cover's side is stated in. It differs
-                    // from the offset along the OUTWARD normal only by the
-                    // face's sense bit, so whether an end is ON the plane
-                    // reads the same either way.
-                    let &geom::Surface::Plane { frame, .. } = y.proven_face(face).surface() else {
-                        return Err(BooleanError::ClassificationInvariant {
-                            what: "planar lane: the face's plane resolved above",
-                        });
-                    };
-                    let (chart_origin, chart_normal) = (frame.origin(), frame.axis());
-                    let side = |w: VertexKey, p: Point3<T>| {
-                        vertex_face_side(
-                            (x, tips),
-                            (w, p),
-                            (y, face, &plane),
-                            (chart_origin, chart_normal),
-                            band,
-                        )
-                        .map_err(|refusal| vertex_refusal(refusal, (x_is, w), &read, band))
-                    };
-                    let (d1, d2) = (side(u, pu)?, side(v, pv)?);
-                    let (s1, s2) = (d1.sign, d2.sign);
-                    // The off end must lie where a parent's cover puts it.
-                    let off_end_admitted = || {
-                        let off = if s1 == Sign::Zero { s2 } else { s1 };
-                        covers.iter().any(|c| c.admits(off))
-                    };
-                    ((s1 == Sign::Zero) != (s2 == Sign::Zero) && off_end_admitted()).then_some(
-                        if s1 == Sign::Zero {
-                            (true, d1.margin)
-                        } else {
-                            (false, d2.margin)
-                        },
+                let (chart_origin, chart_normal) = (frame.origin(), frame.axis());
+                let side = |w: VertexKey, p: Point3<T>| {
+                    vertex_face_side(
+                        (x, tips),
+                        (w, p),
+                        (y, face, &plane),
+                        (chart_origin, chart_normal),
+                        band,
                     )
+                    .map_err(|refusal| vertex_refusal(refusal, (x_is, w), &read, band))
                 };
-                match meet {
-                    // A line: the endpoint lane below owns it.
-                    None => {}
-                    Some(ConicPlaneMeet::Miss) => continue,
+                let (d1, d2) = (side(u, pu)?, side(v, pv)?);
+                let (s1, s2) = (d1.sign, d2.sign);
+                // The off end must lie where a parent's cover puts it.
+                let off_end_admitted = || {
+                    let off = if s1 == Sign::Zero { s2 } else { s1 };
+                    covers.iter().any(|c| c.admits(off))
+                };
+                ((s1 == Sign::Zero) != (s2 == Sign::Zero) && off_end_admitted()).then_some(
+                    if s1 == Sign::Zero {
+                        (u, pu, d1.margin)
+                    } else {
+                        (v, pv, d2.margin)
+                    },
+                )
+            };
+            let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+            let verdict = if carrier.conic().is_some() {
+                use geom_brep::curve_face::{Crossings, Pose};
+                match geom_brep::curve_face::cross(&span, &surface, band) {
+                    Ok(Crossings {
+                        pose: Pose::Apart, ..
+                    }) => continue,
                     // The conic lies in the face's plane (the pose's
-                    // `Lies`): the line lane's `(Zero, Zero)` posture —
-                    // both endpoints through `vertex_on_face`, the
-                    // interior left to the neighbour faces.
-                    Some(ConicPlaneMeet::InPlane) => {
+                    // `Lies`): the line lane's `(Zero, Zero)` posture, both
+                    // endpoints through `vertex_on_face`, the interior left
+                    // to the neighbour faces.
+                    Ok(Crossings {
+                        pose: Pose::Lies, ..
+                    }) => {
                         let mut hit =
                             vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
                         if v != u {
@@ -1289,333 +1428,151 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         }
                         continue;
                     }
-                    Some(ConicPlaneMeet::Roots(_)) if touch_at_end.is_some() => {
-                        let Some(first_end) = touch_at_end else {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "conic lane: the one-sided touch lost its sides",
-                            });
-                        };
-                        let (first_end, on) = first_end;
-                        let (w, pw) = if first_end { (u, pu) } else { (v, pv) };
-                        if vertex_on_face(x_is, y, w, pw, face, Some(on), contacts, band, tol)?
-                            && let Some(tr) = trace.as_deref_mut()
-                        {
-                            tr.accept_last();
-                        }
-                        continue;
-                    }
-                    Some(ConicPlaneMeet::Roots(Err(fault))) => {
-                        return Err(BooleanError::Escalated {
-                            decision: BooleanDecision::of_conic_root(
-                                fault,
-                                edge_face_read(
-                                    x,
-                                    x_is,
-                                    &edge,
-                                    face,
-                                    declared,
-                                    Coincide::EdgeOnPlane,
-                                ),
-                            ),
-                            diag: fault.diag(),
-                        });
-                    }
-                    Some(ConicPlaneMeet::Roots(Ok(roots))) => {
-                        for (i, &t) in roots.iter().enumerate() {
-                            let p = curve.carrier().eval(t);
-                            let placed = crate::contain::placed_within_reach(
-                                reaches.as_ref().map(|bounds: &Vec<_>| bounds[i]),
-                                band,
-                                |band| contfp_decided(y, face, plane.normal, p, band),
-                                |&(at, _)| on_boundary(at),
-                            )
-                            .map_err(|e| esc(e, x_is.other(), face))?;
-                            let Ok((containment, on)) = placed else {
-                                return Err(beyond_reach((x, x_is, edge_key), face)?);
+                    answer if touch_at_end.is_none() => {
+                        // A tangency window beside an end the face holds
+                        // is that end's ([`end_owned_tangencies`]).
+                        let end_on_face = |end| {
+                            let (w, p) = match end {
+                                geom_brep::curve_pair::SpanEnd::Start => (u, pu),
+                                geom_brep::curve_pair::SpanEnd::Stop => (v, pv),
                             };
-                            if !matches!(containment, FaceContainment::Out)
-                                && let Some(tr) = trace.as_deref_mut()
-                            {
-                                tr.accept_last();
-                            }
-                            match containment {
-                                FaceContainment::Out => {}
-                                FaceContainment::In => {
-                                    let w = split_at(
-                                        x,
-                                        x_is,
-                                        edge_key,
-                                        t,
-                                        super::Cell::Face(face),
-                                        tol,
-                                        contacts,
-                                    )?;
-                                    push_vf(contacts, x_is, w, face, on);
-                                    read_then_requeue(
-                                        &mut worklist,
-                                        (x, tips, x_is, edge_key, &edge),
-                                        y,
-                                        w,
-                                        j,
-                                        &lying_in,
-                                        declared,
-                                        contacts,
-                                        band,
-                                        tol,
-                                    )?;
-                                    break 'faces;
-                                }
-                                FaceContainment::OnEdge(ey) => {
-                                    let w = split_at(
-                                        x,
-                                        x_is,
-                                        edge_key,
-                                        t,
-                                        super::Cell::Edge(ey),
-                                        tol,
-                                        contacts,
-                                    )?;
-                                    let wy = split_other_at_point(
-                                        y,
-                                        x_is.other(),
-                                        ey,
-                                        (p, None),
-                                        super::Cell::Edge(edge_key),
-                                        band,
-                                        tol,
-                                        contacts,
-                                    )?;
-                                    push_vv(contacts, x_is, w, wy, on);
-                                    read_then_requeue(
-                                        &mut worklist,
-                                        (x, tips, x_is, edge_key, &edge),
-                                        y,
-                                        w,
-                                        j,
-                                        &lying_in,
-                                        declared,
-                                        contacts,
-                                        band,
-                                        tol,
-                                    )?;
-                                    break 'faces;
-                                }
-                                FaceContainment::OnVertex(vy) => {
-                                    let w = split_logged(
-                                        x,
-                                        x_is,
-                                        edge_key,
-                                        t,
-                                        Some(y.resolve_vertex_point(vy, crate::live::Proven)),
-                                        super::Cell::Vertex(vy),
-                                        tol,
-                                        contacts,
-                                    )?;
-                                    push_vv(contacts, x_is, w, vy, on);
-                                    read_then_requeue(
-                                        &mut worklist,
-                                        (x, tips, x_is, edge_key, &edge),
-                                        y,
-                                        w,
-                                        j,
-                                        &lying_in,
-                                        declared,
-                                        contacts,
-                                        band,
-                                        tol,
-                                    )?;
-                                    break 'faces;
-                                }
-                            }
-                        }
-                        // No interior root lands in the face:
-                        // endpoint processing only.
-                        let read = |which| edge_face_read(x, x_is, &edge, face, declared, which);
-                        let mut hit = false;
-                        for end in [(u, pu), (v, pv)] {
-                            hit |= read_on_plane(
-                                (x, x_is, tips),
-                                y,
-                                end,
-                                (face, &plane),
-                                &read,
-                                contacts,
+                            vertex_face_side(
+                                (x, tips),
+                                (w, p),
+                                (y, face, &plane),
+                                (plane.origin, plane.normal),
                                 band,
-                                tol,
-                            )?;
-                        }
-                        if hit && let Some(tr) = trace.as_deref_mut() {
-                            tr.accept_last();
-                        }
-                        continue;
+                            )
+                            .is_ok_and(|d| d.sign == Sign::Zero)
+                        };
+                        let answer = end_owned_tangencies(
+                            &span,
+                            (plane.origin, plane.normal),
+                            answer,
+                            end_on_face,
+                            band,
+                        );
+                        Some(span_verdict(
+                            (y, x_is.other(), face),
+                            &surface,
+                            &span,
+                            answer,
+                            band,
+                            (&door_escalates, &refused, &unstored),
+                        )?)
                     }
+                    _ => None,
                 }
-            }
-            let side = |w: VertexKey, p: Point3<T>| {
-                vertex_face_side(
-                    (x, tips),
-                    (w, p),
-                    (y, face, &plane),
-                    (plane.origin, plane.normal),
+            } else {
+                // A spline or a spiric: its endpoints' sides neither find
+                // its crossings nor place them. A spline span is the curve ×
+                // face table's ring-composite arm, read through the trim as
+                // a line's and a conic's answers are. Under the one-sided
+                // touch at an end the found crossings are the cover's to
+                // contradict and are not placed; a window the face may
+                // hold still refuses.
+                let answer = spline_cross(
+                    (x, x_is, edge_key),
+                    (face, &surface),
+                    (
+                        carrier,
+                        match carrier {
+                            geom::Curve3::Nurbs(net)
+                                if {
+                                    let arm = geom_brep::curve_face::route(
+                                        carrier.kind(),
+                                        surface.kind(),
+                                    );
+                                    arm.door == geom_brep::curve_face::Door::SplineComposite
+                                        && arm.implemented
+                                } =>
+                            {
+                                Some(&**net)
+                            }
+                            _ => None,
+                        },
+                        (t0, t1),
+                    ),
+                    super::EdgeCarrierSite::PlanarCrossing,
                     band,
-                )
+                )?;
+                let answer = if touch_at_end.is_some() {
+                    answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
+                        found: Vec::new(),
+                        ..refusal
+                    })
+                } else {
+                    answer
+                };
+                let escalated = |diag| BooleanError::Escalated {
+                    decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
+                    diag,
+                };
+                let SplineRead { verdict, refusal } = if touch_at_end.is_some() && answer.is_ok() {
+                    SplineRead {
+                        verdict: SpanVerdict::NoInterior,
+                        refusal: None,
+                    }
+                } else {
+                    spline_verdict(
+                        (x, x_is, edge_key),
+                        (y, face, &surface),
+                        (carrier, (t0, t1)),
+                        answer,
+                        band,
+                        (&escalated, &escalated),
+                    )?
+                };
+                if let Some(refusal) = refusal {
+                    return Err(refusal);
+                }
+                touch_at_end.is_none().then_some(verdict)
             };
-            let read = |which| edge_face_read(x, x_is, &edge, face, declared, which);
-            let on_face = |w| move |refusal| vertex_refusal(refusal, (x_is, w), &read, band);
-            let d1 = side(u, pu).map_err(on_face(u))?;
-            let d2 = side(v, pv).map_err(on_face(v))?;
-            match (d1.sign, d2.sign) {
-                (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
-                    // Proper plane crossing: locate p on the carrier and
-                    // classify it against the face.
-                    let curve = certified(x.proven_edge(edge_key))?.clone();
-                    let (t0, t1) = curve.params();
-                    let d1 = geom::plane_offset(plane.origin, plane.normal, pu);
-                    let d2 = geom::plane_offset(plane.origin, plane.normal, pv);
-                    let t = t0 + (t1 - t0) * (d1 / (d1 - d2));
-                    let p = curve.carrier().eval(t);
-                    let (containment, on) = contfp_decided(y, face, plane.normal, p, band)
-                        .map_err(|e| esc(e, x_is.other(), face))?;
-                    if !matches!(containment, FaceContainment::Out)
+            match verdict {
+                // The one-sided cover's touch at an end: that end's row.
+                None => {
+                    let Some((w, pw, on)) = touch_at_end else {
+                        return Err(BooleanError::ClassificationInvariant {
+                            what: "planar lane: the one-sided touch lost its sides",
+                        });
+                    };
+                    if vertex_on_face(x_is, y, w, pw, face, Some(on), contacts, band, tol)?
                         && let Some(tr) = trace.as_deref_mut()
                     {
                         tr.accept_last();
                     }
-                    match containment {
-                        FaceContainment::Out => {}
-                        FaceContainment::In => {
-                            let w = split_at(
-                                x,
-                                x_is,
-                                edge_key,
-                                t,
-                                super::Cell::Face(face),
-                                tol,
-                                contacts,
-                            )?;
-                            push_vf(contacts, x_is, w, face, on);
-                            read_then_requeue(
-                                &mut worklist,
-                                (x, tips, x_is, edge_key, &edge),
-                                y,
-                                w,
-                                j + 1,
-                                &lying_in,
-                                declared,
-                                contacts,
-                                band,
-                                tol,
-                            )?;
-                            break 'faces;
-                        }
-                        FaceContainment::OnEdge(ey) => {
-                            let w = split_at(
-                                x,
-                                x_is,
-                                edge_key,
-                                t,
-                                super::Cell::Edge(ey),
-                                tol,
-                                contacts,
-                            )?;
-                            let wy = split_other_at_point(
-                                y,
-                                x_is.other(),
-                                ey,
-                                (p, None),
-                                super::Cell::Edge(edge_key),
-                                band,
-                                tol,
-                                contacts,
-                            )?;
-                            push_vv(contacts, x_is, w, wy, on);
-                            read_then_requeue(
-                                &mut worklist,
-                                (x, tips, x_is, edge_key, &edge),
-                                y,
-                                w,
-                                j + 1,
-                                &lying_in,
-                                declared,
-                                contacts,
-                                band,
-                                tol,
-                            )?;
-                            break 'faces;
-                        }
-                        FaceContainment::OnVertex(vy) => {
-                            let w = split_logged(
-                                x,
-                                x_is,
-                                edge_key,
-                                t,
-                                Some(y.resolve_vertex_point(vy, crate::live::Proven)),
-                                super::Cell::Vertex(vy),
-                                tol,
-                                contacts,
-                            )?;
-                            push_vv(contacts, x_is, w, vy, on);
-                            read_then_requeue(
-                                &mut worklist,
-                                (x, tips, x_is, edge_key, &edge),
-                                y,
-                                w,
-                                j + 1,
-                                &lying_in,
-                                declared,
-                                contacts,
-                                band,
-                                tol,
-                            )?;
-                            break 'faces;
-                        }
-                    }
                 }
-                // Endpoint(s) on the face plane: `dovertexonface`
-                // (steps 2–4, 7–8). An edge lying in the plane
-                // (Zero, Zero) is read at its ends here, its interior
-                // events surfacing via the face's neighbour faces (module
-                // docs); a vertex a later split mints on it is read
-                // against the face as the ends are (`lying_in`), and the
-                // pieces the face holds are recorded once both
-                // directions have split it ([`settle_in_plane`]).
-                (za, zb) => {
-                    if (za, zb) == (Sign::Zero, Sign::Zero) {
-                        lying_in.push(LyingIn::Plane(face));
-                        // An edge bounding a face glued one carrier with
-                        // this one lies in it as part of the two faces'
-                        // overlap, which the glue records.
-                        if !on_declared_shared_carrier(x, x_is, &edge, face, declared) {
-                            contacts.in_plane.push(InPlane {
-                                x_is,
-                                fragment: edge_key,
-                                mark: contacts.splits.mark(x_is),
-                                face,
-                            });
-                        }
+                Some(SpanVerdict::Pierce { t, p, at, on }) => {
+                    if let Some(tr) = trace.as_deref_mut() {
+                        tr.accept_last();
                     }
+                    // Both pieces re-examine the SAME face: a conic meets a
+                    // plane twice, and the other crossing is found again
+                    // on its piece.
+                    split_at_crossing(
+                        &mut worklist,
+                        (x, tips, x_is, edge_key, &edge),
+                        (y, face),
+                        (t, p, at, on),
+                        j,
+                        (&lying_in, declared),
+                        contacts,
+                        band,
+                        tol,
+                    )?;
+                    break 'faces;
+                }
+                // No crossing inside the span lands in the face: endpoint
+                // processing only.
+                Some(SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace) => {
                     let mut hit = false;
-                    if za == Sign::Zero {
-                        hit |= vertex_on_face(
-                            x_is,
+                    for end in [(u, pu), (v, pv)] {
+                        hit |= read_on_plane(
+                            (x, x_is, tips),
                             y,
-                            u,
-                            pu,
-                            face,
-                            Some(d1.margin),
-                            contacts,
-                            band,
-                            tol,
-                        )?;
-                    }
-                    if zb == Sign::Zero {
-                        hit |= vertex_on_face(
-                            x_is,
-                            y,
-                            v,
-                            pv,
-                            face,
-                            Some(d2.margin),
+                            end,
+                            (face, &plane),
+                            &read,
                             contacts,
                             band,
                             tol,
@@ -1625,10 +1582,106 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         tr.accept_last();
                     }
                 }
+                // `Lies` and `Apart` were read off the answer above, and the
+                // plane's reading answers neither an apex nor a frontier
+                // (`plane_refused` refuses where the face may hold a window).
+                Some(
+                    SpanVerdict::Miss
+                    | SpanVerdict::LiesOn
+                    | SpanVerdict::Unsettled
+                    | SpanVerdict::AtApex,
+                ) => {
+                    return Err(BooleanError::ClassificationInvariant {
+                        what: "the planar lane read a class its answer was checked against",
+                    });
+                }
             }
         }
     }
     Ok(())
+}
+
+/// **Splits `edge` of `x` at a crossing of `face` placed in its trim**
+/// (the planar lane's [`SpanVerdict::Pierce`]): at `t` and its point `p`,
+/// landed at `at` (in the face, on an edge of it, or on a vertex) with the
+/// margin `on` that decided a boundary landing. The new vertex is recorded
+/// against the face, the edge or the vertex, and the two pieces are read
+/// and requeued from face index `next_face`.
+///
+/// # Errors
+///
+/// The split's, the partner split's, and the requeue's.
+#[allow(clippy::too_many_arguments)] // one parameter per named duty (worklist, edge, partner, crossing, requeue, sinks, band, tol)
+fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
+    worklist: &mut std::collections::VecDeque<Pending>,
+    (x, tips, x_is, edge_key, edge): (
+        &mut Body<T>,
+        &SlitTips,
+        Operand,
+        EdgeKey,
+        &crate::entity::Edge,
+    ),
+    (y, face): (&mut Body<T>, FaceKey),
+    (t, p, at, on): (T, Point3<T>, FaceContainment, Option<MarginDiag>),
+    next_face: usize,
+    (lying_in, declared): (&[LyingIn], &super::GluedPairs<T>),
+    contacts: &mut ContactAcc,
+    band: Band,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    let w = match at {
+        FaceContainment::Out => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "a crossing placed outside the face's trim was split",
+            });
+        }
+        FaceContainment::In => {
+            let w = split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
+            push_vf(contacts, x_is, w, face, on);
+            w
+        }
+        FaceContainment::OnEdge(ey) => {
+            let w = split_at(x, x_is, edge_key, t, super::Cell::Edge(ey), tol, contacts)?;
+            let wy = split_other_at_point(
+                y,
+                x_is.other(),
+                ey,
+                (p, None),
+                super::Cell::Edge(edge_key),
+                band,
+                tol,
+                contacts,
+            )?;
+            push_vv(contacts, x_is, w, wy, on);
+            w
+        }
+        FaceContainment::OnVertex(vy) => {
+            let w = split_logged(
+                x,
+                x_is,
+                edge_key,
+                t,
+                Some(y.resolve_vertex_point(vy, crate::live::Proven)),
+                super::Cell::Vertex(vy),
+                tol,
+                contacts,
+            )?;
+            push_vv(contacts, x_is, w, vy, on);
+            w
+        }
+    };
+    read_then_requeue(
+        worklist,
+        (x, tips, x_is, edge_key, edge),
+        y,
+        w,
+        next_face,
+        lying_in,
+        declared,
+        contacts,
+        band,
+        tol,
+    )
 }
 
 /// An edge end: the vertex and its point.
@@ -1761,7 +1814,7 @@ struct InPlane {
 /// piece the face holds ends at a vertex no record places on the face, or
 /// at one tied to two vertices bounding it, or where an edge bounding the
 /// face no longer resolves ([`held_at_corners`]).
-fn settle_in_plane<T: Decide>(
+fn settle_in_plane<T: geom_brep::ScalarLanes>(
     [a, b]: [&Body<T>; 2],
     contacts: &mut ContactAcc,
     band: Band,
@@ -2058,7 +2111,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if let Some(tr) = trace.as_deref_mut() {
                 tr.examine((fragment, d.face));
             }
-            match curved_face_arm(
+            let event = curved_face_arm(
                 x,
                 y,
                 d.x_is,
@@ -2072,7 +2125,8 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 contacts,
                 band,
                 tol,
-            )? {
+            )?;
+            match settled_on_locus(event, (x, d.x_is, fragment), (y, d.face), declared, band)? {
                 CurvedEvent::None
                 | CurvedEvent::Lies {
                     recorded: false, ..
@@ -2117,6 +2171,154 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// **A deferral the glue's locus settles**: `event`, the arm's answer
+/// for `x`'s edge against `face`, unless it defers and the edge's touch
+/// reads off the locus its parent was glued `Tangent` along
+/// ([`touch_on_glued_locus`]).
+///
+/// # Errors
+///
+/// As [`touch_on_glued_locus`].
+fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
+    event: CurvedEvent<T>,
+    edge: (&Body<T>, Operand, EdgeKey),
+    on: (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<CurvedEvent<T>, BooleanError> {
+    Ok(match event {
+        CurvedEvent::Deferred => {
+            touch_on_glued_locus(edge, on, declared, band)?.unwrap_or(CurvedEvent::Deferred)
+        }
+        event => event,
+    })
+}
+
+/// **Where a covered edge touches `face`, read off the locus the glue
+/// decided** (C7: the touch the glue already decided is not root-found
+/// again). A parent face of the edge glued `Tangent` with `face` along a
+/// locus ([`super::GluedPairs::tangent_locus`]) carries the edge on a
+/// carrier that meets `face`'s on that locus alone, so the edge meets
+/// `face`'s carrier exactly where it meets the locus. Those meetings are
+/// read as two curves' ([`geom_brep::curve_pair::meet`]), the edge's
+/// span against the locus over a window holding the edge's cover
+/// ([`locus_window`]), and each one strictly inside the edge is placed
+/// in `face`'s trim, every one before any is acted on. The first, in the
+/// reader's order, that lands in the face or on its boundary is the
+/// event: a [`CurvedEvent::Pierce`] the sweep splits the edge at and
+/// records as it records any landing, its fragments read again against
+/// `face` with the minted vertex as an end on the carrier. With every
+/// meeting placed outside the face, the edge meets the face nowhere: no
+/// event.
+///
+/// **The band.** Beside a tangent locus the two carriers part only to
+/// second order, so the edge's residual against `face`'s carrier lies in
+/// the zero band over a strip about the locus, not on the locus alone.
+/// The arms defer a covered edge where their own reading of that
+/// residual reaches the band somewhere inside it, and in one place where
+/// it cannot read it: a crossing count that refuses (an escalation, or a
+/// root door that does not settle) on an edge with no end on the carrier.
+/// Either way, an edge they deferred that meets the locus nowhere is one
+/// the locus does not place, within the strip off the line or unread, and
+/// keeps its deferral, refusing typed as before.
+///
+/// `None`, keeping the caller's deferral, where no covering parent was
+/// glued along a locus, where the meeting does not read (the edge running
+/// along the locus, a meeting at an end of the edge, a refusal of the
+/// meeting reader, an edge carrier with no window), where the edge meets
+/// the locus nowhere, or where a landing is unplaced.
+///
+/// # Errors
+///
+/// A landing's escalation ([`landing`]).
+fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
+    (y, face): (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    use geom_brep::curve_pair::{Hit, Span, meet};
+    let view = x.proven_edge(edge_key);
+    let edge = view.record();
+    let locus = covering_parents(x, x_is, edge, face, declared)
+        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
+    let Some(locus) = locus else {
+        return Ok(None);
+    };
+    let Some(window) = locus_window(&locus, x, view) else {
+        return Ok(None);
+    };
+    let curve = certified(view)?;
+    let Ok(meetings) = meet(
+        &Span::new(curve.carrier(), curve.params()),
+        &Span::new(&locus, window),
+        band,
+    ) else {
+        return Ok(None);
+    };
+    if meetings.shared.is_some() {
+        return Ok(None);
+    }
+    let mut touches = Vec::new();
+    for m in meetings.points {
+        match m.on_a {
+            Hit::On { t, .. } => touches.push((t, m.point)),
+            // A meeting at an end is the end's own incidence, which the
+            // arms read: the deferral stands, and the interior meetings
+            // read beside it are dropped with it.
+            Hit::End(_) => return Ok(None),
+        }
+    }
+    if touches.is_empty() {
+        return Ok(None);
+    }
+    let placed = touches
+        .into_iter()
+        .map(|(t, p)| landing(y, face, p, band).map(|at| (t, p, at)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut event = CurvedEvent::None;
+    for (t, p, at) in placed.into_iter().rev() {
+        event = match at {
+            Landing::Out => event,
+            Landing::Unplaced => return Ok(None),
+            Landing::At(at, on) => CurvedEvent::Pierce {
+                t,
+                p,
+                at,
+                on,
+                plane: None,
+                chart: None,
+                on_edge: None,
+                node: None,
+            },
+        };
+    }
+    Ok(Some(event))
+}
+
+/// **The parameter window of `locus` holding every point of `view`'s
+/// edge**: a closed carrier's whole period; on a line, the range of the
+/// edge's cover along it ([`crate::cover::edge_cover_linked`]), widened on
+/// each side by the radius of the cover's ball, so that an edge square to
+/// the line still spans a stretch of it. `None` for a locus that is neither, or
+/// an edge with no cover.
+fn locus_window<T: Decide>(
+    locus: &geom::Curve3<T>,
+    x: &Body<T>,
+    view: crate::live::EdgeView<'_, T>,
+) -> Option<(T, T)> {
+    if let Some(period) = locus.period() {
+        return Some((T::zero(), period.length()));
+    }
+    let line = locus.as_line()?;
+    let dir = line.dir.get();
+    let cover = crate::cover::edge_cover_linked(x, view).ok()?;
+    let (lo, hi) = cover.range_along(dir);
+    let (_, radius) = cover.ball();
+    let at = (line.origin - Point3::origin()).dot(dir);
+    Some((lo - at - radius, hi - at + radius))
+}
+
 /// The one-sided covers an edge's parent faces hold against `face`
 /// ([`super::GluedPairs::cover`]), one per covering parent.
 fn edge_covers<T: crate::props::AtRestPolicy>(
@@ -2126,14 +2328,27 @@ fn edge_covers<T: crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
 ) -> Vec<super::CoverSide> {
+    covering_parents(x, x_is, edge, face, declared)
+        .map(|(_, cover)| cover)
+        .collect()
+}
+
+/// An edge's parent faces that hold a one-sided cover against `face`,
+/// each with its cover ([`super::GluedPairs::cover`]).
+fn covering_parents<'a, T: crate::props::AtRestPolicy>(
+    x: &'a Body<T>,
+    x_is: Operand,
+    edge: &crate::entity::Edge,
+    face: FaceKey,
+    declared: &'a super::GluedPairs<T>,
+) -> impl Iterator<Item = (FaceKey, super::CoverSide)> + 'a {
     [
         x.face_of_half_edge(edge.he_plus),
         x.face_of_half_edge(edge.he_minus),
     ]
     .into_iter()
     .flatten()
-    .filter_map(|f| declared.cover(x_is, f, x_is.other(), face))
-    .collect()
+    .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
 }
 
 /// **The window past an end of `edge` that lies on a junction's rim**:
@@ -2225,7 +2440,8 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
         .ok_or(BooleanError::ClassificationInvariant {
             what: "a junction's glued face does not resolve",
         })?;
-    let normal = geom_brep::implicit_outward_normal(p_face.surface(), p_face.sense(), p).vec();
+    let normal =
+        geom_brep::implicit_outward_normal(p_face.expect_described(), p_face.sense(), p).vec();
     let end = match geom_core::k_stats::prove(
         "junction_end_which",
         Margin::of((carrier.eval(t1) - p).norm() - (carrier.eval(t0) - p).norm()),
@@ -2253,9 +2469,7 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
     let Some(window) = junction_end_window(&question, band).map_err(refused)? else {
         return Ok(None);
     };
-    if window.pivot > window.order
-        && !junction_end_boundary_clear(y, face, &question, window.spread, band)?
-    {
+    if !junction_end_boundary_clear(y, face, &question, window.spread, band)? {
         return Err(refused(JunctionEndUnsettled::Gap(
             super::JunctionEndGap::NearBoundary,
         )));
@@ -2325,10 +2539,10 @@ const NEAR_PIECE: f64 = 1.25;
 
 /// **Whether `face` is bounded within `spread` of the end by the rim
 /// alone, or by edges leaving the end on its own side**
-/// (`junction_end_boundary_clear`), asked of a window read past the
-/// order's own term, whose spread holds roots of the edge on `face`'s
-/// carrier: the side reading places them off `face` only where nothing
-/// but the rim bounds `face` on the edge's side within the spread.
+/// (`junction_end_boundary_clear`), asked of every window: the side
+/// reading places the roots of the edge on `face`'s carrier inside the
+/// spread off `face` only where nothing but the rim bounds `face` on the
+/// edge's side within the spread.
 ///
 /// - An edge of `face` on the rim's own circle
 ///   ([`geom_brep::curve_face::end_root::is_the_circle`]) is the rim's:
@@ -2349,7 +2563,7 @@ const NEAR_PIECE: f64 = 1.25;
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] for an edge with no
-/// certified carrier.
+/// certified carrier, or a ride along no direction.
 fn junction_end_boundary_clear<T: Decide>(
     y: &Body<T>,
     face: FaceKey,
@@ -2358,9 +2572,10 @@ fn junction_end_boundary_clear<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_core::ladder::{Answering, Climb, Rung, climb};
-    let Some(conormal) = junction_conormal(q) else {
-        return Ok(false);
-    };
+    // `junction_end_window` read a window only under a ride with a side.
+    let conormal = junction_conormal(q).ok_or(BooleanError::ClassificationInvariant {
+        what: "a junction end's window was read under a ride along no direction",
+    })?;
     let (rim, p) = (q.rim, q.p);
     let past = |gap: T| {
         geom_core::k_stats::decide(
@@ -2446,7 +2661,7 @@ fn face_corner_within_pi<T: Decide>(
     let Some(view) = y.face(face) else {
         return Ok(false);
     };
-    let normal = geom_brep::implicit_outward_normal(view.surface(), view.sense(), p).vec();
+    let normal = geom_brep::implicit_outward_normal(view.expect_described(), view.sense(), p).vec();
     for (_, members, _) in view.boundary_by_loop() {
         let n = members.len();
         for i in 0..n {
@@ -2811,11 +3026,9 @@ fn past_the_window<T: geom_core::Real>(
 /// whose carrier is CERTIFIED to lie in one closed side of `face`'s
 /// ([`super::GluedPairs::one_sided`]) — by a verified `Rest` or
 /// continuation (the edge bounds a face on the shared carrier, so it
-/// lies ON that carrier), a verified `Tangent` (the on-carrier locus IS
-/// the verified tangency: the ruling a tangent edge realizes), or a
-/// structural tangency on either operand to a face verified one carrier
-/// with `face` (a flat wall whose fillet strut is tangent to the other
-/// plate's continued corner cylinder) — takes the planar sweep's
+/// lies ON that carrier) or a verified `Tangent` or junction (the
+/// on-carrier locus IS the verified tangency: the ruling a tangent edge
+/// realizes) — takes the planar sweep's
 /// endpoint posture instead of the frontier door. A roots-lane
 /// "tangent" verdict is a band decision and never a source, so a
 /// graze within the band keeps the frontier. The cover records
@@ -2876,10 +3089,9 @@ fn past_the_window<T: geom_core::Real>(
 /// that definitely crosses a cylinder WALL, a SPHERE, a TORUS or a CONE
 /// inside that face's trim is no longer the frontier. Its crossing
 /// parameters are the same certified roots the ray lane has always
-/// solved, through the line × quadric door
-/// ([`geom_brep::curve_face::line_quadric::line_quadric_roots`]): the
-/// quadratic on a wall and on a sphere, the quartic on a torus, the
-/// cone's quadric form —
+/// solved, read off the crossing reading
+/// ([`geom_brep::curve_face::cross()`]): the quadratic on a wall and on
+/// a sphere, the quartic on a torus, the cone's quadric form —
 /// taken over the edge's own span instead of a ray's forward half; on
 /// a torus or a cone the roots are consulted for every endpoint-sign
 /// pattern, since the residual is not convex along a line and no
@@ -2957,7 +3169,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
     let (edge_key, edge) = (view.key(), view.record());
-    let surface = y.proven_face(face).surface().clone();
+    let surface = y.proven_face(face).expect_described().clone();
     let frontier = || BooleanError::CurvedPierceUnsupported {
         operand: x_is,
         face,
@@ -3023,7 +3235,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         && matches!(surface, geom::Surface::Cylinder { .. })
         && let Some(event) = factored_crossing::factored_crossing(
             (x, x_is),
-            (edge, curve.carrier(), curve.params()),
+            (edge_key, edge, curve.carrier(), curve.params()),
             [(u, pu), (v, pv)],
             (&mut *y, face),
             declared,
@@ -3035,35 +3247,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     {
         return Ok(event);
     }
-    // Conic carriers: a CIRCLE carrier gets a definite-miss verdict in
-    // closed form, and the verdict is the edge's ARC, not the carrier
-    // it rides. Two enclosures of the residual are folded, and the
-    // better one decides:
-    //
-    // - **the carrier's**: the residual over the WHOLE circle is a
-    //   degree-≤2 trigonometric polynomial against a sphere/cylinder,
-    //   so its range has exact amplitude bounds
-    //   (`geom_brep::circle_residual_extremes`). Tight for a full-turn
-    //   edge; for a short arc it answers about geometry the edge does
-    //   not occupy, which is what made a corner round's carrier — not
-    //   its arc — decide a cut (#347).
-    // - **the arc's**: the residual is SAMPLED across the arc at
-    //   `geom_brep::ARC_RESIDUAL_SAMPLES` steps and the sample hull is
-    //   widened by one sub-arc's chord-dip charge — a smooth function
-    //   stays within `|F″|·h²/8` of the chord of a sub-arc of width
-    //   `h` (`geom_brep::circle_arc_residual_range`). Tight for a
-    //   short arc, useless for a full turn, and it is what gives the
-    //   torus a verdict at all: the torus's composed residual has no
-    //   harmonic form, so the sampled enclosure is the only one it
-    //   has, on the arc and on the whole turn alike.
-    //
-    // Both are valid enclosures of the ARC's range, so the clearance
-    // margin is the larger of the two one-sidedness margins: definitely
-    // one-sided — the arc strictly outside, or strictly inside — means
-    // no wall crossing (meters). Anything else keeps the typed frontier
-    // door, and an in-band clearance escalates (two-tolerance on the
-    // arm, definite ones included). The rung is the CONIC's: an ellipse
-    // reads the same two enclosures (`geom::Conic`).
+    // Conic carriers: a COVERED arc reads its posture off its pose (the
+    // covered rung below); an uncovered one takes the endpoint arms, as
+    // a line does, and `cross` decides it there.
     let side = |p: Point3<T>| {
         geom_core::k_stats::decide_reported(
             "bool_vertex_face_side",
@@ -3071,64 +3257,24 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             band,
         )
     };
-    // **An uncovered arc with an end ON the carrier is never asked its
-    // clearance.** Its residual is exactly zero at that end, so its true
-    // one-sidedness margin is at most zero and the clearance can never
-    // read `Positive`, the one answer that returns early. Every other
-    // answer an uncovered arc against these kinds can get (`Zero`,
-    // `Negative`, escalated) falls through to the endpoint arms below.
-    // So asking would decide nothing. What it would RECORD is the
-    // sampled enclosure's own chord-dip charge, read as `−charge` about
-    // that zero end: a margin of the enclosure, not of the geometry,
-    // ε-independent and micrometres small, which the K telemetry reads as
-    // a feature crowding its floor. That is the split fragment of a
-    // carved sphere's meridian, ending on the cut. The endpoint sides
-    // are therefore decided first, here, and handed to the endpoint arms
-    // rather than decided twice. A held escalation surfaces where it
-    // always did, in those arms. It is dropped only when the clearance
-    // reads definitely clear, which an in-band end cannot let happen.
-    let early_ends = (!covered
-        && matches!(
-            curve.carrier(),
-            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
-        )
-        && matches!(
-            surface,
-            geom::Surface::Torus { .. }
-                | geom::Surface::Sphere { .. }
-                | geom::Surface::Cylinder { .. }
-                | geom::Surface::Cone { .. }
-        ))
-    .then(|| (side(pu), side(pv)));
-    let zero = |d: &Result<geom_core::Decided, _>| matches!(d, Ok(d) if d.sign == Sign::Zero);
-    let end_on_carrier = early_ends
-        .as_ref()
-        .is_some_and(|(d1, d2)| zero(d1) || zero(d2));
     match ((curve.carrier()).conic(), curve.carrier()) {
         (None, geom::Curve3::Line(_)) => {}
-        (Some(conic), _) => 'clearance: {
-            if end_on_carrier {
-                break 'clearance;
-            }
+        (Some(_), _) => {
             // **The carrier-identity rung, consulted FIRST.** An edge
             // bounding a face whose carrier the door verified to BE
             // `face`'s carrier lies on `face`'s carrier identically, so
-            // its clearance is zero by that certificate — not by an
-            // enclosure. The enclosures below cannot say so: the
-            // sampled one is `±charge` about an identically-zero
-            // residual and reads definitely negative by construction,
-            // and the harmonic one has no torus form. Reading the
-            // certificate first is what lets a coincident pair reach
-            // the one-sided cover rung at all.
+            // its posture is the zero one by that certificate, read
+            // before any reading of the geometry, which is what lets a
+            // coincident pair reach the one-sided cover rung whatever
+            // its pose reads of the stored carriers.
             let on_carrier = on_declared_shared_carrier(x, x_is, edge, face, declared);
             // **A covered arc lying on a carrier its parents are all
             // decided distinct from is an ON event first**, the
             // uncovered `(Zero, Zero)` arm's `LiesOn` lane: a seam's
             // rim lies on the partner's carrier, and the cover must not
-            // pre-empt the lane that places it. The sampled clearance
-            // below reads an identically-zero residual as definitely
-            // negative, which under a cover is the frontier, and the
-            // roots that answer `LiesOn` sit behind the uncovered arm.
+            // pre-empt the lane that places it: the cover's zero
+            // posture below reads ends and an interior, not the arc
+            // lying on the carrier.
             if covered && !on_carrier {
                 let (t0, t1) = curve.params();
                 if let Ok(SpanVerdict::LiesOn) = wall_crossing(
@@ -3156,21 +3302,51 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     return lying_on(&arc, y, contacts)?.ok_or_else(frontier);
                 }
             }
+            // **The covered arc's posture, read off its crossing
+            // reading** ([`covered_posture`]): clear is no event; the
+            // zero posture is the covered rung below; a crossing, which
+            // the cover rules out, the frontier; a pose rung in its gap
+            // the coincidence the cover's posture cannot call; any other
+            // refusal keeps the door. An uncovered arc reads no posture
+            // here: the root lanes below decide it, and the pose's
+            // `Apart` is their miss.
+            //
+            // A method's sign in band, gap included, is the zero posture:
+            // the cover certifies the residual one-signed, so it is a
+            // touch or a miss, never a crossing. The rung below then
+            // records no incidence a miss would not: each endpoint is read
+            // by its own side (`bool_vertex_face_side`: on the carrier its
+            // containment, off on the cover's side no event, off on the
+            // other the frontier), and an interior it cannot see is
+            // deferred to the fragments both member orders leave
+            // ([`settle_deferred`]), where a pair nothing split refuses
+            // typed. So a near miss never builds a different body; where
+            // nothing settles it, it refuses where a miss would build
+            // (`work/germ/a-covered-near-miss-no-vertex-splits-refuses-where-a-miss-builds.md`).
             let clearance = if on_carrier {
-                Ok(Sign::Zero)
+                Some(Ok(Sign::Zero))
+            } else if covered {
+                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+                Some(
+                    match covered_posture(
+                        &span,
+                        geom_brep::curve_face::cross(&span, &surface, band),
+                        !curve.carrier().is_curved(),
+                        band,
+                    ) {
+                        CoveredPosture::Sign(sign) => Ok(sign),
+                        CoveredPosture::InBand(diag) => Err(diag),
+                        CoveredPosture::Frontier => return Err(frontier()),
+                        CoveredPosture::Fault(what) => {
+                            return Err(BooleanError::ClassificationInvariant { what });
+                        }
+                    },
+                )
             } else {
-                conic_clearance(&surface, &conic, curve.params(), band).ok_or_else(frontier)?
+                None
             };
             match clearance {
-                Ok(Sign::Positive) => return Ok(CurvedEvent::None),
-                // The cone's clearance bounds the residual's magnitude from
-                // BELOW only (`conic_clearance`), so a reading short of
-                // clear is not the touch the covered arm reads it as.
-                Ok(Sign::Zero | Sign::Negative) | Err(_)
-                    if covered && !on_carrier && matches!(surface, geom::Surface::Cone { .. }) =>
-                {
-                    return Err(frontier());
-                }
+                Some(Ok(Sign::Positive)) => return Ok(CurvedEvent::None),
                 // The one-sided cover rung: a covered zero-clearance
                 // circle takes the planar sweep's endpoint posture —
                 // each endpoint's own side decides its treatment
@@ -3232,7 +3408,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // strictly inside, at one point or several, and its
                 // fragments are read again once both directions have split
                 // it.
-                Ok(Sign::Zero) if covered => {
+                Some(Ok(Sign::Zero)) if covered => {
                     let inside = interior(
                         on_carrier,
                         (x, edge_key, edge),
@@ -3295,19 +3471,15 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         .ok_or_else(frontier);
                 }
                 // **The circle × sphere, × cylinder, × cone and × torus
-                // root lanes.** An arc the enclosures could not clear
-                // against one of those kinds takes the same endpoint-sign arms as
-                // a line below, and the certified roots of
-                // [`geom_brep::curve_face::conic_quadric`] / [`geom_brep::curve_face::circle_torus`]
-                // decide every one of them through [`wall_crossing`].
-                // Those arms never read convexity for a circle (the
-                // same-side pairs go to the roots, as a torus's do), so
-                // nothing they conclude rests on the carrier being
-                // straight. An
-                // ESCALATED clearance goes the same way: the enclosures
-                // are a shortcut in front of the roots, and a margin in
-                // their escalation gap says only that the shortcut did
-                // not decide — the roots still can.
+                // root lanes.** An uncovered arc against one of those
+                // kinds takes the same endpoint-sign arms as a line
+                // below, and `cross` decides every one of them through
+                // [`wall_crossing`], its pose's `Apart` (the clearance
+                // cull its first stage) the miss. Those arms never read
+                // convexity for a circle (the same-side pairs go to the
+                // roots, as a torus's do), so nothing they conclude rests
+                // on the carrier being straight. An uncovered arc on the
+                // carrier by a declaration takes them too.
                 //
                 // **Only an UNCOVERED circle falls through.** The
                 // one-sided cover arms below rest on a line's separation
@@ -3315,7 +3487,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // returned above — keeps the frontier door here rather
                 // than reaching them. That makes those arms structurally
                 // line-only, which they assert.
-                Ok(Sign::Zero | Sign::Negative) | Err(_)
+                None | Some(Ok(Sign::Zero))
                     if !covered
                         && matches!(
                             surface,
@@ -3324,29 +3496,19 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 | geom::Surface::Cylinder { .. }
                                 | geom::Surface::Cone { .. }
                         ) => {}
-                // Uncovered, an arc reaching here with a decided
-                // clearance is against a kind with no root lane; covered,
-                // it definitely crosses. The frontier door either way.
-                Ok(Sign::Zero | Sign::Negative) => return Err(frontier()),
-                // An uncovered ESCALATED clearance cannot reach here: a
-                // plane face never reaches this arm (`face_plane` routes it
-                // to the planar lane first), and NURBS and `Approx` have no
-                // clearance enclosure, so they returned the frontier before
-                // deciding one. The four kinds left are the arm above's.
-                // Reaching here is a dispatch desync.
-                Err(_) if !covered => {
-                    return Err(BooleanError::ClassificationInvariant {
-                        what: "an uncovered arc's escalated clearance reached the covered \
-                               arm: the circle rung's kinds and its root lanes disagree",
-                    });
-                }
+                // Uncovered, an arc reaching here is against a kind with
+                // no root lane (a plane face never reaches this arm:
+                // `face_plane` routes it to the planar lane first);
+                // covered, its pose crosses the carrier. The frontier
+                // door either way.
+                None | Some(Ok(Sign::Zero | Sign::Negative)) => return Err(frontier()),
                 // A declared pair's declaration is spent here. An
                 // undeclared one, declared `Rest` on this face's
                 // carrier, is on it by the carrier-identity rung above,
                 // and takes the covered arm, whose endpoint sides then
                 // refuse the same in-band pose: no declaration settles
                 // it.
-                Err(diag) => {
+                Some(Err(diag)) => {
                     let which = Coincide::ArcOnCoveredFace;
                     return Err(BooleanError::coincidence(which, read(which), diag));
                 }
@@ -3393,10 +3555,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let which = Coincide::VertexOnCurvedFace;
         BooleanError::coincidence(which, read(which), diag)
     };
-    let (d1, d2) = match early_ends {
-        Some((d1, d2)) => (d1.map_err(on_face)?, d2.map_err(on_face)?),
-        None => (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?),
-    };
+    let (d1, d2) = (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?);
     let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
     match (s1, s2) {
         // The one-sided cover rung: a covered line with endpoint(s) ON
@@ -3555,6 +3714,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: None,
+                    node: None,
                 }),
                 // A span lying on the surface cannot be off it at one
                 // end, and a definite miss cannot hold a zero endpoint:
@@ -3568,21 +3728,24 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // ([`Placement::undeclared_no_interior`]), over this
                     // span's one ON end.
                     //
-                    // Under `OffFace` the ON end cannot place In, OnEdge
-                    // or OnVertex on THIS face, so the two reads cannot
-                    // disagree. The end is a meeting of the span with the
-                    // carrier, so its piece never clears and it lies in a
-                    // cluster, within `ℓ + |d(m)|` of the ball's foot:
-                    // `escalate` inside the ball. Every vertex and edge
-                    // of the face was decided farther from the foot than
-                    // the ball's radius, so each is more than `escalate`
-                    // from the end, beyond the band an On answer needs.
-                    // In would contradict the same door's
-                    // (`curved_face_placement`) `Out` at the foot across a
-                    // disc of the carrier no boundary enters. The one
-                    // `Recorded` left is the face-free vertex hit, a
-                    // sibling face's incidence, which records here as it
-                    // would there.
+                    // Under `OffFace` every window `cross` refused was
+                    // read off the face ([`super::face_reading`]), and
+                    // the ON end's own meeting is read as `NoInterior`'s.
+                    // An ON end inside a window cannot place In, OnEdge or
+                    // OnVertex on THIS face, so the two reads cannot
+                    // disagree: the end is a meeting of the span with the
+                    // carrier, so no piece holding it clears, and it lies
+                    // in one of the window's clusters, within
+                    // `ℓ + |d(m)|` of that cluster's foot: `escalate`
+                    // inside its ball. Every vertex and edge of the face
+                    // was decided farther from the foot than the ball's
+                    // radius, so each is more than `escalate` from the
+                    // end, beyond the band an On answer needs. In would
+                    // contradict the same door's (`curved_face_placement`)
+                    // `Out` at the foot across a disc of the carrier no
+                    // boundary enters. The one `Recorded` left is the
+                    // face-free vertex hit, a sibling face's incidence,
+                    // which records here as it would there.
                     let mut ends = [None, None];
                     for (i, (on, w, pw, m)) in
                         [(s1 == Sign::Zero, u, pu, m1), (s2 == Sign::Zero, v, pv, m2)]
@@ -3618,11 +3781,11 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   span was placed outside the trim, and each root at an end is
         //   that end's own incidence. So the ends decide, under the same rule as the
         //   mixed-sign arm ([`Placement::undeclared_no_interior`]).
-        // - **`OffFace`**: every meeting of the span with the carrier, the
-        //   ends' among them, lies off this face whether or not the edge
-        //   lies on the carrier, so the ends decide under the same rule.
-        //   Neither end can place on this face against the verdict (the
-        //   mixed-sign arm above says why).
+        // - **`OffFace`**: every window `cross` refused was read off this
+        //   face by the face reading's clusters, and every meeting it
+        //   found is an end's or was placed outside the trim, so the ends
+        //   decide under the same rule. Neither end can place on this face
+        //   against the verdict (the mixed-sign arm above says why).
         // - **`LiesOn`: a circle or ellipse arc lying on the carrier**,
         //   exactly on by the conic root doors; **`Constant`: a ruling
         //   lying on a wall**, its residual decided Zero at both ends and
@@ -3721,13 +3884,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // straddle off this face ([`SpanVerdict::Elsewhere`]) is no
         // event here; a `NoInterior` that does not — no root inside the
         // span, or one at an end the endpoint signs call definite —
-        // CONTRADICTS the straddle, so it keeps the door rather than
-        // reporting no event: a contradiction between two certified
-        // predicates is exactly what must not be resolved by picking
-        // one.
+        // CONTRADICTS the straddle and fails loud ([`straddle_event`]).
         (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
             let (t0, t1) = curve.params();
-            match wall_crossing(
+            let verdict = wall_crossing(
                 y,
                 face,
                 x_is.other(),
@@ -3737,27 +3897,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 t1,
                 band,
                 &escalate,
-            )? {
-                SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
-                    t,
-                    p,
-                    at,
-                    on,
-                    plane: None,
-                    chart: None,
-                    on_edge: None,
-                }),
-                // The straddle's crossing, found and certified OFF this
-                // face: every root inside the span is on the carrier
-                // outside the trim, and both ends are definitely off the
-                // carrier, so the span meets this face nowhere. Where the
-                // crossing's incidence lives — a sibling face on the same
-                // carrier, or no face of this operand — is that face's
-                // pair, not this one.
-                SpanVerdict::Elsewhere => Ok(CurvedEvent::None),
-                SpanVerdict::AtApex => Err(at_apex()),
-                _ => Err(frontier()),
-            }
+            )?;
+            straddle_event(verdict, frontier, at_apex)
         }
         // **Both endpoints on one side of a TORUS or a CONE, or of
         // anything along a CIRCLE: the roots decide, with no endpoint
@@ -3804,6 +3945,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: None,
+                    node: None,
                 }),
                 SpanVerdict::NoInterior
                 | SpanVerdict::Elsewhere
@@ -3817,225 +3959,78 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // sphere — the torus and every circle took the arm above), so
         // its maximum is at an endpoint — definitely no wall crossing.
         (Sign::Negative, Sign::Negative) => Ok(CurvedEvent::None),
-        // Both outside: clear through a DIVISION-FREE lower bound on
-        // the span minimum of the convex residual. Division-free is a
-        // hard requirement, not a preference: the original
-        // parabola-vertex formula divided by the transverse direction
-        // norm, which is 0/0 on an axis-parallel edge — and the
-        // IDEALIZED sweep examines exactly those at distance, so the
-        // poison took the whole op with it.
-        //
-        // **The vertex is CLAMPED to the segment, and that is what the
-        // bound buys.** Write `q = f″·Δt²` and `m = f(t₁) − f(t₀)`,
-        // both metres. For a convex quadratic the interior minimum
-        // exists only when the vertex lies inside the span, which is
-        // exactly `|m| < q/2`; outside that the function is monotone
-        // and its minimum IS an endpoint. So the dip below the
-        // endpoint chord is
-        //   dip = (q/2 − |m|)² / (2q)   when |m| < q/2,  else 0
-        // and since `(q/2 − |m|) ≤ q/2` the quotient is at most
-        // `(q/2 − |m|)/4`. Taking that as the charge keeps the whole
-        // computation in `max` and `min`:
-        //   dip ≤ max(0, q/2 − |m|) / 4
-        // — no division, EXACTLY ZERO when the vertex is outside the
-        // segment, and exact again at the centred vertex (`m = 0`
-        // gives `q/8`, the true worst case).
-        //
-        // Between those two it is loose, and the looseness is worth
-        // stating truthfully rather than flatteringly: the ratio of
-        // charge to true dip is `q / (2(q/2 − |m|))`, which is 1 at
-        // `m = 0`, 4 at `m = 3q/8`, and UNBOUNDED as `|m|` approaches
-        // `q/2`. What stays bounded is the ABSOLUTE charge, which
-        // vanishes linearly there — so the multiplicative claim fails
-        // exactly where the quantity being multiplied is going to
-        // zero, and the bound never charges more than `q/8`.
-        //
-        // The old `q/8` charged the centred-vertex dip to every edge
-        // whatever its endpoint gap, which is what made a pocket wall
-        // 2 mm clear of a corner round read as a pierce (#347's
-        // measured `r ≥ 5` bound).
-        //
-        // Conservative direction is unchanged: a too-large charge only
-        // sends more pairs to the typed frontier door, never accepts.
+        // Both outside, on a line against a wall or a sphere: the
+        // answer decides. Along a line the residual is exactly
+        // quadratic, and the pose's discriminant reads that quadratic's
+        // class itself (`curve_face_pose_discriminant`): no real root,
+        // or roots past the span, is no event; two roots inside the
+        // span are the BELLY crossing, a pierce; a graze is a touch.
+        // A convex residual positive at both ends can dip through zero
+        // between them, so no endpoint datum clears it alone.
         (Sign::Positive, Sign::Positive) => {
-            let Some(geom::Line { origin: _, dir }) = curve.carrier().as_line() else {
-                return Err(frontier()); // unreachable: matched above
-            };
             let (t0, t1) = curve.params();
-            // f″ per kind (the residual's second derivative along the
-            // ray, constant for these kinds).
-            let f2 = match surface {
-                geom::Surface::Cylinder { frame, radius, .. } => {
-                    let axis = frame.axis();
-                    let d_ax = dir.get().dot(axis);
-                    (dir.get().norm_squared() - d_ax.powi(2)) / radius
+            // Covered, a door's escalation is the fragments' as an
+            // unsettled root set is (below).
+            let covered_escalate = |decision, diag| {
+                if covered {
+                    Ok(SpanVerdict::Unsettled)
+                } else {
+                    escalate(decision, diag)
                 }
-                geom::Surface::Sphere { radius, .. } => dir.get().norm_squared() / radius,
-                // Post-gate/pre-check unreachable kinds keep the
-                // frontier door.
-                _ => return Err(frontier()),
             };
-            let span = t1 - t0;
-            let r_u = geom_brep::implicit_residual(&surface, pu);
-            let r_v = geom_brep::implicit_residual(&surface, pv);
-            // q = f''·Δt², m = the endpoint gap; both metres.
-            let q = f2 * span.powi(2);
-            let m = (r_v - r_u).abs();
-            let dip = (q * T::from_f64(0.5) - m).max(T::zero()) * T::from_f64(0.25);
-            let min_bound = Margin::of(r_u.min(r_v) - dip);
-            match decide("bool_line_cylinder_clearance", min_bound, band) {
-                Ok(Sign::Positive) => Ok(CurvedEvent::None),
-                // **The BELLY crossing**, and the reason the dip bound
-                // is a clearance test and never a crossing test: a
-                // convex residual positive at both endpoints can still
-                // dip through zero between them, and the bound is a
-                // charge against that dip, not a measurement of it. A
-                // charge that does not clear says only "not definitely
-                // clear" — so the exact roots decide, and they decide
-                // BOTH ways: two roots inside the span are a pierce,
-                // and roots outside it (or none at all) are an
-                // exactness the bound could not reach. Only what the
-                // roots cannot settle keeps the frontier door.
-                Ok(Sign::Zero | Sign::Negative) => {
-                    // Covered, a door's escalation is the fragments' as an
-                    // unsettled root set is (below).
-                    let covered_escalate = |decision, diag| {
-                        if covered {
-                            Ok(SpanVerdict::Unsettled)
-                        } else {
-                            escalate(decision, diag)
-                        }
-                    };
-                    match wall_crossing(
-                        y,
-                        face,
-                        x_is.other(),
-                        &surface,
-                        curve.carrier(),
-                        t0,
-                        t1,
-                        band,
-                        &covered_escalate,
-                    )? {
-                        SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
-                            t,
-                            p,
-                            at,
-                            on,
-                            plane: None,
-                            chart: None,
-                            on_edge: None,
-                        }),
-                        // No interior root, or no root at all:
-                        // definitely clear, and exactly so — the bound
-                        // that sent us here could only ever have said
-                        // "maybe".
-                        SpanVerdict::NoInterior
-                        | SpanVerdict::Elsewhere
-                        | SpanVerdict::Miss
-                        | SpanVerdict::OffFace => Ok(CurvedEvent::None),
-                        // **`Constant` is NOT a clearance here.** It
-                        // says the edge drifts off its distance from the
-                        // axis by less than the band over its span, so
-                        // the residual is constant along it, but not on
-                        // which side of the wall: an edge running along
-                        // the wall in band is a coincidence, and nothing
-                        // upstream put this one definitely off it. So it
-                        // keeps the door. (`solid_contain::cast_ray`
-                        // skips the face on its own axis-parallel
-                        // verdict, levered by the selection's reach,
-                        // because its pre-pass has put `q` definitely off
-                        // the wall.)
-                        SpanVerdict::LiesOn => Err(frontier()),
-                        SpanVerdict::AtApex => Err(at_apex()),
-                        // Covered, the edge lies in one closed side of
-                        // the carrier, so a root set the lane cannot
-                        // certify (a tangency) is a touch inside the
-                        // span. The residual along a line is convex here
-                        // (a wall or a sphere), so its zero set is one
-                        // point or one interval and a fragment's ends
-                        // see it: deferred for the fragments.
-                        SpanVerdict::Unsettled if covered => Ok(CurvedEvent::Deferred),
-                        SpanVerdict::Unsettled => Err(frontier()),
-                    }
-                }
-                Err(diag) => {
-                    let which = Coincide::EdgeOnCurvedFace;
-                    Err(BooleanError::coincidence(which, read(which), diag))
-                }
+            match wall_crossing(
+                y,
+                face,
+                x_is.other(),
+                &surface,
+                curve.carrier(),
+                t0,
+                t1,
+                band,
+                &covered_escalate,
+            )? {
+                SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
+                    t,
+                    p,
+                    at,
+                    on,
+                    plane: None,
+                    chart: None,
+                    on_edge: None,
+                    node: None,
+                }),
+                // No interior root, or no root at all, or roots
+                // and touches read off this face: no event here.
+                SpanVerdict::NoInterior
+                | SpanVerdict::Elsewhere
+                | SpanVerdict::Miss
+                | SpanVerdict::OffFace => Ok(CurvedEvent::None),
+                // **`Constant` is NOT a clearance here.** It
+                // says the edge drifts off its distance from the
+                // axis by less than the band over its span, so
+                // the residual is constant along it, but not on
+                // which side of the wall: an edge running along
+                // the wall in band is a coincidence, and nothing
+                // upstream put this one definitely off it. So it
+                // keeps the door. (`solid_contain::cast_ray`
+                // skips the face on its own axis-parallel
+                // verdict, levered by the selection's reach,
+                // because its pre-pass has put `q` definitely off
+                // the wall.)
+                SpanVerdict::LiesOn => Err(frontier()),
+                SpanVerdict::AtApex => Err(at_apex()),
+                // Covered, the edge lies in one closed side of
+                // the carrier, so a root set the lane cannot
+                // certify (a tangency) is a touch inside the
+                // span. The residual along a line is convex here
+                // (a wall or a sphere), so its zero set is one
+                // point or one interval and a fragment's ends
+                // see it: deferred for the fragments.
+                SpanVerdict::Unsettled if covered => Ok(CurvedEvent::Deferred),
+                SpanVerdict::Unsettled => Err(frontier()),
             }
         }
     }
-}
-
-/// The two enclosures of a conic ARC's residual against `surface` (a
-/// circle's or an ellipse's, `geom::Conic`), folded: the carrier's
-/// harmonic bounds and the arc's sampled chord-dip range. Both enclose
-/// the arc's range, each with its own rounding charged
-/// (`geom_brep::conic_residual_extremes`,
-/// `geom_brep::conic_arc_residual_range`), so the clearance margin is
-/// the larger of the two one-sidedness margins. `None` when the carrier
-/// enclosure has no form for the kind.
-///
-/// **What certifies here, by kind.** Against a plane, sphere or
-/// cylinder both enclosures read; at a vertex whose harmonics' phases
-/// align, the carrier bound IS the residual's extreme, so its rounding
-/// charge is what stands between a graze and a certified clearance.
-/// Against a torus the carrier enclosure is the whole turn's sampled
-/// one, levered by a curvature bound that is loose in the direction that
-/// refuses: on grazes within 40 bands it certified none at ε 1e-12 and
-/// 1e-9 and a handful at 1e-6, each clear under the oracle
-/// (`clearance_rows`). Against a cone the residual has no harmonic form
-/// either, and the margin is read off its quadric form `F`
-/// ([`geom_brep::conic_cone_harmonics`]) instead: `|F| ≤ |res|` with the
-/// same sign, so `F`'s whole-turn range, its rounding charged, is a
-/// LOWER bound on the residual's one-sidedness — sound for a clearance,
-/// and no bound on a touch.
-///
-/// The line row's vertex CLAMP does not port here, and the reason is
-/// the curve: along a line the residual is exactly quadratic, so "the
-/// vertex is outside the span" is a statement about a parabola and is
-/// decided by the endpoint gap alone. Along a conic it has up to four
-/// critical parameters, so an endpoint gap says nothing about where
-/// its minimum sits. Subdivision is what is available without solving
-/// for them.
-fn conic_clearance<T: Decide>(
-    surface: &geom::Surface<T>,
-    conic: &dyn geom::Conic<T>,
-    (t0, t1): (T, T),
-    band: Band,
-) -> Option<Result<Sign, geom_core::Indeterminate>> {
-    if let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = *surface
-    {
-        let (apex, axis) = (frame.origin(), frame.axis_unit());
-        let h = geom_brep::conic_cone_harmonics(
-            conic,
-            geom::Line {
-                origin: apex,
-                dir: axis,
-            },
-            half_angle,
-        );
-        let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-        let swing =
-            hypot(h.c1, h.s1) + hypot(h.c2, h.s2) + geom_core::rounding_charge(h.terms) / h.per;
-        return Some(decide(
-            "bool_conic_curved_clearance",
-            Margin::of((h.c0 - swing).max(T::zero() - (h.c0 + swing))),
-            band,
-        ));
-    }
-    let (lo, hi) = geom_brep::conic_residual_extremes(surface, conic)?;
-    let carrier_margin = lo.max(-hi);
-    let arc_margin = geom_brep::conic_arc_residual_range(surface, conic, t0, t1)
-        .map_or(carrier_margin, |(arc_lo, arc_hi)| arc_lo.max(-arc_hi));
-    Some(decide(
-        "bool_conic_curved_clearance",
-        Margin::of(carrier_margin.max(arc_margin)),
-        band,
-    ))
 }
 
 /// **The carrier-identity rung**: does one of the edge's parent faces
@@ -4124,6 +4119,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: super::carrier_cross::held_on(at, held),
+                    node: None,
                 }),
                 None => Err(disagree()),
             }
@@ -4231,7 +4227,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     if !geom_brep::curve_face::route(curve.carrier().kind(), kind).implemented {
         return Err(unbuilt());
     }
-    let surface = y.proven_face(face).surface().clone();
+    let surface = y.proven_face(face).expect_described().clone();
     let chart = surface
         .spline_chart()
         .ok_or(BooleanError::ClassificationInvariant {
@@ -4253,17 +4249,9 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     })?;
     for m in found {
         let esc_y = |e| esc(e, x_is.other(), face);
-        let on_rim = crate::contain::placed_within_reach(
-            Some(m.reach),
-            band,
-            |band| crate::contain::curved_boundary_containment(y, face, m.point, band),
-            |on| on.as_ref().map(|&(at, _)| at),
-        )
-        .map_err(esc_y)?;
-        let Ok(on_rim) = on_rim else {
-            return Err(beyond_reach((x, x_is, edge_key), face)?);
-        };
-        if let Some((at, margin)) = on_rim {
+        if let Some((at, margin)) =
+            crate::contain::curved_boundary_containment(y, face, m.point, band).map_err(esc_y)?
+        {
             return Ok(CurvedEvent::Pierce {
                 t: m.t,
                 p: m.point,
@@ -4272,6 +4260,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 plane: None,
                 chart: None,
                 on_edge: None,
+                node: None,
             });
         }
         match crate::spline_region::spline_chart_placement(y, face, m.uv, band).map_err(esc_y)? {
@@ -4284,6 +4273,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: Some(m.uv),
                     on_edge: None,
+                    node: None,
                 });
             }
             Some(FaceContainment::Out) => {}
@@ -4537,6 +4527,7 @@ fn interior<T: crate::props::AtRestPolicy>(
             plane: None,
             chart: None,
             on_edge,
+            node: None,
         })
     };
     let read = boundary_crossing(
@@ -4626,8 +4617,10 @@ fn interior<T: crate::props::AtRestPolicy>(
 /// there needs the same parameter); a face's normal at `p` refused, in
 /// the Boolean's words ([`BooleanError::of_pierced_normal`]: in band, at
 /// a cone's apex, on a degenerate torus or a spline crease, or `p` off
-/// the face's surface); the [`Coincide::Sectors`] coincidence where the
-/// cosine is in band.
+/// the face's surface); [`BooleanError::CurvedBooleanUnsupported`] where
+/// a face is a spline sheet, which has no normal at a point
+/// ([`BooleanError::of_declined_normal`]); the [`Coincide::Sectors`]
+/// coincidence where the cosine is in band.
 fn sheets_part<T: crate::props::AtRestPolicy>(
     (x, x_is, edge): (&Body<T>, Operand, &crate::entity::Edge),
     (y, face, at): (&Body<T>, FaceKey, FaceContainment),
@@ -4677,9 +4670,14 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
     };
     let tau_y = c_y.carrier().deriv(s);
     let normal = |body: &Body<T>, operand: Operand, f: FaceKey| -> Result<Vec3<T>, BooleanError> {
-        match crate::face_normal::face_outward_normal_at(body, f, p, band) {
-            Ok(Some(n)) => Ok(n.vec()),
-            Ok(None) => Err(desync("a face a crossing reads does not resolve")),
+        match crate::face_normal::face_outward_normal_or_why(body, f, p, band) {
+            Ok(Ok(n)) => Ok(n.vec()),
+            Ok(Err(why)) => Err(BooleanError::of_declined_normal(
+                operand,
+                f,
+                why,
+                desync("a face a crossing reads does not resolve"),
+            )),
             Err(why) => Err(BooleanError::of_pierced_normal(why, operand, f)),
         }
     };
@@ -4879,6 +4877,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
                 plane: None,
                 chart: None,
                 on_edge,
+                node: None,
             }),
             BoundaryCrossing::Clear => interior_clear(),
             BoundaryCrossing::Unread => None,
@@ -5020,7 +5019,7 @@ fn boundary_meets_circle_only_at<T: Decide>(
 /// or, for a spline parent the ladder has no description for, by
 /// [`spline_off_carrier`]. One carrier, a refusal (an offset in band), a
 /// spline not read off, or an `Approx` parent answers false.
-fn parents_distinct_from<T: Decide>(
+fn parents_distinct_from<T: geom_brep::ScalarLanes>(
     x: &Body<T>,
     edge: &crate::entity::Edge,
     y: &Body<T>,
@@ -5037,9 +5036,9 @@ fn parents_distinct_from<T: Decide>(
             match super::carrier_pair::carrier_pair_relation(x, pf, y, face, band) {
                 Ok(Ok(geom_brep::CarrierRelation::Distinct)) => true,
                 Err(super::carrier_pair::PairUnread::OutsideInventory) => {
-                    match x.proven_face(pf).surface() {
+                    match x.proven_face(pf).expect_described() {
                         geom::Surface::Nurbs(sheet) => {
-                            spline_off_carrier(sheet, y.proven_face(face).surface(), band)
+                            spline_off_carrier(sheet, y.proven_face(face).expect_described(), band)
                         }
                         _ => false,
                     }
@@ -5054,10 +5053,6 @@ fn parents_distinct_from<T: Decide>(
 /// analytic carrier under.
 const SHEET_OFF_CARRIER: &str = "bool_spline_sheet_off_carrier";
 
-/// The rows [`spline_off_carrier`] decides a torus carrier a ring under,
-/// its tube and then its ring.
-const SHEET_RING_TORUS: geom::RingSites = geom::RingReader::BooleanSheet.sites();
-
 /// **Whether spline sheet `sheet` lies on analytic `carrier` along no
 /// piece**: true where every Bézier piece of the net (each cell between
 /// consecutive distinct breakpoints of both knot vectors, whatever their
@@ -5065,12 +5060,8 @@ const SHEET_RING_TORUS: geom::RingSites = geom::RingReader::BooleanSheet.sites()
 /// ([`geom_brep::variety::Variety`], under [`SHEET_OFF_CARRIER`]).
 ///
 /// False otherwise, which says only that the sheet is not certified off,
-/// never that it lies on the carrier. That covers three cases:
-/// - a piece with every point on the variety or in band;
-/// - a carrier the certificate does not hold for;
-/// - a torus whose ring (`R − r`, under [`SHEET_RING_TORUS`]) is in
-///   band, where [`geom_brep::variety::Variety::of`] escalates and this
-///   bool reads the escalation as not certified off.
+/// never that it lies on the carrier: a piece with every point on the
+/// variety or in band, or a carrier the certificate does not hold for.
 ///
 /// The certificate, and which carriers it holds for, is
 /// [`geom_brep::variety`]'s; the schedule is this reading's: five
@@ -5081,11 +5072,8 @@ fn spline_off_carrier<T: Decide>(
     band: Band,
 ) -> bool {
     use geom_brep::variety::{Piece, Variety};
-    let variety = match Variety::of(carrier, SHEET_RING_TORUS, band) {
-        Ok(Some(variety)) => variety,
-        // No member, or a torus's convention in band: not certified off
-        // either way, which is all this bool says.
-        Ok(None) | Err(_) => return false,
+    let Some(variety) = Variety::of(carrier) else {
+        return false;
     };
     // Clamped, so the first and last runs are the domain's ends.
     let breaks = |knots: &geom_core::spline::Knots<T>| -> Vec<T> { knots.breakpoints().collect() };
@@ -5133,7 +5121,7 @@ mod spline_off_carrier_rows {
     fn cylinder() -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -5154,13 +5142,12 @@ mod spline_off_carrier_rows {
         NurbsSurface::new(Knots::from(ku), Knots::from(kv), control, weights).unwrap()
     }
 
-    /// **A torus carrier reads the sheet off only where it is decided a
-    /// ring**: a sheet clear of a ring torus reads off, and the same sheet
-    /// against a torus whose `R − r` is in band reads not certified off,
-    /// the escalation taken as the bool's `false` (the function's docs).
-    /// Red on the in-band ring read as a member or as a refusal.
+    /// **A torus carrier reads the sheet off**: a sheet clear of a ring
+    /// torus reads off. The ring is the surface's (`geom::RingTorus`),
+    /// decided where the torus was minted, so no torus whose `R − r` is
+    /// in band reaches this reader.
     #[test]
-    fn a_torus_whose_ring_is_in_band_leaves_the_sheet_uncertified() {
+    fn a_sheet_clear_of_a_ring_torus_reads_off() {
         let s = sheet(
             &[(1.2, 0.5), (1.3, 0.6), (1.4, 0.7)],
             vec![0.0, 0.0, 0.1, 1.0, 1.0],
@@ -5168,19 +5155,16 @@ mod spline_off_carrier_rows {
         );
         let torus = |major_radius: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 10.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(major_radius, 1.0, geom_core::Tol::witness()),
         };
-        let b = band();
+        // The torus holds its ring: nothing classifies its half `R − r`
+        // under any row (`geom_core::k_stats::margin_watch`, bit for bit).
+        let watch = geom_core::k_stats::margin_watch::watch(&[3.0 - 1.0]);
         assert!(
-            spline_off_carrier(&s, &torus(3.0), b),
+            spline_off_carrier(&s, &torus(3.0), band()),
             "a ring torus far off"
         );
-        let gap = 0.5 * (b.zero() + b.escalate());
-        assert!(
-            !spline_off_carrier(&s, &torus(1.0 + gap), b),
-            "a torus whose ring is in band"
-        );
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
     #[test]
@@ -5285,8 +5269,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_a_spindle_across_its_apex_stays_unread() {
         let spindle = Surface::Spindle {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 0.5,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(0.5, 1.0, geom_core::Tol::witness()),
         };
         let (c, s) = (0.5_f64, 0.0_f64);
         let at = |deg: f64| {
@@ -5331,7 +5314,7 @@ mod spline_off_carrier_review_rows {
 
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let cap = revolved(&[(1.0, 0.0, 1.0), (1.0, 1.0, w), (0.0, 1.0, 1.0)]);
         let wall = revolved(&[(1.0, 0.0, 1.0), (1.0, 1.0, 1.0)]);
@@ -5340,8 +5323,7 @@ mod spline_off_carrier_review_rows {
 
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let tube = revolved(&[(2.5, 0.0, 1.0), (2.5, 0.5, w), (2.0, 0.5, 1.0)]);
         let above = revolved(&[(2.0, 1.0, 1.0), (2.0, 2.0, 1.0)]);
@@ -5358,7 +5340,7 @@ mod spline_off_carrier_review_rows {
         assert!(b.zero() < d, "the band has room between its edges");
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let s = revolved(&[(1.0 + d, 0.0, 1.0), (1.0 + d, 1.0, 1.0)]);
         assert!(!spline_off_carrier(&s, &cylinder, b));
@@ -5370,7 +5352,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_the_cones_mirror_nappe_stays_unread() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
         assert!(!spline_off_carrier(&mirror, &cone, band()));
@@ -5382,9 +5364,9 @@ mod spline_off_carrier_review_rows {
     }
 }
 
-/// A row's `escalate` handler for [`wall_crossing`]: the door's
-/// escalation, unlocated.
-#[cfg(test)]
+/// The door's escalation, unlocated: the planar lane's `escalate` handler
+/// for [`span_verdict`] (a plane has no nappe, so it is never called
+/// there), and a row's for [`wall_crossing`].
 fn door_escalates<T: geom_core::Real>(
     decision: BooleanDecision,
     diag: geom_core::Indeterminate,
@@ -5439,107 +5421,70 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
     /// The span definitely misses the surface, the pose's `Apart`: a line
     /// parallel to a wall's axis off it included.
     Miss,
-    /// The roots did not settle, or read in band, and every touch of the
-    /// span with the carrier is certified off this face
-    /// ([`super::carrier_touch::off_face`]): the span meets the carrier,
-    /// if at all, outside the trim. Like [`Self::Miss`] it accounts for no
+    /// The crossing reading left windows (stretches it could not read, a
+    /// touch's in-band arc), and every one is certified off this face
+    /// ([`super::face_reading::face_crossings`]): the span meets the
+    /// carrier there, if at all, outside the trim. Like [`Self::Miss`] it accounts for no
     /// crossing of THIS face; unlike it, an endpoint the band puts ON the
     /// carrier is no contradiction.
     OffFace,
-    /// The root door reached a limit ([`Unsettled`]), or has no lane for
+    /// The root door reached a limit ([`Unsettled`](geom_brep::roots::Unsettled)), or has no lane for
     /// the pair, and the caller keeps its own typed frontier door.
     Unsettled,
     /// A root within the band of a cone's apex
-    /// ([`Unsettled::AtApex`]): the caller refuses
+    /// ([`Unsettled::AtApex`](geom_brep::roots::Unsettled::AtApex)): the caller refuses
     /// [`BooleanError::CrossingAtConeApex`].
     AtApex,
 }
 
-/// **A spline span against a plane face**: the crossings strictly inside
-/// the span, ascending, by the curve × face table's ring-composite arm
-/// ([`crate::props::AtRestPolicy::spline_face_crossings`]), read through the
-/// scalar's certified lane. A spiric span, or a scalar with no certified
-/// lane, has no arm.
-///
-/// # Errors
-///
-/// [`composite_count`]'s, its escalation [`BooleanError::Escalated`].
-fn spline_plane_crossings<T: Bounds + crate::props::AtRestPolicy>(
-    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
-    curve: &geom_brep::EdgeCurve<T>,
-    (y, face): (&Body<T>, FaceKey),
-    band: Band,
-) -> Result<geom_brep::roots::Crossings<T>, BooleanError> {
-    use geom_brep::curve_face::{Door, route};
-    let surface = y.proven_face(face).surface();
-    let arm = route(curve.carrier().kind(), surface.kind());
-    let net = match curve.carrier() {
-        geom::Curve3::Nurbs(net) if arm.door == Door::SplineComposite && arm.implemented => {
-            Some(&**net)
-        }
-        _ => None,
+/// What the face reading made of a spline span against an analytic face
+/// ([`spline_verdict`]).
+struct SplineRead<T: geom_core::Real> {
+    /// The span's event, a pierce at its stored parameter.
+    verdict: SpanVerdict<T>,
+    /// The lane's typed refusal where a window the face may hold, or a
+    /// crossing's admission, refused: `verdict` is then
+    /// [`SpanVerdict::Unsettled`], and a covered span may still defer.
+    refusal: Option<BooleanError>,
+}
+
+/// `cross`'s answer for a spline span against an analytic face
+/// ([`spline_cross`]).
+type SplineAnswer<T> =
+    Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>;
+
+/// How many crossings strictly inside the span `answer` found, and
+/// whether that is every one (an answer with no window).
+fn inside_crossings<T: geom_core::Real>(answer: &SplineAnswer<T>) -> (usize, bool) {
+    use geom_brep::curve_face::OnSpan;
+    let (meetings, complete) = match answer {
+        Ok(found) => (&found.meetings, true),
+        Err(refusal) => (&refusal.found, false),
     };
-    let counted = composite_count(
-        (x, x_is, edge_key),
-        (y, face, surface),
-        (curve.carrier(), net, curve.params()),
-        super::EdgeCarrierSite::PlanarCrossing,
-        band,
-        |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
-            diag,
-        },
-    )?;
-    match counted {
-        Counted::Crossings(ts) => Ok(ts),
-        Counted::OffFace => Ok(Vec::new()),
-        Counted::Refused(refusal) => Err(refusal),
-    }
+    let inside = meetings
+        .iter()
+        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .count();
+    (inside, complete)
 }
 
-/// What the ring composite made of a spline span against an analytic
-/// face ([`composite_count`]).
-enum Counted<T> {
-    /// Every crossing strictly inside the span, ascending, each with its
-    /// reach.
-    Crossings(geom_brep::roots::Crossings<T>),
-    /// The arm refused a touch, and every meeting of the span with the
-    /// carrier is certified off the face: the span crosses this face
-    /// nowhere inside.
-    OffFace,
-    /// The arm refused a touch the face may hold: its refusal, typed for
-    /// the lane, which a covered span may still defer.
-    Refused(BooleanError),
-}
-
-/// **The ring composite's count of a spline span against an analytic
-/// face**, for both lanes ([`spline_plane_crossings`],
-/// [`spline_wall_event`]). A touch the arm cannot settle (`Unsettled`), or
-/// reads in the band's gap (`Escalated`), is localized and read against
-/// the face ([`super::carrier_touch::off_face`]); off it, it is no
-/// crossing here, and otherwise it is the lane's refusal:
-/// [`BooleanError::SplineCrossingUnsettled`], or `escalated`'s. A face
-/// whose frame or meter does not certify is the operand's invalid input,
-/// and a composite that does not form on a built route is the kernel's.
+/// **A spline span's crossing reading against an analytic face**, for
+/// both lanes: the curve × face table's ring-composite arm
+/// ([`geom_brep::curve_face::cross()`]), read before anything is stored,
+/// so a span that meets the face nowhere stores nothing at any scalar.
 ///
 /// # Errors
 ///
 /// [`BooleanError::EdgeCarrierUnsupported`] at `site` where there is no
-/// arm (`net` is `None`, or the scalar has no certified lane),
-/// [`BooleanError::InvalidInput`] for a degenerate face,
-/// [`BooleanError::ClassificationInvariant`] for a composite that did not
-/// form, and `off_face`'s.
-fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
+/// arm (`net` is `None`: a spiric).
+fn spline_cross<T: crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
-    (y, face, surface): (&Body<T>, FaceKey, &geom::Surface<T>),
+    (face, surface): (FaceKey, &geom::Surface<T>),
     (carrier, net, params): (&geom::Curve3<T>, Option<&geom::NurbsCurve3<T>>, (T, T)),
     site: super::EdgeCarrierSite,
     band: Band,
-    escalated: impl FnOnce(geom_core::Indeterminate) -> BooleanError,
-) -> Result<Counted<T>, BooleanError> {
-    use geom_brep::curve_face::composite::CompositeRefusal;
-    let found = net.and_then(|net| T::spline_face_crossings(net, params, surface, band));
-    let Some(found) = found else {
+) -> Result<SplineAnswer<T>, BooleanError> {
+    if net.is_none() {
         return Err(BooleanError::EdgeCarrierUnsupported {
             operand: x_is,
             edge: x
@@ -5549,55 +5494,105 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
             face_of: x_is.other(),
             site,
         });
-    };
-    Ok(match found {
-        Ok(ts) => Counted::Crossings(ts),
-        Err(CompositeRefusal::Escalated(_) | CompositeRefusal::Unsettled(_))
-            if super::carrier_touch::off_face(y, face, surface, carrier, params, band)? =>
-        {
-            Counted::OffFace
-        }
-        Err(CompositeRefusal::Escalated(diag)) => Counted::Refused(escalated(diag)),
-        Err(CompositeRefusal::Unsettled(why)) => {
-            Counted::Refused(spline_unsettled((x, x_is, edge_key), face, why)?)
-        }
-        Err(CompositeRefusal::FaceDegenerate(what)) => {
-            return Err(BooleanError::InvalidInput {
-                operand: x_is.other(),
-                what,
-            });
-        }
-        Err(CompositeRefusal::Unread(_)) => {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "a built spline carrier's composite against an analytic face did not form",
-            });
-        }
-    })
+    }
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    Ok(geom_brep::curve_face::cross(&span, surface, band))
 }
 
-/// Whether a placement is on the face's boundary: the verdicts that
-/// hold only where every parameter a crossing could be stored at reads
-/// them ([`crate::contain::placed_within_reach`]).
-fn on_boundary(at: FaceContainment) -> Option<FaceContainment> {
-    matches!(
-        at,
-        FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)
-    )
-    .then_some(at)
-}
-
-/// The refusal of a spline crossing whose point reads on `face`'s
-/// boundary and whose reach holds parameters that do not
-/// ([`geom_brep::roots::Unsettled::Reach`]).
+/// **A spline span's event against an analytic face**, for both lanes
+/// (C5's curve × face clause): `answer` ([`spline_cross`]) read through
+/// the face's trim by the lanes' one event reading ([`span_verdict`]).
+/// A meeting at an end is the end's, which the lane reads by its vertex.
+/// Each crossing inside the span is a proposal, stored through the
+/// storing door before it is placed (DUAL-DESIGN DL5.2): admitted where
+/// the scalar certifies, lifted at a dual. A window the face may hold,
+/// and a crossing the door does not admit, are the lane's refusal:
+/// `escalated`'s where it was read in the band,
+/// [`BooleanError::SplineCrossingUnsettled`] otherwise. A composite
+/// the arm cannot form from the face
+/// ([`geom_brep::curve_pair::MeetFault::Unsupported`]: a frame or a meter
+/// that does not read) is the operand's invalid input.
 ///
 /// # Errors
 ///
-/// [`spline_unsettled`]'s.
-fn beyond_reach<T: Decide>(
-    site: (&Body<T>, Operand, EdgeKey),
-    face: FaceKey,
-) -> Result<BooleanError, BooleanError> {
-    spline_unsettled(site, face, geom_brep::roots::Unsettled::Reach)
+/// [`BooleanError::InvalidInput`] for a degenerate face,
+/// [`BooleanError::CrossingNotStored`] where the door's side at this
+/// scalar is not built, and [`span_verdict`]'s.
+fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
+    (y, face, surface): (&Body<T>, FaceKey, &geom::Surface<T>),
+    (carrier, params): (&geom::Curve3<T>, (T, T)),
+    answer: SplineAnswer<T>,
+    band: Band,
+    (escalated, nappe_gap): (
+        &impl Fn(geom_core::Indeterminate) -> BooleanError,
+        &impl Fn(geom_core::Indeterminate) -> BooleanError,
+    ),
+) -> Result<SplineRead<T>, BooleanError> {
+    use geom_brep::curve_face::{CrossWhy, StoreRefusal};
+    use geom_brep::curve_pair::MeetFault;
+    use geom_core::solved::Unadmitted;
+    let unsettled = |u| spline_unsettled((x, x_is, edge_key), face, u);
+    let refusal = core::cell::RefCell::new(None);
+    let refuse = |typed| {
+        *refusal.borrow_mut() = Some(typed);
+        Ok(SpanVerdict::Unsettled)
+    };
+    let refused = |why: CrossWhy| {
+        refuse(match (why.diag(), why) {
+            (
+                _,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsupported { pose },
+                    ..
+                },
+            ) => {
+                return Err(BooleanError::InvalidInput {
+                    operand: x_is.other(),
+                    what: pose,
+                });
+            }
+            (Some(diag), _) => escalated(diag),
+            (
+                None,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsettled(u),
+                    ..
+                },
+            ) => unsettled(u)?,
+            (None, _) => unsettled(geom_brep::roots::Unsettled::Tangency)?,
+        })
+    };
+    let unstored = |why: StoreRefusal| match why {
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => refuse(escalated(diag)),
+        StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
+            refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)
+        }
+        StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
+            what: "a spline crossing's proposal was stored against another span or surface",
+        }),
+        why @ (StoreRefusal::NoFoot
+        | StoreRefusal::NotBuilt { .. }
+        | StoreRefusal::FlatSlope(None)) => Err(BooleanError::CrossingNotStored {
+            operand: x_is.other(),
+            face,
+            why,
+        }),
+    };
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    let verdict = span_verdict(
+        (y, x_is.other(), face),
+        surface,
+        &span,
+        answer,
+        band,
+        (&|_, diag| Err(nappe_gap(diag)), &refused, &unstored),
+    )?;
+    Ok(SplineRead {
+        verdict,
+        refusal: refusal.into_inner(),
+    })
 }
 
 /// [`BooleanError::SplineCrossingUnsettled`] for `x`'s edge against
@@ -5623,23 +5618,23 @@ fn spline_unsettled<T: Decide>(
 }
 
 /// **A spline span against a cylinder, cone, sphere or torus face**: the
-/// curve × face table's ring-composite arm ([`composite_count`]) counts
-/// and locates every crossing strictly inside the span, each certified ON
-/// the carrier and apart from the others and from the span's ends; a
-/// touch, a run along the carrier or a meeting at a crease it refuses.
-/// So, unlike a line's or a conic's arms, nothing here rests on the
-/// residual's shape along the span.
+/// curve × face table's ring-composite arm, read through the face's trim
+/// ([`spline_verdict`]). The arm locates every crossing it answers, each
+/// certified ON the carrier and apart from the others and from the span's
+/// ends; a touch, a run along the carrier or a meeting at a crease is a
+/// window. So, unlike a line's or a conic's arms, nothing here rests on
+/// the residual's shape along the span.
 ///
-/// - **Counted**: each crossing is placed ([`place_crossing`]); the first
-///   one the face holds is the pierce, and one off its nappe or outside
-///   its trim is a sibling face's. With no pierce, the span meets this
-///   face at most at its ends, each ON end placed by
-///   [`vertex_on_curved_face`] under the undeclared rule
-///   ([`Placement::undeclared_no_interior`]).
-/// - **Off the face**: a refused touch whose meetings are all certified
-///   off the face; the ends decide as above.
-/// - **Refused**: the arm's refusal stands, a span lying on the carrier
-///   among them, save under a cover with no end on the carrier.
+/// - **Pierced**: the first crossing the face holds, at its admitted
+///   parameter; one off its nappe or outside its trim is a sibling
+///   face's. With no pierce, the span meets this face at most at its
+///   ends, each ON end placed by [`vertex_on_curved_face`] under the
+///   undeclared rule ([`Placement::undeclared_no_interior`]).
+/// - **Off the face**: every window read off the face; the ends decide as
+///   above, and the crossings outside the windows stand.
+/// - **Refused**: a window the face may hold is the lane's refusal, a
+///   span lying on the carrier among them, save under a cover with no end
+///   on the carrier.
 /// - **The one-sided cover** ([`edge_covers`]): the span lies in one
 ///   closed side of the carrier, so a crossing contradicts it, as does an
 ///   end off on the side no cover admits; both keep the door. Its ends
@@ -5651,7 +5646,7 @@ fn spline_unsettled<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`composite_count`]'s, its escalation
+/// [`spline_cross`]'s and [`spline_verdict`]'s, an escalation
 /// [`BooleanError::CurvedPierceEscalated`];
 /// [`BooleanError::CurvedPierceUnsupported`] as above.
 #[allow(clippy::too_many_arguments)]
@@ -5685,58 +5680,51 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         diag,
     };
     let covered = !covers.is_empty();
-    let counted = composite_count(
+    let escalated = |diag| located(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag);
+    let answer = spline_cross(
         (x, x_is, edge_key),
-        (y, face, surface),
+        (face, surface),
         (carrier, Some(net), params),
         super::EdgeCarrierSite::CurvedCrossing,
         band,
-        |diag| located(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag),
     )?;
-    if let Counted::Crossings(ts) = &counted {
-        if covered && !ts.is_empty() {
-            return Err(frontier());
+    let (inside, complete) = inside_crossings(&answer);
+    if covered && inside > 0 {
+        return Err(frontier());
+    }
+    let SplineRead { verdict, refusal } = spline_verdict(
+        (x, x_is, edge_key),
+        (y, face, surface),
+        (carrier, params),
+        answer,
+        band,
+        (&escalated, &|diag| {
+            located(BooleanDecision::ConeRoots, diag)
+        }),
+    )?;
+    match verdict {
+        SpanVerdict::Pierce { t, p, at, on } => {
+            return Ok(CurvedEvent::Pierce {
+                t,
+                p,
+                at,
+                on,
+                plane: None,
+                chart: None,
+                on_edge: None,
+                node: None,
+            });
         }
-        let nappe = cone_nappe(y, face, surface, band)?;
-        for &crossing in ts {
-            let (t, reach) = crossing.into_parts();
-            let p = carrier.eval(t);
-            let placed = crate::contain::placed_within_reach(
-                Some(reach),
-                band,
-                |band| place_crossing(y, face, p, nappe, band),
-                |placed| match *placed {
-                    Placed::At(at, _) => on_boundary(at),
-                    _ => None,
-                },
-            )?;
-            let Ok(placed) = placed else {
-                return Err(beyond_reach((x, x_is, edge_key), face)?);
-            };
-            match placed {
-                Placed::OffNappe | Placed::Out => {}
-                Placed::Unplaced => return Err(frontier()),
-                Placed::NappeGap(diag) => return Err(located(BooleanDecision::ConeRoots, diag)),
-                Placed::At(at, on) => {
-                    return Ok(CurvedEvent::Pierce {
-                        t,
-                        p,
-                        at,
-                        on,
-                        plane: None,
-                        chart: None,
-                        on_edge: None,
-                    });
-                }
-            }
-        }
+        // A crossing the trim does not place keeps the door.
+        SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
+        _ => {}
     }
     let which = if covered {
         Coincide::VertexOnCoveredFace
     } else {
         Coincide::VertexOnCurvedFace
     };
-    let refused = matches!(counted, Counted::Refused(_));
+    let refused = refusal.is_some();
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
@@ -5771,11 +5759,13 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         )?);
     }
     let on_carrier = sides.contains(&Sign::Zero);
-    let counted = match counted {
-        Counted::Refused(_) if covered && !on_carrier => return Ok(CurvedEvent::Deferred),
-        Counted::Refused(refusal) => return Err(refusal),
-        Counted::Crossings(ts) => Some(ts.len()),
-        Counted::OffFace => None,
+    // The count of the crossings inside the span, where the arm read the
+    // whole of it: with a window read off the face, the count inside the
+    // window is unknown.
+    let counted = match refusal {
+        Some(_) if covered && !on_carrier => return Ok(CurvedEvent::Deferred),
+        Some(refusal) => return Err(refusal),
+        None => complete.then_some(inside),
     };
     if covered {
         return Placement::declared(ends, true).ok_or_else(frontier);
@@ -5795,7 +5785,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
 
 /// Where a crossing of a curved face's carrier stands against the face
 /// ([`place_crossing`]).
-enum Placed {
+pub(super) enum Placed {
     /// On a cone's double cone, definitely off the face's own nappe: the
     /// carrier is crossed, not here.
     OffNappe,
@@ -5821,7 +5811,7 @@ enum Placed {
 /// # Errors
 ///
 /// [`landing`]'s.
-fn place_crossing<T: Decide>(
+pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -5862,12 +5852,18 @@ fn place_crossing<T: Decide>(
 /// the face's trim.
 ///
 /// **Roots at the span's ends are deliberately NOT interior.** A root
-/// the band cannot separate from an endpoint is that endpoint's own
-/// incidence, and the endpoint rows own those (they mint a v-f or v-v
-/// record rather than a split, which is what a split at `t₀` could not
-/// do anyway — `split_edge`'s interiority trilean refuses it). Folding
-/// the two together here would have made an endpoint touch look like a
-/// crossing to every caller.
+/// the span's end rule gives an endpoint
+/// ([`geom_brep::curve_pair::Span::place_root`], as `cross` places every
+/// root: its chord to the end decided zero, or a run of the carrier
+/// everywhere decided on the surface joining it to the end, whatever its
+/// chord) is that endpoint's own incidence, and the endpoint rows own
+/// those (they mint a v-f or v-v record rather than a split, which is
+/// what a split at `t₀` could not do anyway — `split_edge`'s interiority
+/// trilean refuses it). Folding the two together here would have made an
+/// endpoint touch look like a crossing to every caller. A root near an
+/// end the rule does not give it, its chord in the band's gap, is no
+/// endpoint's: it is a window of `cross`'s refusal, read off the face or
+/// escalated ([`crossing_refused`]).
 ///
 /// **Every root is examined, and the FIRST interior one wins.** A
 /// segment through a wall meets it twice (a torus up to four times);
@@ -5876,7 +5872,7 @@ fn place_crossing<T: Decide>(
 /// conic × plane lane already uses, and the reason this function does
 /// not return a set.
 #[allow(clippy::too_many_arguments)]
-fn wall_crossing<T: Decide + Bounds>(
+fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     operand: Operand,
@@ -5890,156 +5886,724 @@ fn wall_crossing<T: Decide + Bounds>(
         geom_core::Indeterminate,
     ) -> Result<SpanVerdict<T>, BooleanError>,
 ) -> Result<SpanVerdict<T>, BooleanError> {
-    // A root's distance from an end of the span is metered as a length:
-    // the parameter gap times the carrier's speed AT that end, so that
-    // `Zero` means the root sits at the end's own point. A `Line`'s
-    // parameter runs `|dir|` metres per unit, a `Circle`'s `radius`, an
-    // `Ellipse`'s `|C′(t)|`, which varies over `[b, a]` (`geom::Conic`).
-    // `None`: a kind pair with no root lane (a spiric or a spline
-    // against any carrier), which takes the refusals' path below, as a
-    // door's refusal does.
-    // Where the span meets the carrier, localized and read against the
-    // face: off it, the roots are not this face's question.
-    let off_face = || super::carrier_touch::off_face(y, face, surface, carrier, (t0, t1), band);
-    // Any door escalation (a classifying sign in the gap, of its pose or
-    // of where its roots lie, or a root finder's touch) is the caller's
-    // `escalate`, unless every touch of the span is off the face.
-    let door_escalated = |refusal: BooleanError| match refusal {
-        BooleanError::Escalated { .. } if off_face()? => Ok(SpanVerdict::OffFace),
-        BooleanError::Escalated { decision, diag } => escalate(decision, diag),
-        refusal => Err(refusal),
-    };
-    let found = match *carrier {
-        geom::Curve3::Line(line) => {
-            use geom_brep::curve_face::line_quadric::line_quadric_roots;
-            match line_quadric_roots(line, (t0, t1), surface, band)
-                .map_err(BooleanError::of_line_quadric_refusal)
-            {
-                Ok(found) => found,
-                Err(refusal) => return door_escalated(refusal),
-            }
+    let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+    let answer = geom_brep::curve_face::cross(&span, surface, band);
+    span_verdict(
+        (y, operand, face),
+        surface,
+        &span,
+        answer,
+        band,
+        (
+            escalate,
+            &|why| crossing_refused(why, carrier, surface, escalate),
+            &|why| crossing_unstored(why, (operand, face), escalate),
+        ),
+    )
+}
+
+/// **The storing door's refusal of a crossing against `face`, as the
+/// sweep's** ([`geom_brep::curve_face::StoresCrossing`]): a candidate
+/// read in the band's gap escalates as the crossing's own decision; a
+/// proposal stored against another span or surface is a kernel fault;
+/// anything else is [`BooleanError::CrossingNotStored`], a side of the
+/// door that is not built among them.
+///
+/// # Errors
+///
+/// As above.
+fn crossing_unstored<T: geom_core::Real>(
+    why: geom_brep::curve_face::StoreRefusal,
+    (operand, face): (Operand, FaceKey),
+    escalate: &impl Fn(
+        BooleanDecision,
+        geom_core::Indeterminate,
+    ) -> Result<SpanVerdict<T>, BooleanError>,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    use geom_brep::curve_face::StoreRefusal;
+    use geom_core::solved::Unadmitted;
+    match why {
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => {
+            escalate(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
         }
-        // The conic root doors ([`geom_brep::curve_face::circle_roots`]), one answer
-        // shape: one door for a circle or an ellipse against a sphere, a
-        // wall or a cone, whose quadric form is of degree two along it
-        // ([`geom_brep::curve_face::conic_quadric`]), and one per conic against a torus.
-        // A conic against any other kind has no root lane here.
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
-            let door = match (carrier, surface) {
-                (
-                    _,
-                    geom::Surface::Sphere { .. }
-                    | geom::Surface::Cylinder { .. }
-                    | geom::Surface::Cone { .. },
-                ) => Some(
-                    geom_brep::curve_face::conic_quadric::conic_quadric_roots(
-                        carrier, t0, t1, surface, band,
-                    )
-                    .map_err(BooleanError::of_conic_quadric_refusal),
-                ),
-                (geom::Curve3::Circle(..), geom::Surface::Torus { .. }) => Some(
-                    geom_brep::curve_face::circle_torus::circle_torus_roots(
-                        carrier, t0, t1, surface, band,
-                    )
-                    .map_err(BooleanError::of_torus_door_refusal(
-                        BooleanDecision::ArcTorusRoots,
-                        (operand, face),
-                    )),
-                ),
-                (_, geom::Surface::Torus { .. }) => Some(
-                    geom_brep::curve_face::ellipse_torus::ellipse_torus_roots(
-                        carrier, t0, t1, surface, band,
-                    )
-                    .map_err(BooleanError::of_torus_door_refusal(
-                        BooleanDecision::ArcTorusRoots,
-                        (operand, face),
-                    )),
-                ),
-                _ => None,
-            };
-            match door.transpose() {
-                Ok(found) => found,
-                Err(refusal) => return door_escalated(refusal),
-            }
-        }
-        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
+        StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
+            what: "a crossing's proposal was stored against another span or surface",
+        }),
+        why => Err(BooleanError::CrossingNotStored { operand, face, why }),
+    }
+}
+
+/// **One edge span's event against a face, for both of the sweep's lanes**
+/// (C5's curve × face clause): `answer`, `cross`'s for `span` against
+/// `surface`, read through `face`'s trim by the face
+/// reading ([`super::face_reading::face_crossings`]), as a
+/// [`SpanVerdict`]. A crossing the storing door refuses is `unstored`'s
+/// ([`crossing_unstored`]). A refused window is the lane's own map's
+/// (`refused`: [`crossing_refused`] on a curved face, [`plane_refused`]
+/// on a plane),
+/// and a cone's nappe the band cannot call is `escalate`d as the pair's
+/// root decision.
+/// The lanes differ only in the touch treatment (U4 §2.3): a touch strictly
+/// inside the span that the face may hold is, on a plane, placed at its
+/// point and split there like a crossing (the graze net); on a curved face
+/// it is [`SpanVerdict::Unsettled`], the typed frontier. A touch at an end
+/// of the span is that end's on a plane, as a crossing there is.
+///
+/// # Errors
+///
+/// The face reading's; a placement's; `refused`'s.
+fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>(
+    (y, operand, face): (&Body<T>, Operand, FaceKey),
+    surface: &geom::Surface<T>,
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
+    band: Band,
+    (escalate, refused, unstored): (
+        &impl Fn(BooleanDecision, geom_core::Indeterminate) -> Result<SpanVerdict<T>, BooleanError>,
+        &impl Fn(geom_brep::curve_face::CrossWhy) -> Result<SpanVerdict<T>, BooleanError>,
+        &impl Fn(geom_brep::curve_face::StoreRefusal) -> Result<SpanVerdict<T>, BooleanError>,
+    ),
+) -> Result<SpanVerdict<T>, BooleanError> {
+    // The sweep splits the edge at the crossing the face holds, so each
+    // crossing the reading places is stored where it is placed, before it
+    // is placed: a searched one through the storing door.
+    let store = |place: &geom_brep::curve_face::Place<T>| place.stored(span, surface, band);
+    // A carrier with no root lane against the surface (a spiric) is
+    // `cross`'s whole-span window (`PoseRefusal::Unbuilt`), which the
+    // face reading reads off the face like any
+    // other window, and which keeps the door where the face may hold it.
+    use super::face_reading::{FaceCrossings, FaceMeeting, face_crossings, place_meeting};
+    let planar = matches!(surface, geom::Surface::Plane { .. });
+    let carrier = span.carrier();
+    let meetings = match face_crossings((y, operand), face, surface, span, answer, &store, band)? {
+        FaceCrossings::Lies => return Ok(SpanVerdict::LiesOn),
+        FaceCrossings::Apart => return Ok(SpanVerdict::Miss),
+        FaceCrossings::Refused(window) => return refused(window.why),
+        FaceCrossings::Unstored(why) => return unstored(why),
+        FaceCrossings::Met { meetings, windowed } => (meetings, windowed),
     };
-    let found = match found {
-        Some(Ok(found)) => found,
-        Some(Err(Unsettled::AtApex)) => return Ok(SpanVerdict::AtApex),
-        // A limit of the door, or no root lane at all: where the span may
-        // meet the carrier is localized and read against the face, which
-        // settles it off the face or keeps the door.
-        Some(Err(_)) | None => {
-            return Ok(if off_face()? {
-                SpanVerdict::OffFace
-            } else {
-                SpanVerdict::Unsettled
-            });
-        }
-    };
-    let found = match found {
-        CircleRoots::Certified(found) => found,
-        // The pose's `Lies`: a circle or an ellipse on a sphere, a wall,
-        // a cone or a torus, a ruling of a wall, a generator of a cone.
-        CircleRoots::On(_) => return Ok(SpanVerdict::LiesOn),
-        CircleRoots::Miss => return Ok(SpanVerdict::Miss),
-    };
-    let ts = found.roots();
-    // A root on the far nappe is not this face's ([`place_crossing`]).
-    let nappe = cone_nappe(y, face, surface, band)?;
-    // Whether some root sits at an end of the span, and whether some
-    // root strictly inside it was placed outside this face's trim: the
+    let (meetings, windowed) = meetings;
+    // Whether some meeting sits at an end of the span, and whether some
+    // crossing strictly inside it was placed outside this face's trim: the
     // two facts that tell [`SpanVerdict::Elsewhere`] from
-    // [`SpanVerdict::NoInterior`].
+    // [`SpanVerdict::NoInterior`]. The first crossing the face holds wins.
     let mut at_end = false;
     let mut crossed_elsewhere = false;
-    // Each root against the span's ends, as the span reads a parameter
-    // ([`geom_brep::curve_pair::Span::place_param`]): at an end by its
-    // chord, else inside, else past by its side of the ends, each side
-    // also read on its copy a turn away. The door names the roots within
-    // half a turn of the span's middle, so on an edge of near a full turn
-    // a root's enclosure astride the middle's antipode can have its other
-    // copy inside the span, which that copy's reading keeps.
-    let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    for &t in ts {
-        match span.place_param(t, band) {
-            Ok(geom_brep::curve_pair::Place::Inside) => {}
-            Ok(geom_brep::curve_pair::Place::End(_)) => {
-                at_end = true;
-                continue;
+    for meeting in meetings {
+        match meeting {
+            FaceMeeting::End => at_end = true,
+            // A touch at an end on a plane: that end's, as a crossing there
+            // is; the vertex rows read it.
+            FaceMeeting::TouchOnFace(None) if planar => at_end = true,
+            // A touch inside the span on a plane: the graze net, placed at
+            // its point and split there where the face holds it.
+            FaceMeeting::TouchOnFace(Some((t, p))) if planar => {
+                match place_meeting(y, operand, face, surface, p, None, band)? {
+                    Placed::At(at, on) => return Ok(SpanVerdict::Pierce { t, p, at, on }),
+                    // On the plane, outside the trim: no event here.
+                    Placed::Out => {}
+                    // The planar door answers a containment or refuses typed.
+                    Placed::OffNappe | Placed::NappeGap(_) | Placed::Unplaced => {
+                        return Err(BooleanError::ClassificationInvariant {
+                            what: "the planar door placed a touch other than in or out of its trim",
+                        });
+                    }
+                }
             }
-            Ok(geom_brep::curve_pair::Place::Past) => continue,
-            Err(diag) => {
-                return Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
-                    diag,
-                });
-            }
-        }
-        let p = carrier.eval(t);
-        match place_crossing(y, face, p, nappe, band)? {
-            Placed::Unplaced => return Ok(SpanVerdict::Unsettled),
-            Placed::NappeGap(diag) => {
-                let decision = if carrier.is_curved() {
-                    BooleanDecision::ArcConeRoots
-                } else {
-                    BooleanDecision::ConeRoots
-                };
-                return escalate(decision, diag);
-            }
-            // The carrier is crossed, but not here. The other roots may
-            // still land in the face, so the loop continues.
-            Placed::OffNappe | Placed::Out => crossed_elsewhere = true,
-            Placed::At(at, on) => return Ok(SpanVerdict::Pierce { t, p, at, on }),
+            // A touch the face may hold: the curved face's typed frontier.
+            FaceMeeting::TouchOnFace(_) => return Ok(SpanVerdict::Unsettled),
+            FaceMeeting::Inside { t, p, placed } => match placed {
+                Placed::Unplaced => return Ok(SpanVerdict::Unsettled),
+                Placed::NappeGap(diag) => {
+                    let decision = if carrier.is_curved() {
+                        BooleanDecision::ArcConeRoots
+                    } else {
+                        BooleanDecision::ConeRoots
+                    };
+                    return escalate(decision, diag);
+                }
+                // The carrier is crossed, but not here.
+                Placed::OffNappe | Placed::Out => crossed_elsewhere = true,
+                Placed::At(at, on) => return Ok(SpanVerdict::Pierce { t, p, at, on }),
+            },
         }
     }
-    Ok(no_pierce_verdict(crossed_elsewhere, at_end))
+    Ok(match no_pierce_verdict(crossed_elsewhere, at_end) {
+        // Every window read off the face, and no crossing found accounts for
+        // the span: the span meets the carrier, if at all, off this face.
+        SpanVerdict::NoInterior if windowed => SpanVerdict::OffFace,
+        verdict => verdict,
+    })
+}
+
+/// **What a refused window of `cross`'s answer is to the curved lane**:
+/// the one reading of [`geom_brep::curve_face::CrossWhy`] both of the
+/// lane's maps take, [`crossing_refused`] (an edge against a face) and
+/// [`covered_posture`] (a covered arc's posture), so the two never
+/// disagree on a window. A method's fault is read through its group
+/// ([`geom_brep::curve_pair::MeetFault::kind`]), as §2.3 says. Read in
+/// this order:
+///
+/// - a fault ([`geom_brep::curve_face::CrossWhy::fault`]: a pose's
+///   fault, readings that contradict, a carrier its arm does not read)
+///   fails loud;
+/// - a reading at a cone's apex (an apex spread the band cannot call, a
+///   conic's apex rung in band, `Unsettled::AtApex`) is the apex's,
+///   before any zero-band reading, so an apex in its zero band is still
+///   the apex's;
+/// - a pose rung in its zero band is a graze ([`WhyReading::ZeroBand`]),
+///   in its escalation gap the pair's question ([`WhyReading::PoseGap`]);
+/// - a method's sign in band ([`WhyReading::MethodSign`]), or a tangency
+///   it could not settle ([`WhyReading::MethodTangency`]);
+/// - anything else unread (a limit, a meter, a count the walk could not
+///   hold, a walk that could not run, a pose with no closed form, a pair
+///   with no lane) is a limit ([`WhyReading::Limit`]).
+#[derive(Clone, Copy, Debug)]
+enum WhyReading {
+    /// A kernel fault.
+    Fault(&'static str),
+    /// A reading at a cone's apex.
+    AtApex,
+    /// A pose rung read in its zero band: a graze the class cannot call.
+    ZeroBand,
+    /// A pose rung read in its escalation gap.
+    PoseGap(geom_brep::curve_face::PoseRung, geom_core::Indeterminate),
+    /// A method's sign or touch read in band.
+    MethodSign(geom_core::Indeterminate),
+    /// A tangency, or a span reading zero along it, the method could not
+    /// settle.
+    MethodTangency,
+    /// A limit or a dispatch question: never a sign read in the band.
+    Limit,
+}
+
+/// [`WhyReading`] of `why`, the carrier a line or not.
+fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
+    use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
+    use geom_brep::curve_pair::MeetKind;
+    use geom_brep::roots::Unsettled;
+    if let Some(what) = why.fault() {
+        return WhyReading::Fault(what);
+    }
+    match why {
+        CrossWhy::Pose(
+            PoseRefusal::InBand {
+                rung: PoseRung::ApexSpread,
+                ..
+            }
+            | PoseRefusal::Meter {
+                rung: PoseRung::ApexSpread,
+                ..
+            },
+        ) => WhyReading::AtApex,
+        CrossWhy::Pose(PoseRefusal::InBand {
+            rung: PoseRung::Apex,
+            ..
+        }) if !line => WhyReading::AtApex,
+        CrossWhy::Pose(refusal) if refusal.unsettled().is_some() => WhyReading::ZeroBand,
+        CrossWhy::Pose(PoseRefusal::InBand { rung, diag }) => WhyReading::PoseGap(rung, diag),
+        CrossWhy::Pose(
+            PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
+        ) => WhyReading::Limit,
+        // `fault()` caught it above.
+        CrossWhy::Pose(PoseRefusal::Fault(what)) => WhyReading::Fault(what),
+        CrossWhy::Method { fault, .. } => match fault.kind() {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => WhyReading::MethodSign(diag),
+            MeetKind::Unread(unread) => match unread.fault() {
+                geom_brep::curve_pair::MeetFault::Unsettled(Unsettled::AtApex) => {
+                    WhyReading::AtApex
+                }
+                geom_brep::curve_pair::MeetFault::Unsettled(
+                    Unsettled::Tangency | Unsettled::Degenerate,
+                ) => WhyReading::MethodTangency,
+                _ => WhyReading::Limit,
+            },
+            MeetKind::Fault { what } => WhyReading::Fault(what),
+        },
+    }
+}
+
+/// **A window of `cross`'s answer that the face may hold, as the curved
+/// lane reads it** ([`read_why`], the lane's one reading): a fault fails
+/// loud; an apex reading is [`SpanVerdict::AtApex`]; a rung or a method's
+/// sign in the band's gap is the pair's escalation,
+/// located by `escalate` ([`crossing_decision`]); a graze, a tangency the
+/// method could not settle, and a limit keep the caller's frontier door
+/// ([`SpanVerdict::Unsettled`]).
+///
+/// # Errors
+///
+/// `escalate`'s, and a fault's [`BooleanError::ClassificationInvariant`].
+fn crossing_refused<T: Decide>(
+    why: geom_brep::curve_face::CrossWhy,
+    carrier: &geom::Curve3<T>,
+    surface: &geom::Surface<T>,
+    escalate: &impl Fn(
+        BooleanDecision,
+        geom_core::Indeterminate,
+    ) -> Result<SpanVerdict<T>, BooleanError>,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    let line = !carrier.is_curved();
+    match read_why(why, line) {
+        WhyReading::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
+        WhyReading::AtApex => Ok(SpanVerdict::AtApex),
+        WhyReading::PoseGap(rung, diag) => {
+            escalate(crossing_decision(line, surface, Some(rung)), diag)
+        }
+        WhyReading::MethodSign(diag) => escalate(crossing_decision(line, surface, None), diag),
+        WhyReading::ZeroBand | WhyReading::MethodTangency | WhyReading::Limit => {
+            Ok(SpanVerdict::Unsettled)
+        }
+    }
+}
+
+/// The predicate a tangency window beside an end of the span is decided
+/// on a plane by ([`end_owned_tangencies`]): how far the conic's belly
+/// reaches across the plane, in metres.
+pub(super) const PLANE_END_TANGENCY: &str = "bool_plane_end_tangency";
+
+/// **A tangency window beside an end, on a plane, is that end's**: the
+/// planar lane's reading of a window `cross` refuses as
+/// `Unsettled(Tangency)` (the method could not tell a touch from a double
+/// crossing within the band) where the window reaches an end of the span
+/// whose vertex reads on the face (`end_on_face`: the record-aware
+/// [`vertex_face_side`] decided `Zero`), and the conic's belly across the
+/// plane ([`geom::Conic::belly_along`], posed from its own digits) is
+/// decided within the zero band ([`PLANE_END_TANGENCY`]). Every point of
+/// the conic, the window's stretch among them, then stands past the plane
+/// on the side away from the conic's centre by no more than the zero band:
+/// any crossing in the window is a dip within the band beside the end, no
+/// piercing, which the vertex rows own as they own a touch at an end (U4
+/// §2.3). The window is set aside, and the rest of the answer is read as
+/// it stands. A touch `cross` answered as an end's by its run
+/// ([`geom_brep::curve_face::OnSpan::Joined`], the span's end rule) is the
+/// same dip where the same two premises hold, the end's vertex on the
+/// face and the belly within the zero band, and is set aside the same
+/// way: the conic stays on one side of the plane past the band, so no
+/// piercing stands in the run for a trim to place, and the lane owes the
+/// run no reading of the face's boundary. Any other joined end goes to
+/// the face reading's guard.
+///
+/// **Why the belly alone decides it.** With `d₀` the conic's centre's
+/// offset and `r` the amplitude of its height along the normal, its
+/// heights fill `[d₀ − r, d₀ + r]` and its belly is `r − |d₀|`. Take
+/// `d₀ ≥ 0` (the other sign is the mirror): every height, the stretch's
+/// ends' included, is at least `−belly ≥ −|belly|`, so the stretch's
+/// excursion below the plane, the larger of its ends' and the belly's
+/// taken to both sides, is `|belly|`, and its excursion above is at least
+/// that. The smaller of the two sides' excursions, the one-sided bound
+/// the window was decided on, is therefore `|belly|` whatever the
+/// stretch's ends read: the ends' offsets add nothing, and are not read.
+/// The window reaches out to where the reading is definite again, so it
+/// stands a whole escalate band clear on one side; what is bounded is the
+/// other side, the belly's. Any other window, a
+/// window wholly inside the span, one reaching an end read off the face or
+/// placed in the gap, and a stretch past or undecided against the band
+/// keep the window, and the lane's frontier ([`plane_refused`]). The
+/// curved lane takes no such reading.
+fn end_owned_tangencies<T: Decide>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    (origin, normal): (Point3<T>, Vec3<T>),
+    answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
+    end_on_face: impl Fn(geom_brep::curve_pair::SpanEnd) -> bool,
+    band: Band,
+) -> Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>> {
+    use geom_brep::curve_face::{CrossWhy, Meeting, MeetingKind, OnSpan};
+    use geom_brep::curve_pair::{MeetFault, Place};
+    use geom_brep::roots::Unsettled;
+    let carrier = span.carrier();
+    // How far the conic, and so any stretch of it, stands past the plane
+    // on the side away from its centre (the doc's proof), decided within
+    // the zero band.
+    let dips_in_band = || {
+        carrier.conic().is_some_and(|conic| {
+            let far = conic.belly_along(origin, normal).abs();
+            matches!(
+                geom_core::k_stats::decide_reported(PLANE_END_TANGENCY, Margin::of(far), band),
+                Ok(d) if d.sign == Sign::Zero
+            )
+        })
+    };
+    // A touch `cross` answered as an end's by its run: the same dip, read
+    // by the same two premises.
+    let owned_touch = |m: &Meeting<T>| {
+        matches!(
+            (m.on_span, m.kind),
+            (OnSpan::Joined { end, .. }, MeetingKind::Touch { .. }) if end_on_face(end)
+        ) && dips_in_band()
+    };
+    let mut refusal = match answer {
+        Ok(mut found) => {
+            found.meetings.retain(|m| !owned_touch(m));
+            return Ok(found);
+        }
+        Err(refusal) => refusal,
+    };
+    refusal.found.retain(|m| !owned_touch(m));
+    let owned = |w: &geom_brep::curve_face::Undecided<T, CrossWhy>| {
+        if !matches!(
+            w.why,
+            CrossWhy::Method {
+                fault: MeetFault::Unsettled(Unsettled::Tangency),
+                ..
+            }
+        ) {
+            return false;
+        }
+        let (lo, hi) = w.window;
+        let mut reached = false;
+        for t in [lo, hi] {
+            match span.place_param(t, band) {
+                Ok(Place::End(end)) if end_on_face(end) => reached = true,
+                Ok(Place::Inside | Place::Past) => {}
+                Ok(Place::End(_)) | Err(_) => return false,
+            }
+        }
+        reached && dips_in_band()
+    };
+    refusal.windows.retain(|w| !owned(w));
+    Err(refusal)
+}
+
+/// **A window of `cross`'s answer that a plane face may hold, as the
+/// planar lane reads it**: a fault fails loud; a pose rung read in band (a
+/// conic's plane parallel to the face's at an offset in band, its belly
+/// grazing it, a line along it) is the coincidence of the span with the
+/// plane (`coincidence`), the question the conic root lane escalated on; a
+/// root the placement cannot place against an end is the crossing's
+/// interiority ([`CrossingDecision::OnEdge`]),
+/// two it cannot order their order
+/// ([`CrossingDecision::Order`]);
+/// two roots within the band of each other (a tangency the method cannot
+/// settle), a limit and a pair with no lane are the typed frontier
+/// (`frontier`). Where the conic root lane inserted the two close roots
+/// once, a window the face may hold now refuses (C5).
+///
+/// # Errors
+///
+/// Always: the window's refusal.
+pub(super) fn plane_refused<T: geom_core::Real>(
+    why: geom_brep::curve_face::CrossWhy,
+    coincidence: impl Fn(geom_core::Indeterminate) -> BooleanError,
+    frontier: impl Fn() -> BooleanError,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    Err(plane_refusal(why, coincidence).unwrap_or_else(frontier))
+}
+
+/// [`plane_refused`]'s refusal, `None` where it is the typed frontier: for
+/// a reader that leaves such a window unread rather than refusing on it.
+pub(super) fn plane_refusal(
+    why: geom_brep::curve_face::CrossWhy,
+    coincidence: impl Fn(geom_core::Indeterminate) -> BooleanError,
+) -> Option<BooleanError> {
+    use geom_brep::curve_face::{CrossWhy, PoseRefusal};
+    use geom_brep::curve_pair::MeetKind;
+    use geom_brep::edge_crossing::CrossingDecision;
+    if let Some(what) = why.fault() {
+        return Some(BooleanError::ClassificationInvariant { what });
+    }
+    match why {
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag)),
+        CrossWhy::Pose(
+            PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
+        ) => None,
+        CrossWhy::Pose(PoseRefusal::Fault(what)) => {
+            Some(BooleanError::ClassificationInvariant { what })
+        }
+        CrossWhy::Method { fault, .. } => match fault.kind() {
+            MeetKind::Escalated(diag) => Some(BooleanError::Escalated {
+                decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
+                diag,
+            }),
+            MeetKind::Touch(diag) => Some(BooleanError::Escalated {
+                decision: BooleanDecision::Crossing(CrossingDecision::Order),
+                diag,
+            }),
+            MeetKind::Unread(_) => None,
+            MeetKind::Fault { what } => Some(BooleanError::ClassificationInvariant { what }),
+        },
+    }
+}
+
+/// **A covered arc's posture, read off its crossing reading**
+/// ([`curved_face_arm`]'s covered rung, [`geom_brep::curve_face::cross()`]
+/// on the arc's span, whose pose's first stage on the conic arms is the
+/// clearance cull).
+#[derive(Debug)]
+enum CoveredPosture {
+    /// `Positive`: clear, no event (`Apart`, or no meeting on the span);
+    /// `Zero`: the zero posture (the span on the carrier, a touch, a
+    /// meeting at an end, a pose rung read in its zero band, or a method's
+    /// sign in band or tangency it could not settle, each of which under
+    /// the cover is a touch); `Negative`: a crossing strictly inside the
+    /// span, or a cone's apex on it, which the cover rules out.
+    Sign(Sign),
+    /// A pose rung's reading in the band's escalation gap: the
+    /// coincidence the cover's posture cannot call.
+    InBand(geom_core::Indeterminate),
+    /// A reading at a cone's apex, a limit, or a pair with no lane: the
+    /// frontier.
+    Frontier,
+    /// A fault: the kernel's, failing loud.
+    Fault(&'static str),
+}
+
+/// [`CoveredPosture`] of `cross`'s answer. The pose's `Isolated` carries
+/// no class on its own (on the ladder lane it says only that the method
+/// reads the meetings), so the meetings decide it.
+///
+/// A refusal is read whole, as an answer is: every window by the lane's
+/// one reading ([`read_why`]), and the meetings found outside them. A
+/// fault in any window fails loud; a crossing found strictly inside the
+/// span crosses, whatever the windows read; then any window that is a
+/// limit, an apex or a torus outside its convention decides; then any
+/// pose rung in its gap; and only where every window is a graze, a
+/// method's sign in band or a tangency it could not settle is the
+/// posture the zero one.
+///
+/// **Why a method's sign in band under a cover is the zero posture.**
+/// The cover certifies the arc's residual one-signed, so no point of the
+/// arc crosses the carrier. A method reading in band, in the zero band
+/// or in its escalation gap, says only that the arc comes within the band
+/// somewhere: a touch or a clear miss, never a crossing. The zero
+/// posture's treatment records no incidence a miss would not, so it never
+/// builds a body a miss would not build: each endpoint is read by its own
+/// side (on the carrier, its containment; off on the side the cover
+/// certifies, no event; off on the other, the frontier), and an interior
+/// it cannot see is deferred ([`CurvedEvent::Deferred`]) to the fragments
+/// both member orders leave ([`settle_deferred`]). There a fragment that
+/// clears or records settles it, and a pair nothing split refuses typed,
+/// where a miss would have built: the cost of reading a near miss as a
+/// touch is a typed refusal, never a different body. A pose rung in its
+/// gap stays the coincidence refusal: it reads the pair's class, not one
+/// side of it, and the cover's one-signed residual does not settle the
+/// class.
+fn covered_posture<T: Decide>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
+    line: bool,
+    band: Band,
+) -> CoveredPosture {
+    use geom_brep::curve_face::{Crossings, Meeting, MeetingKind, OnSpan, Pose};
+    let inside =
+        |m: &Meeting<T>| matches!((m.on_span, m.kind), (OnSpan::Inside, MeetingKind::Cross));
+    // A meeting the end rule gives an end by its run: this posture has no
+    // trim to read the run in, so it reads the run's one root at its own
+    // place on the span, as with no run
+    // (`geom_brep::curve_face::own_place`). A crossing strictly inside is
+    // a crossing; a root past the span is no meeting; a touch inside, and
+    // a window, is a meeting in band, as it was. A run that joins several
+    // roots is the frontier.
+    enum Joined {
+        Crosses,
+        InBand,
+        Past,
+        Frontier,
+    }
+    let pose = answer.as_ref().ok().map(|found| found.pose);
+    let joined = |m: &Meeting<T>| {
+        use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
+        let OnSpan::Joined { several, .. } = m.on_span else {
+            return None;
+        };
+        let kind = JoinedKind::of(m.kind, pose.as_ref());
+        Some(
+            match (own_place(span, &m.place, several, kind, band), kind) {
+                (OwnPlace::Inside(_), JoinedKind::Cross) => Joined::Crosses,
+                (OwnPlace::Inside(_) | OwnPlace::Window(..), _) => Joined::InBand,
+                (OwnPlace::Past, _) => Joined::Past,
+                (OwnPlace::Several, _) => Joined::Frontier,
+            },
+        )
+    };
+    let crosses = |m: &Meeting<T>| inside(m) || matches!(joined(m), Some(Joined::Crosses));
+    let found = match &answer {
+        Ok(Crossings { meetings, .. }) => &meetings[..],
+        Err(refusal) => &refusal.found[..],
+    };
+    if found
+        .iter()
+        .any(|m| matches!(joined(m), Some(Joined::Frontier)))
+    {
+        return CoveredPosture::Frontier;
+    }
+    // A joined root past the span is no meeting of the span's.
+    let answer = answer.map(|mut read| {
+        read.meetings
+            .retain(|m| !matches!(joined(m), Some(Joined::Past)));
+        read
+    });
+    match answer {
+        Ok(Crossings {
+            pose: Pose::Apart, ..
+        }) => CoveredPosture::Sign(Sign::Positive),
+        Ok(Crossings {
+            pose: Pose::Lies, ..
+        }) => CoveredPosture::Sign(Sign::Zero),
+        Ok(Crossings {
+            pose: Pose::Through(_),
+            ..
+        }) => CoveredPosture::Sign(Sign::Negative),
+        Ok(Crossings { meetings, .. }) => CoveredPosture::Sign(if meetings.iter().any(crosses) {
+            Sign::Negative
+        } else if meetings.is_empty() {
+            Sign::Positive
+        } else {
+            Sign::Zero
+        }),
+        Err(refusal) => {
+            let readings: Vec<WhyReading> = refusal
+                .windows
+                .iter()
+                .map(|w| read_why(w.why, line))
+                .collect();
+            if let Some(what) = readings.iter().find_map(|r| match r {
+                WhyReading::Fault(what) => Some(*what),
+                _ => None,
+            }) {
+                return CoveredPosture::Fault(what);
+            }
+            if refusal.found.iter().any(crosses) {
+                return CoveredPosture::Sign(Sign::Negative);
+            }
+            if readings
+                .iter()
+                .any(|r| matches!(r, WhyReading::AtApex | WhyReading::Limit))
+            {
+                return CoveredPosture::Frontier;
+            }
+            if let Some(diag) = readings.iter().find_map(|r| match r {
+                WhyReading::PoseGap(_, diag) => Some(*diag),
+                _ => None,
+            }) {
+                return CoveredPosture::InBand(diag);
+            }
+            CoveredPosture::Sign(Sign::Zero)
+        }
+    }
+}
+
+/// **A straddling span's event, from its verdict** ([`curved_face_arm`]'s
+/// straddle arm): its endpoints decided definitely on opposite sides of
+/// the carrier, so the residual has a zero strictly inside the span.
+///
+/// # Errors
+///
+/// `frontier` and `at_apex`'s; [`BooleanError::ClassificationInvariant`]
+/// where the verdict says no crossing (below).
+fn straddle_event<T: geom_core::Real>(
+    verdict: SpanVerdict<T>,
+    frontier: impl Fn() -> BooleanError,
+    at_apex: impl Fn() -> BooleanError,
+) -> Result<CurvedEvent<T>, BooleanError> {
+    match verdict {
+        SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
+            t,
+            p,
+            at,
+            on,
+            plane: None,
+            chart: None,
+            on_edge: None,
+            node: None,
+        }),
+        // The straddle's crossing, found and certified OFF this face:
+        // every root inside the span is on the carrier outside the trim,
+        // and both ends are definitely off the carrier, so the span meets
+        // this face nowhere. Where the crossing's incidence lives — a
+        // sibling face on the same carrier, or no face of this operand —
+        // is that face's pair, not this one.
+        SpanVerdict::Elsewhere => Ok(CurvedEvent::None),
+        // Every window the answer left was read off this face
+        // (`face_crossings`): the straddle's crossing, which the certified
+        // meetings did not place inside the span, lies in one of them, and
+        // so off this face.
+        SpanVerdict::OffFace => Ok(CurvedEvent::None),
+        SpanVerdict::AtApex => Err(at_apex()),
+        // **A straddle the answer says has no crossing fails loud** (U4
+        // §2.3). What reaches this arm is three certified readings that
+        // cannot all hold: both endpoint residuals decided definitely past
+        // the band on OPPOSITE sides (the caller's match), so the residual,
+        // continuous along the span, has a zero strictly inside it; and
+        // `cross` answered with no window at all (`wall_crossing` turns a
+        // windowed `NoInterior` into `OffFace`), so its meetings are the
+        // whole of its claim, and they place no crossing strictly inside
+        // the span (`NoInterior`: none, or only one at an end the endpoint
+        // signs put past the band), or none at all (`Miss`, `Apart`), or the
+        // span on the carrier (`LiesOn`, `Lies`, which the definite
+        // endpoint residuals rule out). An uncertain reading never reaches
+        // here: it is a window (`OffFace` above, or a refusal `wall_crossing`
+        // returned as `Err`) or `Unsettled`, which keeps the door below. So
+        // this is a contradiction between certified predicates, which must
+        // not be resolved by picking one.
+        SpanVerdict::NoInterior | SpanVerdict::Miss | SpanVerdict::LiesOn => {
+            Err(BooleanError::ClassificationInvariant {
+                what: "a span whose endpoints straddle a curved face's carrier was answered \
+                       with no crossing strictly inside it and no window",
+            })
+        }
+        SpanVerdict::Unsettled => Err(frontier()),
+    }
+}
+
+/// **What `cross` answers of `carrier`'s `span` against `surface`, a
+/// refusal read through the one map from `CrossWhy`**
+/// ([`crossing_refused`], off the answer's leading window), an
+/// escalation as the plain [`BooleanError::Escalated`]: the rows' view
+/// of a door's refusal, the sweep's own reading short of the face. A
+/// torus convention refusal is located at a placeholder face.
+#[cfg(test)]
+pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Result<geom_brep::curve_face::Crossings<T>, SpanVerdict<T>>, BooleanError> {
+    let on = geom_brep::curve_pair::Span::new(carrier, span);
+    match geom_brep::curve_face::cross(&on, surface, band) {
+        Ok(found) => Ok(Ok(found)),
+        Err(refused) => crossing_refused(
+            refused.leading().why,
+            carrier,
+            surface,
+            &|decision, diag| Err(BooleanError::Escalated { decision, diag }),
+        )
+        .map(Err),
+    }
+}
+
+/// **The decision a crossing of the curved lane escalates as**: the
+/// pair's root decision (a line's or an arc's, by the surface's kind), a
+/// line × wall's by its rung ([`WallRung::AxisParallel`](geom_brep::curve_face::line_quadric::WallRung::AxisParallel) for the
+/// axis-parallel rung, [`WallRung::Discriminant`](geom_brep::curve_face::line_quadric::WallRung::Discriminant) for every other).
+fn crossing_decision<T: geom_core::Real>(
+    line: bool,
+    surface: &geom::Surface<T>,
+    rung: Option<geom_brep::curve_face::PoseRung>,
+) -> BooleanDecision {
+    use geom_brep::curve_face::PoseRung;
+    match (line, surface) {
+        (true, geom::Surface::Cylinder { .. }) => {
+            BooleanDecision::WallRoots(if rung == Some(PoseRung::AxisParallel) {
+                super::refusal_routes::WallRung::AxisParallel
+            } else {
+                super::refusal_routes::WallRung::Discriminant
+            })
+        }
+        (true, geom::Surface::Sphere { .. }) => BooleanDecision::SphereRoots,
+        (true, geom::Surface::Torus { .. }) => BooleanDecision::TorusRoots,
+        (true, _) => BooleanDecision::ConeRoots,
+        (false, geom::Surface::Sphere { .. }) => BooleanDecision::ArcSphereRoots,
+        (false, geom::Surface::Cylinder { .. }) => BooleanDecision::ArcCylinderRoots,
+        (false, geom::Surface::Torus { .. }) => BooleanDecision::ArcTorusRoots,
+        (false, _) => BooleanDecision::ArcConeRoots,
+    }
 }
 
 /// A cone's axis line from its apex, its half-angle, and the nappe a face
 /// of it lies on.
-type ConeNappe<T> = (geom::Line<T>, T, geom_brep::Nappe);
+pub(super) type ConeNappe<T> = (geom::Line<T>, T, geom_brep::Nappe);
 
 /// **The nappe a cone face lies on**, with the cone's apex, axis and
 /// half-angle, for telling a root of the double cone off it
@@ -6048,7 +6612,7 @@ type ConeNappe<T> = (geom::Line<T>, T, geom_brep::Nappe);
 /// its apex), which leaves the question to its trim. A corner station in
 /// the band escalates, as the trim's own reading would, and a face the
 /// sweep holds that does not resolve is the sweep's desync.
-fn cone_nappe<T: Decide>(
+pub(super) fn cone_nappe<T: Decide>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -6059,7 +6623,7 @@ fn cone_nappe<T: Decide>(
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, half_angle, nappe))),
+        Ok(nappe) => Ok(Some((axis, half_angle.get(), nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(NappeRefusal::Escalated(source)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::CONTAINMENT_UNNAMED,
@@ -6077,7 +6641,7 @@ fn cone_nappe<T: Decide>(
 /// trim AND no root sits at an end — the one case that accounts for a
 /// straddle's crossing. A root set with no interior root (or with one at
 /// an end) is `NoInterior`, which the straddle arm reads as a
-/// contradiction and keeps the door on.
+/// contradiction and fails loud on ([`straddle_event`]).
 fn no_pierce_verdict<T: geom_core::Real>(crossed_elsewhere: bool, at_end: bool) -> SpanVerdict<T> {
     if crossed_elsewhere && !at_end {
         SpanVerdict::Elsewhere
@@ -6111,13 +6675,23 @@ enum Landing {
 /// a real one, so it is `Unplaced` too, as is a boundary read the face
 /// refuses (a lone-vertex loop, a loop it cannot walk, a chart refusal,
 /// an arc's end its corners disagree with).
-fn landing<T: Decide>(
+fn landing<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
     band: Band,
 ) -> Result<Landing, BooleanError> {
     let crossing = crate::held::Held::constructed(p, "a crossing certified on the face's carrier");
+    landing_held(y, face, crossing, band)
+}
+
+/// [`landing`] of a point the caller holds on `face`'s carrier.
+fn landing_held<T: geom_brep::ScalarLanes>(
+    y: &Body<T>,
+    face: FaceKey,
+    crossing: crate::held::Held<T>,
+    band: Band,
+) -> Result<Landing, BooleanError> {
     match crate::contain::placement_on_carrier(y, face, crossing, band) {
         // OffCarrier → Unplaced (contradicts the crossing's certificate).
         Ok((CurvedPlacement::OffCarrier | CurvedPlacement::Trim(None), _, _)) => {
@@ -6143,7 +6717,7 @@ fn landing<T: Decide>(
             crate::contain::ContainError::EmptyLoop(_)
             | crate::contain::ContainError::LoopUnreadable(_)
             | crate::contain::ContainError::Curved(_)
-            | crate::contain::ContainError::RayExhausted
+            | crate::contain::ContainError::RayExhausted(_)
             | crate::contain::ContainError::Uncrossable(_)
             | crate::contain::ContainError::ArcEndClearOfCorners(_),
         ) => Ok(Landing::Unplaced),
@@ -6207,6 +6781,11 @@ pub(super) enum CurvedEvent<T: geom_core::Real> {
         /// a meeting reading put `p` inside it
         /// ([`super::carrier_cross::Held`]).
         on_edge: Option<super::carrier_cross::Held<T>>,
+        /// The node of an equal cylinder pair's section the crossing is
+        /// at, where the edge's two bisector-plane roots are one
+        /// ([`factored_crossing`]): `p` is then the point the section
+        /// value lists for it, which the split's vertex takes.
+        node: Option<NodeTagged>,
     },
 }
 
@@ -6489,7 +7068,7 @@ pub(super) fn esc(e: ContainError, operand: Operand, face: FaceKey) -> BooleanEr
             BooleanError::ArcLoopContainmentUnsupported { operand, cause }
         }
         ContainError::StaleFace(face) => crate::contain::driver_face_stale(face),
-        refusal @ (ContainError::RayExhausted
+        refusal @ (ContainError::RayExhausted(_)
         | ContainError::EmptyLoop(_)
         | ContainError::LoopUnreadable(_)
         | ContainError::Curved(_)
@@ -6852,7 +7431,7 @@ struct Pending {
 /// A face an edge lies in, read at the edge's ends only, and the rule a
 /// vertex a later split mints on the edge is read against it under.
 ///
-/// A conic lying in a face's plane (`ConicPlaneMeet::Parallel`) is not
+/// A conic lying in a face's plane (the pose's `Lies` on a plane) is not
 /// recorded: reading a later split's vertex against that face turns
 /// operations that build sound into refusals
 /// (`a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before`,
@@ -7088,7 +7667,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                 along_boundary(x_is, y, (w, p), face, contacts, band, tol)?;
             }
             LyingIn::Curved(face, on_curved) => {
-                let surface = y.proven_face(face).surface();
+                let surface = y.proven_face(face).expect_described();
                 let frontier = BooleanError::CurvedPierceUnsupported {
                     operand: x_is,
                     face,
@@ -7407,6 +7986,9 @@ mod curved_lane_spline_rows;
 #[cfg(test)]
 #[path = "planar_lane_carrier_rows.rs"]
 mod planar_lane_carrier_rows;
+#[cfg(test)]
+#[path = "planar_lane_rows.rs"]
+mod planar_lane_rows;
 
 /// **A curved face's escalations read no declaration ahead of them, and
 /// offer none**, on the review's executed raises (its
@@ -7515,13 +8097,16 @@ mod declaration_order_rows {
             (0.0, 1.0),
             tol,
         );
+        // The face holds the patch it bounds (`cyl_wall_sheet` leaves the
+        // sense `mef` put, which holds the rest of the turn).
+        crate::test_support_fixtures::set_sheet_sense(&mut y, wall, true, tol);
         let decls = Glue {
             pairs: class
                 .map(|class| vec![GluedPair::new(prism.side_faces[3], wall, class)])
                 .unwrap_or_default(),
             ..Glue::none()
         };
-        let declared = GluedPairs::<f64>::without_struts(&decls, Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&decls, Default::default());
         let mut acc = ContactAcc::default();
         curved_face_arm(
             &x,
@@ -7582,14 +8167,15 @@ mod declaration_order_rows {
         }
     }
 
-    /// **The `(Positive, Positive)` line-clearance arm**: a line clear of
-    /// the wall by an in-band distance, both ends definitely outside, so
-    /// the clearance bound escalates before any declaration is read.
-    /// The declaration door takes none at this pose (a plane an in-band
-    /// gap off the wall escalates `Tangent`, and `Rest` names two kinds
-    /// of surface), so the declared run is built past the door and shows
-    /// only that the arm reads none. Before the review's fix it offered
-    /// "declare the coincidence".
+    /// **The `(Positive, Positive)` line arm**: a line clear of the wall
+    /// by an in-band distance, both ends definitely outside, so the
+    /// crossing reading's discriminant escalates (`WallRoots`, the
+    /// graze's own question: crosses, grazes or misses) before any
+    /// declaration is read. The declaration door takes none at this pose
+    /// (a plane an in-band gap off the wall escalates `Tangent`, and
+    /// `Rest` names two kinds of surface), so the declared run is built
+    /// past the door and shows only that the arm reads none. Before the
+    /// review's fix it offered "declare the coincidence".
     #[test]
     fn an_in_band_line_clearance_offers_no_declaration() {
         let b = Band::linear(Tol::witness()).expect("the witness band");
@@ -7603,11 +8189,31 @@ mod declaration_order_rows {
             .into_iter()
             .map(|class| (class, run(class, profile, 0.25)))
             .collect();
-        same_refusal_without_declare(
-            &runs,
-            Coincide::EdgeOnCurvedFace,
-            "whether an edge of one solid clears a curved face of the other or lies on it",
-        );
+        for (class, got) in &runs {
+            let Err(err @ BooleanError::CurvedPierceEscalated { decision, .. }) = got else {
+                panic!("{class:?}: the in-band arm escalates: {got:?}");
+            };
+            assert_eq!(
+                *decision,
+                BooleanDecision::WallRoots(crate::boolean::WallRung::Discriminant),
+                "{class:?}"
+            );
+            let text = err.render(geom_brep::recourse::Reading::Build);
+            assert!(
+                text.contains("whether an edge crosses a cylinder wall, grazes it or misses it")
+                    && !text.contains("declare"),
+                "{class:?}: no declaration settles the question, so none is offered: {text}"
+            );
+            assert_eq!(
+                text,
+                runs[0]
+                    .1
+                    .as_ref()
+                    .expect_err("the undeclared run refuses")
+                    .render(geom_brep::recourse::Reading::Build),
+                "{class:?}: a declaration changes nothing here"
+            );
+        }
     }
 
     /// **The curved arm's endpoint side**: a line in the plane `x = 1`
@@ -7691,7 +8297,7 @@ mod declaration_order_rows {
             .map(|_| (xw, yw))
             .into_iter()
             .collect();
-        let declared = GluedPairs::<f64>::without_struts(&decls, one);
+        let declared = GluedPairs::<f64>::of_one_carrier(&decls, one);
         let edges: Vec<_> = x.edges().map(|(k, e)| (k, e.clone())).collect();
         let mut out = Vec::new();
         for (edge_key, edge) in edges {
@@ -7913,7 +8519,7 @@ mod declaration_order_rows {
             *x.get_point(x.get_vertex(k).expect("a live vertex").point)
                 .expect("a live point")
         };
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let mut acc = ContactAcc::default();
         let got = curved_face_arm(
             &x,
@@ -8049,9 +8655,8 @@ mod declaration_order_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod wall_root_tests {
-    use super::{BooleanDecision, BooleanError};
+    use super::{BooleanDecision, BooleanError, crossing_mapped};
     use crate::boolean::WallRung;
-    use geom_brep::curve_face::line_quadric::line_quadric_roots;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **The line × wall root lane escalates as its own decision, on a
@@ -8072,18 +8677,17 @@ mod wall_root_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let got = line_quadric_roots(
-            geom::Line {
+        let got = crossing_mapped(
+            &geom::Curve3::Line(geom::Line {
                 origin: Point3::new(d, -2.0, 0.5),
                 dir: geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
-            },
+            }),
             (0.0, 4.0),
             &wall,
             b,
-        )
-        .map_err(BooleanError::of_line_quadric_refusal);
+        );
         let Err(err) = got else {
             panic!("an in-band discriminant escalates");
         };
@@ -8132,7 +8736,7 @@ mod edge_span_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let y = Body::<f64>::new();
         let crossing = |delta: f64, (t0, t1): (f64, f64)| {
@@ -8204,7 +8808,7 @@ mod edge_span_tests {
             Tol::witness(),
         );
         crate::test_support_fixtures::set_sheet_sense(&mut y, face, true, Tol::witness());
-        let wall = y.proven_face(face).surface().clone();
+        let wall = y.proven_face(face).expect_described().clone();
         let got = wall_crossing(
             &y,
             face,
@@ -8263,7 +8867,7 @@ mod edge_span_tests {
             &y,
             face,
             crate::boolean::Operand::B,
-            &frame.surface(),
+            &frame.surface(geom_core::Tol::witness()),
             &spline,
             0.0,
             1.0,
@@ -8679,213 +9283,12 @@ mod lying_on_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod clearance_rows {
-    //! The conic clearance rung ([`super::conic_clearance`]) on grazes:
-    //! a `Positive` there is a certified "no event" that returns before
-    //! any root door is asked, so it must never stand for a carrier that
-    //! comes within the band of the surface.
-
-    use core::f64::consts::FRAC_PI_2;
-
-    use super::conic_clearance;
-    use geom_brep::curve_face::conic_oracle::{distance_from_anchor, unit};
-    use geom_core::{Band, Point3, Sign, Vec3};
-    use test_utils::fuzz;
-
-    /// **The reviewer's pin: a definite crossing is not certified
-    /// clear.** An ellipse stored in the ordinary order and sign (major
-    /// 4.85 m, minor 0.21 m) meets a 24.7 µm ball 2.71e-11 m deep at its
-    /// minor vertex (a 60-digit oracle's figure), at ε = 1e-12. There
-    /// the harmonics' phases align, so `c₀ − A₁ − A₂` IS the least
-    /// residual, and read bare its rounding (`≈ u·a²/r ≈ 1e-10`) put it
-    /// at +2.9e-11: the rung certified the crossing clear.
-    #[test]
-    fn a_crossing_at_the_minor_vertex_is_not_certified_clear() {
-        let band = Band::new(1e-12, 1e-11).unwrap();
-        let axis = Vec3::new(
-            -0.962_120_141_566_121_1,
-            -0.090_956_895_968_249_41,
-            0.257_005_206_695_522_7,
-        );
-        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
-            geom::Frame::new(
-                Point3::new(
-                    -0.480_548_118_168_072_4,
-                    -0.441_016_920_669_073_5,
-                    -0.888_958_285_986_655_8,
-                ),
-                axis,
-                Vec3::new(
-                    0.087_713_558_478_483_3,
-                    0.789_303_434_737_465_2,
-                    0.607_705_865_999_894_6,
-                ),
-            ),
-            4.846_323_757_498_574,
-            0.207_528_397_062_063_02,
-        ));
-        let s = geom::Surface::Sphere {
-            frame: geom::Frame::new(
-                Point3::new(
-                    -0.426_972_420_046_788_4,
-                    -0.567_049_134_604_379_2,
-                    -0.732_997_401_751_036_8,
-                ),
-                axis,
-                Vec3::new(
-                    0.272_625_811_677_447_04,
-                    -0.320_994_777_005_651_3,
-                    0.906_993_671_390_437_7,
-                ),
-            ),
-            radius: 2.466_073_624_731_285_6e-5,
-        };
-        let conic = e.conic().unwrap();
-        let v = 3.0 * FRAC_PI_2;
-        let got = conic_clearance(&s, &conic, (v - 0.5, v + 0.5), band);
-        assert!(
-            !matches!(got, Some(Ok(Sign::Positive))),
-            "a crossing 2.71e-11 m deep certified clear: {got:?}"
-        );
-    }
-
-    /// **No certified clearance on a graze, through the rung.** Circles,
-    /// and ellipses in all eight stored orders and signs (eccentricity
-    /// up to 40), metre- or fifty-metre-scaled, centred up to a metre, a
-    /// hundred or three hundred metres out, all inside the session box,
-    /// each meeting a sphere or a wall (radius 1 µm to 1 m, the
-    /// wall's axis across the outward normal) at a vertex, set off along
-    /// the outward normal by `gap`, −40 to 40 bands. The vertex is the
-    /// carrier's least distance from the surface (the carrier bends away
-    /// from it), read from the stored surface's anchor: the pose crosses
-    /// when that is below `−ε` and touches in band when it is within
-    /// `ε`; a certified
-    /// `Positive` is wrong in both. A third of the draws put a torus's
-    /// tube there instead, its spine bending away from the carrier, under
-    /// the same oracle. Counts printed.
-    #[test]
-    fn no_certified_clearance_on_a_graze() {
-        let mut rng = fuzz::start("reduce::no_certified_clearance_on_a_graze");
-        for eps in [1e-12, 1e-9, 1e-6] {
-            let band = Band::new(eps, 10.0 * eps).unwrap();
-            let (mut clear, mut refused, mut torus_clear) = (0, 0, 0);
-            for i in 0..fuzz::scaled(3000) {
-                let n = unit(|lo, hi| rng.range(lo, hi));
-                let u = unit(|lo, hi| rng.range(lo, hi));
-                let u_ref = (u - n * u.dot(n)).normalize();
-                let scale = if rng.below(2) == 0 { 1.0 } else { 50.0 };
-                let big = scale * rng.range(0.5, 5.0);
-                let circle = i % 9 == 8;
-                let combo = i % 8;
-                let small = if circle {
-                    big
-                } else {
-                    big / rng.range(1.0, 40.0)
-                };
-                let (major, minor) = if combo & 1 == 0 {
-                    (big, small)
-                } else {
-                    (small, big)
-                };
-                let far = [1.0, 1e2, 3e2][rng.below(3)];
-                let center = Point3::new(
-                    rng.range(-far, far),
-                    rng.range(-far, far),
-                    rng.range(-far, far),
-                );
-                let e = if circle {
-                    geom::Curve3::circle(center, n, major, u_ref)
-                } else {
-                    geom::Curve3::Ellipse(geom::Ellipse::new(
-                        geom::Frame::new(center, n, u_ref),
-                        major,
-                        minor,
-                    ))
-                };
-                let conic = e.conic().unwrap();
-                let vertex = FRAC_PI_2 * f64::from(u32::try_from(rng.below(4)).unwrap());
-                let p = e.eval(vertex);
-                let outward = (p - center).normalize();
-                let gap = eps * rng.range(-40.0, 40.0);
-                let r = 10f64.powf(rng.range(-6.0, 0.0));
-                let hub = p + outward * (r + gap);
-                let x = Vec3::new(1.0, 0.0, 0.0);
-                let kind = rng.below(3);
-                let s = match kind {
-                    0 => geom::Surface::Sphere {
-                        frame: geom::Frame::new(hub, n, (x - n * x.dot(n)).normalize()),
-                        radius: r,
-                    },
-                    1 => {
-                        let v = unit(|lo, hi| rng.range(lo, hi));
-                        let w = (v - outward * v.dot(outward)).normalize();
-                        geom::Surface::Cylinder {
-                            frame: geom::Frame::new(hub, w, outward),
-                            radius: r,
-                        }
-                    }
-                    _ => {
-                        let v = unit(|lo, hi| rng.range(lo, hi));
-                        let w = (v - outward * v.dot(outward)).normalize();
-                        let ring = r * rng.range(1.5, 10.0);
-                        let axis = outward.cross(w).normalize();
-                        geom::Surface::Torus {
-                            frame: geom::Frame::new(
-                                hub + outward * ring,
-                                axis,
-                                (x - axis * x.dot(axis)).normalize(),
-                            ),
-                            major_radius: ring,
-                            minor_radius: r,
-                        }
-                    }
-                };
-                let got = conic_clearance(&s, &conic, (vertex - 0.5, vertex + 0.5), band);
-                let label = || {
-                    format!(
-                        "ε {eps}, case {i}: gap {gap:e}, {e:?} against {s:?} — {}",
-                        fuzz::replay()
-                    )
-                };
-                let certified = matches!(got, Some(Ok(Sign::Positive)));
-                // The least distance, at the vertex, of the STORED
-                // geometry: the surface's anchor was itself rounded where
-                // it was placed (about `u·|p|`, past the band a hundred
-                // kilometres out), so the oracle reads the vertex from
-                // that anchor — `C₀ − anchor` is exact, the two being
-                // metres apart, and the rest is metre-sized.
-                let (sv, cv) = vertex.sin_cos();
-                let from = |anchor: Point3<f64>| {
-                    (center - anchor) + u_ref * (major * cv) + n.cross(u_ref) * (minor * sv)
-                };
-                let least = distance_from_anchor(&s, from);
-                if certified {
-                    if kind == 2 {
-                        torus_clear += 1;
-                    } else {
-                        clear += 1;
-                    }
-                    assert!(least > eps, "{}: certified clear", label());
-                } else {
-                    refused += 1;
-                }
-            }
-            println!(
-                "ε {eps}: {clear} sphere/wall and {torus_clear} torus certified clear, {refused} not"
-            );
-        }
-    }
-}
-
-#[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod neighbour_extent_rows {
     use super::gate_maximal_faces;
-    use crate::boolean::{BooleanDecision, BooleanError, Operand};
+    use crate::boolean::{BooleanError, Operand};
     use crate::entity::{EntityId, GeomRef};
     use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
-    use geom_brep::PlaneRung;
     use geom_core::{Band, Point3, Tol};
 
     fn band() -> Band {
@@ -8906,18 +9309,17 @@ mod neighbour_extent_rows {
         (p.body, p.top_face, first)
     }
 
-    /// **The gate levers an edge at its carrier's span, not at its
-    /// vertices' chord**: a unit triangle planted in the top on a key of
-    /// its own holding the top's plane, its corners then drawn in to
-    /// sides in the middle of the run's ambiguity band while its sides'
-    /// carriers keep their unit spans. No public door builds it, since
-    /// an edge that short does not certify. Each edge's cover (its
-    /// carrier's segment hulled with its ends) reaches about 1 m from its
-    /// start, so the one plane the two faces share is decided there, and
-    /// the triangle is a non-maximal face. Levered at the vertices' chord
-    /// (`s`, inside the band) the orientation stayed undecided.
+    /// **The gate levers a pair over both its faces, not over the edge
+    /// they share**: a unit triangle planted in the top on a key of its
+    /// own holding the top's plane, its corners then drawn in to sides in
+    /// the middle of the run's ambiguity band. No public door builds it,
+    /// since an edge that short does not certify. The pair is read over
+    /// the ball enclosing the triangle and the top, as the merge reads it,
+    /// so the one plane the two faces share is decided there, and the
+    /// triangle is a non-maximal face. Levered at the shared edge's chord
+    /// (`s`, inside the band) the orientation would stay undecided.
     #[test]
-    fn a_shrunk_edge_is_levered_at_its_carriers_span() {
+    fn a_shrunk_face_is_levered_at_its_pairs_reach() {
         let tol = Tol::witness();
         let (mut body, top, at) = top();
         let unit = [
@@ -8951,7 +9353,7 @@ mod neighbour_extent_rows {
                 .expect("a corner of the unit triangle");
             body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
         }
-        let err = gate_maximal_faces(&body, Operand::A, band())
+        let err = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
             .expect_err("the triangle shares the top's plane");
         assert!(
             matches!(
@@ -8961,85 +9363,8 @@ mod neighbour_extent_rows {
                     ..
                 }
             ),
-            "the one plane is decided at the carriers' reach: {err:?}"
+            "the one plane is decided at the pair's reach: {err:?}"
         );
-    }
-
-    /// **A short open edge whose carrier is as short leaves the
-    /// orientation undecided** (no over-acceptance): the shrunk triangle
-    /// of [`a_shrunk_edge_is_levered_at_its_carriers_span`], each side
-    /// then certified anew on the segment between its drawn-in corners,
-    /// under a band fine at the side's own length, and planted. Every
-    /// edge's cover now reaches only its chord `s`, inside the run's
-    /// ambiguity band, so the orientation rung cannot read the one plane
-    /// the faces share, and the gate escalates rather than grant.
-    #[test]
-    fn a_short_open_edge_on_a_short_carrier_leaves_the_orientation_undecided() {
-        let tol = Tol::witness();
-        let (mut body, top, at) = top();
-        let unit = [
-            Point3::new(1.0, 1.0, 1.0),
-            Point3::new(2.0, 1.0, 1.0),
-            Point3::new(1.5, 2.0, 1.0),
-        ];
-        let ring = plant_ring_face(&mut body, at, &unit, tol);
-        let host = body.get_face(top).expect("the top").clone();
-        let plane = body.get_surface(host.surface).expect("its plane").clone();
-        body.set_face_surface_unvouched_for_tests(
-            ring.membrane.face,
-            crate::euler::FaceSurface::New {
-                surface: plane,
-                sense: host.sense,
-            },
-        )
-        .expect("the triangle takes a key of its own");
-        let s = (band().zero() + band().escalate()) / 2.0;
-        let outer = body.faces[ring.membrane.face].outer;
-        let crate::LoopBoundary::Cycle { first } = body.loops[outer].boundary else {
-            panic!("the triangle's loop is a cycle");
-        };
-        let small = [(0.0, 0.0), (s, 0.0), (s / 2.0, s)];
-        let cycle = body.loop_cycle(first).expect("the triangle's loop walks");
-        for &he in &cycle {
-            let key = body.vertices[body.half_edges[he].start].point;
-            let i = unit
-                .iter()
-                .position(|&c| c.equals_exactly(body.points[key]))
-                .expect("a corner of the unit triangle");
-            body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
-        }
-        let fine = Band::new(1e-6 * s, 1e-5 * s).expect("a band fine at the side's length");
-        for &he in &cycle {
-            let edge = body.half_edges[he].edge;
-            let e = body.edges[edge].clone();
-            let point = |h| body.points[body.vertices[body.half_edges[h].start].point];
-            let (p0, p1) = (point(e.he_plus), point(e.he_minus));
-            let side = geom_brep::EdgeCurve::certify(
-                geom_brep::EdgeCurveSpec::line_between(p0, p1),
-                p0,
-                p1,
-                |_| None,
-                geom_brep::ExtentBall::point(p0).lever_from(p1),
-                fine,
-                geom_brep::NurbsLane::certified(),
-            )
-            .expect("the drawn-in side certifies at its own length");
-            assert!(
-                (side.params().1 - side.params().0 - p0.distance(p1)).abs() <= 1e-12 * s,
-                "the side's carrier spans its chord"
-            );
-            *body.curves.get_mut(e.curve).expect("the side's curve") =
-                crate::null::CurveGeom::Certified(side);
-        }
-        let err = gate_maximal_faces(&body, Operand::A, band())
-            .expect_err("a short edge decides nothing");
-        let BooleanError::Escalated {
-            decision: BooleanDecision::Neighbours(PlaneRung::Orientation),
-            ..
-        } = err
-        else {
-            panic!("the orientation rung is undecided: {err:?}");
-        };
     }
 
     /// **A curve lookup that fails is a kernel bug, never read as a
@@ -9058,7 +9383,7 @@ mod neighbour_extent_rows {
         let curve = body.edges[disc.edge].curve;
         body.curves.remove(curve).expect("the circle's entry");
         let report = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
-            let _ = gate_maximal_faces(&body, Operand::A, band());
+            let _ = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness());
         }));
         let want = format!(
             "{}'s curve names {}, which does not resolve",
@@ -9090,7 +9415,7 @@ mod esc_tests {
         for e in [
             ContainError::EmptyLoop(lk),
             ContainError::LoopUnreadable(lk),
-            ContainError::RayExhausted,
+            ContainError::RayExhausted(lk),
             ContainError::Curved(PointInSolidError::CorruptFace { face }),
         ] {
             let got = esc(e.clone(), Operand::B, face);
@@ -9150,7 +9475,7 @@ mod esc_tests {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod torn_hop_rows {
     use super::*;
-    use crate::entity::GeomRef;
+    use crate::entity::{EntityId, GeomRef};
     use crate::live::OPERATORS_KEEP_LINKS;
     use crate::review_d18::{ROW_FOUR, assert_torn_op_panics};
     use geom_core::{Tol, Vec3};
@@ -9248,7 +9573,11 @@ mod contact_acc_rows {
         }
         let (r, pending) = acc.finish();
         assert_eq!(
-            (r.vv.len(), r.a_on_b.len(), r.b_on_a.len()),
+            (
+                r.vv().count(),
+                r.on(crate::boolean::Operand::A).count(),
+                r.on(crate::boolean::Operand::B).count()
+            ),
             (1, 1, 1),
             "one record of each kind"
         );
@@ -9288,7 +9617,7 @@ mod arc_end_rows {
         let reach = (q - geom_core::Point3::origin()).norm();
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(geom_core::Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: reach,
+            radius: geom::Radius::fixture(reach, geom_core::Tol::witness()),
         };
         let line = geom::Curve3::line(
             geom_core::Point3::origin(),
@@ -9389,7 +9718,7 @@ mod spline_face_rows {
         acc: &mut ContactAcc,
     ) -> Result<CurvedEvent<f64>, BooleanError> {
         let ((u, pu), (v, pv)) = edge_ends(x, ek).unwrap();
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         curved_face_arm(
             x,
             y,
@@ -9424,7 +9753,7 @@ mod spline_face_rows {
             Ok(CurvedEvent::Along { recorded: true }) => {}
             other => panic!("the rim lies along the face's rim: {other:?}"),
         }
-        assert_eq!(acc.records.vv.len(), 2, "both ends recorded");
+        assert_eq!(acc.records.vv().count(), 2, "both ends recorded");
         assert_eq!(
             y.vertices().count(),
             before + 1,
@@ -9444,13 +9773,13 @@ mod spline_face_rows {
             &mut y,
             w,
             &[LyingIn::Along(face)],
-            &GluedPairs::<f64>::without_struts(&Glue::none(), Default::default()),
+            &GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default()),
             &mut acc,
             band(),
             tol,
         )
         .unwrap();
-        assert_eq!(acc.records.vv.len(), 3, "the minted vertex recorded");
+        assert_eq!(acc.records.vv().count(), 3, "the minted vertex recorded");
         assert_eq!(
             y.vertices().count(),
             before + 2,
@@ -9486,7 +9815,7 @@ mod spline_face_rows {
             Ok(CurvedEvent::Recorded) => {}
             other => panic!("the chord's interior is clear, its ends recorded: {other:?}"),
         }
-        assert_eq!(acc.records.vv.len(), 2, "both ends at corners");
+        assert_eq!(acc.records.vv().count(), 2, "both ends at corners");
     }
 
     /// A flat spline patch in `z = 0` bounded by the parabola
@@ -9848,7 +10177,8 @@ mod spline_face_rows {
             other => panic!("a meeting past the trim is no event of the face: {other:?}"),
         }
         assert!(
-            acc.records.vv.is_empty() && acc.records.a_on_b.is_empty(),
+            acc.records.vv().next().is_none()
+                && acc.records.on(crate::boolean::Operand::A).next().is_none(),
             "nothing recorded"
         );
     }
@@ -10075,7 +10405,8 @@ mod spline_face_rows {
             other => panic!("a meeting past the trim is no event of the face: {other:?}"),
         }
         assert!(
-            acc.records.vv.is_empty() && acc.records.a_on_b.is_empty(),
+            acc.records.vv().next().is_none()
+                && acc.records.on(crate::boolean::Operand::A).next().is_none(),
             "nothing recorded"
         );
     }
@@ -10231,13 +10562,12 @@ mod spline_face_rows {
 #[allow(clippy::expect_used, clippy::panic)]
 mod line_root_lane_tests {
     //! Each arm of the line × quadric door escalates as its own
-    //! decision ([`BooleanError::of_line_quadric_refusal`]).
+    //! decision (`cross`'s refusal through [`super::crossing_mapped`]).
 
-    use super::{BooleanDecision, BooleanError};
+    use super::{BooleanDecision, BooleanError, crossing_mapped};
     use geom_brep::curve_face::line_quadric::fixtures::{
         THIN_TUBE, oblique_through_the_tube, torus_about_y,
     };
-    use geom_brep::curve_face::line_quadric::line_quadric_roots;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The decision `line`'s run `span` against `surface` escalates as.
@@ -10247,8 +10577,7 @@ mod line_root_lane_tests {
         surface: &geom::Surface<f64>,
         band: Band,
     ) -> BooleanDecision {
-        let got = line_quadric_roots(line, span, surface, band)
-            .map_err(BooleanError::of_line_quadric_refusal);
+        let got = crossing_mapped(&geom::Curve3::Line(line), span, surface, band);
         let Err(BooleanError::Escalated { decision, .. }) = got else {
             panic!("the lane escalates: {got:?}");
         };
@@ -10270,7 +10599,7 @@ mod line_root_lane_tests {
             escalated_as(
                 oblique_through_the_tube(rr, rm),
                 (-1.0, 1.0),
-                &torus_about_y(rr, rm),
+                &torus_about_y(rr, rm, geom_core::Tol::witness()),
                 band
             ),
             BooleanDecision::TorusRoots
@@ -10290,7 +10619,7 @@ mod line_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let line = geom::Line {
             origin: Point3::new(d, -2.0, 0.0),
@@ -10313,7 +10642,7 @@ mod line_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let line = geom::Line {
             origin: Point3::new(in_the_gap(band), -1.0, 0.0),
@@ -10330,12 +10659,11 @@ mod line_root_lane_tests {
 #[allow(clippy::panic)]
 mod conic_root_lane_tests {
     //! Each surface arm of the conic × quadric door escalates as its own
-    //! decision ([`BooleanError::of_conic_quadric_refusal`]): a circle
+    //! decision (`cross`'s refusal through [`super::crossing_mapped`]): a circle
     //! coaxial with the surface, whose residual is a constant the band
     //! reads in its gap at its extremes (`curve_face_pose_extreme`).
 
-    use super::{BooleanDecision, BooleanError};
-    use geom_brep::curve_face::conic_quadric::conic_quadric_roots;
+    use super::{BooleanDecision, BooleanError, crossing_mapped};
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The decision the circle of `radius` about the `z` axis at height
@@ -10352,8 +10680,7 @@ mod conic_root_lane_tests {
             radius,
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let got = conic_quadric_roots(&circle, 0.0, 1.0, surface, band)
-            .map_err(BooleanError::of_conic_quadric_refusal);
+        let got = crossing_mapped(&circle, (0.0, 1.0), surface, band);
         let Err(BooleanError::Escalated { decision, diag }) = got else {
             panic!("the lane escalates: {got:?}");
         };
@@ -10377,7 +10704,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let rho = (1.0 + 2.0 * in_the_gap()).sqrt();
         assert_eq!(
@@ -10398,7 +10725,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let rho = (1.0 + 2.0 * in_the_gap()).sqrt();
         assert_eq!(
@@ -10421,7 +10748,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let rho = 1.0 + core::f64::consts::SQRT_2 * in_the_gap();
         assert_eq!(
@@ -10450,8 +10777,7 @@ mod review_5993_rows {
                 geom_core::Vec3::new(0.0, 1.0, 0.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.9,
+            ring: geom::RingTorus::fixture(1.0, 0.9, geom_core::Tol::witness()),
         }
     }
 
@@ -10469,16 +10795,15 @@ mod review_5993_rows {
         );
         for eps in [1e-12, 1e-9, 1e-6] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
-            let got = geom_brep::curve_face::line_quadric::line_quadric_roots(
-                geom::Line {
+            let got = super::crossing_mapped(
+                &geom::Curve3::Line(geom::Line {
                     origin: o,
                     dir: geom::stated_direction(d),
-                },
+                }),
                 (-2.0, 0.0),
                 &torus(),
                 band,
-            )
-            .map_err(BooleanError::of_line_quadric_refusal);
+            );
             println!("eps {eps:e}: {got:?}");
             assert!(
                 !matches!(got, Err(BooleanError::ClassificationInvariant { .. })),
@@ -10538,12 +10863,12 @@ mod junction_end_rows {
     }
 
     fn rim(center: Point3<f64>, radius: f64) -> crate::rim_wedge::Rim<f64> {
-        crate::rim_wedge::Rim {
+        crate::rim_wedge::Rim::about(
             center,
-            axis: geom_core::UnitVec3::exact_z(),
+            geom_core::UnitVec3::exact_z(),
             radius,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        }
+            Vec3::new(1.0, 0.0, 0.0),
+        )
     }
 
     /// The pipe's ruling `x = 1` up to the rim, against the bend, its face
@@ -10560,8 +10885,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         junction_end_window(
             &JunctionEnd {
@@ -10614,7 +10938,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: (rho / (apex - h)).atan(),
+            half_angle: geom::HalfAngle::fixture((rho / (apex - h)).atan()),
         };
         let span = (0.0, 0.25);
         let window =
@@ -10755,8 +11079,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let q = JunctionEnd {
             carrier: &ruling,
@@ -10810,7 +11133,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 89.0_f64.to_radians(),
+            half_angle: geom::HalfAngle::fixture(89.0_f64.to_radians()),
         };
         let a = 89.0_f64.to_radians();
         let p = Point3::new(a.sin(), 0.0, a.cos());
@@ -10843,8 +11166,7 @@ mod junction_end_rows {
                     Vec3::new(0.0, 1.0, 0.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: major,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(major, 1.0, geom_core::Tol::witness()),
             };
             junction_end_window(
                 &JunctionEnd {
@@ -10894,8 +11216,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let spread = elbow(Sign::Negative).unwrap().unwrap().spread;
         let tight = 0.1 * spread;
@@ -11089,5 +11410,408 @@ mod junction_end_rows {
             Err(JunctionEndGap::OpposedStretches)
         );
         assert_eq!(end_on_touch(OnTouch::Off, || Ok(true)), Ok(None));
+    }
+}
+
+#[cfg(test)]
+#[path = "curved_posture_rows.rs"]
+mod curved_posture_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod end_rule_rows {
+    //! **The end rule at the boolean's reader** ([`wall_crossing`]), on
+    //! the rows its home (`geom_brep`'s `curve_pair::span_rows`) and
+    //! `cross`'s placement (`curve_face::end_rule_rows`) read: a line
+    //! enters the unit ball through a sphere cap a stated number of zero
+    //! bands along from its start, at a stated slope, so its start stands
+    //! a stated number of zero bands off the sphere.
+
+    use super::{SpanVerdict, wall_crossing};
+    use crate::boolean::BooleanError;
+    use crate::test_support_fixtures::sphere_cap;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// [`wall_crossing`] of the span of the line that enters the unit
+    /// ball at `at`, a point of the cap below `z = 0.5`, `along` zero
+    /// bands along from its start, heading along `d`; the span stops
+    /// short of the line's other root.
+    fn read(at: Point3<f64>, d: Vec3<f64>, along: f64) -> Result<SpanVerdict<f64>, BooleanError> {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (body, cap) = sphere_cap(0.5, tol);
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let line = geom::Curve3::line(
+            at - d * (along * band.zero()),
+            geom_core::UnitVec3::squared(d),
+        );
+        wall_crossing(
+            &body,
+            cap,
+            crate::boolean::Operand::B,
+            &sphere,
+            &line,
+            0.0,
+            1e-3,
+            band,
+            &super::door_escalates,
+        )
+    }
+
+    /// The line's direction at the south pole, its slope into the ball
+    /// `sin`.
+    fn into(sin: f64) -> Vec3<f64> {
+        Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, sin)
+    }
+
+    /// **A root joined to the span's start by an in-band run is the
+    /// start's incidence, whatever its chord**: the start `0.5ε` outside
+    /// the sphere at its south pole, deep inside the cap, the root `5ε`
+    /// and `50ε` along. No pierce: the endpoint rows own it. Red where
+    /// the chord alone reads the end: the first escalates on its gap
+    /// chord, and the second is a pierce `50ε` from a vertex on the face.
+    #[test]
+    fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
+        let pole = Point3::new(0.0, 0.0, -1.0);
+        for (along, sin) in [(5.0, 0.1), (50.0, 0.01)] {
+            let got = read(pole, into(sin), along);
+            assert!(
+                matches!(got, Ok(SpanVerdict::NoInterior)),
+                "a root {along}ε along from a start {}ε off: {got:?}",
+                along * sin
+            );
+        }
+    }
+
+    /// **A root near an end no run joins it to, its chord in the band's
+    /// gap, escalates on that chord**: the start `9.5ε`, `3ε` and `1.5ε`
+    /// outside the sphere, the root `9.5ε` or `3ε` along. An exact root
+    /// keeps an end within its own chord of the surface, so `9.5ε` is the
+    /// farthest off this reader can meet a root `9.5ε` along; the end
+    /// `10.5ε` off is `cross`'s placement's row.
+    #[test]
+    fn a_root_near_an_end_no_run_joins_it_to_escalates() {
+        let pole = Point3::new(0.0, 0.0, -1.0);
+        for (along, sin) in [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)] {
+            let got = read(pole, into(sin), along);
+            assert!(
+                matches!(&got, Err(BooleanError::Escalated { diag, .. })
+                    if diag.predicate == Some("curve_pair_span_end_chord")),
+                "a root {along}ε along from a start {}ε off: {got:?}",
+                along * sin
+            );
+        }
+    }
+
+    /// **A run the face's boundary may reach is not the end vertex's**:
+    /// the line starts `0.5ε` outside the sphere `25ε` above the cap's
+    /// rim, off the face, and enters the ball `50ε` along, `25ε` below
+    /// the rim, in the face. The run is decided on the sphere, so the
+    /// root is the start's meeting with the carrier, but the rim cuts it:
+    /// the start's own placement reads off the face a crossing the face
+    /// holds. The stretch reading cuts the run at the rim's meeting and
+    /// places each piece once: the piece holding the root lies in the
+    /// face, so the root, inside the span past the band from the start,
+    /// is a pierce there. Red where a joined end is the vertex's whatever
+    /// the trim: `NoInterior`, the crossing lost.
+    #[test]
+    fn a_joined_run_the_faces_boundary_reaches_is_read_at_its_root() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        // Down the meridian through the rim's point at `y = 0`, `x > 0`.
+        let phi = f64::asin(0.5) - 25.0 * zero;
+        let at = Point3::new(phi.cos(), 0.0, phi.sin());
+        let (down, inward) = (
+            Vec3::new(phi.sin(), 0.0, -phi.cos()),
+            Vec3::new(-phi.cos(), 0.0, -phi.sin()),
+        );
+        let sin: f64 = 0.01;
+        let got = read(at, down * f64::sqrt(1.0 - sin * sin) + inward * sin, 50.0);
+        assert!(
+            matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - 50.0 * zero).abs() < zero),
+            "{got:?}"
+        );
+    }
+
+    /// **A root joined to an end by a run past the span is that end's
+    /// meeting**: the line heads up the meridian, away from the cap, from
+    /// a start `18.75ε` above the rim, off the face, and crossed the
+    /// sphere `5ε` before that start, at slopes that leave the start
+    /// `0.05ε`, `0.5ε` and `0.9ε` off the sphere. The run joins the root to
+    /// the start and the rim is within the guard's ball, but the run has
+    /// no part on the span past its start: the root is the start's meeting
+    /// (the end rule), whatever its chord, and the start's own placement,
+    /// off the face, reads it. Red where the root is read at its own place
+    /// (a window about it, `OffFace`), or where the run is read past the
+    /// span, whose ball reaches the rim.
+    #[test]
+    fn a_root_joined_to_an_end_by_a_run_past_the_span_is_the_ends() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let phi = f64::asin(0.5) + 18.75 * zero;
+        let at = Point3::new(phi.cos(), 0.0, phi.sin());
+        let (up, inward) = (
+            Vec3::new(-phi.sin(), 0.0, phi.cos()),
+            Vec3::new(-phi.cos(), 0.0, -phi.sin()),
+        );
+        for off in [0.05, 0.5, 0.9] {
+            let sin: f64 = off / 5.0;
+            let got = read(at, up * f64::sqrt(1.0 - sin * sin) + inward * sin, -5.0);
+            assert!(
+                matches!(got, Ok(SpanVerdict::NoInterior)),
+                "the start {off}ε off the sphere: {got:?}"
+            );
+        }
+    }
+
+    /// **The spline reading reads a joined end through the trim**
+    /// ([`super::spline_cross`], [`super::spline_verdict`]): a brick's top
+    /// face, and a cubic that leaves `0.5ε` above its plane and crosses it
+    /// `20K·ε` along, then dives into the brick. Started well inside the
+    /// face, the crossing is the start's and the span reads no interior.
+    /// Started `18K·ε` outside the face's edge at `x = 0`, the edge cuts
+    /// the run, and the crossing is read at its own place, `2K·ε` inside
+    /// the edge, and pierces the face there. Red where the reading passes
+    /// every end meeting by: the second reads none, and the crossing is
+    /// lost.
+    #[test]
+    fn the_spline_count_reads_a_joined_end_through_the_trim() {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let along = 20.0 * k * zero;
+        let slope = 0.5 * zero / along;
+        let escalated = |diag| BooleanError::Escalated {
+            decision: crate::boolean::BooleanDecision::Crossing(
+                geom_brep::edge_crossing::CrossingDecision::OnEdge,
+            ),
+            diag,
+        };
+        let read = |x0: f64| {
+            let knots =
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+            let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+                .into_iter()
+                .zip(heights)
+                .map(|(x, h)| Point3::new(x0 + x, 0.5, 1.0 + h))
+                .collect();
+            let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+            let x = crate::Body::<f64>::new();
+            let edge = (
+                &x,
+                crate::boolean::Operand::A,
+                crate::entity::EdgeKey::default(),
+            );
+            let answer = super::spline_cross(
+                edge,
+                (top, &plane),
+                (&carrier, Some(&net), net.domain()),
+                crate::boolean::EdgeCarrierSite::PlanarCrossing,
+                band,
+            )
+            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
+            let read = super::spline_verdict(
+                edge,
+                (&body, top, &plane),
+                (&carrier, net.domain()),
+                answer,
+                band,
+                (&escalated, &escalated),
+            )
+            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
+            if let Some(e) = read.refusal {
+                panic!("from {x0}: refused: {e:?}");
+            }
+            read.verdict
+        };
+        let inside = read(0.3);
+        assert!(
+            matches!(inside, SpanVerdict::NoInterior),
+            "started inside the face, the crossing is the start's and none is inside: {inside:?}"
+        );
+        let x0 = -18.0 * k * zero;
+        let across = read(x0);
+        let SpanVerdict::Pierce { p, .. } = across else {
+            panic!("started outside the edge, the crossing is read: {across:?}");
+        };
+        // The oracle: the cubic's height, `x = x0 + s`, bisected for its
+        // zero on the Bernstein form of the control heights.
+        let height = |s: f64| {
+            let h = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+            let r = 1.0 - s;
+            h[0] * r * r * r + 3.0 * h[1] * s * r * r + 3.0 * h[2] * s * s * r + h[3] * s * s * s
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let crossing = x0 + lo;
+        assert!(
+            crossing > 0.0,
+            "the oracle's crossing is inside the face: {crossing}"
+        );
+        assert!(
+            (p.x - crossing).abs() < zero,
+            "the crossing at its own place, {crossing}, inside the edge: {p:?}"
+        );
+    }
+
+    /// **A joined end's searched root reads at a dual as at its base
+    /// build** ([`super::face_reading::joined_on_face`]'s door): the
+    /// fixture of [`the_spline_count_reads_a_joined_end_through_the_trim`]
+    /// at `Dual64`, every datum a constant. The cubic's crossing is the
+    /// composite's, a proposal, and from outside the edge its run is
+    /// walked through the place's door ([`Place::decide`]) on the
+    /// search's own parameter. The dual reads no interior from inside the
+    /// face, and from outside it pierces at the `f64` build's point, to
+    /// the bit.
+    #[test]
+    fn a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build() {
+        use geom_core::spline::KnotVector;
+        fn read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
+            x0: f64,
+            lift: &dyn Fn(f64) -> T,
+        ) -> SpanVerdict<T> {
+            let tol = Tol::witness();
+            let band = Band::linear(tol).unwrap();
+            let (zero, k) = (band.zero(), band.escalate() / band.zero());
+            let body =
+                crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+            // The top face's key, read off the same brick built at `f64`:
+            // one construction, one arena order.
+            let top = crate::test_support_fixtures::face_facing(
+                &crate::test_support_fixtures::brick::<f64>(
+                    (0.0, 1.0),
+                    (0.0, 1.0),
+                    (0.0, 1.0),
+                    tol,
+                ),
+                1.0,
+            );
+            let plane = body.face(top).unwrap().surface().unwrap().clone();
+            let slope = 0.5 * zero / (20.0 * k * zero);
+            let knots =
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+            let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+                .into_iter()
+                .zip(heights)
+                .map(|(x, h)| Point3::new(x0 + x, 0.5, 1.0 + h))
+                .collect();
+            let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net))
+                .map_scalar(geom_core::lift::Stated(lift));
+            let geom::Curve3::Nurbs(net) = &carrier else {
+                unreachable!("a spline maps to a spline")
+            };
+            let params = (lift(0.0), lift(1.0));
+            let x = crate::Body::<T>::new();
+            let edge = (
+                &x,
+                crate::boolean::Operand::A,
+                crate::entity::EdgeKey::default(),
+            );
+            let escalated = |diag| BooleanError::Escalated {
+                decision: crate::boolean::BooleanDecision::Crossing(
+                    geom_brep::edge_crossing::CrossingDecision::OnEdge,
+                ),
+                diag,
+            };
+            let answer = super::spline_cross(
+                edge,
+                (top, &plane),
+                (&carrier, Some(net), params),
+                crate::boolean::EdgeCarrierSite::PlanarCrossing,
+                band,
+            )
+            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
+            let read = super::spline_verdict(
+                edge,
+                (&body, top, &plane),
+                (&carrier, params),
+                answer,
+                band,
+                (&escalated, &escalated),
+            )
+            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
+            if let Some(e) = read.refusal {
+                panic!("from {x0}: refused: {e:?}");
+            }
+            read.verdict
+        }
+        let band = Band::linear(Tol::witness()).unwrap();
+        let x0 = -18.0 * band.escalate();
+        let dual = |x: f64| geom_core::Dual64::constant(x);
+        let inside = read(0.3, &dual);
+        assert!(
+            matches!(inside, SpanVerdict::NoInterior),
+            "at a dual, started inside the face, none is inside: {inside:?}"
+        );
+        let SpanVerdict::Pierce { p: base, .. } = read::<f64>(x0, &|x| x) else {
+            panic!("the f64 build pierces from outside the edge");
+        };
+        let SpanVerdict::Pierce { p, .. } = read(x0, &dual) else {
+            panic!("the dual build pierces from outside the edge");
+        };
+        assert_eq!(
+            [p.x.value, p.y.value, p.z.value].map(f64::to_bits),
+            [base.x, base.y, base.z].map(f64::to_bits),
+            "the dual's pierce is the f64 build's point"
+        );
+    }
+
+    /// **The guard's ball holds the whole run, on a plane face too**: a
+    /// brick's top face, and a line that starts `0.5ε` above its plane
+    /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
+    /// `20K·ε` along, `2K·ε` inside that edge. The edge crosses the run
+    /// near its far end, `8K·ε` from its middle: the start is off the
+    /// face and the root in it, so the stretch reading places the piece
+    /// past the edge in the face, and the root pierces the face there. Red where the ball is the middle's own, of
+    /// the band's reach and not the run's (`NoInterior`, the crossing
+    /// lost), and where the planar face is read with no guard.
+    #[test]
+    fn a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_read_at_its_root() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let along = 20.0 * k * zero;
+        let sin = 0.5 * zero / along;
+        let d = Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin);
+        let line = geom::Curve3::line(
+            Point3::new(2.0 * k * zero, 0.5, 1.0) - d * along,
+            geom_core::UnitVec3::squared(d),
+        );
+        let got = wall_crossing(
+            &body,
+            top,
+            crate::boolean::Operand::B,
+            &plane,
+            &line,
+            0.0,
+            0.5,
+            band,
+            &super::door_escalates,
+        );
+        assert!(
+            matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - along).abs() < zero),
+            "{got:?}"
+        );
     }
 }

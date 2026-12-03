@@ -75,29 +75,28 @@ fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                half_angle: FRAC_PI_6,
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                major_radius: 3.0,
-                minor_radius: 1.25,
+                ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -166,8 +165,7 @@ fn all_partials_match_finite_differences() {
 fn torus_duv_hand_computed() {
     let t = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let duv = t.deriv_uv(PI / 3.0, FRAC_PI_4);
     let expect = Vec3::new(
@@ -186,7 +184,7 @@ fn tilted_sphere_matches_rodrigues_oracle() {
     let (axis, uref, r) = (tilted_axis(), tilted_uref(), 2.5);
     let s = Surface::Sphere {
         frame: geom::Frame::new(center, axis, uref),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     for (u, v) in [(0.9, 0.3), (-2.0, -0.8), (5.0, 1.2)] {
         // Meridian point at azimuth 0: center + (uref·cos v + axis·sin v)·r,
@@ -210,7 +208,7 @@ fn tilted_sphere_matches_rodrigues_oracle() {
 fn cone_apex_poison_and_near_apex_honesty() {
     let c = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: FRAC_PI_6,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
     };
     for u in [0.0, 0.9, -3.0, 100.0] {
         let n = c.normal(u, 0.0);
@@ -268,7 +266,7 @@ fn seam_at_uref_everywhere() {
 fn latitude_conventions() {
     let s = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let eq = s.eval(0.0, 0.0);
     assert_eq!((eq.x, eq.y, eq.z), (2.0, 0.0, 0.0));
@@ -276,8 +274,7 @@ fn latitude_conventions() {
     assert!((np.z - 2.0).abs() <= 1e-15);
     let t = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let outer = t.eval(0.0, 0.0);
     assert_eq!(outer.x, 4.0); // R + r: outer equator, farthest from axis
@@ -304,7 +301,7 @@ fn a_stated_non_unit_axis_is_squared_into_the_frame() {
     );
     let s = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 3.0), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let q = s.eval(0.0, 1.0);
     assert!(

@@ -97,7 +97,7 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use finish::{
-    FinishDesync, PlanePieces, SplitContacts, SplitFinishError, SplitNaming, SplitPart, SplitResult,
+    FinishDesync, PlanePieces, SplitFinishError, SplitNaming, SplitPart, SplitResult,
 };
 pub use neighborhood::{BoundClass, classify_neighborhood};
 pub use section::{
@@ -124,24 +124,21 @@ impl<T: Real> SplitPlane<T> {
     /// the plane's own frame ([`geom::cover::BoxAxes::aimed`], the frame
     /// the carrier gate reads reaches in).
     pub(in crate::splitting) fn surface(&self) -> geom::Surface<T> {
-        // The normal is the witness the caller minted, and the seam its
-        // own orthonormal basis's first row: the frame they state
-        // ([`geom_core::RigidMotion::squared`]), its stated-point read at an
-        // enclosure scalar kept, with nothing left to decide.
         geom::Surface::Plane {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-                self.origin,
-                self.normal.get(),
-                geom::cover::BoxAxes::aimed(self.normal).rows()[1],
-            )),
+            frame: self.frame(),
         }
     }
 
     /// The plane's frame for reading loops in it: its axis the normal,
-    /// bit for bit, and its `u_ref` the one [`Self::surface`] charts
-    /// with.
+    /// the witness the caller minted, held bit for bit, and its `u_ref`
+    /// the normal's own orthonormal basis's first row, the one
+    /// [`Self::surface`] charts with. The frame is the one they state
+    /// about the held normal
+    /// ([`geom_core::RigidMotion::squared_about_stated`]), its
+    /// stated-point read at an enclosure scalar kept, with nothing left
+    /// to decide.
     pub(in crate::splitting) fn frame(&self) -> geom::Frame<T> {
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             self.origin,
             self.normal,
             geom::cover::BoxAxes::aimed(self.normal).rows()[1],
@@ -195,7 +192,12 @@ impl CrossingReading {
 /// rung in band asks whether the plane coincides with the carrier. A
 /// placement in the band's gap is a crossing decision: a root against an
 /// end of the span ([`MeetFault::Escalated`], `OnEdge`) or two roots the
-/// band cannot order ([`MeetFault::Touch`], `Order`).
+/// band cannot order ([`MeetFault::Touch`], `Order`). The ring
+/// composite's `Touch` is no pair of roots: it is a stretch where the
+/// spline meets the surface in band, which the composite cannot split
+/// into a crossing, a graze or a miss, so it asks what a pose rung in
+/// band asks (whether the plane cuts the edge, grazes it or misses it)
+/// and takes the coincidence lever.
 ///
 /// [`MeetFault::Escalated`]: geom_brep::curve_pair::MeetFault::Escalated
 /// [`MeetFault::Touch`]: geom_brep::curve_pair::MeetFault::Touch
@@ -210,11 +212,15 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
         },
         CrossWhy::Pose(PoseRefusal::Fault(what)) => CrossingReading::Fault(what),
         CrossWhy::Pose(
-            PoseRefusal::Meter { .. }
-            | PoseRefusal::Enclosed
-            | PoseRefusal::Unbuilt(_)
-            | PoseRefusal::Torus(_),
+            PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => CrossingReading::Unread,
+        CrossWhy::Method {
+            door: geom_brep::curve_face::Door::SplineComposite,
+            fault: MeetFault::Touch(_),
+        } => CrossingReading::Decision {
+            crossing: None,
+            parallel: false,
+        },
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(_) => CrossingReading::Decision {
                 crossing: Some(CrossingDecision::OnEdge),
@@ -647,6 +653,14 @@ pub enum SplitReduceError {
         /// Why it has no cover.
         why: crate::cover::FaceUncovered,
     },
+    /// A face at the vertex has no surface yet (its slot is pending), so
+    /// its sector has no carrier to read. A finished body carries no
+    /// such face; [`classify_neighborhood`] is public and takes any
+    /// body, and the split's carrier gate reads every face first.
+    PendingFace {
+        /// The face.
+        face: FaceKey,
+    },
     /// `split_edge` refused while inserting the crossing vertex on an
     /// edge whose endpoints straddle the plane — typically the
     /// certification lane's `ResidualExceeded` re-certifying the
@@ -956,6 +970,13 @@ impl SplitReduceError {
                 f,
                 "face {face:?} has no cover ({why}), so no extent to meter a predicate across"
             ),
+            Self::PendingFace { .. } => write!(
+                f,
+                "a face of the body has no surface yet, so its sector has no carrier to read: \
+                 {}. {}",
+                geom_brep::PENDING_SURFACE,
+                crate::pcurves::PLACEHOLDER_RECOURSE
+            ),
             Self::CrossingInsertion {
                 edge,
                 endpoints: (u, v),
@@ -1007,7 +1028,7 @@ where
 }
 
 /// [`vertex_sides`] behind the finished-body gate.
-pub(crate) fn carrier_gate_and_sides<T: geom_core::Decide>(
+pub(crate) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,
@@ -1136,12 +1157,6 @@ pub enum SplitError {
     Join(JoinError),
     /// The finish stage refused (incl. the degenerate-component net).
     Finish(SplitFinishError),
-    /// The pcurve minting pass refused (M5 PR 6): a curved face's
-    /// per-half-edge chart-image cache failed certification, or a
-    /// loop's one-branch chart walk was discontinuous. The split
-    /// itself succeeded topologically; the refusal is loud rather
-    /// than shipping a body whose caches are uncertified (D4 ¶2).
-    Pcurves(crate::pcurves::PcurveMintError),
     /// A side could not be sorted into solids ([`crate::pieces`]): the
     /// piece a shell of it belongs to could not be read.
     Pieces(crate::pieces::PieceSortError),
@@ -1165,12 +1180,6 @@ impl From<SplitFinishError> for SplitError {
     }
 }
 
-impl From<crate::pcurves::PcurveMintError> for SplitError {
-    fn from(e: crate::pcurves::PcurveMintError) -> Self {
-        Self::Pcurves(e)
-    }
-}
-
 impl SplitError {
     /// The knife edge this refusal names, whichever stage raised it.
     #[must_use]
@@ -1186,9 +1195,7 @@ impl SplitError {
 // A stage that names itself is not re-named here: `split_reduce`,
 // `split join` and `split finish` each lead with their own stage, so a
 // prefix would only stutter once this error is forwarded — the node
-// layer prefixes again, and so does the binding. `Pcurves` is the one
-// stage whose error is shared with callers that are not splits, so it
-// is the one arm that says where it ran.
+// layer prefixes again, and so does the binding.
 impl SplitError {
     fn write(
         &self,
@@ -1200,7 +1207,6 @@ impl SplitError {
             Self::Reduce(e) => write!(f, "{}", read_at(e, at)),
             Self::Join(e) => write!(f, "{}", read_at(e, at)),
             Self::Finish(e) => write!(f, "{}", read_at(e, at)),
-            Self::Pcurves(e) => write!(f, "{}", read_at(e, at)),
             Self::Pieces(e) => write!(
                 f,
                 "a side of the split could not be sorted into solids: {}",
@@ -1248,8 +1254,8 @@ pub(crate) fn split_scratch<T: geom_core::Decide + crate::props::AtRestPolicy>(
 }
 
 /// **The direct split run through its join**: the scratch body as the
-/// join leaves it, every null edge killed, before the finish and the
-/// closing mint. Test vocabulary (`topo::test_support`), for the rows
+/// join leaves it, every null edge killed, before the finish. Test
+/// vocabulary (`topo::test_support`), for the rows
 /// that read the rows a face carries at that point.
 ///
 /// # Errors
@@ -1327,6 +1333,7 @@ where
     F::Scalar: geom_core::Decide,
 {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
+    let records = crate::FinishedBody::records(operand);
     let flat;
     let operand: &Body<F::Scalar> = if operand.solids().nth(1).is_some() {
         let mut body = Body::clone(operand);
@@ -1338,42 +1345,73 @@ where
         operand
     };
     let (above, below, naming, coincidences) = split_direct(operand, plane, tol)?.into_parts();
-    // Each side sorted into its pieces and gated at rest, the verdict kept
-    // ([`finish::SplitPart::Body`]).
-    let at_rest = |side, part| match part {
+    // Each side sorted into its pieces.
+    let sorted = |side, part| match part {
         finish::RawPart::Body(mut body) => {
-            crate::pieces::sort_into_pieces(
-                &mut body,
-                band,
-                tol,
-                <F::Scalar as crate::props::AtRestPolicy>::quad_lane(),
-                None,
-            )
-            .map_err(SplitError::Pieces)?;
-            <F::Scalar as crate::props::AtRestPolicy>::finish(body, tol)
-                .map(finish::SplitPart::Body)
-                .map_err(|findings| {
-                    SplitError::from(SplitFinishError::ResultNotAtRest { side, findings })
-                })
+            // The sort reads stored rows on a spline face, which no
+            // closed-form lift derives, so it reads them completed. A
+            // face completion leaves short is the finish's to report, as
+            // at the Boolean's gate: the side answers with the finish's
+            // finding set, sorted where the sort reads it whole.
+            let not_at_rest =
+                |findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings });
+            // No record is handed: the operand's records are carried to
+            // the sides below, once both are sorted, so a side refused
+            // here answers without what its carry would have found
+            // (`work/embed/a-split-sides-refused-finding-set-leaves-out-its-carried-records.md`).
+            crate::finish::fed(&mut body, None, tol, |body| {
+                crate::pieces::sort_into_pieces(
+                    body,
+                    band,
+                    tol,
+                    <F::Scalar as crate::props::AtRestPolicy>::quad_lane(),
+                    None,
+                )
+            })
+            .map_err(|fed| match fed {
+                crate::finish::Fed::NotFinished(findings) => not_at_rest(findings),
+                crate::finish::Fed::Read(e) => SplitError::Pieces(e),
+            })?;
+            Ok::<_, SplitError>(Some(body))
         }
-        finish::RawPart::Empty => Ok(finish::SplitPart::Empty),
+        finish::RawPart::Empty => Ok(None),
+    };
+    let (above, below) = (
+        sorted(PlaneSide::Above, above)?,
+        sorted(PlaneSide::Below, below)?,
+    );
+    // The operand's records ride each side through the split's lineage,
+    // a record the cut parts across the cut retired, and each side's gate
+    // confirms what landed on it.
+    let carried = finish::Sides {
+        above: above.as_ref(),
+        below: below.as_ref(),
+        naming: &naming,
+    }
+    .carried_across(
+        records,
+        band,
+        <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
+    )
+    .map_err(|refusal| SplitError::from(SplitFinishError::Carry { refusal }))?;
+    let at_rest = |side, part: Option<Body<F::Scalar>>, records| match part {
+        Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
+            crate::Built::of(body).recording(records),
+            tol,
+        )
+        .map(finish::SplitPart::Body)
+        .map_err(|findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings })),
+        None => Ok(finish::SplitPart::Empty),
     };
     Ok(SplitResult {
-        above: at_rest(PlaneSide::Above, above)?,
-        below: at_rest(PlaneSide::Below, below)?,
+        above: at_rest(PlaneSide::Above, above, carried.above)?,
+        below: at_rest(PlaneSide::Below, below, carried.below)?,
         naming,
         coincidences,
     })
 }
 
 /// One run of the split pipeline over an operand read as one solid.
-///
-/// The pcurve minting pass (M5 PR 6, C4) runs last, on each side that
-/// carries material: this lane is where curved faces are minted, so it
-/// is where their per-half-edge chart-image caches are minted and
-/// certified (spec §1). Planar sides pick up nothing — planar faces
-/// keep M2's derive-on-demand status — so an all-planar split is
-/// bit-identical to before this pass existed.
 fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
     operand: &Body<T>,
     plane: &SplitPlane<T>,
@@ -1394,8 +1432,35 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
             // The side's tier-2 gate again, on the body as joined.
             crate::validate::validate_closed(body)
                 .map_err(|errors| SplitFinishError::ResultInvalid { side, errors })?;
-            crate::pcurves::mint_pcurves(body, tol)?;
         }
     }
     Ok(result)
+}
+
+/// **The split's gate reads the records its carry lands.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gate_reads_carried_records {
+    use super::{SplitError, SplitFinishError, split};
+    use crate::test_support_fixtures::split_plane;
+    use crate::validate::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// A finished operand holding a record with no touch behind it
+    /// ([`kiss_holding_a_false_record`]), split by a plane clear of both
+    /// its faces: the record lands by lineage, unread, on the side that
+    /// keeps them, and that side's gate refuses it. Red where the gate
+    /// takes its carried records on their word: the side finishes.
+    #[test]
+    fn the_split_refuses_a_carried_record_its_gate_does_not_confirm() {
+        let tol = Tol::witness();
+        let operand = kiss_holding_a_false_record(tol);
+        let plane = split_plane(Point3::new(0.0, 0.0, -5.0), Vec3::new(0.0, 0.0, 1.0), tol);
+        match split(&operand, &plane, tol) {
+            Err(SplitError::Finish(SplitFinishError::ResultNotAtRest { findings, .. })) => {
+                assert!(the_false_record_alone(&findings), "{findings:?}");
+            }
+            other => panic!("the split refuses at its gate: {:?}", other.map(|_| ())),
+        }
+    }
 }

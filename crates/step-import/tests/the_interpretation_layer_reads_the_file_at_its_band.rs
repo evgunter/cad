@@ -70,7 +70,7 @@ fn a_surface_placement_stated_off_its_frame_is_built_and_reported() {
         panic!("a solid")
     };
     let (axis, u_ref) = body
-        .surfaces()
+        .described_surfaces()
         .find_map(|(_, s)| match s {
             geom::Surface::Cylinder { frame, .. } => Some((frame.axis(), frame.u_ref())),
             _ => None,
@@ -191,7 +191,7 @@ fn two_records_of_one_plane_become_one() {
     for (_, face) in body.faces() {
         if matches!(
             body.get_surface(face.surface),
-            Some(geom::Surface::Plane { .. })
+            Ok(geom::Surface::Plane { .. })
         ) {
             planes.insert(face.surface);
         }
@@ -240,6 +240,52 @@ fn a_vertex_loop_point_in_the_band_is_a_miss_with_no_finer_lever() {
             );
         }
         other => panic!("a miss in band, got {other:?}"),
+    }
+}
+
+/// **A surface whose radius misses the convention is refused at
+/// import**, where its radius witness is minted, with the import's own
+/// refusal: zero as an invalid root, and a positive radius the file's
+/// band cannot tell from zero (5e-4 mm at ε_in = 1 µm) as that. No body
+/// is built, so tier 3 reads none.
+///
+/// Mutant: `FileBand::radius` minting on the run's band without the
+/// file's read (`positive_length` dropped) imports the 5e-4 mm cylinder
+/// at the default ε.
+#[test]
+fn a_surface_radius_that_misses_the_convention_refuses_at_import() {
+    let zero = with(
+        &freecad_fixture("cylinder"),
+        "#45 = CYLINDRICAL_SURFACE('',#46,0.5);",
+        "#45 = CYLINDRICAL_SURFACE('',#46,0.);",
+    );
+    assert!(
+        matches!(
+            import(&zero),
+            Err(StepImportError::Interpretation {
+                id: 45,
+                refusal: InterpretationRefusal::InvalidRoot { .. },
+                ..
+            })
+        ),
+        "a zero radius is an invalid root"
+    );
+    let unread = with(
+        &freecad_fixture("cylinder"),
+        "#45 = CYLINDRICAL_SURFACE('',#46,0.5);",
+        "#45 = CYLINDRICAL_SURFACE('',#46,5.E-04);",
+    );
+    let options = ImportOptions { eps_in: Some(1e-6) };
+    match import_step(&unread, &options, Tol::witness()) {
+        Err(StepImportError::Interpretation {
+            id,
+            refusal: InterpretationRefusal::LengthUnread { length, .. },
+            ..
+        }) => {
+            assert_eq!(id, 45, "the surface record is named");
+            assert!((length - 5e-7).abs() < 1e-15, "{length:e}");
+        }
+        other => panic!("a radius the band cannot tell from zero, got {other:?}"),
     }
 }
 
@@ -492,6 +538,59 @@ fn a_torus_off_the_ring_convention_refuses_at_its_record() {
             other => panic!("major {major}: an invalid root, got {other:?}"),
         }
     }
+}
+
+/// **A torus whose tube, or whose ring half, the file's band cannot tell
+/// from zero is refused at its record**, where its ring is minted
+/// ([`geom::RingTorus`]), as a length the band does not read: the tube of
+/// 5e-4 mm, and the major radius 5e-4 mm past the tube, at ε_in = 1 µm.
+/// No such torus is built, so no reader downstream meets one
+/// (`[sizes]`: a torus holds its ring). Past the band
+/// the record's two decisions, tube first, are the import's first.
+///
+/// Mutants: `FileBand::ring` minting on the run's band (both in-band
+/// tori import at the run's ε); the ring decided before the tube (the
+/// rows' order).
+#[test]
+fn a_torus_the_files_band_does_not_read_a_ring_refuses_at_its_record() {
+    let options = ImportOptions { eps_in: Some(1e-6) };
+    for (what, major, minor, length) in [
+        ("the tube", "1.", "5.E-04", 5e-7),
+        ("the ring half", "0.2505", "0.25", 5e-7),
+    ] {
+        let text = with(
+            &freecad_fixture("torus"),
+            "#38 = TOROIDAL_SURFACE('',#39,1.,0.25);",
+            &format!("#38 = TOROIDAL_SURFACE('',#39,{major},{minor});"),
+        );
+        match import_step(&text, &options, Tol::witness()) {
+            Err(StepImportError::Interpretation {
+                id,
+                refusal: InterpretationRefusal::LengthUnread { length: got, .. },
+                ..
+            }) => {
+                assert_eq!(id, 38, "{what}: the surface record is named");
+                assert!((got - length).abs() < 1e-12, "{what}: {got:e}");
+            }
+            other => panic!("{what}: a length the band cannot tell from zero, got {other:?}"),
+        }
+    }
+    let log = geom_core::k_stats::Bracket::open();
+    import(&freecad_fixture("torus")).expect("the ring torus imports");
+    let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+    let at = rows
+        .iter()
+        .position(|&row| row == "torus_tube_positive")
+        .expect("the tube is decided");
+    assert_eq!(
+        rows.get(at + 1),
+        Some(&"ring_torus_convention"),
+        "the ring half follows the tube: {rows:?}"
+    );
+    assert_eq!(
+        at, 0,
+        "the ring is decided at its record, before any edge is built: {rows:?}"
+    );
 }
 
 /// A band fixture (`tests/fixtures/band/`), read as stated.

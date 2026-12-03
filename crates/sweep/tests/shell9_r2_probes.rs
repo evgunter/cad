@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::PI;
 use topo::construction::Construct;
 
 use geom_core::{Point2, Tol, Vec3};
@@ -16,7 +15,6 @@ use topo::{Body, FaceKey};
 
 use super::common::bulge;
 use super::common::charts::hollow_moves;
-use super::common::latitude_seam::two_arc_sphere;
 use super::common::shell_operands::vessel;
 use super::shell7_common::{polyline, revolved, tol};
 use super::shell8_common::beside;
@@ -45,7 +43,7 @@ fn cap_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. })
+                Ok(geom::Surface::Plane { frame, .. })
                     if (frame.origin().y - y).abs() < 1e-9 && frame.axis().x.abs() < 1e-9 && frame.axis().z.abs() < 1e-9
             )
         })
@@ -113,45 +111,6 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
     assert_eq!(shells.len(), want_shells, "{label}: shell count");
     let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
-}
-
-/// **E2E 1 — the two-arc sphere hollowed, from a consumer's seat.**
-#[test]
-fn r2_e2e_two_arc_sphere_hollows_and_tessellates() {
-    let (r, t) = (1.0, 0.05);
-    let body = two_arc_sphere();
-    let out = topo::shell(&finished("the operand", body.clone(), tol()), t, tol()).expect("shells");
-    let want = 4.0 / 3.0 * PI * (r * r * r - (r - t) * (r - t) * (r - t));
-    // The two closed forms the spec, the PR and the item file quote, as
-    // this tree's f64 actually evaluates them, beside the measured
-    // volumes: the cavity number quoted as `3.591364001828733` is
-    // `3.591364001828731` here.
-    println!(
-        "[r2] closed forms: cavity {:?} (powi {:?}), thin {:?}; measured thin {:?}",
-        4.0 / 3.0 * PI * (r - t) * (r - t) * (r - t),
-        4.0 / 3.0 * PI * (r - t).powi(3),
-        want,
-        topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol()
-        )
-        .volume
-    );
-    let mut cavity = body.clone();
-    let band = geom_core::Band::linear(tol()).expect("band");
-    topo::offset_charts_together(&mut cavity, &hollow_moves(&body, t), band, tol())
-        .expect("the cavity");
-    println!(
-        "[r2] measured cavity volume {:?}",
-        topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&cavity), tol()),
-            tol()
-        )
-        .volume
-    );
-    consume("two-arc sphere shelled", &out.body, want, 2);
 }
 
 /// **E2E 2 — the sphere-zone vase hollowed, then opened at its top cap.**
@@ -247,12 +206,12 @@ fn r2_drum_reverted_cavity_alone_is_the_reason() {
     topo::offset_charts_together(&mut cavity, &hollow_moves(&d, 0.1), band, tol())
         .expect("the cavity is built");
     assert_eq!(
-        topo::validate_geometric(&cavity, tol()),
+        topo::test_support::validate_completed(&cavity, tol()),
         Ok(()),
         "the cavity itself is tier-3 valid"
     );
     let reverted = cavity.revert().unwrap();
-    let verdict = topo::validate_geometric(&reverted, tol());
+    let verdict = topo::test_support::validate_completed(&reverted, tol());
     println!("[r2] reverted drum cavity alone: {verdict:?}");
     assert!(
         verdict.is_err(),
@@ -263,7 +222,7 @@ fn r2_drum_reverted_cavity_alone_is_the_reason() {
 /// The refusal the shell's operand gate gives `body`
 /// (`AtRestBody::validate`), every finding a pcurve one, as text.
 fn refused_on_rows(body: Body<f64>) -> Vec<String> {
-    let errors = topo::finish(body, tol())
+    let errors = topo::finish(topo::Built::of(body), tol())
         .expect_err("an operand that fails the tier-3 pcurve pass is not a finished body");
     errors
         .iter()
@@ -274,21 +233,22 @@ fn refused_on_rows(body: Body<f64>) -> Vec<String> {
         .collect()
 }
 
-/// **Claim 7 — an operand whose own pcurve map is wrong cannot be
-/// handed to the verb.** The closing mint clears the map before
-/// re-deriving, so the verb itself cannot see a missing row. The door
-/// takes an `AtRestBody` (pinned by type in `topo`'s
-/// `shell_operand_gate`), so the refusal is the gate that builds the
-/// operand, and this row shows that gate refusing the maimed vessel.
+/// **Claim 7 — a missing row is not a wrong one.** A row in
+/// construction state is current or absent, and the gate that builds the
+/// verb's operand completes an absent one: the vessel with a row taken
+/// off finishes, the row derived again, bit for bit.
 #[test]
-fn r2_an_operand_missing_a_row_is_refused_at_the_gate() {
-    let mut maimed = vessel(1.0, 2.0);
-    let victim = maimed.pcurves().map(|(he, _)| he).next().expect("a row");
+fn r2_an_operand_missing_a_row_is_completed_at_the_gate() {
+    let whole = vessel(1.0, 2.0);
+    let victim = whole.pcurves().map(|(he, _)| he).next().expect("a row");
+    let mut maimed = whole.clone();
     maimed.detach_pcurve(victim).expect("removed");
-    let findings = refused_on_rows(maimed);
-    assert!(
-        !findings.is_empty(),
-        "the maimed operand fails the tier-3 pcurve pass"
+    let finished =
+        topo::finish(topo::Built::of(maimed), tol()).expect("the gate completes the missing row");
+    assert_eq!(
+        format!("{:?}", finished.pcurve(victim)),
+        format!("{:?}", whole.pcurve(victim)),
+        "the completed row is the one taken off"
     );
 }
 

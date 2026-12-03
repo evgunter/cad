@@ -484,6 +484,9 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Const("TORUS_ROOT_SLACK"),
         NameCarrier::Const("PAST_THE_BAND"),
         NameCarrier::Const("AT_THE_END"),
+        NameCarrier::Const("AT_CREASE"),
+        NameCarrier::Const("ROOT_ON"),
+        NameCarrier::Const("STRETCH"),
         NameCarrier::Const("PAST_THE_END"),
         NameCarrier::Const("CONE_APEX"),
         NameCarrier::Const("CONE_DEFLATED_CLEAR"),
@@ -499,6 +502,10 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("spread_readings"),
         NameCarrier::Call("harmonic_roots_as"),
         NameCarrier::Call("constant_residual_as"),
+        NameCarrier::Call("plane_conic_offset_as"),
+        NameCarrier::Call("lane_first_as"),
+        NameCarrier::Call("harmonic_constant_as"),
+        NameCarrier::Call("circle_torus_shape_as"),
         NameCarrier::Call("gap_as"),
         NameCarrier::Call("apart_as"),
     ];
@@ -531,16 +538,26 @@ fn every_door_name_carries_a_listed_prefix() {
     );
     // The sites whose name is not a literal there: the first harmonic's
     // root slack, which its door names, and the carriers' own bodies
-    // (`row`). A new one is a name this row cannot see, so it reds until
+    // (`row`; the closed forms the pose and the within-band reader each
+    // decide under their own names). A new one is a name this row cannot see, so it reds until
     // it is read or listed.
     let indirect: Vec<&str> = census.indirect.iter().map(String::as_str).collect();
     assert_eq!(
         indirect,
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
-            "composite.rs: settle: row",
             "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
-            "pose.rs: constant_residual_as: name",
+            "line_patch.rs: past_band: name",
+            "pose.rs: circle_torus_shape_as: constant",
+            "pose.rs: circle_torus_shape_as: meridian",
+            "pose.rs: circle_torus_shape_as: offset",
+            "pose.rs: circle_torus_shape_as: tilt",
+            "pose.rs: harmonic_constant_as: coaxial",
+            "pose.rs: harmonic_constant_as: constant",
+            "pose.rs: harmonic_constant_as: noise_row",
+            "pose.rs: harmonic_constant_as: reach_row",
+            "pose.rs: lane_first_as: second_harmonic",
+            "pose.rs: plane_conic_offset_as: parallel",
             "spline_face.rs: settle: row",
         ],
         "the census's indirect sites"
@@ -550,7 +567,10 @@ fn every_door_name_carries_a_listed_prefix() {
     assert_eq!(
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
-            "composite.rs: PAST_THE_BAND",
+            "composite/walk.rs: AT_CREASE",
+            "composite/walk.rs: PAST_THE_BAND",
+            "composite/walk.rs: ROOT_ON",
+            "composite/walk.rs: STRETCH",
             "conic_quadric.rs: CONE_APEX",
             "conic_quadric.rs: CONE_DEFLATED_CLEAR",
             "conic_quadric.rs: CONE_DEFLATED_DEPTH",
@@ -559,6 +579,10 @@ fn every_door_name_carries_a_listed_prefix() {
             "end_root.rs: END_ROOT_ORDER",
             "end_root.rs: END_ROOT_RIM_CARRIER",
             "end_root.rs: END_ROOT_WINDOW_CLEAR",
+            "line_patch.rs: NARROW",
+            "line_patch.rs: PAST_THE_BAND",
+            "line_patch.rs: PAST_THE_END",
+            "line_patch.rs: WINDING",
             "spiric_plane.rs: OVAL_IN_BAND",
             "spiric_plane.rs: OVAL_SIDE",
             "spline_face.rs: AT_THE_END",

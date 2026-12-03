@@ -481,7 +481,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(x, |d: Self| d.value))
+        crate::value_view::ValueView::Stripped(F::map(
+            x,
+            crate::lift::Tangentless(|d: Self| d.value),
+        ))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
@@ -576,6 +579,17 @@ impl<T: KinkJacobian> Real for Dual<T> {
             value: T::harmonic_belly(curve.map(|x| x.value), value(o), value(n)),
             deriv: plain.deriv,
         }
+    }
+
+    /// The value `T`'s ([`Real::quartic_sign_algebra`]); the derivative
+    /// the plain formulas' chain rule.
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        let plain = crate::real::plain_quartic_sign_algebra(p, q_hat, s);
+        let value = T::quartic_sign_algebra(p.value, q_hat.value, s.value);
+        [0, 1].map(|i| Self {
+            value: value[i],
+            deriv: plain[i].deriv,
+        })
     }
 
     /// `(√a, a' / (r + r))` where `r = √a` — the value-channel root is

@@ -927,7 +927,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
     use geom_core::Interval;
     use geom_core::interval::certification::Certification;
     let lane = crate::NurbsLane::<Interval>::certified();
-    let up = |c: &Curve3<f64>| c.map_scalar(Interval::point);
+    let up = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Stated(Interval::point));
     let cases: Vec<(Curve3<f64>, NurbsSurface<f64>, usize)> = vec![
         (
             bezier(&[

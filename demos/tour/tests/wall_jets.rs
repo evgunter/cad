@@ -42,8 +42,10 @@ fn walls<T: Real>(body: &Body<T>) -> Vec<FaceKey> {
 /// The injectivity question on `faces` of `body` alone, at the default
 /// depth and `budget` pairs; no candidate is witnessed.
 fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>, budget: usize) -> BoundReport<()> {
-    let side = Side { body, faces };
-    let windows = side.windows(Which::First).expect("every face has a window");
+    let geometric = pncad::topo::geometric(body, Tol::witness())
+        .expect("tier 3's local battery passes the body the question is asked of");
+    let windows =
+        Side::windows_of(&geometric, faces, Which::First).expect("every face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol()).expect("the run's tolerance forms a band"),
@@ -136,7 +138,7 @@ fn the_klein_loops_walls_hold_against_themselves() {
 /// The widest coordinate of each of `rect_jet`'s three partials over each
 /// cell of an `8 × 32` grid of `wall`'s chart.
 fn grid_widths(body: &Body<f64>, wall: FaceKey) -> Vec<[f64; 3]> {
-    let Some(Surface::Nurbs(net)) = body.face_surface(wall) else {
+    let Ok(Surface::Nurbs(net)) = body.face_surface(wall) else {
         panic!("a blade wall is a spline")
     };
     let net = net.map_scalar(Interval::from_f64);

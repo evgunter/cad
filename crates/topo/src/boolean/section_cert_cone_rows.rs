@@ -346,7 +346,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     );
     let other = |apex: Point3<f64>, axis: Vec3<f64>| Surface::Cone {
         frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        half_angle: 0.3,
+        half_angle: geom::HalfAngle::fixture(0.3),
     };
     assert_eq!(
         shape(&both(&cone, &other(p(0.0, 0.0, 2.0), -Vec3::unit_z()))),
@@ -360,8 +360,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     assert_eq!((at_apex.at - p(0.0, 0.0, 0.0)).norm(), 0.0);
     let ring = |z: f64, big: f64| Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(big, 0.2, geom_core::Tol::witness()),
     };
     assert_eq!(shape(&both(&cone, &ring(1.0, 1.0))), pair);
     assert_eq!(shape(&both(&cone, &ring(-1.0, 1.0))), pair);
@@ -524,7 +523,7 @@ fn scan_with(
 }
 
 fn describes(body: &Body<f64>, face: FaceKey) -> Sheet {
-    let surface = body.proven_face(face).surface().clone();
+    let surface = body.proven_face(face).surface().unwrap().clone();
     ops::ChartCache::default()
         .describes(crate::Operand::A, body, face, &surface, band())
         .unwrap()
@@ -636,7 +635,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -742,7 +741,7 @@ fn brick_top() -> (Body<f64>, FaceKey) {
         .find(|(_, f)| {
             matches!(
                 b.get_surface(f.surface),
-                Some(Surface::Plane { frame, .. })
+                Ok(Surface::Plane { frame, .. })
                     if frame.axis().z > 0.5 && (frame.origin().z - 0.5).abs() < 1e-12
             )
         })
