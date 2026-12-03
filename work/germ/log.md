@@ -2025,3 +2025,4 @@ That floor has three readers, and all three move together:
 - this program's `carrier_touch` (`arc_clear_of_ball`, one doc line changed). The boolean touch gate now clears a conic arc it is far from but whose annulus holds the ball.
 
 I raised the review to dual Opus. Its brief (`briefs/review-past-corner.md` on `embedcorner/briefs`) asks each reviewer whether a boolean can now skip a real touch, and to run the boolean suites that exercise `carrier_touch` with conic arcs. This note announces the seam. If GERM's lanes have a witness that touches a conic arc inside its annulus, name it on the PR.
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Also filed here: `the-coverage-cannot-read-curve-face-pose-meridian-as-decided` (P2). `predicate_name_coverage` is pinned red on that one line. geom-brep's roster now declares `TANGENT_DRIFT_COAXIAL`, the composite walk's and `props::curved`'s consts, and `past_band` and `ends_as` as Call carriers.

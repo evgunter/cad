@@ -69,6 +69,11 @@ it or the name is not a predicate literal.
   `spline_composite_root_on`, the composite walk's `ROOT_ON`: geom-brep's
   roster now declares it and the walk's and line × patch reader's other
   consts (`AT_CREASE`, `STRETCH`, `NARROW`, `WINDING`), which that roster's
-  own row also reported. The other, `curve_face_pose_meridian`, is still
-  red. It is named at `circle_torus_shape_as`, a declared carrier, and it
-  arrived after this row; it is left to the coverage row's next sighting.
+  own row also reported. The other, `curve_face_pose_meridian`, is named at
+  `circle_torus_shape_as`, a declared carrier.
+
+  `curve_face_pose_meridian` was still red on the last probe, so the
+  coverage test is pinned red at every ε row on that one line. It is filed
+  on GERM:
+  `work/germ/the-coverage-cannot-read-curve-face-pose-meridian-as-decided`
+  (P2).

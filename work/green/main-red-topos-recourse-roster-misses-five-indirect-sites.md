@@ -47,3 +47,12 @@ What the roster met after those on main:
   `FACTORED_PLANE_SIDE`.
 - `curve_face_window_piece_clear` and `curve_face_window_piece_off_axis`
   are no longer decided in topo's src, so their exceptions are deleted.
+
+After all of these were listed, the roster's last assertion,
+`roster_violations`, met a defect in the shared harness: it reads `live.rs`'s
+string literal `"#[path = \""` as a mount it cannot follow. The test is now
+pinned red at every ε row on that text, and the harness fix is filed on
+CIW (P1, since the pin hides any later arrival):
+`work/ciw/the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount`.
+`point_touch`'s `GAP`, `KAPPA` and `SIDE` and `face_reading`'s
+`RUN_BOX_APART` are declared Const carriers.

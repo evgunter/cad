@@ -352,6 +352,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("FACTORED_IN_BISECTOR"),
     NameCarrier::Const("RUN_BOX_APART"),
     NameCarrier::Const("GAP"),
+    NameCarrier::Const("KAPPA"),
+    NameCarrier::Const("SIDE"),
     NameCarrier::Const("FRAME_ARM"),
     NameCarrier::Const("FRAME_AXIS"),
     NameCarrier::Const("GAP_WITHIN_EPS"),
@@ -1030,6 +1032,24 @@ fn door_of(name: &str) -> Vec<&'static Door> {
 /// whole of `src`.
 #[test]
 fn every_decided_name_has_its_door_and_every_site_is_read() {
+    // Pinned red at every ε row (the census reads no ε) while
+    // `work/ciw/the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount`
+    // stays open: the shared harness reads `live.rs`'s string literal
+    // `"#[path = \""` as a mount it cannot follow.
+    test_utils::pinned_red::row(
+        1e-9,
+        &test_utils::pinned_red::EVERY_ROW,
+        "topo's recourse roster",
+        &[
+            "live.rs:",
+            "neither a `#[path = …]` mount nor an `include!` of a data file",
+        ],
+        every_site_is_read,
+    );
+}
+
+/// The row [`every_decided_name_has_its_door_and_every_site_is_read`] runs.
+fn every_site_is_read() {
     let census = predicate_census(&src(), CARRIERS);
     the_doors_are_well_formed();
     names_have_doors(&census);
