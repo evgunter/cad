@@ -2234,10 +2234,13 @@ struct Clip {
 /// presents it, since a pose reads the circle as a parallel, along which
 /// a carrier is read. Where no pose presents it, the stored presentation
 /// stands. Both are the face's part of the cell, so the choice is cost
-/// only. A pose is not tried beside any other stored presentation, and
-/// a pose's `Structural` or `Local` never replaces a stored presentation:
-/// a pose's failure is its wider rectangle's ([`present_posed`]), not
-/// the cell's.
+/// only, and so are the arm's two guards; neither is a premise of
+/// soundness. A pose is not tried beside any other stored presentation:
+/// that only saves the pose's cost. A pose's `Structural` or `Local`
+/// never replaces a stored presentation, a defence of liveness: a pose's
+/// failure is its wider rectangle's ([`present_posed`]), not the cell's,
+/// so it would turn a presented cell unpresented, a split or a refusal,
+/// never a certificate.
 fn present<'a: 'h, 'h>(
     piece: &Piece<'a>,
     near_edges: &[usize],
