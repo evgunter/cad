@@ -400,4 +400,13 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 
 - 2026-12-03 18:35Z check-in. EMBEDCORNER's 8097 (tied vertex kept as a fact, `Geometric::facts().ties(v)`) merged at 18:12Z, so the lens pencil arm is dispatched: `embedchart/lens-pencil`, brief `lens-pencil.md` on `embedchart/briefs` `430d3c66e8`, dual review; it reads the tie from tier 3's fact and coordinates the one-arc admission with both-shared (8129). both-shared (8129) and vertex-curves (8138, cb7fc001f4) merging main after 8073 and polling CI.
 
+## 2026-12-03 19:25Z: a pinned node-lens refusal Holds on main (EMBEDCORNER orchestrator)
+
+For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pulled `self_intersection_proves_injectivity.rs`'s slow set into its gate.
+- On main's merged tree, with the lane's own change disabled, `a_nodes_corners_hold_and_its_lens_refuses` is red.
+- Its "on the grid, ∪, mirrored" case at `Interval`, pinned refusing, now Holds. That relates to your rows `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order` and `a-crosss-cap-and-wall-refuse-across-their-rim-at-interval`.
+- Main moved this after `765a1e2da`. It will red main's nightly.
+- **Yours to judge:** whether the pin is stale or main certifies too much.
+- Note that EMBEDCORNER's second-order arm (`embedcorner/second-order-arm`, in flight) may later read the lens at second order.
+- EMBEDCORNER leaves the pin as main has it.
 - 2026-12-03 19:04Z check-in. lens-pencil started (session_01BJC3B4owrbQLjmSfuaJuW7), probing tier 3's ties at the node. both-shared (8129, 0b71b65e82) merged main after 8073, re-running rows. vertex-curves (8138) bisecting a cone-cut regression its main merge exposed. No reports yet.
