@@ -28657,3 +28657,266 @@ mod chart_curve_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod review_a_probes {
+    //! Review A probes (EMBEDCHART chart-image).
+    use super::{Axis, ChartCurve, Rim, at, plane_curve};
+
+    trait MidR { fn mid_r(&self) -> f64; }
+    impl MidR for Interval { fn mid_r(&self) -> f64 { geom::mid_param(self.lo(), self.hi()) } }
+    use geom::{Curve3, NurbsCurve3, Surface};
+    use geom_core::interval::Interval;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Bounds, Point3, Tol, Vec3};
+    use slotmap::KeyData;
+    use geom_core::Real;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("a band")
+    }
+
+    /// A nine-point rational ring `centre + r·(cos θ·e1 + sin θ·e2)`.
+    fn ring9(centre: [f64; 3], e1: [f64; 3], e2: [f64; 3], r: f64) -> Curve3<f64> {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let q = [0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0];
+        let xy = [
+            (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0),
+            (-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 0.0),
+        ];
+        let pts: Vec<Point3<f64>> = xy
+            .iter()
+            .map(|&(x, y)| {
+                Point3::new(
+                    centre[0] + r * (x * e1[0] + y * e2[0]),
+                    centre[1] + r * (x * e1[1] + y * e2[1]),
+                    centre[2] + r * (x * e1[2] + y * e2[2]),
+                )
+            })
+            .collect();
+        let weights = vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0];
+        let net = NurbsCurve3::new(KnotVector::clamped(q.to_vec(), 2).unwrap(), pts, weights).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    fn torus(axis_z: f64) -> Surface<f64> {
+        Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, axis_z), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        }
+    }
+
+    /// **The deck element's sign is the row's own displacement**: a
+    /// meridian ring on a torus winds `v` once; read one lap on, the chart
+    /// curve must hold the row continued from its end (`row(t − 1) +
+    /// row(1) − row(0)`), on the torus and on its mirror (axis flipped).
+    /// The PR's row checks only `at(on) = at(back) + wind·turn`, which a
+    /// wrong-signed `wind` also passes.
+    #[test]
+    fn probe_wind_sign_is_the_rows_own_displacement() {
+        for axis_z in [1.0, -1.0] {
+            for (name, carrier) in [
+                ("meridian", ring9([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5)),
+                ("meridian reversed", ring9([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0.5)),
+                ("parallel", ring9([0.0, 0.0, 0.3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 2.0 + (0.25f64 - 0.09).sqrt())),
+            ] {
+                let surface = torus(axis_z).map_scalar(geom_core::lift::Embed);
+                let c = carrier.map_scalar(geom_core::lift::Embed);
+                let row = match geom_brep::chart_pcurve_over(&c, at(0.0), at(1.0), &surface, band()) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        eprintln!("{name} axis {axis_z}: no row: {e:?}");
+                        continue;
+                    }
+                };
+                let kind = match &row {
+                    geom_brep::Pcurve::Projected(_) => "projected",
+                    geom_brep::Pcurve::Harmonic { .. } => "harmonic",
+                    _ => "other",
+                };
+                let f = row.clone();
+                let cc = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+                let k = [Axis::U, Axis::V].map(|a| cc.wind(a));
+                let e = |t: f64| f.eval(at(t));
+                let disp = [
+                    e(1.0).x.mid_r() - e(0.0).x.mid_r(),
+                    e(1.0).y.mid_r() - e(0.0).y.mid_r(),
+                ];
+                eprintln!("{name} axis {axis_z} ({kind}): wind {k:?}, end displacement {disp:?}");
+                for j in 1..20 {
+                    let t = 1.0 + 0.05 * f64::from(j) - 0.025;
+                    let back = e(t - 1.0);
+                    let want = [back.x.mid_r() + disp[0], back.y.mid_r() + disp[1]];
+                    let got = cc.at(at(t));
+                    for i in 0..2 {
+                        assert!(
+                            got[i].lo() <= want[i] + 1e-9 && want[i] - 1e-9 <= got[i].hi(),
+                            "{name} axis {axis_z} t {t} axis {i}: continued lift {} outside {:?}",
+                            want[i],
+                            got[i]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A piece straddling a closed row's join holds the row on both
+    /// sides of it**: `at` over `[0.95, 1.05]` of the ring must hold the
+    /// row at `1.02`, a lap on (`row(0.02) + row(1) − row(0)`). Red if
+    /// `reduced` reads a straddling piece as its part before the join.
+    #[test]
+    fn probe_a_piece_straddling_the_join_holds_both_sides() {
+        let surface = torus(1.0).map_scalar(geom_core::lift::Embed);
+        let c = ring9([0.0, 0.0, 0.3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 2.0 + (0.25f64 - 0.09).sqrt())
+            .map_scalar(geom_core::lift::Embed);
+        let row = geom_brep::chart_pcurve_over(&c, at(0.0), at(1.0), &surface, band()).unwrap();
+        let f = row.clone();
+        let cc = ChartCurve::of(row, (0.0, 1.0), true).unwrap();
+        let e = |t: f64| f.eval(at(t));
+        let want = e(0.02).x.mid_r() + (e(1.0).x.mid_r() - e(0.0).x.mid_r());
+        let got = cc.at(Interval::from_bounds(0.95, 1.05))[0];
+        assert!(
+            got.lo() <= want + 1e-9 && want - 1e-9 <= got.hi(),
+            "the row a lap on, {want}, outside the straddling piece's box {got:?}"
+        );
+        let r = cc.rate(Axis::U, Interval::from_bounds(0.95, 1.05));
+        eprintln!("straddle: at {got:?} rate {r:?}");
+    }
+
+    /// **A frame of a frame, with a shear, holds the composed image.**
+    #[test]
+    fn probe_composed_sheared_frames_hold_the_image() {
+        let surface = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let carrier = {
+            // tilted ellipse on the unit cylinder as a ring
+            let w = core::f64::consts::FRAC_1_SQRT_2;
+            let q = [0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0];
+            let xy = [
+                (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0),
+                (-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 0.0),
+            ];
+            let pts: Vec<Point3<f64>> =
+                xy.iter().map(|&(x, y)| Point3::new(x, y, 0.3 + 0.2 * x - 0.4 * y)).collect();
+            let net = NurbsCurve3::new(
+                KnotVector::clamped(q.to_vec(), 2).unwrap(),
+                pts,
+                vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0],
+            )
+            .unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+        };
+        let row = geom_brep::chart_pcurve_over(&carrier, at(0.0), at(1.0), &surface, band()).unwrap();
+        let f = row.clone();
+        let c = ChartCurve::of(row, (0.0, 1.0), true).unwrap();
+        let m1 = [[1.3, 0.2], [0.7, -0.5]];
+        let m2 = [[0.0, 2.0], [-1.0, 0.25]];
+        let o1 = [at(0.4), at(-0.3)];
+        let o2 = [at(-1.1), at(0.9)];
+        let lin = |m: [[f64; 2]; 2]| {
+            move |w: [Interval; 2]| {
+                [
+                    w[0] * at(m[0][0]) + w[1] * at(m[1][0]),
+                    w[0] * at(m[0][1]) + w[1] * at(m[1][1]),
+                ]
+            }
+        };
+        let framed = c.in_frame(o1, lin(m1)).in_frame(o2, lin(m2));
+        let apply = |m: [[f64; 2]; 2], w: [f64; 2]| [m[0][0] * w[0] + m[1][0] * w[1], m[0][1] * w[0] + m[1][1] * w[1]];
+        let point = |t: f64| {
+            let p = f.eval(at(t));
+            let a = apply(m1, [p.x.mid_r() - 0.4, p.y.mid_r() + 0.3]);
+            apply(m2, [a[0] + 1.1, a[1] - 0.9])
+        };
+        for k in 0..64 {
+            let (a, b) = (f64::from(k) / 64.0, f64::from(k + 1) / 64.0);
+            let piece = Interval::from_bounds(a, b);
+            let boxed = framed.at(piece);
+            for j in 0..=8 {
+                let p = point(a + (b - a) * f64::from(j) / 8.0);
+                for i in 0..2 {
+                    assert!(
+                        boxed[i].lo() <= p[i] + 1e-9 && p[i] - 1e-9 <= boxed[i].hi(),
+                        "piece {k} axis {i}: {p:?} outside {boxed:?}"
+                    );
+                }
+            }
+            for j in 0..8 {
+                let (x, y) = (a + (b - a) * f64::from(j) / 8.0, a + (b - a) * f64::from(j + 1) / 8.0);
+                let (p, q) = (point(x), point(y));
+                for (i, dir) in [(0, Axis::U), (1, Axis::V)] {
+                    let s = (q[i] - p[i]) / (y - x);
+                    let r = framed.rate(dir, piece);
+                    assert!(r.lo() <= s + 1e-7 && s - 1e-7 <= r.hi(), "piece {k} axis {i}: {s} outside {r:?}");
+                }
+            }
+        }
+    }
+
+    /// **Claim 2 differential on a plane**: the plane's image of an ellipse
+    /// through `chart_pcurve_over` against main's `plane_conic` (the
+    /// conic's frame dotted with the plane's), over pieces of the span.
+    #[test]
+    fn probe_plane_image_against_mains_plane_conic() {
+        let v = |x: f64, y: f64, z: f64| Vec3::new(at(x), at(y), at(z));
+        let n = Vec3::new(0.3f64, -0.4, 0.866).normalize();
+        let u_ref = Vec3::new(1.0f64, 0.0, 0.0);
+        let u_ref = (u_ref - n * n.dot(u_ref)).normalize();
+        let plane_frame = geom::Frame::new(
+            Point3::new(at(0.7), at(-0.2), at(0.4)),
+            v(n.x, n.y, n.z),
+            v(u_ref.x, u_ref.y, u_ref.z),
+        );
+        let surface = Surface::Plane { frame: plane_frame };
+        let e_u = Vec3::new(0.6f64, 0.8, 0.0);
+        let e_u = (e_u - n * n.dot(e_u)).normalize();
+        for (su, sv) in [(1.0, 1.0), (2.5, 0.7)] {
+            let centre = Point3::new(at(1.0), at(0.5), at(0.0));
+            let centre = centre + v(n.x, n.y, n.z) * (Point3::new(at(0.7), at(-0.2), at(0.4)) - centre).dot(v(n.x, n.y, n.z));
+            let frame = geom::Frame::new(centre, v(n.x, n.y, n.z), v(e_u.x, e_u.y, e_u.z));
+            let carrier = if su == sv {
+                Curve3::Circle(geom::Circle::new(frame, at(su)))
+            } else {
+                Curve3::Ellipse(geom::Ellipse::new(frame, at(su), at(sv)))
+            };
+            let (t0, t1) = (0.3, 4.1);
+            let rim = Rim {
+                stated: None,
+                key: KeyData::from_ffi((1u64 << 32) | 1).into(),
+                arc: Some((carrier, (at(t0), at(t1)))),
+                ends: [KeyData::from_ffi((1u64 << 32) | 1).into(), KeyData::from_ffi((1u64 << 32) | 2).into()],
+                uses: Vec::new(),
+            };
+            let new = plane_curve(&surface, &rim, band()).expect("a plane image");
+            assert!(new.harmonic().is_some(), "a conic on a plane reads harmonic");
+            // main's plane_conic
+            let (o, pu, pv) = (plane_frame.origin(), plane_frame.u_ref(), plane_frame.v_ref());
+            let a = v(e_u.x, e_u.y, e_u.z) * at(su);
+            let b = v(n.x, n.y, n.z).cross(v(e_u.x, e_u.y, e_u.z)) * at(sv);
+            let chart = |w: Vec3<Interval>| [w.dot(pu), w.dot(pv)];
+            let (p0, pa, pb) = (chart(centre - o), chart(a), chart(b));
+            let mut worst = 0.0f64;
+            for k in 0..32 {
+                let (x, y) = (t0 + (t1 - t0) * f64::from(k) / 32.0, t0 + (t1 - t0) * f64::from(k + 1) / 32.0);
+                let t = Interval::from_bounds(x, y);
+                let (s, c) = t.sin_cos();
+                let got = new.at(t);
+                for i in 0..2 {
+                    let old = p0[i] + pa[i] * c + pb[i] * s;
+                    // both hold the true value at the piece's middle
+                    let tm = 0.5 * (x + y);
+                    let truth = p0[i].mid_r() + pa[i].mid_r() * tm.cos() + pb[i].mid_r() * tm.sin();
+                    assert!(got[i].lo() <= truth + 1e-9 && truth - 1e-9 <= got[i].hi(), "new misses truth");
+                    assert!(old.lo() <= truth + 1e-9 && truth - 1e-9 <= old.hi(), "old misses truth");
+                    worst = worst.max((got[i].hi() - got[i].lo()) / (old.hi() - old.lo()).max(1e-300));
+                }
+            }
+            eprintln!("ellipse {su}x{sv}: new box / old box width, worst {worst}");
+        }
+    }
+}
