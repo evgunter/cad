@@ -590,12 +590,12 @@ impl Facts {
                     let ties = kept
                         .ties(v)
                         .iter()
-                        .filter(|t| t.horn().is_none())
                         .filter_map(|t| {
+                            let parting = t.parting().map(Interval::from_certified);
                             Some(Tie {
                                 edges: t.edges(),
                                 ray: t.ray().map(Interval::from_certified),
-                                across: t.across().map(Interval::from_certified),
+                                across: parting * (at(1.0) / parting.norm()),
                                 arm: lever(t.arm())?,
                             })
                         })
