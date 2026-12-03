@@ -653,6 +653,107 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     }
 }
 
+/// **Two crossings are apart for every pair of their candidates, or
+/// refuse.** Two candidates five escalations apart along a unit-speed
+/// carrier, each read for itself, are two meetings in order. Placed with
+/// the reach of a crossing at a sine of `10⁻³`, a thousand zero bands
+/// each, their stretches overlap and neither is found: a window over
+/// both. Two such crossings at `0.3` and `0.7` are two meetings.
+#[test]
+fn two_crossings_are_parted_for_every_candidate_or_refuse() {
+    use crate::curve_face::Along;
+    use crate::curve_face::cross::{PlaceWhy, place};
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(cubic([0.0; 4])));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let along = |t: f64| Along::stated(0.0, Some(1e3), (t - 1e-6, t + 1e-6));
+    let apart = |_| false;
+    let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
+    let alone = place(&span, &[a, b], &[], &apart, band());
+    assert!(
+        matches!(
+            alone.meetings[..],
+            [(_, OnSpan::Inside), (_, OnSpan::Inside)]
+        ) && alone.refused.is_empty(),
+        "each read for itself: {:?} {:?}",
+        alone.meetings,
+        alone.refused
+    );
+    let every = place(&span, &[a, b], &[along(a), along(b)], &apart, band());
+    assert!(
+        every.meetings.is_empty() && matches!(every.refused[..], [(_, PlaceWhy::Reach)]),
+        "within each other's reach: {:?} {:?}",
+        every.meetings,
+        every.refused
+    );
+    let far = place(
+        &span,
+        &[0.3, 0.7],
+        &[along(0.3), along(0.7)],
+        &apart,
+        band(),
+    );
+    assert!(
+        matches!(far.meetings[..], [(_, OnSpan::Inside), (_, OnSpan::Inside)])
+            && far.refused.is_empty(),
+        "far past their reaches: {:?} {:?}",
+        far.meetings,
+        far.refused
+    );
+}
+
+/// **A crossing within its reach of a crease refuses.** A polyline with a
+/// crease at `t = ½`, `1.2` escalations under the plane, rises through it
+/// at 30°: the crossing's point is `2.4` escalations from the crease's,
+/// apart from it read for itself. A point reads ON for the band's zero
+/// over the sine either side of the crossing, two zeros, so apart for
+/// every candidate asks `2.4` escalations over three: in the band's gap.
+#[test]
+fn a_crossing_within_its_reach_of_a_crease_refuses() {
+    let (dip, rise) = (-1.2 * 10.0 * ZERO, core::f64::consts::FRAC_PI_6.tan());
+    let net = spline(
+        1,
+        &[0.0, 0.0, 0.5, 1.0, 1.0],
+        &[(0.0, -1.0), (0.5, dip), (1.0, dip + 0.5 * rise)],
+    );
+    let chord = -dip / core::f64::consts::FRAC_PI_6.sin();
+    assert!(
+        chord > 2.0 * 10.0 * ZERO,
+        "the crossing's point is apart from the crease's: {chord}"
+    );
+    let got = read(&net, &ground());
+    assert!(matches!(got, Err(MeetFault::Touch(_))), "{got:?}");
+}
+
+/// **A crossing bracketed within the band's zero of an end that reads ON
+/// is the end's meeting.** The shallow line's zero stands `10⁻¹³` inside
+/// the span's end, which is `10⁻¹⁶` m over the plane: the form's sign at
+/// the end is opposite its far side's, so the walk locates a crossing
+/// inside the span. The end's own point reads ON and the crossing is
+/// within the zero of it along the carrier, so the meeting is the end's,
+/// at the end's own parameter, and not a crossing placed by the chord of
+/// whichever parameter the halving closed on.
+#[test]
+fn a_crossing_bracketed_within_the_zero_of_an_end_on_the_plane_is_the_ends() {
+    use crate::curve_face::Place;
+    use crate::curve_pair::SpanEnd;
+    let root = 1.0 - 1e-13;
+    let z = |t: f64| 1e-3 * (t - root);
+    assert!(z(1.0) > 0.0 && z(0.0) < 0.0, "the form changes sign inside");
+    let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let found = cross(&span, &ground(), band()).unwrap();
+    assert!(
+        matches!(
+            found.meetings[..],
+            [m] if matches!(m.on_span, OnSpan::End(SpanEnd::Stop))
+                && matches!(m.place, Place::Proposed(at) if at.candidate() == 1.0)
+        ),
+        "the end's meeting, at the end: {:?}",
+        found.meetings
+    );
+}
+
 /// **A root past the span's end is placed by a bound on its chord, never
 /// by its parameter.** The quadratic `x = −(t − 1)(t − 1.04)`,
 /// `z = 1.2·10⁻⁸·(t − 1.04)` ends `4.8·10⁻¹⁰` m under the plane and

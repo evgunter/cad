@@ -11582,16 +11582,23 @@ mod end_rule_rows {
         }
     }
 
-    /// **The spline reading reads a joined end through the trim**
+    /// **The spline reading reads a joined end through the trim, and
+    /// refuses the crossing the trim's edge cuts within its reach**
     /// ([`super::spline_cross`], [`super::spline_verdict`]): a brick's top
     /// face, and a cubic that leaves `0.5ε` above its plane and crosses it
     /// `20K·ε` along, then dives into the brick. Started well inside the
     /// face, the crossing is the start's and the span reads no interior.
     /// Started `18K·ε` outside the face's edge at `x = 0`, the edge cuts
     /// the run, and the crossing is read at its own place, `2K·ε` inside
-    /// the edge, and pierces the face there. Red where the reading passes
-    /// every end meeting by: the second reads none, and the crossing is
-    /// lost.
+    /// the edge. The edge cuts a run on which the plane reads on, so the
+    /// crossing's reach along the cubic, the stretch its check cannot
+    /// tell from it, holds the edge: the crossing is not placed against
+    /// the trim, and the reading refuses, typed
+    /// ([`geom_brep::roots::Unsettled::Reach`], DL5.2). Before the reach
+    /// travelled with the crossing this row read a pierce at the cubic's
+    /// own zero, a place the check had not bounded to that side of the
+    /// edge. Red where the reading passes every end meeting by: the
+    /// second reads none, and the crossing is lost.
     #[test]
     fn the_spline_count_reads_a_joined_end_through_the_trim() {
         use geom_core::spline::KnotVector;
@@ -11644,21 +11651,25 @@ mod end_rule_rows {
                 (&escalated, &escalated),
             )
             .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            if let Some(e) = read.refusal {
-                panic!("from {x0}: refused: {e:?}");
-            }
-            read.verdict
+            (read.verdict, read.refusal)
         };
         let inside = read(0.3);
         assert!(
-            matches!(inside, SpanVerdict::NoInterior),
+            matches!(inside, (SpanVerdict::NoInterior, None)),
             "started inside the face, the crossing is the start's and none is inside: {inside:?}"
         );
         let x0 = -18.0 * k * zero;
         let across = read(x0);
-        let SpanVerdict::Pierce { p, .. } = across else {
-            panic!("started outside the edge, the crossing is read: {across:?}");
-        };
+        assert!(
+            matches!(
+                across.1,
+                Some(BooleanError::SplineCrossingUnsettled {
+                    why: geom_brep::roots::Unsettled::Reach,
+                    ..
+                })
+            ),
+            "started outside the edge, the crossing is within its reach of the edge: {across:?}"
+        );
         // The oracle: the cubic's height, `x = x0 + s`, bisected for its
         // zero on the Bernstein form of the control heights.
         let height = |s: f64| {
@@ -11681,8 +11692,8 @@ mod end_rule_rows {
             "the oracle's crossing is inside the face: {crossing}"
         );
         assert!(
-            (p.x - crossing).abs() < zero,
-            "the crossing at its own place, {crossing}, inside the edge: {p:?}"
+            crossing < 40.0 * k * zero,
+            "and within the run's own length of the edge: {crossing}"
         );
     }
 
@@ -11693,15 +11704,15 @@ mod end_rule_rows {
     /// composite's, a proposal, and from outside the edge its run is
     /// walked through the place's door ([`Place::decide`]) on the
     /// search's own parameter. The dual reads no interior from inside the
-    /// face, and from outside it pierces at the `f64` build's point, to
-    /// the bit.
+    /// face, and from outside it refuses the crossing within its reach of
+    /// the edge, as the `f64` build does.
     #[test]
     fn a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build() {
         use geom_core::spline::KnotVector;
         fn read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
             x0: f64,
             lift: &dyn Fn(f64) -> T,
-        ) -> SpanVerdict<T> {
+        ) -> (SpanVerdict<T>, Option<BooleanError>) {
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
             let (zero, k) = (band.zero(), band.escalate() / band.zero());
@@ -11764,30 +11775,29 @@ mod end_rule_rows {
                 (&escalated, &escalated),
             )
             .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            if let Some(e) = read.refusal {
-                panic!("from {x0}: refused: {e:?}");
-            }
-            read.verdict
+            (read.verdict, read.refusal)
         }
         let band = Band::linear(Tol::witness()).unwrap();
         let x0 = -18.0 * band.escalate();
         let dual = |x: f64| geom_core::Dual64::constant(x);
         let inside = read(0.3, &dual);
         assert!(
-            matches!(inside, SpanVerdict::NoInterior),
+            matches!(inside, (SpanVerdict::NoInterior, None)),
             "at a dual, started inside the face, none is inside: {inside:?}"
         );
-        let SpanVerdict::Pierce { p: base, .. } = read::<f64>(x0, &|x| x) else {
-            panic!("the f64 build pierces from outside the edge");
+        let reach = |refusal: &Option<BooleanError>| {
+            matches!(
+                refusal,
+                Some(BooleanError::SplineCrossingUnsettled {
+                    why: geom_brep::roots::Unsettled::Reach,
+                    ..
+                })
+            )
         };
-        let SpanVerdict::Pierce { p, .. } = read(x0, &dual) else {
-            panic!("the dual build pierces from outside the edge");
-        };
-        assert_eq!(
-            [p.x.value, p.y.value, p.z.value].map(f64::to_bits),
-            [base.x, base.y, base.z].map(f64::to_bits),
-            "the dual's pierce is the f64 build's point"
-        );
+        let base = read::<f64>(x0, &|x| x);
+        assert!(reach(&base.1), "the f64 build refuses: {base:?}");
+        let lifted = read(x0, &dual);
+        assert!(reach(&lifted.1), "the dual build refuses alike: {lifted:?}");
     }
 
     /// **The guard's ball holds the whole run, on a plane face too**: a

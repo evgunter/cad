@@ -71,3 +71,20 @@ The designers' reports: `~/.local/share/cad-work/scalar-forks/design-fitted-{A,B
 Ev on `[ev]` PR 7641 (merged): "ok, this can go ahead but we need to keep the fix to not be dependent on the proposal at P0 since it's a live inconsistent answer". DL5.2 now carries the paragraph this is measured against: nothing is decided from an admitted proposal beyond what its check bounded; the door returns the admitted value with that bound; a check that bounds less than its readers decide on is widened, or the reader re-posed. This row is a unit at P0 (cost raised to H: the door's return, the composite proposer's reach, the containment and split readers, and the leaf-against-witness agreement).
 
 Dispatched 2026-11-25 on branch `scalar/no-decision-turns-on-which-crossing-parameter-was-drawn`. Letter **H**; tier **DUAL**: readers that decide a boolean's topology are re-posed, and the door's return is the shape every later proposal door copies.
+
+## Re-ported onto main's rebuilt walk, 2026-12-02 (PR 7746)
+
+Main rebuilt the composite arm as `curve_face/composite/walk.rs`, moved the at-end and roots-apart readings into the table's `curve_face::cross::place`, and moved admission to the storing door (`curve_face::StoresCrossing`, `Place::stored`). The fix was done again on that code.
+
+**Measured on main's walk before the change** (band `(10⁻⁹, 10⁻⁸)`):
+
+- Leaf against witness (a cubic at a sine of `10⁻³`, heights widened `±0.4` zero): the witness stores `t = 0.3` and the leaf a parameter 191 zero bands along the edge, both admitted. With the span's end five thousand zero bands past the crossing the two are placed inside it at parameters 150 zero bands apart.
+- Thin torus (100 m by 0.1 m, sine `10⁻³`): the stored crossing stands 12 zero bands along the edge from the metred residual's own sign change (the old walk's 244 came from its certified form). At a sine of `10⁻²`, 0.28; on 100 m by 1 cm at `10⁻²`, 3.3.
+
+**The reach.** The walk states, for each crossing, how far along the carrier another parameter that reads ON can lie (`curve_face::Along`): how far the stored parameter can be from `f`'s zero (`|f| / slope`: nothing at `f64`, the members' spread at `Interval`), and the band's zero times a lever, `divisor / slope` at the carrier's speed, which bounds the stretch on which `|f| ≤ zero · divisor`. Real numbers at `f64`, enclosures at `Interval`. On a plane it is the band over the sine (1,000 zero bands at `10⁻³`); on the thin torus 1.2 million, `R / r` too long (`work/splice/the-ring-composites-reach-is-metered-through-the-forms-divisor.md`).
+
+**The readers.** `cross::place`'s end reading and roots-apart reading, the walk's crease reading and the face reading's containment of the stored point (`contain::placed_within_reach`) answer for every candidate within the reach, or refuse (`Unsettled::Reach`, or the reading's own escalation). The face reading's joined-end reading (`joined_on_face`) is unchanged: it reads the trim's side at the root's own parameter, and the containment that follows it is what refuses a root the trim's edge cuts within its reach.
+
+**What refuses now that answered before**: a spline edge's crossing within `(1 + 1/sin)` escalations of its edge's end, of a crease, of another crossing or of the face's trim; and every one that lands on a trim edge or vertex (`work/scalar/a-spline-crossing-on-a-trim-edge-within-its-reach-refuses.md`).
+
+**Still exposed**: the two searched doors that state no reach (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`); the trace's cut and the split, which take the stored parameter as placed; and the readers this row lists as not traced (`tangent_piece`'s child stations, `sector_face.rs`, `pcurves/tier3.rs`, the other stored solved values).

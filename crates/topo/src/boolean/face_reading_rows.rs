@@ -952,3 +952,78 @@ fn a_run_whose_ball_is_off_an_edges_box_is_clear_without_its_arc() {
     };
     assert!(clear(&far), "every edge's box is off the ball");
 }
+
+/// **A spline edge's crossing is placed in the face's trim for every
+/// parameter its check admits.** The quadratic arc `x = 2t`,
+/// `y = 4t(1 − t)·H` rises through a brick's face at `x = ½` at a slope
+/// of `H = 10⁻²`, so a point of it reads ON the face's plane for the
+/// band's zero over `H` either side: the crossing's reach.
+///
+/// With the face's trim edge two escalations past the crossing, the
+/// crossing's own point reads `In`, and the reading refuses: the edge is
+/// within the reach. With the trim edge a unit away the crossing is
+/// inside the face.
+///
+/// Mutant: the stored crossing placed with no reach, the near edge reads
+/// `In`.
+#[test]
+fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
+    use crate::boolean::reduce::Placed;
+    const H: f64 = 1e-2;
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 2.0 * H, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+    ];
+    let net = geom::NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+    let span = Span::new(&carrier, (0.0, 0.5));
+    let at = carrier.eval(0.25);
+    let read = |x1: f64| {
+        let y: Body<f64> =
+            crate::test_support::brick((-0.5, x1), (at.y, at.y + 3.0), (-1.0, 1.0), tol());
+        let face = y
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                crate::face_normal::face_plane(&y, k)
+                    .is_some_and(|plane| plane.normal.dot(Vec3::unit_y()) < -0.5)
+            })
+            .expect("the brick has the face");
+        let surface = y.proven_face(face).expect_described().clone();
+        let alone = super::place_meeting(&y, Operand::B, face, &surface, at, None, band());
+        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            answer,
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        (alone, got)
+    };
+    let (alone, near) = read(0.5 + 2.0 * band().escalate());
+    assert!(
+        matches!(alone, Ok(Placed::At(FaceContainment::In, _))),
+        "the crossing's own point, two escalations inside the edge, reads in"
+    );
+    assert!(
+        matches!(near, Err(_) | Ok(FaceCrossings::Refused(_))),
+        "the trim edge is within the crossing's reach"
+    );
+    let (_, far) = read(1.5);
+    assert!(
+        matches!(
+            far,
+            Ok(FaceCrossings::Met { ref meetings, windowed: false })
+                if matches!(
+                    meetings[..],
+                    [FaceMeeting::Inside { placed: Placed::At(FaceContainment::In, _), .. }]
+                )
+        ),
+        "a trim edge a unit away leaves the crossing inside the face"
+    );
+}
