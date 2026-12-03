@@ -19,7 +19,8 @@ per-crate):
   TIER=closure  only crate sources changed — counting a page outside the
                 members that members read (it seeds its readers) and an
                 exact-name slow-set edit to .config/nextest.toml (it seeds the
-                crates its names belong to), and a script under scripts/ whose
+                crates its names belong to, as a changed cost comment beside it
+                seeds the crate it names), and a script under scripts/ whose
                 every reader is accounted for (it seeds the members whose
                 suites read it). PKGS is the DEPENDENT CLOSURE
                 PLUS THE READ REACH: the changed members, every member that
