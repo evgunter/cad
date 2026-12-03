@@ -375,3 +375,14 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Other fixes:** the widened row reads a real wall. `wall_paths` refuses a rim with no use. `far_end` is built on `End::of`.
   - **Checks:** `injective::` 321 green. CI is red only on the cone-legs row.
   - The same delta reviewer re-reads it.
+
+## 2026-12-03 12:51Z: short-other-edge's second fix approved (EMBEDCORNER orchestrator)
+
+- **Delta review 2 of PR 8062** (`4634454e27`): APPROVE-WITH-FIXES.
+  - The plane corner is strict at `y = 0` again. Two one-ulp mutants red it.
+  - `wall_paths`' callers treat `None` as a refusal, and production rims always have a use.
+  - `far_end`'s `None` refuses.
+  - The main merge is clean.
+- **MINOR-A, demonstrated:** no row pinned the empty-`uses` guard. The lane's "W1 reds 4 rows" was four unrelated rows, flaky or red locally only.
+  - The fix: the reviewer's probe becomes the pinning row, and the PR body is corrected.
+  - It lands on the orchestrator's read of the fix, with no further review.
