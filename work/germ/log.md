@@ -2641,3 +2641,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **MAJOR 2:** pncad-py prose_census is red on `NotASheet`'s positional `{}`.
   - **MINORs:** the `certified_arms` sentence is still false; the body omits the PR's own hosted reds.
   - The fix list was sent to the lane. The same reviewer confirms on the fix head.
+- 2026-12-03 00:27 — **S3c fix pass pushed** at `5cdb62d98`.
+  - The fuzz draw is constrained to a lemon beside an apex, so the far end is out of band.
+  - `SpindleMiss` `Display` uses named arguments.
+  - The `certified_arms` sentence is rewritten.
+  - The body carries a hosted ledger; on the new head every hosted red is main's.
+  - `radii()` sweep done; `SheetSide` routing filed.
+  - The same reviewer was resumed to confirm.
+- 2026-12-03 — **U4d lane question answered:** "topo's map" is the decision-subject match at `topo/src/boolean/mod.rs` ~432 (R1 m-2).
