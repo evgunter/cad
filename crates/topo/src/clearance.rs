@@ -8470,7 +8470,12 @@ mod first_finding_rows {
 
 /// MEASUREMENT ONLY: the embedding question asked of every solid of a
 /// body at rest, printed, never acted on.
-pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band, door: &str) {
+pub(crate) fn tmp_gate<T: CertifiedBounds + 'static>(
+    body: &Body<T>,
+    facts: &crate::rest_facts::Tier3Facts<T>,
+    band: Band,
+    door: &str,
+) {
     use std::any::Any;
     let scalar = std::any::type_name::<T>()
         .rsplit("::")
@@ -8493,22 +8498,25 @@ pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band, door: &st
             format!("{c:?}")
         };
         let any: &dyn Any = body;
+        let anyf: &dyn Any = facts;
         let started = std::time::Instant::now();
-        let report = if let Some(b) = any.downcast_ref::<Body<f64>>() {
+        let report = if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<f64>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<f64>>(),
+        ) {
             Some(embedded(
-                &Side {
-                    body: b,
-                    faces: faces.clone(),
-                },
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
                 band,
                 GATE_BUDGETS_TMP,
             ))
-        } else if let Some(b) = any.downcast_ref::<Body<Interval>>() {
+        } else if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<Interval>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<Interval>>(),
+        ) {
             Some(embedded(
-                &Side {
-                    body: b,
-                    faces: faces.clone(),
-                },
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
                 band,
                 GATE_BUDGETS_TMP,
             ))
