@@ -57,7 +57,11 @@ and the turned frame's `6e-15` of rounding reads as reaching.
 
 Review B's `M9` (`origin/embedchart/clip-end-cover-review-B`,
 `896b6e74e`, measurement only: `few_ulps(TURN) − few_ulps(0)` more
-slack on a periodic axis) clears this pair.
+slack on a periodic axis) clears this pair; the pose then refuses at
+the ruling the wall shares with the wedge's other end cap (`u = π/2`),
+`Uncertified { Departure }` again (measured on
+`embedchart/clip-end-cover-fix-measure`, `TMP_M9`), so the slack alone
+does not certify the pose.
 
 **Why it is not fixed in PR 8046.** `M9` as written grants a turn's
 scale to every cell on a periodic axis, whatever sheet the range was
@@ -81,4 +85,6 @@ direction refuses, never certifies, and the same per-copy slack fixes
 it.
 
 The pin: `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`'s
-turned `Interval` pose, re-pinned in PR 8046 to this pair and cell.
+turned `Interval` pose, re-pinned in PR 8046 to this pair: the bore's
+wall against the end cap at its seam, across their shared ruling on
+`u = 0` (`assert_refuses_at_the_wall_beside_the_seam`).
