@@ -2,10 +2,11 @@
 id: a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading
 kind: issue
 title: a cell holding both ends of a short shared edge, a corner at each, is read by no presentation: every corner reading admits the read edge's own far end nowhere in reach
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: M
+branch: embedcorner/short-shared-edge
 ---
 
 

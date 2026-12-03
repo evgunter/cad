@@ -424,3 +424,27 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
     - A sub-ε slit that nothing at tier 3′ reads is not jet-determinate, per `[topology.tiers]`.
   - The probe's expectation moves, with a note on its program's log.
 - **The record:** the filed row's "census reads no contact between edges sharing a vertex" is false for lines, and is corrected. The remaining gap is that the census has no arc-overlap lane.
+
+## 2026-12-03 13:45Z: short-other-edge landed; past-corner to delta review; two lanes out (EMBEDCORNER orchestrator)
+
+- **PR 8062 (short-other-edge) merged at `a7fbf066a3`.**
+  - The head was `aef77abdb`, after a main merge whose one conflict was a doc line.
+  - The reviewer's probe is an ordinary row, `a_wall_with_no_use_beside_a_line_corner_is_refused`. G1 (the guard removed) reds it alone.
+  - The PR body's W1/E1/G1 entries are corrected.
+  - CI run 47113729260 is red only on the cone-legs row.
+  - The unit row closed with the merge. Lane and reviewer archived.
+- **PR 8075 (past-corner) fix pass in at `03a7667f3`.**
+  - M2 has a row, `a_grazing_arc_that_exhausts_the_walk_is_not_cleared`, which pins its band at 1e-9.
+  - The touch gate has a row, red under M0.
+  - The full reader census is in the PR body.
+  - M4 is argued unreachable at every reader: a ball's radius is the interval `[0, half-diagonal]`, so M4 bites only below 2·zero. It is a stated finding with no row.
+  - Circles are no longer walked: `cover_is_exact` is the one home of that split, and the verdicts are identical. Cost: 1,371 s against main's 1,403 s.
+  - The stale BOXES and SPLICE rows are updated in place.
+  - CI is red only on the cone-legs row.
+  - **Single delta review:** `session_013QoYWY5huKmDZkxL8P3hhZ`, brief `briefs/review-past-corner-delta.md` (`a1f4817acd`).
+- **Dispatched, both on main at `a7fbf066a3`, briefs `e48c2c08b8`:**
+  - `a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading` (P0, M), branch `embedcorner/short-shared-edge`, lane `session_013QoYWU2aGaVHVwFL7PGAGX`.
+    - **Review tier: dual Opus.** The same admission shape as 8062, whose dual review and both deltas each found a guard.
+  - `a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within` (P1, M), branch `embedcorner/wall-strict`, lane `session_013QoYWWhpjjt2ytCRcNGbaN`.
+    - **Review tier: single FULL.** One strictness and its callers, falsifiable by mutant and probe.
+  - **Parallel on purpose:** both touch `present_line_corner`. Short-shared-edge is told not to rest on `wall_within`'s relaxed side rule. The second to land merges main.
