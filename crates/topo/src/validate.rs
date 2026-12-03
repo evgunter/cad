@@ -10929,7 +10929,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if std::env::var_os("TMP_GATE").is_some()
             && let Ok(band) = linear_band(tol)
         {
-            crate::clearance::tmp_gate(&body, band, "validate");
+            crate::clearance::tmp_gate(&crate::Geometric::new(&body, std::sync::Arc::new(facts.clone())), &body, band, "validate");
         }
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
@@ -10985,7 +10985,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if std::env::var_os("TMP_GATE").is_some()
             && let Ok(band) = linear_band(tol)
         {
-            crate::clearance::tmp_gate(&body, band, "assembled");
+            crate::clearance::tmp_gate(&crate::Geometric::new(&body, std::sync::Arc::new(facts.clone())), &body, band, "assembled");
         }
         let band = linear_band(tol)?;
         let region = CertifiedLanes::<T>::held().region;
