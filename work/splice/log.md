@@ -1985,3 +1985,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-03 06:25Z — **`the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it` (P1, E) specced.**
   - **Tier: orchestrator's read.** The reason: it mounts two existing tests where they compile and re-derives a hand list from what the probes pin; correctness and style are not meaningfully at risk.
   - It is outside the model comparison (rule 1). Branch `splice/umbrella-check-runs`.
+- 2026-12-03 06:30Z — **The umbrella-check unit dispatched**, lane `session_01VyvYnKKwxzpqUCeTHtdU7w`.
