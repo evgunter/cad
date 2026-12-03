@@ -1976,8 +1976,8 @@ impl<T: Decide> Piece<T> {
     /// `slack`.
     fn spanned(&self, slack: T) -> PieceSpan<T> {
         let stop = geom_brep::curve_pair::SpanEnd::Stop;
-        match self {
-            &(Self::Arc(p) | Self::Meridian(p)) => {
+        match *self {
+            Self::Arc(p) | Self::Meridian(p) => {
                 // A piece of no length is a Zero, read at the arc's diameter
                 // from above.
                 let arc = geom::Curve3::Circle(p.circle);
@@ -1990,7 +1990,7 @@ impl<T: Decide> Piece<T> {
                     stop,
                 }
             }
-            &(Self::Segment { from, to, .. } | Self::Ruling { from, to }) => {
+            Self::Segment { from, to, .. } | Self::Ruling { from, to } => {
                 let length = geom_brep::ExtentBall::point(from).lever_from(to);
                 let (chord, chord_length) = geom::Line::chord(from, to);
                 PieceSpan {
@@ -2217,11 +2217,11 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
 fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     let mut points = Vec::with_capacity(3 * path.pieces.len() + arcs.len());
     for piece in &path.pieces {
-        match piece {
-            &(Piece::Arc(p) | Piece::Meridian(p)) => {
+        match *piece {
+            Piece::Arc(p) | Piece::Meridian(p) => {
                 points.extend([p.circle.frame().origin(), p.at(p.span.0), p.at(p.span.1)]);
             }
-            &(Piece::Segment { from, to, .. } | Piece::Ruling { from, to }) => {
+            Piece::Segment { from, to, .. } | Piece::Ruling { from, to } => {
                 points.extend([from, to]);
             }
         }
