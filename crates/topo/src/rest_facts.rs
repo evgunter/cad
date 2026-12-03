@@ -14,6 +14,9 @@
 //!   without an edge on them.
 //! - **A face's singular vertices**: each pole or apex of its chart that
 //!   check 6 placed on a vertex of its boundary.
+//! - **A vertex's ties** ([`TiedVertex`]): each pair of its edges that
+//!   leave it along one ray, decided apart one order down
+//!   ([`crate::tied_vertex`]).
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them as they are.
@@ -25,7 +28,7 @@ use geom_core::Lever;
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 
 /// **An edge's wedge as check 4 passed it**: the three verdicts a body
 /// at rest can hold. A lamina, a mixed edge and an in-band reading
@@ -55,29 +58,91 @@ impl EdgeClass {
     }
 }
 
+/// **Two sides that leave a vertex along one ray, decided apart one
+/// order down**: the vertex analogue of [`EdgeClass::End`]. The second
+/// side stands past the first toward [`Self::across`] by
+/// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], `κ_rel` decided
+/// positive at [`Self::arm`]. Where the two sides are one face's corner
+/// the face is the horn between them or everything but it
+/// ([`Self::horn`]).
+#[derive(Clone, Copy, Debug)]
+pub struct TiedVertex<T: geom_core::Real> {
+    pub(crate) sides: [HalfEdgeKey; 2],
+    pub(crate) ray: geom_core::Vec3<T>,
+    pub(crate) across: geom_core::Vec3<T>,
+    pub(crate) kappa_rel: T,
+    pub(crate) arm: Lever<T>,
+    pub(crate) horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
+}
+
+impl<T: geom_core::Real> TiedVertex<T> {
+    /// The two half-edges leaving the vertex along one ray; a horn's
+    /// leaving side first.
+    #[must_use]
+    pub fn sides(&self) -> [HalfEdgeKey; 2] {
+        self.sides
+    }
+
+    /// The first side's unit direction out of the vertex.
+    #[must_use]
+    pub fn ray(&self) -> geom_core::Vec3<T> {
+        self.ray
+    }
+
+    /// The unit direction square to [`Self::ray`] the second side
+    /// stands past the first toward.
+    #[must_use]
+    pub fn across(&self) -> geom_core::Vec3<T> {
+        self.across
+    }
+
+    /// Their relative curvature along [`Self::across`], decided positive:
+    /// its reciprocal is the tie's lever ([tolerance.epsilon]).
+    #[must_use]
+    pub fn kappa_rel(&self) -> T {
+        self.kappa_rel
+    }
+
+    /// The arm it was decided at: the shorter side's extent from below.
+    #[must_use]
+    pub fn arm(&self) -> Lever<T> {
+        self.arm
+    }
+
+    /// The face whose corner the two sides are, and whether it is the
+    /// horn between them (`Cusp`, wedge 0) or the whole turn but it
+    /// (`Slit`, wedge 2π); `None` where they are no face's corner.
+    #[must_use]
+    pub fn horn(&self) -> Option<(FaceKey, geom_brep::WedgeEnd)> {
+        self.horn
+    }
+}
+
 /// Tier 3's kept facts on one body (module docs), at the body's scalar:
 /// a run is a length as the body states it, a value at a point scalar
 /// and the family's enclosure at a box scalar.
 #[derive(Clone, Debug)]
-pub struct Tier3Facts<T> {
+pub struct Tier3Facts<T: geom_core::Real> {
     classes: SecondaryMap<EdgeKey, EdgeClass>,
     edge_runs: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Lever<T>>>,
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
+    ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
 }
 
-impl<T> Default for Tier3Facts<T> {
+impl<T: geom_core::Real> Default for Tier3Facts<T> {
     fn default() -> Self {
         Self {
             classes: SecondaryMap::new(),
             edge_runs: SecondaryMap::new(),
             vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
+            ties: SecondaryMap::new(),
         }
     }
 }
 
-impl<T: Copy> Tier3Facts<T> {
+impl<T: geom_core::Real> Tier3Facts<T> {
     pub(crate) fn keep_class(&mut self, edge: EdgeKey, class: EdgeClass) {
         self.classes.insert(edge, class);
     }
@@ -139,6 +204,20 @@ impl<T: Copy> Tier3Facts<T> {
         if !held.contains(&vertex) {
             held.push(vertex);
         }
+    }
+
+    pub(crate) fn keep_tie(&mut self, vertex: VertexKey, tie: TiedVertex<T>) {
+        if !self.ties.contains_key(vertex) {
+            self.ties.insert(vertex, Vec::new());
+        }
+        self.ties[vertex].push(tie);
+    }
+
+    /// `vertex`'s ties: empty where no two of its sides leave it along
+    /// one ray.
+    #[must_use]
+    pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
+        self.ties.get(vertex).map_or(&[], Vec::as_slice)
     }
 
     /// `edge`'s class; `None` where check 4 read none.

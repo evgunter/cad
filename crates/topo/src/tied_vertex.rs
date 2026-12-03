@@ -1,0 +1,249 @@
+//! **Tier 3's tied vertex** (`docs/DESIGN.md` `[topology.tiers]`): two
+//! sides that leave a vertex along one ray, one face's two edges (a horn)
+//! or two faces' corners, are legal only where their jets decide them
+//! apart one order down, and each such pair is kept as a fact of the
+//! vertex ([`crate::TiedVertex`]), the vertex analogue of an edge's
+//! [`crate::EdgeClass::End`].
+//!
+//! **What is read.** Every pair of half-edges leaving a vertex on two
+//! different edges (or on one closed edge's two ends) is a tie where the
+//! sine between their tangents, levered at the shorter one's extent
+//! from below, is not decided past the band and their senses agree. A
+//! tie is decided by [`geom_brep::tied_germ_turn`], the reading check
+//! 4's end and the booleans' tied germs share: the difference of the
+//! two curvature vectors along the direction square to the ray, as the
+//! sagitta it makes at that arm, decided against the band. Where the
+//! two are one face's corner it is read about that face's outward
+//! normal, so its sign says which side of the ray the face lies (the
+//! horn between them or the whole turn but it); elsewhere about the
+//! direction their curvatures part along, where only its magnitude is
+//! asked.
+//!
+//! **What is not read.** A side on an uncertified carrier (check 2's);
+//! a face whose outward normal the corner door does not give at the
+//! vertex, whose corner is then read as two faces' sides are, with no
+//! horn kept; and a ray one side leaves along inside another face's
+//! corner rather than along its edge: a face tangent at the vertex to
+//! another's edge is not a pair of sides, and no row reaches it.
+
+use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
+use slotmap::SecondaryMap;
+
+use crate::body::Body;
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::rest_facts::{Tier3Facts, TiedVertex};
+
+/// The first order's ray decision: the sine between two sides' tangents
+/// at the shorter extent.
+const TIED_RAY: &str = "tied_vertex_ray";
+/// The first order's sense decision: whether two sides that share a
+/// line leave along it the same way.
+const TIED_SENSE: &str = "tied_vertex_sense";
+
+/// **One side leaving a vertex, to second order**: its half-edge and
+/// edge, its unit tangent out of the vertex, its curvature vector there
+/// ([`geom_brep::curvature_vector`]) and its edge's extent from below
+/// ([`geom_brep::edge_extent_inf`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Leaving<T: geom_core::Real> {
+    pub(crate) he: HalfEdgeKey,
+    pub(crate) edge: EdgeKey,
+    dir: Vec3<T>,
+    bend: Vec3<T>,
+    extent: Lever<T>,
+}
+
+/// `he`'s side out of its start; `None` where a key does not resolve or
+/// the edge's carrier is not certified.
+pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
+    let h = body.half_edges.get(he)?;
+    let record = body.edges.get(h.edge)?;
+    let curve = body
+        .get_curve_geom(record.curve)
+        .and_then(crate::null::CurveGeom::certified)?;
+    let plus = record.he_plus == he;
+    let (deriv, _) = curve.walk_tangents(plus);
+    let (t0, t1) = curve.params();
+    Some(Leaving {
+        he,
+        edge: h.edge,
+        dir: deriv.normalize(),
+        bend: geom_brep::curvature_vector(deriv, curve.walk_departure_deriv2(plus)),
+        extent: geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
+    })
+}
+
+/// Whether `x` and `y` leave their vertex along one ray: their sine,
+/// levered at the shorter extent, not decided past the band, and their
+/// senses decided alike.
+pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
+    let arm = x.extent.min(y.extent).length();
+    let apart = crate::validate::decide(
+        TIED_RAY,
+        Margin::of(x.dir.cross(y.dir).norm() * arm),
+        band,
+    );
+    !matches!(apart, Ok(Sign::Positive))
+        && matches!(
+            crate::validate::decide(TIED_SENSE, Margin::of(x.dir.dot(y.dir) * arm), band),
+            Ok(Sign::Positive)
+        )
+}
+
+/// Why a tie was not decided apart one order down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TieUnread {
+    /// The two curve alike: their curvatures' difference square to the
+    /// ray read exactly zero, so they part, if at all, past the second
+    /// order (two lines along one ray coincide).
+    Alike,
+    /// A curvature did not read (unbounded, or zero where its direction
+    /// is asked).
+    Unbounded,
+    /// The parting, or the arm it is read at, landed in the band.
+    InBand(Indeterminate),
+}
+
+/// **`y` against `x` one order down, about `normal`**: Positive where
+/// `y` curves counterclockwise of `x` about `normal`, Negative where
+/// clockwise ([`geom_brep::tied_germ_turn`], at the shorter extent).
+///
+/// # Errors
+///
+/// [`TieUnread`]: the reading's exact zero, an unbounded bend, or its
+/// escalation.
+pub(crate) fn turn_about<T: Decide>(
+    normal: Vec3<T>,
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    band: Band,
+) -> Result<Sign, TieUnread> {
+    let across = normal.cross(x.dir);
+    let arm = x.extent.min(y.extent);
+    match geom_brep::tied_germ_turn(
+        normal,
+        x.dir,
+        [x.bend.dot(across), y.bend.dot(across)],
+        arm,
+        band,
+    ) {
+        Ok(Sign::Zero) => Err(TieUnread::Alike),
+        Ok(sign) => Ok(sign),
+        Err(geom_brep::TiedGermsError::Singular) => Err(TieUnread::Unbounded),
+        Err(geom_brep::TiedGermsError::Lever(escalation)) => {
+            Err(TieUnread::InBand(escalation.diag()))
+        }
+    }
+}
+
+/// **A tie decided**: about `normal` where one face's corner holds it
+/// (`horn`, the face and its normal there), else about the direction
+/// the two curvatures part along.
+fn decide_tie<T: Decide>(
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    horn: Option<(FaceKey, Vec3<T>)>,
+    band: Band,
+) -> Result<TiedVertex<T>, TieUnread> {
+    let (normal, face) = match horn {
+        Some((face, normal)) => (normal, Some(face)),
+        None => {
+            let parting = y.bend - x.bend;
+            let square = parting - x.dir * parting.dot(x.dir);
+            (x.dir.cross(square.normalize()), None)
+        }
+    };
+    let sign = turn_about(normal, x, y, band)?;
+    let towards = match sign {
+        Sign::Negative => -normal.cross(x.dir),
+        _ => normal.cross(x.dir),
+    };
+    let across = towards.normalize();
+    Ok(TiedVertex {
+        sides: [x.he, y.he],
+        ray: x.dir,
+        across,
+        kappa_rel: (y.bend - x.bend).dot(across),
+        arm: x.extent.min(y.extent),
+        horn: face.map(|f| {
+            (
+                f,
+                match sign {
+                    Sign::Negative => geom_brep::WedgeEnd::Slit,
+                    _ => geom_brep::WedgeEnd::Cusp,
+                },
+            )
+        }),
+    })
+}
+
+/// **Every tie at every vertex, decided**: each decided one kept in
+/// `facts`, each undecided one refused as
+/// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order.
+pub(crate) fn tied_vertex_errors<T: Decide>(
+    body: &Body<T>,
+    band: Band,
+    facts: &mut Tier3Facts<T>,
+    errors: &mut Vec<crate::ValidationError>,
+) {
+    let mut sides: SecondaryMap<VertexKey, Vec<Leaving<T>>> = SecondaryMap::new();
+    // A face's corner at a vertex: its leaving side and the side its
+    // loop arrives along.
+    let mut corners: SecondaryMap<VertexKey, Vec<(FaceKey, HalfEdgeKey, HalfEdgeKey)>> =
+        SecondaryMap::new();
+    for (he, h) in body.half_edges.iter() {
+        let Some(side) = leaving(body, he) else {
+            continue;
+        };
+        if !sides.contains_key(h.start) {
+            sides.insert(h.start, Vec::new());
+            corners.insert(h.start, Vec::new());
+        }
+        sides[h.start].push(side);
+        if let (Some(face), Some(arriving)) = (
+            body.face_of_half_edge(he),
+            crate::validate::mate(body, h.prev),
+        ) {
+            corners[h.start].push((face, he, arriving));
+        }
+    }
+    for (vertex, at) in sides.iter() {
+        for (i, x) in at.iter().enumerate() {
+            for y in &at[i + 1..] {
+                if !tied(x, y, band) {
+                    continue;
+                }
+                // One face's corner, read with its leaving side first.
+                let corner = corners[vertex].iter().find_map(|&(face, out, back)| {
+                    if (out, back) == (x.he, y.he) {
+                        Some((face, *x, *y))
+                    } else if (out, back) == (y.he, x.he) {
+                        Some((face, *y, *x))
+                    } else {
+                        None
+                    }
+                });
+                let normal = |face| {
+                    crate::validate::corner_normal(body, face, vertex, band)
+                        .ok()
+                        .flatten()
+                };
+                let decided = match corner {
+                    Some((face, out, back)) => match normal(face) {
+                        Some(n) => decide_tie(&out, &back, Some((face, n)), band),
+                        None => decide_tie(&out, &back, None, band),
+                    },
+                    None => decide_tie(x, y, None, band),
+                };
+                match decided {
+                    Ok(tie) => facts.keep_tie(vertex, tie),
+                    Err(cause) => errors.push(crate::ValidationError::TiedVertexUnread {
+                        vertex,
+                        edges: [x.edge, y.edge],
+                        cause,
+                    }),
+                }
+            }
+        }
+    }
+}
