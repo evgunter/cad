@@ -2512,6 +2512,16 @@ where
                         shared,
                         refine,
                     } => {
+                        // MEASUREMENT ONLY (vertex-curves): each departure split.
+                        if std::env::var_os("TMP_TRACE").is_some() && pair.depth <= 12 {
+                            eprintln!(
+                                "TMPSPLIT depth={} arm={arm:?} a={:?} b={:?} :: {}",
+                                pair.depth,
+                                x.face,
+                                y.face,
+                                injective::tmp_last_note()
+                            );
+                        }
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
                         // other: three pairs, two splits' worth of

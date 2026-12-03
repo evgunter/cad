@@ -5759,6 +5759,35 @@ fn beside_curve(
                         lies_back(r1, r2, *v),
                         cos.unwrap_or(f64::NAN)
                     ));
+                    // MEASUREMENT ONLY (vertex-curves): why the alone readings miss.
+                    let common = r1.ends.iter().filter(|w| r2.ends.contains(w)).count();
+                    let img = |r: &Rim| match r.uses.as_slice() {
+                        [u] => match chart_curve(piece.surface, r, u, band) {
+                            Some(c) => format!(
+                                "h{}e{}",
+                                u8::from(c.harmonic().is_some()),
+                                u8::from(c.is_enclosed_only())
+                            ),
+                            None => "none".into(),
+                        },
+                        _ => format!("uses{}", r.uses.len()),
+                    };
+                    let lean = (|| {
+                        let c1 = chart_curve(piece.surface, r1, r1.uses.first()?, band)?;
+                        let c2 = chart_curve(piece.surface, r2, r2.uses.first()?, band)?;
+                        curves_lean(piece.surface, b, *v, [(r1, &c1), (r2, &c2)])
+                    })();
+                    d.push_str(&format!(
+                        " common={common} curved={}{} img={}/{} lean={:?} vc={} cc={} ap={:?}",
+                        u8::from(is_curved(piece.surface, r1)),
+                        u8::from(is_curved(piece.surface, r2)),
+                        img(r1),
+                        img(r2),
+                        lean.map(|l| (l.lo(), l.hi())),
+                        vertex_corner_in(piece.surface, b, piece.whole, at_v.as_slice(), &[], core::slice::from_ref(v), band).is_some(),
+                        curves_corner_in(piece.surface, b, piece.whole, at_v.as_slice(), &[], core::slice::from_ref(v), band).is_some(),
+                        alone_pair(piece.surface, b, piece.whole, at_v.as_slice(), &[], core::slice::from_ref(v)).is_some(),
+                    ));
                 }
                 d.push(']');
             }
@@ -11291,7 +11320,53 @@ fn departure(
     {
         return Outcome::Cusp { shared };
     }
-    note("split:unparted");
+    if tmp_on() {
+        // MEASUREMENT ONLY (vertex-curves): each separator's signs on each piece pair.
+        let mut d = String::new();
+        for qx in &qxs {
+            for qy in &qys {
+                let g = graph_of(x, y, near, qx, qy);
+                d.push_str(&format!(" G:{}", g.is_some()));
+                if let Some((psi, on)) = g {
+                    let a = sign_on(&psi, Some(&on), qx, Some(qy), band);
+                    let b = sign_on(&psi, Some(&on), qy, Some(qx), band);
+                    d.push_str(&format!("[{a:?}|{b:?}]"));
+                    for q in [qx, qy] {
+                        if let Zero::Point(s1, t1, v) = &q.zero {
+                            let r = |s: Side| {
+                                let f = q.leaving(s);
+                                let r = psi.rate(q.whole(), f) / (psi.gradient_norm() * f.norm());
+                                (r.lo(), r.hi())
+                            };
+                            if let (Surface::Plane { frame }, Psi::Graph { t, m, slope, .. }) = (q.surface, &psi) {
+                                let n = frame.axis();
+                                let fs = q.leaving(*s1);
+                                let ft = q.leaving(*t1);
+                                let nn = |w: Vec3<Interval>| { let l = w.norm(); (mid(w.x/l), mid(w.y/l), mid(w.z/l)) };
+                                d.push_str(&format!(" TN t.n={:?} t={:?} m={:?} slope={:?} fs={:?} ft={:?}", mid(t.dot(n)), nn(*t), nn(*m), (slope.lo(), slope.hi()), nn(fs), nn(ft)));
+                            }
+                            d.push_str(&format!(
+                                " PT holds={} rs={:?} rt={:?} x={:?} y={:?}",
+                                on.holds(&Along::at(*v), false),
+                                r(*s1),
+                                r(*t1),
+                                q.x,
+                                q.y
+                            ));
+                        }
+                    }
+                }
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    let a = sign_on(&psi, Some(&on), qx, Some(qy), band);
+                    let b = sign_on(&psi, Some(&on), qy, Some(qx), band);
+                    d.push_str(&format!(" P[{a:?}|{b:?}]"));
+                }
+            }
+        }
+        note(&format!("split:unparted{d}"));
+    } else {
+        note("split:unparted");
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
