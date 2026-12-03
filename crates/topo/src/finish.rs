@@ -1649,7 +1649,8 @@ impl ValidationError {
             Self::SliverDihedral { .. }
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
-            | Self::LaminaWedge { .. } => F::Dihedral,
+            | Self::LaminaWedge { .. }
+            | Self::TiedVertexUnread { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
