@@ -1471,17 +1471,37 @@ is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
 boolean's face reading, which a spline span's reading goes through,
 takes a joined end as its vertex's where the face's boundary is clear
-of the run, and where it is not read the run's one root at its own
-place on the span (`curve_face::own_place`, which hands back the place
-for a reader that splits there to store through the door), as with no
-run (several roots refuse); the planar lane sets a joined touch aside by its own tangency
+of the run, and where it is not read the run's part on the span through
+the trim by the stretch reading (below): a root past that part, in the
+end's stretch or in a piece off the face is the end's, one in a piece
+the face holds or in a boundary meeting's stretch a meeting there for
+the trim to place, and one in a piece no placement reads, or a run the
+reading cannot read, refuses (a member the pass cannot read with the
+pass's own why). The stretch reading walks a run at the body's scalar,
+so it reads a run whose one root is solved; a run joining a root a
+search found, or several roots, refuses as unbuilt there
+(`work/germ/a-joined-run-to-a-searched-root-is-not-walked-by-the-stretch-reading.md`);
+the planar lane sets a joined touch aside by its own tangency
 reading; the covered posture and the bisector planes read the root at
 its own place; the split plane takes the end by that end's vertex's
 record; and a reader of an untrimmed plane or carrier takes it as the
 end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
-reading reads every face's boundary, and the spline span × analytic
+reading reads every face's boundary, each meeting's stretch
+(`curve_face::stretch`, the span probed against the meeting's cell as
+the curve-pair reading reads a point between two meetings, at doublings
+of `escalate/4` and at the span's end, out to the first probe read off;
+the stretched pass carries it on every meeting,
+`curve_face::located_stretched`), the stretch reading
+(`topo::boolean::stretch_reading`, walked by the off-face reading's one
+walk, which the boolean's off-face reading, its face reading's windows
+and its joined ends read wherever the face's boundary reaches a
+cluster's ball: a run of pieces within the band's zero of the carrier
+and past every meeting's stretch is placed at a piece's foot, the next
+piece tried where one reads on the trim or in band, its soundness step
+written there),
+and the spline span × analytic
 face arm (`curve_face::composite`, which the boolean's planar lane reads
 against a plane and its curved lane against a cylinder, cone, sphere or
 torus). That arm composes the face's canonical residual along the span (the ring
