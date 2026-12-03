@@ -1469,7 +1469,7 @@ fn tied_apart(
     };
     let (tx, ty) = (tied_side(&psi, qx, v, tie, band), tied_side(&psi, qy, v, tie, band));
     if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED {v:?} zx={} zy={} x={tx:?} y={ty:?} arm={:?}", qx.zero_kind(), qy.zero_kind(), tie.arm.length());
+        eprintln!("TMPTIED {v:?} {:?}/{:?} zx={} zy={} x={tx:?} y={ty:?} arm={:?}", x.face, y.face, qx.zero_kind(), qy.zero_kind(), tie.arm.length());
     }
     let (Some((sx, lx, hx)), Some((sy, ly, hy))) = (tx, ty) else {
         return false;
