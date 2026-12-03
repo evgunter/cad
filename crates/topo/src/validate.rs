@@ -9564,20 +9564,20 @@ fn pinch_corners_at<T: Decide>(
     // Two sides leaving along one ray are ordered one order down
     // (`crate::tied_vertex::turn_about`); an in-band reading of that
     // order escalates as the corner's own does.
-    let order = |x: HalfEdgeKey, y: HalfEdgeKey| -> Result<Option<Sign>, Indeterminate> {
+    let order = |x: HalfEdgeKey, y: HalfEdgeKey| -> Result<RayPair, Indeterminate> {
         let (Some(x), Some(y)) = (
             crate::tied_vertex::leaving(body, x),
             crate::tied_vertex::leaving(body, y),
         ) else {
-            return Ok(None);
+            return Ok(RayPair::Unread);
         };
         if !crate::tied_vertex::tied(&x, &y, band) {
-            return Ok(None);
+            return Ok(RayPair::Apart);
         }
         match crate::tied_vertex::turn_about(nrm, &x, &y, band) {
-            Ok(sign) => Ok(Some(sign)),
+            Ok(sign) => Ok(RayPair::Ordered(sign)),
             Err(crate::TieUnread::InBand(diag)) => Err(diag),
-            Err(crate::TieUnread::Alike | crate::TieUnread::Unbounded) => Ok(None),
+            Err(crate::TieUnread::Alike | crate::TieUnread::Unbounded) => Ok(RayPair::Unread),
         }
     };
     for (vertex, a, b, edge, d, [out_he, in_he, he]) in pairs {
@@ -9591,13 +9591,14 @@ fn pinch_corners_at<T: Decide>(
             order(out_he, he).map_err(escalated)?,
             order(he, in_he).map_err(escalated)?,
         ];
-        let crossed = wedge_holds_tied(&PINCH_CORNER, nrm, a, b, d, tied, band).map_err(|source| {
-            ValidationError::PinchCornerEscalated {
-                face: face_key,
-                vertex,
-                source,
-            }
-        })?;
+        let crossed =
+            wedge_holds_tied(&PINCH_CORNER, nrm, a, b, d, tied, band).map_err(|source| {
+                ValidationError::PinchCornerEscalated {
+                    face: face_key,
+                    vertex,
+                    source,
+                }
+            })?;
         if crossed {
             return Err(ValidationError::PinchCornerCrossed {
                 face: face_key,
@@ -9689,14 +9690,31 @@ pub(crate) fn wedge_holds_named<T: Decide>(
     d: impl Into<Departure<T>>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    wedge_holds_tied(names, n, a, b, d, [None; 3], band)
+    wedge_holds_tied(names, n, a, b, d, [RayPair::Unread; 3], band)
+}
+
+/// What a corner reading was handed about two of its sides
+/// ([`wedge_holds_tied`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RayPair {
+    /// Nothing: the pair is read at first order.
+    Unread,
+    /// They leave along two rays decided apart
+    /// ([`crate::tied_vertex::tied`] false); read at first order.
+    Apart,
+    /// They leave along one ray, the second counterclockwise of the
+    /// first about the corner's normal (Positive) or clockwise, one
+    /// order down.
+    Ordered(Sign),
 }
 
 /// [`wedge_holds_named`], with the order of each pair of the three
 /// that leave along one ray read one order down and handed in, in the
 /// order `(a, b)`, `(a, d)`, `(d, b)`: Positive where the second stands
-/// counterclockwise of the first about `n`. A pair handed `None` is read
-/// at first order.
+/// counterclockwise of the first about `n` ([`RayPair`]); any other pair
+/// is read at first order. A side apart from both bounds of a corner
+/// whose bounds are ordered one order down lies outside a horn and
+/// inside the whole turn but one, unread.
 ///
 /// # Errors
 ///
@@ -9707,7 +9725,7 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     a: impl Into<Departure<T>>,
     b: impl Into<Departure<T>>,
     d: impl Into<Departure<T>>,
-    [turn, after, before]: [Option<Sign>; 3],
+    [turn, after, before]: [RayPair; 3],
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let (a, b, d) = (a.into(), b.into(), d.into());
@@ -9727,17 +9745,25 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
             ),
         };
     let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
-    let left_as = |name, x, y, tied: Option<Sign>| match tied {
-        Some(sign) => Ok(sign == Sign::Positive),
-        None => read_as(name, x, y, &off).map(|s| s == Sign::Positive),
+    let left_as = |name, x, y, tied: RayPair| match tied {
+        RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
+        RayPair::Unread | RayPair::Apart => read_as(name, x, y, &off).map(|s| s == Sign::Positive),
     };
     let (after_a, before_b) = (
         left_as(names.after_leaving(), a, d, after),
         left_as(names.before_arriving(), d, b, before),
     );
+    // A corner whose bounds leave along one ray is, at first order, that
+    // ray: a horn holds no side apart from it, the whole turn but a horn
+    // every such side.
+    match (turn, after, before) {
+        (RayPair::Ordered(Sign::Positive), RayPair::Apart, RayPair::Apart) => return Ok(false),
+        (RayPair::Ordered(Sign::Negative), RayPair::Apart, RayPair::Apart) => return Ok(true),
+        _ => {}
+    }
     let turned = match turn {
-        Some(sign) => sign,
-        None => read_as(names.turn(), a, b, &off)?,
+        RayPair::Ordered(sign) => sign,
+        RayPair::Unread | RayPair::Apart => read_as(names.turn(), a, b, &off)?,
     };
     match turned {
         // Under a half turn: inside both bounds.

@@ -19,7 +19,10 @@
 //! direction their curvatures part along, where only its magnitude is
 //! asked.
 //!
-//! **What is not read.** A side on an uncertified carrier (check 2's);
+//! **What is not read.** Two sides whose parting reads zero in the band
+//! over the shorter one, so that they coincide to the tolerance there to
+//! second order: two coincident edges are the census's overlap (tier
+//! 3′), and two that part only at third order are read by nothing here. A side on an uncertified carrier (check 2's);
 //! a face whose outward normal the corner door does not give at the
 //! vertex, whose corner is then read as two faces' sides are, with no
 //! horn kept; and a ray one side leaves along inside another face's
@@ -31,7 +34,7 @@ use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{Tier3Facts, TiedVertex};
+use crate::rest_facts::{TiedVertex, Tier3Facts};
 
 /// The first order's ray decision: the sine between two sides' tangents
 /// at the shorter extent.
@@ -78,11 +81,8 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
 /// senses decided alike.
 pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
     let arm = x.extent.min(y.extent).length();
-    let apart = crate::validate::decide(
-        TIED_RAY,
-        Margin::of(x.dir.cross(y.dir).norm() * arm),
-        band,
-    );
+    let apart =
+        crate::validate::decide(TIED_RAY, Margin::of(x.dir.cross(y.dir).norm() * arm), band);
     !matches!(apart, Ok(Sign::Positive))
         && matches!(
             crate::validate::decide(TIED_SENSE, Margin::of(x.dir.dot(y.dir) * arm), band),
@@ -93,9 +93,11 @@ pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> boo
 /// Why a tie was not decided apart one order down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TieUnread {
-    /// The two curve alike: their curvatures' difference square to the
-    /// ray read exactly zero, so they part, if at all, past the second
-    /// order (two lines along one ray coincide).
+    /// The two curve alike: the sagitta their curvatures' difference
+    /// square to the ray makes over the arm reads zero in the band, so
+    /// over the shorter side they lie within the tolerance of each
+    /// other to second order (two lines along one ray coincide). Not
+    /// refused at tier 3 ([`tied_vertex_errors`]).
     Alike,
     /// A curvature did not read (unbounded, or zero where its direction
     /// is asked).
@@ -153,7 +155,13 @@ fn decide_tie<T: Decide>(
             (x.dir.cross(square.normalize()), None)
         }
     };
-    let sign = turn_about(normal, x, y, band)?;
+    // About the direction the curvatures part along, a bend that does
+    // not read is their parting read exactly zero (the direction of a
+    // zero vector): the two curve alike.
+    let sign = turn_about(normal, x, y, band).map_err(|why| match (why, face) {
+        (TieUnread::Unbounded, None) => TieUnread::Alike,
+        _ => why,
+    })?;
     let towards = match sign {
         Sign::Negative => -normal.cross(x.dir),
         _ => normal.cross(x.dir),
@@ -180,6 +188,9 @@ fn decide_tie<T: Decide>(
 /// **Every tie at every vertex, decided**: each decided one kept in
 /// `facts`, each undecided one refused as
 /// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order.
+/// Two that curve alike ([`TieUnread::Alike`]) are neither: they
+/// coincide to the tolerance, the census's overlap, confirmed against the
+/// body's records at tier 3′, and no fact is kept for them.
 pub(crate) fn tied_vertex_errors<T: Decide>(
     body: &Body<T>,
     band: Band,
@@ -260,6 +271,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 }
                 match decided {
                     Ok(tie) => facts.keep_tie(vertex, tie),
+                    Err(TieUnread::Alike) => {}
                     Err(cause) => errors.push(crate::ValidationError::TiedVertexUnread {
                         vertex,
                         edges: [x.edge, y.edge],
@@ -268,5 +280,126 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod rows {
+    use super::{Leaving, TieUnread, tied, turn_about};
+    use geom_core::{Band, Decide, Interval, Lever, Sign, Tol, Vec3};
+    use slotmap::KeyData;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A side leaving the origin along the unit `dir`, bending by `bend`,
+    /// its edge `extent` long.
+    fn side<T: Decide>(k: u64, dir: [f64; 3], bend: [f64; 3], extent: f64) -> Leaving<T> {
+        let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
+        Leaving {
+            he: KeyData::from_ffi(k | 1 << 32).into(),
+            edge: KeyData::from_ffi(k | 1 << 32).into(),
+            dir: v(dir).normalize(),
+            bend: v(bend),
+            extent: Lever::of_consumed_extent(T::from_f64(extent)),
+        }
+    }
+
+    /// The band's midpoint, between its zero and its escalation: a
+    /// margin there is in band.
+    fn in_band() -> f64 {
+        0.5 * (band().zero() + band().escalate())
+    }
+
+    /// **A small decided angle is no tie; one inside the band is.** Two
+    /// lines a metre long leaving one point: at an angle whose sine over
+    /// the metre is twice the band's escalation they are two rays; at
+    /// one whose sine is in band, and at one whose sine reads zero, they
+    /// leave along one. Read at both scalars. Red if the first order's
+    /// strictness is dropped (an in-band sine read as apart).
+    #[test]
+    fn a_small_decided_angle_is_no_tie_and_one_in_band_is() {
+        fn at<T: Decide>(what: &str) {
+            let ray = side::<T>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+            let escalate = band().escalate();
+            for (theta, want) in [(2.0 * escalate, false), (in_band(), true), (0.0, true)] {
+                let other = side::<T>(2, [theta.cos(), theta.sin(), 0.0], [0.0; 3], 1.0);
+                assert_eq!(tied(&ray, &other, band()), want, "{what}: θ = {theta:e}");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **Two sides along one line the opposite ways are no tie**: a
+    /// line running on through the vertex, or a line running tangent
+    /// into an arc. Red if the sense is not asked.
+    #[test]
+    fn opposite_rays_are_no_tie() {
+        let out = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let back = side::<f64>(2, [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0);
+        assert!(!tied(&out, &back, band()));
+    }
+
+    /// **Which side a tie turns to, one order down.** About `+z`, a line
+    /// along `x` and an arc of curvature 1 bending toward `+y`: the arc
+    /// stands counterclockwise of the line (Positive), and the line
+    /// clockwise of the arc (Negative), at both scalars. Red if the
+    /// reading's normal or its order is reversed.
+    #[test]
+    fn a_tie_turns_to_the_side_its_curvatures_part() {
+        fn at<T: Decide>(what: &str) {
+            let n = Vec3::new(0.0, 0.0, 1.0).map(T::from_f64);
+            let line = side::<T>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+            let arc = side::<T>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0);
+            assert_eq!(
+                turn_about(n, &line, &arc, band()),
+                Ok(Sign::Positive),
+                "{what}"
+            );
+            assert_eq!(
+                turn_about(n, &arc, &line, band()),
+                Ok(Sign::Negative),
+                "{what}"
+            );
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **Curvatures alike within the band refuse in band, at the shorter
+    /// arm.** A line a metre long and an arc a kilometre long, tangent,
+    /// their curvatures apart by twice the band's midpoint: the sagitta
+    /// that makes over the metre is in band, so the tie is refused in
+    /// band; over the kilometre it would read a million times that, past
+    /// it. Red if the arm is the longer side's, or an in-band parting is
+    /// read as a side.
+    #[test]
+    fn curvatures_alike_within_the_band_refuse_in_band() {
+        fn at<T: Decide>(what: &str) {
+            let n = Vec3::new(0.0, 0.0, 1.0).map(T::from_f64);
+            let line = side::<T>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+            let arc = side::<T>(2, [1.0, 0.0, 0.0], [0.0, 2.0 * in_band(), 0.0], 1e3);
+            let got = turn_about(n, &line, &arc, band());
+            assert!(matches!(got, Err(TieUnread::InBand(_))), "{what}: {got:?}");
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **Two lines along one ray curve alike**, and so does a line with
+    /// an arc whose sagitta over the shorter side reads zero in the band:
+    /// both coincide to the tolerance over that side, [`TieUnread::Alike`].
+    /// Red if a zero parting is read as a side.
+    #[test]
+    fn two_lines_along_one_ray_curve_alike() {
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        let a = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let b = side::<f64>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0);
+        assert_eq!(turn_about(n, &a, &b, band()), Err(TieUnread::Alike));
+        let c = side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 0.5 * band().zero(), 0.0], 2.0);
+        assert_eq!(turn_about(n, &a, &c, band()), Err(TieUnread::Alike));
     }
 }
