@@ -517,3 +517,13 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
     - BIND's `TieRefused` row.
   - **CI:** kernel red only on main's rows (cone-legs, `offer_rows`, `square_search`, and the roster stopping first on main's `containment_test_gap`).
 - **Delta review:** reviewer B (`session_013QoYWVcdBEpsCVjwH3kFA3`), brief `briefs/review-tied-vertex-delta.md` (`41e50cbe83`).
+
+## 2026-12-03 17:05Z: wall-strict NOT-MERGEABLE-AS-IS (EMBEDCORNER orchestrator)
+
+- **Review of PR 8128** (`bc112ee3c6`; `review/wall-strict.md`, `d523e7d3ed`): NOT-MERGEABLE-AS-IS.
+  - **Holds:** the line corner is strict, `wall_past` equals the plane corner's old `above`, M1–M6 reproduce, and nothing moved.
+  - **MAJOR-1, demonstrated:** `beside_line` takes its strict bound from the line's far bound. A wall inside an Interval-bracketed ruling reads `Of`. The line corner uses the near bound: two spellings of "strictly off the line".
+  - **MAJOR-2, demonstrated:** `present_chart_in` widens R past the cell (`clips_it`), but walls are asked over the cell, not hull(R, cell). A wall touching or crossing the ruling outside the cell reads `Of`. The PR's domain pass rested on "the cell holds R", which is false. So does `wall_within`'s doc.
+  - **MINOR-1:** every fixture line is a point, so no row pins which bound is used.
+- **Class (logged):** any check made over `cell` where R may be widened past it. The lane sweeps it, re-argues `wall_within`'s relaxed rule without the premise, and fixes or files each site.
+- **Next:** the fix pass, sent to the lane. The same reviewer does the delta review.
