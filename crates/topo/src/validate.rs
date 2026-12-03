@@ -11322,12 +11322,22 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
+        let facts = std::sync::Arc::new(facts);
+        if std::env::var_os("TMP_GATE").is_some()
+            && let Ok(band) = linear_band(tol)
+        {
+            crate::clearance::tmp_gate(
+                &crate::Geometric::new(&body, facts.clone()),
+                band,
+                "validate",
+            );
+        }
         Ok(Self {
             body,
             records,
             bar,
             sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            facts,
             held: None,
         })
     }
