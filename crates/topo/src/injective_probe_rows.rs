@@ -185,9 +185,9 @@ fn probe_differential_harmonic_and_wall() {
                 worst[2 + i] = worst[2 + i].max((nr.hi() - nr.lo()) / (or.hi() - or.lo()).max(1e-300));
                 for j in 0..=20 {
                     let s = a + wdt * f64::from(j) / 20.0;
-                    let x = old_ch(ch, at(s)).mid();
+                    let x = mid(old_ch(ch, at(s)));
                     assert!(n.lo() <= x + 1e-12 && x <= n.hi() + 1e-12, "new value misses {x} {n:?}");
-                    let r = old_rate(ch, at(s)).mid();
+                    let r = mid(old_rate(ch, at(s)));
                     assert!(nr.lo() <= r + 1e-12 && r <= nr.hi() + 1e-12, "new rate misses {r} {nr:?}");
                 }
             }
@@ -225,9 +225,9 @@ fn probe_differential_harmonic_and_wall() {
             worst[1] = worst[1].max((nr.hi() - nr.lo()) / (or.hi() - or.lo()).max(1e-300));
             for j in 0..=20 {
                 let s = a + wdt * f64::from(j) / 20.0;
-                let x = old_on(at(s)).mid();
+                let x = mid(old_on(at(s)));
                 assert!(n.lo() <= x + 1e-12 && x <= n.hi() + 1e-12, "wall value {x} {n:?}");
-                let r = old_r(at(s)).mid();
+                let r = mid(old_r(at(s)));
                 assert!(nr.lo() <= r + 1e-12 && r <= nr.hi() + 1e-12, "wall rate {r} {nr:?}");
             }
         }
