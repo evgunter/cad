@@ -4481,13 +4481,9 @@ fn row_of<T: CertifiedBounds>(
         return Some(Row::Ends(ends));
     }
     let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
-    let range = |lo: Interval, hi: Interval| {
-        let (lo, hi) = (lo.lo(), hi.hi());
-        (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
-    };
     Some(Row::Bulging([
-        range(w.u_min, w.u_max)?,
-        range(w.v_min, w.v_max)?,
+        injective::bounds(w.u_min, w.u_max)?,
+        injective::bounds(w.v_min, w.v_max)?,
     ]))
 }
 

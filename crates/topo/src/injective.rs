@@ -1246,6 +1246,14 @@ pub(crate) fn full_turn() -> (f64, f64) {
     (0.0f64.next_down(), TURN_CEILING)
 }
 
+/// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
+/// each enclosed, read as one enclosure. `None` where they are not finite
+/// and in order.
+pub(crate) fn bounds(lo: Interval, hi: Interval) -> Option<Interval> {
+    let (lo, hi) = (lo.lo(), hi.hi());
+    (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
+}
+
 /// `k` whole turns, enclosed: the door every enclosed reading that
 /// moves a chart value by turns goes through. [`sheets`] alone moves
 /// bare `f64` bounds by `k·TURN`; its rounding, and `TURN`'s own, is
@@ -5890,12 +5898,19 @@ impl ChartCurve {
     }
 }
 
-/// The closed join a non-closed-form row is read across: its two ends,
-/// moved by the closing deck element, within this many chart units of
-/// one another on each axis. A closed carrier's row meets itself to its
-/// evaluation's rounding; the gap is read as the edge, as a harmonic
-/// row's join over a span stored as the rounded `τ` is.
-const JOIN_GAP: f64 = 1e-9;
+/// **How far a closed edge's row may miss a whole number of turns across
+/// its join and still be read as closing on that deck element**, as a
+/// fraction of the larger magnitude its ends are read at (and at least
+/// that many chart units). It classifies; it does not enclose: a lap read
+/// across the join holds both the deck element and the row's own
+/// measured displacement ([`ChartCurve::deck`]), so any gap it admits
+/// costs width, never soundness. Its scale is a row's evaluation
+/// rounding at its two ends, which is relative to the values read there,
+/// a few ulps; a row whose ends miss a whole turn by a sizable share of
+/// one does not close on the lattice and is read as no lap. Not the
+/// band: the band is a length in the body's space, and a chart unit is
+/// an angle on a periodic axis, so the band has no meaning there.
+const DECK_GAP: f64 = 1e-9;
 
 impl ChartCurve {
     /// **The chart curve of a stored row over the edge span `span`**, or
@@ -6066,46 +6081,55 @@ impl ChartCurve {
         }
     }
 
-    /// The row's box over `t` on both axes, before any frame: `None`
-    /// past its span where it is not read there.
+    /// The row's box over `t` on both axes, before any frame: the hull
+    /// of each lap's box, moved by that lap's shift ([`Self::reduced`]).
+    /// `None` past its span where it is not read there.
     fn raw(&self, t: Interval) -> Option<[Interval; 2]> {
-        let (row_t, shift) = self.reduced(t)?;
-        let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
-        let range = |lo: Interval, hi: Interval, k: f64| {
-            let (lo, hi) = (lo.lo(), hi.hi());
-            (lo <= hi && lo.is_finite() && hi.is_finite())
-                .then(|| Interval::from_bounds(lo, hi) + turns(k))
-        };
-        Some([
-            range(w.u_min, w.u_max, shift[0])?,
-            range(w.v_min, w.v_max, shift[1])?,
-        ])
+        let mut acc: Option<[Interval; 2]> = None;
+        for (row_t, shift) in self.reduced(t)? {
+            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let lap = [
+                bounds(w.u_min, w.u_max)? + shift[0],
+                bounds(w.v_min, w.v_max)? + shift[1],
+            ];
+            acc = Some(acc.map_or(lap, |h| [hull(h[0], lap[0]), hull(h[1], lap[1])]));
+        }
+        acc
     }
 
-    /// **`t` read on the row**: itself within the span, or where the row
-    /// extends past it; across a closed edge's join, `t` less whole laps
-    /// of the span with the turns those laps move the row by
-    /// ([`Self::wind`], which reads none on an open edge). `None` where
-    /// `t` is past the span otherwise, or straddles a lap.
-    fn reduced(&self, t: Interval) -> Option<(Interval, [f64; 2])> {
+    /// **`t` read on the row**, as the parts of the span it covers, each
+    /// with the shift its lap moves the row by on each axis: `t` itself
+    /// within the span, or where the row extends past it; across a closed
+    /// edge's join, `t` less `n` laps of the span, enclosed, on every lap
+    /// `n` it meets, each part moved by `n` laps' deck shifts
+    /// ([`Self::deck`], which reads none on an open edge). So a `t` that
+    /// runs across a join is read on both sides of it. `None` where `t` is
+    /// past the span otherwise, or runs over more than two laps.
+    fn reduced(&self, t: Interval) -> Option<Vec<(Interval, [Interval; 2])>> {
         let (s0, s1) = self.span;
         if self.extends_past_span() || (s0 <= t.lo() && t.hi() <= s1) {
-            return Some((t, [0.0; 2]));
+            return Some(vec![(t, [at(0.0); 2])]);
         }
-        let width = s1 - s0;
-        let laps = ((t.lo() - s0) / width).floor();
-        let lo = t.lo() - laps * width;
-        let hi = t.hi() - laps * width;
-        if !(laps.is_finite() && s0 <= lo && hi <= s1 + JOIN_GAP * width) {
+        let width = at(s1) - at(s0);
+        let lap_of = |x: f64| ((x - s0) / (s1 - s0)).floor();
+        let (first, last) = (lap_of(t.lo()) - 1.0, lap_of(t.hi()) + 1.0);
+        if !(s0 < s1 && first.is_finite() && last.is_finite() && last - first <= 3.0) {
             return None;
         }
-        let k = [Axis::U, Axis::V].map(|axis| self.wind(axis));
-        let [Some(ku), Some(kv)] = k else {
+        let [Some((_, du)), Some((_, dv))] = [Axis::U, Axis::V].map(|axis| self.deck(axis)) else {
             return None;
         };
-        #[allow(clippy::cast_precision_loss)]
-        let shift = [laps * ku as f64, laps * kv as f64];
-        Some((Interval::from_bounds(lo, hi.min(s1)), shift))
+        let mut parts = Vec::new();
+        let mut n = first;
+        while n <= last {
+            let r = t - width * at(n);
+            let (lo, hi) = (r.lo().max(s0), r.hi().min(s1));
+            if lo <= hi {
+                parts.push((Interval::from_bounds(lo, hi), [du * at(n), dv * at(n)]));
+            }
+            n += 1.0;
+        }
+        Some(parts)
     }
 
     /// The image on `axis` over the parameters `t`, enclosed: the row's
@@ -6129,21 +6153,23 @@ impl ChartCurve {
     /// box (`geom_brep::Pcurve::rate_box`), in its frame. The whole line
     /// where the row has none there, typed by `geom_brep`.
     fn rate(&self, axis: Axis, t: Interval) -> Interval {
-        let Some((row_t, _)) = self.reduced(t) else {
+        let lap_rate = |row_t: Interval| -> Option<[Interval; 2]> {
+            let w = self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()?;
+            Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
+        };
+        let r = self.reduced(t).and_then(|parts| {
+            parts
+                .into_iter()
+                .try_fold(None, |acc: Option<[Interval; 2]>, (row_t, _)| {
+                    let r = lap_rate(row_t)?;
+                    Some(Some(
+                        acc.map_or(r, |h| [hull(h[0], r[0]), hull(h[1], r[1])]),
+                    ))
+                })
+        });
+        let Some(Some(r)) = r else {
             return whole_line();
         };
-        let Ok(w) = self.row.rate_box(at(row_t.lo()), at(row_t.hi())) else {
-            return whole_line();
-        };
-        let range = |lo: Interval, hi: Interval| {
-            let (lo, hi) = (lo.lo(), hi.hi());
-            if lo <= hi && lo.is_finite() && hi.is_finite() {
-                Interval::from_bounds(lo, hi)
-            } else {
-                whole_line()
-            }
-        };
-        let r = [range(w.u_min, w.u_max), range(w.v_min, w.v_max)];
         match self.frame {
             None => r[axis.index()],
             Some(f) => f.linear(r)[axis.index()],
@@ -6151,40 +6177,56 @@ impl ChartCurve {
     }
 
     /// **How many whole turns one lap of the parameter moves the image on
-    /// `axis`**: a harmonic channel's linear coefficient where it is
-    /// exactly `0` or `±1`; for any other row of a closed edge that is
-    /// not read past its span, the closing deck element, the one whole
-    /// number of turns its two ends' enclosures differ by to within
-    /// [`JOIN_GAP`]. `None` where a lap moves it by no whole number of
+    /// `axis`**: [`Self::deck`]'s deck element.
+    fn wind(&self, axis: Axis) -> Option<i64> {
+        self.deck(axis).map(|(k, _)| k)
+    }
+
+    /// **What one lap of the parameter moves the image by on `axis`**: the
+    /// deck element `k` whole turns, and an enclosure of the shift a lap
+    /// read across the join is moved by. A harmonic channel's linear
+    /// coefficient where it is exactly `0` or `±1`, which moves it by
+    /// exactly `k` turns. For any other row of a closed edge that is not
+    /// read past its span, the one whole number of turns its two ends'
+    /// enclosures differ by, to within [`DECK_GAP`]; its shift holds both
+    /// `k` turns, the deck element's, and the ends' own displacement,
+    /// which the row's rounding puts beside it, so a lap holds the row
+    /// moved by either. `None` where a lap moves it by no whole number of
     /// turns, for a wall image, which [`present_wall`] continues itself,
     /// and for a focal image, which no reading continues through a join.
-    fn wind(&self, axis: Axis) -> Option<i64> {
+    fn deck(&self, axis: Axis) -> Option<(i64, Interval)> {
         let whole = |l: Interval| {
             [(0.0, 0_i64), (1.0, 1), (-1.0, -1)]
                 .into_iter()
                 .find_map(|(x, k)| exactly(l, x).then_some(k))
         };
         if let Some(h) = self.harmonic() {
-            return whole(h.pl[axis.index()]);
+            #[allow(clippy::cast_precision_loss)]
+            return whole(h.pl[axis.index()]).map(|k| (k, turns(k as f64)));
         }
         if self.frame.is_some() || self.extends_past_span() || !self.closed {
             return None;
         }
         let (s0, s1) = self.span;
-        let end = |t: f64| self.row.chart_box(at(t), at(t));
-        let (a, b) = (end(s0), end(s1));
-        let (lo, hi) = match axis {
-            Axis::U => (b.u_min.lo() - a.u_max.hi(), b.u_max.hi() - a.u_min.lo()),
-            Axis::V => (b.v_min.lo() - a.v_max.hi(), b.v_max.hi() - a.v_min.lo()),
+        let end = |t: f64| {
+            let w = self.row.chart_box(at(t), at(t));
+            match axis {
+                Axis::U => bounds(w.u_min, w.u_max),
+                Axis::V => bounds(w.v_min, w.v_max),
+            }
         };
-        if !(lo.is_finite() && hi.is_finite()) {
-            return None;
-        }
+        let (a, b) = (end(s0)?, end(s1)?);
+        let moved = b - a;
         #[allow(clippy::cast_possible_truncation)]
-        let k = (geom::mid_param(lo, hi) / TURN).round() as i64;
+        let k = (mid(moved) / TURN).round() as i64;
         #[allow(clippy::cast_precision_loss)]
-        let gap = k as f64 * TURN;
-        (lo >= gap - JOIN_GAP && hi <= gap + JOIN_GAP).then_some(k)
+        let deck = turns(k as f64);
+        let gap = DECK_GAP
+            * [a, b]
+                .iter()
+                .fold(1.0, |m, x| m.max(x.lo().abs()).max(x.hi().abs()));
+        let off = (moved - deck).abs();
+        (off.hi() <= gap).then(|| (k, hull(deck, moved)))
     }
 
     /// **Its image on `axis` over the parameters `(p, q)`, moved by
@@ -30910,6 +30952,208 @@ mod chart_curve_rows {
         assert_eq!(half.wind(Axis::U), None, "half a turn is no whole turn");
         let [u, _] = half.at(Interval::from_bounds(0.6, 0.62));
         assert_eq!(u.lo(), whole_line().lo(), "nothing past its span: {u:?}");
+    }
+
+    /// A general row through `pts`, a uniform quadratic net on `[0, 1]`,
+    /// at both scalars.
+    fn general(pts: &[(f64, f64)]) -> (geom_brep::Pcurve<Interval>, geom::NurbsCurve2<f64>) {
+        let n = pts.len();
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| i as f64 / (n - 2) as f64);
+        let kv: Vec<f64> = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+        let net = geom::NurbsCurve2::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            pts.iter()
+                .map(|&(x, y)| geom_core::Point2::new(x, y))
+                .collect(),
+            vec![1.0; n],
+        )
+        .expect("a net");
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        (row, net)
+    }
+
+    /// Whether `x` lies in `w`, to no slack at all.
+    fn holds(w: Interval, x: f64) -> bool {
+        w.lo() <= x && x <= w.hi()
+    }
+
+    /// **A piece that runs across a closed row's join holds the row on
+    /// both sides of it.** A general row whose ends are a turn apart on
+    /// `u`, read over pieces that cross its join by a hair, by a whole
+    /// piece, wholly a lap on and a lap back: every point of the lifted
+    /// curve there (the row, and a lap on the row moved a turn) lies in
+    /// the piece's box. Red if a piece is read on the lap its start is on
+    /// alone, clipped at the join.
+    #[test]
+    fn a_piece_across_a_closed_rows_join_holds_both_sides() {
+        let (row, f) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)]);
+        let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+        let lifted = |t: f64| {
+            let laps = t.floor();
+            let q = f.eval(t - laps);
+            (q.x + laps * TURN, q.y)
+        };
+        for (lo, hi) in [(0.99, 1.0 + 0.9e-9), (0.95, 1.05), (1.2, 1.3), (-0.3, -0.2)] {
+            let w = c.at(Interval::from_bounds(lo, hi));
+            assert!(
+                w.iter().all(|x| x.hi() - x.lo() < 1.0),
+                "[{lo}, {hi}] is read, not the whole line: {w:?}"
+            );
+            for k in 0..=1000 {
+                let t = lo + (hi - lo) * f64::from(k) / 1000.0;
+                let (x, y) = lifted(t);
+                assert!(
+                    holds(w[0], x) && holds(w[1], y),
+                    "t {t} of [{lo}, {hi}]: the lifted curve at ({x}, {y}) is outside {w:?}"
+                );
+            }
+        }
+    }
+
+    /// **A lap holds the row moved by its ends' own displacement, and by
+    /// the deck element's.** A general row whose ends miss a turn by
+    /// `4e-9`, within the deck's gap: a lap on is read as the row moved
+    /// by a turn, which is the lift's deck element, and as the row moved
+    /// by its own end displacement, which is the curve run on from its
+    /// end; the box holds both. Red if a lap is moved by the deck element
+    /// alone.
+    #[test]
+    fn a_lap_holds_the_row_moved_by_its_own_displacement_and_by_a_turn() {
+        let gap = 4e-9;
+        let (row, f) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN + gap, 0.0)]);
+        let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+        assert_eq!(
+            c.wind(Axis::U),
+            Some(1),
+            "the ends are a turn apart, within the gap"
+        );
+        for t in [1.1, 1.5, 2.0] {
+            let w = c.at(at(t))[0];
+            let back = f.eval(t - 1.0).x;
+            assert!(w.hi() - w.lo() < 1e-6, "t {t} is read a lap on: {w:?}");
+            assert!(
+                holds(w, back + TURN) && holds(w, back + TURN + gap),
+                "t {t}: {w:?} holds the row a lap back moved by a turn ({}) and by its ends' \
+                 displacement ({})",
+                back + TURN,
+                back + TURN + gap
+            );
+        }
+        let off = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN + 1e-6, 0.0)]).0;
+        let off = ChartCurve::of(off, (0.0, 1.0), true).expect("a chart curve");
+        assert_eq!(
+            off.wind(Axis::U),
+            None,
+            "ends a turn and 1e-6 apart close on no turn"
+        );
+    }
+
+    /// A nine-point rational ring `centre + r·(cos θ·e1 + sin θ·e2)` on
+    /// `[0, 1]`.
+    fn ring_of(centre: [f64; 3], e1: [f64; 3], e2: [f64; 3], r: f64) -> Curve3<Interval> {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let q = [
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let xy = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let point = |(x, y): (f64, f64)| {
+            let c = |i: usize| centre[i] + r * (x * e1[i] + y * e2[i]);
+            Point3::new(c(0), c(1), c(2))
+        };
+        let net = NurbsCurve3::new(
+            KnotVector::clamped(q.to_vec(), 2).expect("knots"),
+            xy.iter().copied().map(point).collect(),
+            vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0],
+        )
+        .expect("a ring");
+        Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+    }
+
+    /// The torus of radii 2 and ½ about `±z`.
+    fn torus(axis_z: f64) -> Surface<Interval> {
+        Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, axis_z),
+                Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        }
+        .map_scalar(geom_core::lift::Embed)
+    }
+
+    /// **A lap on is the row continued from its own end**, its sign the
+    /// row's own displacement, not a sign read off the deck element. A
+    /// meridian ring on a torus winds the tube once, either way round, and
+    /// a parallel the azimuth once; on the torus and on its mirror (the
+    /// axis turned over, which turns each chart angle's sense), a lap on
+    /// holds `row(t − 1) + row(1) − row(0)` at every sample. The expected
+    /// value is read off the row's ends alone, so a deck element of the
+    /// wrong sign or axis is red here however it is derived.
+    #[test]
+    fn a_lap_on_is_the_row_continued_from_its_own_end_on_a_torus_and_its_mirror() {
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let parallel = 2.0 + (0.25f64 - 0.09).sqrt();
+        for axis_z in [1.0, -1.0] {
+            for (name, carrier) in [
+                (
+                    "meridian",
+                    ring_of([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5),
+                ),
+                (
+                    "meridian reversed",
+                    ring_of([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0.5),
+                ),
+                (
+                    "parallel",
+                    ring_of([0.0, 0.0, 0.3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], parallel),
+                ),
+            ] {
+                let what = format!("{name}, axis {axis_z}");
+                let row =
+                    geom_brep::chart_pcurve_over(&carrier, at(0.0), at(1.0), &torus(axis_z), band)
+                        .unwrap_or_else(|e| panic!("{what}: no row: {e:?}"));
+                let f = row.clone();
+                let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+                let e = |t: f64| f.eval(at(t)).map(|x| geom::mid_param(x.lo(), x.hi()));
+                let (start, end) = (e(0.0), e(1.0));
+                let moved = [end.x - start.x, end.y - start.y];
+                assert!(
+                    moved.iter().any(|m| m.abs() > 1.0),
+                    "{what}: the ring winds an axis: {moved:?}"
+                );
+                for j in 0..20 {
+                    let t = 1.025 + 0.05 * f64::from(j);
+                    let back = e(t - 1.0);
+                    let want = [back.x + moved[0], back.y + moved[1]];
+                    let got = c.at(at(t));
+                    for i in 0..2 {
+                        assert!(
+                            got[i].hi() - got[i].lo() < 1e-6,
+                            "{what}: t {t} axis {i} is read a lap on: {:?}",
+                            got[i]
+                        );
+                        assert!(
+                            got[i].lo() <= want[i] + 1e-9 && want[i] - 1e-9 <= got[i].hi(),
+                            "{what}: t {t} axis {i}: the row continued, {}, outside {:?}",
+                            want[i],
+                            got[i]
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// **A row read in an affine frame holds the frame's image of the row**
