@@ -2,10 +2,11 @@
 id: a-holed-plate-turned-refuses-at-the-trim-circles-vertex-a-millimetre-from-the-strip
 kind: issue
 title: The holed plate turned or mirrored refuses a plane cell at its trim circle's vertex, Local against the hole's mouth torus, a millimetre from the strip line
-status: open
+status: closed
 opened: 2026-12-02
 priority: P0
 cost: M
+closed: 2026-12-03
 ---
 
 
@@ -76,3 +77,7 @@ The mirror image is now refused by tier 3's battery before the question
 is asked (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`).
 No pose of this body reads `1v1 × 14v5` on this head, so this row has no
 reproducing pose; left open for the orchestrator to close.
+
+## Closed (2026-12-03, EMBEDSMOOTH orchestrator)
+
+Not reproduced on main since PRs 8029 and 8036: the review of PR 8054 read main's tree without that PR, and every pose of the holed plate refuses on `1v1 × 33v1`, never `1v1 × 14v5`, at both scalars. What remains of the holed plate is on `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.

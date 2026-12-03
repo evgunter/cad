@@ -296,6 +296,7 @@ budget. Re-banded P1: a verb's output at a size 0.002 short of its
 crossing limit is breadth beyond the everyday shape, and nothing is
 measured to show it is the same mechanism as a P0 row here.
 
+<<<<<<< HEAD
 ## 2026-12-02: the bracket under the split that follows the failed face (EMBEDSMOOTH lane split-arm)
 
 Re-measured with `the-clearance-split-is-not-told-which-certificate-arm-failed`
@@ -320,6 +321,8 @@ turned, a hundred out, mirrored) is not the as-built pair re-keyed:
 with the top plane. Filed as
 `a-holed-plate-turned-refuses-at-the-trim-circles-vertex-a-millimetre-from-the-strip`.
 
+=======
+>>>>>>> origin/embedsmooth/orchestrator
 ## The barrel's exit, traced (EMBEDCORNER, lane `embedcorner/curve-corner`, 2026-12-02)
 
 With a plane face's corner of two curves read as one run

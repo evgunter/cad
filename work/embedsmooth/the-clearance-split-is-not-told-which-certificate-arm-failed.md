@@ -2,11 +2,13 @@
 id: the-clearance-split-is-not-told-which-certificate-arm-failed
 kind: issue
 title: The clearance sweep picks the cell and the axis to halve without the certificate arm that failed
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: M
 branch: embedsmooth/split-arm
+closed: 2026-12-03
+pr: 8054
 ---
 
 
