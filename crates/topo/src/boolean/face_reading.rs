@@ -557,7 +557,7 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     (run, root): ((T, T), Option<T>),
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
-    use super::stretch_reading::Side;
+    use super::stretch_reading::{At, Side};
     let carrier = span.carrier();
     if run_clear_of_boundary(y, face, surface, carrier, run, band)? {
         return Ok(JoinedRead::Vertex);
@@ -597,13 +597,15 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     };
     // A root past the run's part on the span is the end's (the end rule),
     // as is one in the end's stretch or in a piece off the face.
-    Ok(match read.side_at(t) {
-        None | Some(Side::End | Side::Out | Side::Clear) => JoinedRead::Vertex,
-        Some(Side::In | Side::Meeting) => match span.place_param(t, band) {
+    Ok(match read.at(t) {
+        At::Past | At::On(Side::End | Side::Out | Side::Clear) => JoinedRead::Vertex,
+        At::On(Side::In | Side::Meeting) => match span.place_param(t, band) {
             Ok(geom_brep::curve_pair::Place::Inside) => JoinedRead::Inside { t },
             _ => refused(RUN_ACROSS_THE_TRIM),
         },
-        Some(Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),
+        // A root the order cannot place in the run, or in a run no
+        // placement reads: never the vertex's.
+        At::Unproved | At::On(Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),
     })
 }
 

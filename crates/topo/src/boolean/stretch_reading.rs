@@ -30,8 +30,9 @@
 //!   zero of the carrier and proved outside every meeting's `within` joins
 //!   a run of such pieces, the run placed once at the foot of one of its
 //!   pieces' middles. Any other is halved down to the tangency floor,
-//!   where the reading holds: a run that leaves the band of the carrier
-//!   beside the boundary is not read.
+//!   where the reading holds, as it does where the walk's piece budget is
+//!   spent: a run that leaves the band of the carrier beside the boundary
+//!   is not read, nor one too long to read at the band's zero.
 //!
 //! # Why one placement reads a run (the soundness step)
 //!
@@ -121,14 +122,28 @@ impl<T: Decide> RunRead<T> {
             .all(|(_, side)| matches!(side, Side::End | Side::Clear | Side::Out))
     }
 
-    /// The side of the piece holding `t`, where one is proved to hold it;
-    /// `None` past the run, or where no piece is proved to.
-    pub(super) fn side_at(&self, t: T) -> Option<Side> {
-        self.pieces
-            .iter()
-            .find(|(piece, _)| holds(*piece, (t, t)))
-            .map(|&(_, side)| side)
+    /// **Where `t` stands against the run** ([`At`]).
+    pub(super) fn at(&self, t: T) -> At {
+        if let Some(&(_, side)) = self.pieces.iter().find(|(piece, _)| holds(*piece, (t, t))) {
+            return At::On(side);
+        }
+        let past = match (self.pieces.first(), self.pieces.last()) {
+            (Some(&((lo, _), _)), Some(&((_, hi), _))) => before(t, lo) || before(hi, t),
+            _ => true,
+        };
+        if past { At::Past } else { At::Unproved }
     }
+}
+
+/// **Where a parameter stands against a read run** ([`RunRead::at`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum At {
+    /// In the piece proved to hold it, of this side.
+    On(Side),
+    /// Proved past the run's pieces, or the run has none.
+    Past,
+    /// Neither proved in a piece nor past them: the order cannot place it.
+    Unproved,
 }
 
 /// **What the run reading answers** ([`super::carrier_touch::Walk::read_run`]).
@@ -218,7 +233,11 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
             };
         }
         Ok(Ok(Self {
-            cut: Cut::of(span, located.meetings()),
+            cut: Cut::of(span, located.meetings()).ok_or(
+                BooleanError::ClassificationInvariant {
+                    what: "a meeting of the stretched boundary pass with no stretch",
+                },
+            )?,
             window,
             rho,
             band,
@@ -335,10 +354,11 @@ fn run_side<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
-    mut run: Vec<(T, T)>,
+    run: Vec<(T, T)>,
     band: Band,
 ) -> Result<Side, BooleanError> {
-    run.sort_by(|p, q| order((q.1 - q.0).abs(), (p.1 - p.0).abs()));
+    // The longest first: ordered by the negated length.
+    let run = proved_order(run, |p| -(p.1 - p.0).abs());
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
         let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
             return Ok(Side::Unplaced);
@@ -375,12 +395,13 @@ struct Cut<T> {
 
 impl<T: Decide> Cut<T> {
     /// The cut of `meetings`, each read with its stretch
-    /// ([`geom_brep::curve_face::located_stretched`]).
-    fn of(span: &Span<'_, T>, meetings: &[BoundaryMeeting<T>]) -> Self {
+    /// ([`geom_brep::curve_face::located_stretched`]); `None` where one
+    /// carries none, which that pass never answers.
+    fn of(span: &Span<'_, T>, meetings: &[BoundaryMeeting<T>]) -> Option<Self> {
         let stretched: Vec<(BoundaryMeeting<T>, Stretch<T>)> = meetings
             .iter()
-            .filter_map(|m| m.stretch.map(|s| (*m, s)))
-            .collect();
+            .map(|m| m.stretch.map(|s| (*m, s)))
+            .collect::<Option<_>>()?;
         let (t0, t1) = span.params();
         let end = |which: SpanEnd| {
             let at = if which == SpanEnd::Start { t0 } else { t1 };
@@ -399,20 +420,20 @@ impl<T: Decide> Cut<T> {
                 piece = Some((at, p));
                 reach = farther(at, reach, r);
             }
-            // Any other meeting inside the end's reach, strictly inside
-            // the span or at its other end, is a second meeting of its
-            // stretch: no end's piece.
+            // Any other meeting the end's reach runs to, strictly inside
+            // the span or at its other end, the reach's own end included, is
+            // a second meeting of its stretch: no end's piece.
             let second = stretched.iter().any(|(m, _)| {
                 !matches!(m.on_span, Hit::End(e) if e == which)
-                    && !strictly_outside(at, span.at(m.on_span), reach)
+                    && !outside_reach(at, span.at(m.on_span), reach)
             });
             piece.filter(|_| !second).map(ascending)
         };
-        Self {
+        Some(Self {
             ends: [end(SpanEnd::Start), end(SpanEnd::Stop)],
             within: stretched.iter().map(|(_, s)| ascending(s.within)).collect(),
             reach: stretched.iter().map(|(_, s)| ascending(s.reach)).collect(),
-        }
+        })
     }
 
     /// **The window cut at every end's piece and stretch end inside it**,
@@ -420,7 +441,10 @@ impl<T: Decide> Cut<T> {
     /// points in their proved order, a root between two points covered by
     /// every run open across it. A root's class rests on that order alone,
     /// so a scalar that cannot order a piece's end against a cut point it
-    /// was cut at reads the same class.
+    /// was cut at reads the same class. Points the order cannot part are
+    /// one group: no root is cut between them, and the sliver they bound
+    /// is read inside the next root, of the class the runs open past the
+    /// whole group give it.
     fn pieces(&self, (lo, hi): (T, T)) -> Vec<((T, T), Class)> {
         // Each run's two ends, as events: (point, run, opens).
         let runs: Vec<((T, T), Class)> = self
@@ -431,12 +455,13 @@ impl<T: Decide> Cut<T> {
             .chain(self.within.iter().map(|&r| (r, Class::Meeting)))
             .chain(self.reach.iter().map(|&r| (r, Class::Free)))
             .collect();
-        let mut events: Vec<(T, usize, bool)> = runs
-            .iter()
-            .enumerate()
-            .flat_map(|(i, &((a, b), _))| [(a, i, true), (b, i, false)])
-            .collect();
-        events.sort_by(|p, q| order(p.0, q.0));
+        let events: Vec<(T, usize, bool)> = proved_order(
+            runs.iter()
+                .enumerate()
+                .flat_map(|(i, &((a, b), _))| [(a, i, true), (b, i, false)])
+                .collect(),
+            |e| e.0,
+        );
         let mut open = vec![false; runs.len()];
         let class_of = |open: &[bool]| {
             let covered = |c: Class| runs.iter().zip(open).any(|(&(_, k), &o)| o && k == c);
@@ -462,7 +487,7 @@ impl<T: Decide> Cut<T> {
             }
             // Every event at this point, opening and closing, before the
             // root past it.
-            while i < events.len() && order(events[i].0, at) == core::cmp::Ordering::Equal {
+            while i < events.len() && !before(at, events[i].0) {
                 open[events[i].1] = events[i].2;
                 i += 1;
             }
@@ -479,20 +504,32 @@ fn holds<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
     not_after(lo, a) && not_after(b, hi)
 }
 
-/// Whether `t` is proved outside the open run between `a` and `b`, in
-/// either order: a parameter the order cannot place counts as inside.
-fn strictly_outside<T: Decide>(a: T, t: T, b: T) -> bool {
-    let (lo, hi) = if before(b, a) { (b, a) } else { (a, b) };
-    not_after(t, lo) || not_after(hi, t)
+/// Whether `t` is proved outside the run from the end at `at` to `reach`,
+/// `at` itself excluded and `reach` included: a parameter the order
+/// cannot place counts as inside.
+fn outside_reach<T: Decide>(at: T, t: T, reach: T) -> bool {
+    if before(reach, at) {
+        not_after(at, t) || before(t, reach)
+    } else {
+        not_after(t, at) || before(reach, t)
+    }
 }
 
-/// `s` against `t`, where their order is proved; equal otherwise.
-fn order<T: Decide>(s: T, t: T) -> core::cmp::Ordering {
-    match compare("bool_stretch_order", s, t) {
-        Some(Sign::Negative) => core::cmp::Ordering::Less,
-        Some(Sign::Positive) => core::cmp::Ordering::Greater,
-        _ => core::cmp::Ordering::Equal,
+/// `v` ordered by `key`, each item placed after every one whose key is not
+/// proved after its own: no comparator is asked for a total order the
+/// scalar's proofs do not give, and no pair the order cannot place is
+/// reordered.
+fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
+    let mut out: Vec<I> = Vec::with_capacity(v.len());
+    for item in v {
+        let k = key(&item);
+        let at = out
+            .iter()
+            .position(|o| before(k, key(o)))
+            .unwrap_or(out.len());
+        out.insert(at, item);
     }
+    out
 }
 
 /// Whether `s` is proved before `t`.
