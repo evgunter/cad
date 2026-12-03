@@ -28406,8 +28406,8 @@ mod posed_rows {
     /// **A sphere's parallel corner is read across the azimuth's cut, on
     /// the copy through the vertex** ([`OnSphere`]'s turn toward the
     /// vertex): at `V = (−1, 0, 0)`, azimuth `π` on the cut, the equator
-    /// leaving east (edge 0) and a great circle leaving north-east (edge
-    /// 1) that runs over the far side to end a hair past half a turn of
+    /// leaving east (edge 0) and a great circle leaving north-east (edge 1)
+    /// that runs over the far side to end a hair past half a turn of
     /// azimuth from `V`. Each range of the circle reads its azimuth on the
     /// copy within half a turn of `V`'s, so the ranges near `V` read one
     /// copy, the vertex's, whichever side of the cut they lie. Presented
