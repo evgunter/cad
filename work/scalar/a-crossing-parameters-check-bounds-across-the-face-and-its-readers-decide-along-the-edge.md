@@ -87,4 +87,6 @@ Main rebuilt the composite arm as `curve_face/composite/walk.rs`, moved the at-e
 
 **What refuses now that answered before**: a spline edge's crossing within `(1 + 1/sin)` escalations of its edge's end, of a crease, of another crossing or of the face's trim; and every one that lands on a trim edge or vertex (`work/scalar/a-spline-crossing-on-a-trim-edge-within-its-reach-refuses.md`).
 
+**Rows of other programs that turned over**: SPLICE's `boolean::reduce::end_rule_rows::the_spline_count_reads_a_joined_end_through_the_trim` and `a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build` (a pierce `2K·ε` inside a trim edge that cuts the joined run is now a refusal, at `f64` and at a dual alike); INSIDE's and GERM's pins of the finding in `curve_face/composite/crossing_parameter_rows.rs` and `composite/rows.rs` now state one answer or a refusal on the same fixtures.
+
 **Still exposed**: the two searched doors that state no reach (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`); the trace's cut and the split, which take the stored parameter as placed; and the readers this row lists as not traced (`tangent_piece`'s child stations, `sector_face.rs`, `pcurves/tier3.rs`, the other stored solved values).
