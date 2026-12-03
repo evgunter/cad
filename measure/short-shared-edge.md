@@ -13,16 +13,16 @@ last arm saw). After: the lane at `c681b2cda` merged in, plus `TMP_SSE`
 | `mesh winding_rows::a_band_narrower_…` | 14 E 3 R, cyl `6v3` × cyl `7v1` across the ruling `7v1`, depth 40 | 17 E 0 R |
 | `sweep reach_split_gate_window::a_cut_clear_…` | 621 E 69 R (118 min) | 626 E 64 R |
 
-Window cut, ask by ask (same order both runs; 17 asks move):
-- to `Embedded`: 5 asks (two `Uncertified 3v1 × 8v3`, the row's third
-  shape; three `Budget(Depth)` at `3v1 × 7v1` / `2v1 × 8v3`-adjacent
-  solids);
-- `Uncertified` at plane `1v1`/`2v1` × cylinder (the row's first two
-  shapes), and five `Budget(Depth)` asks, now refuse at torus `4v1` ×
-  cylinder (`5v1`, `7v1`, `8v3`, `9v1`, `10v3`) across the parallel
-  `7v1`: 12 asks. Their exit is the cylinder `Local` at a corner of two
-  coordinate lines, the parallel and a short ruling, an ellipse at the
-  ruling's far end (filed:
+Window cut, ask by ask (same order both runs; 20 asks move):
+- to `Embedded`, 5 asks: two `Uncertified` at plane `3v1` × plane `8v3`
+  (the row's third shape) and three `Budget(Depth)` at plane `3v1` ×
+  `7v1`;
+- to torus `4v1` × cylinder (`5v1`, `7v1`, `8v3`, `9v1`, `10v3`) across
+  the parallel `7v1`, 15 asks: seven `Uncertified` at plane `1v1`/`2v1`
+  × cylinder (the row's first two shapes) and eight `Budget(Depth)` at
+  plane `1v1`/`2v1` × cylinder. Their exit is the cylinder `Local` at a
+  corner of two coordinate lines, the parallel and a short ruling, an
+  ellipse at the ruling's far end (filed:
   `a-coordinate-line-corner-of-two-lines-whose-other-is-short-is-read-by-no-corner-reading`).
 - every other exit the same.
 
