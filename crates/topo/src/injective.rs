@@ -7556,14 +7556,15 @@ fn reading_in(
     // periodic axis ([`curve_onward`]), the next edge not decided to lean
     // off the curve.
     if c.both {
+        let mu = |k: &str| std::env::var("REVIEWB_MUT").is_ok_and(|m| m == k);
         let run = curved(e)
             && reads_curve(s, e, band)
-            && wall_image(s, e).is_none()
+            && (mu("wall") || wall_image(s, e).is_none())
             && curved(o)
             && reads_curve(s, o, band)
-            && !lies_back(e, o, c.vertex)
-            && periodic_axes(s) == [false; 2]
-            && !first_order();
+            && (mu("back") || !lies_back(e, o, c.vertex))
+            && (mu("periodic") || periodic_axes(s) == [false; 2])
+            && (mu("angle") || !first_order());
         return run.then_some(Reading::Curve);
     }
     if curved(e) {
@@ -11751,6 +11752,9 @@ fn unsigned_against(
     at: &[VertexKey],
     band: Band,
 ) -> Option<Stuck> {
+    if std::env::var_os("REVIEWB_NO_UNSIGNED").is_some() {
+        return None;
+    }
     let b = piece.boundary;
     let unsigned: Vec<VertexKey> = at
         .iter()
@@ -21201,6 +21205,159 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-B probe: two faces on the same side of two shared arcs
+    /// (coincident, so crossing) must never certify.
+    #[test]
+    fn review_b_coincident_both_shared_never_certify() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let pair = |x: &Boundary, y: &Boundary| {
+            certify_pair(
+                &piece_on(&s, x, &local, 1),
+                &piece_on(&s, y, &local, 2),
+                &near,
+                band(),
+            )
+        };
+        let flat = |r: f64| {
+            Curve3::ellipse(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(1.0),
+                iv0(r),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                band(),
+            )
+            .expect("the half-ellipse")
+        };
+        let pi = core::f64::consts::PI;
+        let disc = halves(true, 11, None);
+        let out = halves(false, 11, None);
+        let lid = halves(true, 11, Some((flat(0.5), pi)));
+        let rest = halves(false, 11, Some((flat(0.5), pi)));
+        let mut bad = Vec::new();
+        for (what, x, y) in [
+            ("disc/disc", &disc, &disc),
+            ("out/out", &out, &out),
+            ("lid/lid", &lid, &lid),
+            ("rest/rest", &rest, &rest),
+        ] {
+            let got = pair(x, y);
+            eprintln!("{what}: {got:?}");
+            if matches!(got, Outcome::Certified { .. }) {
+                bad.push(what);
+            }
+        }
+        // the honest pairs, for the record
+        for (what, x, y) in [("disc/out", &disc, &out), ("disc/rest", &disc, &rest), ("lid/out", &lid, &out)] {
+            eprintln!("{what}: {:?}", pair(x, y));
+        }
+        assert!(bad.is_empty(), "certified a coincident pair: {bad:?}");
+    }
+
+    /// REVIEW-B probe: a corner of two shared circle arcs near a straight
+    /// angle, the lower circle through both vertices centred at `(0, c)`:
+    /// what reads it and what certifies, inside and out.
+    #[test]
+    fn review_b_near_straight_angle() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        for c in [0.5, 0.1, 1e-2, 1e-3, 1e-5, 1e-8, 1e-12, 1e-15, 0.0] {
+            let r = (1.0 + c * c).sqrt();
+            let other = Curve3::circle(
+                Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(r),
+                Vec3::new(iv0(1.0 / r), iv0(-c / r), iv0(0.0)),
+            );
+            // the arc from (1,0) clockwise to (-1,0) below: angle span
+            let span = core::f64::consts::PI - 2.0 * (c.atan2(1.0)).abs() * c.signum();
+            let span = if c == 0.0 { core::f64::consts::PI } else { span };
+            let inside = halves(true, 11, Some((other.clone(), span)));
+            let outside = halves(false, 11, Some((other, span)));
+            let rd = |b: &Boundary| {
+                read(present_plane(&piece_on(&s, b, &local, 1), &[0, 1], &[], band()))
+            };
+            let got = certify_pair(
+                &piece_on(&s, &inside, &local, 1),
+                &piece_on(&s, &outside, &local, 2),
+                &near,
+                band(),
+            );
+            eprintln!("c={c:e}: in {:?} out {:?} pair {got:?}", rd(&inside), rd(&outside));
+        }
+    }
+
+    /// REVIEW-B probe: two running faces of different reach along the
+    /// next edge; the graph's slope must hold both faces' reach, in
+    /// either order.
+    #[test]
+    fn review_b_two_runs_slope_holds_both_reaches() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let flat = |r: f64| {
+            Curve3::ellipse(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(1.0),
+                iv0(r),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                band(),
+            )
+            .expect("the half-ellipse")
+        };
+        let pi = core::f64::consts::PI;
+        let lid = halves(true, 11, Some((flat(0.5), pi)));
+        let rest = halves(false, 11, Some((flat(0.5), pi)));
+        for (hx, hy) in [(0.02, 0.02), (0.02, 0.15), (0.15, 0.02), (0.01, 0.3)] {
+            let mk = |b, n, h: f64| Piece {
+                face: face(n),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u: (1.0 - h, 1.0 + h),
+                v: (-h, h),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let (x, y) = (mk(&lid, 1, hx), mk(&rest, 2, hy));
+            let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (
+                present_plane(&x, &[0, 1], &[], band()),
+                present_plane(&y, &[0, 1], &[], band()),
+            ) else {
+                eprintln!("{hx} {hy}: not presented");
+                continue;
+            };
+            let slope = |g: Option<(Psi, On)>| match g {
+                Some((Psi::Graph { slope, m, .. }, _)) => Some((slope, m)),
+                _ => None,
+            };
+            let a = slope(graph_of(&x, &y, &near, &qx, &qy));
+            let b = slope(graph_of(&y, &x, &near, &qy, &qx));
+            eprintln!("{hx} {hy}: xy {a:?}\n   yx {b:?}");
+            eprintln!("   certify: {:?}", certify_pair(&x, &y, &near, band()));
+            if let (Some((sa, _)), Some((sb, _))) = (a, b) {
+                let w = |i: Interval| i.hi() - i.lo();
+                assert!(
+                    (w(sa) - w(sb)).abs() <= 1e-9 * w(sa).abs().max(1.0),
+                    "slope width depends on the order: {sa:?} vs {sb:?}"
+                );
+            }
+        }
+    }
+
     /// **At a vertex a pair shares alone, the graph separator is built over
     /// the conic a face is read on along** ([`graph_of`]): it lists the
     /// read arc and the vertex. A quadrant of the plane `x = 1` leaving
@@ -22566,6 +22723,77 @@ mod presentation_rows {
             ball: Ball::holding(origin(), origin()),
         };
         read(present_chart(&piece, &[0], &[vertex(1)], band()))
+    }
+
+    /// REVIEW-B probe: two shared harmonic arcs on the (periodic) cylinder
+    /// chart meeting at a straight angle at `(1, ½)`, an inflection: `E`
+    /// bends up, `O` down. With the face above, `E` continued past the
+    /// vertex runs above `O`, so reading `E` alone through the vertex
+    /// would put face points across its zero.
+    #[test]
+    fn review_b_periodic_inflection_both_shared() {
+        let s = cylinder();
+        for plus in [true, false] {
+            for (c1, c2) in [(0.5, 0.5), (0.5, 0.0), (0.0, 0.5), (2.0, 1.0)] {
+                let mut e = harmonic_rim(
+                    10,
+                    [3, 1],
+                    harmonic([1.0, 0.5 + c1], 1.0, (-c1, 0.0, 0.0)),
+                    (-0.2, 0.0),
+                );
+                let mut o = harmonic_rim(
+                    11,
+                    [1, 4],
+                    harmonic([1.0, 0.5 - c2], 1.0, (c2, 0.0, 0.0)),
+                    (0.0, 0.2),
+                );
+                e.uses[0].plus = plus;
+                o.uses[0].plus = plus;
+                let at = |t: f64, p: f64, a: f64| on_cyl(1.0 + t, p + a * t.cos());
+                let b = Boundary {
+                    sense: true,
+                    edges: vec![e, o],
+                    vertices: BTreeMap::from([
+                        (vertex(1), on_cyl(1.0, 0.5)),
+                        (vertex(3), at(-0.2, 0.5 + c1, -c1)),
+                        (vertex(4), at(0.2, 0.5 - c2, c2)),
+                    ]),
+                    extent: Some([(0.7, 1.3), (0.2, 0.8)]),
+                    outer: None,
+                    facts: None,
+                }
+                .with_runs();
+                let local = Local {
+                    edges: vec![0, 1],
+                    vertices: vec![vertex(1)],
+                };
+                for h in [0.02, 0.005] {
+                    let piece = Piece {
+                        face: FaceKey::default(),
+                        surface: &s,
+                        whole: false,
+                        boundary: &b,
+                        u: (1.0 - h, 1.0 + h),
+                        v: (0.5 - h, 0.5 + h),
+                        local: &local,
+                        ball: Ball::holding(origin(), origin()),
+                    };
+                    let got = present_chart(&piece, &[0, 1], &[], band());
+                    let what = match &got {
+                        Ok(Presentation::Of(q)) => match &q.zero {
+                            Zero::Curve(side, c) => format!(
+                                "Of curve side {side:?} t {:?} past {:?} run {:?} along {:?}",
+                                c.t, c.past, c.run, c.along.edges
+                            ),
+                            z => format!("Of {z:?}"),
+                        },
+                        Ok(_) => "other".into(),
+                        Err(e) => format!("{e:?}"),
+                    };
+                    eprintln!("plus {plus} c1 {c1} c2 {c2} h {h}: {what}");
+                }
+            }
+        }
     }
 
     /// **A corner's other edge is read as leaving the line only from the
