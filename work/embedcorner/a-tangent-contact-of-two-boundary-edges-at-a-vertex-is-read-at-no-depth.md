@@ -2,12 +2,30 @@
 id: a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth
 kind: issue
 title: a cell holding a vertex where two boundary edges of one face meet tangent (a zero-angle corner, or a lens whose two vertices sit at one contact) is read by no presentation, so the walk splits it to the floor and refuses Local
-status: open
+status: parked
 opened: 2026-12-02
 priority: P0
 cost: H
-design: true
+blocked_on: [tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact, the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify]
 ---
+
+## Decided (PR 8059, Ev, 2026-12-03)
+
+The contact is read at second order: half the run squared times the
+relative curvature passes by more than the band, with the curvatures
+decided apart. Where they are not decided apart, it refuses at once as
+ambiguous, naming the contact. Tier 3 decides a tied vertex and keeps
+it as a fact; the question reads it from the verdict
+(`[topology.tiers]`). The build is cut as:
+
+1. `tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact`
+2. `a-cell-holding-a-tied-vertex-refuses-second-order-at-once` (the interim)
+3. `the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify` (spike)
+4. this row: the second-order arm at a vertex, built with EMBEDSMOOTH's
+   `the-second-order-arm-certifies-a-declared-wedge-0-edge` (the edge half)
+   as one arm
+
+and `a-germs-second-order-sign-is-spelled-twice` beside them.
 
 ## Finding
 
