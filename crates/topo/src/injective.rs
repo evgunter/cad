@@ -20026,6 +20026,101 @@ mod presentation_rows {
         );
     }
 
+    /// **A corner whose two arcs are both shared is read through its
+    /// vertex on the shared cell** ([`Corner::both`]): about `(1, 0)` the
+    /// disc on the circle's two halves, both shared, is read on along the
+    /// circle through the vertex, the arc of lower key, with nothing past
+    /// the shared cell; the face outside the circle on the same two arcs
+    /// is read alike on the other side, and the graph over the circle
+    /// parts the two. A straight angle of the circle and an ellipse, both
+    /// shared, is read with no point past the shared cell either, and the
+    /// pair on it parts. Two circles making a corner of 135° there, both
+    /// shared, are not read: a partner holding both is tangent to the face
+    /// at the vertex, the lens. Red if a both-shared corner is read past
+    /// the shared cell, if its two readings are not parted, or if a corner
+    /// of two shared arcs is read.
+    #[test]
+    fn a_corner_of_two_shared_arcs_is_read_at_a_straight_angle_alone() {
+        let s = floor();
+        let local = both_arcs();
+        let shared = |b: &'_ Boundary, n: u64| {
+            let piece = piece_on(&s, b, &local, n);
+            present_plane(&piece, &[0, 1], &[], band()).map(|p| match p {
+                Presentation::Of(q) => match &q.zero {
+                    Zero::Curve(side, c) => Some((*side, c.past, c.along.edges.clone(), c.run)),
+                    _ => None,
+                },
+                _ => None,
+            })
+        };
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let parted = |x: &Boundary, y: &Boundary| {
+            certify_pair(&piece_on(&s, x, &local, 1), &piece_on(&s, y, &local, 2), &near, band())
+        };
+        let (disc, out) = (halves(true, 11, None), halves(false, 11, None));
+        for (what, b, side) in [("the disc", &disc, Side::XHi), ("the outside", &out, Side::XLo)] {
+            assert_eq!(
+                shared(b, 1),
+                Ok(Some((side, None, vec![edge(10)], None))),
+                "{what}: the circle through the vertex, on the shared cell"
+            );
+        }
+        let got = parted(&disc, &out);
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "the disc and the outside on both halves: {got:?}"
+        );
+        let flat = |r: f64| {
+            Curve3::ellipse(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(1.0),
+                iv0(r),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                band(),
+            )
+            .expect("the half-ellipse")
+        };
+        let pi = core::f64::consts::PI;
+        let (lid, rest) = (
+            halves(true, 11, Some((flat(0.5), pi))),
+            halves(false, 11, Some((flat(0.5), pi))),
+        );
+        for (what, b) in [("inside", &lid), ("outside", &rest)] {
+            let got = shared(b, 1);
+            assert!(
+                matches!(&got, Ok(Some((_, None, along, _))) if *along == [edge(10)]),
+                "a straight angle of a circle and an ellipse, {what}: {got:?}"
+            );
+        }
+        let got = parted(&lid, &rest);
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "the two faces on a circle and an ellipse: {got:?}"
+        );
+        let r = core::f64::consts::SQRT_2;
+        let lens = Curve3::circle(
+            Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            iv0(r),
+            Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
+        );
+        let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
+        assert_eq!(
+            read(present_plane(
+                &piece_on(&s, &tip, &local, 1),
+                &[0, 1],
+                &[],
+                band()
+            )),
+            Read::Structural,
+            "a corner of 135° of two shared arcs"
+        );
+    }
+
     /// **At a vertex a pair shares alone, the graph separator is built over
     /// the conic a face is read on along** ([`graph_of`]): it lists the
     /// read arc and the vertex. A quadrant of the plane `x = 1` leaving
