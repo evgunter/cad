@@ -553,7 +553,23 @@ impl Facts {
             singular: kept.singular(face).iter().copied().collect(),
             tied: vertices
                 .keys()
-                .filter(|&&v| !kept.ties(v).is_empty())
+                .filter(|&&v| {
+                    if std::env::var_os("TMP_RULE_A").is_none() {
+                        return !kept.ties(v).is_empty();
+                    }
+                    kept.ties(v).iter().any(|t| {
+                        let turn = |e| match kept.class(e) {
+                            Some(crate::EdgeClass::Crease(c)) => Some(c),
+                            _ => None,
+                        };
+                        let parted = matches!(t.horn, Some((_, geom_brep::WedgeEnd::Cusp)))
+                            && matches!(
+                                (turn(t.edges[0]), turn(t.edges[1])),
+                                (Some(a), Some(b)) if a != b
+                            );
+                        !parted
+                    })
+                })
                 .copied()
                 .collect(),
         }
@@ -1023,7 +1039,59 @@ pub(crate) fn certify_pair_in(
     band: Band,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    departure(x, y, near, band, true, faces)
+    let got = departure(x, y, near, band, true, faces);
+    if std::env::var_os("TMP_TIE_TRACE").is_some() {
+        let tied: Vec<_> = near
+            .vertices
+            .iter()
+            .filter(|v| {
+                [x, y]
+                    .iter()
+                    .any(|p| p.boundary.facts.as_ref().is_some_and(|f| f.tied.contains(v)))
+            })
+            .collect();
+        if !tied.is_empty() {
+            let kind = match &got {
+                Outcome::Certified { .. } => "Certified".to_string(),
+                Outcome::Split { arm, shared, .. } => format!("Split {arm:?} {shared:?}"),
+                Outcome::Refuse(r) => format!("Refuse {r:?}"),
+                Outcome::Cusp { shared } => format!("Cusp {shared:?}"),
+            };
+            eprintln!(
+                "TMPTIED test={} tied={tied:?} near={:?} x={:?} {:?} y={:?} {:?} xu={:.3e} xv={:.3e} yu={:.3e} yv={:.3e} => {kind}",
+                std::thread::current().name().unwrap_or("?"),
+                near.vertices,
+                x.face,
+                x.surface.kind_name_tmp(),
+                y.face,
+                y.surface.kind_name_tmp(),
+                x.u.1 - x.u.0,
+                x.v.1 - x.v.0,
+                y.u.1 - y.u.0,
+                y.v.1 - y.v.0,
+            );
+        }
+    }
+    got
+}
+
+trait TmpKind {
+    fn kind_name_tmp(&self) -> &'static str;
+}
+
+impl TmpKind for Surface<Interval> {
+    fn kind_name_tmp(&self) -> &'static str {
+        match self {
+            Surface::Plane { .. } => "plane",
+            Surface::Cylinder { .. } => "cyl",
+            Surface::Cone { .. } => "cone",
+            Surface::Sphere { .. } => "sph",
+            Surface::Torus { .. } => "tor",
+            Surface::Spindle { .. } => "spin",
+            Surface::Nurbs(_) => "nurbs",
+            Surface::Approx(_) => "approx",
+        }
+    }
 }
 
 // ------------------------------------------------------------ helpers
@@ -11332,7 +11400,7 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
-    if !matches!(got, Outcome::Split { .. }) {
+    if std::env::var_os("TMP_NO_TIE").is_some() || !matches!(got, Outcome::Split { .. }) {
         return got;
     }
     let tied = |v: &VertexKey| {

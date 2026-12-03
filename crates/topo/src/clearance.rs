@@ -2494,6 +2494,13 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
+                        if std::env::var_os("TMP_GATE").is_some() {
+                            eprintln!(
+                                "TMPREFUSE test={} site=refuse depth={} r={r:?}",
+                                std::thread::current().name().unwrap_or("?"),
+                                pair.depth,
+                            );
+                        }
                         return self.refuse_below(r);
                     }
                     Outcome::Cusp { .. } => {
@@ -2523,6 +2530,15 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if std::env::var_os("TMP_GATE").is_some() {
+                                eprintln!(
+                                    "TMPREFUSE test={} site=budget depth={} stop={stop:?} arm={arm:?} shared={shared:?} a={:?} b={:?}",
+                                    std::thread::current().name().unwrap_or("?"),
+                                    pair.depth,
+                                    x.face,
+                                    y.face,
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -8659,3 +8675,108 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy>(
+    of: &crate::Geometric<'_, T>,
+    band: Band,
+    door: &str,
+) {
+    let body = of.body();
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    let ties: Vec<String> = body
+        .vertices
+        .keys()
+        .filter(|&v| !of.facts().ties(v).is_empty())
+        .map(|v| format!("{v:?}"))
+        .collect();
+    for v in body.vertices.keys() {
+        for tie in of.facts().ties(v) {
+            let sides: Vec<String> = tie
+                .sides()
+                .iter()
+                .map(|&he| {
+                    let e = body.half_edges.get(he).map(|h| h.edge);
+                    let fs = e
+                        .and_then(|e| body.edges.get(e))
+                        .map(|r| {
+                            [Some(r.he_plus), body.mate(r.he_plus)]
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|h| body.face_of_half_edge(h))
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    let class = e.and_then(|e| of.facts().class(e));
+                    format!("{e:?}{fs:?}{class:?}")
+                })
+                .collect();
+            eprintln!(
+                "TMPTIE test={test} vertex={v:?} sides={sides:?} horn={:?}",
+                tie.horn()
+            );
+        }
+    }
+    if ties.is_empty() && std::env::var_os("TMP_GATE_ALL").is_none() {
+        eprintln!("TMPGATE test={test} door={door} {scalar} untied");
+        return;
+    }
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = {
+            let mut c = BTreeMap::<String, usize>::new();
+            for f in &faces {
+                if let Some(face) = body.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect())
+                        .or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let started = std::time::Instant::now();
+        let r = embedded(of, faces.clone(), band, GATE_BUDGETS_TMP);
+        if let Embedding::Crosses(c) = &r.verdict {
+            let mut near = f64::INFINITY;
+            for (i, f) in [c.faces.0, c.faces.1].into_iter().enumerate() {
+                let Some(Ok(surface)) = body.face(f).map(|face| face.surface()) else {
+                    continue;
+                };
+                let (u, v) = c.stations[i];
+                let p = surface.eval(T::from_f64(u), T::from_f64(v));
+                for (vk, vx) in body.vertices.iter() {
+                    if of.facts().ties(vk).is_empty() {
+                        continue;
+                    }
+                    let q = body.points[vx.point];
+                    let d = ((p.x.lo() - q.x.lo()).powi(2)
+                        + (p.y.lo() - q.y.lo()).powi(2)
+                        + (p.z.lo() - q.z.lo()).powi(2))
+                    .sqrt();
+                    near = near.min(d);
+                }
+            }
+            eprintln!("TMPCROSS test={test} solid={solid:?} distance={} from_tie={near:.3e}", c.distance);
+        }
+        eprintln!(
+            "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} ties={ties:?} verdict={:?} receipt={:?} ms={}",
+            faces.len(),
+            r.verdict,
+            r.receipt,
+            started.elapsed().as_millis()
+        );
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};

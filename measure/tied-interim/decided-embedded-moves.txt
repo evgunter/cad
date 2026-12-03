@@ -1,0 +1,2 @@
+2 a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose  Embedded Vertex(VertexKey(11v1))
+2 a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose  Embedded Vertex(VertexKey(8v1))
