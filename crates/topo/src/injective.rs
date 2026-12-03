@@ -8287,7 +8287,10 @@ fn present_line_corner<'a>(
         let m = iso.moving(i);
         if k == 0.0 { m } else { m + turns(k) }
     };
-    let (vm, vm_far) = (lift(at_vertex.pick((i0, i1))), lift(at_vertex.pick((i1, i0))));
+    let (vm, vm_far) = (
+        lift(at_vertex.pick((i0, i1))),
+        lift(at_vertex.pick((i1, i0))),
+    );
     let (lo, hi) = held.of(cell);
     let across = if sigma > 0.0 {
         (line.lo(), hi.max(line.hi()))
@@ -8378,7 +8381,11 @@ fn present_line_corner<'a>(
             walls_read(piece, &beside, band, |h, span| {
                 wall_told(h, span, periodic, whole, |_, _, boxed| {
                     let (lo, hi) = boxed[held.index()];
-                    if sigma > 0.0 { lo > line.hi() } else { hi < line.lo() }
+                    if sigma > 0.0 {
+                        lo > line.hi()
+                    } else {
+                        hi < line.lo()
+                    }
                 })
             })
         } else {
@@ -8483,7 +8490,9 @@ fn present_plane_corner<'a>(
         map: affine,
         x: ends
             .iter()
-            .fold((cell[0].lo(), cell[0].hi()), |(l, h), &e| (l.min(e), h.max(e))),
+            .fold((cell[0].lo(), cell[0].hi()), |(l, h), &e| {
+                (l.min(e), h.max(e))
+            }),
         y,
         zero: Zero::None,
         corner: true,
@@ -22012,7 +22021,8 @@ mod presentation_rows {
     ///   `v ∈ [½, 0.52]` and the curve `u = 1 + t`, `v = 0.52 + t` leaving
     ///   `Q = (1, 0.52)` into `u > 1`, the cell `(0.95, 1) × (0.45, 0.55)`.
     ///
-    /// Each red if the line corner admits `Q`.
+    /// Each red if the line corner admits `Q` without reading the edge
+    /// leaving it from `Q` ([`far_corner`]).
     #[test]
     fn a_line_corner_refuses_its_lines_own_far_end_in_reach() {
         let mut plane = quarter(
@@ -22074,6 +22084,236 @@ mod presentation_rows {
             ),
             Read::Local,
             "the ruling, its far end in reach"
+        );
+    }
+
+    /// **A plane's line corner whose line is short is read from both its
+    /// ends** ([`present_plane_corner`], [`far_corner`]): [`quarter`]'s
+    /// line (edge 1, shared) cut to `Q = (0.98, 0)`–`(1, 0)`, both ends in
+    /// the cell, and the segment `O'` (edge 2) reaching `Q`.
+    ///
+    /// - `O'` from `(0.9, 0.5)`: read, `R` holding both ends, the line's
+    ///   side its zero. Red if `Q` is not admitted with `O'`.
+    /// - The arc turned to leave `(1, 0)` into `y < 0`: not read (the
+    ///   three-wall arm, [`beside_wall`], keeps reads alone). Red if
+    ///   [`leaves_line`] is not asked from the corner's own vertex.
+    /// - A wall lying on `y = 0` from `(0.5, 0)` to `(1.5, 0)`, through
+    ///   both ends, in a cell stopping at the line: not read. Red if the
+    ///   wall check is not strict at the line.
+    /// - `O'` short, from `F' = (0.97, 0.01)` in the cell, and a wall `W`
+    ///   from `F'`: up to `(0.9, 0.5)`, read; to `(0.975, 0.015)`, its own
+    ///   far end in the cell, not. The first red if `F'` is not admitted,
+    ///   the second if any vertex but the corner's two and the two far
+    ///   ends is.
+    ///
+    /// `O'` leaving `Q` into `y < 0` is
+    /// [`a_line_corner_refuses_its_lines_own_far_end_in_reach`]'s.
+    #[test]
+    fn a_planes_short_line_between_two_corners_is_read_from_both_ends() {
+        let q = (0.98, 0.0);
+        let with = |others: Vec<Rim>, holds: Vec<VertexKey>, v: (f64, f64), reflex: bool| {
+            let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
+            if reflex && let Some(arc) = b.edges.first_mut() {
+                arc.arc = Some((
+                    Curve3::circle(
+                        origin(),
+                        Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                        iv0(1.0),
+                        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    ),
+                    (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
+                ));
+            }
+            b.vertices
+                .insert(vertex(3), Point3::new(iv0(q.0), iv0(q.1), iv0(0.0)));
+            let s = floor();
+            // Any wall past the three is in reach by its place alone.
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: holds,
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.965, 1.01),
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band()))
+        };
+        let ends = || vec![vertex(1), vertex(3)];
+        let up = || segment(21, [5, 3], (0.9, 0.5), q);
+        assert!(
+            matches!(
+                with(vec![up()], ends(), (-0.02, 0.02), false),
+                Read::Of(_, (0.0, _))
+            ),
+            "the edge from Q up: {:?}",
+            with(vec![up()], ends(), (-0.02, 0.02), false)
+        );
+        assert_eq!(
+            with(vec![up()], ends(), (-0.02, 0.02), true),
+            Read::Local,
+            "the arc leaving (1, 0) across the line"
+        );
+        assert_eq!(
+            with(
+                vec![up(), segment(22, [6, 7], (0.5, 0.0), (1.5, 0.0))],
+                ends(),
+                (0.0, 0.02),
+                false
+            ),
+            Read::Local,
+            "a wall on the line through both ends"
+        );
+        let f = (0.97, 0.01);
+        let short = || segment(21, [5, 3], f, q);
+        let mut held = ends();
+        held.push(vertex(5));
+        assert!(
+            matches!(
+                with(
+                    vec![short(), segment(22, [6, 5], (0.9, 0.5), f)],
+                    held.clone(),
+                    (-0.02, 0.02),
+                    false
+                ),
+                Read::Of(_, (0.0, _))
+            ),
+            "the wall up from the far end of the edge leaving Q"
+        );
+        let mut all = held;
+        all.push(vertex(6));
+        assert_eq!(
+            with(
+                vec![short(), segment(22, [6, 5], (0.975, 0.015), f)],
+                all,
+                (-0.02, 0.02),
+                false
+            ),
+            Read::Local,
+            "the wall's own far end in the cell"
+        );
+    }
+
+    /// **A ruling's corner whose ruling is short is read from both its
+    /// ends** ([`present_line_corner`], [`far_corner`]): [`ruling_corner`]
+    /// with its ruling cut to `Q = (1, 0.52)`, the other edge `u = t`,
+    /// `v = 1.5 − t` reaching `(1, ½)`, and `O'` (edge 2) leaving `Q`,
+    /// the cell `(0.95, 1) × (0.45, 0.55)` holding both ends.
+    ///
+    /// - `O'`: `u = 1 − t`, `v = 0.52 + t`, into the face: read. Red if
+    ///   `Q` is not admitted with `O'`.
+    /// - The other edge turned to reach `(1, ½)` from `u > 1`: not read.
+    ///   Red if [`leaves_line`] is not asked from the corner's own vertex.
+    /// - A wall on `u = 1` from `v = 0.53` up, past `Q`, the cell stopping
+    ///   at the ruling and holding it in place of `O'`: not read. Red if the wall check is [`wall_within`]'s
+    ///   or is not strict at the line.
+    /// - `O'` short, to `F' = (0.98, 0.54)` in the cell, and a wall from
+    ///   `F'` out of reach whose own far end is out of the cell: read; in
+    ///   it: not. The
+    ///   first red if `F'` is not admitted, the second if any vertex but
+    ///   the corner's two and the two far ends is.
+    ///
+    /// `O'` leaving `Q` into `u > 1` is
+    /// [`a_line_corner_refuses_its_lines_own_far_end_in_reach`]'s.
+    #[test]
+    fn a_rulings_short_ruling_between_two_corners_is_read_from_both_ends() {
+        let with = |reflex: bool, extra: Vec<Rim>, edges: Vec<usize>, holds: &[VertexKey]| {
+            let other = if reflex {
+                harmonic_rim(
+                    11,
+                    [3, 1],
+                    harmonic([2.5, 2.0], -1.0, (0.0, 0.0, -1.0)),
+                    (1.0, 1.5),
+                )
+            } else {
+                harmonic_rim(
+                    11,
+                    [3, 1],
+                    harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                    (0.5, 1.0),
+                )
+            };
+            let mut b = ruling_corner(other, extra, if reflex { (1.5, 1.0) } else { (0.5, 1.0) });
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+                if let Some(u) = e.uses.first_mut() {
+                    u.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
+                }
+            }
+            b.vertices.insert(vertex(2), on_cyl(1.0, 0.52));
+            by_ruling_holding(
+                b,
+                edges,
+                holds,
+                &[vertex(1), vertex(2)],
+                ((0.95, 1.0), (0.45, 0.55)),
+            )
+        };
+        let ends = [vertex(1), vertex(2)];
+        let up = |t: f64| {
+            harmonic_rim(
+                12,
+                [2, 5],
+                harmonic([1.0, 0.52], -1.0, (0.0, 0.0, 1.0)),
+                (0.0, t),
+            )
+        };
+        assert_eq!(
+            with(false, vec![up(0.3)], vec![0, 1, 2], &ends),
+            Read::Of((0.95, 1.0), (0.45, 0.55)),
+            "the edge from Q into the face"
+        );
+        assert_eq!(
+            with(true, vec![up(0.3)], vec![0, 1, 2], &ends),
+            Read::Local,
+            "the other edge reaching (1, 1/2) across the ruling"
+        );
+        assert_eq!(
+            with(
+                false,
+                vec![
+                    up(0.3),
+                    harmonic_rim(
+                        13,
+                        [6, 7],
+                        harmonic([1.0, 0.53], 0.0, (0.0, 0.0, 1.0)),
+                        (0.0, 0.3)
+                    )
+                ],
+                vec![0, 1, 3],
+                &ends
+            ),
+            Read::Local,
+            "a wall on the ruling's line past Q"
+        );
+        let wall = |to: f64| {
+            harmonic_rim(
+                13,
+                [5, 6],
+                harmonic([0.98, 0.54], -1.0, (0.0, 0.0, 1.0)),
+                (0.0, to),
+            )
+        };
+        let held = [vertex(1), vertex(2), vertex(5)];
+        assert_eq!(
+            with(false, vec![up(0.02), wall(0.3)], vec![0, 1, 2], &held),
+            Read::Of((0.95, 1.0), (0.45, 0.55)),
+            "the wall from the far end of the edge leaving Q"
+        );
+        assert_eq!(
+            with(
+                false,
+                vec![up(0.02), wall(0.005)],
+                vec![0, 1, 2],
+                &[vertex(1), vertex(2), vertex(5), vertex(6)]
+            ),
+            Read::Local,
+            "the wall's own far end in the cell"
         );
     }
 
@@ -30918,11 +31158,11 @@ mod posed_rows {
     /// the corner ([`corner_of`] takes one shared edge), and `T` ends the
     /// shared edges: every smaller cell holding `T` holds that corner, so
     /// the cell is `Structural`. A cell holding the whole triangle, across the
-    /// equator, reaches `E1` and `E2`, each a corner some pose reads (the
-    /// circle's own, where the equator is a meridian), and `T`, which the
-    /// shared cell does not hold; a smaller cell parts them, so it is
-    /// `Local`. Red if a pose's own failure is reported as `Structural`,
-    /// if a corner no chart reads is not, or if a corner a pose reads is.
+    /// equator, is read on the stored chart by the equator from both its
+    /// ends, each circle leaving it into `z > 0` up to `T`
+    /// ([`far_corner`]), the equator's side the zero. Red if a pose's own
+    /// failure is reported as `Structural`, if a corner no chart reads is
+    /// not, or if a corner a pose reads is.
     #[test]
     fn a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it() {
         let (s, b) = (sphere(), charted(triangle()));
@@ -30947,17 +31187,17 @@ mod posed_rows {
             exit(&s, &b, at_t, (&[0, 1], &[vertex(3)])).2,
             "at T across both circles, by the corner no chart reads"
         );
-        assert_eq!(
-            posed(
-                &s,
-                &b,
-                ((0.2, 1.4), (-0.05, 1.25)),
-                (&[2], &[vertex(1), vertex(2)])
-            )
-            .err(),
-            Some(Unpresented::Local),
-            "the whole triangle"
-        );
+        match posed(
+            &s,
+            &b,
+            ((0.2, 1.4), (-0.05, 1.25)),
+            (&[2], &[vertex(1), vertex(2)]),
+        ) {
+            Ok((Zero::Side(_, along), _, _, _)) => {
+                assert_eq!(along.edges, vec![edge(3)], "the equator is the zero");
+            }
+            other => panic!("the whole triangle, by the equator from both ends: {other:?}"),
+        }
         assert!(
             matches!(
                 exit(
