@@ -766,7 +766,7 @@ fn within_the_band<T: Decide>(
     read: &impl Fn(T) -> Reading,
 ) -> Piece<T> {
     let Ok(part) = halved::<T, core::convert::Infallible>(piece, |p| {
-        Ok(match read(value_at(p, 0.5)) {
+        Ok(match read(value_at(p, HALF)) {
             Reading::Past(s) if s == left => Keep::Right,
             Reading::Past(_) => Keep::Left,
             Reading::Near(_) => Keep::Neither,
