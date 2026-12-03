@@ -20802,6 +20802,124 @@ mod presentation_rows {
         );
     }
 
+    // ---- review probes, embedcorner/review-short-other-edge-delta (never merged) ----
+
+    /// [`present_plane`] of the short-arc corner of
+    /// [`a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end`],
+    /// its wall `W` from `F` to `to`, in the cell `(0.98, 1.02) × v`.
+    fn probe_plane(to: (f64, f64), v: (f64, f64)) -> Read {
+        let f = (0.05_f64.cos(), 0.05_f64.sin());
+        let mut b = quarter(
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            vec![segment(21, [2, 4], f, to)],
+        );
+        if let Some(e) = b.edges.first_mut() {
+            e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+        }
+        b.vertices
+            .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(1), vertex(2)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.98, 1.02),
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_plane(&piece, &[1], &[vertex(1)], band()))
+    }
+
+    /// PROBE (MAJOR-1). `W` from `F` down through `y = 0` at `x ≈ 1.003`,
+    /// the line's continuation inside `R`. With the cell from `v = −0.02`
+    /// the plane corner refuses it (the PR's row). With the cell from
+    /// `v = 0`, `R = x × (0, 0.06)` and `walls_within`'s `inside` is not
+    /// strict at `y = 0` (`r0 <= c0`), so the same wall is read. At
+    /// `b667d58cbb` (`above`, `v.0 > 0`) both refused.
+    #[test]
+    fn probe_plane_corner_reads_a_wall_across_the_continuation_from_a_cell_at_the_line() {
+        assert_eq!(probe_plane((1.05, -0.5), (-0.02, 0.06)), Read::Local);
+        assert_eq!(
+            probe_plane((1.05, -0.5), (0.0, 0.06)),
+            Read::Of((0.98, 1.02), (0.0, 0.06)),
+            "head reads the wall across the continuation"
+        );
+    }
+
+    /// PROBE (MAJOR-1, the line corner's instance; also at `b667d58cbb`).
+    /// [`a_rulings_corner_whose_other_edge_is_short_reads_the_wall_from_its_far_end`]'s
+    /// wall through the ruling's continuation at `v = 0.47`: refused in
+    /// that row's cell, read where the cell stops at the ruling.
+    #[test]
+    fn probe_ruling_corner_reads_a_wall_across_the_continuation_from_a_cell_at_the_line() {
+        let short = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.97, 1.0),
+        );
+        let across = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([1.12, 0.23], -1.0, (0.0, 0.0, 2.0)),
+            (0.0, 0.15),
+        );
+        let at = |cell| {
+            let b = ruling_corner(short.clone(), vec![across.clone()], (0.97, 0.53));
+            by_ruling_holding(
+                b,
+                vec![0, 1, 2],
+                &[vertex(1), vertex(3)],
+                &[vertex(1)],
+                cell,
+            )
+        };
+        assert_eq!(at(((0.95, 1.03), (0.45, 0.55))), Read::Local);
+        assert!(
+            matches!(at(((0.95, 1.0), (0.45, 0.55))), Read::Of(..)),
+            "head reads the wall across the continuation"
+        );
+    }
+
+    /// PROBE (MINOR-1). A wall with no use has no [`wall_paths`] to read,
+    /// so [`walls_within`] holds of it vacuously wherever it lies: the
+    /// ruling row's wall across the continuation, its use dropped, is
+    /// read. The widened row's wall `u = 1.015` has no use, so its "read"
+    /// does not depend on where it lies.
+    #[test]
+    fn probe_a_wall_with_no_use_is_read_wherever_it_lies() {
+        let short = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.97, 1.0),
+        );
+        let mut across = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([1.12, 0.23], -1.0, (0.0, 0.0, 2.0)),
+            (0.0, 0.15),
+        );
+        across.uses.clear();
+        let b = ruling_corner(short, vec![across], (0.97, 0.53));
+        assert!(matches!(
+            by_ruling_holding(
+                b,
+                vec![0, 1, 2],
+                &[vertex(1), vertex(3)],
+                &[vertex(1)],
+                ((0.95, 1.03), (0.45, 0.55)),
+            ),
+            Read::Of(..)
+        ));
+    }
+
     /// **A line corner refuses its line's own far end `Q` in reach**, where
     /// the cell stops at the line, so the wall check reads nothing past
     /// it: the next edge from `Q` leaves across the line, the face comes
