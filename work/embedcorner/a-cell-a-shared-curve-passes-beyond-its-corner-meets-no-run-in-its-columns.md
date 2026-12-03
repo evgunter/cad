@@ -2,11 +2,12 @@
 id: a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns
 kind: issue
 title: a cell the shared curve passes beyond a corner of, missing its columns on both axes, meets no run there, so graph_read refuses at its choice of run on both faces at every depth
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: M
 refs: [a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth]
+branch: embedcorner/past-corner
 ---
 
 

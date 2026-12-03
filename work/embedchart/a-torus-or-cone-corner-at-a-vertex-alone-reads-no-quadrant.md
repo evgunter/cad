@@ -58,3 +58,13 @@ alone it is still `Structural`: `vertex_corner` takes a harmonic chart
 curve only and says so at its site. Five census tests stop there; they
 are listed in `departure-reads-no-curved-corner-off-its-shared-edge`
 (2026-11-23).
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`ChartCurve::Wall` is gone: `ChartCurve` is now the lifted row, a
+spiric wall row among them (`ChartCurve::wall` is its wall view). A row
+that is no harmonic one is read in an affine frame through
+`ChartCurve::in_frame`'s `Frame2`, an interval combination of the two
+axes' boxes and rates, so the wall's chart curve can now be read in the
+leaned coordinates by enclosure. Whether that reads this corner is not
+checked here; the claim above is unchanged.
