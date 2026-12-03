@@ -7,6 +7,7 @@ opened: 2026-12-02
 priority: P0
 cost: M
 blocked_on: [a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs]
+pr: 8064
 branch: embedcorner/shared-walls
 ---
 

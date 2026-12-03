@@ -45,6 +45,12 @@ signed, in every cell, and the pair splits to depth 40.
   on the harness merged with `embed/near-run` at `53ad16522` refuse the
   same asks with the same extents (`2.2e-16`, `1.39e-17`).
 
+**Scope, not attributed.** Across the eleven census tests of
+`a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes`
+(172 refusals in all), 26 distinct (face, edge) keys kept a run below
+`1e-15`; keys repeat across tests, and which refusals each one levers
+was not traced.
+
 The raise for a face that spans a closed curve (`wedge_reach::spanned`,
 read by `Facts::of`) does not fire on these faces. Not traced: which of
 the faces' boundary stations read the run, and whether a face that
