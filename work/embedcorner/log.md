@@ -625,3 +625,69 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **CI run 47185850862:** red only on the cone-legs row.
 - The unit row closed in the PR. Lane archived.
 - **Next:** short-shared-edge merges main, moves onto `wall_past`, and freezes for its dual review.
+
+## 2026-12-03 21:30Z: short-shared-edge review out; tied-interim ruled (EMBEDCORNER orchestrator)
+
+- **PR 8126 dual review dispatched** on frozen head `a76bfb7b57`. Tier: dual. `far_corner` admits three more vertices into reach, and one admitted wrongly certifies a crossing.
+  - Reviewers: two Opus (Fable is out this sitting, per Ev).
+  - Brief: `briefs/review-short-shared-edge.md` at `6a690dfa39`.
+  - Probe branches: `embedcorner/review-short-shared-edge-a` and `-b`.
+  - The lane's two window-cut census runs were still going on that head; they are measurements, not code. Dispatching now, rather than after them, saves about an hour. The lane pushes no code until the reviews are in.
+- **Friction:** a window-cut census run on this head takes more than an hour (387 of 690 asks at 21:16Z, started about 20:20Z).
+- **Ruling on PR 8153's blocking question** (tied-interim). The decided interim fired before every separator. That moved 4 `Embedded` walks (`a_boss_over_a_hole_by_pose`, a `Cusp` horn that first order certifies) to `Uncertified{Vertex,SecondOrder}`.
+  - **Ruled:** the interim exit goes after the first-order separators. It refuses at once only where the pair would otherwise split.
+  - **Why:** the interim exists to stop a doomed depth-40 split and name the reason, not to overrule a first-order certificate. PR 8142's second-order arm then becomes one more separator ahead of the exit, whichever PR lands second.
+  - **Alternative not taken:** keep it before the separators and accept the 4 walks as the interim's cost until the arm lands. Rejected, because the arm's own undecided path ends at the same exit anyway.
+- **Class noted:** a typed depth-0 refusal pre-empts a `Crosses` elsewhere in the body. The interim pre-empts 231 sub-band `Crosses` (≤ 6e-10), 189 of them far from any tie; an `End` edge's refusal already does the same. The tied-interim lane checks for a covering row and files one if none exists.
+- 21:58Z: the tied-interim lane's question offered (a) keep the decided rule and accept the cost, (b) designers find a narrowing, (c) rename only main's depth-40 refusals. Answered with the 21:26Z ruling, which differs from (c): it refuses at the first cell where first order fails, not at depth 40.
+  - If main certifies the boss's tied pairs only after splitting, the lane reports the certifying depth, and the choice between that rule and (c) is made on the evidence.
+  - (b) is not wanted for an interim the arm replaces.
+  - The lane's measured narrowing ("a Cusp horn with crease sides of opposite turn is parted") kept the boss but dropped the plane-tangent-to-a-hole witness and still moved 161 `Crosses`. A horn's turns alone do not say which tie needs second order.
+  - The pre-empted `Crosses` are accepted as the interim's cost: each is a typed refusal, so fail-closed. The class is filed as a row.
+
+## 2026-12-03 22:10Z: short-shared-edge reviews adjudicated (EMBEDCORNER orchestrator)
+
+- **Reports**, both on frozen head `a76bfb7b57`:
+  - A: APPROVE-WITH-FIXES, `review/short-shared-edge.md` at `734174b841` on `embedcorner/review-short-shared-edge-a`.
+  - B: NOT-MERGEABLE-AS-IS, at `74539dbc2d` on `-b`.
+  - Both sessions are archived. B is unarchived for the delta.
+- **MAJOR-1 (B, demonstrated), taken.** The line corner's `R` stops at the line, and `O`/`O′` are walked over `R` only, while walls are asked over hull(R, cell).
+  - So an edge looping outside `R` into the cell's part across the line goes unseen. `Presented`'s contract breaks: face points lie in the cell outside `R`.
+  - It predates this PR for `O` (main's one-ended reading), and the PR copied it for `O′`.
+  - Fix: one domain, hull(R, cell), for the edge walk and the wall test. B's probes become rows.
+- **Class:** a reading whose edge walk and wall test run over different domains. The plane corner and vertex corner hold the cell in `R`; the line corner drifted. The lane sweeps `leaves_curve` and `present_vertex_corner`, fixing or filing.
+- **Class, third sighting:** a guard that no row can red, because a later guard subsumes it. Seen on 8062's reviews and on M6 here; now the V′ refusal, subsumed by the strict wall test. Ruled: the subsumption is disclosed in the code's doc beside the guard, not only in the PR body.
+- **MINORs taken:**
+  - close the row;
+  - file a row for the `present_walls` instance;
+  - correct one row's mutant claim;
+  - make the 15/16 ask count agree;
+  - name `wall_past` in the Resolution.
+- **Style taken:**
+  - fold the far fallback spelled twice into one helper (a fresh copy one day after PR 8024 closed the reach-preamble row);
+  - pass the frame to `FarCorner::leaves`, and drop its never-varied `copies_read`;
+  - make the unreachable `None`s visible;
+  - fix `corner_of`'s rotted lens sentence;
+  - make the ruling rows' cells producible by `Local::of`, or document them as presentation fixtures;
+  - pin the oblique cut's `cornered` as a lower bound.
+- **Not taken:** `Structural` → `Local` at V′ (sound, cost unmeasured); the seam counted at V′ (a lost certificate, no witness); `far_corner`'s filter restating `corner_of`.
+- 22:20Z, tied-interim, second question. The after-separators placement still moves the boss's 4 walks (`a_boss_over_a_hole_by_pose`, 8v1/11v1). Main certifies them by first order only at depth 6–8 (cells about 0.39 × 0.06), so "first order fails at depth 0, therefore doomed" is false there.
+  - **Ruled (e):** keep the placement. The 4 walks are the interim's stated cost, under their own heading in the PR body for Ev's retroactive read.
+  - **Not taken:** (c), renaming only main's stuck-together refusal, which is sound but gives back the 865 s → 22 s saving the interim exists for; (d), opposite-turn horns read as parted, which drops the plane-tangent-to-a-hole witness.
+  - The second-order arm (8142) is asked to measure whether its "vertex shared alone" shape recovers the boss at depth 0. The arm's row names the boss as a witness it must recover.
+  - The `Crosses` pre-emption cause is walk order: the first finding ends the ask (`clearance.rs` near :2236, ruled on PR 7309), not the ranking (near :1909). Filed as `a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached`.
+
+## 2026-12-03 22:26Z: second-order-arm review out (EMBEDCORNER orchestrator)
+
+- **PR 8142 dual review dispatched** on frozen head `04fefe7f4`. Tier: dual. It is E7's third local certificate; a wrong one certifies a self-intersection.
+  - Two Opus reviewers (Fable is out this sitting).
+  - Brief: `briefs/review-second-order-arm.md` at `7f10b22e5a`, with three changes given in the dispatch.
+  - Probe branches: `embedcorner/review-second-order-arm-a` and `-b`.
+- **Lane's results:**
+  - 34 tests move from refused to all-`Embedded`, with the arm firing (527 edge reads, 28 vertex reads).
+  - Nothing moves from `Crosses`; `a_nested_aligned_touch` is still 8.9e-16.
+  - Tour 82/85 on both sides. Every mutant reds a row.
+- **The horn reading (shape 2) was built and dropped.** No verdict moved when it was made never to decide; the corner readings already on main read the cap horns once the strut is read. Another "guard no row can red", here removed rather than kept.
+- **Judgment call accepted:** the lane fixed 8097's moved-facts defect in this PR (`Tier3Facts::moved` now moves ray, across and parting), since this PR is the fact's first reader. Reviewers check it under mirrors.
+- **Inherited reds:** the lane reproduces both slow-set reds on main `14edcbed9`, with no arm firing. They were already routed to EMBEDCONE and EMBEDCHART.
+- **Pending (measurement only):** whether `tied_apart` recovers the boss's 4 walks at depth 0, the tied-interim's stated cost.
