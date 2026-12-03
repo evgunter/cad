@@ -2597,7 +2597,11 @@ fn ball_in_half_spaces(slabs: &[(f64, f64, f64)]) -> Body<f64> {
 /// `704ed655`'s merge base, were 0, 253, 0, 259 and 275 for the unions,
 /// 536 for the triangle and 115 for the lens. A full revolve's ball is
 /// one band, with no meridian two of its faces share, and the walk
-/// proves each body. Red if any refuses, or costs more than its ceiling.
+/// proves each body. Beside a waist circle each sphere is read in the
+/// circle's pose, where the circle is a parallel and the other sphere's
+/// carrier is read along it, not by its stored row's enclosures, along
+/// which no carrier is read: read by the row, the first union costs 247
+/// splits. Red if any refuses, or costs more than its ceiling.
 #[test]
 fn off_axis_sphere_bodies_hold_within_a_small_walk() {
     type Balls = Vec<(f64, [f64; 3])>;
