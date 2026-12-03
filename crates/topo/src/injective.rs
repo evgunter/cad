@@ -21705,6 +21705,108 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (vertex-curves review A): partners crossing a face
+    /// near a vertex alone must never be parted from it.
+    fn review_parted(x: &Piece<'_>, p: &Presented<'_>, q: &Presented<'_>) -> bool {
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let mut seps = planes_through(x, x, &near, p, q);
+        seps.extend(graph_of(x, x, &near, p, q));
+        seps.into_iter().any(|(psi, on)| {
+            match (
+                signed(&psi, Some(&on), p, Some(q), arm(1.0), band()),
+                signed(&psi, Some(&on), q, Some(p), arm(1.0), band()),
+            ) {
+                (Some(a), Some(b)) => a == flip(b),
+                _ => false,
+            }
+        })
+    }
+
+    /// A vertical quarter-plane through `(1, 0, 0)`: first axis `+z`,
+    /// second axis the floor direction at angle `theta`.
+    fn review_quadrant_surface(theta: f64) -> Surface<Interval> {
+        let (sn, cs) = theta.sin_cos();
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(-sn), iv0(cs), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            ),
+        }
+    }
+
+    fn review_quadrant(surface: &Surface<Interval>) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Affine {
+                o: [iv0(0.0), iv0(0.0)],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(0.0), iv0(1.0)],
+            },
+            x: (0.0, 0.02),
+            y: (0.0, 0.02),
+            zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+            corner: true,
+            cache: Cache::default(),
+        }
+    }
+
+    #[test]
+    fn review_probe_crossing_partners_at_a_vertex_alone_are_not_parted() {
+        use core::f64::consts::PI;
+        let s = floor();
+        let local = both_arcs();
+        let deg = |d: f64| d * PI / 180.0;
+        // (1) The straight angle of a circle (upper) and an ellipse
+        // (lower), read as one run (`alone_run`).
+        let flat = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            iv0(1.0),
+            iv0(0.5),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            band(),
+        )
+        .expect("the half-ellipse");
+        let disc = halves(true, 11, Some((flat, PI)));
+        let x = piece_on(&s, &disc, &local, 1);
+        let Ok(Presentation::Of(p)) = at_the_vertex_alone(&s, &disc, &local) else {
+            panic!("the run is presented");
+        };
+        let mut report = Vec::new();
+        for d in [
+            90.5, 91.0, 95.0, 120.0, 180.0, 240.0, 265.0, 269.0, 269.5, 89.0, 271.0, 60.0, 300.0,
+        ] {
+            let sf = review_quadrant_surface(deg(d));
+            let got = review_parted(&x, &p, &review_quadrant(&sf));
+            report.push(format!("run {d}: {got}"));
+            // Inside the disc's sector at V: (90°, 270°).
+            if d > 90.0 && d < 270.0 {
+                assert!(!got, "the run: a partner into the disc at {d}° is parted");
+            }
+        }
+        // (2) The half-disc: its sector at V is (90°, 180°).
+        let hd = half_disc(true);
+        let xh = piece_on(&s, &hd, &local, 1);
+        let Ok(Presentation::Of(ph)) = present_plane(&xh, &[], &[vertex(1)], band()) else {
+            panic!("the half-disc is presented");
+        };
+        for d in [
+            90.5, 91.0, 120.0, 179.0, 179.5, 89.0, 87.0, 85.0, 80.0, 181.0, 185.0,
+        ] {
+            let sf = review_quadrant_surface(deg(d));
+            let got = review_parted(&xh, &ph, &review_quadrant(&sf));
+            report.push(format!("half-disc {d}: {got}"));
+            if d > 90.0 && d < 180.0 {
+                assert!(!got, "the half-disc: a partner into it at {d}° is parted");
+            }
+        }
+        eprintln!("{}", report.join("\n"));
+    }
+
     /// **The unit sphere's octant about its north pole**: the equator
     /// from `u = 0` to `π/2`, the meridian `u = π/2` up to the pole
     /// (vertex 3), and the meridian `u = 0` back down; edges 0, 1, 2.
