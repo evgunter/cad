@@ -19053,15 +19053,15 @@ mod presentation_rows {
     }
 
     /// **The other edge's column a band's share past the vertex's.**
-    /// [`SPLINE`]'s corner with the other edge running down `u = 1 + 10⁻¹¹`
-    /// to a point a band's share from the vertex, which [`on_vertex`]
-    /// reads as its end: the face reaches that column. `R` holds the
-    /// face's point between the two columns.
+    /// [`SPLINE`]'s corner with the other edge running down `u = 1 + d`,
+    /// `d` a tenth of the band, to a point that [`on_vertex`] reads as the
+    /// vertex: the face reaches that column. `R` holds the face's point
+    /// between the two columns.
     ///
     /// Red if `R` is clipped at the vertex's column alone.
     #[test]
     fn a_fold_back_holds_the_other_edges_column_a_band_past_the_vertexs() {
-        let d = 1e-11;
+        let d = band().zero() / 10.0;
         let b = spline_corner(
             &SPLINE,
             segment(20, [3, 1], (1.0 + d, -1.0), (1.0 + d, 0.0)),
