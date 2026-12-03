@@ -21793,6 +21793,230 @@ mod presentation_rows {
         }
     }
 
+    // ---- review-wall-strict probes (never merged) ----
+
+    /// plane corner: a wall parallel to the line at y = δ, a ladder of δ.
+    #[test]
+    fn probe_plane_corner_wall_just_above_the_line() {
+        let f = (0.05_f64.cos(), 0.05_f64.sin());
+        let up = (0.9, 0.5);
+        let with = |third: Rim, v: (f64, f64)| {
+            let mut b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                vec![segment(21, [2, 4], f, up), third],
+            );
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+            }
+            b.vertices
+                .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
+            let s = floor();
+            let local = Local {
+                edges: vec![0, 1, 3],
+                vertices: vec![vertex(1)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.98, 1.02),
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_plane(&piece, &[1], &[vertex(1)], band()))
+        };
+        for v in [(-0.02, 0.02), (0.0, 0.02), (0.01, 0.02)] {
+            for d in [
+                0.0, 5e-324, 1e-320, 1e-300, 1e-200, 1e-100, 1e-30, 1e-17, 1e-15, 1e-12, 1e-9,
+                1e-6, -5e-324,
+            ] {
+                eprintln!(
+                    "PROBE plane cell v={v:?} wall y={d:e}: {:?}",
+                    with(segment(22, [5, 6], (0.5, d), (1.5, d)), v)
+                );
+            }
+        }
+    }
+
+    fn probe_dip(c: [f64; 2], a: [f64; 2], t: (f64, f64)) -> Rim {
+        let zero = iv0(0.0);
+        let mut rim = harmonic_rim(12, [5, 6], harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
+        rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(c[0]), iv0(c[1])],
+            pa: [iv0(a[0]), zero],
+            pb: [zero, iv0(a[1])],
+            pl: [zero, zero],
+        }));
+        rim
+    }
+
+    fn probe_bracket(b: &mut Boundary, d: f64) {
+        if let Some(iso) = b.edges[0].uses[0].iso.as_mut() {
+            iso.at = Interval::from_bounds(1.0 - d, 1.0 + d);
+        }
+    }
+
+    const PROBE_CELLS: [((f64, f64), &str); 3] = [
+        ((0.95, 1.05), "across"),
+        ((0.95, 1.0), "at"),
+        ((0.95, 0.99), "short"),
+    ];
+
+    /// beside_line: the ruling as an Interval bracket, walls in it.
+    #[test]
+    fn probe_beside_line_bracketed_ruling() {
+        let v = (0.7, 0.8);
+        let d = 1e-12;
+        let beside_in = |w: f64, u: (f64, f64)| {
+            let mut b = ruling_corner(
+                harmonic_rim(
+                    11,
+                    [3, 4],
+                    harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                    (0.55, 0.95),
+                ),
+                Vec::new(),
+                (w, 0.55),
+            );
+            b.vertices.insert(vertex(4), on_cyl(w, 0.95));
+            probe_bracket(&mut b, d);
+            by_ruling(b, vec![0, 1], &[], (u, v))
+        };
+        for (cell, what) in PROBE_CELLS {
+            for w in [0.97, 1.0 - 2.0 * d, 1.0 - d / 2.0, 1.0, 1.0 + d / 2.0] {
+                eprintln!(
+                    "PROBE beside bracket {what} w={w:e}: {:?}",
+                    beside_in(w, cell)
+                );
+            }
+        }
+        // Red at bc112ee3c6: a wall inside the ruling's own bracket is read
+        // in every cell, where the line corner refuses it.
+        for (cell, what) in PROBE_CELLS {
+            assert_eq!(
+                beside_in(1.0, cell),
+                Read::Local,
+                "{what}: a wall at u = 1, in the bracket"
+            );
+        }
+    }
+
+    /// beside_line: a wall through the cell touching the ruling outside it.
+    #[test]
+    fn probe_beside_line_cell_short_of_ruling() {
+        let v = (0.7, 0.8);
+        let with = |c: f64, u: (f64, f64)| {
+            let mut b = ruling_corner(
+                probe_dip([c, 0.75], [0.03, 0.04], (-1.5, 1.5)),
+                Vec::new(),
+                (0.5, 0.55),
+            );
+            b.edges[1].key = edge(11);
+            b.edges[1].ends = [vertex(3), vertex(4)];
+            b.vertices.insert(vertex(4), on_cyl(0.5, 0.95));
+            by_ruling(b, vec![0, 1], &[], (u, v))
+        };
+        for (cell, what) in PROBE_CELLS {
+            for c in [0.965, 0.97, 0.975] {
+                eprintln!(
+                    "PROBE beside short {what} touches u={}: {:?}",
+                    c + 0.03,
+                    with(c, cell)
+                );
+            }
+        }
+        // Red at bc112ee3c6: R is widened to the ruling past the cell, so
+        // a wall touching (or crossing) the ruling in R, outside the cell,
+        // is read; the cells at and across the ruling refuse it.
+        assert_eq!(
+            with(0.97, (0.95, 0.99)),
+            Read::Local,
+            "short: touches the ruling in R"
+        );
+        assert_eq!(
+            with(0.975, (0.95, 0.99)),
+            Read::Local,
+            "short: crosses the ruling in R"
+        );
+    }
+
+    /// line corner: bracket, tangent, vertex touch, copies a turn away.
+    #[test]
+    fn probe_line_corner_walls() {
+        let along = |w: f64| {
+            harmonic_rim(
+                12,
+                [5, 6],
+                harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                (0.52, 0.9),
+            )
+        };
+        let with = |third: Rim, cell, d: f64| {
+            let mut b = ruling_corner(
+                harmonic_rim(
+                    11,
+                    [3, 1],
+                    harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                    (0.5, 1.0),
+                ),
+                vec![third],
+                (0.5, 1.0),
+            );
+            if d > 0.0 {
+                probe_bracket(&mut b, d);
+            }
+            by_ruling(b, vec![0, 1, 2], &[vertex(1)], cell)
+        };
+        let d = 1e-12;
+        let v = (0.45, 0.55);
+        let mut vertex_touch = harmonic_rim(
+            12,
+            [5, 6],
+            harmonic([0.9, 0.4], 0.1, (0.0, 0.0, 0.1)),
+            (0.0, 1.0),
+        );
+        vertex_touch.key = edge(12);
+        let cases: Vec<(Rim, f64, &str)> = vec![
+            (along(1.0_f64.next_down()), 0.0, "control one ulp short"),
+            (
+                along(1.0 - 1e-9),
+                d,
+                "bracket: 1e-9 short (outside bracket)",
+            ),
+            (along(1.0 - d / 2.0), d, "bracket: inside, face side"),
+            (along(1.0), d, "bracket: at 1"),
+            (
+                probe_dip([0.99, 0.47], [0.01, 0.02], (-0.5, 0.5)),
+                0.0,
+                "tangent to continuation at v=.47",
+            ),
+            (
+                probe_dip([0.99, 0.53], [0.01, 0.02], (-0.5, 0.5)),
+                0.0,
+                "tangent to ruling at v=.53",
+            ),
+            (
+                probe_dip([0.985, 0.47], [0.01, 0.02], (-0.5, 0.5)),
+                0.0,
+                "control: clear by .005",
+            ),
+            (vertex_touch, 0.0, "touching at the vertex"),
+            (along(1.0 - TURN), 0.0, "on line, a turn back"),
+            (along(1.0 + TURN), 0.0, "on line, a turn on"),
+            (along(0.97 - TURN), 0.0, "control: face side a turn back"),
+        ];
+        for (cell, what) in PROBE_CELLS {
+            for (rim, d, case) in &cases {
+                eprintln!(
+                    "PROBE corner {what} {case}: {:?}",
+                    with(rim.clone(), (cell, v), *d)
+                );
+            }
+        }
+    }
+
     /// **A ruling's corner whose other edge is short is read by the line
     /// with the wall leaving that edge's far end, where both stay on the
     /// line's face side** ([`present_line_corner`], [`far_end`]): the
