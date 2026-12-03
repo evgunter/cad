@@ -2,7 +2,9 @@
 id: main-red-off-axis-sphere-bodies-walk-past-their-split-ceiling
 kind: issue
 title: main red: off_axis_sphere_bodies_hold_within_a_small_walk holds but splits past its ceiling (247 against 129 measured)
-status: open
+status: closed
+closed: 2026-12-03
+pr: 8108
 opened: 2026-12-03
 priority: P1
 cost: M
@@ -34,3 +36,7 @@ The merge that moved the count (chart-image, PR 8050, merged at
 `3869c00125`, is the nearest candidate: it changed what the sphere's
 curved readings read), and either the cost brought back or the row
 re-measured with its cause.
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+Fixed by PR 8108 (`embedchart/sphere-split-cost`): a sphere face beside an off-axis circle is read in its pose wherever one reads it, instead of the stored row's enclosure-only reading. `off_axis_sphere_bodies_hold_within_a_small_walk` passes on the runner at `da1643a4d4`. Duplicate of `work/embedchart/an-off-axis-sphere-body-costs-247-splits-against-its-ceiling-of-129-since-chart-image.md`.
