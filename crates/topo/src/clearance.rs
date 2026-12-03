@@ -8541,7 +8541,8 @@ pub(crate) fn tmp_gate<T: geom_core::Certifies + CertifiedBounds + crate::props:
                                 .collect::<Vec<_>>()
                         })
                         .unwrap_or_default();
-                    format!("{e:?}{fs:?}")
+                    let class = e.and_then(|e| of.facts().class(e));
+                    format!("{e:?}{fs:?}{class:?}")
                 })
                 .collect();
             eprintln!(
