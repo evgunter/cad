@@ -321,3 +321,42 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
 - **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
 - **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
+
+## 2026-12-03 10:10Z: past-corner reviewed; its fix pass out (EMBEDCORNER orchestrator)
+
+- **PR 8075, dual review on `333e53eb0f`:** A (`44c8cc49b6`) and B (`75f85806cd`) both approve with fixes.
+  - **No false clear.** A ran 4,000 random conic/ball cases and B ran 30,000, at f64 and `Interval`, through the production readers. A's probe reds 1,718 times under a halved speed bound, so it can fail.
+  - **Nothing moves from `Crosses`.**
+  - **The brief's premises were partly wrong:** `Curve3` has no parabola or hyperbola, and no chart image reaches the floor.
+- **Both demonstrated the PR's M2 argument false.** A near-round ellipse exhausts the piece budget before it dips into the ball. Under M2 both readers clear it. The guard is load-bearing and had no row.
+- **A also found:**
+  - no row reaches the touch gate's new path (a marker fired 0 times over topo and sweep);
+  - the reader census is short: `Local::of`'s five reach readers, plus `arc_clear_of_ball`'s junction-end and value-channel readers;
+  - the M4 argument covers only the distance arm.
+- **Both note** the piece walk's cost on a circle. B argues a circle's cover is already exact, so the walk there can never clear.
+- **Fix pass sent to the lane**, with a single delta review to follow:
+  - M2's row;
+  - a gate row (on GERM's ground);
+  - the full census and M4 argument;
+  - skip the walk on circles if B is right, and measure the cost;
+  - update the stale `boxes` and `splice` rows and the unit's title;
+  - one `ArcFloor` variant and one home for the row-name match;
+  - doc lines, and the GREEN assertion named as scope.
+
+## 2026-12-03 11:20Z: short-other-edge's fix pass not mergeable; a second fix out (EMBEDCORNER orchestrator)
+
+- The delta review (`47c9016236`) finds the PR **not mergeable as is**, on one MAJOR the fix pass made.
+  - Folding the plane corner's `above` into `walls_within(…, (x, (0, y.1)))` made its face-side check non-strict wherever the cell's hull starts at `y = 0`, because `inside` is strict only where `r0 > c0`.
+  - Demonstrated at the presentation: a wall crossing the line's continuation inside `R` reads `Of` in a cell at the line, where `b667` read `Local`.
+  - The tour cannot see it: the strict walk is byte-identical.
+- **Also found:**
+  - The re-read widened row's wall has no use, so its wall check is vacuous (MINOR-1).
+  - The plane corner now reads non-harmonic walls unnamed (NOTE-1).
+  - `far_end` re-spells `End::of` and is not fail-loud.
+- **Sent back to the lane:**
+  - Restore strictness, with the reviewer's probe as a row.
+  - Give the widened row's wall a use.
+  - Name or refuse non-harmonic walls.
+  - Build `far_end` on `End::of`.
+- **The same relaxation is older** in the coordinate-line corner and `beside_line` (`wall_within`'s `r0 <= c0`, since `2375974a0`). Its soundness at a cell side the line bounds is its own question. The lane files it P1 with the reviewer's ruling probe as the witness, and does not change it here.
+- **Review:** the same reviewer re-reads the delta.
