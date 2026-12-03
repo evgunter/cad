@@ -1401,6 +1401,8 @@ pub enum FindingFamily {
     Dihedral,
     /// Maximal edges (check 11): no vertex the join would take.
     Join,
+    /// Maximal faces (check 12): no face pair the merge would glue.
+    Merge,
     /// A face's sense and its region on its surface (check 6, its
     /// seam-region cover and its chart singularities).
     FaceSense,
@@ -1446,6 +1448,7 @@ impl FindingFamily {
             | Self::Planar
             | Self::Dihedral
             | Self::Join
+            | Self::Merge
             | Self::FaceSense
             | Self::FaceRegion
             | Self::Orientation
@@ -1497,7 +1500,7 @@ impl FindingFamily {
     }
 
     /// Every family, in declaration order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::SessionBox,
         Self::Tolerance,
         Self::Structure,
@@ -1508,6 +1511,7 @@ impl FindingFamily {
         Self::Planar,
         Self::Dihedral,
         Self::Join,
+        Self::Merge,
         Self::FaceSense,
         Self::FaceRegion,
         Self::Orientation,
@@ -1530,6 +1534,7 @@ impl FindingFamily {
             Self::Planar => "a flat face leaves its plane",
             Self::Dihedral => "faces meet badly at an edge",
             Self::Join => "edges are not joined",
+            Self::Merge => "faces are not merged",
             Self::FaceSense => "a face's sense or region on its surface is wrong",
             Self::FaceRegion => "a face's loops do not bound one region",
             Self::Orientation => "the material's side is wrong or unread",
@@ -1555,6 +1560,7 @@ impl FindingFamily {
             | Self::Planar
             | Self::Dihedral
             | Self::Join
+            | Self::Merge
             | Self::FaceSense
             | Self::FaceRegion
             | Self::Orientation
@@ -1630,7 +1636,6 @@ impl ValidationError {
             | Self::SurfaceDatumUndecided { .. }
             | Self::CurveDatumUndecided { .. }
             | Self::DegenerateTorus { .. }
-            | Self::DegenerateSpindle { .. }
             | Self::DegenerateTorusEscalated { .. } => F::Convention,
             Self::ApproxCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
@@ -1646,6 +1651,7 @@ impl ValidationError {
             | Self::NoDihedralArm { .. }
             | Self::LaminaWedge { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
+            Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
             | Self::CurvedSenseInverted { .. }
             | Self::SeamRegionOvercovered { .. }

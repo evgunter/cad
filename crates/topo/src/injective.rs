@@ -839,14 +839,14 @@ pub(crate) enum Outcome {
 /// parameter domain covers its carrier at most once, which the face's
 /// validation owns. A torus is: it holds a ring ([`geom::RingTorus`]).
 ///
-/// **A spindle sheet is, where its datums are a sheet's**
-/// ([`geom::spindle_sheet`]: `−r < R ≤ r`, `R ≠ 0`, so `r > 0`). Off its
+/// **A spindle sheet is**: it holds datums decided a sheet's
+/// ([`geom::SpindleSheet`]: `r > 0`, `−r < R ≤ r`, `R ≠ 0`). Off its
 /// apexes `ρ = R + r·cos v > 0`, so a point's azimuth is its `u`; in the
 /// meridian half-plane `v ↦ (R + r·cos v, r·sin v)` runs a circle of
 /// radius `r` over `[−v*, v*]`, at most one turn, one-to-one but at the
 /// ends of a whole turn, the horn's one cusp, where `u` collapses too.
 /// Two further premises, neither read here:
-/// - `spindle_sheet`'s horn end accepts `R − r` in the band of zero, so
+/// - the sheet's horn end accepts `R − r` in the band of zero, so
 ///   `R` a hair over `r` is discharged as a sheet; the surface it stands
 ///   for is then a ring torus, injective as well.
 /// - The horn's self-pair is discharged without reading its cusp, which
@@ -855,35 +855,20 @@ pub(crate) enum Outcome {
 ///
 /// # Errors
 ///
-/// A spindle sheet whose datums the band does not decide a sheet's. A
-/// free-form carrier, which no kind makes injective: its own pairs go to
-/// the monotone arm.
-pub(crate) fn by_kind(
-    face: FaceKey,
-    surface: &Surface<Interval>,
-    band: Band,
-) -> Result<(), EngineRefusal> {
+/// A free-form carrier, which no kind makes injective: its own pairs go
+/// to the monotone arm.
+pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
-        | Surface::Torus { .. } => Ok(()),
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => Ok(()),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
             side: Which::First,
-        }),
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => geom::spindle_sheet(*major_radius, *minor_radius, band).map_err(|_| {
-            EngineRefusal::Unsupported {
-                carrier: "a spindle sheet's face whose datums are not decided a sheet's",
-                face,
-                side: Which::First,
-            }
         }),
     }
 }
@@ -2439,11 +2424,8 @@ fn singular_ends(
             ends[usize::from(low)] = Some((at(0.0), apex));
             Some(ends)
         }
-        Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Spindle { frame, sheet, .. } => {
+            let (major_radius, minor_radius) = sheet.radii();
             let line = geom::Line {
                 origin: frame.origin(),
                 dir: frame.axis_unit(),
@@ -11150,10 +11132,10 @@ mod rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod by_kind_rows {
-    use super::{EngineRefusal, by_kind};
+    use super::by_kind;
     use geom::Surface;
     use geom_core::interval::Interval;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::{Point3, Tol, Vec3};
 
     /// **A torus is injective by its kind, and decides nothing of its
     /// ring**: it holds one (`geom::RingTorus`), so the arm classifies no
@@ -11162,7 +11144,6 @@ mod by_kind_rows {
     /// spelled otherwise escapes it).
     #[test]
     fn a_torus_is_injective_by_its_kind_and_decides_no_ring() {
-        let band = Band::linear(Tol::witness()).unwrap();
         let p = |x: f64| Interval::from_bounds(x, x);
         let torus = Surface::Torus {
             frame: geom::Frame::new(
@@ -11173,40 +11154,44 @@ mod by_kind_rows {
             ring: geom::RingTorus::fixture_at(2.0, 0.5, Tol::witness()),
         };
         let watch = geom_core::k_stats::margin_watch::watch(&[2.0 - 0.5]);
-        assert_eq!(by_kind(crate::FaceKey::default(), &torus, band), Ok(()));
+        assert_eq!(by_kind(crate::FaceKey::default(), &torus), Ok(()));
         assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
-    /// **A spindle sheet is injective where its datums are a sheet's**:
-    /// the lemon, the apple and the horn hold, and the datums past each
-    /// end of `−r < R ≤ r`, `R ≠ 0` refuse. Red if the sheet's arm reads
-    /// injective without asking its range, or refuses a sheet.
+    /// **A spindle sheet is injective by its kind and decides nothing of
+    /// its sheet**: a lemon, an apple and a horn, each discharged with no
+    /// margin classified at its range's ends (`R + r`, `R`, `R − r`), by
+    /// value under any row (`geom_core::k_stats::margin_watch`, bit for
+    /// bit) and under the mint's own rows. The sheet was decided where it
+    /// was minted ([`geom::SpindleSheet`]).
+    ///
+    /// Mutant: the retired arm's range decision restored, under its rows
+    /// or any other (`a_sheet_decided_again`), classifies a watched margin.
     #[test]
-    fn a_spindle_sheet_is_injective_on_its_range_alone() {
-        let band = Band::linear(Tol::witness()).unwrap();
+    fn a_spindle_sheet_is_injective_by_its_kind_and_decides_no_sheet() {
+        use strum::VariantArray as _;
         let face = crate::FaceKey::default();
-        let sheet = |major: f64| {
-            let p = |x: f64| Interval::from_bounds(x, x);
-            Surface::Spindle {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        for major in [-0.5, 0.4, 1.0] {
+            let sheet = Surface::Spindle {
                 frame: geom::Frame::new(
                     Point3::new(p(0.0), p(0.0), p(0.0)),
                     Vec3::new(p(0.0), p(0.0), p(1.0)),
                     Vec3::new(p(1.0), p(0.0), p(0.0)),
                 ),
-                major_radius: p(major),
-                minor_radius: p(1.0),
-            }
-        };
-        for major in [-0.5, 0.4, 1.0] {
-            assert_eq!(by_kind(face, &sheet(major), band), Ok(()), "R = {major}");
-        }
-        for major in [-1.0, 0.0, 1.5] {
+                sheet: geom::SpindleSheet::fixture_at(major, 1.0, Tol::witness()),
+            };
+            let log = geom_core::k_stats::Bracket::open();
+            let watch = geom_core::k_stats::margin_watch::watch(&[major + 1.0, major, major - 1.0]);
+            assert_eq!(by_kind(face, &sheet), Ok(()), "R = {major}");
+            assert_eq!(watch.finish(), [], "R = {major}: the sheet decided again");
+            let ends: Vec<&str> = geom::SpindleEnd::VARIANTS.iter().map(|e| e.row()).collect();
             assert!(
-                matches!(
-                    by_kind(face, &sheet(major), band),
-                    Err(EngineRefusal::Unsupported { .. })
-                ),
-                "R = {major} is no sheet of r = 1"
+                !log.finish()
+                    .verdicts
+                    .iter()
+                    .any(|v| ends.contains(&v.predicate)),
+                "R = {major}: an end decided again under its row"
             );
         }
     }
@@ -11236,8 +11221,7 @@ mod iso_circle_rows {
                     Vec3::new(p(0.0), p(0.0), p(1.0)),
                     Vec3::new(p(1.0), p(0.0), p(0.0)),
                 ),
-                major_radius: p(major),
-                minor_radius: p(1.0),
+                sheet: geom::SpindleSheet::fixture(p(major), p(1.0), geom_core::Tol::witness()),
             };
             let v_star = (-major).acos();
             for (u, v) in [(0.7, 0.9 * v_star), (2.5, -0.4 * v_star), (4.0, 0.1)] {
@@ -13261,8 +13245,7 @@ mod presentation_rows {
         // carried on one names no side through the vertex.
         let sheet = Surface::Spindle {
             frame: geom::Frame::new(origin(), ez(), ex()),
-            major_radius: iv0(-0.5),
-            minor_radius: iv0(1.0),
+            sheet: geom::SpindleSheet::fixture(iv0(-0.5), iv0(1.0), geom_core::Tol::witness()),
         };
         for (what, clips) in [
             ("a meridian", clip_of(Side::XLo, &[0, 1])),
@@ -13331,8 +13314,11 @@ mod presentation_rows {
                 "spindle",
                 Surface::Spindle {
                     frame: frame(),
-                    major_radius: iv0(-0.5),
-                    minor_radius: iv0(1.0),
+                    sheet: geom::SpindleSheet::fixture(
+                        iv0(-0.5),
+                        iv0(1.0),
+                        geom_core::Tol::witness(),
+                    ),
                 },
                 [true, true],
             ),

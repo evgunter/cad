@@ -413,8 +413,9 @@ const TORUS_WITNESS_STRADDLE: &str = "carrier_torus_witness_straddle";
 /// ([`geom_brep::tori_coincide`]): a datum past the band moves the ring
 /// by that much somewhere, which the faces need not hold, and where
 /// they do not the two may stand in band of each other over every point
-/// they span. Each face's boundary points ([`face_witnesses`]) lie on
-/// it, and a point's distance to a torus is exact in closed form, so
+/// they span. Each face's boundary vertices ([`face_witnesses`]) and
+/// boundary edges' midpoints ([`edge_midpoints`]) lie on it, and a
+/// point's distance to a torus is exact in closed form, so
 /// the farthest of them bounds from below how far the faces themselves
 /// stand apart, which the ring's data, read over the whole carriers, do
 /// not: past the band it witnesses two carriers here. The ring's `upper`
@@ -440,6 +441,7 @@ fn torus_pair_witnessed<T: Decide>(
         face_witnesses(seat.body(), f)
             .unwrap_or_else(|| unreachable!("{f:?}'s carrier read, so its boundary does"))
             .into_iter()
+            .chain(edge_midpoints(seat.body(), f))
             .map(|p| seat.point(p))
             .collect::<Vec<_>>()
     };
@@ -462,6 +464,26 @@ fn torus_pair_witnessed<T: Decide>(
         coincidence,
         relation,
     })
+}
+
+/// The midpoint of each certified edge of `face`'s boundary
+/// ([`geom_brep::EdgeCurve::mid_point`], as `crate::stands` takes them):
+/// a point on the face, inside its boundary edge, where two faces whose
+/// vertices all lie on circles both carriers hold part
+/// (`work/splitdoor/the-torus-witness-reads-only-vertices-two-tori-share.md`).
+fn edge_midpoints<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<Point3<T>> {
+    body.face(face)
+        .map(|f| {
+            f.boundary()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { edge, .. } => {
+                        edge.certified().map(geom_brep::EdgeCurve::mid_point)
+                    }
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The distance from `p` to the torus `c`: from its core circle, less

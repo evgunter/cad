@@ -1,6 +1,6 @@
 //! **The row registry of geom's funnel bundles**: the rows every reader
 //! of the spiric regime ([`crate::spiric_regime`]) decides under, and
-//! the rows a radius or a ring is minted under, held here alone, as
+//! the rows a radius, a ring or a spindle sheet is minted under, held here alone, as
 //! `geom_brep::rows`, `topo::rows` and `sweep::rows` hold their crates'.
 //!
 //! - **The bundle types live here, their constructors private to this
@@ -225,9 +225,26 @@ const ROWS: [&str; COUNT] = {
     out
 };
 
+const ENDS: &[crate::surfaces::SpindleEnd] =
+    <crate::surfaces::SpindleEnd as strum::VariantArray>::VARIANTS;
+
+/// Every end's row a spindle sheet is minted under
+/// ([`SpindleEnd::row`](crate::surfaces::SpindleEnd::row), over every
+/// variant).
+pub const SHEET_ROWS: [&str; ENDS.len()] = {
+    let mut out = [""; ENDS.len()];
+    let mut i = 0;
+    while i < ENDS.len() {
+        out[i] = ENDS[i].row();
+        i += 1;
+    }
+    out
+};
+
 /// **Every reader's rows, as the roster every crate's registry gives**:
-/// the spiric readers' rows, then the radius witness's, then the ring's.
-pub const ROSTER: &[&[&str]] = &[&ROWS, &RADIUS_ROWS, &[RING_ROW]];
+/// the spiric readers' rows, then the radius witness's, then the ring's,
+/// then the sheet's.
+pub const ROSTER: &[&[&str]] = &[&ROWS, &RADIUS_ROWS, &[RING_ROW], &SHEET_ROWS];
 
 const _: () = assert!(
     geom_core::rows::first_shared_in(ROSTER).is_none(),

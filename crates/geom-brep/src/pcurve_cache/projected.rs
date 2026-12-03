@@ -2340,14 +2340,13 @@ impl<S: Real> Meters<S> {
                     minor: cross(minor_radius),
                 }
             }
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => Self::Spindle {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            },
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                Self::Spindle {
+                    major: cross(major_radius),
+                    minor: cross(minor_radius),
+                }
+            }
             Surface::Nurbs(_) | Surface::Approx(_) => return None,
         })
     }
