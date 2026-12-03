@@ -1,0 +1,11 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(4v1)), arm: SecondOrder }
+TMPGATE test=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(4v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 10, discharged: 4, violated: 0, within: 0, refused: 1, splits: 5, outside: 0, certified: 0, by_kind: 4, abandoned: 10 } ms=15
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(4v1)), arm: SecondOrder }
+TMPGATE test=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(4v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 10, discharged: 4, violated: 0, within: 0, refused: 1, splits: 5, outside: 0, certified: 0, by_kind: 4, abandoned: 10 } ms=21
+test the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.07s
+
+rc=0

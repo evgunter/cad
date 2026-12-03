@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar door=validate Interval solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar door=validate Interval solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 374, violated: 0, within: 0, refused: 0, splits: 371, outside: 84, certified: 84, by_kind: 2, abandoned: 0 } ms=1317
+TMPGATE test=tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 609, violated: 0, within: 0, refused: 0, splits: 606, outside: 128, certified: 115, by_kind: 2, abandoned: 0 } ms=2526
+TMPGATE test=tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 418, violated: 0, within: 0, refused: 0, splits: 415, outside: 100, certified: 60, by_kind: 2, abandoned: 0 } ms=1042
+test tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 5.00s
+
+rc=0

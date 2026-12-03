@@ -1,0 +1,18 @@
+
+running 1 test
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(2v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 282, violated: 0, within: 0, refused: 0, splits: 260, outside: 0, certified: 82, by_kind: 8, abandoned: 0 } ms=1589
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 290, violated: 0, within: 0, refused: 0, splits: 268, outside: 8, certified: 82, by_kind: 8, abandoned: 0 } ms=2612
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 91, violated: 0, within: 0, refused: 0, splits: 88, outside: 4, certified: 24, by_kind: 2, abandoned: 0 } ms=1221
+TMPGATE test=holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding door=validate f64 solid=SolidKey(2v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 91, violated: 0, within: 0, refused: 0, splits: 88, outside: 4, certified: 24, by_kind: 2, abandoned: 0 } ms=982
+test holdings_of_a_sunk_boss::every_op_over_cut_in_balls_reads_every_holding ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 6.59s
+
+rc=0

@@ -1,0 +1,22 @@
+
+running 1 test
+TMPGATE test=review_contact_edge_must_carry_r2_probes::r2_a_sphere_support_toward_osculation_never_reaches_the_rule door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 9, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 4, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=review_contact_edge_must_carry_r2_probes::r2_a_sphere_support_toward_osculation_never_reaches_the_rule door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 9, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 4, by_kind: 4, abandoned: 0 } ms=10
+TMPGATE test=review_contact_edge_must_carry_r2_probes::r2_a_sphere_support_toward_osculation_never_reaches_the_rule door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 13, discharged: 708, violated: 0, within: 0, refused: 0, splits: 695, outside: 56, certified: 140, by_kind: 5, abandoned: 0 } ms=977
+TMPGATE test=review_contact_edge_must_carry_r2_probes::r2_a_sphere_support_toward_osculation_never_reaches_the_rule door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 13, discharged: 283, violated: 0, within: 0, refused: 0, splits: 270, outside: 12, certified: 46, by_kind: 5, abandoned: 0 } ms=382
+dome (sphere support, R = 1), equator rim:
+  r = 0.1: closed form 4.5000e-2 — BUILT (2 contact edges, min margin 4.5000e-2, verdicts all JetDeterminate)
+  r = 0.25: closed form 9.3750e-2 — BUILT (2 contact edges, min margin 9.3750e-2, verdicts all JetDeterminate)
+  r = 0.4: closed form 1.2000e-1 — REFUSED FaceClearanceUncertified
+  r = 0.5: closed form 1.2500e-1 — REFUSED BallDoesNotFit
+  r = 0.6: closed form 1.2000e-1 — REFUSED BallDoesNotFit
+  r = 0.75: closed form 9.3750e-2 — REFUSED BallDoesNotFit
+  r = 0.9: closed form 4.5000e-2 — REFUSED BallDoesNotFit
+  r = 0.95: closed form 2.3750e-2 — REFUSED BallDoesNotFit
+  r = 0.99: closed form 4.9500e-3 — REFUSED BallDoesNotFit
+
+test review_contact_edge_must_carry_r2_probes::r2_a_sphere_support_toward_osculation_never_reaches_the_rule ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.43s
+
+rc=0

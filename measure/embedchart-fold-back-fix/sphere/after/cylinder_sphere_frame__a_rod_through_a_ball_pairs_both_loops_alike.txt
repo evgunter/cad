@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 328, violated: 0, within: 0, refused: 0, splits: 319, outside: 0, certified: 116, by_kind: 4, abandoned: 0 } ms=80
+TMPGATE test=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 328, violated: 0, within: 0, refused: 0, splits: 319, outside: 0, certified: 116, by_kind: 4, abandoned: 0 } ms=56
+test cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.36s
+
+rc=0

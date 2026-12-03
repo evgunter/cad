@@ -1,0 +1,17 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 9, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 4, by_kind: 5, abandoned: 8 } ms=35
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 32, discharged: 13, violated: 0, within: 0, refused: 1, splits: 16, outside: 0, certified: 4, by_kind: 9, abandoned: 34 } ms=29
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 9, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 4, by_kind: 5, abandoned: 8 } ms=34
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 20, discharged: 91, violated: 0, within: 0, refused: 0, splits: 71, outside: 24, certified: 18, by_kind: 6, abandoned: 0 } ms=68
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 32, discharged: 13, violated: 0, within: 0, refused: 1, splits: 16, outside: 0, certified: 4, by_kind: 9, abandoned: 34 } ms=28
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 138, violated: 0, within: 0, refused: 0, splits: 101, outside: 16, certified: 65, by_kind: 10, abandoned: 0 } ms=162
+test a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.42s
+
+rc=0

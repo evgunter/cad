@@ -1,0 +1,9 @@
+
+running 1 test
+[torax-interval] the lune's upper rim corner: ρ ∈ [0.07071067811865411, 0.07071067811865536] (width 0.0000000000000012490009027033011), h ∈ [0.23979157616563548, 0.23979157616563657] (width 0.0000000000000010824674490095276)
+[torax-interval] the lune's lower rim corner: ρ ∈ [0.07071067811865393, 0.07071067811865556] (width 0.0000000000000016237011735142914), h ∈ [-0.23979157616563657, -0.23979157616563548] (width 0.0000000000000010824674490095276)
+test torax_interval::interval_the_sphere_lune_rim_encloses_its_corners ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.01s
+
+rc=0

@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=222
+TMPGATE test=torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=233
+TMPGATE test=torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=228
+TMPGATE test=torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 17, discharged: 903, violated: 0, within: 0, refused: 0, splits: 886, outside: 276, certified: 66, by_kind: 6, abandoned: 0 } ms=543
+TMPGATE test=torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 17, discharged: 903, violated: 0, within: 0, refused: 0, splits: 886, outside: 276, certified: 66, by_kind: 6, abandoned: 0 } ms=372
+test torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.62s
+
+rc=0

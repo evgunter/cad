@@ -1,0 +1,7 @@
+
+running 1 test
+test blend_ball_side_bits::the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

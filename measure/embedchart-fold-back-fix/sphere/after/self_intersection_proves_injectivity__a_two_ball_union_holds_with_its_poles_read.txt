@@ -1,0 +1,18 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 12, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=6
+[selfx] the snowman: Holds CellReceipt { candidates: 3, discharged: 12, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } DischargeWidths { widest: Some(2.7712812921102046), narrowest: Some(2.4000000000000012), deepest: 4 } touching pairs = 1
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate Interval solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate Interval solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 12, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=6
+[selfx] the snowman at Interval: Holds CellReceipt { candidates: 3, discharged: 12, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } DischargeWidths { widest: Some(2.7712812921102055), narrowest: Some(2.4000000000000017), deepest: 4 } touching pairs = 1
+[snowman] f64 CellReceipt { candidates: 3, discharged: 12, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } | Interval CellReceipt { candidates: 3, discharged: 12, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 8, by_kind: 2, abandoned: 0 }
+test self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.07s
+
+rc=0

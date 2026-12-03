@@ -1,0 +1,21 @@
+
+running 1 test
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=5
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 1009, violated: 0, within: 0, refused: 0, splits: 994, outside: 256, certified: 4, by_kind: 6, abandoned: 0 } ms=83
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 1009, violated: 0, within: 0, refused: 0, splits: 994, outside: 256, certified: 4, by_kind: 6, abandoned: 0 } ms=89
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 1009, violated: 0, within: 0, refused: 0, splits: 994, outside: 256, certified: 4, by_kind: 6, abandoned: 0 } ms=123
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 1009, violated: 0, within: 0, refused: 0, splits: 994, outside: 256, certified: 4, by_kind: 6, abandoned: 0 } ms=105
+[r2] sphere-zone vase sealed: 2 shells, 1 outer, 1 solids, 8 pcurve rows
+[r2] vase top cap faces: 1
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=6
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 12, discharged: 509, violated: 0, within: 0, refused: 0, splits: 497, outside: 128, certified: 4, by_kind: 5, abandoned: 0 } ms=86
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 12, discharged: 509, violated: 0, within: 0, refused: 0, splits: 497, outside: 128, certified: 4, by_kind: 5, abandoned: 0 } ms=85
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 12, discharged: 509, violated: 0, within: 0, refused: 0, splits: 497, outside: 128, certified: 4, by_kind: 5, abandoned: 0 } ms=85
+TMPGATE test=shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 12, discharged: 509, violated: 0, within: 0, refused: 0, splits: 497, outside: 128, certified: 4, by_kind: 5, abandoned: 0 } ms=85
+[r2] sphere-zone vase opened: 1 shells, 1 outer, 1 solids, 8 pcurve rows
+test shell9_r2_probes::r2_e2e_sphere_zone_vase_hollowed_then_opened ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.87s
+
+rc=0

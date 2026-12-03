@@ -1,0 +1,13 @@
+
+running 1 test
+TMPGATE test=tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 243, violated: 0, within: 0, refused: 0, splits: 240, outside: 11, certified: 52, by_kind: 2, abandoned: 0 } ms=1490
+TMPGATE test=tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 243, violated: 0, within: 0, refused: 0, splits: 240, outside: 11, certified: 52, by_kind: 2, abandoned: 0 } ms=1145
+test tilted_sphere_pair::the_section_nearest_a_pole_splits_at_the_poles_joint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.65s
+
+rc=0

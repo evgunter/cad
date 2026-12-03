@@ -1,0 +1,15 @@
+
+running 1 test
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 334, violated: 0, within: 0, refused: 0, splits: 325, outside: 0, certified: 80, by_kind: 4, abandoned: 0 } ms=571
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 172, violated: 0, within: 0, refused: 0, splits: 163, outside: 0, certified: 56, by_kind: 4, abandoned: 0 } ms=54
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 170, violated: 0, within: 0, refused: 0, splits: 161, outside: 0, certified: 56, by_kind: 4, abandoned: 0 } ms=83
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 458, violated: 0, within: 0, refused: 0, splits: 437, outside: 0, certified: 120, by_kind: 7, abandoned: 0 } ms=716
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 140, violated: 0, within: 0, refused: 0, splits: 131, outside: 0, certified: 46, by_kind: 4, abandoned: 0 } ms=436
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 140, violated: 0, within: 0, refused: 0, splits: 131, outside: 0, certified: 46, by_kind: 4, abandoned: 0 } ms=475
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Crosses(Crossing { faces: (FaceKey(3v1), FaceKey(6v3)), stations: [(0.43129859560575706, 2.8673663278780244), (0.444852440385287, 0.6412875951919955)], distance: 2.306386460764446e-15 }) receipt=CellReceipt { candidates: 23, discharged: 7, violated: 1, within: 0, refused: 0, splits: 7, outside: 0, certified: 0, by_kind: 7, abandoned: 22 } ms=58
+TMPGATE test=germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 59, violated: 0, within: 0, refused: 0, splits: 50, outside: 0, certified: 26, by_kind: 4, abandoned: 0 } ms=228
+test germ_tilted_rod::the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.88s
+
+rc=0

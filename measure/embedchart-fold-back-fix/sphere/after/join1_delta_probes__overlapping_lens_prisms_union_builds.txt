@@ -1,0 +1,19 @@
+
+running 1 test
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 68, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 28, by_kind: 4, abandoned: 0 } ms=21
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 68, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 28, by_kind: 4, abandoned: 0 } ms=22
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 58, by_kind: 4, abandoned: 0 } ms=47
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 58, by_kind: 4, abandoned: 0 } ms=36
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+[lens] OK SOUND t2=true t3p=true cert=true operand=true v=0.856194490 want=0.856194490 samekey=0 coplanar=0 zero=0
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 58, by_kind: 4, abandoned: 0 } ms=35
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 58, by_kind: 4, abandoned: 0 } ms=35
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 154, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 58, by_kind: 4, abandoned: 0 } ms=37
+TMPGATE test=join1_delta_probes::overlapping_lens_prisms_union_builds door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+test join1_delta_probes::overlapping_lens_prisms_union_builds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.30s
+
+rc=0

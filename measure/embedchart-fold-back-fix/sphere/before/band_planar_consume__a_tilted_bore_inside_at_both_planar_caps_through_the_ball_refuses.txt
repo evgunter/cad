@@ -1,0 +1,13 @@
+
+running 1 test
+TMPGATE test=band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(3v1), b: FaceKey(4v1) }) receipt=CellReceipt { candidates: 9, discharged: 25157, violated: 0, within: 0, refused: 1, splits: 65527, outside: 17, certified: 9640, by_kind: 4, abandoned: 40378 } ms=9582
+TMPGATE test=band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(3v1), b: FaceKey(4v1) }) receipt=CellReceipt { candidates: 9, discharged: 25157, violated: 0, within: 0, refused: 1, splits: 65527, outside: 17, certified: 9640, by_kind: 4, abandoned: 40378 } ms=9555
+TMPGATE test=band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(9v3), b: FaceKey(11v3) }) receipt=CellReceipt { candidates: 25, discharged: 27662, violated: 0, within: 0, refused: 1, splits: 65511, outside: 0, certified: 6154, by_kind: 8, abandoned: 37873 } ms=8725
+TMPGATE test=band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(9v3), b: FaceKey(11v3) }) receipt=CellReceipt { candidates: 25, discharged: 27662, violated: 0, within: 0, refused: 1, splits: 65511, outside: 0, certified: 6154, by_kind: 8, abandoned: 37873 } ms=8565
+test band_planar_consume::a_tilted_bore_inside_at_both_planar_caps_through_the_ball_refuses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 36.51s
+
+rc=0

@@ -1,0 +1,15 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 31, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 136, violated: 0, within: 0, refused: 0, splits: 133, outside: 16, certified: 40, by_kind: 2, abandoned: 0 } ms=864
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 136, violated: 0, within: 0, refused: 0, splits: 133, outside: 16, certified: 40, by_kind: 2, abandoned: 0 } ms=914
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 31, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 115, violated: 0, within: 0, refused: 0, splits: 109, outside: 28, certified: 38, by_kind: 3, abandoned: 0 } ms=372
+[selfx] the larger cap: Holds CellReceipt { candidates: 6, discharged: 115, violated: 0, within: 0, refused: 0, splits: 109, outside: 28, certified: 38, by_kind: 3, abandoned: 0 } DischargeWidths { widest: Some(2.4494897427831783), narrowest: Some(1.042010766559975), deepest: 10 } touching pairs = 3
+test self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.74s
+
+rc=0

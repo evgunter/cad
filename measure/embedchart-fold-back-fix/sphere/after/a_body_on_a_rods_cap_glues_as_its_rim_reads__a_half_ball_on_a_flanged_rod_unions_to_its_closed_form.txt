@@ -1,0 +1,13 @@
+
+running 1 test
+TMPGATE test=a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 10, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 4, by_kind: 5, abandoned: 0 } ms=10
+TMPGATE test=a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 10, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 4, by_kind: 5, abandoned: 0 } ms=10
+TMPGATE test=a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=89
+TMPGATE test=a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=81
+TMPGATE test=a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 884, violated: 0, within: 0, refused: 0, splits: 869, outside: 296, certified: 24, by_kind: 6, abandoned: 0 } ms=271
+TMPGATE test=a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 884, violated: 0, within: 0, refused: 0, splits: 869, outside: 296, certified: 24, by_kind: 6, abandoned: 0 } ms=299
+test a_body_on_a_rods_cap_glues_as_its_rim_reads::a_half_ball_on_a_flanged_rod_unions_to_its_closed_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.83s
+
+rc=0

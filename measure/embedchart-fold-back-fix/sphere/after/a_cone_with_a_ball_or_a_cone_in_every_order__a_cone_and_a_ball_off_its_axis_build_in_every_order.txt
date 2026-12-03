@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=2
+TMPGATE test=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=2
+TMPGATE test=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+test a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order has been running for over 60 seconds
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(4v5)
+TMPGATE test=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v5), shared: Edge(EdgeKey(7v1)), arm: Departure }) receipt=CellReceipt { candidates: 5, discharged: 868, violated: 0, within: 0, refused: 1, splits: 870, outside: 51, certified: 116, by_kind: 3, abandoned: 6 } ms=254609
+rc=124

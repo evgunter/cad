@@ -1,0 +1,16 @@
+
+running 1 test
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 42, violated: 0, within: 0, refused: 0, splits: 33, outside: 0, certified: 22, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 42, violated: 0, within: 0, refused: 0, splits: 33, outside: 0, certified: 22, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 19, violated: 0, within: 0, refused: 0, splits: 5, outside: 0, certified: 10, by_kind: 5, abandoned: 0 } ms=13
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(2v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 43, violated: 0, within: 0, refused: 0, splits: 21, outside: 0, certified: 21, by_kind: 7, abandoned: 0 } ms=18
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 42, violated: 0, within: 0, refused: 0, splits: 33, outside: 0, certified: 22, by_kind: 4, abandoned: 0 } ms=17
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 42, violated: 0, within: 0, refused: 0, splits: 33, outside: 0, certified: 22, by_kind: 4, abandoned: 0 } ms=21
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 19, violated: 0, within: 0, refused: 0, splits: 5, outside: 0, certified: 10, by_kind: 5, abandoned: 0 } ms=17
+TMPGATE test=cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts door=validate f64 solid=SolidKey(2v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 43, violated: 0, within: 0, refused: 0, splits: 21, outside: 0, certified: 22, by_kind: 7, abandoned: 0 } ms=19
+test cross_solid_apart::a_lens_through_a_blocks_corner_leaves_two_pieces_the_census_parts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.23s
+
+rc=0

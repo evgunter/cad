@@ -1,0 +1,12 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 8, violated: 0, within: 0, refused: 1, splits: 5, outside: 0, certified: 3, by_kind: 5, abandoned: 10 } ms=12
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 8, violated: 0, within: 0, refused: 1, splits: 5, outside: 0, certified: 3, by_kind: 5, abandoned: 10 } ms=12
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 20, discharged: 4936, violated: 0, within: 0, refused: 0, splits: 4916, outside: 1526, certified: 34, by_kind: 6, abandoned: 0 } ms=388
+test a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.44s
+
+rc=0

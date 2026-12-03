@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=sf2b_axial::the_sphere_zone_vase_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=4
+TMPGATE test=sf2b_axial::the_sphere_zone_vase_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=4
+TMPGATE test=sf2b_axial::the_sphere_zone_vase_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 481, violated: 0, within: 0, refused: 0, splits: 466, outside: 176, certified: 4, by_kind: 6, abandoned: 0 } ms=46
+TMPGATE test=sf2b_axial::the_sphere_zone_vase_hollows_to_its_closed_form door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 15, discharged: 481, violated: 0, within: 0, refused: 0, splits: 466, outside: 176, certified: 4, by_kind: 6, abandoned: 0 } ms=45
+[axial] the sphere-zone vase: wall volume 0.0005293032666532485
+test sf2b_axial::the_sphere_zone_vase_hollows_to_its_closed_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.12s
+
+rc=0

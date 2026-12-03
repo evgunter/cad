@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=reach_split_gate_per_face::a_one_band_sphere_faces_cover_is_its_zone_not_the_ball door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 41, violated: 0, within: 0, refused: 0, splits: 35, outside: 4, certified: 13, by_kind: 3, abandoned: 0 } ms=17
+TMPGATE test=reach_split_gate_per_face::a_one_band_sphere_faces_cover_is_its_zone_not_the_ball door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=16
+test reach_split_gate_per_face::a_one_band_sphere_faces_cover_is_its_zone_not_the_ball ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.05s
+
+rc=0

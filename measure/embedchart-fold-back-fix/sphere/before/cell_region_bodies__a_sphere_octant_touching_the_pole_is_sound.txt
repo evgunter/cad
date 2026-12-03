@@ -1,0 +1,12 @@
+
+running 1 test
+=== revolve fixture: quarter-disc+90 (theta = Some(1.5707963267948966)) ===
+  quarter-disc+90/wall/FaceKey(3v1) [sphere]: cells=576 inside=38 outside=454 VIOLATIONS=0 (401.3 µs/cell)
+  quarter-disc+90/wall/FaceKey(4v1) [plane]: cells=576 inside=146 outside=366 VIOLATIONS=0 (163.5 µs/cell)
+  quarter-disc+90/cap/FaceKey(1v1) [plane]: cells=576 inside=146 outside=366 VIOLATIONS=0 (173.9 µs/cell)
+  quarter-disc+90/cap/FaceKey(2v1) [plane]: cells=576 inside=146 outside=366 VIOLATIONS=0 (163.1 µs/cell)
+test cell_region_bodies::a_sphere_octant_touching_the_pole_is_sound ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.53s
+
+rc=0

@@ -1,0 +1,8 @@
+
+running 1 test
+corner_ball far from the origin at Interval, widest: 2.89 ulps of |p| + r/det²
+test blend_arms_centre_placement::corner_ball_far_from_the_origin_enclosure_is_narrow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

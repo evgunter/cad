@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 85, violated: 0, within: 0, refused: 0, splits: 66, outside: 0, certified: 34, by_kind: 6, abandoned: 0 } ms=579
+TMPGATE test=review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 85, violated: 0, within: 0, refused: 0, splits: 66, outside: 0, certified: 34, by_kind: 6, abandoned: 0 } ms=355
+TMPGATE test=review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+TMPGATE test=review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 698, violated: 0, within: 0, refused: 0, splits: 691, outside: 56, certified: 138, by_kind: 4, abandoned: 0 } ms=1585
+test review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.63s
+
+rc=0

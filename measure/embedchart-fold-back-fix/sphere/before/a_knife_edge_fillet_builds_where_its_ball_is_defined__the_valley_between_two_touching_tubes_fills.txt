@@ -1,0 +1,14 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v1), b: FaceKey(6v1), shared: Edge(EdgeKey(9v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(6v1), shared: Edge(EdgeKey(9v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 22, discharged: 11, violated: 0, within: 0, refused: 1, splits: 9, outside: 0, certified: 4, by_kind: 7, abandoned: 19 } ms=22
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(5v1), b: FaceKey(6v1), shared: Edge(EdgeKey(9v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(6v1), shared: Edge(EdgeKey(9v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 22, discharged: 11, violated: 0, within: 0, refused: 1, splits: 9, outside: 0, certified: 4, by_kind: 7, abandoned: 19 } ms=18
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 560, violated: 0, within: 0, refused: 0, splits: 533, outside: 50, certified: 205, by_kind: 8, abandoned: 0 } ms=105
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 125, violated: 0, within: 0, refused: 0, splits: 98, outside: 8, certified: 59, by_kind: 8, abandoned: 0 } ms=53
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 27, discharged: 125, violated: 0, within: 0, refused: 0, splits: 98, outside: 8, certified: 59, by_kind: 8, abandoned: 0 } ms=54
+test a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.73s
+
+rc=0

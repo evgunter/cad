@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=review_arms3_r1_probes::an_oversized_ball_on_the_lentil_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 3, by_kind: 3, abandoned: 0 } ms=17
+TMPGATE test=review_arms3_r1_probes::an_oversized_ball_on_the_lentil_refuses_typed door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 6, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 3, by_kind: 3, abandoned: 0 } ms=21
+test review_arms3_r1_probes::an_oversized_ball_on_the_lentil_refuses_typed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.07s
+
+rc=0

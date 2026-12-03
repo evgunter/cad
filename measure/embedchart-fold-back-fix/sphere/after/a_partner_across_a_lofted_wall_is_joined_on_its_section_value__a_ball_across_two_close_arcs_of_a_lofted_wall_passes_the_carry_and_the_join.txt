@@ -1,0 +1,437 @@
+
+running 1 test
+TMPGATE test=a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 1008, violated: 0, within: 0, refused: 0, splits: 990, outside: 0, certified: 336, by_kind: 2, abandoned: 0 } ms=133
+TMPGATE test=a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 1008, violated: 0, within: 0, refused: 0, splits: 990, outside: 0, certified: 336, by_kind: 2, abandoned: 0 } ms=134
+TMPGATE test=a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+test a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join has been running for over 60 seconds
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Reflex stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.3744467859455347, -1.1780972450961726))
+TMPREFUSE site=refuse depth=14 r=Uncertified { a: FaceKey(5v1), b: FaceKey(7v5), shared: Edge(EdgeKey(17v3)), arm: Departure }
+TMPGATE test=a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(7v5), shared: Edge(EdgeKey(17v3)), arm: Departure }) receipt=CellReceipt { candidates: 29, discharged: 1476, violated: 0, within: 0, refused: 1, splits: 1750, outside: 135, certified: 340, by_kind: 3, abandoned: 302 } ms=72868
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 3.1415926535897936), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 3.1415926535897936), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.5707963267948968, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.5707963267948968, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.7488935718910694, 3.1415926535897936), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.5707963267948968))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.7488935718910694, 3.1415926535897936), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.5707963267948968))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((-5e-324, 0.3926990816987242), (-1.1780972450961726, -0.7853981633974484))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.5707963267948968, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((-5e-324, 0.3926990816987242), (0.7853981633974484, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.5707963267948968))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.3744467859455347, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.1780972450961726, -0.9817477042468106))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.3744467859455347, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (0.9817477042468106, 1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.3744467859455347))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.3744467859455347))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((1.9634954084936211, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.7488935718910694), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.3926990816987242, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.3926990816987242, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 1.1780972450961726), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 0.9817477042468106), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 0.9817477042468106), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 0.9817477042468106), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 0.9817477042468106), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.1598449493429834, 2.3561944901923453), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=false cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=true cell=((2.3561944901923453, 2.552544031041707), (1.1780972450961726, 1.2762720155208536))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPHULL outside the columns
+TMPRPE face=FaceKey(7v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((0.5890486225480863, 0.7853981633974484), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 0.9817477042468106), (-1.2762720155208536, -1.1780972450961726))
+TMPRPE face=FaceKey(7v5) column=U leaves=Face stays=true run=false beside=0 onward=true cell=((0.7853981633974484, 0.9817477042468106), (-1.2762720155208536, -1.1780972450961726))
+rc=124

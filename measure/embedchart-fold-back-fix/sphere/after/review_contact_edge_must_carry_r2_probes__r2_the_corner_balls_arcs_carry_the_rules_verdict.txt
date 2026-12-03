@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=review_contact_edge_must_carry_r2_probes::r2_the_corner_balls_arcs_carry_the_rules_verdict door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=review_contact_edge_must_carry_r2_probes::r2_the_corner_balls_arcs_carry_the_rules_verdict door=validate f64 solid=SolidKey(1v1) faces=26 verdict=Embedded receipt=CellReceipt { candidates: 122, discharged: 1271, violated: 0, within: 0, refused: 0, splits: 1149, outside: 76, certified: 460, by_kind: 26, abandoned: 0 } ms=467
+test review_contact_edge_must_carry_r2_probes::r2_the_corner_balls_arcs_carry_the_rules_verdict ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.51s
+
+rc=0

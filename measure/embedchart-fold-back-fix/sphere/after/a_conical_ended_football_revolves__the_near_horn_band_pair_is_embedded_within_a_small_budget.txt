@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=39
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=39
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=38
+test a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.26s
+
+rc=0

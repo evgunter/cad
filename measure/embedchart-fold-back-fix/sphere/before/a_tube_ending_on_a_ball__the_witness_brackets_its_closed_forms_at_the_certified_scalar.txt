@@ -1,0 +1,15 @@
+
+running 1 test
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=18
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 118, violated: 0, within: 0, refused: 0, splits: 115, outside: 0, certified: 54, by_kind: 2, abandoned: 0 } ms=87
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 118, violated: 0, within: 0, refused: 0, splits: 115, outside: 0, certified: 54, by_kind: 2, abandoned: 0 } ms=105
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=13
+test a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.92s
+
+rc=0

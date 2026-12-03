@@ -1,0 +1,14 @@
+
+running 1 test
+TMPGATE test=a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=3
+TMPGATE test=a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 328, violated: 0, within: 0, refused: 0, splits: 319, outside: 0, certified: 116, by_kind: 4, abandoned: 0 } ms=84
+TMPGATE test=a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 328, violated: 0, within: 0, refused: 0, splits: 319, outside: 0, certified: 116, by_kind: 4, abandoned: 0 } ms=97
+TMPREFUSE site=refuse depth=7 r=Uncertified { a: FaceKey(2v1), b: FaceKey(3v3), shared: Edge(EdgeKey(9v1)), arm: Departure }
+TMPGATE test=a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v3), shared: Edge(EdgeKey(9v1)), arm: Departure }) receipt=CellReceipt { candidates: 17, discharged: 79, violated: 0, within: 0, refused: 1, splits: 126, outside: 0, certified: 20, by_kind: 7, abandoned: 63 } ms=5156
+locus (reads, derivations) (40, 12); rows (8, 14)
+test a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 16.12s
+
+rc=0

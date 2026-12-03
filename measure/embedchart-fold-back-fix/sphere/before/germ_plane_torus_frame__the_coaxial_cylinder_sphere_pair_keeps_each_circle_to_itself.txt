@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=germ_plane_torus_frame::the_coaxial_cylinder_sphere_pair_keeps_each_circle_to_itself door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 152, violated: 0, within: 0, refused: 0, splits: 143, outside: 0, certified: 56, by_kind: 4, abandoned: 0 } ms=118
+TMPGATE test=germ_plane_torus_frame::the_coaxial_cylinder_sphere_pair_keeps_each_circle_to_itself door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 152, violated: 0, within: 0, refused: 0, splits: 143, outside: 0, certified: 56, by_kind: 4, abandoned: 0 } ms=40
+TMPGATE test=germ_plane_torus_frame::the_coaxial_cylinder_sphere_pair_keeps_each_circle_to_itself door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=germ_plane_torus_frame::the_coaxial_cylinder_sphere_pair_keeps_each_circle_to_itself door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+test germ_plane_torus_frame::the_coaxial_cylinder_sphere_pair_keeps_each_circle_to_itself ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.21s
+
+rc=0

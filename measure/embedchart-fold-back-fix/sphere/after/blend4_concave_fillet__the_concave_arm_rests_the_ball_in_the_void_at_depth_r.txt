@@ -1,0 +1,7 @@
+
+running 1 test
+test blend4_concave_fillet::the_concave_arm_rests_the_ball_in_the_void_at_depth_r ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.01s
+
+rc=0

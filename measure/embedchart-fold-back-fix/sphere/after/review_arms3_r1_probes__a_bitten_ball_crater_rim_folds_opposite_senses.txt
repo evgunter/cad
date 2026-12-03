@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=review_arms3_r1_probes::a_bitten_ball_crater_rim_folds_opposite_senses door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 4093, violated: 0, within: 0, refused: 0, splits: 4087, outside: 210, certified: 226, by_kind: 3, abandoned: 0 } ms=2027
+TMPGATE test=review_arms3_r1_probes::a_bitten_ball_crater_rim_folds_opposite_senses door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 4093, violated: 0, within: 0, refused: 0, splits: 4087, outside: 210, certified: 226, by_kind: 3, abandoned: 0 } ms=1745
+TMPGATE test=review_arms3_r1_probes::a_bitten_ball_crater_rim_folds_opposite_senses door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 3174, violated: 0, within: 0, refused: 0, splits: 3165, outside: 842, certified: 386, by_kind: 4, abandoned: 0 } ms=942
+test review_arms3_r1_probes::a_bitten_ball_crater_rim_folds_opposite_senses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 4.79s
+
+rc=0

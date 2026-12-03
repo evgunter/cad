@@ -1,0 +1,7 @@
+
+running 1 test
+test trimmed_sphere_aims::probe_trimmed_sphere_aims ... ignored, probe: run by hand
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

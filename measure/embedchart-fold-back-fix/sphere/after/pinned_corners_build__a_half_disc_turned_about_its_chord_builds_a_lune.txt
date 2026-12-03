@@ -1,0 +1,8 @@
+
+running 1 test
+TMPGATE test=pinned_corners_build::a_half_disc_turned_about_its_chord_builds_a_lune door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Crosses(Crossing { faces: (FaceKey(3v1), FaceKey(3v1)), stations: [(0.0, 0.0), (0.0, 0.75)], distance: 0.0 }) receipt=CellReceipt { candidates: 10, discharged: 71, violated: 1, within: 0, refused: 0, splits: 198, outside: 0, certified: 29, by_kind: 2, abandoned: 136 } ms=271
+test pinned_corners_build::a_half_disc_turned_about_its_chord_builds_a_lune ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.58s
+
+rc=0

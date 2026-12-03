@@ -1,0 +1,19 @@
+
+running 1 test
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=564
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=585
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=605
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=561
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=467
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=587
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=579
+TMPGATE test=tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 339, violated: 0, within: 0, refused: 0, splits: 336, outside: 57, certified: 50, by_kind: 2, abandoned: 0 } ms=696
+test tilted_sphere_pair::a_section_near_a_pole_meshes_at_every_delta ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 4.90s
+
+rc=0

@@ -1,0 +1,11 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=two_wedge_ends_on_one_line::a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 9, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 4, by_kind: 5, abandoned: 8 } ms=22
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=two_wedge_ends_on_one_line::a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 9, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 4, by_kind: 5, abandoned: 8 } ms=21
+test two_wedge_ends_on_one_line::a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.11s
+
+rc=0

@@ -1,0 +1,14 @@
+
+running 1 test
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 7, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 3, by_kind: 4, abandoned: 0 } ms=6
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 7, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 3, by_kind: 4, abandoned: 0 } ms=6
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 4811, violated: 0, within: 0, refused: 0, splits: 4801, outside: 1384, certified: 4, by_kind: 5, abandoned: 0 } ms=516
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 3435, violated: 0, within: 0, refused: 0, splits: 3425, outside: 952, certified: 4, by_kind: 5, abandoned: 0 } ms=361
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 2523, violated: 0, within: 0, refused: 0, splits: 2513, outside: 848, certified: 4, by_kind: 5, abandoned: 0 } ms=242
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 1717, violated: 0, within: 0, refused: 0, splits: 1707, outside: 704, certified: 4, by_kind: 5, abandoned: 0 } ms=168
+TMPGATE test=a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 1277, violated: 0, within: 0, refused: 0, splits: 1267, outside: 416, certified: 4, by_kind: 5, abandoned: 0 } ms=129
+test a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.52s
+
+rc=0

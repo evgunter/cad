@@ -1,0 +1,15 @@
+
+running 1 test
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Crosses(Crossing { faces: (FaceKey(1v1), FaceKey(9v3)), stations: [(-0.09951678756257627, -0.7071749493535707), (4.5711684884744015, -0.785494572391271)], distance: 1.0046789954275697e-15 }) receipt=CellReceipt { candidates: 21, discharged: 14813, violated: 1, within: 0, refused: 0, splits: 21887, outside: 4, certified: 99, by_kind: 7, abandoned: 7094 } ms=4604
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 147, violated: 0, within: 0, refused: 0, splits: 144, outside: 4, certified: 55, by_kind: 2, abandoned: 0 } ms=279
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 143, violated: 0, within: 0, refused: 0, splits: 140, outside: 17, certified: 48, by_kind: 2, abandoned: 0 } ms=1514
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(2v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 135, violated: 0, within: 0, refused: 0, splits: 132, outside: 4, certified: 53, by_kind: 2, abandoned: 0 } ms=292
+TMPGATE test=m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 1829, violated: 0, within: 0, refused: 0, splits: 1804, outside: 516, certified: 149, by_kind: 8, abandoned: 0 } ms=1922
+test m5_pr9c_sphere_doors::the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 8.74s
+
+rc=0

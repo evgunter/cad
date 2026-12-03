@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=a_conical_ended_football_revolves::a_football_revolved_part_way_measures_exact door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 141, violated: 0, within: 0, refused: 0, splits: 127, outside: 18, certified: 48, by_kind: 5, abandoned: 0 } ms=139
+TMPGATE test=a_conical_ended_football_revolves::a_football_revolved_part_way_measures_exact door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 127, violated: 0, within: 0, refused: 0, splits: 113, outside: 14, certified: 46, by_kind: 5, abandoned: 0 } ms=49
+TMPGATE test=a_conical_ended_football_revolves::a_football_revolved_part_way_measures_exact door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 735, violated: 0, within: 0, refused: 0, splits: 721, outside: 57, certified: 171, by_kind: 5, abandoned: 0 } ms=786
+TMPGATE test=a_conical_ended_football_revolves::a_football_revolved_part_way_measures_exact door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 710, violated: 0, within: 0, refused: 0, splits: 696, outside: 56, certified: 164, by_kind: 5, abandoned: 0 } ms=394
+TMPGATE test=a_conical_ended_football_revolves::a_football_revolved_part_way_measures_exact door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 29, discharged: 215, violated: 0, within: 0, refused: 0, splits: 186, outside: 17, certified: 52, by_kind: 8, abandoned: 0 } ms=244
+test a_conical_ended_football_revolves::a_football_revolved_part_way_measures_exact ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.67s
+
+rc=0

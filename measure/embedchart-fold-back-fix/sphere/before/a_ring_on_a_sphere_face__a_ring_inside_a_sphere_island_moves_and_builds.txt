@@ -1,0 +1,18 @@
+
+running 1 test
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Embedded receipt=CellReceipt { candidates: 35, discharged: 108, violated: 0, within: 0, refused: 0, splits: 73, outside: 0, certified: 41, by_kind: 11, abandoned: 0 } ms=4
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=13 verdict=Embedded receipt=CellReceipt { candidates: 46, discharged: 1392, violated: 0, within: 0, refused: 0, splits: 1346, outside: 476, certified: 95, by_kind: 13, abandoned: 0 } ms=1034
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=13 verdict=Embedded receipt=CellReceipt { candidates: 46, discharged: 1379, violated: 0, within: 0, refused: 0, splits: 1333, outside: 474, certified: 95, by_kind: 13, abandoned: 0 } ms=1448
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Embedded receipt=CellReceipt { candidates: 38, discharged: 454, violated: 0, within: 0, refused: 0, splits: 416, outside: 24, certified: 107, by_kind: 12, abandoned: 0 } ms=1084
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 30, discharged: 1161, violated: 0, within: 0, refused: 0, splits: 1131, outside: 410, certified: 78, by_kind: 8, abandoned: 0 } ms=632
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 339, violated: 0, within: 0, refused: 0, splits: 317, outside: 10, certified: 86, by_kind: 7, abandoned: 0 } ms=733
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 339, violated: 0, within: 0, refused: 0, splits: 317, outside: 10, certified: 86, by_kind: 7, abandoned: 0 } ms=886
+test a_ring_on_a_sphere_face::a_ring_inside_a_sphere_island_moves_and_builds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 8.09s
+
+rc=0

@@ -1,0 +1,14 @@
+
+running 1 test
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=70
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=69
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=67
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=38
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=38
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=37
+TMPGATE test=a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 83, violated: 0, within: 0, refused: 0, splits: 78, outside: 0, certified: 24, by_kind: 3, abandoned: 0 } ms=38
+test a_conical_ended_football_revolves::the_near_horn_ladder_reads_its_band ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.47s
+
+rc=0

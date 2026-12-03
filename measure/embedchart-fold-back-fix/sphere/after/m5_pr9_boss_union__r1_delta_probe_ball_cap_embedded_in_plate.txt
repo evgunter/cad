@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=m5_pr9_boss_union::r1_delta_probe_ball_cap_embedded_in_plate door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_pr9_boss_union::r1_delta_probe_ball_cap_embedded_in_plate door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+ball-cap-in-plate verdict: Err([CensusUndecidable { a: Face(FaceKey(7v1)), b: Face(FaceKey(2v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts until their bounding boxes no longer overlap", reason: MayOverlap }, CensusUndecidable { a: Solid(SolidKey(1v1)), b: Solid(SolidKey(2v1)), what: "another finding left their boundaries unchecked, and this one cannot be decided until that is resolved. Recourse: resolve that finding first", reason: MayOverlap }])
+test m5_pr9_boss_union::r1_delta_probe_ball_cap_embedded_in_plate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.05s
+
+rc=0

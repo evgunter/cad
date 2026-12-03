@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_revolved_ball_holds_only_after_it_splits door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+[rimscalar] the one-face ball: f64 Holds CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } cornered = 0 | Interval Holds CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } cornered = 0
+TMPGATE test=self_intersection_proves_injectivity::a_revolved_ball_holds_only_after_it_splits door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+[selfx] the two lunes: Holds CellReceipt { candidates: 3, discharged: 164, violated: 0, within: 0, refused: 0, splits: 161, outside: 0, certified: 68, by_kind: 2, abandoned: 0 } DischargeWidths { widest: Some(3.4641016151377544), narrowest: Some(0.4167583765014844), deepest: 14 } touching pairs = 1
+test self_intersection_proves_injectivity::a_revolved_ball_holds_only_after_it_splits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.21s
+
+rc=0

@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=review_arms2_r1_probes::a_cylinder_sphere_rim_fillets_to_r_minus_r_exactly door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 13, discharged: 13, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 5, by_kind: 5, abandoned: 0 } ms=22
+TMPGATE test=review_arms2_r1_probes::a_cylinder_sphere_rim_fillets_to_r_minus_r_exactly door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 13, discharged: 13, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 5, by_kind: 5, abandoned: 0 } ms=22
+TMPGATE test=review_arms2_r1_probes::a_cylinder_sphere_rim_fillets_to_r_minus_r_exactly door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 17, discharged: 17, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 6, by_kind: 6, abandoned: 0 } ms=24
+test review_arms2_r1_probes::a_cylinder_sphere_rim_fillets_to_r_minus_r_exactly ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.15s
+
+rc=0

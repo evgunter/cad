@@ -1,0 +1,11 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Edge(EdgeKey(6v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 14, discharged: 9, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 4, by_kind: 5, abandoned: 8 } ms=21
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 32, discharged: 13, violated: 0, within: 0, refused: 1, splits: 16, outside: 0, certified: 4, by_kind: 9, abandoned: 34 } ms=18
+test a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.07s
+
+rc=0

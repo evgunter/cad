@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=cross_solid_apart::a_skewer_through_a_ball_with_every_vertex_outside_refuses door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=cross_solid_apart::a_skewer_through_a_ball_with_every_vertex_outside_refuses door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=3
+TMPGATE test=cross_solid_apart::a_skewer_through_a_ball_with_every_vertex_outside_refuses door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=cross_solid_apart::a_skewer_through_a_ball_with_every_vertex_outside_refuses door=validate f64 solid=SolidKey(2v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 5, discharged: 5, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 3, abandoned: 0 } ms=2
+test cross_solid_apart::a_skewer_through_a_ball_with_every_vertex_outside_refuses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.01s
+
+rc=0

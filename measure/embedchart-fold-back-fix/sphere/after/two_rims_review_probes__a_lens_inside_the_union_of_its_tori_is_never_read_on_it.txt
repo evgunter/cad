@@ -1,0 +1,29 @@
+
+running 1 test
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=139
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=152
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=122
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=158
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=132
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=162
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=141
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=138
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=163
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=187
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+union vs lens A ∪ B: want Some(70.84173496322046), got Ok(Some(70.84173496322046))
+union vs lens A ∖ B: want Some(46.9352676759831), got Err("FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: \"a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there\" }")
+union vs lens B ∖ A: want None, got Ok(None)
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+union vs lens A ∩ B: want Some(23.906467287237362), got Ok(Some(23.906467287237362))
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=134
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=166
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=161
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 422, violated: 0, within: 0, refused: 0, splits: 419, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=142
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=168
+TMPGATE test=two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 442, violated: 0, within: 0, refused: 0, splits: 439, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=175
+test two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.54s
+
+rc=0

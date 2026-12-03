@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=verbs_pierce_r2_probes::r2_a_box_through_a_lens_cap_measures_the_all_arc_remainder door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 20, violated: 0, within: 0, refused: 0, splits: 11, outside: 0, certified: 8, by_kind: 4, abandoned: 0 } ms=11
+TMPGATE test=verbs_pierce_r2_probes::r2_a_box_through_a_lens_cap_measures_the_all_arc_remainder door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=verbs_pierce_r2_probes::r2_a_box_through_a_lens_cap_measures_the_all_arc_remainder door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Embedded receipt=CellReceipt { candidates: 34, discharged: 79, violated: 0, within: 0, refused: 0, splits: 45, outside: 0, certified: 28, by_kind: 9, abandoned: 0 } ms=19
+test verbs_pierce_r2_probes::r2_a_box_through_a_lens_cap_measures_the_all_arc_remainder ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.05s
+
+rc=0

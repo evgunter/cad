@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=302
+TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=329
+test self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement has been running for over 60 seconds
+TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=475
+test self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 131.46s
+
+rc=0

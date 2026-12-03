@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=a_pole_and_an_apex_join_nothing::a_spheres_poles_and_a_cones_apex_are_not_joinable door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_pole_and_an_apex_join_nothing::a_spheres_poles_and_a_cones_apex_are_not_joinable door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } ms=1
+TMPGATE test=a_pole_and_an_apex_join_nothing::a_spheres_poles_and_a_cones_apex_are_not_joinable door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+test a_pole_and_an_apex_join_nothing::a_spheres_poles_and_a_cones_apex_are_not_joinable ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.01s
+
+rc=0

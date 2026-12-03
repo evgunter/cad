@@ -1,0 +1,7 @@
+
+running 1 test
+test germ_interior_oval::the_oval_lens_is_well_above_the_rows_tolerance ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_two_arc_spheres_cavity_holds_across_its_poles door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+[selfx] the two-arc sphere's cavity: Holds CellReceipt { candidates: 3, discharged: 246, violated: 0, within: 0, refused: 0, splits: 243, outside: 40, certified: 54, by_kind: 2, abandoned: 0 } DischargeWidths { widest: Some(1.645448267190434), narrowest: Some(0.8014425799967446), deepest: 12 } touching pairs = 1
+test self_intersection_proves_injectivity::a_two_arc_spheres_cavity_holds_across_its_poles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.31s
+
+rc=0

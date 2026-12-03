@@ -1,0 +1,17 @@
+
+running 1 test
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 329, violated: 0, within: 0, refused: 0, splits: 326, outside: 20, certified: 71, by_kind: 2, abandoned: 0 } ms=598
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 337, violated: 0, within: 0, refused: 0, splits: 334, outside: 20, certified: 70, by_kind: 2, abandoned: 0 } ms=574
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 760, violated: 0, within: 0, refused: 0, splits: 757, outside: 145, certified: 114, by_kind: 2, abandoned: 0 } ms=3682
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 946, violated: 0, within: 0, refused: 0, splits: 943, outside: 181, certified: 129, by_kind: 2, abandoned: 0 } ms=2695
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 245, violated: 0, within: 0, refused: 0, splits: 242, outside: 55, certified: 66, by_kind: 2, abandoned: 0 } ms=1730
+TMPGATE test=a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 245, violated: 0, within: 0, refused: 0, splits: 242, outside: 55, certified: 66, by_kind: 2, abandoned: 0 } ms=1377
+test a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 10.72s
+
+rc=0

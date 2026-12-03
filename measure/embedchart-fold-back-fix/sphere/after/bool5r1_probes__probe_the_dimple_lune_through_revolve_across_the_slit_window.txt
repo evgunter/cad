@@ -1,0 +1,16 @@
+
+running 1 test
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(2v1)
+TMPGATE test=bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(2v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) receipt=CellReceipt { candidates: 20, discharged: 443, violated: 0, within: 0, refused: 1, splits: 427, outside: 93, certified: 100, by_kind: 6, abandoned: 3 } ms=360
+[bool5r1 control quarter turn] angle = 2pi - 4.71238898038469e0: tiers = (Ok(()), Ok(()), Ok(())); volume = Ok(30.10588239935099); exact = 3.010588239935098e1; with the lune at pi = 3.010483520179979e1
+[bool5r1 control quarter turn] rel to exact 2.360e-16, rel to the blind answer 3.479e-5
+[bool5r1 slit in the blind window] angle = 2pi - 5.999999608263806e-9: tiers = (Ok(()), Ok(()), Err(NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: SphereLoop { what: "props_sphere_loop_cusp" } } }] })); volume = Err(Face { face: FaceKey(3v1), source: SphereLoop { what: "props_sphere_loop_cusp" } }); exact = 1.204235294824079e2; with the lune at pi = 1.204256238775063e2
+[bool5r1 slit in the band] angle = 2pi - 2.999999981767587e-8: tiers = (Ok(()), Ok(()), Err(NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.000000006260523e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("props_sphere_loop_cusp") }, check: Exact } } }] })); volume = Err(Face { face: FaceKey(3v1), source: Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.000000006260523e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("props_sphere_loop_cusp") }, check: Exact } }); exact = 1.204235290224239e2; with the lune at pi = 1.204256234175063e2
+TMPGATE test=bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(2v1) }) receipt=CellReceipt { candidates: 20, discharged: 11405, violated: 0, within: 0, refused: 1, splits: 16116, outside: 1936, certified: 150, by_kind: 6, abandoned: 4730 } ms=2486
+[bool5r1 slit past the band] angle = 2pi - 4.999999996257998e-7: tiers = (Ok(()), Ok(()), Ok(())); volume = Ok(120.42352001440396); exact = 1.204235200144039e2; with the lune at pi = 1.204256144091730e2
+[bool5r1 slit past the band] rel to exact 2.360e-16, rel to the blind answer 1.739e-5
+test bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.88s
+
+rc=0

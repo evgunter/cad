@@ -1,0 +1,13 @@
+
+running 1 test
+TMPGATE test=the_football_revolves::a_football_cavity_revolves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 22, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 2, by_kind: 4, abandoned: 0 } ms=23
+TMPGATE test=the_football_revolves::a_football_cavity_revolves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 22, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 2, by_kind: 4, abandoned: 0 } ms=22
+TMPGATE test=the_football_revolves::a_football_cavity_revolves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 22, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 2, by_kind: 4, abandoned: 0 } ms=22
+TMPGATE test=the_football_revolves::a_football_cavity_revolves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 7, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 4, abandoned: 0 } ms=4
+TMPGATE test=the_football_revolves::a_football_cavity_revolves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 7, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 4, abandoned: 0 } ms=5
+TMPGATE test=the_football_revolves::a_football_cavity_revolves door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 7, discharged: 7, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 2, by_kind: 4, abandoned: 0 } ms=5
+test the_football_revolves::a_football_cavity_revolves ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.13s
+
+rc=0

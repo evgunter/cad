@@ -1,0 +1,17 @@
+
+running 1 test
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 292, violated: 0, within: 0, refused: 0, splits: 289, outside: 38, certified: 50, by_kind: 2, abandoned: 0 } ms=872
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 291, violated: 0, within: 0, refused: 0, splits: 288, outside: 38, certified: 50, by_kind: 2, abandoned: 0 } ms=830
+test carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.72s
+
+rc=0

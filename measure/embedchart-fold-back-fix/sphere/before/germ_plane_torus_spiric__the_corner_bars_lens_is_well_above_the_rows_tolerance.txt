@@ -1,0 +1,13 @@
+
+running 1 test
+TMPGATE test=germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 390, violated: 0, within: 0, refused: 0, splits: 387, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=540
+TMPGATE test=germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 390, violated: 0, within: 0, refused: 0, splits: 387, outside: 0, certified: 64, by_kind: 2, abandoned: 0 } ms=502
+test germ_plane_torus_spiric::the_corner_bars_lens_is_well_above_the_rows_tolerance ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.20s
+
+rc=0

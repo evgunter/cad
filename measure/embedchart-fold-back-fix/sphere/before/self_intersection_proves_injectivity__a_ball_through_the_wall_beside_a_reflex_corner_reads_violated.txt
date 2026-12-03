@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 16, violated: 0, within: 0, refused: 0, splits: 7, outside: 0, certified: 8, by_kind: 4, abandoned: 0 } ms=36
+TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 16, violated: 0, within: 0, refused: 0, splits: 7, outside: 0, certified: 8, by_kind: 4, abandoned: 0 } ms=32
+TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 29, discharged: 173, violated: 0, within: 0, refused: 0, splits: 144, outside: 4, certified: 58, by_kind: 8, abandoned: 0 } ms=539
+TMPGATE test=self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+test self_intersection_proves_injectivity::a_ball_through_the_wall_beside_a_reflex_corner_reads_violated ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.79s
+
+rc=0

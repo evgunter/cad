@@ -1,0 +1,16 @@
+
+running 1 test
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 377, violated: 0, within: 0, refused: 0, splits: 356, outside: 36, certified: 75, by_kind: 7, abandoned: 0 } ms=914
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 377, violated: 0, within: 0, refused: 0, splits: 356, outside: 36, certified: 75, by_kind: 7, abandoned: 0 } ms=742
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 343, violated: 0, within: 0, refused: 0, splits: 322, outside: 32, certified: 77, by_kind: 7, abandoned: 0 } ms=599
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 186, violated: 0, within: 0, refused: 0, splits: 180, outside: 12, certified: 50, by_kind: 3, abandoned: 0 } ms=515
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 152, violated: 0, within: 0, refused: 0, splits: 146, outside: 14, certified: 52, by_kind: 3, abandoned: 0 } ms=361
+TMPGATE test=a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 152, violated: 0, within: 0, refused: 0, splits: 146, outside: 14, certified: 52, by_kind: 3, abandoned: 0 } ms=404
+test a_ring_on_a_sphere_face::a_section_across_the_seam_meridian_divides_the_outer_loop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 3.59s
+
+rc=0

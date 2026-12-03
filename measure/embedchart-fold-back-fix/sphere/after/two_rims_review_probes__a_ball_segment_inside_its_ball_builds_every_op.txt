@@ -1,0 +1,37 @@
+
+running 1 test
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=26
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=25
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=24
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 24, by_kind: 2, abandoned: 0 } ms=92
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=24
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+segment vs ball A ∪ B: want Some(4.1887902047863905), got Ok(Some(4.1887902047863905))
+segment vs ball A ∖ B: want None, got Ok(None)
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+segment vs ball B ∖ A: want Some(0.6544984694978733), got Ok(Some(0.6544984694978736))
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+segment vs ball A ∩ B: want Some(3.5342917352885173), got Ok(Some(3.5342917352885173))
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=20
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=18
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 24, by_kind: 2, abandoned: 0 } ms=58
+TMPGATE test=two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 18, violated: 0, within: 0, refused: 0, splits: 15, outside: 0, certified: 8, by_kind: 2, abandoned: 0 } ms=17
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+ball vs segment A ∪ B: want Some(4.1887902047863905), got Ok(Some(4.1887902047863905))
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+ball vs segment A ∖ B: want Some(0.6544984694978733), got Ok(Some(0.6544984694978736))
+ball vs segment B ∖ A: want None, got Ok(None)
+  tier 3 Ok(()), tier 3' Ok(()), shells 1, solids 1
+ball vs segment A ∩ B: want Some(3.5342917352885173), got Ok(Some(3.5342917352885173))
+test two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.39s
+
+rc=0

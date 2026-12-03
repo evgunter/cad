@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=fillet_h5_hostless_rim_interval::the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=64
+TMPGATE test=fillet_h5_hostless_rim_interval::the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=69
+TMPGATE test=fillet_h5_hostless_rim_interval::the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 4740, violated: 0, within: 0, refused: 0, splits: 4734, outside: 1200, certified: 688, by_kind: 3, abandoned: 0 } ms=2255
+TMPGATE test=fillet_h5_hostless_rim_interval::the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar door=validate Interval solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 4740, violated: 0, within: 0, refused: 0, splits: 4734, outside: 1200, certified: 688, by_kind: 3, abandoned: 0 } ms=2410
+test fillet_h5_hostless_rim_interval::the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 4.89s
+
+rc=0

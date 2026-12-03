@@ -1,0 +1,7 @@
+
+running 1 test
+test pi_seam_and_kiss_through_the_boolean::narrow_review_corner_on_ball_battery ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

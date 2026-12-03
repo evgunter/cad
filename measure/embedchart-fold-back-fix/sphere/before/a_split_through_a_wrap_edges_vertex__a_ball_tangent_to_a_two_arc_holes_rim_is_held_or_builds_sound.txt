@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=a_split_through_a_wrap_edges_vertex::a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 84, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 50, by_kind: 8, abandoned: 0 } ms=34
+TMPGATE test=a_split_through_a_wrap_edges_vertex::a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 25, discharged: 74, violated: 0, within: 0, refused: 0, splits: 49, outside: 0, certified: 46, by_kind: 8, abandoned: 0 } ms=34
+TMPGATE test=a_split_through_a_wrap_edges_vertex::a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_split_through_a_wrap_edges_vertex::a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+test a_split_through_a_wrap_edges_vertex::a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.09s
+
+rc=0

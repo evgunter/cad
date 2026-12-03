@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=torax_axial::torax_the_narrow_lune_refuses_where_the_cap_line_misses_the_circle door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 65, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 42, by_kind: 3, abandoned: 0 } ms=141
+[torax] the narrow lune: a corner where 3 moved surfaces meet has no offset point: the moved caps' meeting line does not cross the profile circle transversally against the edges that end here — it is nearly tangent, or it misses the circle. There is no way through yet
+test torax_axial::torax_the_narrow_lune_refuses_where_the_cap_line_misses_the_circle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.15s
+
+rc=0

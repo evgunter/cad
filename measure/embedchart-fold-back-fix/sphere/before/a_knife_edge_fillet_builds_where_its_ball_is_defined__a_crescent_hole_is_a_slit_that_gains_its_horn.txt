@@ -1,0 +1,13 @@
+
+running 1 test
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 32, discharged: 11, violated: 0, within: 0, refused: 1, splits: 18, outside: 0, certified: 2, by_kind: 9, abandoned: 38 } ms=10
+TMPREFUSE site=refuse depth=0 r=Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn door=validate f64 solid=SolidKey(1v1) faces=9 verdict=Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(8v1), shared: Edge(EdgeKey(17v1)), arm: SecondOrder }) receipt=CellReceipt { candidates: 32, discharged: 11, violated: 0, within: 0, refused: 1, splits: 18, outside: 0, certified: 2, by_kind: 9, abandoned: 38 } ms=10
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 1201, violated: 0, within: 0, refused: 0, splits: 1164, outside: 172, certified: 345, by_kind: 10, abandoned: 0 } ms=275
+TMPGATE test=a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 36, discharged: 266, violated: 0, within: 0, refused: 0, splits: 230, outside: 14, certified: 99, by_kind: 10, abandoned: 0 } ms=79
+test a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.42s
+
+rc=0

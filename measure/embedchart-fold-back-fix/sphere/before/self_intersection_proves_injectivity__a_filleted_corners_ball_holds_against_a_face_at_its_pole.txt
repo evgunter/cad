@@ -1,0 +1,16 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=2
+TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 188, violated: 0, within: 0, refused: 0, splits: 151, outside: 10, certified: 82, by_kind: 10, abandoned: 0 } ms=180
+TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate Interval solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate Interval solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 321, violated: 0, within: 0, refused: 0, splits: 284, outside: 10, certified: 123, by_kind: 10, abandoned: 0 } ms=525
+[rimscalar] the filleted corner: f64 Holds CellReceipt { candidates: 37, discharged: 188, violated: 0, within: 0, refused: 0, splits: 151, outside: 10, certified: 82, by_kind: 10, abandoned: 0 } cornered = 0 | Interval Holds CellReceipt { candidates: 37, discharged: 321, violated: 0, within: 0, refused: 0, splits: 284, outside: 10, certified: 123, by_kind: 10, abandoned: 0 } cornered = 0
+[selfx] the filleted corner: Holds CellReceipt { candidates: 37, discharged: 188, violated: 0, within: 0, refused: 0, splits: 151, outside: 10, certified: 82, by_kind: 10, abandoned: 0 } DischargeWidths { widest: Some(1.4142135623730951), narrowest: Some(0.10578706182514108), deepest: 15 } touching pairs = 27
+[selfx] the filleted corner at Interval: Holds CellReceipt { candidates: 37, discharged: 321, violated: 0, within: 0, refused: 0, splits: 284, outside: 10, certified: 123, by_kind: 10, abandoned: 0 } DischargeWidths { widest: Some(1.4142135623730951), narrowest: Some(0.10481568644530265), deepest: 15 } touching pairs = 27
+TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPGATE test=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Embedded receipt=CellReceipt { candidates: 37, discharged: 188, violated: 0, within: 0, refused: 0, splits: 151, outside: 10, certified: 82, by_kind: 10, abandoned: 0 } ms=160
+test self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.77s
+
+rc=0

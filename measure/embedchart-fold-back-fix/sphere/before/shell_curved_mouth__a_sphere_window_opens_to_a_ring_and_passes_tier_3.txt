@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3 door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 73, violated: 0, within: 0, refused: 0, splits: 54, outside: 0, certified: 28, by_kind: 6, abandoned: 0 } ms=566
+TMPGATE test=shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3 door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 73, violated: 0, within: 0, refused: 0, splits: 54, outside: 0, certified: 28, by_kind: 6, abandoned: 0 } ms=424
+TMPGATE test=shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3 door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 19, discharged: 73, violated: 0, within: 0, refused: 0, splits: 54, outside: 0, certified: 28, by_kind: 6, abandoned: 0 } ms=357
+TMPGATE test=shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3 door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Embedded receipt=CellReceipt { candidates: 46, discharged: 802, violated: 0, within: 0, refused: 0, splits: 756, outside: 120, certified: 107, by_kind: 11, abandoned: 0 } ms=3336
+TMPGATE test=shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3 door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Embedded receipt=CellReceipt { candidates: 46, discharged: 802, violated: 0, within: 0, refused: 0, splits: 756, outside: 120, certified: 107, by_kind: 11, abandoned: 0 } ms=3510
+test shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 8.34s
+
+rc=0

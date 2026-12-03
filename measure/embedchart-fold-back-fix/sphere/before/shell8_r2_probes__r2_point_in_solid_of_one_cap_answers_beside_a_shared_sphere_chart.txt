@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=shell8_r2_probes::r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=shell8_r2_probes::r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=shell8_r2_probes::r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=shell8_r2_probes::r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 24, by_kind: 2, abandoned: 0 } ms=175
+TMPGATE test=shell8_r2_probes::r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart door=validate f64 solid=SolidKey(2v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 0, certified: 24, by_kind: 2, abandoned: 0 } ms=126
+test shell8_r2_probes::r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.38s
+
+rc=0

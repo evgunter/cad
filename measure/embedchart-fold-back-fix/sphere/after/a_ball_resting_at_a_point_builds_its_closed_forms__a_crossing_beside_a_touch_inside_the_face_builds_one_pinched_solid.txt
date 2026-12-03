@@ -1,0 +1,14 @@
+
+running 1 test
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Embedded receipt=CellReceipt { candidates: 35, discharged: 104, violated: 0, within: 0, refused: 0, splits: 69, outside: 0, certified: 43, by_kind: 11, abandoned: 0 } ms=4
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(7v1) }) receipt=CellReceipt { candidates: 36, discharged: 1306, violated: 0, within: 0, refused: 1, splits: 1337, outside: 13, certified: 94, by_kind: 11, abandoned: 66 } ms=1084
+TMPGATE test=a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid door=validate f64 solid=SolidKey(1v1) faces=11 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v1), b: FaceKey(13v13) }) receipt=CellReceipt { candidates: 36, discharged: 1306, violated: 0, within: 0, refused: 1, splits: 1337, outside: 13, certified: 94, by_kind: 11, abandoned: 66 } ms=1030
+test a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 2.17s
+
+rc=0

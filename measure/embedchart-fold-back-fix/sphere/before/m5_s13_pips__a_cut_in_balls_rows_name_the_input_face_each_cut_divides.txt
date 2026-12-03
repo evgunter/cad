@@ -1,0 +1,15 @@
+
+running 1 test
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(2v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides door=validate f64 solid=SolidKey(1v1) faces=8 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 282, violated: 0, within: 0, refused: 0, splits: 260, outside: 0, certified: 82, by_kind: 8, abandoned: 0 } ms=1872
+test m5_s13_pips::a_cut_in_balls_rows_name_the_input_face_each_cut_divides ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.96s
+
+rc=0

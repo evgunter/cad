@@ -1,0 +1,322 @@
+WALK HEADER | eps 1e-9 | max_cell_depth 40 | max_cell_pairs 65536
+WALK bracket/bracket | Embedded | cand 68 disc 525 refused 0 splits 457
+TIME bracket/bracket 0.13s
+WALK spacer/spacer | Embedded | cand 122 disc 218 refused 0 splits 96
+TIME spacer/spacer 0.01s
+WALK plate/plate | Embedded | cand 32 disc 84 refused 0 splits 52
+TIME plate/plate 0.05s
+WALK vase/vase | Embedded | cand 10 disc 217 refused 0 splits 207
+TIME vase/vase 0.03s
+WALK sheave/sheave | Embedded | cand 59 disc 761 refused 0 splits 702
+TIME sheave/sheave 0.22s
+WALK chute/chute | Embedded | cand 47 disc 253 refused 0 splits 206
+TIME chute/chute 0.42s
+
+-- the rocker plate (fillets in the profile, the branch PICKED, and on the solid) --
+WALK rocker/rocker | Embedded | cand 94 disc 417 refused 0 splits 323
+TIME rocker/rocker 0.40s
+
+-- the die (M5 PR 12: rolling-ball fillets, and the pips) --
+WALK diefillet/diefillet | Embedded | cand 122 disc 1271 refused 0 splits 1149
+TIME diefillet/diefillet 0.43s
+WALK diepips/diepips | Embedded | cand 60 disc 1672 refused 0 splits 1612
+TIME diepips/diepips 1.79s
+WALK diecomposed/diecomposed | Embedded | cand 327 disc 10586 refused 0 splits 10259
+TIME diecomposed/diecomposed 7.76s
+
+-- the same die, one verb over (VERBS: chamfer_edges at d == r) --
+WALK diechamferblank/diechamferblank | Embedded | cand 122 disc 218 refused 0 splits 96
+TIME diechamferblank/diechamferblank 0.01s
+WALK diechamfer/diechamfer | Embedded | cand 164 disc 1805 refused 0 splits 1641
+TIME diechamfer/diechamfer 1.82s
+
+-- the fairy lantern (Calochortus pulchellus): a plant, at the kernel's frontier --
+WALK lily/lily_rootstock | Embedded | cand 37 disc 1122 refused 0 splits 1085
+TIME lily/lily_rootstock 0.28s
+WALK lily/lily_stem | Embedded | cand 9 disc 750 refused 0 splits 741
+TIME lily/lily_stem 0.33s
+WALK lily/lily_arch | Embedded | cand 9 disc 1534 refused 0 splits 1525
+TIME lily/lily_arch 0.69s
+WALK lily/lily_pedicel | Embedded | cand 9 disc 767 refused 0 splits 758
+TIME lily/lily_pedicel 0.31s
+WALK lily/lily_lantern | Embedded | cand 14 disc 1114 refused 0 splits 1100
+TIME lily/lily_lantern 0.19s
+WALK lily/lily_leaf_a | Embedded | cand 9 disc 3282 refused 0 splits 3273
+TIME lily/lily_leaf_a 4.11s
+WALK lily/lily_leaf_b | Embedded | cand 9 disc 320 refused 0 splits 311
+TIME lily/lily_leaf_b 0.28s
+WALK lily/lily_leaf_c | Embedded | cand 9 disc 320 refused 0 splits 311
+TIME lily/lily_leaf_c 0.27s
+WALK lily/lily_bud_a | Embedded | cand 18 disc 508 refused 0 splits 490
+TIME lily/lily_bud_a 0.33s
+WALK lily/lily_bud_b | Embedded | cand 18 disc 472 refused 0 splits 454
+TIME lily/lily_bud_b 0.39s
+WALK lily/lily_bud_c | Embedded | cand 18 disc 453 refused 0 splits 435
+TIME lily/lily_bud_c 0.42s
+WALK lily/lily_sepal_a | Embedded | cand 9 disc 1034 refused 0 splits 1025
+TIME lily/lily_sepal_a 1.04s
+WALK lily/lily_sepal_b | Embedded | cand 9 disc 1099 refused 0 splits 1090
+TIME lily/lily_sepal_b 1.12s
+WALK lily/lily_sepal_c | Embedded | cand 9 disc 1131 refused 0 splits 1122
+TIME lily/lily_sepal_c 1.19s
+
+-- the lily's walls: what a plant asks for that the kernel will not say --
+   the weld circle — centre (-2.459945, 0.000000, 1.232263), r = 0.052, normal (0.207912, 0.000000, -0.978148): the arch's terminal meridian circle and the lantern's neck-cone rim, off-spine 0.000e0 / radius 0.000e0 / normal 1.943e-16; nearest DISTINCT station circle — the neck cone's own other nappe — misses by 3.504e-2
+   wall 1 — RETIRED: the stem's two arcs glue into one stem
+   wall 2 — RETIRED: the lantern welds onto the arch
+   wall 3 — tilt a leaf out of its own plane the cheap way (oblique extrusion): REFUSED TYPED, ObliqueExtrusion
+   wall 4 — stretch a lantern into an ovoid bud (non-uniform scale): REFUSED TYPED, NotRigid { check: "transform_rigid_col2_unit" }
+   wall 5 — RETIRED: a leaf mirrored across the plant's plane builds at rest
+   wall 6 — RETIRED: the lantern's mouth is rolled at r = 0.25 in the scene, one torus band, at rest
+   wall 7 RETIRED — the lantern carved with its three tepal seams draws: 8782 triangles
+   wall 8 — grow the long leaf out of the stem (its NURBS walls through the lower stem's torus wall): REFUSED TYPED, EdgeInFace { edge: EdgeKey(8v3), face: FaceKey(9v1), gap: SplineFace }
+   wall 13 — RETIRED: the lantern's two axis-touching caps arrive as one face each (0 merge group(s))
+   (wall 9 — a TAPERING SWEEP — is still an ABSENCE rather than a refusal, so it cannot be probed at runtime: `sweep_body` takes ONE profile and derives its own frame, so there is no argument in which a taper or a roll could be asked for and refused. What changed is that the shapes it named are no longer out of reach — `lily_leaf_a` and the three sepals are `loft_body` calls that taper AND roll, because a loft takes the sections and the placements as separate lists and both are the author's. The absence is now exactly the one-op convenience: taper along a path-following frame, without hand-placing every station. Walls 10 and 11 CLOSED with M6-3 — `sweep::sweep_body` is the general-path sweep body and `sweep::loft_body` the skin assembly, and this scene builds two swept blades and four lofted ones live. Wall 10's closure was only PARTIAL until #207: every curved path refused at assembly on the skin fit's synthesized weight channel, so the general-path sweep had no successful caller until that fix.)
+
+-- the same bud, rounded (VERBS-ARMS-2: three CURVED support pairs in one fillet call) --
+   [budfillet] all three rims in ONE call — three bands, one request
+WALK budfillet/budfillet | Embedded | cand 24 disc 687 refused 0 splits 663
+TIME budfillet/budfillet 0.71s
+
+-- the Klein bottle: a non-orientable surface, two bodies deep --
+WALK klein/klein_bulb | Embedded | cand 41 disc 4794 refused 0 splits 4753
+TIME klein/klein_bulb 0.62s
+WALK klein/klein_loop | Embedded | cand 54 disc 46452 refused 0 splits 46398
+TIME klein/klein_loop 12.32s
+
+-- the Klein bottle's walls: what a non-orientable surface asks for --
+   the fillet battery's lever arm on this corner: 5.500e-1 m when the rim is CLOSED (full revolve), 5.500e-1 m when it is open (partial). Same corner, same 30° dihedral, honest levers both.
+   the full revolve's neck→flare corners, rolled by `fillet_edges` at RF ± WALL/2: volume 2.126757580 m^3, the authored bulb's 2.126757580
+   wall 2 — fillet the neck→flare corner on a partial revolve (open rim) at the radius the band authors for that wall: REFUSED TYPED, BlendRefusal { verb: Fillet, error: UnsupportedChain { edge: EdgeKey(20v1), detail: "an open chain link is not plane–plane, ruled, or a band of revolution between two junctions" } }
+   wall 3 — join the loop to the bulb (annular mate): REFUSED TYPED, GermFrameUnsupported { a_face: FaceKey(6v1), a_kind: Cone, b_face: FaceKey(3v3), b_kind: Nurbs }
+   wall 4 — cut the flare where the descending neck passes through it: REFUSED TYPED, GermFrameUnsupported { a_face: FaceKey(6v1), a_kind: Cone, b_face: FaceKey(3v3), b_kind: Nurbs }
+   wall 6 RETIRED — the annulus revolves to a two-shell hollow ring in one call (VERBS-RING), and it leaves as STEP and imports back as one solid with 1 cavity, V = 0.592176264 m³
+   wall 7 RETIRED — the bottle at (flare 24°, rim 0.85 m) tessellates: 5666 triangles
+   wall 7 RETIRED — the bottle at (flare 26°, rim 0.75 m) tessellates: 5138 triangles
+   wall 7 RETIRED — the bottle at (flare 30°, rim 0.85 m) tessellates: 5894 triangles
+   wall 7 RETIRED — the bottle at (flare 34°, rim 1 m) tessellates: 6886 triangles
+
+-- the tilted cut (an engraved cap, an exact ellipse section) --
+WALK tiltedcut/tiltedcut_above | Embedded | cand 146 disc 703 refused 0 splits 557
+TIME tiltedcut/tiltedcut_above 0.65s
+WALK tiltedcut/tiltedcut_below | Embedded | cand 9 disc 114 refused 0 splits 105
+TIME tiltedcut/tiltedcut_below 0.17s
+
+-- boss ∪ plate (M5 PR 9's first transverse curved boolean, visible) --
+WALK bossplate/bossplate | Embedded | cand 31 disc 141 refused 0 splits 110
+TIME bossplate/bossplate 0.05s
+
+-- the snowman (two coaxial balls under every boolean; the waist rolled into a torus band; a head moved off the axis in the seam plane builds too) --
+   [snowman] the waist: 1 arc(s) named by (Sphere, Sphere) and kept by rim_of, 4 seam meridians refused CoSurface; 1 band face(s), spine at y = 0.275000, ρ = 0.216506; ΔV = 5.179566e-4 m³; worst relative volume residual 2.5e-16
+WALK snowman/snowman_rolled | Embedded | cand 6 disc 443 refused 0 splits 437
+TIME snowman/snowman_rolled 0.04s
+WALK snowman/snowman_union | Embedded | cand 3 disc 8 refused 0 splits 5
+TIME snowman/snowman_union 0.00s
+WALK snowman/snowman_bitten | Embedded | cand 3 disc 8 refused 0 splits 5
+TIME snowman/snowman_bitten 0.00s
+WALK snowman/snowman_lens | Embedded | cand 3 disc 100 refused 0 splits 97
+TIME snowman/snowman_lens 0.03s
+
+-- the loft and the sweep (M5 PR 10: definitional NURBS walls) --
+== loft: 3 sections (1.0 / 1.6 / 1.0 scale) x 1 loop x 4 segments ==
+   wall 0: degree 1x2 NURBS, 2x3 control points, weights one constant (integral)
+   wall 1: degree 2x2 NURBS, 3x3 control points, weights rational (the arc is exact)
+   wall 2: degree 1x2 NURBS, 2x3 control points, weights one constant (integral)
+   wall 3: degree 1x2 NURBS, 2x3 control points, weights one constant (integral)
+   interpolation verified by EVALUATION at every section parameter: worst deviation 1.351e-15 m (eps = 1e-9)
+   the loft is NOT ruled: wall 0 bulges 0.6000 m off the section-0/2 chord at mid-height
+== sweep: 1 profile carried along an arc path at 5 stations, v-degree 3 ==
+   the START placement is the kernel's, not this caller's: RigidMotion::axes_xy(start point).turned_onto(start tangent) is the world frame turned by the least turn so its local +Z is that tangent, REFUSING typed across the band around the world -z, where the least turn is not decided (at -z itself there is no one least turn). A different roll is a rotation composed about the tangent, not a second door (the twisted_tube scene below is that caller)
+   4 walls; the frame is path-FOLLOWING (the start frame carried station to station by the rotation-minimizing frame, which turns about no tangent); a path that turns a half turn between two stations refuses typed, and more stations sweep it
+   the loft/sweep BODIES are scenes now (frontier fully retired): lofts (loft_prism + nonuniform_loft + twisted_loft in one cell), s_duct — see the stops below
+WALK lofts/loft_prism | Embedded | cand 18 disc 18 refused 0 splits 0
+TIME lofts/loft_prism 0.01s
+WALK lofts/nonuniform_loft | Embedded | cand 18 disc 406 refused 0 splits 388
+TIME lofts/nonuniform_loft 0.06s
+WALK lofts/twisted_loft | Embedded | cand 20 disc 9470 refused 0 splits 9450
+TIME lofts/twisted_loft 1.52s
+WALK s_duct/s_duct | Embedded | cand 19 disc 208 refused 0 splits 189
+TIME s_duct/s_duct 0.24s
+WALK twisted_tube/twisted_tube | Embedded | cand 54 disc 723 refused 0 splits 669
+TIME twisted_tube/twisted_tube 0.41s
+WALK twisted_duct/twisted_duct | Embedded | cand 20 disc 206 refused 0 splits 186
+TIME twisted_duct/twisted_duct 0.27s
+WALK twisted_duct_shadow_z/twisted_duct_shadow_z | Embedded | cand 20 disc 206 refused 0 splits 186
+TIME twisted_duct_shadow_z/twisted_duct_shadow_z 0.26s
+WALK twisted_duct_shadow_y/twisted_duct_shadow_y | Embedded | cand 20 disc 206 refused 0 splits 186
+TIME twisted_duct_shadow_y/twisted_duct_shadow_y 0.21s
+
+-- the tube door (M6-3 Leg F: a torus from its INTENT parameters) --
+WALK tube_along_arc/tube_along_arc | Embedded | cand 9 disc 140 refused 0 splits 131
+TIME tube_along_arc/tube_along_arc 0.07s
+
+-- the one-call hollow ring (VERBS-RING: a holed profile, fully revolved) --
+WALK hollowring/hollowring | Embedded | cand 10 disc 1320 refused 0 splits 1310
+TIME hollowring/hollowring 0.42s
+
+-- the tube door with a WALL (VERBS-TUBEWALL: an open elbow, then a torus shell) --
+WALK hollowelbow/hollowelbow | Embedded | cand 20 disc 317 refused 0 splits 297
+TIME hollowelbow/hollowelbow 0.17s
+WALK hollowtorus/hollowtorus | Embedded | cand 10 disc 1320 refused 0 splits 1310
+TIME hollowtorus/hollowtorus 0.44s
+
+-- the teapot (VERBS-TEAPOT: shell's designated demo — a shelled pot, a lifted lid, and the two unions that refuse) --
+   the flange's rim (cone x plane): COMPOSED
+   the dome's foot (sphere x cone): COMPOSED
+   the knob's top (cylinder x plane): COMPOSED
+   the handle joins the pot: V = 0.000519674445 m³ against the operands' less their 1.961940e-7 m³ overlap, off by 4.2e-14 of it; each root 0.001734 m inside the outer sphere and 0.005579 m clear of the cavity (the reading's pad 3.6e-15 m³)
+   wall 1 — RETIRED: the torus-bellied pot hollows (8 faces over two shells); its junction corners are pinned to their closed forms by the kernel's own torax_axial suite
+   wall 2 — draw the pot with its handle joined (mesh the union): REFUSED TYPED, UnsupportedCurve { edge: EdgeKey(15v3), note: "trimmed analytic face bounded by the projected image of a spline or line carrier — the trimmed lane bounds the UV speed of a conic's image only" }
+   wall 3 — join the CANAL to the vessel (union; the root disc wholly inside the belly), then mesh the union: REFUSED TYPED, UnsupportedCurve { edge: EdgeKey(8v9), note: "trimmed analytic face bounded by the projected image of a spline or line carrier — the trimmed lane bounds the UV speed of a conic's image only" }
+WALK teapot/teapotvessel | Embedded | cand 22 disc 602 refused 0 splits 580
+TIME teapot/teapotvessel 0.05s
+WALK teapot/teapotlid | Embedded | cand 18 disc 4504 refused 0 splits 4486
+TIME teapot/teapotlid 0.76s
+WALK teapot/teapotspout | Embedded | cand 54 disc 11940 refused 0 splits 11886
+TIME teapot/teapotspout 6.11s
+WALK teapot/teapothandle | Embedded | cand 9 disc 367 refused 0 splits 358
+TIME teapot/teapothandle 0.18s
+
+-- the torus-walled vessel (TORAX #1494 + C5ARMS PR-1 #1577: a donut band in the wall, hollowed and opened) --
+WALK torusvessel/torusvessel | Embedded | cand 41 disc 1757 refused 0 splits 1716
+TIME torusvessel/torusvessel 0.29s
+WALK torusvesselcup/torusvesselcup | Embedded | cand 39 disc 1763 refused 0 splits 1724
+TIME torusvesselcup/torusvesselcup 0.27s
+
+-- the five-wall sleeve (SHELL: every analytic kind offset in ONE call) --
+WALK fivewall/fivewall | Embedded | cand 67 disc 3801 refused 0 splits 3734
+TIME fivewall/fivewall 0.43s
+WALK fivewall/fivewallcup | Embedded | cand 69 disc 3266 refused 0 splits 3197
+TIME fivewall/fivewallcup 0.36s
+
+-- the boolean leg (M3): union / subtract / intersect, planar-only --
+WALK die/die | Embedded | cand 375 disc 2754 refused 0 splits 2379
+TIME die/die 0.13s
+WALK table/table | Embedded | cand 66 disc 700 refused 0 splits 634
+TIME table/table 0.03s
+
+== voidbox (narration only since the #91 refresh) ==
+   kind Voided, TWO shells (outer + reverted inner); volume = 8 - 1 = 7 exactly; the void is INTERNAL — the montage panel is retired for the cutaway split, which shows interiors honestly
+   STEP: one BREP_WITH_VOIDS, re-imported as one solid with 1 cavity, V = 7.000000000 m³
+
+-- silhouettes (the first `intersect` in the tour) --
+WALK silhouette/silhouette | Embedded | cand 66 disc 462 refused 0 splits 396
+TIME silhouette/silhouette 0.02s
+WALK silhouette3/silhouette3 | Embedded | cand 100 disc 383 refused 0 splits 283
+TIME silhouette3/silhouette3 0.02s
+WALK silhouette3_shadow_z/silhouette3_shadow_z | Embedded | cand 100 disc 383 refused 0 splits 283
+TIME silhouette3_shadow_z/silhouette3_shadow_z 0.02s
+WALK silhouette3_shadow_x/silhouette3_shadow_x | Embedded | cand 100 disc 383 refused 0 splits 283
+TIME silhouette3_shadow_x/silhouette3_shadow_x 0.02s
+WALK silhouette3_shadow_y/silhouette3_shadow_y | Embedded | cand 100 disc 383 refused 0 splits 283
+TIME silhouette3_shadow_y/silhouette3_shadow_y 0.02s
+
+-- A x Z (#93's acceptance case, building since #108) --
+WALK az/az | Embedded | cand 148 disc 1206 refused 0 splits 1058
+TIME az/az 0.05s
+
+-- the cross-lap joint (#90's boolean-of-boolean, made visible) --
+   mated-union: GLUED on the decided zero (D10), volume 1.875 exactly — through the join
+WALK crosslap/crosslap_glued | Embedded | cand 50 disc 234 refused 0 splits 184
+TIME crosslap/crosslap_glued 0.01s
+WALK crosslap_exploded/crosslap_exp_a | Embedded | cand 34 disc 110 refused 0 splits 76
+TIME crosslap_exploded/crosslap_exp_a 0.00s
+WALK crosslap_exploded/crosslap_exp_b | Embedded | cand 34 disc 110 refused 0 splits 76
+TIME crosslap_exploded/crosslap_exp_b 0.01s
+
+-- the two-peg plate (a declared CYLINDRICAL Rest: plate ∪ pegs mated to plate ∖ bores) --
+   volumes: P = 25.356194490192337, Q = 22.214601836602558, mated = 47.57079632679489; additive to 0.00e0 (bitwise), and each against its own closed form
+   two-peg mate, the three contacts and the continuations glued: GLUED — measured volume 47.57079632679489 (vol P + vol Q = 25.356194490192337 + 22.214601836602558), every bore wall interior, the walls and the four corner fillets each merged across the seam
+WALK twopeg/twopeg_mated | Embedded | cand 34 disc 74 refused 0 splits 40
+TIME twopeg/twopeg_mated 0.11s
+WALK twopeg/twopeg_apart_p | Embedded | cand 60 disc 490 refused 0 splits 430
+TIME twopeg/twopeg_apart_p 0.25s
+WALK twopeg/twopeg_apart_q | Embedded | cand 58 disc 484 refused 0 splits 426
+TIME twopeg/twopeg_apart_q 0.27s
+
+-- the project box (the longest boolean-of-boolean chain) --
+   wall 1 RETIRED — the round-wire spring's volume 0.0104058102333717 ± 1.8e-7 (A·L = 0.010405853509495785, gap -4.159e-6)
+WALK projectbox/projectbox | Embedded | cand 215 disc 2687 refused 0 splits 2472
+TIME projectbox/projectbox 0.47s
+WALK projectbox/spring | Embedded | cand 20 disc 4409 refused 0 splits 4389
+TIME projectbox/spring 14.78s
+WALK projectbox/cutaway_above | Embedded | cand 152 disc 1316 refused 0 splits 1164
+TIME projectbox/cutaway_above 0.78s
+WALK projectbox/cutaway_below | Embedded | cand 239 disc 2514 refused 0 splits 2275
+TIME projectbox/cutaway_below 1.57s
+WALK projectbox/cutaway_spring | Embedded | cand 20 disc 4409 refused 0 splits 4389
+TIME projectbox/cutaway_spring 14.67s
+
+-- the impeller (the recipe layer's ring: one parameter, its count and its step) --
+WALK impeller6/impeller6 | Embedded | cand 216 disc 1709 refused 0 splits 1493
+TIME impeller6/impeller6 0.12s
+WALK impeller8/impeller8 | Embedded | cand 254 disc 2145 refused 0 splits 1891
+TIME impeller8/impeller8 0.11s
+WALK impeller12/impeller12 | Embedded | cand 390 disc 3500 refused 0 splits 3110
+TIME impeller12/impeller12 0.17s
+
+-- the heat sink (the M4 recipe layer: edit, recompute, stable names) --
+   stable names: 135/135 of the count-5 pattern names still resolve after both edits (each fin's names under its Member(k))
+   flush fins, 5 Rest contacts: the union glues them and builds, volume 1.2738218943838946 (gated 1e-9)
+   flush fins, count edited 5 -> 7: the union glues the two new feet and builds, volume 1.4847593943838946 (one edit; recomputed 3, reused 5; the union keeps its id)
+WALK heatsink5/heatsink5 | Embedded | cand 207 disc 2073 refused 0 splits 1866
+TIME heatsink5/heatsink5 0.49s
+WALK heatsink7/heatsink7 | Embedded | cand 241 disc 2284 refused 0 splits 2043
+TIME heatsink7/heatsink7 0.38s
+WALK heatsink9/heatsink9 | Embedded | cand 278 disc 3040 refused 0 splits 2762
+TIME heatsink9/heatsink9 0.42s
+
+-- the checks door (DISCIPLINES DS6: run_checks over an evaluated document; a cavity is not a component) --
+   a two-cube DISJOINT union, checked at the default expectation:
+   checks: 1 finding(s)
+  check connectedness: Place 324fe4201d4f output 0: 2 disconnected component(s) where 1 was expected — Recourse: a stray component usually means a boolean that missed its operand or an instance placed nowhere; if it is deliberate, state the expected count in ChecksConfig::expected_components
+   at Severity::Error, enforce_checks refuses: 1 check finding(s) at Error severity:
+  check connectedness: Place 324fe4201d4f output 0: 2 disconnected component(s) where 1 was expected — Recourse: a stray component usually means a boolean that missed its operand or an instance placed nowhere; if it is deliberate, state the expected count in ChecksConfig::expected_components
+   the same document, disjointness ACKNOWLEDGED (expected_components = 2):
+   checks: no findings
+   a subtract with the tool strictly interior (outer shell + void shell):
+   checks: no findings
+
+-- the bench (the assembly layer: pinned part documents, patterns, mates, world mates, split/inline, the update door) --
+   workspace: 3 document(s) in /tmp/embed-walk-store
+   [layout] 3 instantiated solid(s) from 2 part documents; V = 0.025200 m^3 (2 x post + shelf, exact); 78 product names
+   [layout] name lookup: member 1's post cap sits at (0.000, 0.200, 0.500) m
+   [layout] A5 at-rest check: nothing found (disjoint, 0 contacts)
+   [stand] 4 instances in the world: node c7a60f9b88be pinned to it on the turntable, and 3 mates each in the bundle of the copy it places, its freedoms set by values — the shelf on the near post, the far post under the shelf, the crate on the shelf's top face
+   [stand] the census recorded 3 seat(s) between the copies, at FACE granularity; A5 at-rest check: nothing found
+   [stand] unproven-coincidence: 2 finding(s), the posts' ends flush with the shelf's; each seat is its mate's statement
+   [pose] swing -> 30 deg: recomputed 5 node(s), reused 0
+   [pose] swing -> 60 deg: recomputed 5 node(s), reused 0
+   [pose] swing -> 90 deg: recomputed 5 node(s), reused 0
+
+-- the v1 boundary, walked: three refusals an author actually hits --
+   (1) under-determined, at the door: node d3edf1e02e00's bundle leaves 3 freedoms of its copy unwritten, and every bundle pins its copy. Recourse: write each freedom the mates leave as a value, the constant 0 where the two spaces agree — with no mate, a slide along each of the target's x, y and z and a chain of three spins about its axes, no two in a row about one axis — or mate the copy
+   (2) overconstrained, at the door: node d3edf1e02e00's each of constraints #74, #107 fixes an equation the rest of its bundle already fixes (the bundle pins its copy). Recourse: delete one of the named constraints, and write what it held that the rest leave as a value (an axis mate with a spin is a prismatic joint); where the two copies also meet, an assertion says so
+   (3) wrong pin: workspace: document 7a53a4434ebf2614ffca22600a784fca at `/tmp/embed-walk-store/7a53a4434ebf2614ffca22600a784fca.pncad` hashes to a8ef8cda50a966e3d7593683a422c8367a23edb1f48b09d580bf347521063352, not to the pinned 9de55df67f7a783e630ca5c5e6980c1d64cef8009a011498459119e0b2391d1a. Recourse: if the new version is intended, record the "accept updated version" edit (DocEdit::UpdateReference, or workspace::update_to_store for every site at once); references are never retargeted silently
+
+-- the round trip: a document is a value on disk --
+   [layout] 26730 bytes through the persistence door: reloaded and re-evaluated identically (78 names, V bit-equal)
+   [bench] 40669 bytes through the persistence door: reloaded and re-evaluated identically (104 names, V bit-equal)
+
+-- split and inline: the recorded refactorings, and their acceptance --
+   split: 1 node(s) moved into a new document; 3 recorded edit(s) on the remainder, 3 on the part; 26 of 78 product names re-anchored, all resolve
+   inline: 1 node(s) spliced back, 6 recorded edit(s); all 78 product names resolve through the two recorded node maps, the table is the same size, and the shelf solves to its pose bit-exact
+   second cut: the patterned-post cell, its space with it, splits out and inlines back; flattened, it is the layout up to minted ids and order (7 nodes, the same census, the volume within 0.0e0 relative)
+
+-- the update door: moving a pin is a recorded edit --
+   before the edit: the instance refuses — node d3edf1e02e00 reaches document 1230e2698a73c03a9192e4aa94d48caa: PinMismatch
+   in full: instantiating the part: the reference's pin does not hold: document 1230e2698a73c03a9192e4aa94d48caa at `/tmp/embed-walk-store/1230e2698a73c03a9192e4aa94d48caa.pncad` hashes to 7f8266d1132467ad272972a1501def851f4707627229280915f585f0c60e59a6, not to the pinned 9de55df67f7a783e630ca5c5e6980c1d64cef8009a011498459119e0b2391d1a. Recourse: if the new version is intended, record the "accept updated version" edit (DocEdit::UpdateReference, or workspace::update_to_store for every site at once); references are never retargeted silently
+   after 1 recorded UpdateReference edit(s): V 0.031248 -> 0.036648 m^3; the seats were recorded again against the new geometry and put back through the at-rest check, which finds nothing: the crate rode up 0.020 m with the shelf's top
+   mixed-pin lint (A13 clause 3, a REPORT not a gate): document 7a53a4434ebf2614ffca22600a784fca held at 2 pins by 2 referencing node(s)
+   staged state (gap): node 81aca573d524 still pins the previous version, and the store holds one file per id — node 81aca573d524 reaches document 7a53a4434ebf2614ffca22600a784fca: PinMismatch
+   "does it actually fit": after the migration the shelf came down 0.040 m with the shortened posts and the crate 0.040 m with the shelf — each mate names a FACE and the solve reads its pose off the part — and the at-rest check finds nothing
+WALK bench/bench | Crosses (FaceKey(1v1), FaceKey(8v1)) | cand 95 disc 24 refused 0 splits 4
+TIME bench/bench 0.01s
+WALK bench/benchlayout | Embedded | cand 54 disc 90 refused 0 splits 36
+TIME bench/benchlayout 0.01s
+WALK bench60/bench60 | Crosses (FaceKey(1v1), FaceKey(8v1)) | cand 95 disc 24 refused 0 splits 4
+TIME bench60/bench60 0.01s
+WALK bench90/bench90 | Crosses (FaceKey(1v1), FaceKey(8v1)) | cand 95 disc 24 refused 0 splits 4
+TIME bench90/bench90 0.01s
+WALK TOTAL 82 of 85 hold
+rc=0 1335s

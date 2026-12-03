@@ -1,0 +1,11 @@
+
+running 1 test
+TMPGATE test=review_arceval_r1_probes::certified::e1_ball_minus_cap_block_decides_definitely_at_interval door=validate Interval solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=review_arceval_r1_probes::certified::e1_ball_minus_cap_block_decides_definitely_at_interval door=validate Interval solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=review_arceval_r1_probes::certified::e1_ball_minus_cap_block_decides_definitely_at_interval door=validate Interval solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 119, violated: 0, within: 0, refused: 0, splits: 116, outside: 20, certified: 40, by_kind: 2, abandoned: 0 } ms=681
+e1: eps=1e-9  volume enclosure [0.763407014822316, 0.7634070148223238]  width 7.771561172376096e-15
+test review_arceval_r1_probes::certified::e1_ball_minus_cap_block_decides_definitely_at_interval ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.78s
+
+rc=0

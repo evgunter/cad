@@ -1,0 +1,7 @@
+
+running 1 test
+test verbs_arms2_arms::every_curved_arm_solves_the_rolling_ball_equations_in_both_configurations ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

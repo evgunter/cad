@@ -1,0 +1,17 @@
+
+running 1 test
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 171, violated: 0, within: 0, refused: 0, splits: 168, outside: 30, certified: 38, by_kind: 2, abandoned: 0 } ms=907
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 171, violated: 0, within: 0, refused: 0, splits: 168, outside: 30, certified: 38, by_kind: 2, abandoned: 0 } ms=892
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 527, violated: 0, within: 0, refused: 0, splits: 524, outside: 98, certified: 98, by_kind: 2, abandoned: 0 } ms=2229
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 353, violated: 0, within: 0, refused: 0, splits: 350, outside: 78, certified: 72, by_kind: 2, abandoned: 0 } ms=1656
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 209, violated: 0, within: 0, refused: 0, splits: 206, outside: 34, certified: 44, by_kind: 2, abandoned: 0 } ms=1009
+TMPGATE test=a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 209, violated: 0, within: 0, refused: 0, splits: 206, outside: 34, certified: 44, by_kind: 2, abandoned: 0 } ms=1098
+test a_ring_on_a_sphere_face::a_ring_on_the_section_circle_winds_by_its_arc ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 7.87s
+
+rc=0

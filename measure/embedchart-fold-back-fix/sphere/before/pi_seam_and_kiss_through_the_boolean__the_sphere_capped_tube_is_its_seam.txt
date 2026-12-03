@@ -1,0 +1,12 @@
+
+running 1 test
+TMPGATE test=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_is_its_seam door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 28, violated: 0, within: 0, refused: 0, splits: 19, outside: 0, certified: 14, by_kind: 4, abandoned: 0 } ms=46
+TMPGATE test=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_is_its_seam door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 70, violated: 0, within: 0, refused: 0, splits: 67, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=276
+TMPGATE test=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_is_its_seam door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=268
+TMPGATE test=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_is_its_seam door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 46, violated: 0, within: 0, refused: 0, splits: 37, outside: 0, certified: 24, by_kind: 4, abandoned: 0 } ms=89
+TMPGATE test=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_is_its_seam door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 46, violated: 0, within: 0, refused: 0, splits: 37, outside: 0, certified: 24, by_kind: 4, abandoned: 0 } ms=53
+test pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_is_its_seam ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.98s
+
+rc=0

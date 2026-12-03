@@ -1,0 +1,29 @@
+
+running 1 test
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=23
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=24
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=22
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=23
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=24
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=22
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=24
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=24
+PROBE lens, union, A ∪ B: want 7.068583471; Body 7.068583471 shells 1 t3 true t3' true
+PROBE lens, union, A ∖ B: want 0.000000000; Empty
+PROBE lens, union, B ∖ A: want 5.759586532; Err SpheresMeet { operand: A, face: FaceKey(2v1), verdict: Zero(Classified { margin: MarginDiag(Value(2.220446049250313e-16, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+PROBE lens, union, A ∩ B: want 1.308996939; Body 1.308996939 shells 1 t3 true t3' true
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=24
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=23
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=25
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 62, violated: 0, within: 0, refused: 0, splits: 59, outside: 0, certified: 32, by_kind: 2, abandoned: 0 } ms=25
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=23
+TMPGATE test=curved_copy_review_probes::a_lens_against_the_union_of_its_balls door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 66, violated: 0, within: 0, refused: 0, splits: 63, outside: 16, certified: 32, by_kind: 2, abandoned: 0 } ms=23
+PROBE union, lens, A ∪ B: want 7.068583471; Body 7.068583471 shells 1 t3 true t3' true
+PROBE union, lens, A ∖ B: want 5.759586532; Err SpheresMeet { operand: A, face: FaceKey(2v1), verdict: Zero(Classified { margin: MarginDiag(Value(2.220446049250313e-16, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+PROBE union, lens, B ∖ A: want 0.000000000; Empty
+PROBE union, lens, A ∩ B: want 1.308996939; Body 1.308996939 shells 1 t3 true t3' true
+test curved_copy_review_probes::a_lens_against_the_union_of_its_balls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.43s
+
+rc=0

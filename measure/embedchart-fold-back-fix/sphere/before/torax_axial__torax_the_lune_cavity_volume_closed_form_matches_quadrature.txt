@@ -1,0 +1,8 @@
+
+running 1 test
+[torax] cavity volume: closed 0.007909058628579758, quadrature 0.007909058628579713, rel 5.702677460553377e-15
+test torax_axial::torax_the_lune_cavity_volume_closed_form_matches_quadrature ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.00s
+
+rc=0

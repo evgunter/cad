@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=one_region_rows::points_two_escalations_off_a_lunes_pole_vertex_read_on_their_side door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=355
+TMPGATE test=one_region_rows::points_two_escalations_off_a_lunes_pole_vertex_read_on_their_side door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 141, violated: 0, within: 0, refused: 0, splits: 135, outside: 2, certified: 52, by_kind: 3, abandoned: 0 } ms=849
+test one_region_rows::points_two_escalations_off_a_lunes_pole_vertex_read_on_their_side ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.22s
+
+rc=0

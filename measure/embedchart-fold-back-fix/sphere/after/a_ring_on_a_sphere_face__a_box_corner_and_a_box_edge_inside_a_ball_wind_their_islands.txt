@@ -1,0 +1,94 @@
+
+running 1 test
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 111, violated: 0, within: 0, refused: 0, splits: 89, outside: 3, certified: 43, by_kind: 7, abandoned: 0 } ms=270
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 111, violated: 0, within: 0, refused: 0, splits: 89, outside: 3, certified: 43, by_kind: 7, abandoned: 0 } ms=231
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(9v3) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 22, discharged: 91, violated: 0, within: 0, refused: 0, splits: 69, outside: 2, certified: 36, by_kind: 7, abandoned: 0 } ms=145
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.3926990816987242, 0.7853981633974484))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.890486225480863, 6.283185307179587), (0.0, 0.3926990816987242))
+TMPRPE face=FaceKey(2v1) column=V leaves=Reflex stays=true run=false beside=0 onward=false cell=((5.890486225480863, 6.283185307179587), (0.0, 0.3926990816987242))
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 61, violated: 0, within: 0, refused: 0, splits: 51, outside: 1, certified: 23, by_kind: 4, abandoned: 0 } ms=249
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(11v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 42, violated: 0, within: 0, refused: 0, splits: 32, outside: 0, certified: 16, by_kind: 4, abandoned: 0 } ms=140
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((4.712388980384691, 5.497787143782139), (0.0, 0.7853981633974484))
+TMPRPE face=FaceKey(1v5) column=V leaves=Face stays=true run=false beside=0 onward=false cell=((5.497787143782139, 6.283185307179587), (0.0, 0.7853981633974484))
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 10, discharged: 42, violated: 0, within: 0, refused: 0, splits: 32, outside: 0, certified: 16, by_kind: 4, abandoned: 0 } ms=181
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=1
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 251, violated: 0, within: 0, refused: 0, splits: 230, outside: 8, certified: 68, by_kind: 7, abandoned: 0 } ms=426
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 251, violated: 0, within: 0, refused: 0, splits: 230, outside: 8, certified: 68, by_kind: 7, abandoned: 0 } ms=374
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Embedded receipt=CellReceipt { candidates: 21, discharged: 203, violated: 0, within: 0, refused: 0, splits: 182, outside: 12, certified: 58, by_kind: 7, abandoned: 0 } ms=371
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 101, violated: 0, within: 0, refused: 0, splits: 95, outside: 2, certified: 32, by_kind: 3, abandoned: 0 } ms=394
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 69, violated: 0, within: 0, refused: 0, splits: 63, outside: 10, certified: 24, by_kind: 3, abandoned: 0 } ms=270
+TMPGATE test=a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 69, violated: 0, within: 0, refused: 0, splits: 63, outside: 10, certified: 24, by_kind: 3, abandoned: 0 } ms=213
+test a_ring_on_a_sphere_face::a_box_corner_and_a_box_edge_inside_a_ball_wind_their_islands ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 3.42s
+
+rc=0

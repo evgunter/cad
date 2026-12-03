@@ -1,0 +1,9 @@
+
+running 1 test
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(2v1)
+TMPGATE test=the_football_revolves::a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(2v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) receipt=CellReceipt { candidates: 6, discharged: 21518, violated: 0, within: 0, refused: 1, splits: 37639, outside: 202, certified: 182, by_kind: 3, abandoned: 16126 } ms=25689
+test the_football_revolves::a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 25.80s
+
+rc=0

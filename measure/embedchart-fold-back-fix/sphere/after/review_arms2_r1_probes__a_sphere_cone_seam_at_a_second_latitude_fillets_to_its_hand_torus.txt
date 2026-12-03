@@ -1,0 +1,10 @@
+
+running 1 test
+TMPGATE test=review_arms2_r1_probes::a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 89, violated: 0, within: 0, refused: 0, splits: 80, outside: 18, certified: 15, by_kind: 4, abandoned: 0 } ms=29
+TMPGATE test=review_arms2_r1_probes::a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded receipt=CellReceipt { candidates: 9, discharged: 89, violated: 0, within: 0, refused: 0, splits: 80, outside: 18, certified: 15, by_kind: 4, abandoned: 0 } ms=47
+TMPGATE test=review_arms2_r1_probes::a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded receipt=CellReceipt { candidates: 13, discharged: 4590, violated: 0, within: 0, refused: 0, splits: 4577, outside: 998, certified: 16, by_kind: 5, abandoned: 0 } ms=828
+test review_arms2_r1_probes::a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 0.97s
+
+rc=0
