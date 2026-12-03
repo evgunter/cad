@@ -24596,6 +24596,42 @@ mod presentation_rows {
         );
     }
 
+    /// **A conic read alone beside a next conic that turns back across
+    /// the columns is not read** ([`leaves_curve`]'s column advance): the
+    /// circle of radius `0.75` through `(1, 0)` shared, the next ellipse
+    /// leaving the vertex onto its face side and turning back across the
+    /// columns within `R`, where its height over the circle continued is
+    /// read off a slope that is no longer the circle's at its column.
+    /// Found by [`corners_of_two_conics_are_read_as_their_loops_at_random`]
+    /// with the advance unread (seed `0x1028a234c56bf30d`). Red if the
+    /// advance is not decided of one sign over the run.
+    #[test]
+    fn a_conic_read_alone_beside_a_next_conic_turning_back_is_not_misread() {
+        let o = NextConic {
+            a: 0.376_187_451_906_028_37,
+            b: 0.194_090_732_703_425_2,
+            u_ref: (-0.8, -0.6),
+            cw: false,
+            sweep: 0.312_651_004_719_524_84,
+        };
+        let cell = (
+            (0.996_818_204_571_513_6, 1.004_291_374_168_802_2),
+            (-0.007_052_849_161_920_192_5, 0.217_486_497_035_866_95),
+        );
+        let (b, poly) = two_conics(0.75, o);
+        assert!(simple_loop(&poly), "a simple loop");
+        for shared in [0, 1] {
+            let (got, wrong) = on_two_conics(&b, &poly, cell, shared);
+            let wrong = if alone_on_two_conics(&b, cell, shared) {
+                face_across_read(&poly, 0.75, &o, cell, shared)
+                    .map(|p| format!("the face's point {p:?} across the conic read alone"))
+            } else {
+                wrong
+            };
+            assert_eq!(wrong, None, "edge {shared} shared: {got:?}");
+        }
+    }
+
     /// **Every presentation of a cell at a corner of two conics reads the
     /// face as its loop does** (a counterexample search: the seed varies
     /// and is logged, the count rides `CAD_FUZZ_EFFORT`). Faces of
