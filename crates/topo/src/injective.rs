@@ -11486,8 +11486,7 @@ fn stuck(
         Ok(Presentation::Of(q)) => match &q.zero {
             Zero::Curve(_, c)
                 if c.run.is_none()
-                    || c.past.is_some()
-                        && vertex_alone(&near.edges, &near.vertices) == c.past =>
+                    || c.past.is_some() && vertex_alone(&near.edges, &near.vertices) == c.past =>
             {
                 c.past.filter(|&v| piece.holds(v)).map(Stuck::at)
             }
@@ -20526,7 +20525,12 @@ mod presentation_rows {
             stated: None,
             key: edge(10),
             arc: Some((
-                Curve3::circle(origin(), z, iv0(1.0), Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0))),
+                Curve3::circle(
+                    origin(),
+                    z,
+                    iv0(1.0),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
                 (iv0(0.0), iv0(core::f64::consts::PI)),
             )),
             ends: [vertex(1), vertex(2)],

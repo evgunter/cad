@@ -5545,7 +5545,12 @@ fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
     }
     fn verdicts<T: Scalar + geom_core::Certifies>(
         scalar: &'static str,
-    ) -> Vec<(&'static str, &'static str, &'static str, topo::clearance::EmbeddingReport)> {
+    ) -> Vec<(
+        &'static str,
+        &'static str,
+        &'static str,
+        topo::clearance::EmbeddingReport,
+    )> {
         let mut out = Vec::new();
         for (op, body) in ops::<T>(0.2, 0.0) {
             let body = body.unwrap_or_else(|| panic!("{op} builds at {scalar}"));
