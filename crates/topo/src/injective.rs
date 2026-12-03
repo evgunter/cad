@@ -514,10 +514,12 @@ pub(crate) struct Facts {
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, the arm the
-/// parting was decided at, and the face it is the horn of, if any.
+/// parting was decided at, and the face it is the horn of, if any. The
+/// two directions are unit at the body's scalar, unit to a rounding here.
 #[derive(Clone, Copy, Debug)]
 struct Tie {
     edges: [EdgeKey; 2],
+    ray: Vec3<Interval>,
     across: Vec3<Interval>,
     arm: Lever<Interval>,
     horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
@@ -576,6 +578,7 @@ impl Facts {
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
+                                ray: t.ray().map(Interval::from_certified),
                                 across: t.across().map(Interval::from_certified),
                                 arm: lever(t.arm())?,
                                 horn: t.horn(),
@@ -1395,6 +1398,134 @@ fn second_order_edge(
     if carried { Ok(false) } else { Err(()) }
 }
 
+/// **The second-order arm at a vertex the pair shares alone, where an
+/// edge of each leaves it along one ray** (tier 3's kept tie,
+/// [`Tie`]): no plane through the vertex signs both faces strictly, as
+/// both leave it along the ray (Gordan), so the plane through it spanned
+/// by the ray and the tie's parting direction, both tier 3's, signs each
+/// face weakly, zero on its tied side alone, and the two tied sides are
+/// read apart at second order.
+///
+/// Each piece is presented with its corner at the vertex
+/// ([`Zero::Point`]); one of the corner's two sides lies on `ψ` at the
+/// band, and the face leaves `ψ` across it at a sine decided one strict
+/// sign over the rectangle ([`departing`]), the two faces to opposite
+/// sides. So a point of both lies on both tied sides. Those two curves
+/// leave the vertex along one ray (their slopes over it at the vertex,
+/// levered at the tie's arm, decided one at the band), each a graph
+/// over it, and the height of the second over the first along the
+/// parting direction has a second derivative decided strictly toward
+/// the side tier 3 put the second on, its sagitta at the tie's arm past
+/// the band ([`SELF_INTERSECTION_SECOND_ORDER`]): by Taylor's theorem
+/// they meet only at the vertex, but within the conceded first-order
+/// terms, as [`curving`] concedes them.
+fn tied_apart(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
+    band: Band,
+) -> bool {
+    let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
+        return false;
+    };
+    let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
+    let Some((tie, toward)) = x
+        .boundary
+        .facts
+        .as_ref()
+        .and_then(|f| f.ties.get(&v))
+        .into_iter()
+        .flatten()
+        .find_map(|t| {
+            let [a, b] = t.edges;
+            if has(x, a) && has(y, b) {
+                Some((t, 1.0))
+            } else if has(x, b) && has(y, a) {
+                Some((t, -1.0))
+            } else {
+                None
+            }
+        })
+    else {
+        return false;
+    };
+    let Some(&q) = x.boundary.vertices.get(&v) else {
+        return false;
+    };
+    let psi = Psi::Linear {
+        n: tie.ray.cross(tie.across),
+        q,
+    };
+    let (Some((sx, lx, hx)), Some((sy, ly, hy))) = (
+        tied_side(&psi, qx, v, tie, band),
+        tied_side(&psi, qy, v, tie, band),
+    ) else {
+        return false;
+    };
+    let bend = (hy - hx) * at(toward);
+    sx == flip(sy)
+        && is_zero((ly - lx) * tie.arm.length(), band)
+        && matches!(departing(bend), Some(Departs::At(Sign::Positive, _)))
+        && definite_as(
+            SELF_INTERSECTION_SECOND_ORDER,
+            Margin::sagitta(bend, tie.arm),
+            band,
+        ) == Some(Sign::Positive)
+}
+
+/// **A face's tied side under [`tied_apart`]'s plane**: of its corner
+/// at `v`, the side on `ψ` at the band, the side of `ψ` the face leaves
+/// it to, and the side's height along the tie's parting direction as a
+/// graph over its ray: its slope at the vertex, and its second
+/// derivative over the side:
+/// `y″ = ((γ″·a)(γ′·r) − (γ′·a)(γ″·r)) / (γ′·r)³`. `None` where the
+/// piece is not so presented, or no one side is on `ψ`.
+fn tied_side(
+    psi: &Psi,
+    p: &Presented<'_>,
+    v: VertexKey,
+    tie: &Tie,
+    band: Band,
+) -> Option<(Sign, Interval, Interval)> {
+    let Zero::Point(s, t, w) = p.zero else {
+        return None;
+    };
+    if w != v {
+        return None;
+    }
+    let on = |side: Side| {
+        let b = p.bound(side);
+        let (x, y) = match side.axis() {
+            Axis::U => ((b, b), p.y),
+            Axis::V => (p.x, (b, b)),
+        };
+        psi.value(p.image(x, y)).is_some_and(|z| is_zero(z, band))
+    };
+    let side = match (on(s), on(t)) {
+        (true, false) => s,
+        (false, true) => t,
+        _ => return None,
+    };
+    let f = p.leaving(side);
+    let Some(Departs::At(sign, _)) = departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
+    else {
+        return None;
+    };
+    let (r, a) = (tie.ray, tie.across);
+    let (g1, g2) = p.side_twice(side);
+    let run = g1.dot(r);
+    let (xs, ys) = Side::by_axis(s, t);
+    let (cx, cy) = (p.bound(xs), p.bound(ys));
+    let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
+    Some((
+        sign,
+        c1.dot(a) / c1.dot(r),
+        (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
+    ))
+}
+
 fn is_zero(x: Interval, band: Band) -> bool {
     matches!(
         decide(SELF_INTERSECTION_ON_SHARED, Margin::of(x), band),
@@ -2207,7 +2338,17 @@ impl<'a> Presented<'a> {
     /// whole rectangle**: `(Φ_w, Φ_ww)`, the velocity and acceleration
     /// of every line of `R` along that axis.
     fn along_twice(&self, axis: Axis) -> (Vec3<Interval>, Vec3<Interval>) {
-        let (u, v) = self.chart(iv(self.x), iv(self.y));
+        self.along_twice_on(axis, self.x, self.y)
+    }
+
+    /// [`Self::along_twice`] over `x × y`.
+    fn along_twice_on(
+        &self,
+        axis: Axis,
+        x: (f64, f64),
+        y: (f64, f64),
+    ) -> (Vec3<Interval>, Vec3<Interval>) {
+        let (u, v) = self.chart(iv(x), iv(y));
         let j = self.surface.jet(u, v);
         let (a, b) = match self.map {
             Map::Chart => ([at(1.0), at(0.0)], [at(0.0), at(1.0)]),
@@ -2221,6 +2362,17 @@ impl<'a> Presented<'a> {
             j.du * d[0] + j.dv * d[1],
             j.duu * (d[0] * d[0]) + j.duv * (at(2.0) * d[0] * d[1]) + j.dvv * (d[1] * d[1]),
         )
+    }
+
+    /// **The image of side `s`, as a curve**: its velocity and
+    /// acceleration along the side over the side alone.
+    fn side_twice(&self, s: Side) -> (Vec3<Interval>, Vec3<Interval>) {
+        let b = self.bound(s);
+        let (x, y) = match s.axis() {
+            Axis::U => ((b, b), self.y),
+            Axis::V => (self.x, (b, b)),
+        };
+        self.along_twice_on(s.axis().other(), x, y)
     }
 
     /// The unit axes a [`Zero::Point`]'s corner leaves into the rectangle
@@ -10876,6 +11028,7 @@ fn departure(
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
             || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
+            || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
