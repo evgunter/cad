@@ -21181,6 +21181,40 @@ mod presentation_rows {
         );
     }
 
+    /// **A wall with no use is refused, not read vacuously** ([`wall_paths`]):
+    /// the ruling row's wall across the line's continuation, its use
+    /// dropped, has no chart path to read, so every check over its paths
+    /// would hold of it wherever it lies. Not read. Red if [`wall_paths`]
+    /// gives a rim with no use an empty list of paths.
+    #[test]
+    fn a_wall_with_no_use_beside_a_line_corner_is_refused() {
+        let short = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.97, 1.0),
+        );
+        let mut across = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([1.12, 0.23], -1.0, (0.0, 0.0, 2.0)),
+            (0.0, 0.15),
+        );
+        across.uses.clear();
+        let b = ruling_corner(short, vec![across], (0.97, 0.53));
+        assert_eq!(
+            by_ruling_holding(
+                b,
+                vec![0, 1, 2],
+                &[vertex(1), vertex(3)],
+                &[vertex(1)],
+                ((0.95, 1.03), (0.45, 0.55)),
+            ),
+            Read::Local,
+            "a wall with no use across the line's continuation"
+        );
+    }
+
     /// **A line corner refuses its line's own far end `Q` in reach**, where
     /// the cell stops at the line, so the wall check reads nothing past
     /// it: the next edge from `Q` leaves across the line, the face comes
