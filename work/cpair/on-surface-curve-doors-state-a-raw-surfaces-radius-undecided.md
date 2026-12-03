@@ -52,15 +52,26 @@ same question at the section arms.
 
 ## Closed (GERM `[sizes]` S5, `germ/sizes-s5`)
 
-The doors' one circle mint, `SurfaceCurve::circle`, decides the frame
-first (`on_surface_circle_frame`) and then mints the radius through the
-one mint (`geom_core::Size::new`): a radius that reads zero is the point
-circle the frame already names (`FamilyRefusal::PointCircle`), and any
-other refusal is the new `FamilyRefusal::Size`, typed, never a panic.
-Every surface those doors read now holds its radii as witnesses (S3a's
-`Radius`, S3b's `RingTorus`, S3c's sheet), so the negative or NaN
-surface radii this row measured can no longer be built. The torus
-parallel's `R + r·cos v` and the cone parallel's `|v·sin α|` mint after
-the frame; the cone's band question stays the cone lever's
+The doors' one circle mint, `SurfaceCurve::circle`, mints the radius
+through the one mint (`geom_core::Size::new`) and then decides the
+frame (`on_surface_circle_frame`). Every door's radius is a magnitude
+(a held size, an absolute value, a norm) but a torus parallel's
+`R + r·cos v`, whose pose the parallel door decides first over
+`max(|R|, r)` at the rounding band (`on_surface_parallel_radius`): in
+the band it is a sheet apex's point circle, unsettled it escalates.
+A radius exactly zero (a cone's apex) is the point circle
+(`FamilyRefusal::PointCircle`); one past the range, not a number, or
+decided negative (past a sheet's apex, off the sheet) is the new
+`FamilyRefusal::Size`, typed, never a panic. Every surface those doors
+read now holds its radii as witnesses (S3a's `Radius`, S3b's
+`RingTorus`, S3c's sheet), so the negative or NaN surface radii this
+row measured can no longer be built. The cone's band question stays
+the cone lever's
 (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
-Rows: `geom-brep` `conic_sizes_are_decided`'s on-surface rows.
+Rows, in `geom-brep`'s `curve_pair::on_surface::tests`:
+`each_doors_circle_past_the_range_refuses_at_its_size` (each door past
+the range: the parallel and the circle about a pole at their size, the
+meridian and the great circle, which hold the surface's size, at their
+seam), `a_parallel_at_the_cones_apex_is_a_point_circle` (the zero arm)
+and `a_sheets_parallel_at_its_apex_is_its_point` (a spindle's apex and
+a lemon's past it: the point, the escalation, and the negative size).
