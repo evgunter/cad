@@ -29,7 +29,9 @@
 //!   built about its own spine and placed against the pot. It
 //!   bends, it tapers, and its wall thins with it, so no revolve
 //!   reaches it at any axis. That is finding 5, and the shape and the
-//!   finding moved together.
+//!   finding moved together. Its `Node::Union` with the pot builds at
+//!   ε 1e-6 and 1e-9 and the joined pot does not mesh, so the montage
+//!   draws the spout on its own (wall 3).
 //! - **the handle** — one `Node::Tube` window, its two roots set into
 //!   the belly wall and stopping short of the cavity (see
 //!   `HANDLE_OVER`). Its `Node::Union` with the pot builds, and the
@@ -195,9 +197,10 @@
 //!    re-authoring that moved one: the same physical face, the
 //!    mouth-rim annulus at `y = 1/8`, was `FaceKey(1v1)` when the cup
 //!    came from a plane scan and became `FaceKey(2v1)` once it came from
-//!    the document. It resolves the face its refusal names in the
-//!    spout's body and matches it by its geometry, never by the key's
-//!    value.
+//!    the document. It matches the refusal's typed variant and, for the
+//!    mesh stop, the surface kinds on either side of the edge it names
+//!    and the note's text (`UnsupportedCurve` carries no typed cause),
+//!    never a key's value.
 //! 5. **A spout the shape of a spout IS authorable — and this row was
 //!    half wrong when it was written.** It used to read: *"there is no
 //!    variable-section sweep, so the shape on screen is a straight
@@ -820,7 +823,8 @@ pub struct Recipe {
     /// The pot with its handle joined: it builds, and does not mesh
     /// (wall 2).
     handle_union: RecipeNodeId,
-    /// The spout's join, which refuses (wall 3).
+    /// The pot with its spout joined: at ε 1e-6 and 1e-9 it builds, and
+    /// does not mesh; at 1e-12 it refuses (wall 3).
     spout_union: RecipeNodeId,
 }
 
@@ -1730,16 +1734,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         2,
         "draw the pot with its handle joined (mesh the union)",
         pncad::mesh::tessellate(&potted, DELTA, tol),
-        |e| {
-            matches!(e, pncad::mesh::TessellateError::UnsupportedCurve { edge, note }
-            if note.contains("projected image of a spline")
-                && query::edge_adjacent_matches(
-                    &potted,
-                    *edge,
-                    SurfaceKindSet::just(SurfaceKind::Sphere),
-                    SurfaceKindSet::just(SurfaceKind::Torus),
-                ))
-        },
+        |e| sphere_trim_unmeshed(&potted, e, SurfaceKind::Torus),
         "ship the union in the montage, the STL/STEP exports and the gallery document in \
          place of the cup and the handle, and re-state the caption (which says four \
          solids)",
@@ -1782,7 +1777,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
 /// belly's sphere is the projection of a spline, which the trimmed
 /// lane does not bound, so the montage draws the spout and the pot as
 /// two bodies. At ε = 1e-12 it stops in the join. Each stop is pinned
-/// by its shape ([`wall3_pinned`], [`wall3_mesh_pinned`]), not by an
+/// by its shape ([`wall3_pinned`], [`sphere_trim_unmeshed`]), not by an
 /// arena key, which moves whenever the model is re-authored.
 ///
 /// # Panics
@@ -1791,8 +1786,6 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
 /// 1e-6 or 1e-9; at an ε the wall was not measured at.
 fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) {
     let eps = tol.eps();
-    let retire = "make the teapot ONE solid: union the spout into the joined pot the \
-                  montage ships, and re-state the montage caption";
     if eps == 1e-12 {
         crate::walls::join_wall(
             "teapot",
@@ -1800,7 +1793,8 @@ fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) 
             what,
             join_outcome(ev, union),
             |e| wall3_pinned(e, tol),
-            retire,
+            "measure the joined pot's mesh at ε = 1e-12 as at 1e-6 and 1e-9, and pin \
+             its stop or ship it",
         );
         return;
     }
@@ -1822,24 +1816,30 @@ fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) 
         3,
         &format!("{what}, then mesh the union"),
         pncad::mesh::tessellate(&joined, DELTA, tol),
-        |e| wall3_mesh_pinned(&joined, e),
-        retire,
+        |e| sphere_trim_unmeshed(&joined, e, SurfaceKind::Nurbs),
+        "ship the pot with its spout joined in the montage, the STL/STEP exports and \
+         the gallery document in place of the cup and the spout, the handle still apart \
+         while wall 2 stands, and re-state the caption",
     );
 }
 
-/// **Wall 3's pinned mesh stop**, at ε = 1e-6 and 1e-9, where the union
-/// builds ([`wall3_probe`]): the section edge between the belly's sphere
-/// and a spout wall bounds the sphere face by the projected image of a
-/// spline, whose UV speed the trimmed lane does not bound
+/// **The joined pots' pinned mesh stop** (walls 2 and 3): a section edge
+/// between the belly's sphere and `partner` bounds the sphere face by the
+/// projected image of a spline, whose UV speed the trimmed lane does not
+/// bound
 /// (`work/tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`).
-pub fn wall3_mesh_pinned(joined: &Body<f64>, e: &pncad::mesh::TessellateError) -> bool {
+fn sphere_trim_unmeshed(
+    joined: &Body<f64>,
+    e: &pncad::mesh::TessellateError,
+    partner: SurfaceKind,
+) -> bool {
     matches!(e, pncad::mesh::TessellateError::UnsupportedCurve { edge, note }
     if note.contains("projected image of a spline")
         && query::edge_adjacent_matches(
             joined,
             *edge,
             SurfaceKindSet::just(SurfaceKind::Sphere),
-            SurfaceKindSet::just(SurfaceKind::Nurbs),
+            SurfaceKindSet::just(partner),
         ))
 }
 
@@ -2888,8 +2888,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     vec![TourStop {
         name: "teapot",
         caption: "THE TEAPOT (FOUR solids drawn: the opened pot, the lid lifted, the \
-                  handle and the spout, each of which joins the pot and neither of which \
-                  can be drawn joined: the joined pot does not mesh)"
+                  handle, which joins the pot, and the spout, which joins it at ε 1e-6 and \
+                  1e-9 and refuses at 1e-12; neither joined pot meshes, so neither is drawn \
+                  joined)"
             .to_string(),
         montage: true,
         story: "shell's designated demo, and ONE recipe document: every body below is a \
@@ -2900,9 +2901,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 wall, and its `Node::Union` with the pot BUILDS, but the joined pot \
                 does not mesh, so it is drawn as its own body. The lid is a SECOND \
                 solid, rendered lifted: an exploded view, not a mate. The spout is \
-                another, and its union with the pot is attempted on every pass and \
-                BUILDS, but that joined pot does not mesh either, so it too is drawn \
-                as its own body — so what the montage shows is four bodies sitting where a teapot's parts sit",
+                another, and its union with the pot is attempted on every pass: it \
+                BUILDS at ε 1e-6 and 1e-9, where that joined pot does not mesh either, \
+                and refuses in the join at 1e-12, so the spout too is drawn as its own \
+                body — so what the montage shows is four bodies sitting where a teapot's parts sit",
         ops: "ONE recipe document: Profile -> Revolve -> Node::Shell(t = 7.8125 mm, the \
               mouth disc BY NAME) for the vessel; Profile -> Revolve -> \
               ONE Node::Fillet over the flange rim, the dome foot and the knob top, \
@@ -3034,7 +3036,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              evidence is both caps', because a translation cannot rotate a normal. On THIS platform the \
              angle's cosine and sine come back as {cos_t} and {sin_t}, which are the \
              direction's components bit for bit; that is reported and not asserted, \
-             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT JOINS AND CANNOT BE DRAWN JOINED. spout ∪ vessel: {spout_refusal}. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
+             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT JOINS, AT ε 1e-6 AND 1e-9, AND CANNOT BE DRAWN JOINED. spout ∪ vessel: {spout_refusal}. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
              request gets past it into the sweep, which meets the belly's revolve seam \
              (a meridian, where the spout leaves the belly) with one of the spout's NURBS walls, on that wall's seam, \
              splits both there, reads the section of the belly's sphere and the spout's outer wall, \
@@ -3051,8 +3053,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              the evaluation's own carried outcome. THE PROBE PINS NO ARENA KEY, which \
              is why it survives a re-authoring that moves one — the mouth-rim annulus \
              at y = 1/8 was FaceKey(1v1) off the plane scan and is FaceKey(2v1) off \
-             the document. Wall 3 matches the face it names by its geometry, never \
-             by the key's value. The lofted canal above \
+             the document. Wall 3 matches its refusal's typed variant and, for the mesh \
+             stop, the surface kinds either side of the edge it names and the note's \
+             text, never a key's value. The lofted canal above \
              is what a potter would draw and it IS authorable; what is not is a SWEPT \
              spout said as a recipe (`wire_sweep` refuses unconditionally, U4/LQ3 \
              banked — the library sweep itself turns a bend like this one, short of a U-turn) \
@@ -3091,6 +3094,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 .transparent(45)
                 .named(&ev, r.cup),
             SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
+            // The spout joins the pot at ε 1e-6 and 1e-9, and that joined pot
+            // does not mesh (wall 3), so the montage draws the spout as its own body.
             SceneBody::plain("teapotspout", [0.72, 0.70, 0.66], spout).named(&ev, r.spout),
             // The handle joins the pot, and the joined pot does not mesh
             // (wall 2), so the montage draws the handle as its own body.

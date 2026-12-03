@@ -43,3 +43,9 @@ re-derive bottle walls 3 and 4's entry and the umbrella's `blocked_on`
 from what klein's probes pin today. Adding the sectarms row to the
 umbrella's `blocked_on` raises its band under the band rule, so check
 `scripts/work.py lint` on that.
+
+A related shape the re-derivation should weigh: `walls::JoinStop.rows` is
+one flat list per wall, while a wall's stop can differ by ε. Teapot wall 3
+waits on the tesslane sphere row at ε 1e-6 and 1e-9, and on the sectarms
+imaging row at 1e-12. The flat list holds the union, which is what the
+umbrella's `blocked_on` needs, but it cannot say which row stops which ε.

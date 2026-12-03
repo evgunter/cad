@@ -47,12 +47,11 @@ sphere and a spout wall: the edge's image on the sphere is a projected
 spline, and the trimmed lane bounds a conic's image only. That is wall 2's
 stop on the same sphere,
 `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`.
-The pot with its handle and its spout both joined refuses the same way.
 
 So the montage, the exports and the gallery document keep the spout as
 its own body, and the caption says why. `teapot::wall3_probe` now asks
 for the drawing at 1e-6 and 1e-9 through `walls::join_wall`, pinned by
-`teapot::wall3_mesh_pinned`, and wall 3's `walls::CURVED_JOIN_STOPS`
+`teapot::sphere_trim_unmeshed`, and wall 3's `walls::CURVED_JOIN_STOPS`
 entry names the tesslane row. This row is parked on it: when the
 sphere arm meshes a projected spline image, the probe fails and the fix
 above is the work.

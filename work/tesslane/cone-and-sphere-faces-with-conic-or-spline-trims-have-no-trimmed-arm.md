@@ -90,7 +90,6 @@ and 1e-9, and the joined pot does not mesh, on this row's sphere half:
 projected image of a spline or line carrier — the trimmed lane bounds
 the UV speed of a conic's image only") on the section edge between the
 belly's sphere and a spout wall, whose image on the sphere is a projected
-spline (`teapot::wall3_mesh_pinned`, sphere × NURBS adjacency). The pot
-with both its handle and its spout joined refuses the same way. So wall
+spline (`teapot::sphere_trim_unmeshed`, sphere × NURBS adjacency). So wall
 3's entry in `walls::CURVED_JOIN_STOPS` names this row too, and the
 montage draws the spout apart until it lands.
