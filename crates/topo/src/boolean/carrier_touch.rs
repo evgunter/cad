@@ -491,3 +491,7 @@ pub(super) fn arc_clear_of_ball<T: Decide>(
 #[cfg(test)]
 #[path = "carrier_touch_rows.rs"]
 mod carrier_touch_rows;
+
+#[cfg(test)]
+#[path = "probe_past_corner_b.rs"]
+mod probe_past_corner_b;
