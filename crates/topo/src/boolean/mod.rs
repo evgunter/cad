@@ -5486,6 +5486,9 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
+        U::KernelLimit => {
+            "the kernel cannot read whether it lies on the face to within the tolerance"
+        }
     }
 }
 
@@ -8027,7 +8030,7 @@ fn piece_classes<T: Real>(
 ///
 /// [`BooleanError::ClassificationInvariant`] for a pair the glue door
 /// glued on no decision; the placement's own refusal.
-fn verify_glued_contacts<T: Decide>(
+fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8113,7 +8116,7 @@ impl<T: Real> VerifiedGlue<T> {
 /// interiors ([`locus_through_both_faces`], over where the faces' extents
 /// along it meet): a face–face row ([`VerifiedGlue::touches`]) citing the
 /// tangency's row, the next one recorded, on `margin`. Whether it does.
-fn record_touch<T: Decide>(
+fn record_touch<T: geom_brep::ScalarLanes>(
     verified: &mut VerifiedGlue<T>,
     [(a, fa), (b, fb)]: [(&Body<T>, FaceKey); 2],
     kinds: (geom::SurfaceKind, geom::SurfaceKind),
@@ -8160,7 +8163,7 @@ fn record_touch<T: Decide>(
 ///
 /// Where a declared face does not resolve: the operand gate
 /// (`validate_declarations`) resolved every one.
-fn given_verdicts<T: Decide>(
+fn given_verdicts<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8449,7 +8452,7 @@ pub(crate) struct TangentLine<T: Real> {
 /// The outer [`BooleanError`] where a face's extent or boundary cannot be
 /// read; the inner [`geom_brep::TangentLocusError`] where the carriers
 /// derive no line.
-fn tangent_line<T: Decide>(
+fn tangent_line<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
@@ -8528,7 +8531,7 @@ pub(crate) enum RestTangent<T: Real> {
 ///
 /// Where `fa` or `fb`, faces the census or a record names, does not
 /// resolve.
-pub(crate) fn tangent_pair_at_rest<T: Decide>(
+pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     fa: FaceKey,
     fb: FaceKey,
@@ -8576,7 +8579,7 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
 /// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
 /// the circle a coaxial pair's pose reading certifies
 /// ([`coaxial_circle`]), over its whole turn, or no locus.
-fn coaxial_pair_at_rest<T: Decide>(
+fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (fa, sa): (FaceKey, &geom::Surface<T>),
     (fb, sb): (FaceKey, &geom::Surface<T>),
@@ -8627,7 +8630,7 @@ pub(crate) struct RestLineInBothFaces<'b, T: Real> {
 /// # Errors
 ///
 /// What [`line_through_both_faces`] leaves unread.
-pub(crate) fn rest_line_in_both_faces<'b, T: Decide, E>(
+pub(crate) fn rest_line_in_both_faces<'b, T: geom_brep::ScalarLanes, E>(
     body: &'b Body<T>,
     faces: [FaceKey; 2],
     carrier: geom::Curve3<T>,
@@ -8942,7 +8945,7 @@ type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
 ///
 /// The outer [`BooleanError`] where a face's extent cannot be read; the
 /// inner [`geom_brep::SectionError`], the pose reading's refusal.
-pub(in crate::boolean) fn coaxial_circle<T: Decide>(
+pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
@@ -8975,7 +8978,7 @@ pub(in crate::boolean) fn coaxial_circle<T: Decide>(
 /// # Errors
 ///
 /// That refusal, typed.
-fn coaxial_circle_typed<T: Decide>(
+fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey, &geom::Surface<T>),
     b: (&Body<T>, FaceKey, &geom::Surface<T>),
     read: DeclarationRead,
@@ -8996,7 +8999,7 @@ fn coaxial_circle_typed<T: Decide>(
 /// routing read the seam all round (outward normals aligned) and the two
 /// faces leave the rim on the same side ([`crate::rim_wedge::departures`]).
 /// A reading that does not decide is `false`.
-fn nested_rim<T: Decide>(
+fn nested_rim<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -9103,7 +9106,7 @@ pub fn rim_door(
 /// door then reads the rim as it would without the junction, so nothing
 /// here refuses: what an undecided routing means is the table's, and
 /// the routing's after it ([`route_rim`]).
-fn junction_of<T: Decide>(
+fn junction_of<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     [(fa, sa), (fb, sb)]: [(FaceKey, &geom::Surface<T>); 2],
@@ -9202,7 +9205,7 @@ fn rim_unread<T: Real>(
 /// The wedge is levered at the farther of the two faces' extents, each
 /// read in its own operand ([`fn@crate::wedge_reach`]).
 #[allow(clippy::too_many_arguments)]
-fn route_rim<T: Decide>(
+fn route_rim<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     rim: crate::rim_wedge::Rim<T>,
@@ -9270,7 +9273,7 @@ fn witness_pad<T: Real>(band: Band) -> T {
 /// not: widened, it would read extents meeting at one point as meeting
 /// along a length, where no interiors meet.
 #[allow(clippy::type_complexity)]
-fn witness_span<T: Decide>(
+fn witness_span<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -9329,7 +9332,7 @@ pub(crate) fn tangent_extents_meet<T: Decide>(
 /// [`line_through_both_faces`] leaves unread: a placement margin in
 /// band, the containment door's own refusal, or a curved trim the chart
 /// door gives no verdict for ([`BooleanError::CurvedBooleanUnsupported`]).
-fn locus_through_both_faces<T: Decide>(
+fn locus_through_both_faces<T: geom_brep::ScalarLanes>(
     faces: [(&Body<T>, FaceKey, Operand, geom::SurfaceKind); 2],
     locus: &geom::Curve3<T>,
     overlap: (T, T),
@@ -9482,7 +9485,7 @@ pub(crate) enum FaceUnread {
 /// whose cuts are unknown and of the first window of each face that held
 /// a run only it read out, where there was such a run; else the first
 /// held station's refusals.
-pub(crate) fn line_through_both_faces<T: Decide, E>(
+pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     locus: &geom::Curve3<T>,
     overlap: (T, T),

@@ -2,10 +2,13 @@
 id: a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate
 kind: issue
 title: A chart image's closed forms are spelled twice: Focal::rate beside speed.rs's derivative, and Harmonic::on and Wall::on beside harmonic_span_box
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+rides_with: curved-presentation-reads-plane-and-cylinder-images-only
+parent: curved-presentation-reads-plane-and-cylinder-images-only
+branch: embedchart/chart-image
 ---
 
 
@@ -57,3 +60,7 @@ A reader moved onto the stored box changes its enclosure's width (the
 chord-dip box is looser than interval evaluation on a short span and
 tighter on a long one), so the certificate's rows are re-run over the
 move, and the endpoint census's note for `injective.rs` moves with it.
+
+## Claimed by EMBEDCHART (2026-12-02)
+
+Moved from PCERT (no orchestrator holding it) into the unit `embedchart/chart-image`, carried by `curved-presentation-reads-plane-and-cylinder-images-only`: that row's two designers, independently, recommended removing the certificate's own spelling of chart images altogether, with `geom_brep` the one home of each image's enclosure and signed rate. This row closes when that unit lands, if the certificate then spells no image formula of its own.

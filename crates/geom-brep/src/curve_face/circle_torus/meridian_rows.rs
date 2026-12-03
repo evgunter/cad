@@ -120,6 +120,24 @@ fn door(
     circle_torus_roots(&circle.carrier(), 0.3, 2.1, &torus.surface(), band)
 }
 
+/// [`door`] over the whole turn, which a whole-turn oracle measures
+/// ([`Circle::reach`]): a carrier off the torus somewhere on the turn may
+/// lie within the band over a stretch of it, and the pose's `Lies` is a
+/// reading of the span.
+fn door_turn(
+    circle: Circle,
+    torus: Torus,
+    band: Band,
+) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal> {
+    circle_torus_roots(
+        &circle.carrier(),
+        0.0,
+        core::f64::consts::TAU,
+        &torus.surface(),
+        band,
+    )
+}
+
 fn meridian_escalation(got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal>) -> bool {
     matches!(
         got,
@@ -214,7 +232,7 @@ fn posed(
 /// - an exact meridian at a random azimuth and phase reads `On`;
 /// - a carrier faulted from it, one fault or all five at once, sized by
 ///   bisection to lie 1.02 to 1.5 bands off the torus by the oracle,
-///   never reads `On`.
+///   never reads `On` over the whole turn the oracle measures.
 ///
 /// The second half is what goes red on an unsound rung: a term short of
 /// a fault's point deviation serves such a carrier. Each carrier is
@@ -329,7 +347,7 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
                             let dev = carrier.reach(local).0;
                             assert!(dev > 1.01 * eps, "{label}: the fixture's deviation {dev:e}");
                             let (torus, circle) = posed(local, carrier, turn, at);
-                            let got = door(circle, torus, band);
+                            let got = door_turn(circle, torus, band);
                             assert!(
                                 !matches!(got, Ok(Ok(CircleRoots::On(_)))),
                                 "{label}: {:.3} bands off the torus by the oracle, read on it — {}",

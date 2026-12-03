@@ -52,3 +52,77 @@ For EMBEDCHART, answering the 17:40Z note on EMBEDCORNER's log:
 - **Designers** on `curved-presentation-reads-plane-and-cylinder-images-only` (now `design: true`, re-priced H): A `session_01BJC3B1DpwbhNQoG7dwzxja`, B `session_01BJC3B3MoiAZKzKyYqNaEEv`, one problem statement (`briefs/design-curved-presentation.md`, `89311c9b1f`), no candidate answers. Draws on `analysis/design-fork/curved-presentation-image` (`24f73d18ed`): two designers; both Opus during the outage, so the fork's row will say its arms were not an Opus/Fable pair.
 
 Five implementer lanes are live on `injective.rs` at once (different functions, each told of the others). The track's load is back near its budget with the split; the tail is untouched.
+
+## 2026-12-02 20:53Z: the curved presentation decided; chart-image out (EMBEDCHART orchestrator)
+
+Designers A and B on `curved-presentation-reads-plane-and-cylinder-images-only` **agreed** in their first reports (both `likely`): present from the face's own chart image (the stored row; a plane's derived on demand), `geom_brep` the one home of every fact read about it (a new signed derivative box per piece beside `chart_box`), the certificate's `ChartCurve` copies and `plane_conic` deleted, the extent read through `chart_box`, joins and continuations across the lift's joints. Both rejected the trace's probe (the carrier through the chart's inverse in `injective.rs`). The row's "Decided" section records it. **Not put to Ev, my call**: the designers agree and the answer elaborates geom-brep's C4 and DESIGN's lift clause without changing ratified text; alternative was an `[ev]` PR, which would have held a P0 for an agreed answer. So no design-fork row is recorded (rule 1: only forks put to Ev are rows); the analysis branch's draws stay, with this note. Ev reviews it retroactively from the row and this log.
+
+PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, PCERT `ready`, nobody on it) is subsumed: claimed by `git mv`, rides with the carrier. **Dispatched** `embedchart/chart-image` (both rows; **dual**, two Opus: it moves what every curved presentation and extent reads, across `geom_brep` and `topo`), cloud session `session_01BJC3B3ziyXuFw5Duxnqysh`, brief `briefs/chart-image.md` (`68b0e8b44c`). The designer sessions are archived.
+
+## 2026-12-02 22:25Z: clip-end-cover and unparted-vertex in review (EMBEDCHART orchestrator)
+
+**clip-end-cover** reported: PR 8046, head `5cf086b214`.
+- **Fix**: a near line counts as a clip, or as putting the cell inside the face, only where its edges reach the cell's span.
+- **What turned**: the collar wedge (275 → 293 of 293 `Embedded`) and both `emit_union_seam_rank` halves. No `Crosses`; the tour is unchanged.
+- **Filed**: `a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it` (P1).
+- **Implementer's question**: at a reflex corner whose vertex is on the cell's side, keep `Local`, or present the cell and give the vertex a zero? **My call: not a design fork.** `Local` is today's refusal, and presenting the cell is a new reading, i.e. follow-up work. So `design: true` is not set. The reflex half stays open on the carrier row; the vacuous row closes at merge.
+- **Review**: dual, Opus A `session_01BJC3B5mGuFiDBLy8PPfzCJ`, B `session_01BJC3B3hwBSrcS8z46ncKRw`; brief `briefs/review-clip-end-cover.md` (`a0d470d9ae`).
+
+**unparted-vertex** reported: PR 8044, head `69719f2497`.
+- **Fix**: `zero_of` names a circle's side through a lone shared vertex as the face's zero (`Through`). `planes_through` adds the circle's plane and a sphere through the circle.
+- **What turned**: the half rod's rim (4 → 1 refused, the one left being clip-end-cover's), the keel (2 → 0) and the prism edge (4 → 0). Every move was `Refused` → `Embedded`; the tour is unchanged.
+- **Filed**:
+  - `a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero` (P2).
+  - `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (P2). It carries a question about which refusal type to report; it changes no certificate, so it waits on its row.
+- **Review**: dual, Opus A `session_01BJC3B56R4NaZ9T2pvzRYif`, B `session_01BJC3B3Wc3ihsCBydb4yQcd`; brief `briefs/review-unparted-vertex.md` (`ea80cb5d2f`).
+
+**CI**: both PRs are red only on main's reds:
+- `geom-brep` rustdoc links (`circle_roots.rs`, `offset.rs`);
+- GREEN's runner-dependent `ruled_region_rows` 30-vs-29.
+
+Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-corner and chart-image are still running.
+
+## 2026-12-02 23:56Z: sphere-corner and torus-wall-corner in review (EMBEDCHART orchestrator)
+
+**sphere-corner** reported: PR 8049, head `01258e6d80`.
+- **Fix**: a sphere's corner of a shared circle and another circle is now read. The shared circle is a line of the stored chart or of its pose. The other circle is read off its carrier (`ChartCurve::Sphere` / `OnSphere`). `chart_regular` keeps sphere rectangles off the poles, and `unread_corner` asks the readings.
+- **What turned**: both lune hollows now hold, at both scalars in five poses. Its `Interval` shell is EMBEDCORNER's parked `a-lunes-cavity-refuses-its-shell-at-interval`. No `Crosses`/`Violated` moved, and the tour is unchanged.
+- **The lane's question**: `OnSphere` encloses the 3-D carrier inside `injective.rs`. That is the form the 20:53Z decision rejects, and the decision landed after this unit was dispatched.
+- **My call**: review it for soundness and land it as an interim step. Whichever of sphere-corner and chart-image (PR 8050) lands second replaces `OnSphere` with the lifted stored row.
+- **Review**: dual, Opus A `session_01BJC3B4X6M7aMy6AXoLrFLZ`, B `session_01BJC3B3o4FPNi1o2mqVXiFE`.
+
+**torus-wall-corner** reported: PR 8053, head `d9a75f535e`.
+- **Fix**: a reflex wall/parallel corner is read as one run (`Form::Wall`, `run_from_line`, `run_params`). Two wall arcs moving `v` the same way are read as one run over `v` (`present_walls`).
+- **What turned**: no witness, as expected, since the plane's side is unread until chart-image lands. Under the presentation probe the torus side reads and stops at the next exit.
+- **Filed**:
+  - `a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run` (P1, waits on PR 8028)
+  - `a-run-turning-square-at-its-vertex-is-signed-by-no-separator` (P1). It carries a design question: which separator follows a run turning square. It turns nothing until chart-image lands, so it is not put to designers yet.
+  - `a-curved-cell-is-typed-structural-where-one-column-is-and-the-other-is-local` (P2)
+  - `a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run` (P2)
+- **Review**: dual, Opus A `session_01BJC3B1ivf1V9muVKmJd1wX`, B `session_01BJC3B3d7iHp6EyoLW7QmzU`.
+
+Briefs: `review-sphere-corner.md`, `review-torus-wall-corner.md` (`3e66d75df0`). Both implementer sessions are archived. node-corner (PR 8052) and chart-image (PR 8050) are still at work. The reviews of 8046 and 8044 are in progress.
+
+## 2026-12-03 00:40Z: chart-image in review; a design fork on running a row past its end (EMBEDCHART orchestrator)
+
+**chart-image** reported: PR 8050, head `6186177aa7`.
+- **What it builds**: the carrier row's "Decided" design.
+  - `Pcurve::rate_box` in `geom_brep` for every image kind, with typed refusals.
+  - `ChartCurve` is now the lifted row.
+  - The per-kind `on`/`rate` code and `plane_conic` are gone.
+  - The extent is read through `chart_box`, and the join through `wind`.
+  - `Form::Row` presents a projected or spiric-cap row by its enclosures alone.
+- **What moved**: no verdict on any witness. The plane sides and spline rows are presented now, and their refusals exit later, which costs time: the fat bar went from 16 s to 152 s, the spline row from 29 s to 332 s.
+- **Also in it**: the drive-by fix of GERM's two `geom-brep` doc links.
+- **Filed**: `work/honejoin/chord-join-spells-a-harmonic-images-speed-bound-beside-geom-brep.md` (P2) and `work/embed/cusp-reads-each-sides-normal-at-its-own-middle-so-a-wide-cell-reads-a-false-wedge.md`.
+- **The PCERT row**: its three certificate items are gone. The residue is `geom_brep`'s `speed.rs` spelled beside `rate.rs`. It is decided at merge.
+- **Review**: dual, Opus A `session_01BJC3B1psqcHpwhwTHDcL3R`, B `session_01BJC3B1A2VT1YfLGHte3Twn`. Brief `briefs/review-chart-image.md` (`aaffac7ad6`).
+
+**Design fork**: may a corner read a chart row past its end, where the row (projected, NURBS) is not defined beyond the vertex?
+- PR 8050 refuses such a run (`Structural`), which is sound. That refusal is what keeps both cone cavities refusing.
+- Two defensible answers certify different things, so this goes to designers.
+- **Draws**: on `analysis/design-fork/run-past-end` (`fd0b56c`). Arm byte 220, so two designers; both Opus during the outage.
+- **Designers**: A `session_01BJC3B1sueqyQRepMKqHjrB`, B `session_01BJC3B42qitGaQ3A6qp8cKZ`, on one problem statement (`briefs/design-run-past-end.md`), with no candidate answers.
+- It does not block 8050's merge.
+
+The chart-image implementer session is archived. Six reviews are in progress (8044, 8046, 8049, 8050, 8053), and node-corner (PR 8052) is still at work.

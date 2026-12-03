@@ -40,3 +40,12 @@ still its whole turn.
 The octagon holds at `Interval` in every pose, and its row asserts so.
 The window is `clearance.rs`, EMBEDWALK's ground: announce it on
 EMBEDWALK's log.
+
+## A second witness: the four-arc barrel's side walls at `Interval` (from EMBEDCORNER's trace, 2026-12-02)
+
+With PR 8028's corner reading in, the four-arc barrel holds at `f64` in
+every pose and refuses at `Interval` on cylinder `3v1` against cylinder
+`4v1` across their line `14v1`, `4v1` presented with no zero on a
+rectangle 2.8e-14 wide at `u = 2π`: this row's exit (the
+three-fillet row's EMBEDCORNER section). Pinned there in
+`a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose`.
