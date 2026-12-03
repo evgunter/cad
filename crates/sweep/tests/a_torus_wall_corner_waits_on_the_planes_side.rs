@@ -35,9 +35,7 @@ use geom_core::{
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, taken};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
-};
+use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
 
 /// The default whole-query budget the document door runs at.
