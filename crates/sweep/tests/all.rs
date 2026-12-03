@@ -78,6 +78,8 @@ mod a_closed_cut_leaves_each_ball_one_face;
 mod a_closed_rider_lying_in_a_face_refuses_its_slit_form;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
+#[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
+mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
 mod a_cone_on_a_torus_meridian_in_every_order;
 #[path = "a_cone_with_a_ball_or_a_cone_in_every_order.rs"]

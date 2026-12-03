@@ -673,6 +673,12 @@ failure-output = "immediate-final"
 # bar on hosted runners without this branch touching it (PR 7959's gate:
 # 1.12 s alone; this branch's: 1.46 s alone):
 #    1.46 s  sweep::all bodies_that_touch_nowhere_hold_no_record::no_record_between_bodies_that_touch_nowhere_is_held
+# A cone cavity's cap and wall across their hyperbola: two cavities
+# shelled in five poses, their cap and cone asked alone, and each whole
+# hollow walked to the depth budget (this box, dev profile, opt-level 1):
+#    9.3 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
+#    6.4 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola
+#   11.7 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone
 # Main's ruling-in-band-of-the-wall row: 48 booleans, the six of a tube
 # against a moved prism in two poses, each moved both ways, at two extents
 # (gate run 47047379296, alone on an EPYC 9V74 runner, the median speed
@@ -680,6 +686,7 @@ failure-output = "immediate-final"
 #    5.98 s  sweep::all a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone))) |
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite)) |
