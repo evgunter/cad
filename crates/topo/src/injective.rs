@@ -8335,8 +8335,7 @@ fn graph_read(
         } else {
             Local::of(piece.boundary, chart_ball(surface, x, y), band)
         };
-        beside_of(piece, ei, through.map(|th| th.corner.other), far, &local)
-            .map(|w| (x, y, w))
+        beside_of(piece, ei, through.map(|th| th.corner.other), far, &local).map(|w| (x, y, w))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
     let (x, y, beside) = clear(rb, far)?;
@@ -19429,8 +19428,20 @@ mod presentation_rows {
     /// elsewhere), so no sheet clips the cell's part past the ruling and
     /// only the wall check refuses a wall there.
     fn by_ruling(
+        b: Boundary,
+        edges: Vec<usize>,
+        at: &[VertexKey],
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Read {
+        by_ruling_holding(b, edges, at, at, cell)
+    }
+
+    /// [`by_ruling`], the cell holding the vertices `holds`, of which
+    /// `at` are shared.
+    fn by_ruling_holding(
         mut b: Boundary,
         edges: Vec<usize>,
+        holds: &[VertexKey],
         at: &[VertexKey],
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Read {
@@ -19438,7 +19449,7 @@ mod presentation_rows {
         let s = cylinder();
         let local = Local {
             edges,
-            vertices: at.to_vec(),
+            vertices: holds.to_vec(),
         };
         let piece = Piece {
             face: FaceKey::default(),
@@ -19569,6 +19580,177 @@ mod presentation_rows {
         ] {
             assert_eq!(with(third), Read::Local, "a third wall {what}");
         }
+    }
+
+    /// **A ruling's corner whose other edge is short is read by the line
+    /// with the wall leaving that edge's far end, where both stay on the
+    /// line's face side** ([`present_line_corner`], [`far_end`]): the
+    /// convex corner at `(1, ½)` of
+    /// [`a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`],
+    /// its other edge cut to `u = t`, `v = 1.5 − t` over `t ∈ [0.97, 1]`,
+    /// so its far end `(0.97, 0.53)` is in the cell, and a wall from there
+    /// whose own far end is out of reach.
+    ///
+    /// - The wall `u = 0.97` up from the far end: read. Red if the far end
+    ///   is not admitted.
+    /// - The wall from the far end down through `u = 1` at `v = 0.47`,
+    ///   the ruling's continuation in the cell: not read. Red if the wall
+    ///   check is skipped.
+    /// - The other edge bulging back: from the vertex into the face, then
+    ///   back toward the ruling within `R`, to the same far end: not read.
+    ///   Red if [`leaves_line`] reads the edge only as it leaves the
+    ///   vertex.
+    #[test]
+    fn a_rulings_corner_whose_other_edge_is_short_reads_the_wall_from_its_far_end() {
+        let cell = ((0.95, 1.03), (0.45, 0.55));
+        let short = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.97, 1.0),
+        );
+        // `u = 0.97 + 0.03·t/2π + 0.03·sin t`, `v = 0.53 − 0.03·t/2π`
+        // over `t ∈ [0, 2π]`: from the far end to the vertex, leaving the
+        // vertex into `u < 1` and coming back toward `u = 1` before the
+        // far end.
+        let zero = iv0(0.0);
+        let mut bulge = harmonic_rim(
+            11,
+            [3, 1],
+            harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)),
+            (0.0, TURN),
+        );
+        bulge.uses[0].curve = Some(ChartCurve::Harmonic(Harmonic {
+            p0: [iv0(0.97), iv0(0.53)],
+            pa: [zero, zero],
+            pb: [iv0(0.03), zero],
+            pl: [iv0(0.03 / TURN), iv0(-0.03 / TURN)],
+        }));
+        let up = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([0.97, 0.93], 0.0, (0.0, 0.0, -1.0)),
+            (0.0, 0.4),
+        );
+        let across = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([1.12, 0.23], -1.0, (0.0, 0.0, 2.0)),
+            (0.0, 0.15),
+        );
+        let with = |other: Rim, wall: Rim| {
+            let b = ruling_corner(other, vec![wall], (0.97, 0.53));
+            by_ruling_holding(
+                b,
+                vec![0, 1, 2],
+                &[vertex(1), vertex(3)],
+                &[vertex(1)],
+                cell,
+            )
+        };
+        assert!(
+            matches!(with(short.clone(), up.clone()), Read::Of(..)),
+            "the wall up from the far end: {:?}",
+            with(short.clone(), up.clone())
+        );
+        assert_eq!(
+            with(short, across),
+            Read::Local,
+            "the wall through the ruling's continuation"
+        );
+        assert_eq!(
+            with(bulge, up),
+            Read::Local,
+            "the other edge coming back toward the ruling"
+        );
+    }
+
+    /// **A plane's line corner whose arc is short is read by the line with
+    /// the wall leaving the arc's far end, where it stays on the line's
+    /// face side** ([`present_plane_corner`]): [`quarter`]'s line (edge
+    /// 1, shared) to `(1, 0)`, its arc cut to `t ∈ [0, 0.05]`, so the
+    /// arc's far end `F` is in the cell, and a segment from `F` whose far
+    /// end is out of reach. Up to `(0.9, 0.5)`: read, the line's face
+    /// side. Down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
+    /// line's continuation in `R`: not read; red if the wall check is
+    /// skipped. Both red if `F` is not admitted.
+    #[test]
+    fn a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end() {
+        let f = (0.05_f64.cos(), 0.05_f64.sin());
+        let with = |to: (f64, f64)| {
+            let mut b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                vec![segment(21, [2, 4], f, to)],
+            );
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+            }
+            b.vertices
+                .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
+            let s = floor();
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: vec![vertex(1), vertex(2)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.98, 1.02),
+                v: (-0.02, 0.06),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_plane(&piece, &[1], &[vertex(1)], band()))
+        };
+        assert!(
+            matches!(with((0.9, 0.5)), Read::Of(_, (0.0, _))),
+            "the wall up from the arc's end: the line's face side: {:?}",
+            with((0.9, 0.5))
+        );
+        assert_eq!(
+            with((1.05, -0.5)),
+            Read::Local,
+            "the wall through the line's continuation"
+        );
+    }
+
+    /// **A curve's corner whose straight other edge is short is read by
+    /// the curve with the wall leaving that edge's far end, where it stays
+    /// on the curve's face side** ([`graph_read`], [`beside_of`]):
+    /// [`quarter`]'s arc (shared) at `(1, 0)`, its line cut to
+    /// `(0.99, 0)`–`(1, 0)`, which leaves the vertex into the circle, so
+    /// its far end `F` is in the cell, and a segment from `F` whose far end
+    /// is out of reach. Down to `(0.99, −0.5)`, inside the circle over the
+    /// columns: read. From `(1.3, −0.3)`, outside the circle in the
+    /// columns: not read; red if [`graph_beside`] is not asked. The first
+    /// red if `F` is not admitted.
+    #[test]
+    fn a_curves_corner_whose_line_is_short_reads_the_wall_from_its_far_end() {
+        let with = |from: (f64, f64)| {
+            let b = quarter(
+                segment(20, [3, 1], (0.99, 0.0), (1.0, 0.0)),
+                vec![segment(21, [4, 3], from, (0.99, 0.0))],
+            );
+            on_floor(
+                &b,
+                vec![0, 1, 2],
+                vec![vertex(1), vertex(3)],
+                (0.98, 1.02),
+                (-0.02, 0.02),
+            )
+        };
+        assert!(
+            matches!(with((0.99, -0.5)), Read::Of(..)),
+            "the wall inside the circle: {:?}",
+            with((0.99, -0.5))
+        );
+        assert_eq!(
+            with((1.3, -0.3)),
+            Read::Local,
+            "the wall outside the circle in the columns"
+        );
     }
 
     /// **An arc with a second arc beside it is read by the first where
