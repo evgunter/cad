@@ -30,7 +30,7 @@ to re-measure on main.
 
 **What the cone unit reads.** EMBED's cone unit (PR 7605) comes to main
 with EMBED's third landing. On a cone it reads a section ellipse's
-focal image (`ChartCurve::Focal`) where it leaves a line corner, and it
+focal image (a `geom_brep::Pcurve::FocalSection` row) where it leaves a line corner, and it
 gives a face holding a focal row its extent. It adds no curved
 presentation: the arc read as a curve on the cone's chart (the focal
 form of `present_curved`) is on branch `embed/cone-form`, and
