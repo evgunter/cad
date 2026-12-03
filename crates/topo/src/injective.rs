@@ -5328,6 +5328,7 @@ fn through_of(
         t,
         span,
         conic,
+        bounded: false,
     }))
 }
 
@@ -5459,11 +5460,18 @@ fn present_curved<'a>(
     // shares alone the arc read on through it.
     let zeroed =
         corner.is_some_and(|c| c.alone || c.run) || sharing(ei, near_edges, near_vertices)?;
-    let through = through_of(piece.boundary, e, corner, (t0, t1))?;
+    let mut through = through_of(piece.boundary, e, corner, (t0, t1))?;
     // Through a vertex the curve is read past its end: a row whose form
     // is not defined there reads no corner at any depth.
-    if let Some(th) = through.as_ref().filter(|_| !chart.extends_past_span()) {
-        return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+    let all = std::env::var_os("RPE_ALL").is_some();
+    if let Some(th) = through.as_mut().filter(|_| !chart.extends_past_span() || all) {
+        if !chart.extends_past_span() && (std::env::var_os("RPE_OFF").is_some() || th.conic) {
+            return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+        }
+        if !th.conic {
+            th.span = (t0, t1);
+            th.bounded = true;
+        }
     }
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
@@ -6308,6 +6316,9 @@ struct Through {
     t: f64,
     span: (f64, f64),
     conic: bool,
+    /// PROBE: the row has no form past the vertex; the curve is read up
+    /// to it and no further.
+    bounded: bool,
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
@@ -7825,9 +7836,28 @@ fn graph_read(
     };
     let (a0, a1) = column.of(cell);
     let (b0, b1) = other.of(cell);
+    // PROBE: a row with no form past the vertex is read over the columns
+    // up to the vertex's: `toward` its column coordinate's sign as it
+    // nears the vertex, `ca` the columns the curve is asked to pass.
+    let bounded = through.filter(|th| th.bounded).zip(vertex);
+    let (toward, ca) = match bounded {
+        Some((th, (vc, _))) => {
+            let (s0, s1) = th.span;
+            let w = (s1 - s0) / 64.0;
+            let near = if th.start {
+                Interval::from_bounds(s0, s0 + w)
+            } else {
+                Interval::from_bounds(s1 - w, s1)
+            };
+            let r = interval_sign_as(p.chart.rate(column, near), SELF_INTERSECTION_COLUMN, band)?;
+            let up = (r == Sign::Positive) != th.start;
+            (Some(up), if up { (a0, vc.lo()) } else { (vc.hi(), a1) })
+        }
+        None => (None, (a0, a1)),
+    };
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
-    let mut all = runs(p, surface, (a0, a1))?;
+    let mut all = runs(p, surface, ca)?;
     let nearest = |g: Interval| {
         if periodic(surface, other) {
             wrap(g, geom::mid_param(b0, b1))
@@ -7867,8 +7897,17 @@ fn graph_read(
     let mut others = reaches;
     others.swap_remove(chosen);
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
-    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band)?;
-    let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
+    let (run, rising) = monotone_run(p, run, ca, lever, band)?;
+    let (ta, tb) = narrowed(p, &run, rising, ca)?;
+    let (ta, tb) = match bounded {
+        Some((th, _)) => {
+            if toward != Some(rising != th.start) {
+                return None;
+            }
+            if th.start { (th.t, tb) } else { (ta, th.t) }
+        }
+        None => (ta, tb),
+    };
     // Step 2: `R`, and nothing in it but the curve.
     const REACH: u32 = 8;
     let slice = |j: u32| ta + (tb - ta) * f64::from(j) / f64::from(REACH);
@@ -7951,7 +7990,25 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
-                if th.corner.run || l.leaves != Leaves::Face {
+                // PROBE: the clip. The other edge leaves onto the face's
+                // side and does not advance past the vertex's column.
+                let back = toward.is_some_and(|up| {
+                    let step = column.of((l.d[0], l.d[1])) * at(if up { 1.0 } else { -1.0 });
+                    step.hi() <= 0.0
+                });
+                if bounded.is_some() && l.leaves == Leaves::Face && back && !th.corner.run {
+                    let vc = bounded.map(|(_, (vc, _))| vc)?;
+                    let clipped = if toward? { (a0, vc.hi()) } else { (vc.lo(), a1) };
+                    let (x, y) = match column {
+                        Axis::U => (clipped, y),
+                        Axis::V => (x, clipped),
+                    };
+                    if std::env::var_os("RPE_TRACE").is_some() {
+                        eprintln!("RPE clip face={:?} column={column:?} x={x:?} y={y:?}", piece.face);
+                    }
+                    return Some(Ok(Graph { x, y, above, t: (ta, tb), run: None }));
+                }
+                if th.corner.run || l.leaves != Leaves::Face || bounded.is_some() {
                     // The other edge is not decided onto the face's side
                     // of the curve continued: the two are one run. One
                     // that is no graph with the curve over this axis is
