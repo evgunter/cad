@@ -2,11 +2,12 @@
 id: a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner
 kind: issue
 title: At the corner where two trimmed spline walls' seam meets the row that trims them, the seam side starts a rounding off its edge, so the pair splits to the depth floor
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P0
 cost: M
 refs: [a-trimmed-free-form-face-has-no-window-in-the-injectivity-engine, edge-piece-misses-a-chart-sides-stored-carrier-by-the-charts-rounding]
+branch: embedsmooth/seam-corner
 ---
 
 
