@@ -18383,6 +18383,174 @@ mod presentation_rows {
         assert_eq!(read, Err(Unpresented::Local), "the corner is not presented");
     }
 
+    // ---- review A probes (embedchart/fold-back-review-A; not to merge)
+
+    /// [`spline_corner`] with the edge run the other way: from the
+    /// curve's far point to `(1, 0)`, the vertex at its finish; the face
+    /// kept on the same side (`plus` false).
+    fn spline_corner_rev(ctrl: &[(f64, f64)], other: Rim, extra: Vec<Rim>) -> Boundary {
+        let rev: Vec<(f64, f64)> = ctrl.iter().rev().copied().collect();
+        let mut b = spline_corner(&rev, other, extra);
+        let &(x, y) = ctrl.last().expect("an end");
+        b.vertices
+            .insert(vertex(2), Point3::new(iv0(x), iv0(y), iv0(0.0)));
+        b.edges[0].ends = [vertex(2), vertex(1)];
+        b.edges[0].uses[0].plus = false;
+        b.with_runs()
+    }
+
+    fn review_a_describe(p: &Result<Presentation<'_>, Unpresented>) -> String {
+        match p {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) => format!(
+                    "R {:?} x {:?} t {:?} past {:?} run {:?}",
+                    q.x,
+                    q.y,
+                    c.t,
+                    c.past,
+                    c.run.map(|r| r.edge)
+                ),
+                z => format!("R {:?} x {:?} zero {z:?}", q.x, q.y),
+            },
+            Ok(_) => "other presentation".into(),
+            Err(e) => format!("{e:?}"),
+        }
+    }
+
+    /// Claim 3: the vertex at the edge's finish. The fold-back positive,
+    /// reversed: `R` must still hold the face's points, and stop at the
+    /// column on the right side.
+    #[test]
+    fn review_a_fold_back_at_the_edges_finish() {
+        let b = spline_corner_rev(
+            &SPLINE,
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            eprintln!("finish fold-back: {}", review_a_describe(&p));
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("the corner is presented: {:?}", p.err());
+            };
+            let Zero::Curve(_, c) = &q.zero else {
+                panic!("the curve is the zero: {:?}", q.zero);
+            };
+            assert_eq!((c.past, c.run), (None, None));
+            assert!(c.t.0 >= 0.0 && c.t.1 == 1.0, "to the vertex at the finish: {:?}", c.t);
+            assert!(q.x.1 <= 1.0 + 1e-9, "R stops at the vertex's column: {:?}", q.x);
+            for point in [(0.99, 0.005), (0.981, 0.0001), (0.995, 0.01)] {
+                assert!(holds_point(q, point), "R holds the face's {point:?}");
+            }
+        });
+    }
+
+    /// Claim 3, the one run at the finish: the advancing line.
+    #[test]
+    fn review_a_one_run_at_the_edges_finish() {
+        let b = spline_corner_rev(
+            &SPLINE,
+            segment(20, [3, 1], (1.3, -1.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| {
+            eprintln!("finish one run: {}", review_a_describe(&p));
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("the corner is presented: {:?}", p.err());
+            };
+            assert!(holds_point(q, (1.005, -0.03)), "R holds the face past the column");
+        });
+    }
+
+    /// Claim 2, the zero-step branch: `O` straight down the vertex's own
+    /// column `u = 1`. Over `u` it lies in the column; the face is
+    /// `u <= 1`. Presented, `R` holds the face's points.
+    #[test]
+    fn review_a_fold_back_along_the_column() {
+        let b = spline_corner(
+            &SPLINE,
+            segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            eprintln!("along the column: {}", review_a_describe(&p));
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("the corner is presented: {:?}", p.err());
+            };
+            for point in [(0.99, -0.01), (0.999, 0.001), (0.99, 0.005)] {
+                assert!(holds_point(q, point), "R holds the face's {point:?}");
+            }
+        });
+    }
+
+    /// Claim 1, a sub-band advance: `O` down from the vertex leaning
+    /// past its column by `delta` per unit. The face has points past
+    /// `u = 1`; whatever is presented must hold them.
+    #[test]
+    fn review_a_a_sub_band_advance_is_not_folded_back() {
+        for delta in [1e-6, 1e-9, 1e-11, 1e-13] {
+            let b = spline_corner(
+                &SPLINE,
+                segment(20, [3, 1], (1.0 - delta, -1.0), (1.0, 0.0)),
+                Vec::new(),
+            );
+            // `O` runs from (1 - delta, -1) to the vertex: leaving the
+            // vertex it goes down and to the LEFT. Mirror: lean right.
+            let b2 = spline_corner(
+                &SPLINE,
+                segment(20, [3, 1], (1.0 + delta, -1.0), (1.0, 0.0)),
+                Vec::new(),
+            );
+            for (name, b, past) in [("left", &b, false), ("right", &b2, true)] {
+                at_spline_corner(b, (0.98, 1.02), (-0.02, 0.02), |p| {
+                    eprintln!("delta {delta} {name}: {}", review_a_describe(&p));
+                    if let Ok(Presentation::Of(q)) = &p {
+                        if past {
+                            let pt = (1.0 + delta * 0.01, -0.019);
+                            assert!(
+                                holds_point(q, pt),
+                                "delta {delta}: R holds the face's {pt:?}: {:?} x {:?}",
+                                q.x,
+                                q.y
+                            );
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// Claim 1, the copy of `E` past the column, at the finish too.
+    #[test]
+    fn review_a_another_run_past_the_column_at_the_finish() {
+        let b = spline_corner_rev(
+            &[(1.0, 0.0), (0.6, 1.0), (1.6, 1.0), (1.01, -0.1)],
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        let read = at_spline_corner(&b, (0.96, 1.08), (-0.02, 0.02), |p| {
+            eprintln!("finish second run: {}", review_a_describe(&p));
+            p.map(|p| p.pieces().iter().map(|q| (q.x, q.y)).collect::<Vec<_>>())
+        });
+        assert!(read.is_err(), "the corner is not presented: {read:?}");
+    }
+
+    /// The wall-beside mutant: a wall wholly within the curve's own
+    /// columns, on the far side, away from the face. Shows what
+    /// `graph_beside` does on a row with no harmonic form.
+    #[test]
+    fn review_a_a_wall_off_the_face_within_the_columns() {
+        let b = spline_corner(
+            &SPLINE,
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            vec![segment(21, [4, 5], (0.985, 0.5), (0.985, 0.2))],
+        );
+        let read = at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            eprintln!("wall within: {}", review_a_describe(&p));
+            p.is_ok()
+        });
+        eprintln!("presented: {read}");
+    }
+
     /// The run a cell of `b` on [`floor`] about `(1, 0)` is presented by,
     /// the edge `shared` on the shared cell: the side the face is on,
     /// the curve's parameters, the edges its part on the shared cell
