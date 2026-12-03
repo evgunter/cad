@@ -752,8 +752,10 @@ fn near_the_horn_the_drawn_ends_say_which_sheet() {
 }
 
 /// **A horn's cusp revolved part way is its lune**: the needle tip, the
-/// lower needle, and the horn's circle as four quarter arcs with a face
-/// reaching the cusp from each side. A cap meets the horn along a
+/// lower needle, and the horn's circle as four quarter arcs, whose four
+/// sheet faces on one record the partial revolve's closing merge makes
+/// one face (`sweep::RevolvedKind::Partial`'s `closing_merge`), reaching
+/// the cusp from each side. A cap meets the horn along a
 /// meridian that ends at the cusp, where the horn's sheet runs tangent
 /// to the axis (`ρ ≈ z²/2r`); limb 2 reads a part beside it at its own
 /// height (`Meters::certified`). Each meshes watertight inside its wedge,
@@ -793,7 +795,7 @@ fn a_horns_cusp_revolved_part_way_is_its_lune() {
         ),
         (
             "the horn's circle in quarters",
-            4,
+            1,
             bulge_loop(vec![
                 (Point2::new(0.0, 0.0), quarter),
                 (Point2::new(1.0, 1.0), quarter),

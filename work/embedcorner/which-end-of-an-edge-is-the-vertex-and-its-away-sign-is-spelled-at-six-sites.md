@@ -9,6 +9,7 @@ cost: E
 refs: [a-corner-of-two-curves-is-read-as-no-run]
 closed: 2026-12-03
 branch: embedcorner/which-end
+pr: 8056
 ---
 
 ## Finding

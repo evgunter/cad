@@ -116,7 +116,9 @@
 //! mid-parameter point — the S2 witness contract; for a full-period rim
 //! that is the start point's antipode), a partial revolve's on-axis
 //! edges upgrade to `Intersection { start cap, end cap }` when the caps
-//! are definitely transverse (θ ≠ π), and a full revolve's meridians
+//! are definitely transverse (θ ≠ π) — where they join smoothly (θ = π)
+//! the caps are one plane facing one way, and the build ends with the
+//! merge that makes them one cap (`partial::closing_merge`) — and a full revolve's meridians
 //! become wrap edges on periodic walls and images at rest in the wall's
 //! chart on a lamina's plane annulus (a wire's plane walls carry no
 //! meridian at all). No edge KEEPS its `MappedCurve` past this
@@ -243,8 +245,9 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     pub bands: Vec<Vec<BandWall>>,
     /// Latitude edges (partial: wedge arcs; full: full-period rims,
     /// self-loops at the surviving meridian vertices), per loop, per
-    /// canonical vertex (`None`: on-axis vertex, or a station inside a
-    /// run, which has no entity).
+    /// canonical vertex (`None`: on-axis vertex, a station inside a
+    /// run, which has no entity, or a partial turn's rim between two
+    /// walls its closing merge glued into one).
     pub rims: Vec<Vec<Option<EdgeKey>>>,
     /// Pole vertices, per loop, per canonical vertex: the ONE body
     /// vertex an on-axis profile vertex revolves to (the rotation
@@ -403,20 +406,24 @@ pub enum RevolvedKind<T: Real> {
         /// the plane's `−n` side: θ > 0 for a profile right of the
         /// authored axis, θ < 0 for one to its left (module docs).
         start_cap: FaceKey,
-        /// The end cap — on the sketch plane rotated by θ.
+        /// The end cap — on the sketch plane rotated by θ. The start
+        /// cap's own key where a half turn merged the two
+        /// (`closing_merge`).
         end_cap: FaceKey,
         /// Start-chain meridian edges, per loop, per canonical segment:
         /// a run's segments read its one meridian. For an on-axis
         /// segment this is the shared axis edge of its run (the same
-        /// key appears in `end_meridians`).
-        start_meridians: Vec<Vec<EdgeKey>>,
+        /// key appears in `end_meridians`). `Some` throughout where the
+        /// caps are two; where a half turn merged them (`closing_merge`), an
+        /// axis edge is inside the one cap, `None`, and a meridian joined
+        /// across a pole to its twin is the joined edge in both chains.
+        start_meridians: Vec<Vec<Option<EdgeKey>>>,
         /// End-chain meridian edges, per loop, per canonical segment.
-        end_meridians: Vec<Vec<EdgeKey>>,
-        /// The row of the caps' coincidence where an axis edge joins its
-        /// two caps smoothly (a half turn): the caps then wear one
-        /// surface record (`topo::Body::one_record_across`). `None`
-        /// where they are two.
-        coplanar_caps: Option<topo::Coincidence>,
+        end_meridians: Vec<Vec<Option<EdgeKey>>>,
+        /// The merge the turn ended with, where it glued a run or joined
+        /// an edge ([`ClosingMerge`]), every key of this bundle read
+        /// through it; `None` where the turn left nothing to merge.
+        closing_merge: Option<ClosingMerge>,
         /// The joint centres, start then end: the outer section's centre
         /// ([`partial::section_centre`]) carried to each station, which
         /// [`revolved_caps`] reports as each cap's frame origin.
@@ -443,6 +450,23 @@ pub enum RevolvedKind<T: Real> {
         /// a run's segments read its one meridian).
         meridians: Vec<Vec<Option<EdgeKey>>>,
     },
+}
+
+/// **The merge a partial turn ends with** (`docs/DESIGN.md`, maximal
+/// faces; Ev's PR 7891 ruling): every partial turn ends with
+/// `topo::Body::merge_coplanar_faces`, and where it acted the bundle
+/// reports it here ([`RevolvedKind::Partial`]'s `closing_merge`). A half
+/// turn's two caps are one plane facing one way on one record, and the
+/// merge makes them one cap; walls the turn builds on one record from
+/// arcs of one circle are glued as the merge glues any run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClosingMerge {
+    /// The caps' coincidence row where an axis edge joined them smoothly
+    /// (a half turn), both cells naming the one cap; `None` where the
+    /// caps stay two.
+    pub caps: Option<topo::Coincidence>,
+    /// The merge's report.
+    pub merge: Box<topo::MergeCoplanarOutcome>,
 }
 
 /// The two wedge-cap frames of a PARTIAL revolve, in the operation's
@@ -828,6 +852,17 @@ pub enum RevolveError {
         /// Canonical index of the station vertex.
         vertex_index: usize,
     },
+    /// The merge a partial turn ends with ([`topo::Body::merge_coplanar_faces`])
+    /// cannot read the body the turn built ([failure.taxonomy] row 1,
+    /// the input's): a pair of its faces whose margin lies in the band,
+    /// or a vertex the closing join reads in it. The size is finer than
+    /// the run, and the refusal carries the merge's own recourse. Every
+    /// other refusal of that merge is a kernel defect, and the build
+    /// panics on it.
+    MergeUndecided {
+        /// The merge's refusal.
+        refusal: Box<topo::MergeCoplanarError>,
+    },
     /// An Euler operator or attachment gate refused — including every
     /// D4 ¶2 certification failure
     /// ([`EulerOpError::DescriptionUncertified`]).
@@ -1147,6 +1182,11 @@ impl RevolveError {
                 "loop {loop_index} vertex {vertex_index} joins two walls of one run but lies \
                  on the axis, so the run's wall has no strut there"
             ),
+            // The merge's own sentence names the undecided pair or vertex
+            // and its recourse.
+            Self::MergeUndecided { refusal } => {
+                write!(f, "{}", geom_brep::recourse::read_at(&**refusal, at))
+            }
             Self::Op { source } => {
                 write!(
                     f,
