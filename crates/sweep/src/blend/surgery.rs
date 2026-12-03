@@ -6693,24 +6693,25 @@ mod tests {
         };
         let z = UnitVec3::exact_z();
         refused_under(
-            super::contact_arc_frame(c, 0.1, (c, y), Some(z), band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (c, y), Some(z), band),
             OrthoAxis::V,
             "foot at the centre",
         );
         refused_under(
-            super::contact_arc_frame(c, 0.1, (c, y), None, band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (c, y), None, band),
             OrthoAxis::U,
             "foot at the centre, no axis",
         );
         let opposite = Point3::new(-0.1, 0.0, 0.0);
         refused_under(
-            super::contact_arc_frame(c, 0.1, (x, opposite), None, band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (x, opposite), None, band),
             OrthoAxis::U,
             "feet in line",
         );
         for (plane, what) in [(Some(z), "on +z"), (Some(-z), "on -z"), (None, "no axis")] {
-            let (circle, end) = super::contact_arc_frame(c, 0.1, (x, y), plane, band)
-                .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
+            let (circle, end) =
+                super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (x, y), plane, band)
+                    .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
             assert!(
                 (end - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
                 "{what}: end {end}"
@@ -6922,18 +6923,22 @@ mod tests {
             assert_eq!(pa.x, pb.x);
             assert_eq!(pa.y, pb.y);
             assert_eq!(pa.z, pb.z);
-            assert_eq!(ra, rb);
+            assert_eq!(ra.get(), rb.get());
         }
         assert!(
-            a.0.1 > a.1.1,
+            a.0.1.get() > a.1.1.get(),
             "the plane trim is the widened (outer) circle: {} vs {}",
-            a.0.1,
-            a.1.1
+            a.0.1.get(),
+            a.1.1.get()
         );
         // And the blind read on the swapped blend is exactly the bug
         // the selection retires: it would hand back the sphere trim.
         let blind = rim_trim_circles(e, &swapped, true).expect("circles");
-        assert_eq!(blind.0.1, a.1.1, "slot-blind trim_a IS the sphere trim");
+        assert_eq!(
+            blind.0.1.get(),
+            a.1.1.get(),
+            "slot-blind trim_a IS the sphere trim"
+        );
     }
 
     /// **A boundary piece's extremes are its ends' unless the piece

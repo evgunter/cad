@@ -276,8 +276,8 @@ fn contain_payload(e: &pncad::topo::boolean::ContainError) {
 // Defined directly in its crate's root module with no `pub use` line,
 // which is why a re-export-driven scan walked past it.
 fn ellipse_payload(e: &pncad::geom::EllipseInvalid) {
-    if let pncad::geom::EllipseInvalid::Escalated(inner) = e {
-        named::<&pncad::geom_core::Indeterminate>(inner);
+    if let pncad::geom::EllipseInvalid::Frame(inner) = e {
+        named::<&pncad::geom_core::OrthonormalizeError>(inner);
     }
 }
 

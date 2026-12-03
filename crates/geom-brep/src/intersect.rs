@@ -4055,7 +4055,7 @@ mod section_error_standing_rows {
         let band = Band::new(1e-9, 1e-8).expect("a valid band");
         let diag = crate::dihedral::decide("t", Margin::of(5e-9_f64), band)
             .expect_err("a margin between the band's edges is undecided");
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 24] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },
@@ -4100,19 +4100,20 @@ mod section_error_standing_rows {
                 Ok(Refusal::InBand),
             ),
             (
-                "carrier escalated",
-                SectionError::Carrier(EllipseInvalid::Escalated(diag)),
-                Ok(Refusal::Margin(diag)),
-            ),
-            (
-                "carrier minor",
-                SectionError::Carrier(EllipseInvalid::MinorNotPositive),
-                Err(Aborts),
-            ),
-            (
-                "carrier not finite",
-                SectionError::Carrier(EllipseInvalid::SemiAxisNotFinite),
+                "size past the range",
+                SectionError::Size {
+                    what: "circle's radius",
+                    refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+                },
                 Ok(Refusal::Limit),
+            ),
+            (
+                "size zero",
+                SectionError::Size {
+                    what: "circle's radius",
+                    refusal: geom_core::Size::new(0.0).unwrap_err(),
+                },
+                Err(Aborts),
             ),
             (
                 "spiric escalated",
@@ -4155,11 +4156,6 @@ mod section_error_standing_rows {
                     cause: String::new(),
                 },
                 Err(Aborts),
-            ),
-            (
-                "carrier from the constructor",
-                SectionError::from(EllipseInvalid::Escalated(diag)),
-                Ok(Refusal::Margin(diag)),
             ),
             (
                 "carrier frame escalated",

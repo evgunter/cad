@@ -17,9 +17,10 @@ use topo::boolean::trace::{
 fn circle_crossings(
     surface: &Surface<f64>,
     sense: bool,
-    circle: (Point3<f64>, Vec3<f64>, f64, Vec3<f64>),
+    (center, axis, radius, u_ref): (Point3<f64>, Vec3<f64>, f64, Vec3<f64>),
     band: Band,
 ) -> Result<Vec<Crossing<f64>>, TraceFault> {
+    let circle = (center, axis, geom_core::Size::fixture(radius), u_ref);
     circle_crossings_to(surface, sense, circle, band, |_| None)
 }
 
@@ -396,7 +397,13 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
     let start = -0.02_f64;
     let u = u0 * start.cos() + v0 * start.sin();
     let first = |cs: &[Crossing<f64>]| (!cs.is_empty()).then_some(0);
-    let got = circle_crossings_to(&floor(), true, (Point3::origin(), axis, r, u), band, first);
+    let got = circle_crossings_to(
+        &floor(),
+        true,
+        (Point3::origin(), axis, geom_core::Size::fixture(r), u),
+        band,
+        first,
+    );
     let along: Vec<f64> = got
         .as_ref()
         .unwrap_or_else(|e| panic!("the quarter arc reads its crossing definite: {e:?}"))

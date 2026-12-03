@@ -8533,7 +8533,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some("ellipse_minor_positive"),
+            predicate: Some("ellipse_frame"),
             terminal_sliver: false,
         };
         let table = |source| {
@@ -8545,7 +8545,10 @@ mod apex_section_standing_rows {
         };
         assert_eq!(
             table(geom_brep::SectionError::Carrier(
-                geom::EllipseInvalid::Escalated(diag)
+                geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::V,
+                    error: geom_core::UnitVec3Error::Escalated(diag),
+                })
             )),
             Ok(Refusal::Margin(diag)),
             "a carrier in band, by its margin"

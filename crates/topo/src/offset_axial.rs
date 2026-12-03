@@ -5056,36 +5056,66 @@ mod latitude_radius_rows {
             },
         };
         let x = T::from_f64(x);
-        let band = Band::linear(Tol::witness()).unwrap();
         latitude_circle(
+            (EdgeKey::default(), one),
             &frame,
             Point3::new(x, x, one),
             geom::Frame::of_motion(&geom_core::RigidMotion::world()),
-            band,
         )
     }
 
+    /// **A latitude past the float range refuses as one, typed**: its
+    /// radius, the corner's distance from the axis, is no size, a limit
+    /// beside the collapse (`MovedCircleBeyondRange`), at `f64` and at
+    /// `Interval` (`[MAX, ∞]`). Mutant: the mint skipped (the radius
+    /// stored raw) cannot compile; the refusal mapped to `Escalated`
+    /// reads red here.
     #[test]
-    fn a_latitude_past_the_float_range_escalates() {
+    fn a_latitude_past_the_float_range_refuses_beyond_the_range() {
         let max = f64::MAX;
+        let got = latitude_at::<f64>(max);
         assert!(
             matches!(
-                latitude_at::<f64>(max),
-                Err(ReplaceFaceError::Escalated { .. })
+                got,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
             ),
-            "f64"
+            "f64: {got:?}"
         );
+        let got = latitude_at::<geom_core::Interval>(max);
         assert!(
             matches!(
-                latitude_at::<geom_core::Interval>(max),
-                Err(ReplaceFaceError::Escalated { .. })
+                got,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
             ),
-            "Interval"
+            "Interval: {got:?}"
         );
         let control = latitude_at::<geom_core::Interval>(0.5);
         assert!(
             matches!(control, Ok(Curve3::Circle(_))),
             "the control: {control:?}"
+        );
+    }
+    /// **A latitude through a corner on the axis collapses** (claim 3's
+    /// zero): its radius is zero, which the mint refuses, and the circle
+    /// is a point, `MovedCircleCollapses`. It stored a radius-zero circle
+    /// before the mint closed the zero end.
+    #[test]
+    fn a_latitude_through_a_corner_on_the_axis_collapses() {
+        let got = latitude_at::<f64>(0.0);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::MovedCircleCollapses { .. })),
+            "f64: {got:?}"
+        );
+        let got = latitude_at::<geom_core::Interval>(0.0);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::MovedCircleCollapses { .. })),
+            "Interval: {got:?}"
         );
     }
 }

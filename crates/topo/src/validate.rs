@@ -17351,7 +17351,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom_core::Size::fixture(radius),
             t0: from.to_radians(),
             t1: to.to_radians(),
         }
@@ -17579,7 +17579,7 @@ mod tests {
                     geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
                     geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
                 ),
-                radius: T::from_f64(r),
+                radius: geom_core::Size::fixture(T::from_f64(r)),
                 t0: T::from_f64(t0),
                 t1: T::from_f64(t1),
             }
@@ -17688,7 +17688,7 @@ mod tests {
                     n,
                     geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
                 ),
-                radius: T::one(),
+                radius: geom_core::Size::one(),
                 t0: T::from_f64(from.to_radians()),
                 t1: T::from_f64(to.to_radians()),
             };

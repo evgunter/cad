@@ -946,7 +946,7 @@ mod kernel {
         /// `TraceStepFault`'s arms, for the `Trace/` rows.
         pub(super) const TRACE_STEP_FAULT: TraceStepFault = [
             Undrawn, Unevaluated, NoSuchFace, NoPen, NoHeading, NotARun, OffTrace, NoTrace, NoSuchCrossing,
-            NoTangent, Unreached, Carrier, Uncovered,
+            NoTangent, Unreached, Carrier, Uncovered, ArcRadius,
         ];
     }
 
@@ -1025,7 +1025,7 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
-            CarrierLaneUnsupported, MovedCircleCollapses,
+            CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
             ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
@@ -2701,8 +2701,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "Section(Carrier)",
                 J::Section {
                     face,
-                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(
-                        payloads::named("ellipse_minor_positive"),
+                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(
+                        geom_core::OrthonormalizeError {
+                            axis: geom_core::OrthoAxis::V,
+                            error: geom_core::UnitVec3Error::Escalated(payloads::named(
+                                "ellipse_frame",
+                            )),
+                        },
                     )),
                 },
             ),
@@ -5068,6 +5073,10 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
             })),
         ),
         ("Uncovered", F::Uncovered(uncovered_face())),
+        (
+            "ArcRadius",
+            F::ArcRadius(geom_core::Size::new(0.0).unwrap_err()),
+        ),
     ];
     faults
         .into_iter()
@@ -6348,6 +6357,14 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 R::MovedCircleCollapses {
                     edge,
                     distance: -2.0,
+                },
+            ),
+            (
+                "MovedCircleBeyondRange",
+                R::MovedCircleBeyondRange {
+                    edge,
+                    distance: f64::MAX,
+                    refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
                 },
             ),
             (

@@ -1532,7 +1532,9 @@ mod cover_rows {
             bits(held),
             "the fixture re-squares to its own bits"
         );
-        let geom::Curve3::Circle(circle) = Rim::on_frame(held, 1.3).circle() else {
+        let geom::Curve3::Circle(circle) =
+            Rim::on_frame(held, geom_core::Size::fixture(1.3)).circle()
+        else {
             panic!("a rim's circle is a circle");
         };
         assert_eq!(bits(circle.frame()), bits(held));
@@ -1621,7 +1623,7 @@ mod redfirst {
                 geom_core::UnitVec3::squared(Vec3::from_array(axis)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
-            radius,
+            geom_core::Size::fixture(radius),
         )
     }
 
@@ -1759,7 +1761,7 @@ mod redfirst {
                 geom_core::UnitVec3::exact_z(),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
-            1.0,
+            geom_core::Size::fixture(1.0),
         );
         let same = classify_shared_rim(
             &sphere,
@@ -1823,7 +1825,7 @@ mod redfirst {
                 geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
-            0.8,
+            geom_core::Size::fixture(0.8),
         );
         let got = classify_shared_rim(&sphere, true, &plane, true, rim, rim_diameter(rim), band());
         println!("transverse rim answers {got:?}");
@@ -1882,7 +1884,7 @@ mod r2_probes {
                 geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
-            0.8,
+            geom_core::Size::fixture(0.8),
         )
     }
 
@@ -2278,7 +2280,7 @@ mod boundary_midpoint_rows {
                 geom_core::UnitVec3::exact_z(),
                 Vec3::unit_x(),
             )),
-            1.0,
+            geom_core::Size::fixture(1.0),
         );
         for alpha in [0.3, 2.0, 4.0] {
             let e = Vec3::new(alpha.cos(), alpha.sin(), 0.0);

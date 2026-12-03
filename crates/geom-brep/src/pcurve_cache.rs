@@ -7715,7 +7715,7 @@ fn incidence<T: Decide>(
                     #[cfg(test)]
                     let pair = mutants::sphere_meridian(
                         pole,
-                        geom_core::Size::fixture(radius.get()),
+                        radius.get(),
                         (a, b),
                         (a_r, radial(b)),
                         (aa, b.dot(axis)),

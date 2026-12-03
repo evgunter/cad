@@ -6459,6 +6459,7 @@ mod moved_radius_rows {
             })
             .map_err(|e| match e {
                 Unmoved::Collapses => Some(Unmoved::Collapses),
+                Unmoved::Beyond(refusal) => Some(Unmoved::Beyond(refusal)),
                 Unmoved::Escalated(_) => None,
             })
     }
