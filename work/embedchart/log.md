@@ -208,3 +208,37 @@ Fix-pass progress:
 - clip-end-cover: main merged, CI running.
 - sphere-corner, torus-wall-corner, unparted-vertex: mid-pass.
 - fold-back: running its cavity witnesses.
+
+## 2026-12-03 04:15Z — 8046 and 8050 merged; lens designers out
+
+**Merged:**
+- **clip-end-cover (PR 8046)**, head `4e63deded7`, after its fix pass. Everything the brief asked for is in:
+  - the reach site fails loud;
+  - M5, M8 and M7s are pinned red;
+  - M6 cannot be reached and M7 is equivalent, both argued;
+  - the body pin is geometric.
+
+  The vacuous row is closed. The carrier row `zero-of-reads-local-…` is reopened for its reflex half, plus the filed 2π slack issue.
+- **chart-image (PR 8050)**, head `eea8d9b606`, after its fix pass:
+  - all 12 fixes are in;
+  - one mutant survives (the end-point hull), argued and kept;
+  - main merged in, with `wall_paths`/`graph_beside` moved onto the row-backed `ChartCurve`;
+  - the tour is identical.
+
+  The carrier row `curved-presentation-…` is closed. Its residue is on fold-back's row, two filed P2 rows, and the PCERT row, which is now standalone at P1 and open.
+
+**CI on both:** red only on GREEN's filed main reds:
+- `ruled_region_rows` 30 against 29;
+- `a_true_ruling_keeps_the_closed_form_on_both_nappes` at 1e-12.
+
+**fold-back** is told its base merged: merge main, retarget, leave draft.
+
+**Lens design fork:** two designers on `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order`. The draw gave arm byte 107 (two designers) and label byte 63, on branch `analysis/design-fork/node-lens`.
+- Problem statement: `briefs/design-node-lens.md` (`bc30d3cb53`).
+- A: `session_01BJC3B4Z5u9GJEQAPsqgKJp`.
+- B: `session_01BJC3B5DTUjsiWzwcrQD9bq`.
+
+**Still running:**
+- the fix passes for sphere-corner, torus-wall-corner and unparted-vertex;
+- fold-back;
+- node-corner reviewers A and B.
