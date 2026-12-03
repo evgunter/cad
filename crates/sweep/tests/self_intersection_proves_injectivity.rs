@@ -6896,20 +6896,17 @@ fn barrel_filleted<T: Scalar>() -> Option<topo::AtRestBody<T>> {
     barrel_at(0.0, 0.0, 0.5)
 }
 
-/// **The four-arc barrel holds at `f64` in every pose, and at `Interval`
-/// is refused at its side walls' tangent seam in six of eight**: as built, turned about a generic axis, mirrored across a
-/// generic plane and a hundred units off, by the finished body's own
-/// move doors; and drawn off the dyadic grid, turned `0.3` in its plane,
-/// its floor at `0.13`, a third taller. At `f64` the whole body is
-/// `Embedded`. At `Interval` every cap asked alone against a corner
-/// patch it shares an arc with is `Embedded`; the whole body is
-/// `Embedded` mirrored, and in the other poses refuses on a pair this
-/// reading does not touch, the side walls `3v1` and `4v1` across their
-/// tangent seam
-/// (`work/embed/three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced.md`):
-/// pinned there, and printed.
+/// **The four-arc barrel holds at both scalars in every pose**: as
+/// built, turned about a generic axis, mirrored across a generic plane
+/// and a hundred units off, by the finished body's own move doors; and
+/// drawn off the dyadic grid, turned `0.3` in its plane, its floor at
+/// `0.13`, a third taller. At `Interval` every cap asked alone against a
+/// corner patch it shares an arc with is `Embedded` too. Red if a side
+/// wall's window is the whole turn again: at `Interval` the body then
+/// refuses on two walls across their tangent seam, one wall's cell at
+/// `u = 2π` a sliver past its ruling that no heading reaches.
 #[test]
-fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose() {
+fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
     use topo::clearance::{Embedding, embedded};
     // Every pose is asked before any is asserted, so a red run prints
     // what each reads.
@@ -6964,8 +6961,6 @@ fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_e
     }
     let third = 1.0 / 3.0;
     let embedded = ["Embedded"; 4];
-    // As built, turned, mirrored, a hundred units off ([`FOUR_POSES`]).
-    let walls = |refusal| [refusal, refusal, "Embedded", refusal];
     let mut wrong = Vec::new();
     ask::<f64>(
         &mut wrong,
@@ -6985,22 +6980,74 @@ fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_e
         &mut wrong,
         "the barrel at Interval",
         barrel_filleted(),
-        walls("Uncertified Departure cylinder x cylinder across an edge"),
+        embedded,
         true,
     );
-    let depth =
-        "Refused Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(4v1) }";
     ask::<Interval>(
         &mut wrong,
         "the barrel off the grid at Interval",
         barrel_at(0.3, 0.13, 0.5 + third),
-        [
-            depth,
-            "Uncertified Departure cylinder x cylinder across an edge",
-            "Embedded",
-            depth,
-        ],
+        embedded,
         true,
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The rounded octagon (`band_closed_mixed_chain_shapes::regular`, its
+/// sides joined by arcs of an eighth of a turn) drawn at `angle` in its
+/// plane, a prism of height `h` from `z0`, every edge filleted at `0.09`.
+fn octagon_at<T: Scalar>(angle: f64, z0: f64, h: f64) -> Option<topo::AtRestBody<T>> {
+    use crate::band_closed_mixed_chain_shapes::{every_edge, prism, regular, rotated};
+    let body = prism::<T>(&rotated(&regular(8, 1.0, 0.2), angle), z0, h);
+    rounded("the rounded octagon", &body, &every_edge(&body), 0.09)
+}
+
+/// **The rounded octagon holds at both scalars in every pose**: as
+/// built, turned about a generic axis, mirrored across a generic plane
+/// and a hundred units off, by the finished body's own move doors; and
+/// drawn off the dyadic grid, turned `0.3` in its plane, its floor at
+/// `0.13`, a third taller. Each wall cylinder's walk window is the
+/// azimuth its boundary spans, so no cell runs past the ruling at the end
+/// of a whole turn. Red if a wall's window is the whole turn again: at
+/// `Interval` the body then refuses on a wall against its band across
+/// the arc they share, the wall's cell past its ruling a sliver no
+/// heading reaches.
+#[test]
+fn the_rounded_octagon_holds_at_both_scalars_in_every_pose() {
+    fn ask<T: Scalar + geom_core::Certifies>(
+        wrong: &mut Vec<String>,
+        what: &str,
+        body: Option<topo::AtRestBody<T>>,
+    ) {
+        let Some(body) = fillet_built(what, body) else {
+            return;
+        };
+        for pose in FOUR_POSES {
+            let posed = in_named_pose(body.clone(), pose);
+            let got = door_on(&posed.geometric(), posed.faces().map(|(k, _)| k).collect());
+            println!("{what}, {pose}: {got}");
+            if got != "Embedded" {
+                wrong.push(format!("{what}, {pose}: {got}"));
+            }
+        }
+    }
+    let third = 1.0 / 3.0;
+    let mut wrong = Vec::new();
+    ask::<f64>(&mut wrong, "the octagon at f64", octagon_at(0.0, 0.0, 0.5));
+    ask::<f64>(
+        &mut wrong,
+        "the octagon off the grid at f64",
+        octagon_at(0.3, 0.13, 0.5 + third),
+    );
+    ask::<Interval>(
+        &mut wrong,
+        "the octagon at Interval",
+        octagon_at(0.0, 0.0, 0.5),
+    );
+    ask::<Interval>(
+        &mut wrong,
+        "the octagon off the grid at Interval",
+        octagon_at(0.3, 0.13, 0.5 + third),
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -7018,24 +7065,15 @@ fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_e
 /// in either case: the plane then reaches the depth floor holding the
 /// arc, and the pair refuses on the plane against the cylinder.
 ///
-/// Held at `f64` in the four rigid poses at every ε, and at `Interval`
-/// as built and off the grid at the default ε. The plane against the
-/// cylinder reaches the depth floor at `Interval` turned (and as built
-/// at `1e-6`): the pair's depth is both cells' halvings together, and
-/// the `f64` holds are decided at depth 39 and 40
-/// (`work/embedsmooth/the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor.md`).
-/// The mirror image, its rows completed, is refused by tier 3's battery
+/// Held at both scalars in the four rigid poses. The mirror image, its
+/// rows completed, is refused by tier 3's battery
 /// (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`),
 /// and is pinned there.
 #[test]
 fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, holed_plate};
     use geom_core::{Affine3, Vec3};
-    fn row<T: Scalar + geom_core::Certifies>(
-        wrong: &mut Vec<String>,
-        scalar: &str,
-        interval: bool,
-    ) {
+    fn row<T: Scalar + geom_core::Certifies>(wrong: &mut Vec<String>, scalar: &str) {
         let (_, plate) = holed_plate::<T>((0.849, 0.25), 0.05);
         let what = format!("the plate holed at 0.849 at {scalar}");
         let Some(body) = rounded(&what, &plate, &every_edge(&plate), 0.05) else {
@@ -7047,41 +7085,16 @@ fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
             &body,
             &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
         );
-        let fine = tol().eps() <= geom_core::tolerance::DEFAULT_EPS;
-        for (pose, posed, holds) in [
-            ("as built", body.clone().into_body(), !interval || fine),
-            ("non-dyadic", off.into_body(), !interval || fine),
-            ("turned", turned.into_body(), !interval),
-            ("turned and 100 out", out.into_body(), !interval),
+        for (pose, posed) in [
+            ("as built", body.clone().into_body()),
+            ("non-dyadic", off.into_body()),
+            ("turned", turned.into_body()),
+            ("turned and 100 out", out.into_body()),
         ] {
             let report = embedding(&posed);
             println!("[split-arm] {what}, {pose}: {report:?}");
-            // The refusing legs, at the floor on the top plane against the
-            // strip's cylinder across their line, read off this pose's
-            // own faces.
-            let got = format!("{:?}", report.verdict);
-            let pin = if holds {
-                "Embedded".to_string()
-            } else {
-                let face = |k: &str| {
-                    posed
-                        .faces()
-                        .map(|(f, _)| f)
-                        .find(|f| format!("{f:?}") == format!("FaceKey({k})"))
-                        .unwrap_or_else(|| panic!("{what}, {pose}: no face {k}"))
-                };
-                let (a, b) = (face("1v1"), face("33v1"));
-                assert_eq!(
-                    [kind(&posed, a), kind(&posed, b)],
-                    ["plane", "cylinder"],
-                    "{what}, {pose}: the plane and the strip's cylinder"
-                );
-                format!(
-                    "Refused(Budget {{ stop: Depth {{ max_cell_depth: {DEFAULT_MAX_CELL_DEPTH} }}, a: {a:?}, b: {b:?} }})"
-                )
-            };
-            if got != pin {
-                wrong.push(format!("{what}, {pose}: {pin}, got {report:?}"));
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what}, {pose}: {report:?}"));
             }
         }
         let mirrored = mirrored_generically(&body);
@@ -7095,8 +7108,8 @@ fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
         }
     }
     let mut wrong = Vec::new();
-    row::<f64>(&mut wrong, "f64", false);
-    row::<Interval>(&mut wrong, "Interval", true);
+    row::<f64>(&mut wrong, "f64");
+    row::<Interval>(&mut wrong, "Interval");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
