@@ -5328,6 +5328,7 @@ fn through_of(
         t,
         span,
         conic,
+        stops: false,
     }))
 }
 
@@ -5459,11 +5460,15 @@ fn present_curved<'a>(
     // shares alone the arc read on through it.
     let zeroed =
         corner.is_some_and(|c| c.alone || c.run) || sharing(ei, near_edges, near_vertices)?;
-    let through = through_of(piece.boundary, e, corner, (t0, t1))?;
-    // Through a vertex the curve is read past its end: a row whose form
-    // is not defined there reads no corner at any depth.
-    if let Some(th) = through.as_ref().filter(|_| !chart.extends_past_span()) {
-        return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+    let mut through = through_of(piece.boundary, e, corner, (t0, t1))?;
+    // MEASUREMENT ONLY (rpe probe): a row not defined past its span is
+    // read up to the vertex only.
+    if let Some(th) = through.as_mut().filter(|_| !chart.extends_past_span()) {
+        if th.conic {
+            return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+        }
+        th.span = (t0, t1);
+        th.stops = true;
     }
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
@@ -6308,6 +6313,8 @@ struct Through {
     t: f64,
     span: (f64, f64),
     conic: bool,
+    /// MEASUREMENT ONLY (rpe probe): the curve stops at the vertex.
+    stops: bool,
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
@@ -7867,7 +7874,8 @@ fn graph_read(
     let mut others = reaches;
     others.swap_remove(chosen);
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
-    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band)?;
+    let stop = through.filter(|th| th.stops).map(|th| th.start);
+    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band, stop)?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
     // Step 2: `R`, and nothing in it but the curve.
     const REACH: u32 = 8;
@@ -7951,7 +7959,19 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
-                if th.corner.run || l.leaves != Leaves::Face {
+                // MEASUREMENT ONLY (rpe probe): a curve that stops at the
+                // vertex is read alone only where its other edge does not
+                // advance past the vertex's column.
+                let back = {
+                    let adv = column.of((l.d[0], l.d[1])) * at(if onward { 1.0 } else { -1.0 });
+                    adv.hi() <= 0.0
+                };
+                if std::env::var_os("TMP_RPE").is_some() && th.stops {
+                    eprintln!("TMPRPE face={:?} column={:?} leaves={} back={} run={}", piece.face, column,
+                        match l.leaves { Leaves::Face => "face", Leaves::Reflex => "reflex", Leaves::Undecided => "undecided" },
+                        back, th.corner.run);
+                }
+                if th.corner.run || l.leaves != Leaves::Face || (th.stops && !back) {
                     // The other edge is not decided onto the face's side
                     // of the curve continued: the two are one run. One
                     // that is no graph with the curve over this axis is
@@ -8077,6 +8097,7 @@ fn monotone_run(
     (a0, a1): (f64, f64),
     lever: f64,
     band: Band,
+    stop: Option<bool>,
 ) -> Option<(Run, bool)> {
     let sign = |t: Interval| {
         let advance = p.chart.rate(p.column, t) * at(t.hi() - t.lo()) * at(lever);
@@ -8114,10 +8135,18 @@ fn monotone_run(
         }
         Some(())
     };
-    if !ends.before(p.params(run.first()?).lo()) {
+    // MEASUREMENT ONLY (rpe probe): the end at the vertex is the span's.
+    let (span0, span1) = (p.t[0].lo(), p.t[PIECES - 1].hi());
+    let at_first = stop == Some(true);
+    let at_last = stop == Some(false);
+    if at_first {
+        if p.params(run.first()?).lo() != span0 { return None; }
+    } else if !ends.before(p.params(run.first()?).lo()) {
         grow(&mut run, true)?;
     }
-    if !ends.after(p.params(run.last()?).hi()) {
+    if at_last {
+        if p.params(run.last()?).hi() != span1 { return None; }
+    } else if !ends.after(p.params(run.last()?).hi()) {
         grow(&mut run, false)?;
     }
     // Passing both column ends. A monotone run that stops inside the
@@ -8131,7 +8160,7 @@ fn monotone_run(
     // step's definition, and the defence for a boundary `alone` reads
     // otherwise.
     let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
-    (ends.before(ts) && ends.after(te)).then_some((run, rising))
+    ((at_first || ends.before(ts)) && (at_last || ends.after(te))).then_some((run, rising))
 }
 
 /// Where a run's column coordinate stands against the columns' ends:
