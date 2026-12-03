@@ -115,7 +115,7 @@ fn a_circle_crosses_a_bicubic_patch_twice() {
     let ring = Curve3::circle(
         Point3::new(0.5, 0.5, 0.0),
         Vec3::unit_y(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::unit_x(),
     );
     let found = read(&ring, (0.0, 2.0 * core::f64::consts::PI - 0.1), &chart).unwrap();
@@ -251,7 +251,7 @@ fn touching(delta: f64, r: f64, past: f64) -> (Curve3<f64>, (f64, f64)) {
     let ring = Curve3::circle(
         Point3::new(delta, 0.5, r),
         Vec3::unit_x(),
-        r,
+        geom_core::Size::fixture(r),
         -Vec3::unit_y(),
     );
     (ring, (0.0, core::f64::consts::FRAC_PI_2 + past / r))
@@ -284,7 +284,7 @@ fn review_r1_a_small_circle_crosses_a_flat_patch_twice() {
     let ring = Curve3::circle(
         Point3::new(0.5, 0.5, 0.5 * r),
         Vec3::unit_y(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::unit_x(),
     );
     let found = read(&ring, (0.0, 2.0 * core::f64::consts::PI - 0.1), &flat()).unwrap();

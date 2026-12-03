@@ -20,7 +20,12 @@ fn band() -> Band {
 /// The quarter arc of the unit circle about `z` in `z = 0`.
 fn arc() -> EdgeCurveSpec<f64> {
     EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         0.0,
         core::f64::consts::FRAC_PI_2,
     )
@@ -40,8 +45,8 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            x,
-            1.0,
+            geom_core::Size::fixture(x),
+            geom_core::Size::fixture(1.0),
         )),
         param_start: -1e-3,
         param_end: 1e-3,

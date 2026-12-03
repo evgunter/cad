@@ -241,7 +241,7 @@ fn mint_band(
         }
         Surface::Torus { frame, ring } => {
             let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
+            let minor_radius = ring.minor();
             let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
             (
                 axis,
@@ -741,7 +741,7 @@ mod tests {
                 carrier: Curve3::circle(
                     Point3::new(0.0, 0.0, -1.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 t0: 0.0,

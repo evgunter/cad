@@ -934,8 +934,8 @@ mod tests {
                     Vec3::unit_x(),
                     Vec3::unit_z(),
                 ),
-                radius,
-                radius,
+                geom_core::Size::fixture(radius),
+                geom_core::Size::fixture(radius),
             ))
         };
         for e in [1e-3, 1e-6, 1e-9, 1e-11] {
@@ -1065,8 +1065,8 @@ mod thin_ellipse_rows {
         let (axis, major) = (Vec3::new(-s, 0.0, c), Vec3::new(c, 0.0, s));
         let carrier = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), axis, major),
-            1.0 / c,
-            1.0,
+            geom_core::Size::fixture(1.0 / c),
+            geom_core::Size::fixture(1.0),
         ));
         let half = core::f64::consts::FRAC_PI_2;
         let span = (half, 3.0 * half);
