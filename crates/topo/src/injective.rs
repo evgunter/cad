@@ -23949,6 +23949,55 @@ mod presentation_rows {
         );
     }
 
+    /// **A ruling's corner refuses a wall that lies only in the cell's
+    /// part across the ruling** ([`present_line_corner`]): the convex
+    /// corner at `(1, ½)`, a cell across the ruling, read; with the wall
+    /// `u = 1.03` through the cell, past the ruling and so outside `R`:
+    /// not read. Red if the walls are asked over `R` alone, not `R` and
+    /// the cell together.
+    #[test]
+    fn a_rulings_corner_refuses_a_wall_in_the_cells_part_across_the_line() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let other = || {
+            harmonic_rim(
+                11,
+                [3, 1],
+                harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                (0.5, 1.0),
+            )
+        };
+        assert!(
+            matches!(
+                by_ruling_holding(
+                    ruling_corner(other(), vec![], (0.5, 1.0)),
+                    vec![0, 1],
+                    &[vertex(1)],
+                    &[vertex(1)],
+                    cell,
+                ),
+                Read::Of(..)
+            ),
+            "the corner in a cell across the ruling"
+        );
+        let wall = harmonic_rim(
+            12,
+            [5, 6],
+            harmonic([1.03, 0.4], 0.0, (0.0, 0.0, 1.0)),
+            (0.0, 0.3),
+        );
+        assert_eq!(
+            by_ruling_holding(
+                ruling_corner(other(), vec![wall], (0.5, 1.0)),
+                vec![0, 1, 2],
+                &[vertex(1)],
+                &[vertex(1)],
+                cell,
+            ),
+            Read::Local,
+            "a wall in the cell's part across the ruling"
+        );
+    }
+
     /// **The same of the edge leaving the ruling's far end**
     /// ([`far_corner`]): [`ruling_corner`]'s ruling cut to `Q = (1, 0.52)`
     /// and the edge `u = 1 − 0.03·sin t + 0.003·t`,
