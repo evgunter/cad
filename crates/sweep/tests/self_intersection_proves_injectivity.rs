@@ -10554,10 +10554,11 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 }
 
 /// **A cone cut out through its base is embedded, and its corner at
-/// the rim has a reading.** Four cuts ([`BASE_CUT_NEAR_FLAT`],
-/// [`BASE_CUT_UPRIGHT`] and each on sizes off the dyadic grid), each as
-/// built, turned, a hundred units out and mirrored, at `f64` and at
-/// `Interval`: thirty-two bodies, every one `Embedded`. At each rim
+/// the rim has a reading.** Five cuts ([`BASE_CUT_NEAR_FLAT`],
+/// [`BASE_CUT_UPRIGHT`] and each on sizes off the dyadic grid, and
+/// [`BASE_CUT_BESIDE_THE_WRAP`]), each as built, turned, a hundred units
+/// out and mirrored, at `f64` and at `Interval`: forty bodies, every one
+/// `Embedded`. At each rim
 /// vertex the wall is beside the base across the rim, and the wall's
 /// corner there, the rim's arc and the section arc, is read by the rim's
 /// line with the arc's focal image leaving it.
@@ -10581,18 +10582,19 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 /// `1e-12` ([`Fine`]), and one that is not built there is skipped,
 /// printed, and asserts nothing.
 ///
-/// **The reading does not reach a cut the wall's wrap edge comes
-/// near.** Tilted toward azimuth 1.0 ([`BASE_CUT_WRAPPED`]) the wrap
-/// edge crosses the section, which is stated as two arcs, the wall and
-/// the cut cap sharing both and the vertex between them, a corner no
-/// reading presents
+/// **Where the wall's wrap edge ends on the kept rim**, tilted toward
+/// azimuth 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]), the section is one arc
+/// and the rim is two arcs, the wall and the base piece sharing both
+/// and the wrap edge's vertex between them: the base reads that corner
+/// as the rim's circle on through the vertex. Every pose is `Embedded`
+/// at both scalars too.
+///
+/// **Where the wrap edge crosses the section**, tilted toward azimuth
+/// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
+/// cut cap sharing both and the vertex between them, which no reading
+/// presents on the wall: in every pose and at both scalars it refuses
+/// `Departure` on a pair that holds the wall
 /// (`work/embedcone/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
-/// Tilted toward 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]) the section is one
-/// arc and the wrap edge ends on the kept rim beside one of its rim
-/// vertices
-/// (`work/embedcone/a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure.md`).
-/// Each, in every pose and at both scalars, refuses `Departure` on a
-/// pair that holds the wall.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
     use Fine::{Departure, Embedded, Unbuilt};
@@ -10603,7 +10605,7 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
         (
             BASE_CUT_NEAR_FLAT_OFF_GRID,
             4,
-            [Embedded, Unbuilt, Departure, Unbuilt],
+            [Embedded, Unbuilt, Embedded, Unbuilt],
         ),
         (
             BASE_CUT_UPRIGHT,
@@ -10613,7 +10615,12 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
         (
             BASE_CUT_UPRIGHT_OFF_GRID,
             3,
-            [Departure, Departure, Departure, Unbuilt],
+            [Embedded, Departure, Departure, Unbuilt],
+        ),
+        (
+            BASE_CUT_BESIDE_THE_WRAP,
+            4,
+            [Embedded, Unbuilt, Embedded, Unbuilt],
         ),
     ] {
         for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
@@ -10641,14 +10648,7 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             "{what}: the refused pair holds the wall: {a:?} {b:?}"
         );
     }
-    for (cut, arcs, fine) in [
-        (BASE_CUT_WRAPPED, 2, [Unbuilt; 4]),
-        (
-            BASE_CUT_BESIDE_THE_WRAP,
-            1,
-            [Departure, Unbuilt, Departure, Unbuilt],
-        ),
-    ] {
+    for (cut, arcs, fine) in [(BASE_CUT_WRAPPED, 2, [Unbuilt; 4])] {
         for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
             let what = format!("{cut:?}, {pose:?}");
             let body = split_cone::<f64>(cut, pose);
