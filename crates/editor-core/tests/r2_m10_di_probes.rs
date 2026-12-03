@@ -203,17 +203,14 @@ impl Fnv {
                 self.s(minor_radius);
                 self.v3(&u_ref);
             }
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Spindle { frame, sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(67);
                 self.p3(&center);
                 self.v3(&axis);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.v3(&u_ref);
             }
             Surface::Nurbs(n) => {

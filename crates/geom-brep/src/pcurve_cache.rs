@@ -4285,12 +4285,8 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         };
         // On a sheet, an end within `10⁻⁶ r` of the axis (read in `f64`, a
         // schedule's reading) is graded toward ([`apex_grading`]).
-        if let Surface::Spindle {
-            frame,
-            minor_radius,
-            ..
-        } = *surface
-        {
+        if let Surface::Spindle { frame, sheet, .. } = *surface {
+            let minor_radius = sheet.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
             let on_axis = |t: T| {
@@ -6610,11 +6606,10 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             let minor_radius = ring.minor_radius();
             major_radius - minor_radius
         }
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos(),
+        Surface::Spindle { sheet, .. } => {
+            let (major_radius, minor_radius) = sheet.radii();
+            major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
+        }
         Surface::Cone { half_angle, .. } => {
             v_lo.max(T::zero() - v_hi).max(T::zero()) * half_angle.sin()
         }
@@ -7144,15 +7139,7 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
         Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-        },
+        Surface::Spindle { sheet, .. } => Surface::Spindle { frame, sheet },
         Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("a spline chart has no frame to replace")
         }

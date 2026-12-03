@@ -1240,16 +1240,6 @@ pub enum ValidationError {
         /// The predicate-layer escalation.
         cause: Indeterminate,
     },
-    /// Tier 3: a face's spindle sheet stores a major radius outside its
-    /// range `−r < R ≤ r`, `R ≠ 0` ([`geom::spindle_sheet`]), decided
-    /// outside or undecided at this tolerance: past either end, or at
-    /// zero, the circle sweeps another kind.
-    DegenerateSpindle {
-        /// The face whose sheet is outside its range.
-        face: FaceKey,
-        /// The end missed and its margin's verdict.
-        miss: geom::SpindleMiss,
-    },
     /// Tier 3: a spindle face is not shown clear of an apex of its sheet
     /// that is not one of its vertices: the walk of its loops through
     /// the sheet's chart did not read, or its loops did not flatten. A
@@ -4700,25 +4690,6 @@ impl ValidationError {
                 &geom_brep::TorusRefusal::decided(geom_brep::TorusConvention::Ring, *verdict)
                     .said("a torus face's", at),
             ),
-            Self::DegenerateSpindle { miss, .. } => match miss.verdict {
-                Ok(decided) => write!(
-                    f,
-                    "{} is refused: its margin {} decides outside the sheet's range \
-                     −r < R ≤ r, R ≠ 0, where the circle sweeps another kind. Recourse: \
-                     store the sphere or the ring torus the datums describe, or move the \
-                     major radius clearly inside the range",
-                    miss.end.subject(),
-                    decided.margin
-                ),
-                Err(cause) => write!(
-                    f,
-                    "{}",
-                    cause.undecided(
-                        miss.end.subject(),
-                        cause.ending("move the major radius clearly inside the sheet's range"),
-                    )
-                ),
-            },
             Self::SheetApexReached { point, .. } => write!(
                 f,
                 "a spindle face is not shown clear of {}, which is not one of its vertices, \
@@ -7827,18 +7798,6 @@ pub(crate) fn tier3_local_checks_marked<
                             });
                         }
                     }
-                }
-                if let Surface::Spindle {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } = surface
-                    && let Err(miss) = geom::spindle_sheet(*major_radius, *minor_radius, band)
-                {
-                    errors.push(ValidationError::DegenerateSpindle {
-                        face: face_key,
-                        miss,
-                    });
                 }
             }
             // Cascade discipline: a face whose surface key does not
@@ -19480,46 +19439,6 @@ mod door_roster {
         }
     }
 
-    /// **Tier 3 decides a stored spindle sheet's range by name**: a
-    /// brick face re-stored on a sheet whose major radius is zero (the
-    /// sphere between lemon and apple) or past the horn reports
-    /// `DegenerateSpindle` naming that end, and one on a lemon reports
-    /// none (its edges' own refusals are other checks').
-    #[test]
-    #[allow(clippy::unwrap_used)]
-    fn a_stored_spindle_sheet_is_refused_outside_its_range() {
-        use geom::SpindleEnd;
-        let tol = geom_core::Tol::witness();
-        let read = |major_radius: f64| {
-            let mut body =
-                crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            let face = body.faces().next().unwrap().0;
-            let key = body.get_face(face).unwrap().surface;
-            *body.surface_mut(key).unwrap() = geom::Surface::Spindle {
-                frame: geom::Frame::new(
-                    geom_core::Point3::new(0.5, 0.5, 0.5),
-                    geom_core::Vec3::new(0.0, 0.0, 1.0),
-                    geom_core::Vec3::new(1.0, 0.0, 0.0),
-                ),
-                major_radius,
-                minor_radius: 0.5,
-            };
-            crate::AtRestBody::validate(crate::Built::of(body), tol)
-                .err()
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|e| match e {
-                    crate::ValidationError::DegenerateSpindle { miss, .. } => Some(miss.end),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(read(0.0), vec![SpindleEnd::Sphere], "R = 0 is the sphere");
-        assert_eq!(read(0.75), vec![SpindleEnd::Horn], "R > r is a ring");
-        assert_eq!(read(-0.5), vec![SpindleEnd::Far], "R = −r closes the lemon");
-        assert!(read(-0.3).is_empty(), "a lemon is inside the range");
-    }
-
     /// A unit brick with one face re-stored on a spindle sheet about the
     /// vertical axis through `(0.5, 0.5)`, centred at height `z`: the
     /// face, and tier 3's findings for it.
@@ -19564,8 +19483,11 @@ mod door_roster {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius,
-            minor_radius,
+            sheet: geom::SpindleSheet::fixture(
+                major_radius,
+                minor_radius,
+                geom_core::Tol::witness(),
+            ),
         };
         crate::AtRestBody::validate(crate::Built::of(body), tol)
             .err()
@@ -19665,7 +19587,7 @@ mod door_roster {
     }
 
     /// **A horn a hair past `R = r`, accepted in band, closes at one
-    /// finite cusp**: `spindle_sheet` decides it a horn, its chart's
+    /// finite cusp**: the sheet's mint decides it a horn, its chart's
     /// apexes are both the centre (the clamped radicand of
     /// `geom::sheet_apex`, where `√(r² − R²)` was NaN), which its chart
     /// lists once, at `v = π`, and tier 3 reads the cusp, at the top
@@ -19676,7 +19598,7 @@ mod door_roster {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let (minor, major) = (0.5_f64, 0.5 + 0.25 * band.zero());
         assert!(major > minor, "a hair past the horn");
-        assert_eq!(geom::spindle_sheet(major, minor, band), Ok(()));
+        assert!(geom::SpindleSheet::given(major, minor, band).is_ok());
         let center = geom_core::Point3::new(0.5, 0.5, 1.0);
         let sheet = geom::Surface::Spindle {
             frame: geom::Frame::new(
@@ -19684,8 +19606,7 @@ mod door_roster {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
         };
         let poles = crate::chart::Chart::of(&sheet).unwrap().poles();
         assert_eq!(poles.len(), 1, "{poles:?}");

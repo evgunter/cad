@@ -1630,7 +1630,6 @@ impl ValidationError {
             | Self::SurfaceDatumUndecided { .. }
             | Self::CurveDatumUndecided { .. }
             | Self::DegenerateTorus { .. }
-            | Self::DegenerateSpindle { .. }
             | Self::DegenerateTorusEscalated { .. } => F::Convention,
             Self::ApproxCertification { .. }
             | Self::ApproxLaneUnsupported { .. }

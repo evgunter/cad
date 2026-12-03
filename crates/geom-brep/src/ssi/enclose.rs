@@ -3186,8 +3186,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 0.2,
-            minor_radius: 0.5,
+            sheet: geom::SpindleSheet::fixture(0.2, 0.5, geom_core::Tol::witness()),
         };
         let b = Box3::around(Point3::new(0.7, 0.0, 0.0), 0.05);
         assert!(!implicit_enclosure(&spindle, b).is_certified());
@@ -3440,8 +3439,7 @@ pub(super) mod tests {
     fn a_torus_enclosure_refuses_where_a_touches_zero() {
         let spindle = Surface::Spindle {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 0.2,
-            minor_radius: 0.5,
+            sheet: geom::SpindleSheet::fixture(0.2, 0.5, geom_core::Tol::witness()),
         };
         let b = Box3::around(Point3::new(0.0, 0.0, 0.0), 0.05);
         assert!(!implicit_enclosure(&spindle, b).is_certified());

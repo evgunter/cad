@@ -232,7 +232,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ApproxLaneUnsupported { .. }
         | ValidationError::DegenerateTorus { .. }
         | ValidationError::DegenerateTorusEscalated { .. }
-        | ValidationError::DegenerateSpindle { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
         | ValidationError::UnrepresentableSurfaceDatum { .. }

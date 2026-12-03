@@ -107,7 +107,6 @@ pub fn census_finding_solids<T: Real>(
         | E::ApproxLaneUnsupported { .. }
         | E::DegenerateTorus { .. }
         | E::DegenerateTorusEscalated { .. }
-        | E::DegenerateSpindle { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
         | E::UnrepresentableSurfaceDatum { .. }
