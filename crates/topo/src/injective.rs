@@ -3258,9 +3258,10 @@ fn present_chart_in<'a>(
         let held = side.axis();
         let along = held.other();
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
-        let reaches = line_ranges(b, lines, &same, held, Some(ei))
-            .is_none_or(|r| meets(along.of((x, y)), &r, lines.periodic[along.index()]));
-        if !reaches {
+        let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
+            return Err(Unpresented::Local);
+        };
+        if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
             continue;
         }
         inside = true;
@@ -12445,6 +12446,101 @@ mod presentation_rows {
                     && y == (1.2, 1.5)),
                 "{turn} round: the cell presents the lobe's corner: {read:?}"
             );
+        }
+    }
+
+    /// [`notched_rectangle`] and a lobe whose corner is `corner`, its
+    /// edges `v = corner.1` from `u = 1` (the lobe above) and
+    /// `u = corner.0` up to `v = 2` (the lobe to its left), stored
+    /// `shift` along `u` off the rest.
+    fn lobed(corner: (f64, f64), shift: f64) -> Boundary {
+        let (cu, cv) = (corner.0 + shift, corner.1);
+        let mut b = notched_rectangle();
+        b.extent = Some([(0.5, 2.5), (-0.5, 2.5)]);
+        b.edges.extend([
+            rim(5, [5, 6], Axis::V, cv, (1.0 + shift, cv), (cu, cv)),
+            rim(6, [6, 7], Axis::U, cu, (cu, cv), (cu, 2.0)),
+        ]);
+        b
+    }
+
+    /// **An edge that runs into a cell by more than a few ulps reaches
+    /// it** ([`meets`]): the lobe's corner a few ulps of the cell's
+    /// scale and more inside the cell's corner `(2, 1)`, the cell above
+    /// the rectangle's top edge, which touches it along a covering edge,
+    /// on the stored sheet and a turn round. The lobe's edges each run
+    /// into the cell's span along their lines, so the cell holds the
+    /// lobe's corner and is never read empty. Red if the reach's
+    /// concession is any wider than [`few_ulps`] of the span's ends
+    /// (taken at `1e-9` of the span's width, the corner `1e3` ulps in
+    /// reads empty).
+    #[test]
+    fn an_edge_running_into_a_cell_past_a_few_ulps_reaches_it() {
+        let s = cylinder();
+        for m in [4.0, 1e3, 1e6] {
+            for turn in [0.0, TURN] {
+                let (u, v) = turned(((1.5, 2.0), (1.0, 1.5)), turn);
+                let corner = (2.0 - m * few_ulps(u.1), 1.0 + m * few_ulps(v.0));
+                let read = chart(&s, &lobed(corner, 0.0), &[2, 4, 5], u, v);
+                assert_ne!(
+                    read,
+                    Read::Vacuous,
+                    "{m} ulps in, {turn} round: the cell holds the lobe's corner"
+                );
+            }
+        }
+    }
+
+    /// **An edge stored whole turns off the cell's sheet reaches it as
+    /// on it** ([`meets`]): [`a_cell_an_edge_runs_into_is_not_vacuous`]'s
+    /// lobe stored up to two turns either way off the rest, the cell on
+    /// the stored sheet and a turn either side. Red if a range is read
+    /// on its stored sheet alone.
+    #[test]
+    fn an_edge_stored_turns_off_the_cells_sheet_reaches_it() {
+        let s = cylinder();
+        for k in [-2.0, -1.0, 1.0, 2.0] {
+            let b = lobed((1.75, 1.2), k * TURN);
+            for turn in [-TURN, 0.0, TURN] {
+                let (u, v) = turned(((1.5, 2.0), (1.0, 1.5)), turn);
+                assert_ne!(
+                    chart(&s, &b, &[2, 4, 5], u, v),
+                    Read::Vacuous,
+                    "stored {k} turns off, the cell {turn} round"
+                );
+            }
+        }
+    }
+
+    /// **A line reaches a cell through its joints** ([`meets`],
+    /// [`line_ranges`]): `u = 1` of two edges joined by key, the face at
+    /// `u < 1`, their stored readings of the shared vertex `0.1` apart
+    /// along the line (as two rows may read a vertex near a pole), and
+    /// the cell's span along the line wholly in that bridged range. A
+    /// line below it, the face on its far side, touches the cell along
+    /// a covering edge. The joint is boundary ([`joints`]), so the line
+    /// reaches the cell, has it on its face side, and the cell is not
+    /// read empty. Red if the reach reads the edge's own range alone, not
+    /// its run through the line's joints.
+    #[test]
+    fn a_cell_in_a_joints_bridged_range_is_reached_by_the_line() {
+        let s = cylinder();
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                rim(10, [10, 11], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
+                rim(11, [11, 12], Axis::U, 1.0, (1.0, 0.6), (1.0, 1.0)),
+                rim(12, [13, 14], Axis::V, 0.52, (1.5, 0.52), (0.0, 0.52)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(-0.5, 2.5), (-0.5, 1.5)]),
+            outer: None,
+            facts: None,
+        };
+        for turn in [0.0, TURN] {
+            let (u, v) = turned(((0.5, 0.8), (0.52, 0.58)), turn);
+            let read = chart(&s, &b, &[0, 1, 2], u, v);
+            assert_ne!(read, Read::Vacuous, "{turn} round");
         }
     }
 
