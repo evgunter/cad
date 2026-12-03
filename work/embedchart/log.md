@@ -321,3 +321,8 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 
 - Fold-back reviewers dispatched at 07:06 never started: a short commit hash as `source_revision` is `ref_not_found` (unrecoverable, the session sits PENDING). Archived and re-dispatched at the full hash of the current head `7d874f5564` (7879c877be plus a main merge): A `session_01BJC3B5RnPdTG2b6tnxkVjf`, B `session_01BJC3B3Bwt466eSaeuAGFUY`. Always pass a full 40-hex hash or a branch name.
 - Running: sphere-corner census door at head (429 pass, 5 fail; base run next), torus CI on e56629d451, node-corner fix pass (a mutant survives the new oracle), sphere-split-cost (mutants on the split row).
+
+## 2026-12-03 08:15Z
+
+- Torus-wall-corner (PR 8053) merged at e56629d451: CI red only on main's `ruled_region_rows` row; `corrupt input` green this run (its earlier red was a varying fuzz seed that reproduces on main, filed on CHARTTAIL). The body rows' 73 s / 84 s comes from 8050 reading the spiric on the plane; filed by the lane. Row closed; lane told to stop.
+- Fold-back reviewers both running. Sphere-corner base census building (head: 5 fails, 22 timeouts, to compare). Node-corner fix pass on its mutant sweep. Sphere-split-cost comparing census verdicts.
