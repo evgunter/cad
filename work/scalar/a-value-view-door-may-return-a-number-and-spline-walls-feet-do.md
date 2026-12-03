@@ -2,11 +2,12 @@
 id: a-value-view-door-may-return-a-number-and-spline-walls-feet-do
 kind: issue
 title: Code a dual reaches through its value view may return a number: SplineWall's chart feet re-enter T through from_computed
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P1
 cost: M
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+branch: scalar/a-value-view-door-returns-a-selection
 ---
 
 

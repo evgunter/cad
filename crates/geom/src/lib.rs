@@ -87,8 +87,9 @@
 //!   locus a datum can lever**: no direction may be the zero vector,
 //!   and each scalar datum lies inside its convention (a radius above
 //!   zero, which a cylinder's or a sphere's holds by its type)
-//!   ([`Surface::representability_margins`],
-//!   [`Curve3::representability_margins`]). It reads no frame: the
+//!   ([`Surface::representability_margins`]); a conic's sizes are
+//!   [`Size`](geom_core::Size)s and a spiric's radii its torus's ring,
+//!   held by their types. It reads no frame: the
 //!   `axis`/`u_ref` frame of a cylinder, cone, sphere, torus, circle,
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
@@ -183,10 +184,10 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide, SpiricInvalid,
-    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, conic_size_read,
-    crest_roots, ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range,
-    spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
-    spiric_window, spiric_window_rate_bounds,
+    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
+    ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
+    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
+    spiric_window_rate_bounds,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};

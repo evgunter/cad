@@ -52,15 +52,13 @@ fn disc() -> topo::Body<Interval> {
     .into_body()
 }
 
-/// Check 1's datum findings: a surface's or an edge carrier's datum
-/// outside its convention or undecided against it.
+/// Check 1's datum findings: a surface's datum outside its convention or
+/// undecided against it.
 fn check_1(e: &ValidationError) -> bool {
     matches!(
         e,
         ValidationError::UnrepresentableSurfaceDatum { .. }
             | ValidationError::SurfaceDatumUndecided { .. }
-            | ValidationError::UnrepresentableCurveDatum { .. }
-            | ValidationError::CurveDatumUndecided { .. }
     )
 }
 

@@ -32,7 +32,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
     let rim = Curve3::circle(
         p(0.0, 0.0, z),
         v(0.0, 0.0, 1.0),
-        f(r),
+        geom_core::Size::fixture(f(r)),
         v(phi.cos(), -phi.sin(), 0.0),
     );
     // Oriented as `mesh`'s witness body orients its pole-crossing half
@@ -40,7 +40,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
     let g = Curve3::circle(
         p(0.0, 0.0, 0.0),
         v(-phi.sin(), phi.cos(), 0.0),
-        f(1.0),
+        geom_core::Size::fixture(f(1.0)),
         v(-r * phi.cos(), -r * phi.sin(), z),
     );
     let t_end = f(2.0 * core::f64::consts::FRAC_PI_3);
@@ -286,7 +286,7 @@ fn strut_from_the_pole<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str)
     let side = Curve3::circle(
         Point3::new(f(0.0), f(0.0), f(0.0)),
         Vec3::new(f(-1.0), f(0.0), f(0.0)),
-        f(1.0),
+        geom_core::Size::fixture(f(1.0)),
         Vec3::new(f(0.0), f(0.0), f(1.0)),
     );
     let tip = Point3::new(f(0.0), f(theta.sin()), f(theta.cos()));

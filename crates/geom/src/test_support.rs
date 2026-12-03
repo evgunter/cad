@@ -173,7 +173,12 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
                 },
                 CurveKind::Circle => AnalyticKind {
                     build: |x, _tol| {
-                        Curve3::circle(pt(&x[0..3]), dir(&x[3..6]), x[6], dir(&x[7..10]))
+                        Curve3::circle(
+                            pt(&x[0..3]),
+                            dir(&x[3..6]),
+                            geom_core::Size::fixture(x[6]),
+                            dir(&x[7..10]),
+                        )
                     },
                     scalars: 10,
                 },
@@ -181,8 +186,8 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
                     build: |x, _tol| {
                         Curve3::Ellipse(crate::Ellipse::new(
                             crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
-                            x[6],
-                            x[7],
+                            geom_core::Size::fixture(x[6]),
+                            geom_core::Size::fixture(x[7]),
                         ))
                     },
                     scalars: 11,

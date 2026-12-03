@@ -160,7 +160,12 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
     let mut rows = 0;
     for (label, other, round, centre, radius) in &poses {
         for (miss, shift, axis) in misses() {
-            let carrier = Curve3::circle(*centre + shift, axis, *radius, perp(x, axis).normalize());
+            let carrier = Curve3::circle(
+                *centre + shift,
+                axis,
+                geom_core::Size::fixture(*radius),
+                perp(x, axis).normalize(),
+            );
             for span in [tau, tau / 16.0] {
                 for (first, second, order) in [(other, round, "→"), (round, other, "←")] {
                     for (ratio, scalar) in [

@@ -41,7 +41,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
         },
     )
     .unwrap();
-    let rim = geom::Curve3::circle(c, z, r, x);
+    let rim = geom::Curve3::circle(c, z, geom_core::Size::fixture(r), x);
     let made = body
         .mef(
             MefSite::Lone {
@@ -71,7 +71,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
     let he0 = *cycle.iter().find(|&&he| x_of(he) > 0.0).unwrap();
     let he1 = *cycle.iter().find(|&&he| x_of(he) < 0.0).unwrap();
     let pi = core::f64::consts::PI;
-    let meridian = geom::Curve3::circle(o, -y, 1.0, x);
+    let meridian = geom::Curve3::circle(o, -y, geom_core::Size::fixture(1.0), x);
     let arc = body
         .mef(
             MefSite::Chords { he1: he0, he2: he1 },
