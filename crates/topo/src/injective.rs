@@ -21224,11 +21224,8 @@ mod presentation_rows {
     #[test]
     fn probe_plane_corner_reads_a_wall_across_the_continuation_from_a_cell_at_the_line() {
         assert_eq!(probe_plane((1.05, -0.5), (-0.02, 0.06)), Read::Local);
-        assert_eq!(
-            probe_plane((1.05, -0.5), (0.0, 0.06)),
-            Read::Of((0.98, 1.02), (0.0, 0.06)),
-            "head reads the wall across the continuation"
-        );
+        // `a4e399dbdb` read it (`Of`); `4634454e27` refuses it (`wall_told`, `v.0 > 0`).
+        assert_eq!(probe_plane((1.05, -0.5), (0.0, 0.06)), Read::Local);
     }
 
     /// PROBE (MAJOR-1, the line corner's instance; also at `b667d58cbb`).
@@ -21287,7 +21284,8 @@ mod presentation_rows {
         );
         across.uses.clear();
         let b = ruling_corner(short, vec![across], (0.97, 0.53));
-        assert!(matches!(
+        // `a4e399dbdb` read it (`Of`); `4634454e27`'s `wall_paths` refuses a rim with no use.
+        assert_eq!(
             by_ruling_holding(
                 b,
                 vec![0, 1, 2],
@@ -21295,8 +21293,8 @@ mod presentation_rows {
                 &[vertex(1)],
                 ((0.95, 1.03), (0.45, 0.55)),
             ),
-            Read::Of(..)
-        ));
+            Read::Local
+        );
     }
 
     /// **A line corner refuses its line's own far end `Q` in reach**, where
