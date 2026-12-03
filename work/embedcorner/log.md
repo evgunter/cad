@@ -480,3 +480,16 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
     - `geom-core flagged_census::every_shipped_site_cites_a_ledger_row_that_exists`. It runs only because the branch touched a `geom-core` doc comment. It flags `classify(` at `cone_pair_search.rs:1102`, which is identical on main. The branch's only `geom-core` change is `Band::linear_at`'s doc. Filed by the lane on GREEN as `main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression`.
   - **Corrupt input** went red once on the known torn-body seed. Evidence added to CHARTTAIL's row; the re-run passed.
 - The unit row closed here, because the branch left it at `review`. Lane archived.
+
+## 2026-12-03 16:44Z: wall-strict in review (EMBEDCORNER orchestrator)
+
+- **PR 8128 (wall-strict), head `bc112ee3c6`.**
+  - **The new function:** one wall test, `wall_past`, built on `wall_told`. The plane corner's `above` reads through it.
+  - **Line corner:** strict over hull(R, cell) wherever the cell stops.
+  - **`beside_line`:** the same hole, at a wall lying on the ruling. It now asks its zero side strictly. It keeps `wall_within`'s relaxed rule at the cell's own sides, where the claim is only "cell \ R holds no boundary"; M5 shows that relaxation is load-bearing.
+  - **Mutants:** M1–M6 each red.
+  - **Moved:** nothing at a body. The tour is byte-identical, and the census door is identical (4424 E / 147 C / 36 R over 4607 solids).
+  - **Filed:** P3 `beside-line-asks-no-strictness-at-its-line-where-the-reading-has-no-zero`.
+  - **CI:** red only on the cone-legs row.
+- **Single FULL review:** `session_013QoYWVXrRsqg8v3NfX3E9n`, brief `briefs/review-wall-strict.md` (`9fb7b17aa9`).
+- **Coupling:** short-shared-edge (PR 8126) is to read walls through `wall_past` once this lands.
