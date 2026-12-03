@@ -1,0 +1,74 @@
+== a_cone_apex_meets_a_vertex__two_cones_through_one_apex_build_across_the_pose_families PASS
+      2  f64  verdict=Crosses
+    104  f64  verdict=Embedded
+     60  f64  verdict=Refused
+     24 refuse@0 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Structural(Vertices
+      5 refuse@3 Departure BOTH-STUCK Cone:Structural x Cone:Local
+      5 refuse@2 Departure BOTH-STUCK Cone:Local x Cone:Structural
+      1 refuse@3 Departure BOTH-STUCK Cone:Local x Cone:Structural
+      1 refuse@2 Departure BOTH-STUCK Cone:Structural x Cone:Local
+      1 TMPREFUSE test=a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(9v3) :: exit=split:unparted x=Cone:FaceKey(8v3) Of(Corner) x(0.39473784518914823, 0.3988350048502668) y(-0.001039236105932302, 0.0) u(0.3926990816987242, 0.3988350048502668) v(-0.001039236105932302, 1.209040288776874e-15) | y=Cone:FaceKey(9v3) Of(Corner) x(0.05287201831096754, 0.05522330836388309) y(-0.0010392361059332728, 0.0) u(0.049087385212340524, 0.05522330836388309) v(-0.0010392361059332728, 2.362949330594139e-16) near_e=2 near_v=1 shared=Edge(EdgeKey(16v1)) lx=0 ly=0 cx= cy=
+      1 TMPREFUSE test=a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(10v3) :: exit=split:unparted x=Cone:FaceKey(8v3) Of(Side) x(1.822369176008142, 1.8254371375839133) y(-0.001127637244509837, 0.0) u(1.822369176008142, 1.8254371375839133) v(-0.001127637244509837, 1.153777611830139e-15) | y=Cone:FaceKey(10v3) Of(Corner) x(2.871612034921921, 2.882203379078053) y(-0.0011276372445104769, 0.0) u(2.871612034921921, 2.8838838812250063) v(-0.0011276372445104769, 5.127900497022841e-16) near_e=2 near_v=1 shared=Edge(EdgeKey(17v1)) lx=0 ly=0 cx= cy=
+      1 TMPREFUSE test=a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(8v3) b=FaceKey(10v3) :: exit=split:unparted x=Cone:FaceKey(8v3) Of(Side) x(1.4664856332186733, 1.4726215563702159) y(-0.000495813775334161, 0.0) u(1.4664856332186733, 1.4726215563702159) v(-0.000495813775334161, 6.764100025996005e-16) | y=Cone:FaceKey(10v3) Of(Side) x(1.583068173097982, 1.5953400194010672) y(-0.0009916275506694488, 0.0) u(1.583068173097982, 1.5953400194010672) v(-0.0009916275506694488, 2.254700008665335e-16) near_e=2 near_v=1 shared=Edge(EdgeKey(17v1)) lx=0 ly=0 cx= cy=
+== a_ruling_lying_on_a_wall__a_ruling_across_an_ellipse_builds_every_op_but_its_slit PASS
+     17  f64  verdict=Embedded
+== a_vertex_on_a_grazing_plane__the_boolean_reads_a_grazing_vertex_against_its_section FAIL
+     71  f64  verdict=Embedded
+     15  f64  verdict=Refused
+      4 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(2v1) b=FaceKey(6v5) cells a u(0.9980468750000018, 1.0000000000000018) v(-0.06933593750000011, -0.06835937500000011) b u(-0.070804149383072, -0.0690340456484952) v(-0.0022552744890175554, 4.440892098500634e-15)
+      2 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(2v1) b=FaceKey(8v3) cells a u(0.9990234375000018, 1.0000000000000018) v(-0.0537109375000001, -0.0527343750000001) b u(-0.05448623679425865, -0.05278354189443807) v(-0.001962866332228274, 2.1996293675385952e-14)
+      2 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(2v1) b=FaceKey(8v1) cells a u(0.9980468750000018, 1.0000000000000018) v(-0.07031250000000012, -0.06835937500000011) b u(0.040980678557420644, 0.042528238048263) v(0.05358188606023787, 0.055198223579844705)
+      2 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(2v1) b=FaceKey(8v1) cells a u(0.9980468750000018, 1.0000000000000018) v(-0.010742187500000019, -0.009765625000000017) b u(0.0031916558426145743, 0.00426980772765183) v(0.007308407851303769, 0.009073403912955379)
+      2 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(2v1) b=FaceKey(6v5) cells a u(0.9980468750000018, 1.0000000000000018) v(-0.06933593750000011, -0.06835937500000011) b u(-0.07080414939148598, -0.06903404565669882) v(-0.002255274143509487, 3.464146192122547e-10)
+      2 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(2v1) b=FaceKey(6v5) cells a u(0.9980468750000018, 1.0000000000000018) v(-0.06933593750000011, -0.06835937500000011) b u(-0.07080414937465798, -0.06903404564029153) v(-0.002255274488795463, 9.992007221626427e-16)
+      1 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(9v3) :: exit=split:unparted x=Cylinder:FaceKey(3v1) Of(Curve) x(0.39116510091083856, 0.3926990816987242) y(0.7553452107884358, 0.7612047208460702) u(0.39116510091083856, 0.3926990816987242) v(0.7558593750000062, 0.7578125000000063) | y=Plane:FaceKey(9v3) Of(Curve) x(-0.5477439574114232, -0.546665805526386) y(-0.6550619624774443, -0.6532969664157927) u(-0.5477439574114232, -0.546665805526386) v(-0.6550619624774443, -0.6532969664157927) near_e=1 near_v=0 shared=Edge(EdgeKey(16v1)) lx=0 ly=0 cx= cy=
+== reach_cone_split__an_upright_cone_splits_at_every_pose_through_its_apex_faces PASS
+    548  f64  verdict=Embedded
+     46  f64  verdict=Refused
+     46 refuse@0 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Local
+== self_intersection_proves_injectivity__a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap PASS
+     48  f64  verdict=Embedded
+      6  f64  verdict=Refused
+      6 refuse@0 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Local
+== self_intersection_proves_injectivity__a_nodes_corners_hold_and_its_lens_refuses PASS
+     12  Interval  verdict=Embedded
+     18  Interval  verdict=Refused
+     22  f64  verdict=Embedded
+     12  f64  verdict=Refused
+     14 refuse@0 SecondOrder BOTH-STUCK:lens-SecondOrder Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+     14 refuse@0 SecondOrder BOTH-STUCK:lens-SecondOrder Cylinder:Local x Cylinder:Structural(Vertices
+      6 refuse@1 SecondOrder BOTH-STUCK:lens-SecondOrder Cylinder:Structural(Vertices x Cylinder:Local
+      6 refuse@0 SecondOrder BOTH-STUCK:lens-SecondOrder Cylinder:Structural(Vertices x Cylinder:Local
+      2 TMPREFUSE test=self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(3v1) b=FaceKey(6v3) cells a u(6.191146459906448, 6.19728238305799) v(2.4472656250000124, 2.4500000000000126) b u(6.1850105367549055, 6.191146459906448) v(2.4500000000000126, 2.452734375000013)
+      2 TMPREFUSE test=self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(3v1) b=FaceKey(10v5) cells a u(2.957514959043517, 2.9636508821950596) v(3.77734375000004, 3.7812500000000404) b u(2.957514959043517, 2.9636508821950596) v(4.218749999999883, 4.222656249999883)
+      2 TMPREFUSE test=self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(3v1) b=FaceKey(10v5) cells a u(2.957514959043517, 2.9636508821950596) v(3.777343750000008, 3.781250000000008) b u(2.957514959043517, 2.9636508821950596) v(4.218749999999993, 4.222656249999993)
+      2 TMPREFUSE test=self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(1v1) b=FaceKey(5v5) cells a u(-0.6480468750000158, -0.6453125000000157) v(-0.27343750000000666, -0.2707031250000066) b u(3.1385246920140224, 3.1415926535897936) v(5.598632812500037, 5.600000000000037)
+== self_intersection_proves_injectivity__a_pencils_cut_holds_above_and_refuses_below_at_its_walls_seam PASS
+     14  Interval  verdict=Embedded
+      6  Interval  verdict=Refused
+     24  f64  verdict=Embedded
+      8  f64  verdict=Refused
+     21 refuse@0 Departure BOTH-STUCK Cylinder:Structural(Vertices x Plane:Local
+== self_intersection_proves_injectivity__a_split_cone_refuses_on_a_pair_holding_its_wall PASS
+     36  Interval  verdict=Embedded
+      6  Interval  verdict=Refused
+     48  f64  verdict=Embedded
+      6  f64  verdict=Refused
+     20 refuse@0 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Local
+== self_intersection_proves_injectivity__a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold PASS
+     10  Interval  verdict=Embedded
+      8  Interval  verdict=Refused
+     22  f64  verdict=Embedded
+     16 refuse@0 Departure BOTH-STUCK Cylinder:Structural(Vertices x Plane:Structural(Vertices
+      2 refuse@0 Departure BOTH-STUCK Cylinder:Local x Plane:Structural(Vertices
+== sheets_part_on_slanted_rims__rims_crossing_on_tangent_walls_build_every_op PASS
+    162  f64  verdict=Embedded
+     18  f64  verdict=Refused
+      5 refuse@4 Departure BOTH-STUCK Cylinder:Of x Plane:Structural(Vertices
+      4 refuse@4 Departure BOTH-STUCK Plane:Structural(Vertices x Cylinder:Of
+      1 TMPREFUSE test=sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(5v1) b=FaceKey(8v7) cells a u(4.700117134081605, 4.706253057233148) v(2.990030072213176, 2.9962853652512784) b u(4.706253057233148, 4.70932101880892) v(2.990496533491456, 2.9944932180419324)
+      1 TMPREFUSE test=sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(5v1) b=FaceKey(8v7) cells a u(4.700117134081605, 4.706253057233148) v(2.9882812500000004, 2.9941406250000004) b u(4.706253057233148, 4.70932101880892) v(2.992685256996505, 2.9962191168590233)
+      1 TMPREFUSE test=sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(5v1) b=FaceKey(8v7) cells a u(4.700117134081605, 4.706253057233148) v(2.982421875000001, 2.988281250000001) b u(4.706253057233148, 4.70932101880892) v(2.9882801041225875, 2.99254599632638)
+      1 TMPREFUSE test=sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(4v3) b=FaceKey(7v11) cells a u(4.700117134081605, 4.706253057233148) v(2.994140625000001, 3.000000000000001) b u(4.706253057233148, 4.70932101880892) v(2.9993910512269695, 3.0031465067323175)
+      1 TMPREFUSE test=sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(4v3) b=FaceKey(7v11) cells a u(4.700117134081605, 4.706253057233148) v(2.990030072213176, 2.9962853652512784) b u(4.706253057233148, 4.70932101880892) v(2.993652593555, 2.996978199093103)
+      1 TMPREFUSE test=sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op site=distance depth=40 stop=Depth { max_cell_depth: 40 } a=FaceKey(4v3) b=FaceKey(7v11) cells a u(4.700117134081605, 4.706253057233148) v(2.9864476050892144, 2.993250447014247) b u(4.706253057233148, 4.70932101880892) v(2.9905590117498404, 2.9944321661748727)

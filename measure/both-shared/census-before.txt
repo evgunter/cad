@@ -1,0 +1,39 @@
+== a_cone_apex_meets_a_vertex__two_cones_through_one_apex_build_across_the_pose_families PASS
+      2  f64  verdict=Crosses
+    102  f64  verdict=Embedded
+     62  f64  verdict=Refused
+     26 refuse@0 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Structural(Vertices
+      4 refuse@0 Departure BOTH-STUCK Plane:Structural(Vertices x Cone:Structural(Vertices
+      1 refuse@8 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Structural(Vertices
+      1 refuse@22 Departure BOTH-STUCK Plane:Structural(Vertices x Cone:Structural(Vertices
+      1 refuse@18 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Structural(Vertices
+      1 refuse@14 Departure BOTH-STUCK Plane:Structural(Vertices x Cone:Structural(Vertices
+      1 refuse@14 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Structural(Vertices
+      1 refuse@12 Departure BOTH-STUCK Plane:Structural(Vertices x Cone:Structural(Vertices
+== a_ruling_lying_on_a_wall__a_ruling_across_an_ellipse_builds_every_op_but_its_slit PASS
+     13  f64  verdict=Embedded
+      4  f64  verdict=Refused
+      2 refuse@0 Departure BOTH-STUCK Plane:Structural(Vertices x Cylinder:Structural(Vertices
+      2 refuse@0 Departure BOTH-STUCK Cylinder:Structural(Vertices x Plane:Structural(Vertices
+== a_vertex_on_a_grazing_plane__the_boolean_reads_a_grazing_vertex_against_its_section FAIL
+    149  f64  verdict=Embedded
+     32  f64  verdict=Refused
+     30 refuse@0 Departure BOTH-STUCK Cylinder:Structural(Vertices x Plane:Structural(Vertices
+      1 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(9v3) :: exit=split:unparted x=Cylinder:FaceKey(3v1) Of(Curve) x(0.39116510091083856, 0.3926990816987242) y(0.7553452107884358, 0.7612047208460702) u(0.39116510091083856, 0.3926990816987242) v(0.7558593750000062, 0.7578125000000063) | y=Plane:FaceKey(9v3) Of(Curve) x(-0.5477439574114232, -0.546665805526386) y(-0.6550619624774443, -0.6532969664157927) u(-0.5477439574114232, -0.546665805526386) v(-0.6550619624774443, -0.6532969664157927) near_e=1 near_v=0 shared=Edge(EdgeKey(16v1)) lx=0 ly=0 cx= cy=
+      1 TMPREFUSE test=a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(3v1) b=FaceKey(9v3) :: exit=split:unparted x=Cylinder:FaceKey(3v1) Of(Curve) x(0.3236699462438703, 0.32520392703175593) y(0.9941406250000246, 0.9960937500000248) u(0.3236699462438703, 0.32520392703175593) v(0.9941406250000246, 0.9960937500000248) | y=Plane:FaceKey(9v3) Of(Curve) x(-0.8545736083601417, -0.8535446635422541) y(-0.6075784932652244, -0.6060529741258247) u(-0.8545736083601417, -0.8535446635422541) v(-0.6073935105508357, -0.6060529741258247) near_e=1 near_v=0 shared=Edge(EdgeKey(16v1)) lx=9431 ly=0 cx= cy=
+== reach_cone_split__an_upright_cone_splits_at_every_pose_through_its_apex_faces PASS
+    492  f64  verdict=Embedded
+    102  f64  verdict=Refused
+     98 refuse@0 Departure BOTH-STUCK Cone:Structural(Vertices x Plane:Structural(Vertices
+      2 TMPREFUSE test=reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(5v1) :: exit=split:unpresented x=Cone:FaceKey(2v1) Local u(3.1408256631958507, 3.1415926535897936) v(-1.4142135623731007, -1.4128324944410957) | y=Plane:FaceKey(5v1) Structural(Vertices([VertexKey(2v1)])) u(-0.0015574851905338616, 0.0) v(-0.00013754131164250925, 0.0014608048612794486) near_e=2 near_v=1 shared=Edge(EdgeKey(3v1)) lx=3256 ly=0 cx= cy=Plane[false, false][VertexKey(2v1)*: EdgeKey(3v1)=Circle/unread/S EdgeKey(5v3)=Circle/unread/S oc=true ct=true lb=false cos=-1.0000]
+      2 TMPREFUSE test=reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(2v1) b=FaceKey(5v1) :: exit=split:unpresented x=Cone:FaceKey(2v1) Local u(3.140058672801908, 3.1415926535897936) v(-1.414213562373102, -1.412832494441097) | y=Plane:FaceKey(5v1) Structural(Vertices([VertexKey(2v1)])) u(-0.0029991119106189614, 0.0) v(-0.0019095118621676606, 7.476346216202592e-5) near_e=2 near_v=1 shared=Edge(EdgeKey(3v1)) lx=3256 ly=0 cx= cy=Plane[false, false][VertexKey(2v1)*: EdgeKey(3v1)=Circle/unread/S EdgeKey(5v3)=Circle/unread/S oc=true ct=true lb=false cos=-1.0000]
+== self_intersection_proves_injectivity__a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below PASS
+     14  Interval  verdict=Embedded
+      6  Interval  verdict=Refused
+     24  f64  verdict=Embedded
+      8  f64  verdict=Refused
+     21 refuse@0 Departure BOTH-STUCK Cylinder:Structural(Vertices x Plane:Structural(Vertices
+== sheets_part_on_slanted_rims__rims_crossing_on_tangent_walls_build_every_op PASS
+    162  f64  verdict=Embedded
+     18  f64  verdict=Refused
+     18 refuse@0 Departure BOTH-STUCK Cylinder:Structural(Vertices x Plane:Structural(Vertices
