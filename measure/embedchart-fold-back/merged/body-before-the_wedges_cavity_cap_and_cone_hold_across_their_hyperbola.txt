@@ -1,0 +1,37 @@
+
+running 1 test
+test a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola ... [verdict-read] the wedge as built, FaceKey(7v1) × FaceKey(9v1): Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(12v1)), arm: Departure })
+
+thread 'a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola' (15769) panicked at crates/sweep/tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:239:13:
+assertion `left == right` failed: the wedge as built: the cap FaceKey(7v1) and the cone FaceKey(9v1) across their hyperbola
+  left: Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(12v1)), arm: Departure })
+ right: Embedded
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<topo::clearance::Embedding, topo::clearance::Embedding>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: caps_hold
+             at ./tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:239:13
+   5: the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
+             at ./tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:262:5
+   6: {closure#0}
+             at ./tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs:261:64
+   7: call_once<all::a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola::{closure_env#0}, ()>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+
+failures:
+
+failures:
+    a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4207 filtered out; finished in 0.42s
+

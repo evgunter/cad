@@ -1,0 +1,8 @@
+
+running 1 test
+test a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone ... [verdict-read] the wedge whole: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) })
+[verdict-read] the frustum whole: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) })
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4207 filtered out; finished in 13.20s
+

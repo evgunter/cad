@@ -1,0 +1,16 @@
+
+running 1 test
+test a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola ... [verdict-read] the wedge as built, FaceKey(7v1) × FaceKey(9v1): Embedded
+[verdict-read] the wedge as built, FaceKey(9v1) × FaceKey(6v1): Embedded
+[verdict-read] the wedge turned about a generic axis, FaceKey(7v1) × FaceKey(9v1): Embedded
+[verdict-read] the wedge turned about a generic axis, FaceKey(9v1) × FaceKey(6v1): Embedded
+[verdict-read] the wedge a hundred units out, FaceKey(7v1) × FaceKey(9v1): Embedded
+[verdict-read] the wedge a hundred units out, FaceKey(9v1) × FaceKey(6v1): Embedded
+[verdict-read] the wedge mirrored across a generic plane, FaceKey(9v1) × FaceKey(7v1): Embedded
+[verdict-read] the wedge mirrored across a generic plane, FaceKey(6v1) × FaceKey(9v1): Embedded
+[verdict-read] the wedge off the dyadic grid, FaceKey(7v1) × FaceKey(9v1): Embedded
+[verdict-read] the wedge off the dyadic grid, FaceKey(9v1) × FaceKey(6v1): Embedded
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4207 filtered out; finished in 13.34s
+

@@ -1,0 +1,10 @@
+
+running 1 test
+test germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed ... TMPGATE test=germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 714, violated: 0, within: 0, refused: 0, splits: 711, outside: 0, certified: 160, by_kind: 2, abandoned: 0 } ms=219
+TMPGATE test=germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 } ms=0
+TMPREFUSE site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v11) b=FaceKey(3v1)
+TMPGATE test=germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(1v11), b: FaceKey(3v1), shared: Edge(EdgeKey(13v1)), arm: Departure }) receipt=CellReceipt { candidates: 19, discharged: 2311, violated: 0, within: 0, refused: 1, splits: 2371, outside: 16, certified: 496, by_kind: 6, abandoned: 78 } ms=3177
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4207 filtered out; finished in 3.45s
+
