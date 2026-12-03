@@ -407,4 +407,49 @@ mod rows {
         let c = side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 0.5 * band().zero(), 0.0], 2.0);
         assert_eq!(turn_about(n, &a, &c, band()), Err(TieUnread::Alike));
     }
+
+    /// REVIEW PROBES (embedcorner/review-tied-vertex-a; never merged).
+    /// Results in review/tied-vertex.md.
+    #[test]
+    fn review_probes() {
+        use super::decide_tie;
+        use geom_core::Real;
+        let b = band();
+        eprintln!("band zero {:e} escalate {:e}", b.zero(), b.escalate());
+        // P1: Interval, no horn, the parting straddles zero far past the band.
+        let line = side::<Interval>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let mut wide = side::<Interval>(2, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        wide.bend = Vec3::new(Interval::from_f64(0.0), Interval::from_bounds(-1e-2, 1e-2), Interval::from_f64(0.0));
+        eprintln!("P1 interval straddle no-horn: {:?}", decide_tie(&line, &wide, None, b).map(|t| t.kappa_rel));
+        let n = Vec3::new(0.0, 0.0, 1.0).map(Interval::from_f64);
+        eprintln!("P1h same about a face normal: {:?}", turn_about(n, &line, &wide, b));
+        // P1b: interval parting decided nonzero along y but straddling along z.
+        let mut tilt = side::<Interval>(3, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        tilt.bend = Vec3::new(Interval::from_f64(0.0), Interval::from_bounds(1e-1, 1e-1), Interval::from_bounds(-1e-1, 1e-1));
+        eprintln!("P1b interval decided-y, straddling-z no-horn: {:?}", decide_tie(&line, &tilt, None, b).map(|t| t.kappa_rel));
+        // P2: f64, a bend that does not read, without and with a horn.
+        let l = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        for bad in [f64::INFINITY, f64::NAN] {
+            let y = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, bad, 0.0], 1.0);
+            eprintln!("P2 no-horn bend {bad}: {:?}", decide_tie(&l, &y, None, b).map(|t| t.kappa_rel));
+            eprintln!("P2h horn bend {bad}: {:?}", decide_tie(&l, &y, Some((slotmap::KeyData::from_ffi(1 | 1 << 32).into(), Vec3::new(0.0,0.0,1.0))), b).map(|t| t.kappa_rel));
+        }
+        // P3: equal curvature vectors (circle r=0.5 vs ellipse a=2,b=1 at its major vertex).
+        let c = side::<f64>(1, [1.0, 0.0, 0.0], [0.0, 2.0, 0.0], 0.5);
+        let e = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, 2.0, 0.0], 1.0);
+        eprintln!("P3 osculating circle/ellipse: {:?}", decide_tie(&c, &e, None, b).map(|t| t.kappa_rel));
+        // P4: a sub-band arm along one ray exactly.
+        for ext in [1e-6, 1e-8, 5e-9, 1e-9, 1e-10] {
+            let s1 = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], ext);
+            let s2 = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0);
+            eprintln!("P4 extent {ext:e}: tied {}", tied(&s1, &s2, b));
+        }
+        // P5: an angle just past / just inside the band, long and short arm.
+        for (ext, k) in [(1.0, 1.01), (1.0, 0.99), (1e-3, 1.01), (1e-3, 0.99)] {
+            let th = k * b.escalate() / ext;
+            let s1 = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], ext);
+            let s2 = side::<f64>(2, [th.cos(), th.sin(), 0.0], [0.0; 3], 10.0);
+            eprintln!("P5 extent {ext:e} theta {th:e}: tied {}", tied(&s1, &s2, b));
+        }
+    }
 }
