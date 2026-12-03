@@ -189,7 +189,7 @@ pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
-pub use tied_vertex::TieUnread;
+pub use tied_vertex::TieRefused;
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {

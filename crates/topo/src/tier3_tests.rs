@@ -1999,7 +1999,7 @@ fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
         .filter_map(|e| match e {
             ValidationError::TiedVertexUnread {
                 vertex,
-                cause: crate::TieUnread::InBand(_),
+                cause: crate::TieRefused::InBand(_),
                 ..
             } => Some(*vertex),
             _ => None,

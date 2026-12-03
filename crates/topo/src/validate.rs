@@ -2187,7 +2187,7 @@ pub enum ValidationError {
         /// The two edges.
         edges: [EdgeKey; 2],
         /// Why the second order did not decide them.
-        cause: crate::TieUnread,
+        cause: crate::TieRefused,
     },
     /// **Tier 3, check 10.** A shell of a solid stands where the
     /// solid's OTHER shells already wind the wrong number, so a region
@@ -5170,7 +5170,7 @@ impl ValidationError {
                 own_close(&source.margin, undecided_scalar_recourse(&source.margin))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
-                crate::TieUnread::InBand(source) => write!(
+                crate::TieRefused::InBand(source) => write!(
                     f,
                     concat!(
                         geom_core::undecided!(
@@ -5181,14 +5181,10 @@ impl ValidationError {
                     ),
                     TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
                 ),
-                crate::TieUnread::Alike | crate::TieUnread::Unbounded => write!(
+                crate::TieRefused::Unbounded => write!(
                     f,
-                    "two edges leave a vertex along one direction and do not curve apart \
-                     there, so they run together from it. {}",
-                    geom_core::move_recourse!(
-                        "so the two edges leave the vertex in different directions or \
-                         curve apart along the one they share"
-                    )
+                    "two edges leave a vertex along one direction, and the curvature of one \
+                     there could not be read. {DEFECT}"
                 ),
             },
             Self::RingNestingUndecided { source, .. } => {
@@ -9576,8 +9572,10 @@ fn pinch_corners_at<T: Decide>(
         }
         match crate::tied_vertex::turn_about(nrm, &x, &y, band) {
             Ok(sign) => Ok(RayPair::Ordered(sign)),
-            Err(crate::TieUnread::InBand(diag)) => Err(diag),
-            Err(crate::TieUnread::Alike | crate::TieUnread::Unbounded) => Ok(RayPair::Unread),
+            Err(crate::tied_vertex::TieUnread::InBand(diag)) => Err(diag),
+            Err(
+                crate::tied_vertex::TieUnread::Alike | crate::tied_vertex::TieUnread::Unbounded,
+            ) => Ok(RayPair::Unread),
         }
     };
     for (vertex, a, b, edge, d, [out_he, in_he, he]) in pairs {
