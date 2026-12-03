@@ -566,3 +566,16 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **CI run 47166926132:** kernel red only on main's four rows (cone-legs, `offer_rows`, `square_search`, `recourse_roster`).
   - The unit row closed in the PR. Lane archived.
 - **Unparked by the merge:** `a-tangent-contact-…` and `a-cell-holding-a-tied-vertex-refuses-second-order-at-once`, now dispatched on `second-order-arm` and `tied-interim`. Both lanes were told to merge main, retarget to main, and read `parting()` and `turn_about`.
+
+## 2026-12-03 19:04Z: wall-strict fix pass in; delta review out (EMBEDCORNER orchestrator)
+
+- **PR 8128 at `1b112a1c4b`.**
+  - **MAJOR-1:** one `wall_past(…, side, line: Interval)` asks past the near bound, and all three readings use it.
+  - **MAJOR-2:** `beside_line` asks S's line over hull(R, cell).
+  - **`wall_within`:** its relaxed rule is re-argued without "the cell holds R": it keeps only cell \ R free.
+  - **Class sweep:** every other site asks over R, its hull or its footprint.
+  - **Mutants:** bracketed-line rows red M7–M10, and every mutant reds.
+  - **Beyond the brief:** the P3 row is fixed rather than raised. `beside_line` asks S strictly whatever the zero (M10 reds the zero-gated rule), and the row file is removed.
+  - **Moved:** nothing at a body. Tour and census are identical.
+  - **CI:** red only on the cone-legs row.
+- **Delta review:** the same reviewer (`session_013QoYWVXrRsqg8v3NfX3E9n`). Claim 5 asks whether the zero-less strictness could refuse an unshared S's own adjacent edges.
