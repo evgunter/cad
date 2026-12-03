@@ -518,8 +518,7 @@ fn end_value<T: Decide>(piece: &Piece<T>, at_start: bool) -> T {
 /// The derivative's Bernstein row over the piece's own unit parameter
 /// (whose positive scale changes no sign): `n·(c[i+1] − c[i])`.
 fn derivative<T: Decide>(row: &[T]) -> Vec<T> {
-    #[allow(clippy::cast_precision_loss)]
-    let n = T::from_f64(row.len().saturating_sub(1) as f64);
+    let n = T::count(row.len().saturating_sub(1));
     row.windows(2).map(|w| n * (w[1] - w[0])).collect()
 }
 
@@ -553,14 +552,14 @@ fn split_row<T: Decide>(row: &[T], s: T) -> (Vec<T>, Vec<T>) {
 }
 
 /// The piece split at the constant share `k`: its two parts, in order.
-fn split<T: Decide>(piece: &Piece<T>, k: f64) -> [Piece<T>; 2] {
-    let s = T::from_f64(k);
+fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
+    let s = T::lit(k);
     let (num_l, num_r) = split_row(&piece.num, s);
     let (den_l, den_r) = split_row(&piece.den, s);
     let halves = piece.carrier.each_ref().map(|r| split_row(r, s));
     let c = at_share(piece, s);
     let (a, b) = piece.shadow;
-    let m = a + (b - a) * k;
+    let m = a + (b - a) * k.get();
     [
         Piece {
             a: piece.a,
@@ -589,8 +588,8 @@ fn at_share<T: Decide>(piece: &Piece<T>, s: T) -> T {
 }
 
 /// `f` at the constant share `k` of the piece.
-fn value_at<T: Decide>(piece: &Piece<T>, k: f64) -> T {
-    let s = T::from_f64(k);
+fn value_at<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> T {
+    let s = T::lit(k);
     let at = |row: &[T]| {
         split_row(row, s)
             .0
@@ -617,7 +616,7 @@ fn cut<T: Decide>(
     // piece within the band at every share runs along the surface here,
     // or crosses it twice within the band.
     let cut_at = climb(Answering::First, SPLITS, |k| {
-        let c = a + (b - a) * k;
+        let c = a + (b - a) * k.get();
         if !(a < c && c < b) {
             return Rung::Passes;
         }
@@ -643,7 +642,7 @@ fn side_at_half<T: Decide>(
     off: &impl Fn(T) -> (Point3<T>, Margin<T>),
     band: Band,
 ) -> Result<Option<Sign>, CompositeRefusal> {
-    match prove(SIDE, Margin::sign_of(value_at(piece, 0.5))) {
+    match prove(SIDE, Margin::sign_of(value_at(piece, HALF))) {
         Ok(s @ (Sign::Positive | Sign::Negative)) => Ok(Some(s)),
         Ok(Sign::Zero) => Ok(None),
         Err(_) => {
@@ -707,7 +706,7 @@ fn halved<T: Decide, E>(
             break;
         }
         let kept = keep(&piece)?;
-        let [l, r] = split(&piece, 0.5);
+        let [l, r] = split(&piece, HALF);
         piece = match kept {
             Keep::Left => l,
             Keep::Right => r,
@@ -788,7 +787,14 @@ fn near_end<T: Decide>(
 /// end. Three tries, each a power of two so its cut is exact, cover the
 /// roots the chord bound can place within the band; a root further out
 /// reads a window at the end, never a placement.
-const CONTINUATIONS: [f64; 3] = [1.0, 0.0625, 0.003_906_25];
+const CONTINUATIONS: [geom_core::Lit; 3] = [
+    geom_core::lit!(1.0),
+    geom_core::lit!(0.0625),
+    geom_core::lit!(0.003_906_25),
+];
+
+/// The halving's share.
+const HALF: geom_core::Lit = geom_core::lit!(0.5);
 
 /// **A near end whose `f` is on the side `far` of the piece's far end**:
 /// the piece holds no crossing (`f` is monotone over it and one-signed),
@@ -864,11 +870,11 @@ fn past_the_end<T: Decide>(
 /// `[a − k·(b − a), a]` or `[b, b + k·(b − a)]`, by de Casteljau's split
 /// at a share outside `[0, 1]`, which the polynomial identity holds at
 /// every share.
-fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: f64) -> Piece<T> {
+fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: geom_core::Lit) -> Piece<T> {
     let (sa, sb) = piece.shadow;
     let w = sb - sa;
     let width = piece.b - piece.a;
-    let kk = T::from_f64(k);
+    let kk = T::lit(k);
     let rows = |row: &[T]| -> Vec<T> {
         if at_start {
             // Over `[a − k·w, b]`, then its part before `a`.
@@ -883,9 +889,9 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: f64) -> Piece<T> {
         }
     };
     let (a, b, shadow) = if at_start {
-        (piece.a - width * kk, piece.a, (sa - w * k, sa))
+        (piece.a - width * kk, piece.a, (sa - w * k.get(), sa))
     } else {
-        (piece.b, piece.b + width * kk, (sb, sb + w * k))
+        (piece.b, piece.b + width * kk, (sb, sb + w * k.get()))
     };
     Piece {
         a,
@@ -904,7 +910,7 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: f64) -> Piece<T> {
 /// holds no point of the carrier.
 fn bracket_root<T: Decide>(piece: &Piece<T>, left: Sign) -> Piece<T> {
     let Ok(bracket) = halved::<T, core::convert::Infallible>(piece, |p| {
-        Ok(match prove(SIDE, Margin::sign_of(value_at(p, 0.5))) {
+        Ok(match prove(SIDE, Margin::sign_of(value_at(p, HALF))) {
             Ok(s @ (Sign::Positive | Sign::Negative)) if s == left => Keep::Right,
             Ok(Sign::Positive | Sign::Negative) => Keep::Left,
             _ => Keep::Neither,
@@ -957,7 +963,7 @@ fn positive<T: Decide>(row: &[T]) -> bool {
 /// monotone over the piece, so every meeting of it lies on the stretch.
 fn stretch<T: Decide>(piece: &Piece<T>, at_start: bool, proved: impl Fn(T) -> bool) -> T {
     let Ok(run) = halved::<T, core::convert::Infallible>(piece, |p| {
-        Ok(if proved(value_at(p, 0.5)) == at_start {
+        Ok(if proved(value_at(p, HALF)) == at_start {
             Keep::Left
         } else {
             Keep::Right
