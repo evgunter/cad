@@ -313,7 +313,7 @@ impl<T: Real> ChartChannels<T> {
                 let u = name(ChartAngle::Azimuth, radial);
                 (
                     u,
-                    name(ChartAngle::Latitude, Azimuth::latitude(h, rho)),
+                    name(ChartAngle::Latitude, Azimuth::of(h, rho)),
                     Some(rho),
                 )
             }

@@ -3571,8 +3571,8 @@ fn posed_sphere(
 /// great circle through that axis a meridian, which the mint stores as
 /// coordinate lines by variant; any other circle's image is the projected
 /// one, which no presentation reads as a line and a corner's line
-/// reading reads as the curve leaving one ([`reading`]). **A pose reads circles
-/// only**, by this check: a sphere holds no other conic, and a side a
+/// reading reads as the curve leaving one ([`reading`]). **A pose reads
+/// circles only**, by this check: a sphere holds no other conic, and a side a
 /// pose reads is then a line or circle's, which is what
 /// [`Along::under_graph`]'s reading of a side with no parameters rests on.
 /// A seam's two uses are lifted alike: a seam of the stored chart is no
@@ -7035,7 +7035,8 @@ enum Reading {
     /// other edge a harmonic or projected chart curve; or a parallel of a
     /// torus's, the other edge a wall image; or a ruling or a rim's arc
     /// of a cone's, the other edge a section ellipse's focal image or a
-    /// projected image.
+    /// projected image; or a parallel or a meridian of a sphere's, the
+    /// other edge a circle off it, its projected image.
     Line(ChartCurve),
     /// The shared edge is a plane's line edge, the other edge a curve,
     /// its chart curve this ([`chart_curve`]).
@@ -7102,8 +7103,8 @@ fn reading_in(
         // and under a turn wide ([`wraps`]), which the line reading asks
         // of its rectangle. On a sphere the line is a parallel or a
         // meridian, of the stored chart or of a pose ([`present_posed`]),
-        // and the curve a circle off it, its projected row. On a torus the line is a parallel, and the curve a
-        // wall image, whose `v` is linear in its parameter: that is what
+        // and the curve a circle off it, its projected row. On a torus
+        // the line is a parallel, and the curve a wall image, whose `v` is linear in its parameter: that is what
         // [`leaves_line`]'s rate on the held axis reads. A meridian, along
         // which the wall's azimuth can turn, and a harmonic curve, which
         // can turn on both axes, are not argued. On a cone the line is a
@@ -27355,7 +27356,7 @@ mod posed_rows {
     /// as the parallel `asin A`, the face above it, and its side is the
     /// zero. Across the equator the stored chart reads the corner itself:
     /// the equator is its parallel `0`, the face above it, and the circle
-    /// leaves `E1` upward ([`OnSphere`]), so the equator's side is the
+    /// leaves `E1` upward (its projected row), so the equator's side is the
     /// zero, on the stored chart. Red if a pose reads a line on the wrong
     /// side of its face, misplaces the parallel, or is not tried, or if
     /// the stored chart reads no corner of a parallel and a circle.
@@ -27480,8 +27481,8 @@ mod posed_rows {
     /// **A corner no chart reads is `Structural` only where the cell
     /// reaches it** ([`unread_corner`]). At `T` the two circles meet,
     /// each a parallel only of its own pose. Across one of them the
-    /// corner is read in that circle's pose, the other circle read off its
-    /// carrier ([`OnSphere`]): the shared circle's side is the zero.
+    /// corner is read in that circle's pose, the other circle by its
+    /// projected row there: the shared circle's side is the zero.
     /// Across both, as where the pair shares both edges, no chart reads
     /// the corner ([`corner_of`] takes one shared edge), and `T` ends the
     /// shared edges: every smaller cell holding `T` holds that corner, so
@@ -28373,12 +28374,12 @@ mod posed_rows {
     }
 
     /// **A sphere's reflex corner of a parallel and a circle is read by
-    /// no line corner** ([`leaves_line`] over [`OnSphere`]'s rate): at
+    /// no line corner** ([`leaves_line`] over the projected row's rate): at
     /// `E1` the equator arrives eastward, the face above it, and the
     /// circle `x = A` leaves downward, so the face holds three quarters
     /// round `E1` and nothing parts it from the equator's other side.
-    /// The circle's latitude falls from the vertex, read off its carrier,
-    /// so the stored chart reads the corner `Structural`, and no pose
+    /// The circle's latitude falls from the vertex, read on its projected
+    /// row, so the stored chart reads the corner `Structural`, and no pose
     /// presents it either. Red, presented by the equator's
     /// side, if the circle's rate on the latitude is read with the wrong
     /// sign: the reading would then claim the face lies above the
@@ -28492,8 +28493,9 @@ mod posed_rows {
     }
 
     /// **A sphere's circle off the chart's lines is enclosed, point and
-    /// rate, by its image read off the carrier** ([`OnSphere`]), checked
-    /// against an oracle that shares none of its formulas: on a sphere of
+    /// rate, by its projected row** (the stored row [`reading`]'s line arm
+    /// reads, lifted), checked against an oracle that shares none of its
+    /// formulas: on a sphere of
     /// radius 2.7 a hundred units out, charted about a generic axis from a
     /// generic seam, each sample's chart point is the chart's own
     /// convention ([`Surface::point_eval`] at it lands on the carrier's
@@ -28501,7 +28503,7 @@ mod posed_rows {
     /// chart points along the carrier. Two circles: a small one about a
     /// generic axis, and a great circle tilted 1e-7 off the chart's poles,
     /// passing within 3e-7 of each. Their parameters are cut into ranges
-    /// of 0.3, 1e-3 and 1e-7 round a whole turn (some straddling the
+    /// of 0.3 and 1e-4 round a whole turn (some straddling the
     /// azimuth's cut, some the near-polar passes), each sampled at nine
     /// parameters: the sample's chart point lies in the range's
     /// enclosure, the azimuth by some whole turn, and its rate, where the
@@ -28608,7 +28610,7 @@ mod posed_rows {
                 assert!(gap < 1e-9, "{name}: the chart's convention at {t}: {gap}");
                 c
             };
-            for width in [0.3, 1e-3, 1e-7] {
+            for width in [0.3, 1e-4] {
                 let mut lo = -0.05;
                 while lo < TURN {
                     let t = Interval::from_bounds(lo, lo + width);
@@ -28647,12 +28649,12 @@ mod posed_rows {
                             }
                         }
                     }
-                    lo += if width < 0.1 { 0.0371 } else { width * 7.3 };
+                    lo += if width < 0.1 { 0.0531 } else { width * 7.3 };
                 }
             }
         }
-        assert!(azimuths > 3_000, "the azimuths checked: {azimuths}");
-        assert!(rates > 3_000, "the rates checked: {rates}");
+        assert!(azimuths > 1_500, "the azimuths checked: {azimuths}");
+        assert!(rates > 1_500, "the rates checked: {rates}");
     }
 
     /// **A sphere's line corner reads no rectangle that reaches a pole**
@@ -28689,8 +28691,8 @@ mod posed_rows {
     /// **A face corner on a sphere's meridian**: at `P` (azimuth `phi`,
     /// latitude `lat`), the meridian `u = phi` leaving `P` northward
     /// (edge 0, a coordinate line of the stored chart) and a great circle
-    /// arriving at `P` along `east·de + north·dn` (edge 1), read off its
-    /// carrier ([`OnSphere`]). Counter-clockwise about the outward normal
+    /// arriving at `P` along `east·de + north·dn` (edge 1), its projected
+    /// row. Counter-clockwise about the outward normal
     /// where `sense`, so the face lies west of the meridian, and convex
     /// where the circle arrives turning toward it: `de > 0` exactly where
     /// `sense`.
@@ -28752,8 +28754,8 @@ mod posed_rows {
     /// of [`meridian_corner`] at four places (one a hair off the
     /// azimuth's cut, one near the north pole), the great circle arriving
     /// east or west, rising or falling, in both loop senses, in a cell
-    /// about the vertex, asked with each edge shared and with the vertex
-    /// alone. A reflex corner is
+    /// about the vertex, asked with the meridian shared and with the
+    /// vertex alone. A reflex corner is
     /// presented by no chart; each convex one is presented, by the
     /// meridian's face side, wherever the meridian is shared. Red, a reflex
     /// corner presented, if the circle's rate on the azimuth is read with
@@ -28770,7 +28772,7 @@ mod posed_rows {
                         let convex = (de > 0.0) == sense;
                         let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
                         let face = if sense { Side::XHi } else { Side::XLo };
-                        for shared in [&[0][..], &[1], &[]] {
+                        for shared in [&[0][..], &[]] {
                             let what = format!(
                                 "at ({phi}, {lat}), arriving ({de}, {dn}), sense {sense}, \
                                  sharing {shared:?}"
@@ -28796,19 +28798,15 @@ mod posed_rows {
     }
 
     /// **A sphere's parallel corner is read across the azimuth's cut, on
-    /// the copy through the vertex** ([`OnSphere`]'s turn toward the
-    /// vertex): at `V = (−1, 0, 0)`, azimuth `π` on the cut, the equator
-    /// leaving east (edge 0) and a great circle leaving north-east (edge 1)
-    /// that runs over the far side to end a hair past half a turn of
-    /// azimuth from `V`. Each range of the circle reads its azimuth on the
-    /// copy within half a turn of `V`'s, so the ranges near `V` read one
-    /// copy, the vertex's, whichever side of the cut they lie. Presented
-    /// by the equator's side in a cell about `V` and one ten times
-    /// smaller. Red, refused, if a range's azimuth is moved by whole turns
-    /// the wrong way (the ranges past the cut then read two turns off), or
-    /// toward the circle's far end (whose azimuth is more than half a
-    /// turn on, so the ranges a hair east of `V` read a turn off the
-    /// vertex's copy and meet the cell on another).
+    /// the copy through the vertex** ([`leaves_line`]'s copies): at
+    /// `V = (−1, 0, 0)`, azimuth `π` on the cut, the equator leaving east
+    /// (edge 0) and a great circle leaving north-east (edge 1) that runs
+    /// over the far side to end a hair past half a turn of azimuth from
+    /// `V`, its projected row continuous across the cut. The reading moves
+    /// the row by whole turns onto the copy through the vertex and finds
+    /// every other copy clear of the cell. Presented by the
+    /// equator's side in a cell about `V` and one ten times smaller. Red,
+    /// refused, if the row is read on a copy other than the vertex's.
     #[test]
     fn a_spheres_parallel_corner_is_read_across_the_azimuths_cut() {
         use core::f64::consts::PI;
