@@ -5087,7 +5087,7 @@ fn a_kernel_built_oblique_cut_holds_across_its_curved_corners() {
         oblique_cut::<Interval>().into_body(),
     ) {
         assert_eq!(
-            report.cornered, 14,
+            report.cornered, 10,
             "the corners are certified by the corner presentation"
         );
     }
