@@ -306,3 +306,7 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - Node-corner (PR 8052): both reviews APPROVE-WITH-FIXES, no false certificate. Findings: a G1 joint on a periodic chart now reads `Local` at every depth instead of a typed refusal (A); a random row red at one seed of 7 from a wrong oracle (B); nine surviving mutants on defence steps; two duplicated presentations; module doc reversed. Fix brief `briefs/fix-node-corner.md` (e332f7327d) includes the typed `SecondOrder` vertex refusal for the lens, which both lens designers agree on whatever Ev decides on PR 8077. Fix pass `session_01BJC3B2p7jLWFizZ1mRpv5Y` dispatched; reviewers archived.
 - Sphere-corner (PR 8049) fix pass done at 15f88d5d53; CI red only on main's two reds (identical receipts). Asked the lane to re-run the census door and tour walk before merge.
 - Torus (PR 8053): merged main; its CI shows `corrupt input` red besides main's; the lane is on it.
+
+## 2026-12-03 06:45Z
+
+- Lens: Ev asked on PR 8077 how it relates to PR 8059 (EMBEDCORNER's tangent-contact decision). Answered that 8059's sentence covers the lens node as a tied vertex, with "decided apart" read off what the faces share; Ev approved withdrawing 8077's DESIGN edit and resting on 8059, no preference on the mechanism. 8077 merged with the fork-log row only (Ev's decision and the label mapping). The lens row is decided: the pencil arm builds after PR 8052, coordinated with EMBEDCORNER's 8059 arm.

@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-03
 priority: P1
 cost: H
-design: true
+design: false
 refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052]
 ---
 
@@ -28,3 +28,9 @@ Either:
 - refuse the lens under a reason of its own, so it is typed rather than falling to `beside_curve`'s unread corner.
 
 The orchestrator weighs this with designers before any unit is dispatched.
+
+## Decided (Ev, PR 8077, 2026-12-03)
+
+The lens rests on PR 8059's `[topology.tiers]` sentence: a contact leaving along one tangent ray is read one order up, at edges and vertices, and the lens node is such a tied vertex. "The two curvatures decided apart" is read off what the faces share: the relative curvature vanishes along both shared arcs and is decided strictly between them. Ev: "the proposal sounds good! and i have no strong opinion on decision 2, so that is fine."
+
+Build the pencil product (both designers): on one cylinder's face, the other's carrier equals μ·P₊·P₋ + R, with R enclosed over the face's image and decided within the band; each plane is signed at first order. The second-derivative rule waits for a witness. Interim, built by node-corner's fix pass on PR 8052: `Uncertified { shared: Vertex(V), arm: SecondOrder }`. Implementer notes from the designers (`analysis/design-fork/node-lens`, round2-A/B): `corner_of`'s both-shared case must admit the one-arc presentation; the cone needs its quadratic form on one nappe; `turn_read` per arc; separator 1 runs only under `two && creased`, so check tier 3's classes on the node arcs first; `parts`'s doc needs one sentence on a carrier moved by ε. Build after PR 8052 lands, and coordinate with EMBEDCORNER, which builds 8059's arm.
