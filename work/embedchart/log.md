@@ -389,3 +389,11 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 15:50Z check-in. both-shared opened PR 8129 and is running its tour walk and witnesses before reporting. vertex-curves: census done, diffing against the main re-measure. 8073 fold-back: sphere census still running; still to merge main for 8108. 8097 open.
 
 - 2026-12-03 16:22Z check-in. both-shared (PR 8129, c217376c9a) fixing a lint failure in CI before reporting; vertex-curves running mutants; 8073 fold-back census still running, still to merge main. 8097 moved (7793458ea3), open.
+
+- 2026-12-03 16:54Z check-in. 8073 fold-back merged main (8108 and EMBEDCORNER's 8075), head 199c6e2d95, mergeable; tracing a fold-back refusal at E1 that the merge brought. both-shared (8129) merging main before fixing two red rows. vertex-curves: mutants done, census compare running. 8097 open.
+
+- 2026-12-03 17:26Z check-in. 8073 fold-back: CI on 199c6e2d95 pending, sphere census 14/44. both-shared (8129, b40d1120c9) re-pinning the cut rows after its main merge. vertex-curves: 337 injective rows pass, tour and body rows running; no PR yet. 8097 open.
+
+- 2026-12-03 17:58Z check-in. 8073 fold-back: CI on 199c6e2d95 red only on main's ruled_region 30/29; waiting on its sphere census (polling) before reporting. vertex-curves opened PR 8138, tour walk running before its report. both-shared (8129, 9596b361d1): after its main merge `a_nodes_corners_hold_and_its_lens_refuses` went red; the lane is on it (the brief requires that refusal kept exactly). 8097 open.
+
+- 2026-12-03 18:23Z: merged 8073 (fold-back, 199c6e2d95; main incl. 8049/8052/8075/8108 merged in). CI red only on main's ruled_region 30/29; injective 357/357; census (cavities, tour 82/85 identical, 462 sphere tests and the 44-test re-run) moved no verdict, Crosses 8=8. `th.stops` kept on `graph_read`'s fall-through; node-corner's `leaves_curve` uses the shared `column_advance`. Row closed; lane archived.
