@@ -579,3 +579,15 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Moved:** nothing at a body. Tour and census are identical.
   - **CI:** red only on the cone-legs row.
 - **Delta review:** the same reviewer (`session_013QoYWVXrRsqg8v3NfX3E9n`). Claim 5 asks whether the zero-less strictness could refuse an unshared S's own adjacent edges.
+
+## 2026-12-03 19:19Z: wall-strict's delta review approves (EMBEDCORNER orchestrator)
+
+- **Delta review of PR 8128** (`1b112a1c4b`; `review/wall-strict-delta.md`, `ed9428a9c6`): APPROVE.
+  - Both MAJORs are fixed, and their mutants red.
+  - `wall_within`'s relaxed rule holds with R poking out, because R grows only along S's held axis.
+  - Asking S whatever the zero refuses nothing valid: an unshared S alone is never presented, so `beside_line` is never reached there.
+  - The ±1e-14 bracket is a real limit of the corner reading at eps 1e-12, not a dodge.
+  - Nothing moved.
+- **NOTE-1:** the sweep's count of cell sites is short by two (`present_wall` :6787, `graph_read` :9559). Both widen to the vertex first, so nothing is unsound.
+- **Style, a class:** `beside_line` :4403 is a third derivation of "S's line as placed" (after :3348 and `face_extent` :2441). It lacks `is_certified` and the same-side merge, and agrees with the others only by call order. The lane makes one home or files a P2 row.
+- **Next:** the last fixes, then land on the orchestrator's read. Reviewer archived.
