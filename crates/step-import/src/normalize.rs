@@ -241,7 +241,7 @@ fn mint_band(
         }
         Surface::Torus { frame, ring } => {
             let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
+            let minor_radius = ring.minor();
             let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
             (
                 axis,
@@ -411,7 +411,7 @@ fn mint_band(
             geom::Frame::of_motion(&frame.motion().rolled().with_origin(
                 crate::signed_zero::plus_zero_point(frame.origin() + s_u_ref * major_radius),
             )),
-            geom_core::Size::fixture(minor_radius),
+            minor_radius,
         )),
     };
     let (t0, t1) = crate::geometry::endpoint_params(gen_id, &carrier, p_start, p_end, false)?;

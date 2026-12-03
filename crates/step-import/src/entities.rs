@@ -533,7 +533,7 @@ impl<'a> Resolver<'a> {
         value: &Value,
         expected: &'static str,
         what: &'static str,
-    ) -> Result<f64, StepImportError> {
+    ) -> Result<geom_core::Size<f64>, StepImportError> {
         let length = self.as_length(id, value, expected)?;
         self.budget.positive_length(id, what, length)
     }
@@ -1079,12 +1079,7 @@ impl<'a> Resolver<'a> {
                 let frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 Ok(Curve3::Circle(geom::Circle::new(
                     frame,
-                    geom_core::Size::fixture(self.root_length(
-                        id,
-                        radius,
-                        expected,
-                        CIRCLE_RADIUS,
-                    )?),
+                    self.root_length(id, radius, expected, CIRCLE_RADIUS)?,
                 )))
             }
             "ELLIPSE" => {
@@ -1097,22 +1092,9 @@ impl<'a> Resolver<'a> {
                     self.root_length(id, major, expected, ELLIPSE_SEMI_AXIS)?,
                     self.root_length(id, minor, expected, ELLIPSE_SEMI_AXIS)?,
                 );
-                // The kernel's deciding door, at the file's band, which
-                // reads the minor semi-axis the rule above has read.
-                Curve3::ellipse(
-                    frame.origin(),
-                    frame.axis(),
-                    geom_core::Size::fixture(semi_u),
-                    geom_core::Size::fixture(semi_v),
-                    frame.u_ref(),
-                )
-                .map_err(|_| {
-                    self.budget.refused(
-                        id,
-                        self.budget
-                            .length_unread(ELLIPSE_SEMI_AXIS, semi_u.min(semi_v)),
-                    )
-                })
+                // Each semi-axis read apart from zero at the file's band
+                // above (`positive_length`), on the placement's own frame.
+                Ok(Curve3::Ellipse(geom::Ellipse::new(frame, semi_u, semi_v)))
             }
             "QUASI_UNIFORM_CURVE" => {
                 let expected = "QUASI_UNIFORM_CURVE(name, degree, (points), form, \
@@ -1834,7 +1816,7 @@ impl<'a> Resolver<'a> {
         let meridian = self.mint_id();
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
-            geom_core::Size::fixture(radius.get()),
+            radius.size(),
             axis,
             frame.u_ref_unit(),
         ));

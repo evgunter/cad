@@ -203,10 +203,7 @@ impl<T: Decide + Bounds> EndCut<T> {
                     (foot_a - center).dot(frame.u_ref()).lo() > 0.0,
                     "the band's seam reference points at face_a's foot"
                 );
-                let circle = Curve3::Circle(geom::Circle::new(
-                    frame,
-                    geom_core::Size::fixture(radius.get()),
-                ));
+                let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
                 round(Some(circle), center)?
             }
             (EndSection::Ellipse(ellipse), Some((spine, ..))) => {

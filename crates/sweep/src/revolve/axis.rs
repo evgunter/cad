@@ -74,7 +74,7 @@ impl<T: Real> AxisFrame<T> {
     pub(super) fn latitude(
         &self,
         center: Point3<T>,
-        radius: T,
+        radius: geom_core::Size<T>,
         sense: Sign,
         station: Placing<T>,
     ) -> geom::Curve3<T> {
@@ -86,7 +86,7 @@ impl<T: Real> AxisFrame<T> {
         };
         geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::of_motion(&signed.with_origin(center)),
-            geom_core::Size::fixture(radius),
+            radius,
         ))
     }
 }
@@ -410,6 +410,20 @@ pub(super) struct VertexClass<T: Real> {
     /// verdict that pinned the vertex.
     pub(super) radius: Result<geom::Radius<T>, geom_core::Decided>,
 }
+
+impl<T: Real> VertexClass<T> {
+    /// **The radius of a latitude through this vertex**: its witness's
+    /// size, where its classification decided its distance from the axis
+    /// positive; `None` at a pinned vertex, which no latitude passes.
+    pub(super) fn latitude(&self) -> Option<geom_core::Size<T>> {
+        self.radius.ok().map(geom::Radius::size)
+    }
+}
+
+/// [`RevolveError::WallInvariant`]'s premise for a latitude through a
+/// vertex its loop's classes put off the axis.
+pub(super) const LATITUDE_OFF_THE_AXIS: &str = "a latitude through a vertex the loop's \
+     classes put off the axis, whose witness its classification minted";
 
 /// A segment's wall class in swept order: `OnAxis` (no wall), or the
 /// surface of revolution it sweeps as sketch-level data

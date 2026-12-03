@@ -320,10 +320,9 @@ impl<T: Real> TrimShape<T> {
     fn mint(self) -> Result<Curve3<T>, ArmRefusal> {
         Ok(match self {
             Self::Line(line) => Curve3::Line(line),
-            Self::Circle { frame, radius } => Curve3::Circle(geom::Circle::new(
-                frame,
-                geom_core::Size::fixture(sized(radius, ArmSize::Trim)?.get()),
-            )),
+            Self::Circle { frame, radius } => {
+                Curve3::Circle(geom::Circle::new(frame, sized(radius, ArmSize::Trim)?))
+            }
         })
     }
 }

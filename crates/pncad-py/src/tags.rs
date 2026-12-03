@@ -2048,6 +2048,7 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
         F::Carrier(C::Unsettled(_)) => "unsettled",
         F::Carrier(C::Frame(_)) => "circle_frame",
         F::Uncovered(_) => "uncovered",
+        F::ArcRadius(_) => "arc_radius",
     }
 }
 

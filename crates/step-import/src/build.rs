@@ -1218,7 +1218,7 @@ fn deferred_carrier(
 fn meridian(
     center: Point3<f64>,
     (radial, axis): (Vec3<f64>, Vec3<f64>),
-    radius: f64,
+    radius: geom_core::Size<f64>,
 ) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
@@ -1226,7 +1226,7 @@ fn meridian(
             geom_core::UnitVec3::held(radial.cross(axis)),
             radial,
         )),
-        geom_core::Size::fixture(radius),
+        radius,
     ))
 }
 
@@ -1235,7 +1235,10 @@ fn meridian(
 /// torus's tube circle and parallel, each the surface's iso through the
 /// azimuth (and, on a sphere or a torus, the station or tube angle) of
 /// `p`. None where `p` stands on the axis, where no azimuth is read, or on
-/// a surface with no periodic chart coordinate.
+/// a surface with no periodic chart coordinate. A parallel whose radius
+/// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
+/// station's cosine underflows, or a torus's past the floats) is not
+/// offered: it is no curve.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
@@ -1281,13 +1284,19 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let Ok((dir, _)) = Vec3::new(rho, along, 0.0).checked_direction() else {
                 return Vec::new();
             };
-            vec![
-                meridian(center, (radial, axis), radius.get()),
+            let parallel = geom_core::Size::new(radius.get() * dir.x).ok().map(|size| {
                 Curve3::Circle(geom::Circle::new(
                     frame.with_origin(center + axis * (radius.get() * dir.y)),
-                    geom_core::Size::fixture(radius.get() * dir.x),
-                )),
+                    size,
+                ))
+            });
+            [
+                Some(meridian(center, (radial, axis), radius.size())),
+                parallel,
             ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -1304,13 +1313,25 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 return Vec::new();
             };
             let (cv, sv) = (tube.x, tube.y);
-            vec![
-                meridian(center + radial * major_radius, (radial, axis), minor_radius),
-                Curve3::Circle(geom::Circle::new(
-                    frame.with_origin(center + axis * (minor_radius * sv)),
-                    geom_core::Size::fixture(major_radius + minor_radius * cv),
+            let parallel = geom_core::Size::new(major_radius + minor_radius * cv)
+                .ok()
+                .map(|size| {
+                    Curve3::Circle(geom::Circle::new(
+                        frame.with_origin(center + axis * (minor_radius * sv)),
+                        size,
+                    ))
+                });
+            [
+                Some(meridian(
+                    center + radial * major_radius,
+                    (radial, axis),
+                    ring.minor(),
                 )),
+                parallel,
             ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         Surface::Plane { .. }
         | Surface::Spindle { .. }

@@ -206,7 +206,7 @@
 //! [`SourceFaces::kef_minted`], the one face-destroying door of this
 //! file and of the two open bands under `open/`.
 
-use geom_core::{OrthonormalizeError, RigidMotion, UnitVec3};
+use geom_core::{OrthonormalizeError, RigidMotion, Size, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use topo::construction::Construct;
@@ -2649,7 +2649,7 @@ pub(super) fn piece_along<T: Decide + Bounds>(
         }
         Curve3::Ellipse(ref e) => {
             let f = e.frame();
-            let unit = geom::Circle::new(f, geom_core::Size::fixture(T::one()));
+            let unit = geom::Circle::new(f, geom_core::Size::one());
             let (p, q) = geom::Conic::along(e, u);
             let lifted = f.u_ref() * p + f.v_ref() * q;
             let (low, high) = unit.arc_along((ta, tb), f.origin(), lifted);
@@ -3587,7 +3587,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Ok(Surface::Plane { .. }) => (ci, None, si, rim_circle.radius()),
+                Ok(Surface::Plane { .. }) => (ci, None, si.get(), rim_circle.radius()),
                 Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
@@ -4831,7 +4831,8 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             // The slit's true carrier: the band's meridian at this
             // vertex's azimuth (radial read off the foot, which lies
             // on the trim circle).
-            let (seamed, slit) = seamed_band(rim.chain.first(), (ca, sa), strut_hes[idx].1, band)?;
+            let (seamed, slit) =
+                seamed_band(rim.chain.first(), (ca, sa.get()), strut_hes[idx].1, band)?;
             junction::retire(body, *sp, *v, mr, "rim closure kev", tol)?;
             // The slit SURVIVES as the band's own double-traversed
             // meridian: a birth row, not a death.
@@ -5363,7 +5364,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         arcs.push(ArcPlan {
             host_curve,
             host_window: (hp0, hp1),
-            host_circle: (ca, sa),
+            host_circle: (ca, sa.get()),
             mate_curve,
             mate_window: (mp0, mp1),
             at: (ix_of(s)?, ix_of(e)?),
@@ -6198,7 +6199,7 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
 fn contact_arc_frame<T: Decide>(
     center: Point3<T>,
-    radius: T,
+    radius: Size<T>,
     (p0, p1): (Point3<T>, Point3<T>),
     plane: Option<UnitVec3<T>>,
     band: Band,
@@ -6214,9 +6215,9 @@ fn contact_arc_frame<T: Decide>(
                 at,
             ))
         }
-        None => frame_along(center, turn / radius, d0, band)?,
+        None => frame_along(center, turn / radius.get(), d0, band)?,
     };
-    let circle = geom::Circle::new(frame, geom_core::Size::fixture(radius));
+    let circle = geom::Circle::new(frame, radius);
     let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
     Ok((circle, end))
 }
@@ -6309,6 +6310,14 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             radius,
             ..
         }) => {
+            // The radius is a minted band's size (its tube, its ring's
+            // minor, `r + r` at a corner) or the request's own, minted at
+            // the door: a size by construction.
+            let radius = Size::new(radius).map_err(|_| BlendError::SurgeryInvariant {
+                at: EntityId::Edge(edge),
+                detail: "a contact arc's radius is no size, though it is a minted band's or \
+                         the request's",
+            })?;
             let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
                 carrier_frame_refused(BlendSite::Link { edge: link }, EntityId::Edge(edge)),
             )?;

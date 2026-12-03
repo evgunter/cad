@@ -315,6 +315,16 @@ fn fold_replace_face_error<T: Real>(
             edge,
             distance: end(distance, Supremum),
         },
+        // Past the range at the bracket's supremum, as the collapse reads.
+        R::MovedCircleBeyondRange {
+            edge,
+            distance,
+            refusal,
+        } => R::MovedCircleBeyondRange {
+            edge,
+            distance: end(distance, Supremum),
+            refusal,
+        },
         R::NeighborPairUnroutable {
             edge,
             kind,

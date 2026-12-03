@@ -921,6 +921,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
         }
         SegmentKind::Arc { arc, turn, .. } => {
             let c_world = centre(arc.centre);
+            let radius = validated_arc_radius(arc.radius);
             let carrier = match radial {
                 None => {
                     let turned = place.frame_onto(sketch_direction(seg));
@@ -931,7 +932,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     };
                     Curve3::Circle(geom::Circle::new(
                         geom::Frame::of_motion(&signed.with_origin(c_world)),
-                        geom_core::Size::fixture(arc.radius),
+                        radius,
                     ))
                 }
                 Some(radial) => {
@@ -945,7 +946,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                         geom::Frame::of_motion(
                             &fixed.reversed_as_difference().with_origin(c_world),
                         ),
-                        geom_core::Size::fixture(arc.radius),
+                        radius,
                     ))
                 }
             };
@@ -1646,6 +1647,23 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
         body.restate_stored_edge(edge, description, tol)?;
     }
     Ok(())
+}
+
+/// **A validated arc's radius as the size it is**: the profile's
+/// `arc_radius` gate decided it positive on the run's band, and a
+/// validated profile's coordinates square within the format, so it is a
+/// finite positive length.
+///
+/// # Panics
+///
+/// Where it is no size: the validated profile's premise failed, a kernel
+/// defect (`work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`).
+pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
+    match geom_core::Size::new(radius) {
+        Ok(size) => size,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!("{ARC_RADIUS_PAST_THE_BAND}: {refusal}"),
+    }
 }
 
 /// **The premise a swept arc's wall stands on**, as a sweep names it

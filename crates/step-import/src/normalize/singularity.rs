@@ -773,7 +773,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // decided apart from the axis and normalized, kept as its bits.
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
                 center,
-                geom_core::Size::fixture(radius.get()),
+                radius.size(),
                 axis,
                 geom_core::UnitVec3::checked(d),
             )),

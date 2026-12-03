@@ -2578,9 +2578,10 @@ pub(crate) fn turn_reading<T: Decide>(
 ///
 /// [`BlendError::Escalated`] on an in-band departure
 /// ([`BlendDecision::CapTransverse`]); [`BlendError::SurgeryInvariant`]
-/// if the ellipse door refuses the semi-axes, which are the radius
-/// `fillet3_radius_headroom` decided definitely positive (its margin
-/// `(1 − r·κ)·r` is) and that radius over a cosine.
+/// where a semi-axis is no size or the ellipse has no frame. The minor
+/// semi-axis is the radius `fillet3_radius_headroom` decided definitely
+/// positive (its margin `(1 − r·κ)·r` is), and the major that radius
+/// over the cosine `fillet3_corner_independence` keeps off zero.
 pub fn cap_transverse<T: Decide + Bounds>(
     vertex: VertexKey,
     cap_normal: Vec3<T>,
@@ -2599,23 +2600,31 @@ pub fn cap_transverse<T: Decide + Bounds>(
         // definite verdicts are the departure.
         Sign::Positive | Sign::Negative => {
             let u_major = geom_brep::tilted_section_major(n, tilt);
-            let major = radius / n.dot(tau).abs();
-            let origin = Point3::new(T::zero(), T::zero(), T::zero());
-            Curve3::ellipse(
-                origin,
-                n,
-                geom_core::Size::fixture(major),
-                geom_core::Size::fixture(radius),
-                u_major,
-            )
-            .map(EndSection::Ellipse)
-            .map_err(|_: EllipseInvalid| BlendError::SurgeryInvariant {
+            let surgery = |detail| BlendError::SurgeryInvariant {
                 at: EntityId::Vertex(vertex),
-                detail: "an oblique end face's ellipse came out with a semi-axis not \
-                             definitely positive or not finite, though it is the radius \
-                             fillet3_radius_headroom decided positive, over a cosine the \
-                             tilt gate read definite",
-            })
+                detail,
+            };
+            let minor = geom_core::Size::new(radius).map_err(|_| {
+                surgery(
+                    "an oblique end face's minor semi-axis is no size, though it is the \
+                     radius fillet3_radius_headroom decided positive",
+                )
+            })?;
+            let major = geom_core::Size::new(radius / n.dot(tau).abs()).map_err(|_| {
+                surgery(
+                    "an oblique end face's major semi-axis is no size, though it is the \
+                     radius over a cosine fillet3_corner_independence keeps off zero",
+                )
+            })?;
+            let origin = Point3::new(T::zero(), T::zero(), T::zero());
+            Curve3::ellipse(origin, n, major, minor, u_major)
+                .map(EndSection::Ellipse)
+                .map_err(|_: EllipseInvalid| {
+                    surgery(
+                        "an oblique end face's ellipse has no frame, though its normal and \
+                         its major direction are unit and square",
+                    )
+                })
         }
     }
 }
