@@ -732,10 +732,9 @@ impl Band {
     /// because it is an INSTRUMENT rather than a door"*. The reason
     /// carries across exactly: naming your own ε beside the run's is
     /// what D4 ¶1's witness rule exists to stop in production code, and
-    /// a documented door invites it. Every consumer today is a suite
-    /// pinning a scale its row is about — `sweep`'s `common/approx.rs`
-    /// and `sf2b_r1_probes.rs`, `geom-brep`'s `pcurve_p1b_r2_probes.rs`
-    /// and `curved_torus_arc_residual.rs` (twice). It stays `pub`
+    /// a documented door invites it. Every consumer is a test pinning a
+    /// scale its row is about (`grep -rn linear_at crates` lists them).
+    /// It stays `pub`
     /// because those suites are outside this crate; a production caller
     /// that wants a band wants [`Band::linear`].
     ///

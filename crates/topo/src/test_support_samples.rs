@@ -1675,6 +1675,16 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::Unread,
+        },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::HigherOrder,
+        },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
             outer: solid,
@@ -1868,6 +1878,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     vertex,
                     source: cause,
+                },
+            ),
+            (
+                "TiedVertexUnread",
+                ValidationError::TiedVertexUnread {
+                    vertex,
+                    edges: [edge, edge],
+                    cause: crate::TieRefused::InBand(cause),
                 },
             ),
             (
