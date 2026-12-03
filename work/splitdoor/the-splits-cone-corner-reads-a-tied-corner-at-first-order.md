@@ -5,7 +5,7 @@ title: The split's cone corner reads a corner whose two sides leave along one ra
 status: open
 opened: 2026-12-03
 priority: P3
-cost: S
+cost: E
 ---
 
 

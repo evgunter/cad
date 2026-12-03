@@ -5,7 +5,7 @@ title: The census's overlap corner reads a corner whose two sides leave along on
 status: open
 opened: 2026-12-03
 priority: P3
-cost: S
+cost: E
 ---
 
 
