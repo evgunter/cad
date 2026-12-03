@@ -5581,6 +5581,7 @@ fn through_of(
         span,
         conic,
         stops,
+        relaxed: false,
     }))
 }
 
@@ -5722,6 +5723,12 @@ fn present_curved<'a>(
         (t0, t1),
         !chart.extends_past_span(),
     )?;
+    // MEASUREMENT ONLY: PR 8050's refusal, for the before/after.
+    if std::env::var_os("TMP_PR8050").is_some()
+        && let Some(th) = through.as_ref().filter(|_| !chart.extends_past_span())
+    {
+        return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+    }
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -5735,7 +5742,29 @@ fn present_curved<'a>(
             above,
             t,
             run,
-        } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
+        } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band).or_else(|e| {
+            // MEASUREMENT ONLY: a closed form's run not asked past the vertex.
+            match through.as_ref() {
+                Some(th) if std::env::var_os("TMP_RELAX").is_some() && !th.stops && !th.conic => {
+                    let relaxed = Through {
+                        corner: th.corner,
+                        start: th.start,
+                        t: th.t,
+                        span: (t0, t1),
+                        conic: false,
+                        stops: true,
+                        relaxed: true,
+                    };
+                    let pieces = Pieces::of(&chart, column, (t0, t1), continued);
+                    let g = graph(piece, ei, u.plus, &pieces, Some(&relaxed), band);
+                    if g.is_ok() {
+                        eprintln!("TMPRELAX moved face={:?} column={column:?} cell={:?}", piece.face, (piece.u, piece.v));
+                    }
+                    g.map_err(|_| e)
+                }
+                _ => Err(e),
+            }
+        }) {
             Ok(g) => g,
             // No graph over this axis, here (`Local`) or at any depth
             // (`Structural`: the run's line does not advance along this
@@ -6684,6 +6713,9 @@ struct Through {
     /// `span` is the edge's own, and the curve is read up to the vertex
     /// and no further, by any extension ([`graph_read`]).
     stops: bool,
+    /// MEASUREMENT ONLY (TMP_RELAX): a closed form's run stopped at the
+    /// vertex, read as one run only.
+    relaxed: bool,
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
@@ -8612,9 +8644,26 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
+                if th.stops && std::env::var_os("TMP_RPE").is_some() {
+                    eprintln!(
+                        "TMPRPE face={:?} column={column:?} leaves={} stays={} run={} beside={} onward={onward} cell={:?} vertex={:?}",
+                        piece.face,
+                        match l.leaves {
+                            Leaves::Face => "face",
+                            Leaves::Reflex => "reflex",
+                            Leaves::Undecided => "undecided",
+                        },
+                        stays_behind(&l, column, onward, band),
+                        th.corner.run,
+                        beside.len(),
+                        (piece.u, piece.v),
+                        th.corner.vertex,
+                    );
+                }
                 // No wall beside the curve: none may stand past the
                 // vertex's column ([`graph_beside`] tells none there).
                 if th.stops
+                    && !th.relaxed
                     && !th.corner.run
                     && beside.is_empty()
                     && l.leaves == Leaves::Face
@@ -10180,10 +10229,43 @@ fn departure(
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
     let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
-        planes_through(x, y, near, qx, qy)
+        let which = if planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
+        {
+            Some("plane")
+        } else {
+            match graph_of(x, y, near, qx, qy) {
+                Some(sep) => apart(qx, qy, sep).then_some("graph"),
+                None => None,
+            }
+        };
+        if std::env::var_os("TMP_SEP").is_some() {
+            let zero = |q: &Presented<'_>| match &q.zero {
+                Zero::Curve(_, c) => format!(
+                    "curve(t={:?} past={:?} run={:?})",
+                    c.t,
+                    c.past,
+                    c.run.map(|r| r.edge)
+                ),
+                z => format!("{:?}", core::mem::discriminant(z)),
+            };
+            eprintln!(
+                "TMPSEP {:?}x{:?} sep={which:?} graph_offered={} x=[{:?} {:?} {} corner={}] y=[{:?} {:?} {} corner={}]",
+                x.face,
+                y.face,
+                graph_of(x, y, near, qx, qy).is_some(),
+                qx.x,
+                qx.y,
+                zero(qx),
+                qx.corner,
+                qy.x,
+                qy.y,
+                zero(qy),
+                qy.corner
+            );
+        }
+        which.is_some()
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
