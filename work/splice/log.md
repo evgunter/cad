@@ -2000,3 +2000,5 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   
   The top dispatchable band is P2, with 21 rows. A successor starts from the board. The orchestrator branch `splice/orchestrator-1129` lands through a tracker PR. The check-in scheduled task is deleted.
 - 2026-12-03 — (EMBEDCORNER, `embedcorner/past-corner`, PR 8075) `arc_distance_floor` now walks `ArcPieces` after an ellipse's cover too (every cover `geom_brep::extent::cover_is_exact` calls a bound). `the-touch-floor-reads-a-curved-arc-apart-from-the-pieced-arc`'s premise is updated in place, id kept.
+
+- 2026-12-03 — (GREEN U24, PR 8109) Crossing note: your PR 7920 (`12307984c5`, `splice/one-end-rule`) grew topo's `chord_join::torus_ring_rows` K record about 19%, through one `curve_face_end_run_at` decision per end-side read (`carrier_distance::run_within`'s first question). Every other predicate is unchanged and the windings still read the oracle's. Bisected in CI and re-pinned; the row is `work/green/main-red-three-torus-ring-rows-read-their-winding-verdict-count-off-its-new-pin`. 7920 did not edit those slow rows, so its gate did not run them.

@@ -43,8 +43,8 @@
 //! - a two-arc lune's hollow holds, its cavity's sphere read beside its
 //!   caps' circles in the caps' poses, turned six ways, moved at random,
 //!   and hollowed after a turn; balls crossing or touching its posed
-//!   sphere read `Violated` and balls clear of it hold; with its seam off
-//!   the equator it refuses across the seam.
+//!   sphere read `Violated` and balls clear of it hold; with its seam on
+//!   the equator or off it, it holds across the seam at both scalars.
 //!
 //! Every row builds its body twice, by the same generic builders: at
 //! `f64`, whose verdict and receipt the row pins, and at `Interval`, the
@@ -1974,27 +1974,36 @@ fn a_two_arc_lune_holds_at_both_scalars() {
 }
 
 /// **The two-arc lune's hollow holds at both scalars, in every
-/// placement**: as built, turned about a generic axis, a hundred units
-/// out, and mirrored across a generic plane, the hollow assembled at
-/// construction state ([`two_arc_lune_hollow`]), each placement moved
-/// as a body. At `Interval` the shell's
-/// own certificate once refused the cavity at `Departure`: a cap, stuck
-/// at one pole of its lens, against a cavity sphere half stuck at the
-/// other, each in a cell holding both. The two are stuck at different
-/// vertices, so the pair is split, and a cell pair at either pole is
-/// certified by the stuck face's carrier over the other face presented
-/// there (the sphere's over the cap read through its corner, its zero
-/// the shared circle; the cap's plane over the sphere half presented
-/// along the shared circle).
+/// placement, its seam on or off the equator**: the hollow assembled at
+/// construction state ([`two_arc_lune_hollow`]), split at the latitudes
+/// 0, 0.4 and −0.3 and hollowed by 0.05, asked as built (its radius 0.3,
+/// shell 0.05 and off-equator latitudes already off the dyadic grid),
+/// turned about a generic axis, a hundred units out, moved by a
+/// non-dyadic offset and mirrored across a generic plane, each placement
+/// moved as a body.
+///
+/// On the equator, at `Interval`, a cap stuck at one pole of its lens
+/// meets a cavity sphere half stuck at the other, each in a cell holding
+/// both: the pair is split, and a cell pair at either pole is certified
+/// by the stuck face's carrier over the other face presented there. Off
+/// the equator the seam is a small circle, a parallel of the stored chart
+/// and a meridian of neither cap's pose; at each end it meets a cavity
+/// cap's circle, a parallel of that cap's pose alone. The stored chart
+/// reads such a corner by the seam's parallel, the cap's circle read off
+/// its carrier by the chart's own inverse and decided to leave the
+/// parallel onto the face's side.
 ///
 /// Red if two parts stuck at different vertices are refused without a
-/// split: the `Interval` shell then refuses `CavityUncertified`.
+/// split (the `Interval` shell's own certificate then refuses
+/// `CavityUncertified`), or, off the equator, if the seam's corner is
+/// read by no chart (the cavity's two sphere halves then refuse
+/// `Departure` across the seam).
 #[test]
 fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
-    fn placed<T: Scalar + geom_core::Certifies>(scalar: &str) {
-        let hollow = two_arc_lune_hollow::<T>(0.0, 0.05);
+    fn placed<T: Scalar + geom_core::Certifies>(phi: f64, scalar: &str) {
+        let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
         let moved = |m: &Affine3<f64>| {
             let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
             topo::transform_rigid(&hollow, &rigid).expect("the hollow moves")
@@ -2005,6 +2014,11 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
             0.7,
         ));
         let out = moved(&Affine3::translation(Vec3::new(60.0, -70.0, 40.0)));
+        let off_grid = moved(&Affine3::translation(Vec3::new(
+            1.0 / 3.0,
+            -1.0 / 7.0,
+            1.0 / 11.0,
+        )));
         let mirrored = mirrored_across(
             &hollow,
             [0.2, 0.1, -0.3],
@@ -2014,63 +2028,21 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
             ("as built", hollow),
             ("turned", turned),
             ("a hundred units out", out),
+            ("moved off the dyadic grid", off_grid),
             ("mirrored", mirrored),
         ] {
             let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
             assert!(
                 matches!(report.verdict, Embedding::Embedded),
-                "the hollow {pose} at {scalar}: embedded: {:?} {:?}",
+                "the hollow split at {phi}, {pose}, at {scalar}: embedded: {:?} {:?}",
                 report.verdict,
                 report.receipt
             );
         }
     }
-    placed::<f64>("f64");
-    placed::<Interval>("Interval");
-}
-
-/// **The lune's hollow with its seam off the equator refuses across the
-/// seam**: [`two_arc_lune`] split at the latitudes 0.4 and −0.3, then
-/// hollowed by 0.05. The seam is a small circle, a parallel of the
-/// stored chart and a meridian of neither cap's pose; where it meets a
-/// cavity cap's circle, a parallel of that cap's pose alone, no chart
-/// reads the corner, and the cavity's two sphere halves refuse
-/// `Departure` across the seam. Measured: about 2,700 splits and 9 cells
-/// refused, 3 s, at either latitude. The hollow's `Interval` twin,
-/// assembled at construction state as the `f64` one is, refuses at the
-/// same arm across a seam.
-/// Red if the corner is read (the row then holds and is to be re-pinned)
-/// or the refusal moves to another arm or off the seam.
-#[test]
-fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
-    fn across_the_seam<T: Scalar>(phi: f64, scalar: &str) {
-        let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
-        let seams: Vec<topo::EdgeKey> = hollow
-            .edges()
-            .filter(|&(ek, _)| {
-                topo::edge_faces(&hollow, ek)
-                    .iter()
-                    .all(|&f| matches!(hollow.face_surface(f), Ok(Surface::Sphere { .. })))
-            })
-            .map(|(ek, _)| ek)
-            .collect();
-        let report = injective(&hollow, None, BUDGET);
-        assert!(
-            matches!(
-                report.verdict,
-                BoundVerdict::Refused(EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    shared: SharedCell::Edge(e),
-                    ..
-                }) if seams.contains(&e)
-            ),
-            "split at {phi}, {scalar}: Departure across a seam of two sphere halves: {:?}",
-            report.verdict
-        );
-    }
-    for phi in [0.4, -0.3] {
-        across_the_seam::<f64>(phi, "f64");
-        across_the_seam::<Interval>(phi, "Interval");
+    for phi in [0.0, 0.4, -0.3] {
+        placed::<f64>(phi, "f64");
+        placed::<Interval>(phi, "Interval");
     }
 }
 

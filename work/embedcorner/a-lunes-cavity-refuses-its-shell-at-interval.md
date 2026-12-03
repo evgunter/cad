@@ -117,6 +117,18 @@ there as `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`,
 which passes in every placement. Parked on that unit; it closes when
 the unit lands with that row green.
 
+## Turned on main's ground by `embedchart/sphere-corner` (2026-12-02)
+
+Without stuck-typing, EMBEDCHART's `embedchart/sphere-corner` (base main
+`2b5af53c6`) builds the `Interval` shell: the sphere half's corner of the
+two caps' circles, which `present_posed`'s unread corner typed
+`Structural`, is read in a cap's pose, the other cap's circle read off its
+carrier (`OnSphere`). The pin is re-pinned there as
+`a_lunes_hollow_holds_across_its_seam_in_five_poses` (latitudes 0, 0.4,
+−0.3, both scalars, five poses), and the old pin
+`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval` is removed.
+PR 7974 landed first; the reconciliation is below.
+
 ## Seam note: the pin is gone; the defect does not reproduce through `shell` (STRUT U2, PR 7941, 2026-12-02)
 
 Check 12 (maximal faces, Ev's PR 7891 ruling 1) refuses the two-arc lune's hand-cut equator seam at rest: its two sphere faces are a pair the merge glues. `shell` takes only finished operands, so it no longer reaches the seamed lune, and the pin `a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval` is deleted.
@@ -131,3 +143,14 @@ Closed by PR 7974, as parked: stuck-typing landed with
 `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement` green,
 so the hollow's `Interval` shell holds in every placement. The seam off
 the equator and the turned lune's offset stay on their own rows.
+
+## The two pins reconciled (`embedchart/sphere-corner`, 2026-12-03)
+
+On merging main after PR 7974, the two re-pins are one row, the stronger
+claim, under main's name:
+`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement` now
+asks the construction-state hollow split at the latitudes 0, 0.4 and
+−0.3, at both scalars, as built, turned, a hundred units out, moved by
+a non-dyadic offset and mirrored. Its off-equator half replaces the
+pinned refusal `a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam`,
+which `embedchart/sphere-corner`'s seam-corner reading turns.
