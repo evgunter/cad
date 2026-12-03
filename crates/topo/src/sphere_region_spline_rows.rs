@@ -41,7 +41,7 @@ fn circle() -> SphereFaceRegion<f64> {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 0.5),
                 Vec3::new(0.0, 0.0, 1.0),
-                0.75f64.sqrt(),
+                geom_core::Size::fixture(0.75f64.sqrt()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: 0.0,

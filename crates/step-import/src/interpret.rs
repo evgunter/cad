@@ -281,9 +281,10 @@ impl FileBand {
     }
 
     /// **A length a construction takes only positive** (a radius, a
-    /// semi-axis), as the file states it at `id`: refused as an invalid
-    /// root where it is not a positive number, and as a length the band
-    /// cannot tell from zero where it does not read apart.
+    /// semi-axis), as the file states it at `id`: minted as a size
+    /// ([`geom_core::Size::given`]) and refused as an invalid root where
+    /// it is none, and refused as a length the band cannot tell from zero
+    /// where it does not read apart.
     ///
     /// # Errors
     ///
@@ -293,19 +294,19 @@ impl FileBand {
         id: u64,
         what: &'static str,
         length: f64,
-    ) -> Result<f64, crate::StepImportError> {
-        if !(length.is_finite() && length > 0.0) {
-            return Err(self.refused(
+    ) -> Result<geom_core::Size<f64>, crate::StepImportError> {
+        let size = geom_core::Size::given(length).map_err(|_| {
+            self.refused(
                 id,
                 Refusal::InvalidRoot {
                     what,
                     value: length,
                     unit: "m",
                 },
-            ));
-        }
+            )
+        })?;
         match self.read(STEP_POSITIVE_LENGTH, length) {
-            Read::Apart => Ok(length),
+            Read::Apart => Ok(size),
             Read::Zero | Read::InBand => Err(self.refused(id, self.length_unread(what, length))),
         }
     }

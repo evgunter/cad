@@ -237,8 +237,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::UnrepresentableSurfaceDatum { .. }
         | ValidationError::SurfaceDatumUndecided { .. }
         | ValidationError::PoisonedCurveDatum { .. }
-        | ValidationError::UnrepresentableCurveDatum { .. }
-        | ValidationError::CurveDatumUndecided { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }
         | ValidationError::PlanarFaceResidual { .. }

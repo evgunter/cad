@@ -341,7 +341,14 @@ mod tests {
             !held.reads(&spline, params, [&p, &c], Band::new(1e-9, 2e-8).unwrap()),
             "the band"
         );
-        let circle = |r| Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let circle = |r| {
+            Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
         let round =
             LocusCertificate::derived(&circle(1.0), params, [&p, &c], band(), Default::default());
         assert!(

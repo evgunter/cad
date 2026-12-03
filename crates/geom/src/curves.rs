@@ -66,15 +66,13 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{
-    Circle, Conic, Ellipse, Height, MajorFrame, arc_past, conic_size_read, crest_roots,
-};
+pub use conic::{Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{
     Band, Decide, Indeterminate, Margin, OrthonormalizeError, Point3, Real, RigidMotion, Sign,
-    UnitVec3, Vec3,
+    Size, UnitVec3, Vec3,
 };
 
 use crate::azimuth::{self, Azimuth};
@@ -404,37 +402,26 @@ impl CurveKind {
 }
 
 /// Typed refusal of [`Curve3::ellipse`]. The constructor decides only
-/// that the curve is a genuine ellipse rather than a segment; whether a
-/// configuration is a `Circle` or an `Ellipse` is the caller's pose
-/// decision, so equal or near-equal semi-axes are not refused here.
+/// the ellipse's frame: its semi-axes are [`Size`]s, whose existence is
+/// the caller's pose decision, and whether a configuration is a `Circle`
+/// or an `Ellipse` is the caller's too, so equal or near-equal semi-axes
+/// are not refused here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EllipseInvalid {
-    /// The smaller semi-axis is not definitely positive (zero or
-    /// negative: a degenerate segment, not an ellipse).
-    MinorNotPositive,
-    /// A semi-axis is infinite or NaN: the configuration's ellipse is
-    /// past what the representation carries (a cosine that flushed to
-    /// zero, an overflowing quotient).
-    SemiAxisNotFinite,
-    /// `ellipse_minor_positive` landed in the ambiguity band or was
-    /// poisoned: the configuration is too close to the degenerate
-    /// segment to name soundly.
-    Escalated(Indeterminate),
     /// The ellipse's frame has no decided basis (`ellipse_frame`): its
     /// normal has no direction, or its `u_ref` none square to it.
     Frame(OrthonormalizeError),
 }
 
 impl EllipseInvalid {
-    /// What an [`Self::Escalated`] constructor predicate was deciding,
-    /// in words — the one spelling every door that renders this
+    /// What an escalated constructor predicate ([`Self::escalation`]) was
+    /// deciding, in words — the one spelling every door that renders this
     /// escalation states. A predicate the constructor does not decide
     /// reads as [`geom_core::UNNAMED_DECISION`], which the refusal
     /// guard flags as no subject.
     #[must_use]
     pub fn escalated_subject(diag: &Indeterminate) -> &'static str {
         match diag.predicate {
-            Some("ellipse_minor_positive") => "whether the curve's minor semi-axis is positive",
             Some("ellipse_frame") => "whether the ellipse's frame has a basis",
             Some("ellipse_frame_reference") => {
                 "whether the ellipse's reference stands off its normal past rounding"
@@ -445,17 +432,14 @@ impl EllipseInvalid {
 }
 
 impl EllipseInvalid {
-    /// **The undecided margin this refusal carries**: a constructor
-    /// predicate's escalation (`ellipse_minor_positive`), or the frame
-    /// mint's, its normal's or seam's length undecided in band
-    /// (`ellipse_frame`); `None` for a refusal decided. The one read every
-    /// route of a carrier refusal takes, so a frame escalation is a margin
-    /// wherever a size's is.
+    /// **The undecided margin this refusal carries**: the frame mint's,
+    /// its normal's or seam's length undecided in band (`ellipse_frame`);
+    /// `None` for a refusal decided. The one read every route of a
+    /// carrier refusal takes.
     #[must_use]
     pub const fn escalation(&self) -> Option<Indeterminate> {
         match self {
-            Self::Escalated(diag)
-            | Self::Frame(OrthonormalizeError {
+            Self::Frame(OrthonormalizeError {
                 error: geom_core::UnitVec3Error::Escalated(diag),
                 ..
             }) => Some(*diag),
@@ -467,23 +451,6 @@ impl EllipseInvalid {
 impl core::fmt::Display for EllipseInvalid {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::MinorNotPositive => write!(
-                f,
-                "ellipse construction: the minor semi-axis is not positive (a degenerate \
-                 segment, not an ellipse)"
-            ),
-            Self::SemiAxisNotFinite => write!(
-                f,
-                "ellipse construction: a semi-axis is not finite (the section's ellipse is \
-                 past what f64 carries; turn the surfaces off this pose)"
-            ),
-            Self::Escalated(diag) => write!(
-                f,
-                "ellipse construction: {} is undecided ({}) — {} (D4)",
-                Self::escalated_subject(diag),
-                diag.payload(),
-                geom_core::COINCIDENCE_RECOURSE
-            ),
             // A frame's length undecided is an escalation, said as one.
             Self::Frame(e) => match self.escalation() {
                 Some(diag) => write!(
@@ -1279,7 +1246,7 @@ impl<T: Real> Curve3<T> {
     )]
     pub fn data(&self) -> CurveData<'_, T> {
         use crate::AnalyticData;
-        use crate::DatumValue::{Direction, Point, Scalar};
+        use crate::DatumValue::{Direction, Held, Point, Scalar};
         use CurveDatum as D;
         CurveData::Analytic(match *self {
             Curve3::Line(Line { origin, dir }) => {
@@ -1290,7 +1257,7 @@ impl<T: Real> Curve3<T> {
                 AnalyticData::new([
                     (D::Center, Point(f.origin())),
                     (D::Axis, Direction(f.axis())),
-                    (D::Radius, Scalar(c.radius())),
+                    (D::Radius, Held(c.radius())),
                     (D::URef, Direction(f.u_ref())),
                 ])
             }
@@ -1306,8 +1273,8 @@ impl<T: Real> Curve3<T> {
                 let walk = [
                     (datum, Point(at)),
                     (D::Axis, Direction(axis)),
-                    (D::SemiU, Scalar(e.semi_u())),
-                    (D::SemiV, Scalar(e.semi_v())),
+                    (D::SemiU, Held(e.semi_u())),
+                    (D::SemiV, Held(e.semi_v())),
                     (D::URef, Direction(u_ref)),
                 ];
                 // An ellipse held on its arc stores where on itself its
@@ -1340,53 +1307,6 @@ impl<T: Real> Curve3<T> {
             Curve3::Nurbs(ref n) => return CurveData::Nurbs(n),
             Curve3::Periodic(ref n) => return CurveData::Periodic(n),
         })
-    }
-}
-
-impl<T: Real> Curve3<T> {
-    /// **The representability margins of this carrier's datum
-    /// conventions** — the curve half of
-    /// [`crate::Surface::representability_margins`], with that door's
-    /// contract: each quantity a variant's docs require to be strictly
-    /// positive for its stored datum to describe the curve the variant
-    /// names at all, named by the datum it constrains and the END of the
-    /// convention it measures, scalar conventions first:
-    ///
-    /// - `Circle`: `radius`, lower end (`radius > 0`: at zero the circle
-    ///   is a point);
-    /// - `Ellipse`: `semi_u` and `semi_v`, each at its lower end (a zero
-    ///   semi-axis is a segment or a point). Their order is free —
-    ///   `u_ref` is either principal direction — so it is no margin;
-    /// - `Spiric`: none — its radii are its torus's ring
-    ///   ([`crate::RingTorus`]), decided where the torus was minted, and
-    ///   `|offset| < R − r` relates datums, which [`Curve3::spiric`]
-    ///   decides;
-    /// - **no frame margin**: a conic's or a spiric's frame is a
-    ///   [`crate::Frame`], rigid by its type, as on the surface door;
-    /// - `Line`, `Nurbs`: none — a line's `dir` spans the same line at
-    ///   any length, and a spline's datum is its net.
-    ///
-    /// **Nothing is decided here**, exactly as on the surface door: the
-    /// quantities are computed at `T` and returned, a margin of a
-    /// poisoned datum is poison, and the variants are destructured
-    /// without `..` so a field a variant gains is a compile error here.
-    pub fn representability_margins(&self) -> Vec<crate::RepresentabilityMargin<T, CurveDatum>> {
-        use crate::convention::lower;
-        match self {
-            Curve3::Circle(c) => vec![lower(CurveDatum::Radius, c.radius())],
-            Curve3::Ellipse(e) => vec![
-                lower(CurveDatum::SemiU, e.semi_u()),
-                lower(CurveDatum::SemiV, e.semi_v()),
-            ],
-            Curve3::Spiric {
-                frame: _,
-                ring: _,
-                offset: _,
-            }
-            | Curve3::Line(Line { origin: _, dir: _ })
-            | Curve3::Nurbs(_)
-            | Curve3::Periodic(_) => Vec::new(),
-        }
     }
 }
 
@@ -1458,12 +1378,10 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
-    /// The one deciding door into [`Curve3::Ellipse`]: refuses a
-    /// semi-axis that is not bounded ([`EllipseInvalid::SemiAxisNotFinite`],
-    /// [`Real::is_bounded`], no band) and a non-positive minor semi-axis
-    /// through a named Q1 trilean, both before it builds the ellipse
-    /// ([`Ellipse::new`] panics on a definitely negative one), and a frame
-    /// with no basis. Equal or near-equal semi-axes are a genuine
+    /// The one deciding door into [`Curve3::Ellipse`]: refuses a frame
+    /// with no basis. Its semi-axes are [`Size`]s, whose existence the
+    /// caller's pose decided before it minted them (DESIGN `[sizes]`: no
+    /// band at a conic's door). Equal or near-equal semi-axes are a genuine
     /// `Ellipse`: the caller's pose decides the kind once (a square
     /// section is its `Circle`, a definitely-off-square one this door's
     /// `Ellipse`, however near-circular). The semi-axes come in either
@@ -1471,10 +1389,6 @@ impl<T: Decide> Curve3<T> {
     /// near-circular ellipse it is the caller's frame, never a reading
     /// of which semi-axis is larger.
     ///
-    /// - `ellipse_minor_positive` — margin the smaller semi-axis
-    ///   (meters): Positive required; Zero/Negative ⇒
-    ///   [`EllipseInvalid::MinorNotPositive`]; in-band/poison ⇒
-    ///   [`EllipseInvalid::Escalated`].
     /// - `ellipse_frame` — the normal's length and `u_ref`'s part square
     ///   to it, decided dimensionless (at the least band): a direction
     ///   each required; zero, underflowed or not finite ⇒
@@ -1492,12 +1406,10 @@ impl<T: Decide> Curve3<T> {
     pub fn ellipse(
         center: Point3<T>,
         axis: Vec3<T>,
-        semi_u: T,
-        semi_v: T,
+        semi_u: Size<T>,
+        semi_v: Size<T>,
         u_ref: Vec3<T>,
-        band: Band,
     ) -> Result<Self, EllipseInvalid> {
-        Self::ellipse_decided((semi_u, semi_v), band)?;
         Ok(Curve3::Ellipse(Ellipse::new(
             Self::conic_frame(center, axis, u_ref)?,
             semi_u,
@@ -1508,7 +1420,7 @@ impl<T: Decide> Curve3<T> {
     /// **[`Curve3::ellipse`] for an ellipse held on its arc**
     /// ([`Ellipse::anchored`]): `anchor` its vertex on the seam, `toward`
     /// the principal direction from the centre to it, `semi_u` along
-    /// that direction. The same two refusals under the same row.
+    /// that direction. The same refusal under the same row.
     ///
     /// # Errors
     ///
@@ -1517,10 +1429,8 @@ impl<T: Decide> Curve3<T> {
         anchor: Point3<T>,
         axis: Vec3<T>,
         toward: Vec3<T>,
-        (semi_u, semi_v): (T, T),
-        band: Band,
+        (semi_u, semi_v): (Size<T>, Size<T>),
     ) -> Result<Self, EllipseInvalid> {
-        Self::ellipse_decided((semi_u, semi_v), band)?;
         Ok(Curve3::Ellipse(Ellipse::anchored_on(
             Self::conic_frame(anchor, axis, toward)?,
             semi_u,
@@ -1578,21 +1488,6 @@ impl<T: Decide> Curve3<T> {
             Ok(Sign::Positive) => Ok(Frame::of_motion(&motion)),
             Ok(Sign::Zero | Sign::Negative) => Err(refused(geom_core::UnitVec3Error::Degenerate)),
             Err(diag) => Err(refused(geom_core::UnitVec3Error::Escalated(diag))),
-        }
-    }
-
-    /// [`Curve3::ellipse`]'s two refusals, read off the sizes before
-    /// either constructor is handed them: both bounded, and the smaller
-    /// definitely positive.
-    fn ellipse_decided((semi_u, semi_v): (T, T), band: Band) -> Result<(), EllipseInvalid> {
-        if !(semi_u.is_bounded() && semi_v.is_bounded()) {
-            return Err(EllipseInvalid::SemiAxisNotFinite);
-        }
-        let minor = semi_u.min(semi_v);
-        match geom_core::k_stats::decide("ellipse_minor_positive", Margin::of(minor), band) {
-            Ok(Sign::Positive) => Ok(()),
-            Ok(Sign::Zero | Sign::Negative) => Err(EllipseInvalid::MinorNotPositive),
-            Err(diag) => Err(EllipseInvalid::Escalated(diag)),
         }
     }
 
@@ -1779,7 +1674,7 @@ impl<T: Real> Curve3<T> {
     /// its `Nurbs` arm's sealed span selection, and evaluation-code
     /// discipline forbids a generic caller from carrying a second bound
     /// beside `Real` to reach it.
-    pub fn circle_at(frame: &Frame<T>, radius: T, t: T) -> Point3<T> {
+    pub fn circle_at(frame: &Frame<T>, radius: Size<T>, t: T) -> Point3<T> {
         Circle::new(*frame, radius).point_at(t)
     }
 }
@@ -2278,8 +2173,12 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let periodic = [
-            Curve3::Circle(Circle::new(frame, 1.5)),
-            Curve3::Ellipse(Ellipse::new(frame, 2.0, 1.0)),
+            Curve3::Circle(Circle::new(frame, geom_core::Size::fixture(1.5))),
+            Curve3::Ellipse(Ellipse::new(
+                frame,
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(1.0),
+            )),
             Curve3::Spiric {
                 frame,
                 ring: crate::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
@@ -2472,8 +2371,12 @@ mod tests {
                 origin: c,
                 dir: crate::stated_direction(u),
             }),
-            Curve3::circle(c, n, 0.7, u),
-            Curve3::Ellipse(crate::Ellipse::new(crate::Frame::new(c, n, u), 0.9, 0.4)),
+            Curve3::circle(c, n, geom_core::Size::fixture(0.7), u),
+            Curve3::Ellipse(crate::Ellipse::new(
+                crate::Frame::new(c, n, u),
+                geom_core::Size::fixture(0.9),
+                geom_core::Size::fixture(0.4),
+            )),
             Curve3::Spiric {
                 frame: crate::Frame::new(c, n, u),
                 ring: crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
@@ -2500,7 +2403,7 @@ mod tests {
         Curve3::circle(
             Point3::new(1.0, 2.0, 3.0),
             Vec3::unit_z(),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::unit_x(),
         )
     }
@@ -2515,7 +2418,7 @@ mod tests {
         Curve3::circle(
             Point3::new(-0.5, 4.0, 1.25),
             Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
-            2.5,
+            geom_core::Size::fixture(2.5),
             Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
         )
     }
@@ -2690,10 +2593,9 @@ mod tests {
         Curve3::ellipse(
             Point3::new(-0.5, 4.0, 1.25),
             Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
-            2.5,
-            1.0,
+            geom_core::Size::fixture(2.5),
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
-            band(),
         )
         .unwrap()
     }
@@ -2703,10 +2605,9 @@ mod tests {
         let e = Curve3::ellipse(
             Point3::new(1.0, 2.0, 3.0),
             Vec3::unit_z(),
-            2.0,
-            0.5,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.5),
             Vec3::unit_x(),
-            band(),
         )
         .unwrap();
         // θ = 0: center + u_ref·major — exact.
@@ -2733,8 +2634,8 @@ mod tests {
         let at = |semi_u: f64, semi_v: f64| {
             Curve3::Ellipse(crate::Ellipse::new(
                 crate::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-                semi_u,
-                semi_v,
+                geom_core::Size::fixture(semi_u),
+                geom_core::Size::fixture(semi_v),
             ))
         };
         for (semi_u, semi_v, major, dir, phase) in [
@@ -2808,8 +2709,8 @@ mod tests {
         for (k, &(axis, u_ref)) in poses.iter().enumerate() {
             let e = crate::Ellipse::new(
                 crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref),
-                5.0,
-                2.0,
+                geom_core::Size::fixture(5.0),
+                geom_core::Size::fixture(2.0),
             );
             let (a, u) = (e.frame().axis(), e.frame().u_ref());
             let base = Vec3::new(
@@ -2855,8 +2756,8 @@ mod tests {
         let at = |axis: Vec3<f64>, u_ref: Vec3<f64>| {
             Curve3::Ellipse(crate::Ellipse::new(
                 crate::Frame::new(Point3::new(1.0, 2.0, 3.0), axis, u_ref),
-                5.0,
-                2.0,
+                geom_core::Size::fixture(5.0),
+                geom_core::Size::fixture(2.0),
             ))
         };
         let e = at(Vec3::unit_z(), Vec3::unit_x());
@@ -2900,7 +2801,12 @@ mod tests {
             "the turned seam is unit: {:e}",
             u_ref.norm() - 1.0
         );
-        let circle = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, x);
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            x,
+        );
         assert!(circle.seamed_near(1.0).is_none() && circle.as_ellipse().is_none());
     }
 
@@ -2919,13 +2825,13 @@ mod tests {
         let axis = Vec3::unit_z();
         let at_x = Curve3::Ellipse(crate::Ellipse::new(
             crate::Frame::new(Point3::origin(), normal, along),
-            semi_x,
-            semi_y,
+            geom_core::Size::fixture(semi_x),
+            geom_core::Size::fixture(semi_y),
         ));
         let at_y = Curve3::Ellipse(crate::Ellipse::new(
             crate::Frame::new(Point3::origin(), normal, -Vec3::unit_y()),
-            semi_y,
-            semi_x,
+            geom_core::Size::fixture(semi_y),
+            geom_core::Size::fixture(semi_x),
         ));
         let by_size = at_x.major_frame().unwrap();
         assert!((by_size.major_dir - Vec3::unit_y()).norm() < 1e-15);
@@ -2942,8 +2848,8 @@ mod tests {
         }
         let across = Curve3::Ellipse(crate::Ellipse::new(
             crate::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
-            1.0,
-            2.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(2.0),
         ));
         let f = across.section_frame(axis).unwrap();
         assert_eq!((f.phase, (f.major_dir - Vec3::unit_x()).norm()), (0.0, 0.0));
@@ -2962,11 +2868,22 @@ mod tests {
         let b = band();
         let (z, along) = (Vec3::unit_z(), Vec3::new(0.0, 0.0, 2.0));
         assert!(matches!(
-            Curve3::ellipse(Point3::origin(), z, 2.0, 1.0, along, b),
+            Curve3::ellipse(
+                Point3::origin(),
+                z,
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(1.0),
+                along
+            ),
             Err(EllipseInvalid::Frame(_))
         ));
         assert!(matches!(
-            Curve3::ellipse_anchored(Point3::origin(), z, along, (2.0, 1.0), b),
+            Curve3::ellipse_anchored(
+                Point3::origin(),
+                z,
+                along,
+                (geom_core::Size::fixture(2.0), geom_core::Size::fixture(1.0))
+            ),
             Err(EllipseInvalid::Frame(_))
         ));
         // A spiric's `u_ref` along its axis is refused before the frame,
@@ -3004,7 +2921,13 @@ mod tests {
             Vec3::new(0.6, -0.48, 0.0),
         );
         let squared = Frame::new(c, axis, seam);
-        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(c, axis, 2.0, 1.0, seam, b) else {
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(
+            c,
+            axis,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            seam,
+        ) else {
             panic!("an ellipse on a square frame mints")
         };
         assert_eq!(bits(&e.frame()), bits(&squared), "the ellipse's frame");
@@ -3032,10 +2955,15 @@ mod tests {
     /// reference's sine undecided.
     #[test]
     fn an_ellipse_reference_along_its_normal_is_no_basis() {
-        let b = band();
         let n = Vec3::new(0.3, 0.4, 0.5);
         for u in [n * 1.0000001, n * 3.0] {
-            let got = Curve3::ellipse(Point3::origin(), n, 2.0, 1.0, u, b);
+            let got = Curve3::ellipse(
+                Point3::origin(),
+                n,
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(1.0),
+                u,
+            );
             assert!(
                 matches!(
                     got,
@@ -3049,8 +2977,13 @@ mod tests {
         }
         let off = Vec3::new(1.0, 0.0, 0.0).cross(n).normalize();
         let tilted = n.normalize() + off * 1e-6;
-        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(Point3::origin(), n, 2.0, 1.0, tilted, b)
-        else {
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(
+            Point3::origin(),
+            n,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            tilted,
+        ) else {
             panic!("a reference 1e-6 off the normal mints")
         };
         assert!((e.u_ref() - off).norm() < 1e-9, "{:?}", e.u_ref());
@@ -3071,8 +3004,13 @@ mod tests {
         let b = band();
         let (short, seam) = (Vec3::new(0.0, 0.0, 1e-12), Vec3::new(1.0, 0.0, 0.0));
         let unit_z = |f: &Frame<f64>| (f.axis() - Vec3::unit_z()).norm() < 1e-15;
-        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(Point3::origin(), short, 2.0, 1.0, seam, b)
-        else {
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(
+            Point3::origin(),
+            short,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            seam,
+        ) else {
             panic!("an ellipse about a 1e-12-long axis mints")
         };
         assert!(unit_z(&e.frame()), "{:?}", e.frame());
@@ -3094,7 +3032,13 @@ mod tests {
             Interval::from_bounds(-1e-30, 1e-30),
         );
         let (o, i) = (Point3::origin().map(Interval::from_f64), Interval::from_f64);
-        let ellipse = Curve3::ellipse(o, straddle, i(2.0), i(1.0), lift(seam), b);
+        let ellipse = Curve3::ellipse(
+            o,
+            straddle,
+            geom_core::Size::fixture(i(2.0)),
+            geom_core::Size::fixture(i(1.0)),
+            lift(seam),
+        );
         match ellipse {
             Err(
                 ref refused @ EllipseInvalid::Frame(OrthonormalizeError {
@@ -3136,25 +3080,22 @@ mod tests {
         }
     }
 
-    /// The constructor trilean trios (M5 PR 5 acceptance: each named
-    /// predicate gets exactly-degenerate, definitely-generic, and
-    /// in-band rows).
+    /// **The ellipse door decides no size** (DESIGN `[sizes]`): any two
+    /// sizes build, in either order, and equal or sub-ε-separated ones
+    /// are a genuine ellipse, the kind being the caller's pose decision.
+    /// A zero, a negative or a NaN semi-axis is no size, refused at the
+    /// mint before the door (`geom_core::Size`'s mint table).
     #[test]
-    fn ellipse_constructor_trios() {
-        let b = band();
+    fn the_ellipse_door_builds_any_two_sizes() {
         let mk = |major: f64, minor: f64| {
             Curve3::ellipse(
                 Point3::origin(),
                 Vec3::unit_z(),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
                 Vec3::unit_x(),
-                b,
             )
         };
-        // Distinct, equal and sub-ε-separated semi-axes are all a
-        // genuine ellipse: the kind is the caller's pose decision, not
-        // a reading of the semi-axes. They come in either order.
         for (u, v) in [
             (2.0, 1.0),
             (1.0, 2.0),
@@ -3162,6 +3103,7 @@ mod tests {
             (1.0 + 2.0f64.powi(-31), 1.0),
             (1.0 + 5e-9, 1.0),
             (1.0, 1.0 + 5e-9),
+            (2.0, 5e-9),
         ] {
             let c = mk(u, v).unwrap_or_else(|e| panic!("semi-axes ({u}, {v}) refused: {e}"));
             assert!(
@@ -3169,24 +3111,6 @@ mod tests {
                 "({u}, {v}): {c:?}"
             );
         }
-        assert_eq!(mk(0.0, 2.0).unwrap_err(), EllipseInvalid::MinorNotPositive);
-
-        // ellipse_minor_positive: zero and negative refuse, in-band
-        // escalates; a non-finite semi-axis is refused before the
-        // predicate reads it (total, never a panic).
-        assert_eq!(mk(2.0, 0.0).unwrap_err(), EllipseInvalid::MinorNotPositive);
-        assert_eq!(mk(2.0, -1.0).unwrap_err(), EllipseInvalid::MinorNotPositive);
-        let err = mk(2.0, 5e-9).unwrap_err();
-        assert!(matches!(err, EllipseInvalid::Escalated(_)), "{err:?}");
-        assert_eq!(
-            mk(2.0, f64::NAN).unwrap_err(),
-            EllipseInvalid::SemiAxisNotFinite
-        );
-
-        // The in-band refusal composes the shared two-tolerance
-        // recourse (S6 / D4 ¶1 addendum), exactly once.
-        let e = mk(2.0, 5e-9).unwrap_err().to_string();
-        assert_eq!(e.matches(geom_core::COINCIDENCE_RECOURSE).count(), 1, "{e}");
     }
 
     proptest! {

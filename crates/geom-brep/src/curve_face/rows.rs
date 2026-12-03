@@ -29,7 +29,12 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
 
 /// The unit circle about the origin in `z = 0`, wound about `axis`.
 fn unit_circle(axis: Vec3<f64>) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), axis, 1.0, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        axis,
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    )
 }
 
 /// The quarter disc's boundary carriers, in walk order: the `x` axis
@@ -270,8 +275,8 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
     for ratio in [100.0, 1e3] {
         let thin = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
-            ratio,
-            1.0,
+            geom_core::Size::fixture(ratio),
+            geom_core::Size::fixture(1.0),
         ));
         let swept = Span::new(&thin, (0.5, 2.5));
         for t in [0.9, 1.3, 2.1] {
@@ -304,8 +309,8 @@ mod review_r2 {
     fn ellipse(axis: Vec3<f64>) -> Curve3<f64> {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
-            3.0,
-            1.0,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
         ))
     }
 
@@ -422,8 +427,8 @@ mod review_r2 {
     fn a_round_ellipse_on_the_rim_arc() {
         let round = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ));
         let along = read(&round, (0.2, 1.2));
         let rest = read(&round, (FRAC_PI_2, 2.0 * PI));

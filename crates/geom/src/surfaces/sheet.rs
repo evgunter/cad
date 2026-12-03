@@ -349,7 +349,10 @@ impl<T: Real> SpindleSheet<T> {
     }
 
     /// **This sheet at another scalar, where the lift has an image for
-    /// both datums** ([`TryLift`]): `None` where it has none.
+    /// both datums** ([`TryLift`]): `None` where it has none. The sheet's
+    /// own decision holds of the images where the lift answers with the
+    /// very numbers it read, as [`geom_core::lift::CertifiedPoint`] does,
+    /// the one fallible lift a sheet takes.
     #[must_use]
     pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<SpindleSheet<U>> {
         Some(SpindleSheet {

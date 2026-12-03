@@ -17657,7 +17657,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(-1.0), iv0(a.1)),
                     ez(),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     ex(),
                 ),
                 (a.0, b.0),
@@ -18049,7 +18049,12 @@ mod presentation_rows {
                 stated: None,
                 key: edge(key),
                 arc: Some((
-                    Curve3::circle(pt(c), vc(axis), iv0(radius), vc(x)),
+                    Curve3::circle(
+                        pt(c),
+                        vc(axis),
+                        geom_core::Size::fixture(iv0(radius)),
+                        vc(x),
+                    ),
                     (iv0(a), iv0(b)),
                 )),
                 ends: ends.map(vertex),
@@ -18438,7 +18443,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                     ez(),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     ex(),
                 ),
                 (iv0(a), iv0(b)),
@@ -18650,7 +18655,7 @@ mod presentation_rows {
                     Curve3::circle(
                         origin(),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                        iv0(r),
+                        geom_core::Size::fixture(iv0(r)),
                         start,
                     ),
                     (iv0(0.0), iv0(TURN)),
@@ -19274,7 +19279,7 @@ mod presentation_rows {
                 Curve3::circle(
                     origin(),
                     z,
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
@@ -19414,7 +19419,7 @@ mod presentation_rows {
                 Curve3::circle(
                     origin(),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(FRAC_PI_4), iv0(3.0 * FRAC_PI_4)),
@@ -20023,7 +20028,7 @@ mod presentation_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ));
         let arc = Rim {
             stated: Some(circle.clone()),
@@ -20085,7 +20090,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(2.0), iv0(0.3), iv0(0.0)),
                     z,
-                    iv0(r),
+                    geom_core::Size::fixture(iv0(r)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(tv), iv0(tv + 0.5)),
@@ -20664,12 +20669,17 @@ mod presentation_rows {
                 curve: None,
             }],
         };
-        let upper = rim(10, Curve3::circle(origin(), z, iv0(1.0), x), half, inside);
+        let upper = rim(
+            10,
+            Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
+            half,
+            inside,
+        );
         let lower = match lower {
             Some((c, end)) => rim(key, c, (iv0(0.0), iv0(end)), !inside),
             None => rim(
                 key,
-                Curve3::circle(origin(), -z, iv0(1.0), x),
+                Curve3::circle(origin(), -z, geom_core::Size::fixture(iv0(1.0)), x),
                 half,
                 !inside,
             ),
@@ -20770,7 +20780,7 @@ mod presentation_rows {
         let lens = Curve3::circle(
             Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-            iv0(r),
+            geom_core::Size::fixture(iv0(r)),
             Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
         );
         let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
@@ -20808,7 +20818,10 @@ mod presentation_rows {
         let back = halves(
             true,
             11,
-            Some((Curve3::circle(origin(), z, iv0(1.0), x), quarter)),
+            Some((
+                Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
+                quarter,
+            )),
         );
         assert_eq!(
             read(on_halves(&s, &back, &local)),
@@ -20818,7 +20831,10 @@ mod presentation_rows {
         let long = halves(
             true,
             11,
-            Some((Curve3::circle(origin(), -z, iv0(1.0), x), 3.0 * quarter)),
+            Some((
+                Curve3::circle(origin(), -z, geom_core::Size::fixture(iv0(1.0)), x),
+                3.0 * quarter,
+            )),
         );
         let (_, t, _, past, run) =
             run_of(on_halves(&s, &long, &local)).expect("two arcs more than a turn: a run");
@@ -21019,10 +21035,9 @@ mod presentation_rows {
         let flat = Curve3::ellipse(
             origin(),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-            iv0(1.0),
-            iv0(0.5),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(0.5)),
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            band(),
         )
         .expect("the half-ellipse");
         let straight = halves(true, 11, Some((flat, core::f64::consts::PI)));
@@ -21226,12 +21241,13 @@ mod presentation_rows {
             ends: [vertex(1), vertex(2)],
             uses: Vec::new(),
         };
-        let circle = |o, a, r: f64, u| rim(Curve3::circle(o, a, iv0(r), u));
+        let circle =
+            |o, a, r: f64, u| rim(Curve3::circle(o, a, geom_core::Size::fixture(iv0(r)), u));
         let ellipse = |o, a, su: f64, sv: f64, u| {
             rim(Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(o, a, u),
-                iv0(su),
-                iv0(sv),
+                geom_core::Size::fixture(iv0(su)),
+                geom_core::Size::fixture(iv0(sv)),
             )))
         };
         let (o, z, x, y) = (p(0., 0., 0.), v(0., 0., 1.), v(1., 0., 0.), v(0., 1., 0.));
@@ -21341,7 +21357,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(2.0), iv0(0.0), iv0(0.0)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (
@@ -23424,7 +23440,7 @@ mod presentation_rows {
                     Curve3::circle(
                         Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                        iv0(r),
+                        geom_core::Size::fixture(iv0(r)),
                         Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                     ),
                     (iv0(0.1), iv0(1.5)),
@@ -23561,7 +23577,7 @@ mod presentation_rows {
                 Curve3::circle(
                     origin(),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(r),
+                    geom_core::Size::fixture(iv0(r)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(0.2), iv0(1.4)),
@@ -23636,7 +23652,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(t.0), iv0(t.1)),
@@ -23822,10 +23838,9 @@ mod presentation_rows {
         let section = Curve3::ellipse(
             Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
             Vec3::new(iv0(0.0), iv0(-s / b2.sqrt()), iv0(1.0 / b2.sqrt())),
-            iv0(1.0),
-            iv0(b2.sqrt()),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(b2.sqrt())),
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            band(),
         )
         .expect("the node's ellipse");
         Rim {
@@ -24683,7 +24698,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(0.5), iv0(1.0)),
@@ -24704,10 +24719,9 @@ mod presentation_rows {
         let section = Curve3::ellipse(
             Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 - s * 1f64.sin())),
             Vec3::new(iv0(0.0), iv0(-s / b2.sqrt()), iv0(1.0 / b2.sqrt())),
-            iv0(1.0),
-            iv0(b2.sqrt()),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(b2.sqrt())),
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            band(),
         )
         .expect("the section's ellipse");
         let curve = Rim {
@@ -24805,7 +24819,7 @@ mod presentation_rows {
             l.origin = thin(l.origin);
         }
         if let Some((Curve3::Circle(c), _)) = &mut b.edges[1].arc {
-            *c = geom::Circle::new(c.frame(), iv0(r));
+            *c = geom::Circle::new(c.frame(), geom_core::Size::fixture(iv0(r)));
         }
         let local = Local {
             edges: vec![0, 1],
@@ -24834,7 +24848,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(0.5), iv0(1.0)),
@@ -25239,7 +25253,7 @@ mod presentation_rows {
             Curve3::circle(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-                iv0(1.0),
+                geom_core::Size::fixture(iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
             (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
@@ -25702,8 +25716,8 @@ mod presentation_rows {
                             Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                             Vec3::new(iv0(c), iv0(s), iv0(0.0)),
                         ),
-                        iv0(a),
-                        iv0(b),
+                        geom_core::Size::fixture(iv0(a)),
+                        geom_core::Size::fixture(iv0(b)),
                     )),
                     (iv0(0.0), iv0(TURN)),
                 )),
@@ -25775,8 +25789,8 @@ mod presentation_rows {
                             Vec3::new(iv0(0.0), iv0(-0.5 / norm), iv0(1.0 / norm)),
                             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                         ),
-                        iv0(1.0),
-                        iv0(norm),
+                        geom_core::Size::fixture(iv0(1.0)),
+                        geom_core::Size::fixture(iv0(norm)),
                     )),
                     n,
                 )),
@@ -26309,7 +26323,7 @@ mod presentation_rows {
             )
         };
         let rim = |f: geom::Frame<f64>, stated: bool| {
-            let c = Curve3::Circle(geom::Circle::new(f, 1.0));
+            let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
             Rim {
                 key: edge(1),
                 arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
@@ -26359,10 +26373,16 @@ mod presentation_rows {
             assert!(!one_conic(&a, &other), "{what} is another circle");
         }
         let wider = Rim {
-            stated: Some(Curve3::Circle(geom::Circle::new(frame(o, u, -v, -w), 2.0))),
+            stated: Some(Curve3::Circle(geom::Circle::new(
+                frame(o, u, -v, -w),
+                geom_core::Size::fixture(2.0),
+            ))),
             arc: Some((
-                Curve3::Circle(geom::Circle::new(frame(o, u, -v, -w), 2.0))
-                    .map_scalar(geom_core::lift::Embed),
+                Curve3::Circle(geom::Circle::new(
+                    frame(o, u, -v, -w),
+                    geom_core::Size::fixture(2.0),
+                ))
+                .map_scalar(geom_core::lift::Embed),
                 (iv0(0.0), iv0(1.0)),
             )),
             ..b.clone()
@@ -26398,9 +26418,21 @@ mod presentation_rows {
             Vec3::new(0.0, 0.0, 1.0),
         );
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
-        let near = geom::Ellipse::anchored(Point3::origin(), z, x, 100.0, 1.0);
+        let near = geom::Ellipse::anchored(
+            Point3::origin(),
+            z,
+            x,
+            geom_core::Size::fixture(100.0),
+            geom_core::Size::fixture(1.0),
+        );
         let off = 2f64.powi(-60);
-        let far = geom::Ellipse::anchored(Point3::new(off, 0.0, 0.0), z, x, 100.0, 1.0);
+        let far = geom::Ellipse::anchored(
+            Point3::new(off, 0.0, 0.0),
+            z,
+            x,
+            geom_core::Size::fixture(100.0),
+            geom_core::Size::fixture(1.0),
+        );
         assert!(
             one_stated_plane(&near.frame(), &far.frame()),
             "one frame at one derived centre: {:?} {:?}",
@@ -26424,8 +26456,16 @@ mod presentation_rows {
         let tilted_v = Vec3::new(y.x, y.y, y.z + 1e-17);
         assert!(
             !one_conic(
-                &rim(geom::Ellipse::new(frame(y), 2.0, 1.0)),
-                &rim(geom::Ellipse::new(frame(tilted_v), 2.0, 1.0))
+                &rim(geom::Ellipse::new(
+                    frame(y),
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0)
+                )),
+                &rim(geom::Ellipse::new(
+                    frame(tilted_v),
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0)
+                ))
             ),
             "v a rounding off is another ellipse"
         );
@@ -26459,8 +26499,8 @@ mod presentation_rows {
             Point3::new(0.3, -1.1, 2.9),
             Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
             Vec3::new(0.6, -0.8, 0.1),
-            0.75,
-            0.4,
+            geom_core::Size::fixture(0.75),
+            geom_core::Size::fixture(0.4),
         )
         .seamed_near(core::f64::consts::FRAC_PI_2)
     }
@@ -26585,19 +26625,37 @@ mod presentation_rows {
             Vec3::new(0.6, -0.8, 0.1),
         );
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
-        let e = geom::Ellipse::new(frame, 0.75, 0.4);
+        let e = geom::Ellipse::new(
+            frame,
+            geom_core::Size::fixture(0.75),
+            geom_core::Size::fixture(0.4),
+        );
         for (what, f) in [
             ("its seam a half turn on", frame.half_turned()),
             ("run back", frame.reversed()),
             ("both", frame.half_turned().reversed()),
         ] {
             assert!(
-                one_conic(&rim(e), &rim(geom::Ellipse::new(f, 0.75, 0.4))),
+                one_conic(
+                    &rim(e),
+                    &rim(geom::Ellipse::new(
+                        f,
+                        geom_core::Size::fixture(0.75),
+                        geom_core::Size::fixture(0.4)
+                    ))
+                ),
                 "{what}"
             );
         }
         assert!(
-            !one_conic(&rim(e), &rim(geom::Ellipse::new(frame, 0.4, 0.75))),
+            !one_conic(
+                &rim(e),
+                &rim(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(0.4),
+                    geom_core::Size::fixture(0.75)
+                ))
+            ),
             "the semi-axes exchanged and the vectors kept"
         );
         let (x, y, z) = (
@@ -26614,8 +26672,8 @@ mod presentation_rows {
                 geom::Frame::of_motion(
                     &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
                 ),
-                2.0,
-                1.0,
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(1.0),
             )
         };
         assert!(
@@ -26665,14 +26723,24 @@ mod presentation_rows {
         );
         assert!(!one_conic(&rim(e), &rim(q)), "a quarter turn, rounded");
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let on_grid = geom::Ellipse::anchored(Point3::new(2.0, 0.0, 0.0), z, x, 2.0, 1.0);
+        let on_grid = geom::Ellipse::anchored(
+            Point3::new(2.0, 0.0, 0.0),
+            z,
+            x,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        );
         let turned = on_grid.seamed_near(FRAC_PI_2);
         assert!(!stated(on_grid, turned), "a quarter turn, exact, as stated");
         assert!(
             !one_conic(&rim(on_grid), &rim(turned)),
             "a quarter turn, exact, by the lifts"
         );
-        let centred = geom::Ellipse::new(geom::Frame::new(Point3::origin(), z, x), 2.0, 1.0);
+        let centred = geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), z, x),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        );
         assert!(
             centred
                 .frame()
@@ -27061,7 +27129,7 @@ mod presentation_rows {
         let circle = Curve3::circle(
             Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 * v.sin())),
             ez(),
-            iv0(2.0 + 0.5 * v.cos()),
+            geom_core::Size::fixture(iv0(2.0 + 0.5 * v.cos())),
             ex(),
         );
         Rim {
@@ -27088,7 +27156,7 @@ mod presentation_rows {
         let circle = Curve3::circle(
             Point3::new(iv0(2.0 * u.cos()), iv0(2.0 * u.sin()), iv0(0.0)),
             Vec3::new(iv0(u.sin()), iv0(-u.cos()), iv0(0.0)),
-            iv0(0.5),
+            geom_core::Size::fixture(iv0(0.5)),
             Vec3::new(iv0(u.cos()), iv0(u.sin()), iv0(0.0)),
         );
         Rim {
@@ -28714,8 +28782,8 @@ mod presentation_rows {
         spline.edges[0].arc = Some((
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)), ez(), ex()),
-                iv0(1.0),
-                iv0(1.0),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(1.0)),
             )),
             (iv0(0.5), iv0(1.0)),
         ));
@@ -28798,7 +28866,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(c1), iv0(s1), iv0(0.5 + rho)),
                     Vec3::new(iv0(-s1), iv0(c1), iv0(0.0)),
-                    iv0(rho),
+                    geom_core::Size::fixture(iv0(rho)),
                     Vec3::new(iv0(c1), iv0(s1), iv0(0.0)),
                 ),
                 (iv0(-half), iv0(top)),
@@ -28889,8 +28957,8 @@ mod presentation_rows {
         b.edges[0].arc = Some((
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)), ez(), ex()),
-                iv0(1.0),
-                iv0(1.0),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(1.0)),
             )),
             (iv0(0.5), iv0(1.0)),
         ));
@@ -29117,7 +29185,7 @@ mod presentation_rows {
             stated: None,
             key: edge(10),
             arc: Some((
-                Curve3::circle(origin(), z, iv0(1.0), x),
+                Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
                 (iv0(0.0), iv0(core::f64::consts::PI)),
             )),
             ends: [vertex(1), vertex(2)],
@@ -29127,7 +29195,12 @@ mod presentation_rows {
             stated: None,
             key: edge(11),
             arc: Some((
-                Curve3::circle(Point3::new(iv0(0.8), iv0(0.0), iv0(0.0)), -z, iv0(0.2), x),
+                Curve3::circle(
+                    Point3::new(iv0(0.8), iv0(0.0), iv0(0.0)),
+                    -z,
+                    geom_core::Size::fixture(iv0(0.2)),
+                    x,
+                ),
                 (iv0(0.0), iv0(sweep)),
             )),
             ends: [vertex(1), vertex(3)],
@@ -29284,7 +29357,7 @@ mod presentation_rows {
                 Curve3::circle(
                     p((1.0 - re, 0.0)),
                     z(1.0),
-                    iv0(re),
+                    geom_core::Size::fixture(iv0(re)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(0.0), iv0(core::f64::consts::PI)),
@@ -29297,10 +29370,21 @@ mod presentation_rows {
             Vec3::new(iv0(o.u_ref.0), iv0(o.u_ref.1), iv0(0.0)),
         );
         let carrier = if o.a == o.b {
-            Curve3::circle(p(o.centre()), axis, iv0(o.a), u_ref)
+            Curve3::circle(
+                p(o.centre()),
+                axis,
+                geom_core::Size::fixture(iv0(o.a)),
+                u_ref,
+            )
         } else {
-            Curve3::ellipse(p(o.centre()), axis, iv0(o.a), iv0(o.b), u_ref, band())
-                .expect("the next conic")
+            Curve3::ellipse(
+                p(o.centre()),
+                axis,
+                geom_core::Size::fixture(iv0(o.a)),
+                geom_core::Size::fixture(iv0(o.b)),
+                u_ref,
+            )
+            .expect("the next conic")
         };
         let next = Rim {
             stated: None,
@@ -29832,7 +29916,7 @@ mod presentation_rows {
                 Curve3::circle(
                     origin(),
                     z,
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(q), iv0(core::f64::consts::PI)),
@@ -29847,7 +29931,7 @@ mod presentation_rows {
                 Curve3::circle(
                     p(vx / 2.0, vy / 2.0),
                     z,
-                    iv0(0.5),
+                    geom_core::Size::fixture(iv0(0.5)),
                     Vec3::new(iv0(vx), iv0(vy), iv0(0.0)),
                 ),
                 (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
@@ -30275,7 +30359,7 @@ mod presentation_rows {
             stated: None,
             key: edge(10),
             arc: Some((
-                Curve3::circle(origin(), axis, iv0(1.0), x),
+                Curve3::circle(origin(), axis, geom_core::Size::fixture(iv0(1.0)), x),
                 (iv0(span.0), iv0(span.1)),
             )),
             ends: ends.map(vertex),
@@ -30360,7 +30444,11 @@ mod presentation_rows {
             )
         };
         let pi = core::f64::consts::PI;
-        let over = rim(Curve3::circle(origin(), z, iv0(1.0), xd), (0.0, pi), [1, 2]);
+        let over = rim(
+            Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), xd),
+            (0.0, pi),
+            [1, 2],
+        );
         assert!(
             run(over.clone(), bx((-1.1, 1.1), (-0.1, 1.1))).is_none(),
             "an arc that turns back in the cell is no graph"
@@ -30374,7 +30462,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(1.0), iv0(1.0), iv0(0.0)),
                     z,
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     frame_x,
                 ),
                 span,
@@ -30398,7 +30486,7 @@ mod presentation_rows {
         assert!(
             run(
                 rim(
-                    Curve3::circle(origin(), z, wide, xd),
+                    Curve3::circle(origin(), z, geom_core::Size::fixture(wide), xd),
                     (0.0, pi / 2.0),
                     [1, 2]
                 ),
@@ -30409,7 +30497,11 @@ mod presentation_rows {
         );
         assert!(
             run(
-                rim(Curve3::circle(origin(), z, wide, xd), (0.0, pi), [1, 2]),
+                rim(
+                    Curve3::circle(origin(), z, geom_core::Size::fixture(wide), xd),
+                    (0.0, pi),
+                    [1, 2]
+                ),
                 bx((-1.1, 1.1), (-0.1, 1.1))
             )
             .is_none(),
@@ -30418,7 +30510,7 @@ mod presentation_rows {
         assert!(
             run(
                 rim(
-                    Curve3::circle(origin(), z, iv0(1.0), xd),
+                    Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), xd),
                     (0.0, pi / 2.0),
                     [1, 2]
                 ),
@@ -30478,7 +30570,7 @@ mod presentation_rows {
                     Curve3::circle(
                         origin(),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                        radius,
+                        geom_core::Size::fixture(radius),
                         Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                     ),
                     (iv0(span.0), iv0(span.1)),
@@ -31037,7 +31129,7 @@ mod presentation_rows {
             Curve3::circle(
                 p3(0.0, 0.0, s2),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                iv0(s2),
+                geom_core::Size::fixture(iv0(s2)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
             (iv0(0.0), iv0(1.5 * pi)),
@@ -31172,7 +31264,7 @@ mod presentation_rows {
             Curve3::circle(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(s2)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                iv0(s2),
+                geom_core::Size::fixture(iv0(s2)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
             (iv0(0.0), iv0(TURN)),
@@ -31304,7 +31396,7 @@ mod presentation_rows {
             Curve3::circle(
                 p3(0.0, 0.0, s2),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(m)),
-                iv0(s2),
+                geom_core::Size::fixture(iv0(s2)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
             (iv0(0.0), iv0(1.5 * pi)),
@@ -31901,7 +31993,7 @@ mod posed_rows {
         Rim {
             key: edge(n),
             arc: Some((
-                Curve3::circle(centre, axis, iv0(radius), u_ref),
+                Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(radius)), u_ref),
                 (iv0(span.0), iv0(span.1)),
             )),
             stated: None,
@@ -33076,7 +33168,7 @@ mod posed_rows {
             Curve3::circle(
                 c.frame().origin(),
                 c.frame().axis(),
-                c.radius() + iv0(1e-9),
+                geom_core::Size::fixture(c.radius() + iv0(1e-9)),
                 c.frame().u_ref(),
             ),
             span,
@@ -35209,7 +35301,7 @@ mod margin_reach_rows {
             arc: Some((
                 Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(pa([0.0; 3]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
-                    Interval::from_bounds(r - slack, r + slack),
+                    geom_core::Size::fixture(Interval::from_bounds(r - slack, r + slack)),
                 )),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -35280,7 +35372,7 @@ mod margin_reach_rows {
         rim.arc = Some((
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(pa([0.0, 0.0, z]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
-                iv0(r),
+                geom_core::Size::fixture(iv0(r)),
             )),
             (iv0(0.0), iv0(core::f64::consts::TAU)),
         ));
@@ -35381,7 +35473,7 @@ mod margin_reach_rows {
                     va([0.0, 0.0, 1.0]),
                     va([1.0, 0.0, 0.0]),
                 ),
-                iv0(1.0),
+                geom_core::Size::fixture(iv0(1.0)),
             )),
             (iv0(0.0), iv0(TAU)),
         ));
@@ -35975,7 +36067,7 @@ mod focal_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(lo.1 * c)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(lo.1 * s),
+                    geom_core::Size::fixture(iv0(lo.1 * s)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(lo.0), iv0(hi.0)),
@@ -36304,7 +36396,7 @@ mod focal_rows {
             edges: vec![
                 bare(
                     edge(20),
-                    Curve3::circle(centre, z, iv0(rho), x),
+                    Curve3::circle(centre, z, geom_core::Size::fixture(iv0(rho)), x),
                     (iv0(0.3), iv0(corner.0)),
                     [2, 1],
                 ),

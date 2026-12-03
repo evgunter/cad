@@ -115,7 +115,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     let start = u_ref() * U1.cos() + w * U1.sin();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(Point3::origin() + axis() * v, -axis(), 1.0, start),
+        carrier: Curve3::circle(
+            Point3::origin() + axis() * v,
+            -axis(),
+            geom_core::Size::fixture(1.0),
+            start,
+        ),
         param_start: 0.0,
         param_end: U1 - U0,
     }
@@ -125,7 +130,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
 fn rim_fwd(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(Point3::origin() + axis() * v, axis(), 1.0, u_ref()),
+        carrier: Curve3::circle(
+            Point3::origin() + axis() * v,
+            axis(),
+            geom_core::Size::fixture(1.0),
+            u_ref(),
+        ),
         param_start: U0,
         param_end: U1,
     }

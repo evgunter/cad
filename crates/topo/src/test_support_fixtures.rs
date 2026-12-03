@@ -205,7 +205,12 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(p(0.0, 0.0, z), unit_z, f(r), unit_x),
+        carrier: Curve3::circle(
+            p(0.0, 0.0, z),
+            unit_z,
+            geom_core::Size::fixture(f(r)),
+            unit_x,
+        ),
         param_start: f(u0),
         param_end: f(u0 + PI),
     };
@@ -277,7 +282,12 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        ),
         param_start: u0,
         param_end: u0 + PI,
     };
@@ -1201,7 +1211,12 @@ pub fn plant_disc_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
         .mev_line(MevSite::Fan { he1: at, he2: at }, center + x * radius, tol)
         .unwrap();
     let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    let carrier = Curve3::circle(center, Vec3::new(T::zero(), T::zero(), T::one()), radius, x);
+    let carrier = Curve3::circle(
+        center,
+        Vec3::new(T::zero(), T::zero(), T::one()),
+        geom_core::Size::fixture(radius),
+        x,
+    );
     let spec =
         EdgeCurveSpec::arc_of_circle(carrier, T::zero(), T::from_f64(core::f64::consts::TAU))
             .unwrap();
@@ -1633,7 +1648,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let carrier = Curve3::circle(
             centre,
             axis.map(T::from_f64),
-            T::from_f64(frame.radius),
+            geom_core::Size::fixture(T::from_f64(frame.radius)),
             seam.map(T::from_f64),
         );
         EdgeCurveSpec {
@@ -1664,8 +1679,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         });
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(origin, normal, u_ref),
-            frame.radius * reach,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius * reach),
+            geom_core::Size::fixture(frame.radius),
         ));
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
@@ -1832,7 +1847,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(wall, plane),
             selector: geom_brep::CurveSelector::Witness(at(-radius, h)),
         },
-        carrier: Curve3::circle(at(0.0, h), -z, c(radius), x),
+        carrier: Curve3::circle(at(0.0, h), -z, geom_core::Size::fixture(c(radius)), x),
         param_start: c(0.0),
         param_end: c(core::f64::consts::TAU),
     };
@@ -1986,7 +2001,7 @@ pub fn cyl_arc_at(v: f64, u0: f64, u1: f64) -> EdgeCurveSpec<f64> {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, v),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     EdgeCurveSpec::arc_of_circle(carrier, u0, u1).unwrap()
@@ -2201,8 +2216,8 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
             Vec3::new(f(-s), zero, f(c)),
             Vec3::new(f(c), zero, f(s)),
         ),
-        f(1.0 / c),
-        one,
+        geom_core::Size::fixture(f(1.0 / c)),
+        geom_core::Size::fixture(one),
     ));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(carrier.eval(f(t0)), true).unwrap();
@@ -2321,7 +2336,12 @@ pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// along `-y` from the carrier's end. Returns the body, the cap face, and
 /// the carrier's end at `π`.
 pub fn half_disc_cap(off: f64, tol: Tol) -> (Body<f64>, FaceKey, Point3<f64>) {
-    let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let carrier = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let span = (0.0, core::f64::consts::PI);
     let end = carrier.eval(span.1);
     let (body, cap) = arc_cap(carrier, span, -Vec3::unit_y() * off, tol);
