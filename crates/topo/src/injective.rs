@@ -8220,7 +8220,10 @@ fn graph_read(
     let (b0, b1) = other.of(cell);
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
-    let mut all = runs(p, surface, (a0, a1))?;
+    let mut all = runs(p, surface, (a0, a1)).or_else(|| {
+        tmp_fail("runs");
+        None
+    })?;
     let nearest = |g: Interval| {
         if periodic(surface, other) {
             wrap(g, geom::mid_param(b0, b1))
@@ -8231,7 +8234,11 @@ fn graph_read(
     let reaches: Vec<Interval> = all
         .iter()
         .map(|run| run_reach(p, run, other).map(nearest))
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .or_else(|| {
+            tmp_fail("reaches");
+            None
+        })?;
     // The run read is the one nearest the cell on the other axis, which
     // need not meet it: `R` spans the gap between them, so a cell the
     // curve passes beside without crossing is read as one it crosses.
@@ -8252,18 +8259,32 @@ fn graph_read(
     let (chosen, _) = reaches
         .iter()
         .enumerate()
-        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))?;
+        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))
+        .or_else(|| {
+            tmp_fail("chosen");
+            None
+        })?;
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
-    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band)?;
-    let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
+    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band).or_else(|| {
+        tmp_fail("monotone_run");
+        None
+    })?;
+    let (ta, tb) = narrowed(p, &run, rising, (a0, a1)).or_else(|| {
+        tmp_fail("narrowed");
+        None
+    })?;
     // Step 2: `R`, and nothing in it on the curve's far side.
-    let g = sliced(p.chart, other, (ta, tb)).map(nearest)?;
+    let g = sliced(p.chart, other, (ta, tb)).map(nearest).or_else(|| {
+        tmp_fail("sliced");
+        None
+    })?;
     // `f64::min` passes over a NaN, so a poisoned `g` is refused here,
     // before it can read as the cell's own range.
     if !Real::is_bounded(g) {
+        tmp_fail("unbounded");
         return None;
     }
     // `R` over the range `rb` on the other axis, where nothing is in it
@@ -8271,9 +8292,11 @@ fn graph_read(
     let clear = |rb: (f64, f64)| {
         // One axis, not [`wraps`]: `R` is grown across the columns alone.
         if periodic(surface, other) && whole_turn(rb.0, rb.1) {
+            tmp_fail("turn");
             return None;
         }
         if !apart(rb, &others, periodic(surface, other)) {
+            tmp_fail("apart");
             return None;
         }
         let (x, y) = match column {
@@ -8288,7 +8311,10 @@ fn graph_read(
         beside_of(piece, ei, through.map(|th| th.corner.other), &local).map(|w| (x, y, w))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
-    let (x, y, beside) = clear(rb)?;
+    let (x, y, beside) = clear(rb).or_else(|| {
+        tmp_fail("clear");
+        None
+    })?;
     // Step 3: the face's side.
     let above = piece
         .boundary
@@ -8304,6 +8330,7 @@ fn graph_read(
         above,
     };
     if !beside.iter().all(|&w| graph_beside(piece, &read, w)) {
+        tmp_fail("beside");
         return None;
     }
     if let Some(th) = through {
@@ -10107,6 +10134,15 @@ mod tmp_meas {
 }
 fn tmp_on() -> bool {
     tmp_meas::on()
+}
+fn tmp_fail(what: &str) {
+    if tmp_on() {
+        tmp_meas::WALLS.with(|n| {
+            let mut n = n.borrow_mut();
+            n.push_str(" graph:");
+            n.push_str(what);
+        });
+    }
 }
 fn tmp_reset() {
     tmp_meas::WALLS.with(|n| n.borrow_mut().clear());
