@@ -2,11 +2,12 @@
 id: curved-presentation-reads-plane-and-cylinder-images-only
 kind: issue
 title: The curved presentation reads a harmonic image on a plane or a cylinder only, so a Projected image (a hyperbola or parabola section of a cone), a Villarceau circle, a non-coordinate harmonic image on a torus, and a spiric, fitted or general image still refuse at depth 0
-status: dispatched
+status: closed
 opened: 2026-10-29
 priority: P0
 cost: H
-branch: embedchart/chart-image
+closed: 2026-12-03
+pr: 8050
 ---
 
 ## Finding
@@ -230,3 +231,13 @@ Not put to Ev: the designers agree and the answer elaborates ratified text witho
 **Not put to Ev, my call.** The designers agree, and no ratified text changes: DESIGN and the crate pages are silent on reading past a span, and this elaborates the "Decided" section above. It is reversible, since the fold-back adds a reading and removes none. The alternative was an `[ev]` PR holding a P0 for an agreed answer. Ev reviews it retroactively from this section and the log.
 
 **Built by** `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it` (unit `embedchart/fold-back`).
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+PR 8050 (`embedchart/chart-image`, merged at head `eea8d9b606`) builds the decided design. A curved presentation reads the face's own lifted chart row (`ChartCurve` over `Arc<Pcurve<Interval>>`): its enclosures come from `chart_box`, and its rates from `Pcurve::rate_box` in `geom_brep`. Projected, spiric-cap, fitted and general rows are presented by their enclosures (`Form::Row`), and a closed row that is not a closed form is read across the lift's joint (`ChartCurve::deck`/`wind`).
+
+The residue is on its own rows:
+- **The cone cavities**: a corner reading a row past its end, decided above. Row `a-corner-of-a-row-with-no-form-past-its-end-refuses-where-the-boundary-reads-it`, unit `embedchart/fold-back`.
+- **A cone's hyperbola or parabola section** is minted as a projected row while it is an exact conic: `work/embedcone/`, P2.
+- **The plane image** is rebuilt per cell: `work/embedchart/`, P2.
+- **The geom-brep / certificate double spelling, re-scoped to its residue**: `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate` (P1, standing alone).
