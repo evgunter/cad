@@ -248,3 +248,9 @@ ratified text, so the orchestrator adopted them rather than opening an
   - the pair is fair.
 
   The model-compare row is the PR's last commit (`c459a60217`). The implementer half is excluded as interrupted by the container restart. Merging waits for hosted CI, which is backlogged; per the 7918 lesson, no merge without it this time.
+
+- 2026-12-03: **PR 7941 merged** (641b6f38f1) on hosted CI at 656af9be7e. That run was green apart from main's tracked reds: halfcap tier_gate, offer_rows, square_search, the cone ruled_region row, the cylinder-prism row at 1e-12, and tools' baseline_census. Two CI fix passes came after the row's first commit:
+  - The first fixed dead code that had become test-only behind the gate's cfg and two broken doc links inherited from main. It also confirmed three slow reds are main's.
+  - The second fixed the binding census for three new variants. A compound `Bounds` bound was restructured as a per-scalar `ConstructionFacts` trait, not allowlisted. Main's PR 8036 `ring_drum` was moved to construction state. This pass was interrupted by a container restart and resumed on the same arm.
+
+  The model-compare row was the PR's last commit. Lesson: the lane's "all gates pass" loop misreported a failing gate, so a gate claim should be checked by running that gate on its own. The U2 lane is stood down. U1 (PR 7924) still waits on Ev's recourse ruling.
