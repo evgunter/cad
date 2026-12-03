@@ -11,3 +11,17 @@ test alone, binary run directly.
   refusing) and `TMPHULL` (the hull outside the cleared columns) never print.
 - `embedchart-fold-back-fix/mutants/`: the mutant script, its runner, and the summary over
   the `injective::` rows (333 at the head).
+
+## On main `81470fda78` (8049's sphere corner merged)
+
+- `tour-merged-{before,after}.txt`: before = `TMP_PR8050` (main's refusal of a corner of a stops
+  row), after = this head. Every `WALK` line identical, 82 of 85 hold, no stops corner read.
+- `sphere/`: 8049's reviewer list (`sphere-tests.txt`, 462 `sweep::all` tests), door on, 300 s
+  cap, 3 at a time, at `5c45672d85`. Crosses 8 asks at both. No verdict moved in any ask both
+  sides reached (`sphere_face_flips` draws its seed per run). 36 tests read a stops corner; the
+  hull-outside refusal fired in 10 (fixed at `5aa5173894`, the cell widened to `O`'s end).
+- `sphere2/`: the 36 and every test that differed (`rerun2.txt`, 44), at `5aa5173894`, before and
+  after run as pairs, 400 s cap: no verdict moved, the hull and guard never fire. Under the door
+  some cost more (the door's own walk certifies more cells before the same refusal); without the
+  door (`notimes.sh`) the four that crossed the cap cost the same before and after: 30/30 s,
+  76/76 s, 134/130 s, 71/72 s.

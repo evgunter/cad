@@ -1,0 +1,9 @@
+
+running 1 test
+TMPGATE test=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_its_cavity_read_in_its_caps_poses door=validate f64 solid=SolidKey(1v1) faces=3 verdict=Embedded receipt=CellReceipt { candidates: 6, discharged: 85, violated: 0, within: 0, refused: 0, splits: 79, outside: 2, certified: 42, by_kind: 3, abandoned: 0 } ms=165
+[selfx] the two-arc lune's hollow: Holds CellReceipt { candidates: 32, discharged: 1250, violated: 0, within: 0, refused: 0, splits: 1218, outside: 421, certified: 118, by_kind: 8, abandoned: 0 } DischargeWidths { widest: Some(1.0392304845413265), narrowest: Some(0.05303300858899106), deepest: 18 } touching pairs = 12
+test self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_its_cavity_read_in_its_caps_poses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 1.38s
+
+rc=0 secs=2

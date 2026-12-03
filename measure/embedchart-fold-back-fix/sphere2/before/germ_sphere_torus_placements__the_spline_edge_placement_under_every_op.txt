@@ -1,0 +1,24 @@
+
+running 1 test
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 474, violated: 0, within: 0, refused: 0, splits: 471, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=144
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded receipt=CellReceipt { candidates: 3, discharged: 474, violated: 0, within: 0, refused: 0, splits: 471, outside: 0, certified: 96, by_kind: 2, abandoned: 0 } ms=186
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=1 verdict=Embedded receipt=CellReceipt { candidates: 1, discharged: 1, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 0, by_kind: 1, abandoned: 0 } ms=0
+TMPREFUSE site=refuse depth=3 r=Uncertified { a: FaceKey(8v3), b: FaceKey(10v1), shared: Edge(EdgeKey(5v3)), arm: Departure }
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(10v1), shared: Edge(EdgeKey(5v3)), arm: Departure }) receipt=CellReceipt { candidates: 10, discharged: 11, violated: 0, within: 0, refused: 1, splits: 63, outside: 0, certified: 2, by_kind: 4, abandoned: 61 } ms=11438
+test germ_sphere_torus_placements::the_spline_edge_placement_under_every_op has been running for over 60 seconds
+TMPREFUSE site=refuse depth=1 r=Uncertified { a: FaceKey(2v3), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure }
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure }) receipt=CellReceipt { candidates: 28, discharged: 7, violated: 0, within: 0, refused: 1, splits: 21, outside: 0, certified: 0, by_kind: 7, abandoned: 41 } ms=37445
+TMPREFUSE site=refuse depth=3 r=Uncertified { a: FaceKey(8v3), b: FaceKey(10v1), shared: Edge(EdgeKey(5v3)), arm: Departure }
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(10v1), shared: Edge(EdgeKey(5v3)), arm: Departure }) receipt=CellReceipt { candidates: 15, discharged: 16, violated: 0, within: 0, refused: 1, splits: 121, outside: 0, certified: 3, by_kind: 5, abandoned: 119 } ms=16201
+TMPREFUSE site=refuse depth=3 r=Uncertified { a: FaceKey(4v5), b: FaceKey(7v3), shared: Edge(EdgeKey(7v7)), arm: Departure }
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Refused(Uncertified { a: FaceKey(4v5), b: FaceKey(7v3), shared: Edge(EdgeKey(7v7)), arm: Departure }) receipt=CellReceipt { candidates: 10, discharged: 12, violated: 0, within: 0, refused: 1, splits: 56, outside: 0, certified: 3, by_kind: 4, abandoned: 53 } ms=10767
+TMPREFUSE site=refuse depth=1 r=Uncertified { a: FaceKey(1v9), b: FaceKey(2v3), shared: Edge(EdgeKey(13v3)), arm: Departure }
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=7 verdict=Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(2v3), shared: Edge(EdgeKey(13v3)), arm: Departure }) receipt=CellReceipt { candidates: 28, discharged: 7, violated: 0, within: 0, refused: 1, splits: 21, outside: 0, certified: 0, by_kind: 7, abandoned: 41 } ms=9237
+TMPREFUSE site=refuse depth=1 r=Uncertified { a: FaceKey(2v1), b: FaceKey(3v7), shared: Edge(EdgeKey(6v5)), arm: Departure }
+TMPGATE test=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v7), shared: Edge(EdgeKey(6v5)), arm: Departure }) receipt=CellReceipt { candidates: 21, discharged: 6, violated: 0, within: 0, refused: 1, splits: 15, outside: 0, certified: 0, by_kind: 6, abandoned: 29 } ms=1316
+test germ_sphere_torus_placements::the_spline_edge_placement_under_every_op ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4213 filtered out; finished in 174.77s
+
+rc=0 secs=175
