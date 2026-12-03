@@ -60,3 +60,11 @@ Measured on `embedcorner/short-other-edge-measure` (census door,
   at `7v1` and the line `19v1` at `14v1`; on the cylinder the parallel
   `7v1` at `7v1` and the ellipse `23v1` at `14v1`. The same with plane
   `2v1` × cylinder `10v3` across the line `4v1` (1.63e-4).
+- The same test, a second solid: before the short-other-edge unit it
+  refused at plane `3v1` × torus `4v1` (the shared circle `6v1`, the
+  short line `13v1` at `3v1`, the line `18v3` leaving `13v1`'s far end
+  `9v1`). That cell is read now. The solid now refuses at plane `3v1` ×
+  plane `8v3`, both `Local` at the last arm, depth 40: the line `13v1`
+  (1.9e-4 long) shared between `3v1` and `9v1`, both in the cell. On
+  `3v1` the circle `6v1` is at `3v1` and the line `18v3` at `9v1`; on
+  `8v3` the circle `3v1` is at `3v1` and the line `25v1` at `9v1`.
