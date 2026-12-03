@@ -149,10 +149,6 @@ pub enum TraceStepFault {
     /// The face has no cover to lever the piece's decisions over
     /// ([`topo::FaceUncovered`]).
     Uncovered(topo::FaceUncovered),
-    /// The arc's radius, the pen's distance from its centre, is no size
-    /// ([`geom_core::Size`]'s mint): the pen on the centre, or a distance
-    /// past what a length holds.
-    ArcRadius(geom_core::SizeRefusal),
 }
 
 impl core::fmt::Display for TraceRefusal {
@@ -272,14 +268,6 @@ impl core::fmt::Display for TraceStepFault {
             TraceStepFault::Uncovered(why) => {
                 write!(f, "the face's region cannot be bounded: {why}")?;
                 "rebuild the face from finite, certified geometry"
-            }
-            TraceStepFault::ArcRadius(geom_core::SizeRefusal::Zero { .. }) => {
-                f.write_str("the arc's pen stands on its centre, so it has no radius")?;
-                "draw the arc from a pen off its centre"
-            }
-            TraceStepFault::ArcRadius(refusal) => {
-                write!(f, "the arc's radius is not a finite length ({refusal})")?;
-                "draw the arc from a pen a finite distance off its centre"
             }
         };
         write!(f, ". {}", Recourse(recourse))
@@ -696,7 +684,6 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
     let surface = traced(face, band)?;
     let radial = pen - centre;
-    let radius = geom_core::Size::new(radial.norm()).map_err(TraceStepFault::ArcRadius)?;
     let up = match winding {
         ArcSweep::Ccw => T::one(),
         ArcSweep::Cw => T::zero() - T::one(),
@@ -705,10 +692,10 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let circle = (
         map.transform_point(lift(centre)),
         map.transform_vec(Vec3::new(T::zero(), T::zero(), up)),
-        radius,
         // The seam is the radial as drawn, not its direction: the
         // kernel decides it a direction where it mints the circle's
-        // frame, so a pen on the centre refuses there.
+        // frame, so a pen on the centre refuses there, and mints the
+        // radius from its length after the frame.
         map.transform_vec(lift_vec(radial)),
     );
     let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))

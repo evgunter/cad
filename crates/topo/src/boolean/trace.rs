@@ -461,25 +461,46 @@ fn circle_frame<T: Decide>(
 }
 
 /// **The crossings of the circle about `center` in the plane normal to
-/// `axis`, of `radius`, starting at `center + radius·u_ref` and turning
-/// right-handed about `axis`, with `surface`, up to the crossing the
-/// piece takes** ([`taken_over`]): each strictly past the start and short
-/// of a whole turn on, nearest first, the whole turn read for where they
-/// are, and each crossing levered at its read arc's reach from it.
-/// `axis` and `u_ref` are unit and orthogonal; a `taken` that takes none
-/// reads the whole turn's crossings.
+/// `axis`, starting at `center + radial` and turning right-handed about
+/// `axis`, with `surface`, up to the crossing the piece takes**
+/// ([`taken_over`]): each strictly past the start and short of a whole
+/// turn on, nearest first, the whole turn read for where they are, and
+/// each crossing levered at its read arc's reach from it. `radial` is
+/// square to `axis`, and its length is the radius. A `taken` that takes
+/// none reads the whole turn's crossings.
+///
+/// The frame is decided first ([`circle_frame`]), so a seam on the
+/// centre, or one whose length the format cannot square, refuses there,
+/// as no frame. The radius is minted after it ([`geom_core::Size::new`])
+/// as `radial`'s reach along the seam the frame decided, `radial · û`:
+/// in the plane, whatever part of `radial` lies along the axis.
 ///
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
+///
+/// # Panics
+///
+/// Where the radius's mint refuses: the frame decided `radial`'s part
+/// in the plane a finite direction whose square neither overflows nor
+/// underflows, and `radial · û` is that part's length, so it is finite
+/// and positive at a point, and an enclosure of it reaches zero
+/// throughout only if the frame's decision did not hold. A refusal is a
+/// kernel defect.
 pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
-    (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, geom_core::Size<T>, Vec3<T>),
+    (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
-    let frame = circle_frame((center, axis, u_ref), band)?;
+    let frame = circle_frame((center, axis, radial), band)?;
+    let radius = geom_core::Size::new(radial.dot(frame.u_ref())).unwrap_or_else(|refusal| {
+        panic!(
+            "circle_crossings_to: the seam the frame decided a direction reaches no size \
+             along it ({refusal}): the frame refuses a seam it cannot square"
+        )
+    });
     let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
     let tau = geom::conic_period::<T>().length();
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));

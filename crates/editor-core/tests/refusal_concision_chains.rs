@@ -946,7 +946,7 @@ mod kernel {
         /// `TraceStepFault`'s arms, for the `Trace/` rows.
         pub(super) const TRACE_STEP_FAULT: TraceStepFault = [
             Undrawn, Unevaluated, NoSuchFace, NoPen, NoHeading, NotARun, OffTrace, NoTrace, NoSuchCrossing,
-            NoTangent, Unreached, Carrier, Uncovered, ArcRadius,
+            NoTangent, Unreached, Carrier, Uncovered,
         ];
     }
 
@@ -5082,10 +5082,6 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
             })),
         ),
         ("Uncovered", F::Uncovered(uncovered_face())),
-        (
-            "ArcRadius",
-            F::ArcRadius(geom_core::Size::new(0.0).unwrap_err()),
-        ),
     ];
     faults
         .into_iter()

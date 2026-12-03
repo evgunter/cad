@@ -588,7 +588,9 @@ impl<T: Decide> SurfaceCurve<T> {
                     Band::rounding(),
                 ) {
                     Ok(Sign::Positive | Sign::Negative) => {}
-                    Ok(Sign::Zero) => return Err(FamilyRefusal::PointCircle { family: "parallel" }),
+                    Ok(Sign::Zero) => {
+                        return Err(FamilyRefusal::PointCircle { family: "parallel" });
+                    }
                     Err(diag) => {
                         return Err(FamilyRefusal::Escalated {
                             family: "parallel",
@@ -1743,7 +1745,10 @@ mod tests {
         let apex = 0.5_f64.acos();
         let past = SurfaceCurve::parallel(&on(&lemon), Point2::new(0.4, apex + 4e-16), true);
         assert!(
-            matches!(&past, Err(FamilyRefusal::PointCircle { family: "parallel" })),
+            matches!(
+                &past,
+                Err(FamilyRefusal::PointCircle { family: "parallel" })
+            ),
             "a lemon's parallel a hair past its apex is the apex's point: {}",
             told(&past)
         );
@@ -1753,7 +1758,10 @@ mod tests {
                 family: "parallel",
                 diag,
             }) => assert_eq!(diag.predicate, Some("on_surface_parallel_radius")),
-            _ => panic!("a lemon's parallel between the band's ends escalates: {}", told(&open)),
+            _ => panic!(
+                "a lemon's parallel between the band's ends escalates: {}",
+                told(&open)
+            ),
         }
         let off = SurfaceCurve::parallel(&on(&lemon), Point2::new(0.4, apex + 0.1), true);
         assert!(

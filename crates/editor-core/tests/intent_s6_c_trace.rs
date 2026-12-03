@@ -21,6 +21,7 @@ use editor_core::{
 };
 use geom::SurfaceKind;
 use geom_core::Tol;
+use topo::boolean::trace::TraceFault;
 
 pub(crate) fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -1326,34 +1327,26 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
     near(corner[1], (0.25_f64 - 1.0 / 64.0).sqrt(), "the arc's end y");
 }
 
-/// **An arc whose pen stands on its centre refuses at its radius**:
-/// about `(2, 0)` from `(2, 0)` it has no radius, which the size's mint
-/// refuses before any circle is built, and the trace refuses typed at the
-/// arc's step (`TraceStepFault::ArcRadius`, a zero), in one sentence and
-/// one recourse.
+/// **An arc whose pen stands on its centre refuses at its frame**:
+/// about `(2, 0)` from `(2, 0)` its seam has no direction, which the
+/// circle's frame decides before any radius is minted, and the trace
+/// refuses typed at the arc's step (`TraceFault::Frame`, the seam
+/// degenerate), in one sentence and one recourse.
 #[test]
-fn an_arc_from_its_own_centre_refuses_at_its_radius() {
+fn an_arc_from_its_own_centre_refuses_at_its_frame() {
     let (doc, cylinder) = cylinder(RADIUS, None);
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
-    let steps = vec![
-        ProgramStep::At(len2([2.0, 0.0])),
-        ProgramStep::ArcTo(editor_core::ProgramArcData::Center {
-            c: len2([2.0, 0.0]),
-            winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::OnTrace {
-                face: 0,
-                crossing: TraceCrossing::first(TracePassage::Enter),
-            },
-        }),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ];
+    let steps = arc_from([2.0, 0.0], [2.0, 0.0]);
     let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
     let refusal = trace_refusal(&eval(&doc), profile);
     assert!(
         matches!(
             &refusal.fault,
-            TraceStepFault::ArcRadius(geom_core::SizeRefusal::Zero { .. })
+            TraceStepFault::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Degenerate,
+            }))
         ),
         "{refusal}"
     );
@@ -1362,20 +1355,13 @@ fn an_arc_from_its_own_centre_refuses_at_its_radius() {
     assert!(said.contains("pen stands on its centre"), "{said}");
 }
 
-/// **An arc whose pen lies past the range from its centre refuses at
-/// its radius**: about `(−1.7e308, 0)` from `(1.7e308, 0)` the pen's
-/// distance from the centre is no finite length, which the size's mint
-/// refuses typed (`TraceStepFault::ArcRadius`, unbounded) before any
-/// circle is built, where `Circle::new` panicked.
-#[test]
-fn an_arc_past_the_range_refuses_at_its_radius() {
-    let (doc, cylinder) = cylinder(RADIUS, None);
-    let ev = eval(&doc);
-    let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
-    let steps = vec![
-        ProgramStep::At(len2([1.7e308, 0.0])),
+/// The steps of an arc about `centre` from `pen` onto the first entry
+/// of the face's trace, closed back to the start.
+fn arc_from(pen: [f64; 2], centre: [f64; 2]) -> Vec<ProgramStep<Formula>> {
+    vec![
+        ProgramStep::At(len2(pen)),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Center {
-            c: len2([-1.7e308, 0.0]),
+            c: len2(centre),
             winding: profile::ArcSweep::Ccw,
             target: ProgramTarget::OnTrace {
                 face: 0,
@@ -1383,16 +1369,47 @@ fn an_arc_past_the_range_refuses_at_its_radius() {
             },
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
-    ];
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
-    let refusal = trace_refusal(&eval(&doc), profile);
-    assert!(
-        matches!(
-            &refusal.fault,
-            TraceStepFault::ArcRadius(geom_core::SizeRefusal::Unbounded { .. })
-        ),
-        "{refusal}"
-    );
+    ]
+}
+
+/// **An arc whose pen lies past the range from its centre refuses at
+/// its frame**: about `(−1.7e308, 0)` from `(1.7e308, 0)` the drawn
+/// radial is not finite, and about the origin from `(1.5e308, 0)` its
+/// square is not, so the circle's frame refuses its seam
+/// (`TraceFault::Frame`, a length not finite) before any radius is
+/// minted, where `Circle::new` panicked; in one sentence and one
+/// recourse.
+#[test]
+fn an_arc_past_the_range_refuses_at_its_frame() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let ev = eval(&doc);
+    let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
+    for (pen, centre) in [
+        ([1.7e308, 0.0], [-1.7e308, 0.0]),
+        ([1.5e308, 0.0], [0.0, 0.0]),
+    ] {
+        let (doc, profile) = drawn_on(
+            doc.clone(),
+            cylinder,
+            &editor_core::Frame::IDENTITY,
+            wall.clone(),
+            arc_from(pen, centre),
+        );
+        let refusal = trace_refusal(&eval(&doc), profile);
+        assert!(
+            matches!(
+                &refusal.fault,
+                TraceStepFault::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::V,
+                    error: geom_core::UnitVec3Error::NonFiniteLength,
+                }))
+            ),
+            "{refusal}"
+        );
+        let said = refusal.fault.to_string();
+        assert_eq!(said.matches("Recourse").count(), 1, "one recourse: {said}");
+        assert!(said.contains("not a finite length"), "{said}");
+    }
 }
 
 /// **A line runs onto a planar face's trace**: the cylinder's top cap,
