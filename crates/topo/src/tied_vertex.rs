@@ -184,6 +184,7 @@ pub(crate) fn read_tie<T: Decide>(
             parting: square,
             arm,
             horn: None,
+            edges: [x.edge, y.edge],
         });
     };
     let left = normal.cross(x.dir);
@@ -200,6 +201,7 @@ pub(crate) fn read_tie<T: Decide>(
         parting: square,
         arm,
         horn: Some((face, end)),
+        edges: [x.edge, y.edge],
     })
 }
 

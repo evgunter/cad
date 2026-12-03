@@ -553,7 +553,23 @@ impl Facts {
             singular: kept.singular(face).iter().copied().collect(),
             tied: vertices
                 .keys()
-                .filter(|&&v| !kept.ties(v).is_empty())
+                .filter(|&&v| {
+                    if std::env::var_os("TMP_RULE_A").is_none() {
+                        return !kept.ties(v).is_empty();
+                    }
+                    kept.ties(v).iter().any(|t| {
+                        let turn = |e| match kept.class(e) {
+                            Some(crate::EdgeClass::Crease(c)) => Some(c),
+                            _ => None,
+                        };
+                        let parted = matches!(t.horn, Some((_, geom_brep::WedgeEnd::Cusp)))
+                            && matches!(
+                                (turn(t.edges[0]), turn(t.edges[1])),
+                                (Some(a), Some(b)) if a != b
+                            );
+                        !parted
+                    })
+                })
                 .copied()
                 .collect(),
         }

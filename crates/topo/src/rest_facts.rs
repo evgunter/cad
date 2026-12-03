@@ -74,6 +74,8 @@ pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) parting: geom_core::Vec3<T>,
     pub(crate) arm: Lever<T>,
     pub(crate) horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
+    /// MEASUREMENT ONLY.
+    pub(crate) edges: [crate::entity::EdgeKey; 2],
 }
 
 impl<T: geom_core::Real> TiedVertex<T> {
