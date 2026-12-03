@@ -1452,10 +1452,11 @@ fn tied_apart(
         .flatten()
         .find_map(|t| {
             let [a, b] = t.edges;
+            let f = if revb("toward") { -1.0 } else { 1.0 };
             if has(x, a) && has(y, b) {
-                Some((t, 1.0))
+                Some((t, f))
             } else if has(x, b) && has(y, a) {
-                Some((t, -1.0))
+                Some((t, -f))
             } else {
                 None
             }
@@ -11772,6 +11773,11 @@ fn departure(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
+        let extent = if revb("cellrun") {
+            Some(Lever::curvature_radius(x.ball.reach().min(y.ball.reach())))
+        } else {
+            extent
+        };
         return match second_order_edge(x, y, &px, &py, edge, extent, band) {
             Ok(true) => Outcome::Certified {
                 corner: [&px, &py]
