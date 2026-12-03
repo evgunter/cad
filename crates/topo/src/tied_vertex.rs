@@ -90,9 +90,9 @@ pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> boo
         )
 }
 
-/// Why a tie was not decided apart one order down.
+/// Why a tie was not decided apart one order down ([`turn_about`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TieUnread {
+pub(crate) enum TieUnread {
     /// The two curve alike: the sagitta their curvatures' difference
     /// square to the ray makes over the arm reads zero in the band, so
     /// over the shorter side they lie within the tolerance of each
@@ -104,6 +104,16 @@ pub enum TieUnread {
     Unbounded,
     /// The parting, or the arm it is read at, landed in the band.
     InBand(Indeterminate),
+}
+
+/// Why tier 3 refused a tie ([`crate::ValidationError::TiedVertexUnread`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TieRefused {
+    /// The parting, or the arm it is read at, landed in the band: whether
+    /// the two part is not jet-determinate at this tolerance.
+    InBand(Indeterminate),
+    /// A curvature at the vertex did not read.
+    Unbounded,
 }
 
 /// **`y` against `x` one order down, about `normal`**: Positive where
@@ -246,14 +256,16 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                     },
                     None => decide_tie(x, y, None, band),
                 };
+                let refused = |cause| crate::ValidationError::TiedVertexUnread {
+                    vertex,
+                    edges: [x.edge, y.edge],
+                    cause,
+                };
                 match decided {
                     Ok(tie) => facts.keep_tie(vertex, tie),
                     Err(TieUnread::Alike) => {}
-                    Err(cause) => errors.push(crate::ValidationError::TiedVertexUnread {
-                        vertex,
-                        edges: [x.edge, y.edge],
-                        cause,
-                    }),
+                    Err(TieUnread::InBand(diag)) => errors.push(refused(TieRefused::InBand(diag))),
+                    Err(TieUnread::Unbounded) => errors.push(refused(TieRefused::Unbounded)),
                 }
             }
         }
