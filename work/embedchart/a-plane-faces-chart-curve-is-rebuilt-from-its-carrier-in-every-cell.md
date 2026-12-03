@@ -5,7 +5,7 @@ title: A plane face's chart curve is derived again from its carrier in every cel
 status: open
 opened: 2026-12-03
 priority: P2
-cost: S
+cost: C
 ---
 
 
