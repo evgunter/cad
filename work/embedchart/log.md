@@ -365,3 +365,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
   - Fold-back (8073) told to merge main again for 8052, keeping `th.stops` and one home for O's advance.
   - Lens pencil arm sequenced after EMBEDCORNER's 8097 (tied vertex kept as a fact); `blocked_on: [8097]`.
   - Dispatched `embedchart-remeasure-main-D` (session_01BJC3B47yHoLKm3MQG3bmba) to re-measure the departure row's four shapes on main after 8044/8049/8050/8052/8053.
+
+- 2026-12-03 13:06Z check-in. All lanes working: 8073 fold-back re-checking after main merge (sphere census ~1 h a side); 8108 sphere-split-cost fix pass re-running topo after its main merge; remeasure-main-D running sweep rows. EMBEDCORNER 8097 still open, so the lens arm waits.
