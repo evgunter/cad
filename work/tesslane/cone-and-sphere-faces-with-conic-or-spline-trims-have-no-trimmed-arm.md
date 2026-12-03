@@ -79,3 +79,18 @@ the tour's `tess-budget` sweep at δ 2e-4 (`teapot/teapotvessel`). Teapot
 wall 2 (`demos/tour/src/teapot.rs`, `wall_probes`) pins it, so this row
 is a stop of the P0 umbrella `splice/curved-demo-joins-build` and
 carries its band. The joined pot needs both this row and its torus half, `a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`. The sphere's half meets `a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose` next: lifting the conic-only rule alone refuses at the chord budget.
+
+## A second witness: teapot wall 3 (2026-12-03, SPLICE, branch `splice/teapot-joined-montage`)
+
+The teapot's spout union (the lofted spout ∪ the opened vessel,
+`demos/tour/src/teapot.rs` `wall3_probe`) builds and validates at ε 1e-6
+and 1e-9, and the joined pot does not mesh, on this row's sphere half:
+`mesh::tessellate` at δ 2e-4 refuses `UnsupportedCurve` from
+`mesh::chords::chart_image` ("trimmed analytic face bounded by the
+projected image of a spline or line carrier — the trimmed lane bounds
+the UV speed of a conic's image only") on the section edge between the
+belly's sphere and a spout wall, whose image on the sphere is a projected
+spline (`teapot::wall3_mesh_pinned`, sphere × NURBS adjacency). The pot
+with both its handle and its spout joined refuses the same way. So wall
+3's entry in `walls::CURVED_JOIN_STOPS` names this row too, and the
+montage draws the spout apart until it lands.

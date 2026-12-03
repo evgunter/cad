@@ -126,8 +126,7 @@ mod tests {
                 product: None,
                 why: concat!(
                     "FOUR placements, because the teapot is four solids: the handle's ",
-                    "join builds and does not mesh, and the spout's builds and is drawn ",
-                    "apart. NINETEEN ",
+                    "join builds and does not mesh, and so does the spout's. NINETEEN ",
                     "at-rest findings, all ",
                     "loud and none refusing: TWO interference, the handle's two ends ",
                     "standing in the vessel's sphere, one finding for each solid of ",
