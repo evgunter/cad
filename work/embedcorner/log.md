@@ -639,3 +639,8 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Why:** the interim exists to stop a doomed depth-40 split and name the reason, not to overrule a first-order certificate. PR 8142's second-order arm then becomes one more separator ahead of the exit, whichever PR lands second.
   - **Alternative not taken:** keep it before the separators and accept the 4 walks as the interim's cost until the arm lands. Rejected, because the arm's own undecided path ends at the same exit anyway.
 - **Class noted:** a typed depth-0 refusal pre-empts a `Crosses` elsewhere in the body. The interim pre-empts 231 sub-band `Crosses` (≤ 6e-10), 189 of them far from any tie; an `End` edge's refusal already does the same. The tied-interim lane checks for a covering row and files one if none exists.
+- 21:58Z: the tied-interim lane's question offered (a) keep the decided rule and accept the cost, (b) designers find a narrowing, (c) rename only main's depth-40 refusals. Answered with the 21:26Z ruling, which differs from (c): it refuses at the first cell where first order fails, not at depth 40.
+  - If main certifies the boss's tied pairs only after splitting, the lane reports the certifying depth, and the choice between that rule and (c) is made on the evidence.
+  - (b) is not wanted for an interim the arm replaces.
+  - The lane's measured narrowing ("a Cusp horn with crease sides of opposite turn is parted") kept the boss but dropped the plane-tangent-to-a-hole witness and still moved 161 `Crosses`. A horn's turns alone do not say which tie needs second order.
+  - The pre-empted `Crosses` are accepted as the interim's cost: each is a typed refusal, so fail-closed. The class is filed as a row.
