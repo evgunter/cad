@@ -8550,10 +8550,7 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// the curved one, and the curved one's chart curve. Read on a plane (a
 /// line edge and a conic, spiric or spline carrier's image) and on a
 /// cylinder (a coordinate line and a harmonic or projected chart curve),
-/// the charts that are regular everywhere. A line and an arc meeting at
-/// both ends, a half-disc, make the corner at `v`, as two arcs do in
-/// [`curves_corner`]: the other end is a vertex the quadrant's reach
-/// refuses. `None` for any other corner:
+/// the charts that are regular everywhere. `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
 /// neither wall near, not [`vertex_alone`]: a shared edge near that is no
@@ -8589,6 +8586,9 @@ fn vertex_corner_in(
 ) -> Option<(VertexKey, usize, usize, ChartCurve)> {
     let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
     let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
+    if re.ends.iter().filter(|w| rf.ends.contains(w)).count() != 1 {
+        return None;
+    }
     let (line, other) = if is_curved(surface, re) {
         (f, e)
     } else {
@@ -8615,8 +8615,8 @@ fn vertex_corner_in(
 ///
 /// The quadrant's first axis `A` is the straight edge's chart direction
 /// away from `V`, so that edge is `y = 0`, `x ≥ 0`; its second `B` leans
-/// back off the curve's chart tangent at `V` by a share of `A`
-/// ([`LEANS`]), the two measured in the surface's metric at `V`. Soundness does not rest
+/// back off the curve's chart tangent at `V` by a quarter of `A`, the
+/// two measured in the surface's metric at `V`. Soundness does not rest
 /// on that choice, since everything below is decided for whatever `B`
 /// is; whether the corner is read at all does. With the lean in chart
 /// units, a thin cylinder's quadrant opens to nearly a straight angle
@@ -8693,39 +8693,27 @@ fn present_vertex_corner<'a>(
         (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
     };
     let a_mid = [mid(a[0]), mid(a[1])];
-    let d1 = unit2(a_mid).ok_or(Unpresented::Local)?;
-    let d2 = unit2(tangent_away(&chart, end, tv).map(mid)).ok_or(Unpresented::Local)?;
-    // `B` leans back off the curve's tangent by a share `λ` of `A`, so
-    // the tangent is `λA + B`, strictly inside the quadrant.
+    let d1 = unit2(a_mid).ok_or_else(|| tmp_local(line!()))?;
+    let d2 = unit2(tangent_away(&chart, end, tv).map(mid)).ok_or_else(|| tmp_local(line!()))?;
+    // `B` leans back off the curve's tangent by a quarter of `A`, so the
+    // tangent is `A/4 + B`, strictly inside the quadrant.
     let len = length(a_mid);
-    let axes = |lean: f64| {
-        (
-            a,
-            [
-                at((d2[0] - lean * d1[0]) * len),
-                at((d2[1] - lean * d1[1]) * len),
-            ],
-        )
-    };
-    // `B` on the edge's face side, at every lean the quadrant may take.
-    let side = |lean: f64| {
-        let bv = axes(lean).1;
-        let s = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-        interval_sign_as(s, SELF_INTERSECTION_CORNER, band)
-    };
-    let sides = LEANS.map(side);
-    if sides.contains(&Some(Sign::Negative)) {
-        return Err(Unpresented::Structural(Stuck::at(v)));
-    }
-    if sides.iter().any(|s| *s != Some(Sign::Positive)) {
-        return Err(Unpresented::Local);
+    let bv = [
+        at((d2[0] - 0.25 * d1[0]) * len),
+        at((d2[1] - 0.25 * d1[1]) * len),
+    ];
+    let lean = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
+    match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
+        Some(Sign::Positive) => {}
+        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
+        _ => return Err(Unpresented::Local),
     }
     present_quadrant(
         piece,
         v,
         &[line, other],
         vc,
-        axes,
+        (a, bv),
         &[Leg {
             chart,
             end,
@@ -8876,8 +8864,8 @@ fn curves_lean(
 /// reads a line and a curve.
 ///
 /// Each axis leans back off one curve's chart tangent at `V` by a
-/// share `λ` of the other's ([`LEANS`]), `A = d₁ − λd₂` and
-/// `B = d₂ − λd₁`, the `dᵢ` unit in the surface's metric at `V`, so each tangent is a
+/// quarter of the other's, `A = d₁ − d₂/4` and `B = d₂ − d₁/4`, the
+/// `dᵢ` unit in the surface's metric at `V`, so each tangent is a
 /// positive mix of the two and strictly inside `Q`. Soundness does not
 /// rest on that choice: everything [`present_quadrant`] reads is
 /// decided for whatever `A` and `B` are. `V` is the first curve's chart
@@ -8951,10 +8939,10 @@ fn present_curves_corner<'a>(
         unit2(d2).ok_or_else(|| tmp_local(line!()))?,
     );
     let len = length([mid(d1[0]), mid(d1[1])]);
-    let axis = |p: [f64; 2], q: [f64; 2], lean: f64| {
+    let axis = |p: [f64; 2], q: [f64; 2]| {
         [
-            at((p[0] - lean * q[0]) * len),
-            at((p[1] - lean * q[1]) * len),
+            at((p[0] - 0.25 * q[0]) * len),
+            at((p[1] - 0.25 * q[1]) * len),
         ]
     };
     let [c1, c2] = charts;
@@ -8963,7 +8951,7 @@ fn present_curves_corner<'a>(
         v,
         &walls,
         vc,
-        |lean| (axis(u1, u2, lean), axis(u2, u1, lean)),
+        (axis(u1, u2), axis(u2, u1)),
         &[
             Leg {
                 chart: c1,
@@ -9021,44 +9009,7 @@ struct Leg {
 /// is inside `Q` by the axes' choice and the face's sector was decided
 /// by the caller, so a leg not read into `Q` is not read here, at this
 /// depth: `Local`.
-///
-/// **Which quadrant**: `axes` gives `A` and `B` for a lean `λ` off the
-/// legs' tangents, and the narrowest of [`LEANS`] the cell reads is
-/// taken. A narrower quadrant holds the face's sector more closely, so
-/// more partners are parted from it; a wider one is read on a larger
-/// cell, where a leg has bent further off its tangent. Each is argued
-/// alike, so which is taken decides nothing.
 fn present_quadrant<'a>(
-    piece: &Piece<'a>,
-    v: VertexKey,
-    walls: &[usize],
-    vc: [Interval; 2],
-    axes: impl Fn(f64) -> ([Interval; 2], [Interval; 2]),
-    legs: &[Leg],
-    band: Band,
-) -> Result<Presentation<'a>, Unpresented> {
-    let mut read = Err(Unpresented::Local);
-    for lean in LEANS {
-        read = quadrant(piece, v, walls, vc, axes(lean), legs, band);
-        if read.is_ok() {
-            break;
-        }
-    }
-    read
-}
-
-/// **How far a quadrant's axis leans back off a leg's tangent at its
-/// corner**, as a share of the other axis ([`present_quadrant`]),
-/// narrowest first. The tangent is then strictly inside the quadrant,
-/// by an angle a leg's bending over the cell must not use up
-/// ([`leaves_line`]); the narrow lean holds the face's sector within a
-/// few degrees, which a graph separator at a vertex alone needs to
-/// part a sector lying close to the other face's heading about the
-/// curve's tangent.
-const LEANS: [f64; 2] = [1.0 / 16.0, 1.0 / 4.0];
-
-/// [`present_quadrant`] with the axes `A` and `B` chosen.
-fn quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
     walls: &[usize],
