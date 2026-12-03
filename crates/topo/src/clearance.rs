@@ -8522,6 +8522,10 @@ pub(crate) fn tmp_gate<T: geom_core::Certifies + CertifiedBounds + crate::props:
         .filter(|&v| !of.facts().ties(v).is_empty())
         .map(|v| format!("{v:?}"))
         .collect();
+    if ties.is_empty() && std::env::var_os("TMP_GATE_ALL").is_none() {
+        eprintln!("TMPGATE test={test} door={door} {scalar} untied");
+        return;
+    }
     for (solid, _) in body.solids() {
         let faces = body.faces_of_solid(solid).unwrap_or_default();
         if faces.is_empty() {
