@@ -1467,6 +1467,10 @@ fn tied_apart(
         n: tie.ray.cross(tie.across),
         q,
     };
+    if std::env::var_os("TMP_TIED").is_some() {
+        let all: Vec<_> = x.boundary.facts.as_ref().and_then(|f| f.ties.get(&v)).into_iter().flatten().map(|t| (t.edges, vmid(t.ray), vmid(t.across))).collect();
+        eprintln!("TMPTIED-PSI {v:?} n={:?} toward={toward} ties={all:?} xedges={:?} yedges={:?}", vmid(tie.ray.cross(tie.across)), x.boundary.edges.iter().filter(|e| e.ends.contains(&v)).map(|e| e.key).collect::<Vec<_>>(), y.boundary.edges.iter().filter(|e| e.ends.contains(&v)).map(|e| e.key).collect::<Vec<_>>());
+    }
     let (tx, ty) = (tied_side(&psi, qx, v, tie, band), tied_side(&psi, qy, v, tie, band));
     if std::env::var_os("TMP_TIED").is_some() {
         eprintln!("TMPTIED {v:?} {:?}/{:?} zx={} zy={} x={tx:?} y={ty:?} arm={:?}", x.face, y.face, qx.zero_kind(), qy.zero_kind(), tie.arm.length());
@@ -1539,6 +1543,9 @@ fn tied_side(
     let (xs, ys) = Side::by_axis(s, t);
     let (cx, cy) = (p.bound(xs), p.bound(ys));
     let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
+    if std::env::var_os("TMP_TIED").is_some() {
+        eprintln!("TMPTIED-C1 side={side:?} c1={:?} s={s:?} t={t:?}", vmid(c1));
+    }
     Some((
         sign,
         c1.dot(a) / c1.dot(r),
