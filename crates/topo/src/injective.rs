@@ -10863,6 +10863,119 @@ mod presentation_rows {
         }
     }
 
+    // ---- review A probes (embedchart/clip-end-cover-review-A) ----
+
+    /// The notched rectangle and the lobe of `a_cell_an_edge_runs_into_is_not_vacuous`,
+    /// every chart `u` moved by `s`, the lobe's two edges stored `k`
+    /// turns off the rest.
+    fn rv_lobe(s: f64, k: f64) -> Boundary {
+        let mut b = notched_rectangle();
+        b.extent = Some([(0.5 + s, 2.5 + s), (-0.5, 2.5)]);
+        let t = k * TURN;
+        b.edges.extend([
+            rim(
+                5,
+                [5, 6],
+                Axis::V,
+                1.2,
+                (1.0 + s + t, 1.2),
+                (1.75 + s + t, 1.2),
+            ),
+            rim(
+                6,
+                [6, 7],
+                Axis::U,
+                1.75 + s + t,
+                (1.75 + s + t, 1.2),
+                (1.75 + s + t, 2.0),
+            ),
+        ]);
+        for e in &mut b.edges[..4] {
+            for u in &mut e.uses {
+                if let Some(iso) = u.iso.as_mut()
+                    && iso.held == Axis::U
+                {
+                    iso.at = iso.at + Interval::from_f64(s);
+                }
+                if let Some([p, q]) = u.image.as_mut() {
+                    p.x = p.x + Interval::from_f64(s);
+                    q.x = q.x + Interval::from_f64(s);
+                }
+            }
+        }
+        b
+    }
+
+    /// RV-P1: claim 2 at a periodic seam and across whole-turn shifts:
+    /// the lobe's corner in the cell is presented, never read empty,
+    /// with the face straddling `u = 0` and the lobe's edges stored a
+    /// turn either way off the rest.
+    #[test]
+    fn rv_a_lobe_edge_stored_a_turn_off_still_reaches_the_cell() {
+        let s0 = cylinder();
+        for s in [0.0, -1.6, -1.75] {
+            for k in [-1.0, 0.0, 1.0] {
+                let b = rv_lobe(s, k);
+                for turn in [-TURN, 0.0, TURN] {
+                    let (u, v) = turned(((1.5 + s, 2.0 + s), (1.0, 1.5)), turn);
+                    let read = chart(&s0, &b, &[2, 4, 5], u, v);
+                    assert!(
+                        !matches!(read, Read::Vacuous),
+                        "s {s} k {k} turn {turn}: the cell holds the lobe's corner: {read:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// RV-P3: the convex corner's cell past the edge's end, on the seam
+    /// strip's sheets (the face across the chart's seam): read empty,
+    /// and the cell just inside the corner presents.
+    #[test]
+    fn rv_a_cell_past_an_edges_end_across_the_seam() {
+        let s0 = cylinder();
+        let mut b = seam_strip(true);
+        b.extent = Some([(BETA, ALPHA + TURN), (-0.5, 1.5)]);
+        let top = ALPHA + TURN;
+        for turn in [-TURN, 0.0, TURN] {
+            // Past the α edge's end (v > 1), on its face side (u < top).
+            let (u, v) = turned(((top - 0.1, top), (1.0, 1.2)), turn);
+            assert_eq!(chart(&s0, &b, &[0, 1], u, v), Read::Vacuous, "turn {turn}");
+            // The same cell reaching 0.05 below the top edge holds the face.
+            let (u, v) = turned(((top - 0.1, top), (0.95, 1.2)), turn);
+            let read = chart(&s0, &b, &[0, 1], u, v);
+            assert!(!matches!(read, Read::Vacuous), "turn {turn}: {read:?}");
+        }
+    }
+
+    /// RV-P4: a line of two edges joined by key, the cell's span along it
+    /// lying wholly in the joint's bridged range (the two rows' readings
+    /// of the shared vertex, held here 0.1 apart to stand for a reading
+    /// near a pole): the joint is boundary ([`joints`]), so the line
+    /// reaches the cell and it is not read empty, though a line it lies
+    /// outside of touches it along a covering edge. Red if the reach is
+    /// read off the edge's own range alone.
+    #[test]
+    fn rv_a_cell_in_a_joints_bridged_range_is_reached_by_the_line() {
+        let s0 = cylinder();
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                rim(10, [10, 11], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
+                rim(11, [11, 12], Axis::U, 1.0, (1.0, 0.6), (1.0, 1.0)),
+                rim(12, [13, 14], Axis::V, 0.52, (1.5, 0.52), (0.0, 0.52)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(-0.5, 2.5), (-0.5, 1.5)]),
+            outer: None,
+        };
+        for turn in [0.0, TURN] {
+            let (u, v) = turned(((0.5, 0.8), (0.52, 0.58)), turn);
+            let read = chart(&s0, &b, &[0, 1, 2], u, v);
+            assert!(!matches!(read, Read::Vacuous), "{turn} round: {read:?}");
+        }
+    }
+
     /// **An edge is run on from its own end at the corner, outward, on
     /// the line's sheet, and only against a line on the other axis**:
     /// at each of the rectangle's corners, with either of its edges cut
