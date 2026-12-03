@@ -99,7 +99,7 @@ fn stored_placement(conic: &Curve3<f64>) -> StoredHarmonic<f64> {
         _ => None,
     };
     let scalar = |d| match conic.data().named(d) {
-        Some(V::Scalar(x)) => x,
+        Some(V::Scalar(x) | V::Held(x)) => x,
         other => panic!("{d:?} is no scalar: {other:?}"),
     };
     let (at, phase) = match (point(D::Center), point(D::Anchor), point(D::Phase)) {

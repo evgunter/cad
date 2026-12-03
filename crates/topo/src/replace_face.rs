@@ -1067,12 +1067,10 @@ impl<T: Real> ReplaceFaceError<T> {
                  moves {distance:?} m, so the moved edge has no circle to be. Recourse: use a \
                  smaller offset"
             ),
-            Self::MovedCircleBeyondRange {
-                distance, refusal, ..
-            } => write!(
+            Self::MovedCircleBeyondRange { refusal, .. } => write!(
                 f,
-                "a circular edge beside the face grows past what a length can hold when the \
-                 face moves {distance:?} m ({refusal}), so the moved edge has no circle to be. \
+                "a circular edge beside the face grows past what a length can hold under the \
+                 move (its radius's {refusal}), so the moved edge has no circle to be. \
                  Recourse: use a smaller offset"
             ),
             Self::CarrierLaneUnsupported { what, .. } => write!(

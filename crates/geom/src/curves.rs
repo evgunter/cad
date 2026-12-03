@@ -414,8 +414,8 @@ pub enum EllipseInvalid {
 }
 
 impl EllipseInvalid {
-    /// What an [`Self::Escalated`] constructor predicate was deciding,
-    /// in words — the one spelling every door that renders this
+    /// What an escalated constructor predicate ([`Self::escalation`]) was
+    /// deciding, in words — the one spelling every door that renders this
     /// escalation states. A predicate the constructor does not decide
     /// reads as [`geom_core::UNNAMED_DECISION`], which the refusal
     /// guard flags as no subject.

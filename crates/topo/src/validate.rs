@@ -7673,7 +7673,7 @@ pub(crate) fn surface_datum_errors<T: geom_core::Bounds>(
 /// poison. A carrier's sizes are held by their types (a conic's
 /// [`geom_core::Size`]s, a spiric's [`geom::RingTorus`]), so no datum is
 /// read against a convention.
-pub(crate) fn curve_datum_errors<T: geom_core::Bounds>(
+pub(crate) fn curve_datum_errors<T: Real>(
     edge: EdgeKey,
     carrier: &geom::Curve3<T>,
 ) -> Vec<ValidationError> {
