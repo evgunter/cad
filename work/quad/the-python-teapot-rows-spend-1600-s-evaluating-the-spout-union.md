@@ -63,3 +63,10 @@ separate workers, and its gate (job 144149301811) read them at 1,404 s and 754 s
 up from 1,106 s and 493 s when they ran one after the other. The kernel already
 spreads the evaluation over the runner's cores (rayon), so two evaluations at
 once contend for the same 4 cores. The suite step went from 1,603 s to 1,431 s.
+
+## Update 2026-12-03
+
+The PR gate no longer pays this cost. PR 8115 put the two rows in the Python
+suite's slow set (`@slow_set`, run when `CAD_PY_SLOW=1`), which only the
+nightly's `python suite` step sets, as nextest's `ci` filter does for the Rust
+mirror. The kernel cost is still open here, and the nightly still pays it.
