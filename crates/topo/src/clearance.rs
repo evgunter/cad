@@ -3788,9 +3788,11 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 ///   boundary's range. `u` is the azimuth: where the face is the side
 ///   of its one loop that the loop bounds in the chart, it takes the
 ///   range its boundary's chart images span, widened by their
-///   certificate slack ([`crate::cover::bounded_cylinder_azimuth`]), on
-///   the torus's terms; any other face, and one whose range spans a
-///   period, takes the whole turn.
+///   certificate slack ([`crate::cover::bounded_chart_window`]). The
+///   face then lies inside its boundary's lifted span, and each boundary
+///   point pulls back to within the chord slack of its image, both
+///   points on circles of the one radius about the axis; any other face,
+///   and one whose range spans a period, takes the whole turn.
 /// - **Cone**: `v` is the signed slant arc length from the apex, and
 ///   `(p − apex)·axis = v·cos α`, so `v` is an affine function of
 ///   position with no critical point on the carrier but the apex: it
@@ -3809,12 +3811,12 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 ///   The boundary's stored chart images do, where the face is the side
 ///   of its one loop that the loop bounds in the chart: the window is
 ///   their rectangle, widened by its certificate slack
-///   ([`crate::cover::bounded_torus_window`]), each channel the whole
+///   ([`crate::cover::bounded_chart_window`]), each channel the whole
 ///   turn where that spans a period or an end does not certify
 ///   ([`lifted_ends`]). Any other face takes the whole tube.
 /// - **Spindle sheet**: `u` takes the whole turn. `v` takes the latitude
 ///   its boundary's chart images span, on the same terms
-///   ([`crate::cover::bounded_sheet_latitude`]), certified and strictly
+///   ([`crate::cover::bounded_chart_window`]), certified and strictly
 ///   inside `(−π, π)`, met with the canonical range between the apexes
 ///   ([`sheet_latitude`]); any other face takes that canonical range, as
 ///   the sphere does, since a cap's boundary is one circle while it
@@ -3875,11 +3877,9 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
-    // The chart windows a torus, sheet or cylinder face's boundary
-    // reads, each `None` off its own carrier.
-    let torus_rect = || crate::cover::bounded_torus_window(body, face);
-    let sheet_lat = || crate::cover::bounded_sheet_latitude(body, face);
-    let azimuth = || crate::cover::bounded_cylinder_azimuth(body, face);
+    // The chart window a torus, sheet or cylinder face's boundary
+    // reads, in the channels its carrier reads; `None` off those.
+    let chart = || crate::cover::bounded_chart_window(body, face);
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -3887,7 +3887,9 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         }
         Surface::Cylinder { frame, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            let u = azimuth().map_or(full_turn(), |(lo, hi)| within_turn(lo, hi));
+            let u = chart()
+                .and_then(|w| w.u)
+                .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -3914,15 +3916,17 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         }
         Surface::Sphere { .. } => superset(full_turn(), full_latitude()),
         Surface::Torus { .. } => {
-            let (u, v) = torus_rect().map_or((full_turn(), full_turn()), |(u, v)| {
+            let rect = chart().and_then(|w| w.u.zip(w.v));
+            let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
                 (within_turn(u.lo, u.hi), within_turn(v.lo, v.hi))
             });
             superset(u, v)
         }
         Surface::Spindle { sheet, .. } => {
             let sheet = sheet_latitude(sheet.major_radius(), sheet.minor_radius());
-            let v = sheet_lat()
-                .and_then(lifted_ends)
+            let v = chart()
+                .and_then(|w| w.v)
+                .and_then(|v| lifted_ends((v.lo, v.hi)))
                 .filter(|&(lo, hi)| -core::f64::consts::PI < lo && hi < core::f64::consts::PI)
                 .map_or(sheet, |(lo, hi)| (lo.max(sheet.0), hi.min(sheet.1)));
             superset(full_turn(), v)

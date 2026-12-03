@@ -501,12 +501,11 @@ fn a_block_with_a_rounded_bump_certifies_strictly_positive() {
 /// (a rectangle `r ∈ [1, 2]`, `y ∈ [0, 1]` revolved 90° about the
 /// y-axis) beside a block that sits where the OTHER three quarters of
 /// the outer cylinder would be. The true clearance is above 2, and the
-/// outer band's window is the quarter its boundary spans, so it holds;
-/// a `Violated` answer is read for a witness on the phantom three
-/// quarters, which only a whole-turn window would reach. Loud skip if
-/// the revolve does not build at the interval scalar over an ε-box.
+/// outer band's window is the quarter its boundary spans, so the pair
+/// never meets: the row pins `Holds` with no candidate. A whole-turn
+/// window would put the phantom three quarters beside the block.
 #[test]
-fn a_partial_revolve_band_reports_its_phantom_turn() {
+fn a_partial_revolve_band_holds_on_its_quarter_turn() {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let profile = r.insert(Node::Profile(fixture::desc(vec![vec![
@@ -557,32 +556,18 @@ fn a_partial_revolve_band_reports_its_phantom_turn() {
     );
     let rc = report.receipt();
     assert!(rc.holds(), "{rc:?}");
-    match report.verdict() {
-        ClearanceVerdict::Refused(ClearanceRefusal::Selection(s)) => {
-            println!("[r1] interval_lane_skipped_revolve_did_not_build: {s}");
-        }
-        ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal: EngineRefusal::Unsupported { carrier, face, .. },
-            ..
-        }) => {
-            println!("[r1] interval_lane_skipped_unsupported: {carrier} at {face:?}");
-        }
-        ClearanceVerdict::Violated(v) => {
-            let d = recomputed_distance(&report);
-            println!(
-                "[r1] phantom-turn witness d = {d}: {:?} -> {:?}",
-                v.geometry.a_point, v.geometry.b_point
-            );
-            assert!(d < 1.0, "the witness is under the bound: {d}");
-            // The quarter annulus occupies x ≥ 0 only; a witness at
-            // x < 0 is on the phantom turn.
-            assert!(
-                v.geometry.a_point.x < 0.0 || v.geometry.b_point.x < 0.0,
-                "one witness point is on the phantom three quarters: {v:?}"
-            );
-        }
-        other => println!("[r1] quarter annulus answered {other:?}"),
-    }
+    assert_eq!(
+        report.verdict(),
+        &ClearanceVerdict::Holds,
+        "the block stands where only a phantom turn of the band would be: {}",
+        report.serialize()
+    );
+    assert_eq!(
+        rc.candidates,
+        0,
+        "the quarter's window never meets the block: {}",
+        report.serialize()
+    );
 }
 
 /// **CONTROL for the row above (claim 9, the sign hull one carrier

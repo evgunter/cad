@@ -56,11 +56,15 @@ three-fillet row's EMBEDCORNER section). Pinned there in
 Branch `embedsmooth/cylinder-window`. A cylinder face's walk window in
 `u` is the azimuth its boundary's chart images span, on the face's
 bounded side, widened by the chord slack `π·envelope/r`
-(`cover::bounded_cylinder_azimuth`, read by `clearance::window_of`'s
-cylinder arm through `within_turn`). It takes the torus's one home:
-the side reading `cover::bounded_side_loops`, the fold
-`cover::fold_window` and `cover::chord_slack`, with a `u`-only finisher
-`TorusChartWindow::finish_azimuth` beside `finish_latitude`. A face
+(`cover::bounded_chart_window`, read by `clearance::window_of`'s
+cylinder arm through `within_turn`). The torus, the spindle sheet and
+the cylinder share one door. `ChartChannels::of` is the one carrier
+match, naming the channels each reads and the radius of each channel's
+circle. Then come the side reading `cover::bounded_side_loops`, the
+fold `cover::periodic_chart_window`, and one finisher,
+`PeriodicChartWindow::finish`, which widens each channel read by
+`cover::chord_slack`. The slack is guarded one way in every channel:
+an envelope past half that circle's radius refuses. A face
 with a ring, a loop that winds or does not close, an image that is not
 a straight chart segment, an undecided side, or a span reaching a
 period keeps the whole turn, so a drum's wall does.
@@ -78,7 +82,9 @@ off the dyadic grid):
   renamed from its refusing pin): `Embedded` in all sixteen, with every
   cap against each corner patch it shares an arc with `Embedded` alone;
 - the holed plate (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`):
-  its pinned `Interval` depth-floor refusals hold, recorded on
+  `Embedded` in all four rigid poses at both scalars, where main's
+  `Interval` turned legs refused at the depth floor; its refusal pins
+  are dropped, and the measurement is recorded on
   `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.
 
 The cone arm keeps the whole turn: the argument needs a radius floor

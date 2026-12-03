@@ -77,7 +77,7 @@ converging walls read it now, but by the arc, naming no zero).
 Branch `embedsmooth/cylinder-window` against main `c28e51f7c3`,
 release. The strip's cylinder `33v1` now starts the walk at the
 azimuth its boundary spans, a quarter turn, rather than the whole turn
-(`clearance::window_of`, `cover::bounded_cylinder_azimuth`), so it
+(`clearance::window_of`, `cover::bounded_chart_window`), so it
 needs about two fewer halvings in `u` before it certifies against the
 plane. `discharged / splits`, main → here:
 
@@ -93,8 +93,17 @@ At `1e-6` every `Interval` pose holds too (6,462 / 6,330 as built,
 `1e-12` every pose holds on both. The suite row no longer pins a
 refusal and asserts `Embedded` in the four rigid poses at both scalars.
 
-Not measured: the depth at which `1v1 × 33v1` is now decided. The
-mechanism this row names (a pair's depth counts both cells' halvings,
-and the plane needs about 22) is unchanged; what moved is the
-cylinder's share, which should leave about the two levels the window
-saves as slack.
+The depth, measured by the review on this branch (an `eprintln` of
+`deepest` at `Sweep::run`'s `walk(..)` call; the pair is not
+isolated, so this is the deepest visit of the whole query, out of a
+floor of 40):
+
+| pose | main | here |
+|---|---|---|
+| as built and non-dyadic | 39 | 37 |
+| turned, and turned and 100 out | 40 | 38 |
+
+The figures are the same at `f64` and `Interval`. The mechanism this
+row names (a pair's depth counts both cells' halvings, and the plane
+needs about 22) is unchanged. What moved is the cylinder's share, and
+the window saves the two levels the table shows.

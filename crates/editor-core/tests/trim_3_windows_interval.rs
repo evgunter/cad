@@ -413,7 +413,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     (r.doc, solid, placed)
 }
 
-/// **E7 — a cylinder band answers on its window.** What
+/// **E7 — a cylinder band answers on the azimuth its arc spans.** What
 /// this row pins is a `Violated` at the built 0.12, on the arc and not
 /// on the coplanar caps, with every window's cells decided against its
 /// face. The band is positive here (`[0, θ]`, the scallop minted with
@@ -421,7 +421,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// [`a_negative_band_is_not_intersected_with_the_canonical_turn`] is
 /// the row on a band that runs negative.
 #[test]
-fn a_cylinder_band_answers_on_its_whole_turn_window() {
+fn a_scallop_band_is_violated_at_its_built_approach_on_its_arc() {
     let (doc, solid, probe) = scalloped_block();
     // The SCALLOP alone on the first side — outer-loop segment 3, the
     // arc — so the witness this row reads is on the cylinder and not

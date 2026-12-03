@@ -18,8 +18,8 @@ no refusal is traced to it yet.
 `clearance::window_of`'s `Surface::Cone` arm gives every cone face
 `full_turn()` in `u`. A cylinder face's `u` now takes the span its
 boundary's chart images cover, on the face's bounded side
-(`cover::bounded_cylinder_azimuth`, through `cover::bounded_side_loops`
-and `cover::fold_window`, the torus's one home), widened by the chord
+(`cover::bounded_chart_window`, through `cover::bounded_side_loops`
+and `cover::periodic_chart_window`, the torus's one home), widened by the chord
 slack `π·envelope/r`, which holds because the two surface points the
 pullback compares lie on circles of the one radius `r`. On a cone the
 same window would leave the same sliver past a ruling at `u = 2π` that
@@ -47,8 +47,10 @@ Cones and apexes are EMBED's for now (EMBEDSMOOTH's `program.md`
 
 ## What closing it takes
 
-Either a cone arm through `bounded_side_loops` with both guards and a
+Either a cone arm, with both guards and a
 row that samples a seam-wrapping cone patch inside its window (the
 cylinder's `clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam`
 is the model), or a body whose cone face refuses on a sliver past its
-ruling to drive it.
+ruling to drive it. The arm is one more case of `cover::ChartChannels::of`, a `u`
+channel on the radius floor, behind the nappe guard. The door, the
+fold and the finisher are shared.
