@@ -32,3 +32,11 @@ both heads.
 **What it needs:** make the row cheaper, or give it a slow-set entry with
 a reason. It runs the six booleans of a tube against a moved prism in
 two poses, each moved both ways, at two extents: 48 booleans.
+
+## Closed (2026-12-03)
+
+The row moved to the slow set in `.config/nextest.toml`, with its cost line.
+
+Gate run 47047379296 (PR 7739's head) timed it alone on an EPYC 9V74 runner, the median speed class, at a factor of 1.000: 5.975, 6.024 and 5.995 s. That is six times the 1 s bar for any fast-set test, so every PR whose diff seeds sweep went red on it.
+
+Its 48 booleans now run every night. Per PR, it runs when the diff spells it or edits `crates/sweep/tests/a_ruling_lying_on_a_wall.rs`. Making it cheaper is still open to its owner, but it no longer blocks a PR.
