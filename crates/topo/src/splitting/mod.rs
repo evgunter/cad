@@ -212,10 +212,7 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
         },
         CrossWhy::Pose(PoseRefusal::Fault(what)) => CrossingReading::Fault(what),
         CrossWhy::Pose(
-            PoseRefusal::Meter { .. }
-            | PoseRefusal::KernelLimit(_)
-            | PoseRefusal::Enclosed
-            | PoseRefusal::Unbuilt(_),
+            PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => CrossingReading::Unread,
         CrossWhy::Method {
             door: geom_brep::curve_face::Door::SplineComposite,

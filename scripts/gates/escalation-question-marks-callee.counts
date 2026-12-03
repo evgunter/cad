@@ -97,7 +97,7 @@ crates/topo/src/boolean/recl.rs 3
 # A SEARCH. (first_unsupported_pair's two box reads left with main's
 # operand gate, e4516384d5; wall_crossing's went to face_reading with its
 # meetings.)
-crates/topo/src/boolean/reduce.rs 7
+crates/topo/src/boolean/reduce.rs 5
 # rim_wedge: departures's two cover reads: WHICH, the first piece whose
 # covers settle the kind (EdgeKindUnread, Mixed, NoEdge) answers, and
 # pieces can answer different kinds (QML T4; the site says so); reach's
