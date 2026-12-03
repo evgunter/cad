@@ -8503,7 +8503,6 @@ pub(crate) fn tmp_gate<
         .unwrap_or("?")
         .to_string();
     let test = std::thread::current().name().unwrap_or("?").to_string();
-    injective::tmp_set_context(&test, &scalar);
     for (solid, _) in body.solids() {
         let faces = body.faces_of_solid(solid).unwrap_or_default();
         if faces.is_empty() {
