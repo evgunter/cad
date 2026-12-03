@@ -20068,10 +20068,18 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let parted = |x: &Boundary, y: &Boundary| {
-            certify_pair(&piece_on(&s, x, &local, 1), &piece_on(&s, y, &local, 2), &near, band())
+            certify_pair(
+                &piece_on(&s, x, &local, 1),
+                &piece_on(&s, y, &local, 2),
+                &near,
+                band(),
+            )
         };
         let (disc, out) = (halves(true, 11, None), halves(false, 11, None));
-        for (what, b, side) in [("the disc", &disc, Side::XHi), ("the outside", &out, Side::XLo)] {
+        for (what, b, side) in [
+            ("the disc", &disc, Side::XHi),
+            ("the outside", &out, Side::XLo),
+        ] {
             assert_eq!(
                 shared(b, 1),
                 Ok(Some((side, None, vec![edge(10)], None))),
