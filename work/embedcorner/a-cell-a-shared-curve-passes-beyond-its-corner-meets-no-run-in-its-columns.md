@@ -1,12 +1,13 @@
 ---
 id: a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns
 kind: issue
-title: a cell the shared curve passes beyond a corner of, missing its columns on both axes, meets no run there, so graph_read refuses at its choice of run on both faces at every depth
-status: dispatched
+title: a conic arc's distance floor read its cover alone, the conic's annulus over the arc's sector, so cells a tenth of a metre from the arc held it near and the pair across it was unpresented at every depth
+status: review
 opened: 2026-12-03
 priority: P1
 cost: M
 refs: [a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth]
+pr: 8075
 branch: embedcorner/past-corner
 ---
 
@@ -48,3 +49,30 @@ A reading of a cell the shared curve passes beyond a corner of, by an
 amount the band decides, as a cell the curve does not bound (the face's
 part of it all on one side, or none of it), as drum-rounding's is for
 a curve beside one side.
+
+## Trace (embedcorner/past-corner, 2026-12-03)
+
+The curve does not pass beyond a corner of the cell. Measured on
+`embedcorner/past-corner-measure` (shared-walls' harness on main), the
+arc `15v1` lies, in the plane's chart, at `u ∈ [1.5747, 1.5811]`,
+`v ∈ [0.400, 0.420]`, a tenth of a metre from the cell
+`u (1.4854, 1.4869) × v (0.4707, 0.4727)`; in the cylinder's, at
+`u ∈ [1.369, 1.571]` against the cell's `(0.7731, π/4)`. Sampled in
+model space the arc is 0.101 to 0.103 from both cells' stations, whose
+balls are 1.3e-3. The two stations are 1e-3 apart, at a point of the
+arc's ellipse (the plane's and the cylinder's carriers' meet) away from
+the arc.
+
+The arc is held near by `arc_distance_floor`: a conic's floor was its
+cover's nearest distance alone, and a conic arc's cover is its angular
+sector of the conic's annulus, which holds those points. The floor read
+`0` to `6.9e-16` at the plane's station and `3.4e-5` to `5.7e-4` at the
+cylinder's. So `Local::of` held the arc in both cells, `Near` paired
+them across it, and `cell_region`, which reads the same floor, could
+not place either off its face. At any depth the cells near that point
+are the same. Presenting the cell whole, with no zero, leaves the pair
+unparted: both carriers cross in it.
+
+The reading moved to that floor: a conic's floor reads the arc's pieces
+where its cover does not clear, as a spiric's or a spline's does.
+
