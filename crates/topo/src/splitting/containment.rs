@@ -2192,7 +2192,9 @@ mod tests {
     fn a_grazing_arc_that_exhausts_the_walk_is_not_cleared() {
         use core::f64::consts::FRAC_PI_2;
         use geom_core::{Interval, Real as _};
-        let band = Band::linear(Tol::witness()).unwrap();
+        // The arc's graze and intrusion are fixed lengths, so the band is
+        // pinned at the scale they are drawn for, not the run's ε.
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         let (a, b, h) = (1.0_f64, 0.9999_f64, 1.0_f64);
         let d = |t: f64| (h * h + (a * t.cos()).powi(2) + (b * t.sin()).powi(2)).sqrt();
         let r = d(0.0) - 0.9 * (d(0.0) - d(FRAC_PI_2));
