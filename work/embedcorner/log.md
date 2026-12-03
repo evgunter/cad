@@ -644,3 +644,30 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - (b) is not wanted for an interim the arm replaces.
   - The lane's measured narrowing ("a Cusp horn with crease sides of opposite turn is parted") kept the boss but dropped the plane-tangent-to-a-hole witness and still moved 161 `Crosses`. A horn's turns alone do not say which tie needs second order.
   - The pre-empted `Crosses` are accepted as the interim's cost: each is a typed refusal, so fail-closed. The class is filed as a row.
+
+## 2026-12-03 22:10Z: short-shared-edge reviews adjudicated (EMBEDCORNER orchestrator)
+
+- **Reports**, both on frozen head `a76bfb7b57`:
+  - A: APPROVE-WITH-FIXES, `review/short-shared-edge.md` at `734174b841` on `embedcorner/review-short-shared-edge-a`.
+  - B: NOT-MERGEABLE-AS-IS, at `74539dbc2d` on `-b`.
+  - Both sessions are archived. B is unarchived for the delta.
+- **MAJOR-1 (B, demonstrated), taken.** The line corner's `R` stops at the line, and `O`/`O′` are walked over `R` only, while walls are asked over hull(R, cell).
+  - So an edge looping outside `R` into the cell's part across the line goes unseen. `Presented`'s contract breaks: face points lie in the cell outside `R`.
+  - It predates this PR for `O` (main's one-ended reading), and the PR copied it for `O′`.
+  - Fix: one domain, hull(R, cell), for the edge walk and the wall test. B's probes become rows.
+- **Class:** a reading whose edge walk and wall test run over different domains. The plane corner and vertex corner hold the cell in `R`; the line corner drifted. The lane sweeps `leaves_curve` and `present_vertex_corner`, fixing or filing.
+- **Class, third sighting:** a guard that no row can red, because a later guard subsumes it. Seen on 8062's reviews and on M6 here; now the V′ refusal, subsumed by the strict wall test. Ruled: the subsumption is disclosed in the code's doc beside the guard, not only in the PR body.
+- **MINORs taken:**
+  - close the row;
+  - file a row for the `present_walls` instance;
+  - correct one row's mutant claim;
+  - make the 15/16 ask count agree;
+  - name `wall_past` in the Resolution.
+- **Style taken:**
+  - fold the far fallback spelled twice into one helper (a fresh copy one day after PR 8024 closed the reach-preamble row);
+  - pass the frame to `FarCorner::leaves`, and drop its never-varied `copies_read`;
+  - make the unreachable `None`s visible;
+  - fix `corner_of`'s rotted lens sentence;
+  - make the ruling rows' cells producible by `Local::of`, or document them as presentation fixtures;
+  - pin the oblique cut's `cornered` as a lower bound.
+- **Not taken:** `Structural` → `Local` at V′ (sound, cost unmeasured); the seam counted at V′ (a lost certificate, no witness); `far_corner`'s filter restating `corner_of`.
