@@ -19673,7 +19673,10 @@ mod presentation_rows {
     /// end is out of reach. Up to `(0.9, 0.5)`: read, the line's face
     /// side. Down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
     /// line's continuation in `R`: not read; red if the wall check is
-    /// skipped. Both red if `F` is not admitted.
+    /// skipped. A wall lying on `y = 0` past the vertex: not read; red if
+    /// the check is not strict. A lone vertex in reach: not read; red if
+    /// any vertex but `F` and the corner's is admitted. The first red if
+    /// `F` is not admitted.
     #[test]
     fn a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end() {
         let f = (0.05_f64.cos(), 0.05_f64.sin());
@@ -19728,32 +19731,12 @@ mod presentation_rows {
             Read::Local,
             "a lone vertex in reach"
         );
-        // The unit circle about `(1.01, 1)`, its arc about its lowest
-        // point `(1.01, 0)` on the line's continuation, its ends far off.
-        let touching = Rim {
-            stated: None,
-            key: edge(22),
-            arc: Some((
-                Curve3::circle(
-                    p((1.01, 1.0)),
-                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
-                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                ),
-                (iv0(-2.07), iv0(-1.07)),
-            )),
-            ends: [vertex(5), vertex(6)],
-            uses: vec![Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            }],
-        };
+        // A wall on the line `y = 0` itself, from `(0.5, 0)` to `(1.5, 0)`,
+        // its ends far off: exactly on the line's continuation in `R`.
         assert_eq!(
-            with(up, vec![touching], None),
+            with(up, vec![segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0))], None),
             Read::Local,
-            "a wall touching the line's continuation"
+            "a wall on the line's continuation"
         );
     }
 
