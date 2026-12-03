@@ -19677,19 +19677,27 @@ mod presentation_rows {
     #[test]
     fn a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end() {
         let f = (0.05_f64.cos(), 0.05_f64.sin());
-        let with = |to: (f64, f64)| {
-            let mut b = quarter(
-                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
-                vec![segment(21, [2, 4], f, to)],
-            );
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let with = |to: (f64, f64), extra: Vec<Rim>, lone: Option<(f64, f64)>| {
+            let mut edges = vec![segment(21, [2, 4], f, to)];
+            edges.extend(extra);
+            let mut b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), edges);
             if let Some(e) = b.edges.first_mut() {
                 e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
             }
-            b.vertices
-                .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
+            b.vertices.insert(vertex(2), p(f));
+            if let Some(at) = lone {
+                b.vertices.insert(vertex(7), p(at));
+            }
+            for e in b.edges.iter().skip(3) {
+                if let Some((c, (t0, t1))) = &e.arc {
+                    b.vertices.insert(e.ends[0], c.eval(*t0));
+                    b.vertices.insert(e.ends[1], c.eval(*t1));
+                }
+            }
             let s = floor();
             let local = Local {
-                edges: vec![0, 1, 2],
+                edges: (0..b.edges.len()).collect(),
                 vertices: vec![vertex(1), vertex(2)],
             };
             let piece = Piece {
@@ -19704,15 +19712,48 @@ mod presentation_rows {
             };
             read(present_plane(&piece, &[1], &[vertex(1)], band()))
         };
+        let up = (0.9, 0.5);
         assert!(
-            matches!(with((0.9, 0.5)), Read::Of(_, (0.0, _))),
+            matches!(with(up, Vec::new(), None), Read::Of(_, (0.0, _))),
             "the wall up from the arc's end: the line's face side: {:?}",
-            with((0.9, 0.5))
+            with(up, Vec::new(), None)
         );
         assert_eq!(
-            with((1.05, -0.5)),
+            with((1.05, -0.5), Vec::new(), None),
             Read::Local,
             "the wall through the line's continuation"
+        );
+        assert_eq!(
+            with(up, Vec::new(), Some((1.01, 0.03))),
+            Read::Local,
+            "a lone vertex in reach"
+        );
+        // The unit circle about `(1.01, 1)`, its arc about its lowest
+        // point `(1.01, 0)` on the line's continuation, its ends far off.
+        let touching = Rim {
+            stated: None,
+            key: edge(22),
+            arc: Some((
+                Curve3::circle(
+                    p((1.01, 1.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(1.0),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(-2.07), iv0(-1.07)),
+            )),
+            ends: [vertex(5), vertex(6)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        assert_eq!(
+            with(up, vec![touching], None),
+            Read::Local,
+            "a wall touching the line's continuation"
         );
     }
 
