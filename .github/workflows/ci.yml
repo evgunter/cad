@@ -900,6 +900,57 @@ jobs:
           cargo clippy --workspace --exclude viewer --all-targets --all-features
           scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
 
+  # topo-release, demos and tools run only on PRs and save their keys only
+  # on main, so without this they compiled their dependency graphs cold on
+  # every PR. Same shape as cache-prime: each job's key, workspaces and
+  # (empty) job env, and the job's own builds, run only when the key
+  # stored nothing.
+  cache-prime-pr-only:
+    name: prime the ${{ matrix.key }} cache
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: topo-release
+            workspaces: .
+          - key: demos
+            workspaces: |
+              demos/tour
+              demos/wild
+          - key: tools
+            workspaces: |
+              tools/k-lint
+              tools/tess-lint
+              tools/tess-meter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          shared-key: ${{ matrix.key }}
+          workspaces: ${{ matrix.workspaces }}
+          # A hit downloads nothing: the key is all this job needs to see.
+          lookup-only: true
+      - name: build what the job builds (only when the key stored nothing)
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          KEY: ${{ matrix.key }}
+        run: |
+          case "$KEY" in
+            topo-release)
+              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
+            demos)
+              for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
+              (cd demos/tour && cargo test --no-run --profile ci-tour) ;;
+            tools)
+              for t in k-lint tess-lint tess-meter; do
+                (cd "tools/$t" && cargo clippy --all-targets && cargo test --no-run)
+              done ;;
+          esac
+
   # The one check to read: green when every job that ran passed.
   gate-ok:
     name: gate ok

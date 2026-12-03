@@ -272,3 +272,52 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   4. The arm itself is the tangent-contact row, design flag off, parked on (1) and (3). It is to be built as one arm with EMBEDSMOOTH's edge-half row.
   5. `a-germs-second-order-sign-is-spelled-twice` (P2, M) sits beside them. The link's doc gives a reason for its second spelling, so the row asks whether there is one rule before giving it one home.
 - The rider row is parked on the tangent-contact row, design flag off. (1) and (3) are dispatchable once PR 8059 lands.
+
+## 2026-12-03 07:07Z: PR 8059 landed; tied-vertex and the spike out (EMBEDCORNER orchestrator)
+
+- PR 8059 merged at head `85b01727b1`. It is docs only, and its gate is green.
+- **Tied-vertex** (`tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact`) is dispatched on `embedcorner/tied-vertex` (`session_013QoYWXLGUZkhgCgtmjgbEc`). Brief: `briefs/tied-vertex.md`. It gets a dual review.
+- **The second-order spike** is dispatched on `embedcorner/second-order-spike` (`session_013QoYWYG5joQ4zTpMN2gEHq`). Brief: `briefs/second-order-spike.md`. It is a measurement and is never merged.
+
+## 2026-12-03 08:15Z: short-other-edge fix pass in; past-corner reports; three reviews out (EMBEDCORNER orchestrator)
+
+- **Short-other-edge (PR 8062), fix pass at `a4e399dbdb`:**
+  - **Merge:** main merged in. Sites that ask which end are expressed in `End`.
+  - **M6/M7/M9:** B's parity reading was chosen. A's seam probe has three uses at `F`. The filters are kept as defence under the new row `the-far-end-filters-of-the-curve-reading-are-pinned-by-no-row` (P3). The `passes` and re-clear comments now state the pair.
+  - **M10:** pinned by `a_line_corner_refuses_its_lines_own_far_end_in_reach`.
+  - **Fixtures:** fixed at the source (`quarter`, `ruling_corner`). This exposed `an_edge_in_reach_of_the_widened_corner_refuses` as refusing by accident; it is re-read as `a_widened_line_corner_reads_a_wall_clear_of_it_and_refuses_a_lone_vertex`.
+  - **One spelling:** `walls_within`; `corner_beside` as the plane corner's preamble; `alone` as `beside_of`.
+  - **Checks:** `injective::` 314 green. Tour: no verdict moved; the `cutaway_*` split rise comes from main.
+  - **Kernel red:** only the cone-legs row.
+  - A single delta review is out (`session_013QoYWVMh12orhMBh28syaH`, `briefs/review-short-other-edge-delta.md`). It should check that the fixture change moved no other row's meaning unseen.
+- **Past-corner (PR 8075, `333e53eb0f`):**
+  - **Premise:** the row's premise does not hold. The arc lies about 0.1 m from the cells. What held it near was `arc_distance_floor` reading only a conic's cover, which is its annulus.
+  - **Fix:** a conic's floor falls back to its pieces where the cover does not clear. No `injective.rs` change.
+  - **Readers moved:** three readers move together: `Local::of`, `cell_region`, and the boolean touch gate (GERM's `carrier_touch`).
+  - **Census door:**
+    - The witness goes from 11 to 15 `Embedded`.
+    - The convex-overrun test: `Budget` 46 → 26, `Uncertified` 4 → 0.
+    - One window-cut solid refuses later.
+    - No `Crosses` verdict anywhere. The tour verdicts are unchanged.
+  - **Mutants:** M2 and M4 survive, argued as safe.
+  - **On main:** the lane reports seven slow-set topo rows red locally with and without its change. Main's nightly is red; that is GREEN's ground.
+  - **Review:** the lane asked whether the owning programs should review the floor change. My answer: the review is raised to dual Opus, and the brief puts the boolean reader's soundness in scope (A `session_013QoYWVentc6RRa5zS9wMWv`, B `session_013QoYWXrfaiSMBEnMhwyuwz`, `briefs/review-past-corner.md`). The seam is announced on GERM's log.
+
+## 2026-12-03 09:00Z: the second-order spike is in (EMBEDCORNER orchestrator)
+
+- **Coverage:** 301 contacts on 32 valid bodies, at `f64` and `Interval` (`d05bbd1aea`).
+- **Answer:** (i), the per-cell enclosure of κ_rel, levered at tier 3's run. It decides and passes every contact:
+  - by depth 11 on analytic faces;
+  - by 23 on the NURBS loft;
+  - by 0–10 on horns and lenses.
+- **The alternatives:** the mean-value form is worse on 294 of 301 contacts and never decides at a pole. κ_rel from the tier-3 fact buys no depth.
+- **Recorded on the arm's row:** five ways an arm would refuse valid bodies:
+  - levering at the cell's run;
+  - enclosing a hull of parameters;
+  - refusing an unbounded enclosure;
+  - reading in-band from a cell at a pole;
+  - choosing the direction from the edges.
+- **Passed to the tied-vertex lane:** the last two say what the vertex fact must carry.
+- **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
+- **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
+- **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
