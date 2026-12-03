@@ -2709,3 +2709,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - D′ (searched roots keep 7920's own-place reading): it brings back the reading 8039 retired as unsound, trading a typed refusal for a possibly wrong answer.
     - D with the row changed: it weakens a row.
   - The time-bar row is main's, filed by the lane.
+- 2026-12-03 05:40 — **U4d ruling A built** at `ad4a5819` (main through 34014b2d, including 8039 and S3c).
+  - Proposed roots are read inside `Place::decide`; only `Result<Result<bool, CrossWhy>, &'static str>` leaves. The seal gains `CrossWhy` and `&'static str`.
+  - The 7920 row answers as on main, with a new Dual64 joined-end row. Several-roots stays `Unbuilt` and is filed.
+  - The lane's tests: fast set green at three ε (main's two reds at 1e-12); 243 of 244 targeted slow rows pass (the red is main's, filed). Hosted reds are all main's.
+  - R2 was resumed to confirm the merge and A.
