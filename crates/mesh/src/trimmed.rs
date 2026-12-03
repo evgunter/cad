@@ -5332,8 +5332,11 @@ pub(super) mod tests {
                 (
                     Surface::Spindle {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        major_radius: -0.5 * scale,
-                        minor_radius: scale,
+                        sheet: geom::SpindleSheet::fixture(
+                            -0.5 * scale,
+                            scale,
+                            geom_core::Tol::witness(),
+                        ),
                     },
                     Analytic::Spindle {
                         major: -0.5 * scale,

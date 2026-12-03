@@ -86,21 +86,30 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
     (body, split)
 }
 
-/// **The pillow at rest: check 7 is its one finding.** Its two faces are
-/// digons of zero area on one plane, so no face offers a ray to aim and
-/// its volume is zero: a solid whose orientation no reading decides (D1
-/// tier 3), which every other check of the tier passes.
+/// **The pillow at rest: check 7 is its one reading finding.** Its two
+/// faces are digons of zero area on one plane, so no face offers a ray to
+/// aim and its volume is zero: a solid whose orientation no reading
+/// decides (D1 tier 3). Both faces wear the plane facing one way, so
+/// check 12 reads them one face across each chord; every other check of
+/// the tier passes.
 fn assert_pillow_rests(body: &Body<f64>, tol: Tol) {
     let found = validate_geometric(body, tol);
+    let found = crate::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: crate::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
-        "the pillow's one finding is its unread orientation: {found:?}"
+        "the pillow's findings are its unread orientation and its one plane: {found:?}"
     );
 }
 
@@ -440,18 +449,18 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// Two halves. A datum that is not a number (NaN or `±∞`), or a stored
 /// direction (`normal`, `axis`, `u_ref`) that is the zero vector, is
 /// `PoisonedSurfaceDatum`; a finite datum outside its variant's
-/// convention is `UnrepresentableSurfaceDatum`. The first six rungs are the
+/// convention is `UnrepresentableSurfaceDatum`, which no surface a face
+/// holds now states: each kind's convention is held by its type (a
+/// radius, a ring, a sheet, a half-angle). The first six rungs are the
 /// measurement the carried row took before check 1 read any analytic
 /// datum, when every one of them was refused only by checks 3–5's
 /// escalations.
 #[test]
 fn check_1_names_the_analytic_datum_that_describes_no_locus() {
-    use geom::ConventionEnd::Lower;
     use geom::SurfaceDatum as D;
     use geom::SurfaceKind as K;
     enum Verdict {
         Poisoned,
-        Unrepresentable(geom::ConventionEnd),
     }
     let tol = Tol::witness();
     let o = Point3::new(0.0, 0.0, 0.0);
@@ -492,17 +501,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             K::Plane,
             D::URef,
             Verdict::Poisoned,
-        ),
-        (
-            "spindle, zero tube",
-            Surface::Spindle {
-                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 0.5,
-                minor_radius: 0.0,
-            },
-            K::Spindle,
-            D::MinorRadius,
-            Verdict::Unrepresentable(Lower),
         ),
         (
             "cone, NaN apex",
@@ -618,14 +616,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                 },
             ],
             Verdict::Poisoned => vec![ValidationError::PoisonedSurfaceDatum { face, kind, datum }],
-            Verdict::Unrepresentable(end) => {
-                vec![ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind,
-                    datum,
-                    end,
-                }]
-            }
         };
         assert_eq!(
             errs.first(),

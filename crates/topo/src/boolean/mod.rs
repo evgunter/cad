@@ -80,6 +80,7 @@ pub(crate) mod carrier_pair;
 mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
+mod stretch_reading;
 pub use combine::{PlacedGraftError, graft_placed};
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
 /// own standing ([`BooleanError::refusal`]): kept by its kind, or, where
@@ -217,8 +218,10 @@ use crate::merge_faces::MergeCoplanarError;
 #[cfg(feature = "sweep-testing")]
 use crate::sweep_trace::SweepPairs;
 use crate::validate::ValidationError;
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+use geom_brep::CoincidenceMeasure;
 use geom_brep::ladder::{Answering, Evidence, Rung, climb_evidence};
-use geom_brep::{CarrierDesc, CarrierRelation, CoincidenceMeasure, ConsumedExtent, PlaneRung};
+use geom_brep::{CarrierDesc, CarrierRelation, ConsumedExtent, PlaneRung};
 
 pub use crate::contain::{
     ArcEndGaps, CONTAINMENT_RAISED, ContainDecision, ContainError, FaceContainment, contfp,
@@ -433,6 +436,24 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a crossing found along a spline edge lies on the face"
         }
         "spline_face_root_on" => "whether a meeting found on a spline face lies on it",
+        // The storing door's admit side (`geom_brep::certify`'s
+        // `admit_stored`): a searched crossing checked before it is stored,
+        // named for the door that proposed it.
+        "conic_stored_root_on" => {
+            "whether a crossing a conic's search found lies on the face's carrier"
+        }
+        "spline_face_stored_root_on" => {
+            "whether a line's crossing a spline face's search found lies on the face"
+        }
+        face_reading::RUN_BOX_APART => {
+            "whether a face's boundary edge stands clear of the ball that holds a \
+             crossing's run to its edge's end"
+        }
+        // The storing door's dual side (`geom_brep::curve_face::store`).
+        "curve_face_lift_slope" => {
+            "whether a searched crossing's curve leaves the face's carrier at a slope \
+             its tangent can be lifted through"
+        }
         "bool_point_past_every_reach" => "whether a point stands past every face of the solid",
         // The point-on-span reading's two halves, which the on-carrier
         // crossing and the boundary pass read: `geom`'s one-carrier
@@ -1917,8 +1938,7 @@ impl<T: crate::props::AtRestPolicy> Default for GluedPairs<T> {
 pub(crate) fn unreadable_extent(face: geom_brep::PairSide) -> BooleanError {
     BooleanError::InvalidInput {
         operand: face.of(Operand::BOTH),
-        what: "a glued face's consumed extent cannot be read (its box has no claim to make, \
-               or its boundary cannot be walked)",
+        what: crate::merge_faces::extent_unread!("a glued face's"),
     }
 }
 
@@ -1980,6 +2000,7 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
 /// [`BooleanError::PoisonedCarrierDatum`] where a datum it compares is
 /// not finite. Every door of the Boolean that reads a
 /// [`CoincidenceMeasure`] takes poison through here.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 pub(crate) fn readable_coincidence(
     coincidence: CoincidenceMeasure,
     pair: [(Operand, FaceKey); 2],
@@ -3371,6 +3392,28 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The band the clearance margins were classified against.
         band: Band,
+    },
+    /// An edge of the other operand crosses `face` of `operand` at a
+    /// place a search found, and the storing door did not store it
+    /// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2), as
+    /// `why` says. From a spline span's reading: the candidate has no
+    /// foot on a chart, this scalar's side of the door is not built for
+    /// the door that proposed it
+    /// ([`geom_brep::curve_face::StoreRefusal::NotBuilt`]: a line against
+    /// a spline face at a dual), or the residual's slope is zero there
+    /// at a dual (`FlatSlope`); a candidate read off the face is
+    /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
+    /// curved lane's conic spans: any of those, a candidate read off the
+    /// face included. A refusal read in the band escalates instead.
+    ///
+    /// A limit: a crossing the door takes not stored (row 2).
+    CrossingNotStored {
+        /// The operand whose face is crossed.
+        operand: Operand,
+        /// The face.
+        face: FaceKey,
+        /// The door's refusal.
+        why: geom_brep::curve_face::StoreRefusal,
     },
     /// An edge of `operand` meets a curved face of the other in band:
     /// a root door's decision falls in band (a classifying sign in the
@@ -4893,6 +4936,8 @@ pub enum BooleanErrorKind {
     CurvedSectorSideUnsupported,
     /// [`BooleanError::CurvedPierceUnsupported`].
     CurvedPierceUnsupported,
+    /// [`BooleanError::CrossingNotStored`].
+    CrossingNotStored,
     /// [`BooleanError::JunctionEndUnread`].
     JunctionEndUnread,
     /// [`BooleanError::CurvedPierceEscalated`].
@@ -5106,6 +5151,7 @@ impl BooleanError {
     /// An escalation of a plane-identity `rung` between neighbours of one
     /// operand, routed to the decision the rung asks there
     /// ([`BooleanDecision::of_plane_rung`]).
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn plane_identity(rung: PlaneRung, diag: Indeterminate) -> Self {
         Self::Escalated {
             decision: BooleanDecision::of_plane_rung(rung),
@@ -5210,6 +5256,7 @@ impl BooleanError {
                 BooleanErrorKind::CurvedSectorSideUnsupported
             }
             Self::CurvedPierceUnsupported { .. } => BooleanErrorKind::CurvedPierceUnsupported,
+            Self::CrossingNotStored { .. } => BooleanErrorKind::CrossingNotStored,
             Self::JunctionEndUnread { .. } => BooleanErrorKind::JunctionEndUnread,
             Self::CurvedPierceEscalated { .. } => BooleanErrorKind::CurvedPierceEscalated,
             Self::CrossingAtConeApex { .. } => BooleanErrorKind::CrossingAtConeApex,
@@ -5378,6 +5425,7 @@ impl BooleanError {
             Self::NormalAtSplineCrease { reading, .. } => Ok(Refusal::of_crease(*reading)),
             Self::CurvedSectorSideUnsupported { .. }
             | Self::CurvedPierceUnsupported { .. }
+            | Self::CrossingNotStored { .. }
             | Self::JunctionEndUnread { .. }
             | Self::CurvedBooleanUnsupported { .. }
             | Self::VertexPairAtConeApex { .. }
@@ -5661,6 +5709,14 @@ impl BooleanError {
                  {}",
                 operand_word(*operand),
                 geom_core::COINCIDENCE_RECOURSE,
+            ),
+            Self::CrossingNotStored { operand, why, .. } => write!(
+                f,
+                "an edge crosses a face of the {} operand at a point the Boolean found by \
+                 search and could not keep: {}. There is no way through this in the kernel \
+                 yet",
+                operand_word(*operand),
+                why.said(),
             ),
             Self::CurvedPierceEscalated {
                 operand,
@@ -6695,8 +6751,8 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
 
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
@@ -6762,8 +6818,8 @@ pub fn sweep_split(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
     let mut acc = reduce::ContactAcc::default();
@@ -6812,8 +6868,8 @@ pub fn sweep_records(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
     let mut acc = reduce::ContactAcc::default();
@@ -6890,12 +6946,12 @@ pub(crate) fn through_the_join(
 /// The gate's refusal; [`BooleanError::Band`] where `tol` yields no
 /// band.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn maximal_faces_gate<T: Decide>(
+pub(crate) fn maximal_faces_gate<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     tol: Tol,
 ) -> Result<(), BooleanError> {
-    reduce::gate_maximal_faces(body, operand, Band::linear(tol)?)
+    reduce::gate_maximal_faces(body, operand, Band::linear(tol)?, tol)
 }
 
 /// **The join's own refusal** of `op`, its pairs glued as the
@@ -7036,8 +7092,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
     let mut coincident: Vec<SettledPair> = declared.settled().collect();
     coincident.sort_by_key(|p| (p.a, p.b));
     coincident.dedup();
@@ -10501,6 +10555,11 @@ mod tests {
                 edge,
                 band,
             },
+            BooleanError::CrossingNotStored {
+                operand: Operand::A,
+                face,
+                why: geom_brep::curve_face::StoreRefusal::NoFoot,
+            },
             BooleanError::JunctionEndUnread {
                 operand: Operand::A,
                 face,
@@ -10851,6 +10910,7 @@ mod tests {
                 BooleanErrorKind::CurvedBooleanUnsupported => "CurvedBooleanUnsupported",
                 BooleanErrorKind::CurvedSectorSideUnsupported => "CurvedSectorSideUnsupported",
                 BooleanErrorKind::CurvedPierceUnsupported => "CurvedPierceUnsupported",
+                BooleanErrorKind::CrossingNotStored => "CrossingNotStored",
                 BooleanErrorKind::JunctionEndUnread => "JunctionEndUnread",
                 BooleanErrorKind::CurvedPierceEscalated => "CurvedPierceEscalated",
                 BooleanErrorKind::CrossingAtConeApex => "CrossingAtConeApex",

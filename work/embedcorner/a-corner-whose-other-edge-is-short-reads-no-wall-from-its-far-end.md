@@ -2,10 +2,12 @@
 id: a-corner-whose-other-edge-is-short-reads-no-wall-from-its-far-end
 kind: issue
 title: a cell holding a corner and the far end of its other edge, a third wall leaving that end in reach, is read by no presentation: the corner readings admit no vertex but the corner's
-status: open
+status: review
 opened: 2026-12-02
 priority: P0
 cost: M
+branch: embedcorner/short-other-edge
+pr: 8062
 ---
 
 ## Finding

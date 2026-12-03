@@ -42,8 +42,7 @@ fn charts() -> Vec<Chart> {
         (
             Surface::Spindle {
                 frame: geom::Frame::new(c, axis, u_ref),
-                major_radius: big,
-                minor_radius: r,
+                sheet: geom::SpindleSheet::fixture(big, r, geom_core::Tol::witness()),
             },
             vec![c + axis * tip, c - axis * tip, c],
         )
@@ -113,8 +112,7 @@ fn on_z(big: f64) -> (Surface<f64>, Vec<Point3<f64>>) {
     (
         Surface::Spindle {
             frame: geom::Frame::new(c, z, Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: 0.5,
+            sheet: geom::SpindleSheet::fixture(big, 0.5, geom_core::Tol::witness()),
         },
         vec![c + z * tip, c - z * tip, c],
     )
@@ -451,8 +449,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
                 format!("spindle R {big} along {axis:?}"),
                 Surface::Spindle {
                     frame: geom::Frame::new(c, axis, (u_ref - axis * u_ref.dot(axis)).normalize()),
-                    major_radius: big,
-                    minor_radius: 0.5,
+                    sheet: geom::SpindleSheet::fixture(big, 0.5, geom_core::Tol::witness()),
                 },
                 on_unit(c - axis * tip, axis * (2.0 * tip)),
             ));

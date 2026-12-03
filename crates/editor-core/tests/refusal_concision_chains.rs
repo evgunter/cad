@@ -838,7 +838,7 @@ mod kernel {
             SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
-            PinnedRunStation, Op, NotFinished,
+            PinnedRunStation, MergeUndecided, Op, NotFinished,
         ];
     }
 
@@ -2320,6 +2320,15 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::PinnedRunStation {
                 loop_index: 0,
                 vertex_index: 2,
+            },
+        ),
+        (
+            "MergeUndecided",
+            E::MergeUndecided {
+                refusal: Box::new(topo::MergeCoplanarError::Escalated {
+                    decision: topo::MergeDecision::NeighbourCoincidence,
+                    diag: diag(),
+                }),
             },
         ),
         ("Op", E::Op { source: euler() }),

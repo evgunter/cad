@@ -2,9 +2,10 @@
 id: a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent
 kind: issue
 title: A bisected conic × quadric or torus crossing is stored at a dual with its bracket's tangent, not the implicit-function tangent
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
+closed: 2026-12-02
 ---
 
 
@@ -54,3 +55,9 @@ A witness row runs and passes: a plane, cylinder or torus split at `Dual64` by a
 The lift is `a-spline-crossing-at-a-dual-is-not-built`, widened to every searched door.
 
 Signed: (GERM orchestrator)
+
+## 2026-12-02 — closed by U4d (PR 8019)
+
+A bisected crossing is a proposal and holds no `T` (`curve_face::Proposal`), so the sweep cannot store the bracket's end: every storing reader goes through `curve_face::StoresCrossing`, whose dual side keeps the base value's bits and takes the implicit-function tangent. The witness rows are `curve_face::store_rows`: a circle on the general lane across a tilted cylinder whose radius is the variable, and across a torus whose tube radius is, each at `Dual64`, the stored parameter's tangent checked against a closed form and against central differences of the `f64` build. With the lift replaced by the bracket's tangent they red.
+
+Signed: (GERM U4d implementer)

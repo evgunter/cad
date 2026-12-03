@@ -19,7 +19,7 @@ use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Walk, ball_off_face, edge_clear_of_ball, off_face, parting, reach};
+use super::{Walk, ball_off_face, edge_clear_of_ball, parting, reach};
 use crate::body::Body;
 use crate::boolean::face_reading::MedialDistance;
 use crate::boxes;
@@ -44,11 +44,25 @@ fn clusters(
         bend,
         rho,
         floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()),
-        ends: [carrier.eval(span.0), carrier.eval(span.1)],
+        ends: vec![carrier.eval(span.0), carrier.eval(span.1)],
         band,
     };
     walk.clusters(span, |_| Ok(false))
         .expect("no piece is read against a face")
+}
+
+/// The off-face reading of the span `carrier(span)` over its whole
+/// length.
+fn off_face(
+    body: &Body<f64>,
+    face: crate::entity::FaceKey,
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    span: (f64, f64),
+    band: Band,
+) -> Result<bool, crate::boolean::BooleanError> {
+    let whole = geom_brep::curve_pair::Span::new(carrier, span);
+    super::off_face(body, face, surface, &whole, span, band)
 }
 
 fn band() -> Band {
@@ -612,7 +626,14 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
         Interval::from_bounds(0.0, 0.0),
         Interval::from_bounds(2.0, 2.0),
     );
-    let got = off_face(&body, face, &surface, &c, span, band());
+    let got = super::off_face(
+        &body,
+        face,
+        &surface,
+        &geom_brep::curve_pair::Span::new(&c, span),
+        span,
+        band(),
+    );
     assert!(
         matches!(got, Ok(true)),
         "the crossing lies past the sheet: {got:?}"
@@ -759,4 +780,642 @@ fn a_crossing_within_the_band_of_the_rim_is_the_faces() {
         read.iter().all(|(_, got)| matches!(got, Ok(false))),
         "a crossing within the band of the rim, by δ/ε: {read:?}"
     );
+}
+
+// ---- The stretch reading (C5's curve × face clause): a span ending on
+// the face's boundary, read through the boundary pass and the placement.
+
+/// The sheet of the canonical unit cylinder over azimuths `[0, π/2]`,
+/// heights `[0, 1]` for azimuths below `uc` and `[0, 1 + h]` above: its
+/// top a low rim, a riser at `uc` and a high rim. With `h = 0` there is no
+/// riser, and the top is one rim split at `uc`.
+fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::euler::{FaceSurface, MefSite};
+    let tol = Tol::witness();
+    let frame = CylFrame::canonical(1.0);
+    let big_u = FRAC_PI_2;
+    let mut body = Body::<f64>::new();
+    let a = frame.at::<f64>(0.0, 0.0);
+    let seed = body.mvfs(a, true).unwrap();
+    let cyl = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: frame.surface(tol),
+                sense: true,
+            },
+        )
+        .unwrap();
+    let rim = |body: &mut Body<f64>, v: f64, (u0, u1): (f64, f64), ccw: bool| {
+        let centre = Point3::new(0.0, 0.0, v);
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(centre, frame.axis, frame.u_ref),
+        });
+        let (axis, seam, t0, t1) = if ccw {
+            (frame.axis, frame.u_ref, u0, u1)
+        } else {
+            (-frame.axis, frame.radial(u1), 0.0, u1 - u0)
+        };
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(cyl, plane),
+                selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
+            },
+            carrier: Curve3::circle(centre, axis, frame.radius, seam),
+            param_start: t0,
+            param_end: t1,
+        }
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let bottom = rim(&mut body, 0.0, (0.0, big_u), true);
+    let e1 = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            frame.at(big_u, 0.0),
+            bottom,
+            tol,
+        )
+        .unwrap();
+    let e2 = body
+        .mev_line(fan(e1.he_minus), frame.at(big_u, 1.0 + h), tol)
+        .unwrap();
+    let top_hi = rim(&mut body, 1.0 + h, (uc, big_u), false);
+    let e3 = body
+        .mev(fan(e2.he_minus), frame.at(uc, 1.0 + h), top_hi, tol)
+        .unwrap();
+    let e4 = if h == 0.0 {
+        e3
+    } else {
+        body.mev_line(fan(e3.he_minus), frame.at(uc, 1.0), tol)
+            .unwrap()
+    };
+    let top_lo = rim(&mut body, 1.0, (0.0, uc), false);
+    let e5 = body
+        .mev(fan(e4.he_minus), frame.at(0.0, 1.0), top_lo, tol)
+        .unwrap();
+    let he = body
+        .find_half_edge(seed.face, e5.vertex, e4.vertex)
+        .unwrap();
+    let face = body
+        .mef(
+            MefSite::Chords {
+                he1: he,
+                he2: e1.he_plus,
+            },
+            EdgeCurveSpec::line_between(frame.at(0.0, 1.0), a),
+            FaceSurface::Shared {
+                key: cyl,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap()
+        .face;
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    (body, face)
+}
+
+/// The lamina of the plane `z = 0` bounded by the line polygon `corners`,
+/// counter-clockwise about `+z`.
+fn lamina(corners: &[Point3<f64>]) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::euler::{FaceSurface, MefSite};
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(corners[0], true).unwrap();
+    let plane = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                },
+                sense: true,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let first = body
+        .mev_line(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            corners[1],
+            tol,
+        )
+        .unwrap();
+    let (mut last, mut prev) = (first, first.vertex);
+    for &c in &corners[2..] {
+        prev = last.vertex;
+        last = body.mev_line(fan(last.he_minus), c, tol).unwrap();
+    }
+    let n = corners.len();
+    let he = body.find_half_edge(seed.face, last.vertex, prev).unwrap();
+    let face = body
+        .mef(
+            MefSite::Chords {
+                he1: he,
+                he2: first.he_plus,
+            },
+            EdgeCurveSpec::line_between(corners[n - 1], corners[0]),
+            FaceSurface::Shared {
+                key: plane,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap()
+        .face;
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    (body, face)
+}
+
+/// The quadratic Bézier from the quarter sheet's top rim at azimuth `u`,
+/// leaving it upward along the wall and turning along the azimuth
+/// (`up`), or downward into the face and in off the wall: either way it
+/// starts tangent to the wall, so it runs within the band of the carrier
+/// over a stretch far longer than the band beside its start.
+fn spline_from_the_rim(u: f64, up: bool) -> Curve3<f64> {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let (p, n, t) = on_unit_cylinder(u);
+    let p = p + Vec3::new(0.0, 0.0, 0.5);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let control = if up {
+        vec![p, p + z * 0.5, p + z + t * 0.5]
+    } else {
+        vec![p, p - z * 0.5, p - z - n * 0.5]
+    };
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(knots), control, vec![1.0; 3]).unwrap(),
+    ))
+}
+
+/// **A span leaving the face across its rim is off it, and one entering
+/// it is not** (the designers' fixture, PR 7887). Each span starts on the
+/// quarter sheet's top rim at azimuth `7/10`, tangent to the wall. The
+/// boundary pass reads one meeting at its start, on the rim, whose
+/// stretch is the start's; leaving, the run past it is placed once, `Out`;
+/// entering, `In`, and the face holds it. A span only `3 nm` long, every
+/// point of it in the start's stretch, is the start's alone.
+#[test]
+fn a_span_leaving_the_rim_is_off_the_face_and_one_entering_is_not() {
+    let (body, face, surface) = quarter_sheet();
+    for (up, want) in [(true, true), (false, false)] {
+        let c = spline_from_the_rim(0.7, up);
+        let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "{}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
+    let c = spline_from_the_rim(0.7, true);
+    for hi in [3e-9, 2e-8, 6e-8, 1e-6] {
+        let got = off_face(&body, face, &surface, &c, (0.0, hi), band());
+        assert!(
+            matches!(got, Ok(true)),
+            "a span {hi:e} long from the rim, leaving: {got:?}"
+        );
+    }
+}
+
+/// **At `Interval`**, the span leaving the rim is off the face and the
+/// one entering it is not, as at `f64`.
+#[test]
+fn a_span_leaving_the_rim_is_off_the_face_at_interval() {
+    use geom_core::Interval;
+    let tol = Tol::witness();
+    let mut body = Body::<Interval>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    let surface = frame.surface::<Interval>(tol);
+    let span = (
+        Interval::from_bounds(0.0, 0.0),
+        Interval::from_bounds(1.0, 1.0),
+    );
+    for (up, want) in [(true, true), (false, false)] {
+        let Curve3::Nurbs(net) = spline_from_the_rim(0.7, up) else {
+            unreachable!("the row's span is a spline")
+        };
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            net.map_scalar(<Interval as geom_core::Real>::from_f64),
+        ));
+        let got = super::off_face(
+            &body,
+            face,
+            &surface,
+            &geom_brep::curve_pair::Span::new(&c, span),
+            span,
+            band(),
+        );
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "at Interval, {}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
+}
+
+/// **An end where the rim is split reads the same** (the designers'
+/// fixture). The stepped sheet with no step: its top rim is two arcs
+/// meeting at azimuth `7/10`, where each span starts. The pass reads three
+/// meetings there, the vertex and each arc's end, each with its stretch;
+/// leaving, the run past them is off the face, and entering it is not.
+#[test]
+fn an_end_where_the_rim_is_split_reads_the_same() {
+    let (body, face) = stepped_sheet(0.7, 0.0);
+    let surface = CylFrame::canonical(1.0).surface::<f64>(Tol::witness());
+    for (up, want) in [(true, true), (false, false)] {
+        let got = off_face(
+            &body,
+            face,
+            &surface,
+            &spline_from_the_rim(0.7, up),
+            (0.0, 1.0),
+            band(),
+        );
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "{}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
+}
+
+/// **A span leaving a straight edge at a grazing slope** (the designers'
+/// fixture). The lamina's top edge runs along `+x` from the origin; a
+/// span in its plane starts on it at `x = 1/2` and leaves above it at
+/// slope `α`, curving away (`y = αx + x²/2` over `x = 0.4t`). Its stretch
+/// against the edge is about `escalate/α` long, and past it the run is
+/// placed once, `Out`, at slopes `1` and `10⁻²` at every ε row. At `10⁻⁶`
+/// and `0` the span runs within the band of the edge past where it turns
+/// away, so the curve-pair reading cannot part the start's stretch from
+/// the rest (`curve_pair_meet_stretch`): the pass leaves the run unread,
+/// with its own why, and the reading holds it. The run is also read whole
+/// by the stretch reading to name what held it. `10⁻⁴` and `−10⁻⁴` read
+/// differently at each ε row, as the row's table says.
+#[test]
+fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
+    use crate::boolean::stretch_reading::RunOutcome;
+    use geom::NurbsCurve3;
+    use geom_brep::curve_face::BoundaryRefusal;
+    use geom_brep::curve_pair::MeetKind;
+    use geom_core::spline::{KnotVector, Knots};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let p = Point3::new(0.5, 0.0, 0.0);
+    let read = |alpha: f64| {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                Knots::from(knots),
+                vec![
+                    p,
+                    p + Vec3::new(0.2, 0.2 * alpha, 0.0),
+                    p + Vec3::new(0.4, 0.4 * alpha + 0.08, 0.0),
+                ],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let span = geom_brep::curve_pair::Span::new(&c, (0.0, 1.0));
+        let run = super::Walk::read_run(&body, face, &surface, &span, (0.0, 1.0), band());
+        // What held the run: the pass's own refusal by its predicate, the
+        // walk's floor, or nothing.
+        let why = match run {
+            Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
+                diag.predicate.unwrap_or("unnamed")
+            }
+            Ok(RunOutcome::Unread(_)) => "an unread member",
+            Ok(RunOutcome::Held) => "held",
+            Ok(RunOutcome::Read(_)) => "read",
+            Err(_) => "an error",
+        };
+        (off_face(&body, face, &surface, &c, (0.0, 1.0), band()), why)
+    };
+    let zero = band().zero();
+    // The slopes whose answer moves with ε: `10⁻⁴` is off at ε `10⁻⁹`, the
+    // pass refuses it at `10⁻⁶` and the walk holds it at `10⁻¹²`, its
+    // piece budget spent on the long in-plane run; `−10⁻⁴` the pass
+    // refuses at `10⁻⁹` and `10⁻⁶`, by two predicates, and the walk holds
+    // at `10⁻¹²`
+    // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
+    let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
+        ("curve_pair_meet_stretch", "curve_pair_meet_stretch")
+    } else if zero > 1e-10 {
+        ("off", "curve_pair_meet_window")
+    } else {
+        ("held", "held")
+    };
+    for (alpha, want) in [
+        (1.0, "off"),
+        (1e-2, "off"),
+        (1e-4, at_1e_4),
+        (1e-6, "curve_pair_meet_stretch"),
+        (0.0, "curve_pair_meet_stretch"),
+        (-1e-4, at_minus_1e_4),
+    ] {
+        let (got, why) = read(alpha);
+        let ok = if want == "off" {
+            matches!(got, Ok(true))
+        } else {
+            matches!(got, Ok(false)) && why == want
+        };
+        assert!(
+            ok,
+            "slope {alpha:e} at ε {zero:e}: off the face {got:?}, held by {why}; want {want}"
+        );
+    }
+}
+
+/// **A span into the face past its start's stretch is not off the face**
+/// (the review of PR 8039, both reviewers' rows). On the lamina, a line
+/// from the top edge into the face, lying on its plane, at a slope whose
+/// stretch `escalate/sin θ` runs past the last doubling probe but stops
+/// short of the span's end, `1.5·escalate` inside the edge; and a span
+/// hovering in the band's gap beside the edge before it runs deep into
+/// the face. Red where the stretch's `within` runs to the span's end
+/// unprobed: the whole span reads the start's, and off the face.
+#[test]
+fn a_span_into_the_face_past_its_starts_stretch_is_not_off_it() {
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let esc = band().escalate();
+    let mut read = Vec::new();
+    for k in [4, 10, 16, 20] {
+        let len = 1.9 * 0.25 * esc * f64::powi(2.0, k);
+        let sin = 1.5 * esc / len;
+        let d = Vec3::new(f64::sqrt(1.0 - sin * sin), -sin, 0.0);
+        let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
+        read.push((
+            len,
+            off_face(&body, face, &surface, &line, (0.0, len), band()),
+        ));
+    }
+    let h = 0.5 * esc;
+    let hover = polyline(vec![
+        Point3::new(0.5, 0.0, 0.0),
+        Point3::new(0.5 + 1e-3, -h, 0.0),
+        Point3::new(0.5 + 2e-3, -0.1, 0.0),
+    ]);
+    for i in 1..20 {
+        let t1 = 1.0 + f64::from(i) * 0.05;
+        read.push((
+            t1,
+            off_face(&body, face, &surface, &hover, (0.0, t1), band()),
+        ));
+    }
+    let bad: Vec<_> = read
+        .iter()
+        .filter(|(_, got)| matches!(got, Ok(true)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "spans lying on the face read off it: {bad:?}"
+    );
+}
+
+/// **The reading holds at a band whose zero exceeds a quarter of its
+/// escalation**: the soundness step needs `ε ≤ Kε/4`. The span leaving
+/// the quarter sheet's rim, off the face at the witness band, is held at
+/// a band of escalation twice its zero. Red where the band is not
+/// checked: the run reads off.
+#[test]
+fn the_reading_holds_at_a_band_too_narrow_for_its_step() {
+    let (body, face, surface) = quarter_sheet();
+    let c = spline_from_the_rim(0.7, true);
+    let zero = band().zero();
+    let narrow = Band::new(zero, 2.0 * zero).unwrap();
+    assert!(
+        matches!(
+            off_face(&body, face, &surface, &c, (0.0, 1.0), band()),
+            Ok(true)
+        ),
+        "leaving the rim at the witness band is off the face"
+    );
+    let got = off_face(&body, face, &surface, &c, (0.0, 1.0), narrow);
+    assert!(matches!(got, Ok(false)), "at a band of K = 2: {got:?}");
+}
+
+/// **The end's piece runs to its stretch's `within`, not its `reach`**:
+/// on the lamina, a line from the top edge straight into the face, lying
+/// on its plane. Between the start's `within` and its `reach` (at most
+/// `escalate/4` apart) the line stands past the band of the edge by the
+/// probe at `reach`, in the face: a run of its own, placed, never the
+/// start's. Red where the end's piece runs to `reach`: the side there
+/// reads the end's.
+#[test]
+fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
+    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let line = Curve3::line(
+        Point3::new(0.5, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(0.0, -1.0, 0.0)),
+    );
+    let span = geom_brep::curve_pair::Span::new(&line, (0.0, 0.1));
+    let boundary = crate::face_boundary::face_boundary(&body, face)
+        .unwrap()
+        .unwrap();
+    let located = geom_brep::curve_face::located_stretched(
+        &span,
+        &boundary.spans(),
+        &boundary.lone_points(),
+        band(),
+    );
+    let s = located.meetings()[0].stretch.unwrap();
+    assert!(
+        s.within.1 < s.reach.1,
+        "the start's stretch has a patch past its within: {s:?}"
+    );
+    let patch = 0.5 * (s.within.1 + s.reach.1);
+    let Ok(RunOutcome::Read(run)) =
+        super::Walk::read_run(&body, face, &surface, &span, (0.0, 0.1), band())
+    else {
+        panic!("the run is read")
+    };
+    let side = run.at(patch);
+    assert!(
+        matches!(side, At::On(s) if s != Side::End),
+        "past the start's within, at {patch:e}: {side:?}"
+    );
+}
+
+/// The lamina whose top edge runs along `+x` from the origin, a reflex
+/// kink there, as the grazing rows read it, and its plane.
+fn kinked_lamina() -> (Body<f64>, crate::entity::FaceKey, Surface<f64>) {
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    (body, face, surface)
+}
+
+/// **An arc with both ends on the edge is no end's** (the second review
+/// of PR 8039, its probe made a row). A circular arc in the lamina's
+/// plane, both ends on the top edge, bulging `1.05`, `1.2` and `3` times
+/// `escalate` into the face, at lengths between doubling probes. Each
+/// end's stretch runs to the span's other end, where the other end's own
+/// meeting stands: a second meeting of one stretch, so neither end owns
+/// the arc, and the face holds its middle. Red where the reach's own end
+/// is not read as inside it: both ends own the whole arc, off the face.
+#[test]
+fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
+    let (body, face, surface) = kinked_lamina();
+    let esc = band().escalate();
+    let mut read = Vec::new();
+    for k in [12, 16] {
+        for (frac, lift) in [
+            (0.7, 1.05),
+            (0.75, 1.05),
+            (0.65, 1.05),
+            (0.7, 1.2),
+            (0.7, 3.0),
+        ] {
+            let len = 0.25 * esc * f64::powi(2.0, k) / frac;
+            if len > 0.4 {
+                continue;
+            }
+            let h = lift * esc;
+            let r = len * len / (8.0 * h) + h / 2.0;
+            let a = Point3::new(0.5, 0.0, 0.0);
+            let centre = Point3::new(0.5 - len / 2.0, r - h, 0.0);
+            let seam = (a - centre) * (1.0 / (a - centre).norm());
+            let alpha = 2.0 * f64::asin(len / (2.0 * r));
+            // The arc's sense whose middle bulges into the face.
+            let Some(c) = [Vec3::unit_z(), -Vec3::unit_z()]
+                .into_iter()
+                .find_map(|axis| {
+                    let c = Curve3::circle(centre, axis, r, seam);
+                    (c.eval(alpha / 2.0).y < 0.0).then_some(c)
+                })
+            else {
+                panic!("one sense of the arc bulges into the face")
+            };
+            read.push((
+                (k, frac, lift),
+                off_face(&body, face, &surface, &c, (0.0, alpha), band()),
+            ));
+        }
+    }
+    assert!(
+        read.len() >= 5,
+        "the row reads arcs at both scales: {read:?}"
+    );
+    let bad: Vec<_> = read
+        .iter()
+        .filter(|(_, got)| matches!(got, Ok(true)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "arcs bulging into the face read off it: {bad:?}"
+    );
+}
+
+/// **A span crossing the edge is read on each side of its meeting, and
+/// the meeting's stretch is its own** (the premise that a run's piece
+/// stands past every meeting's `within`, and a root in a run placed `In`
+/// apart from one in a meeting's stretch). A line in the lamina's plane
+/// crosses the top edge at right angles, long outside the face and short
+/// inside it. The run outside is `Out`, the edge's meeting owns its
+/// `within`, and the run inside is `In`; read as one run, the longest
+/// piece's placement, outside, would answer for both. Red where a piece
+/// inside a meeting's `within` joins a run: the span reads off the face.
+#[test]
+fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
+    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    let (body, face, surface) = kinked_lamina();
+    let line = Curve3::line(
+        Point3::new(0.5, 0.3, 0.0),
+        geom::stated_direction(Vec3::new(0.0, -1.0, 0.0)),
+    );
+    let span = geom_brep::curve_pair::Span::new(&line, (0.0, 0.31));
+    let Ok(RunOutcome::Read(run)) =
+        super::Walk::read_run(&body, face, &surface, &span, (0.0, 0.31), band())
+    else {
+        panic!("the run is read")
+    };
+    let sides = (run.at(0.1), run.at(0.3), run.at(0.305));
+    assert_eq!(
+        sides,
+        (At::On(Side::Out), At::On(Side::Meeting), At::On(Side::In)),
+        "outside, at the edge, inside"
+    );
+    assert!(!run.off_face(), "the span crosses into the face");
+    // How far the meeting's `within` runs: a parameter just inside each of
+    // its ends is the meeting's, and one between `within` and `reach` on
+    // either side is the run's there, past the band of the edge.
+    let boundary = crate::face_boundary::face_boundary(&body, face)
+        .unwrap()
+        .unwrap();
+    let located = geom_brep::curve_face::located_stretched(
+        &span,
+        &boundary.spans(),
+        &boundary.lone_points(),
+        band(),
+    );
+    let [m] = located.meetings() else {
+        panic!("one meeting, the edge's: {:?}", located.meetings())
+    };
+    let s = m
+        .stretch
+        .expect("the stretched pass reads every meeting's stretch");
+    let ((w0, w1), (r0, r1)) = (s.within, s.reach);
+    let inset = 0.05 * (w1 - w0);
+    let ends = [
+        (w0 + inset, At::On(Side::Meeting)),
+        (w1 - inset, At::On(Side::Meeting)),
+        (0.5 * (r0 + w0), At::On(Side::Out)),
+        (0.5 * (w1 + r1), At::On(Side::In)),
+    ];
+    for (t, want) in ends {
+        assert!(
+            r0 < w0 && w1 < r1,
+            "the meeting's stretch has a patch either side: {s:?}"
+        );
+        assert_eq!(run.at(t), want, "at {t:e}, the stretch {s:?}");
+    }
 }
