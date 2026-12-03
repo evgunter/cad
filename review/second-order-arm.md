@@ -5,76 +5,49 @@ fact is right for every reader this PR adds. Two fixes are owed:
 - composing with 8153 as ruled reds every witness (MAJOR-1), and the PR body's merge claim is wrong;
 - the arm's own soundness guards have no row that can go red (MINOR-1).
 
-**Probes** are on `embedcorner/review-second-order-arm-a`: env-switched mutants (`REVIEW_MUT`)
-in `injective.rs`/`validate.rs`, the row `wedge_end_doors::review_probe_moved_ties_match_a_fresh_read`,
-and logs in `review/second-order-arm-probes/`.
-
-**Focused set** (`run.sh`, green at baseline): topo `second_order_rows` and `margin_reach_rows`;
-33 sweep rows (`wedge_end_doors::*`, the kiss, `a_tied_vertex_is_kept_as_a_fact::*`, the
-bore-rim lenses, `tang_circle_cylinder::*`).
+**Probes** (this branch): `REVIEW_MUT` mutants in `injective.rs`/`validate.rs`, row
+`wedge_end_doors::review_probe_moved_ties_match_a_fresh_read`, logs and `run.sh` in
+`review/second-order-arm-probes/`. Focused set, green at baseline: topo `second_order_rows`,
+`margin_reach_rows`; 33 sweep rows (`wedge_end_doors::*`, kiss, tied-vertex, lenses, TANG).
 
 ## Claims
 
-1. **Taylor's argument: HOLDS** (derivation and inspection).
-   - The zero lies on ψ, checked at each shape (`is_zero(on_side)`).
-   - `Psi::second` matches `rate`'s gradient, with the right Hessian per carrier, and the
-     `/|Φ_w|²` interval is a valid lower bound in metres.
-   - Edge rate ≤ ε/L₄ (check 4's farther-face lever), sagitta just past Kε at L ≤ L₄: the dip
-     past ψ is ≤ ε/(4K), crossing within L/K, so in band.
-   - A true re-meeting inside R makes the enclosure straddle zero, so the pair splits.
-     Circle/line contacts cannot re-meet, so no body was built. Caveat: NOTE-1.
-2. **Lever is tier 3's run: HOLDS (edge), UNPINNED (vertex).**
-   - Edge uses `extent_of` (lesser face run); vertex uses `tie.arm`.
-   - Mutant `bigrun` (sagitta ×10⁶, lever 1000× long) reds only the two unit rows.
-   - Mutant `vbigrun` (same on the vertex arm) reds **nothing**.
-3. **Horn code gone: HOLDS.**
-   - No `HORN_PIECES` or `b_O″` reading in `crates/topo/src` (`03e5df4c5`).
-   - A kept horn on a plane face (the cusp line's cap; the plate top at 5v1/11v1) is read by
-     main's first-order readings: its own plane is a carrier the others leave at a crease
-     (`departure`'s carrier arm), plus the plane through the shared vertex (`one_shared_vertex`).
-   - The strut walls go to the edge arm.
-   - `interim`'s refusals land on pairs (1v1,2v3) and (1v1,5v1) holding the horn face, so these
-     pairs need a smaller cell (likely).
-4. **Pitfalls 3/4: HOLDS** (inspection).
-   - An undecided or unbounded κ fails `definite_as` and the pair splits.
-   - No in-band refusal from a cell; `Err(())` refuses only where no face has a carrier.
-   - See S-3 for `extent: None`.
-5. **Direction is the fact's: HOLDS.**
-   - Witnesses pass in all four poses, the mirror included.
-   - Mutant `toward` reds the tangent hole.
-   - Mutant `notoward` (`|bend|`) reds nothing, as expected: either strict sign of Δ″ parts the
-     sides, so `toward` is a consistency guard, not a soundness one.
-   - Face order is symmetric (`find_map`'s ±, `sx == flip(sy)`, both separators tried).
-   - The parting is ⊥ the ray by construction; a near-zero parting is refused by tier 3.
-   - **Moved fact under rigid motion and mirror: HOLDS for this arm, DEMONSTRATED** by the probe
-     row (moved tie vs a fresh tier 3 read of the image, all three ops).
-     - Turned: edges, ray, across and parting agree.
-     - Mirrored: the fresh read has the edges swapped and across/parting negated, i.e. the same
-       fact "edges[1] past edges[0]". The arm reads only edges, ray, unit parting and arm.
-     - **`sides` goes stale** (MINOR-2).
-   - Mutant `nomove` reds the tangent hole and the probe, so `ad8b53f60` is pinned.
-6. **`tied_apart`: HOLDS by inspection, no bodies built.**
-   - Three faces at v: only the pair is read.
-   - A vertex plus an edge shared: `vertex_alone` is `None`.
-   - Corner side's sine just past the band: at small cells both sides read "on ψ", `None`,
-     split (fail-closed).
-   - A line side: y″ = 0. Soundness rests on the sides' own jets (projection only under-reads)
-     and on the arm's own slope check, not on ψ's direction.
-7. **`kappa_rel` gap: HOLDS.** `injective` never reads `TiedVertex::across`, only `parting()`
-   (`injective.rs:593`). Any projection under-reads the separation.
-8. **Nothing certifies that should not: HOLDS on what ran; mostly UNPINNED.**
-   - CI moves no negative.
-   - `a_nested_aligned_touch` reads `Crosses` under every mutant (the witness search, not this arm).
-   - `noalong`, `noonside`, `noslope`, `noopp` and `vbigrun` red **nothing**: tier 3 refuses
-     the near misses first, so no negative reaches this arm (MINOR-1).
-9. **Mutants reproduce: HOLDS** for `sign`, `refuse`, `toward` and unmoved facts. My
-   long-lever mutants are in 2; the hull mutant is moot.
-10. **Sign home: HOLDS.** No `tied_germ_turn` in the diff.
+1. **Taylor: HOLDS** (derivation). Zero on ψ checked per shape (`is_zero(on_side)`); `Psi::second`
+   matches `rate`'s gradient and each carrier's Hessian; `/|Φ_w|²` is a valid metre bound. Edge
+   rate ≤ ε/L₄ (check 4's farther-face lever), sagitta just past Kε at L ≤ L₄: dip past ψ
+   ≤ ε/(4K) within L/K, in band. A true re-meeting in R straddles, so it splits (circle/line
+   contacts cannot re-meet; no body built). Caveat NOTE-1.
+2. **Lever is tier 3's run: HOLDS (edge), UNPINNED (vertex).** `extent_of` / `tie.arm`. Mutant
+   `bigrun` (lever 1000× long) reds only the two unit rows; `vbigrun` (vertex) reds **nothing**.
+3. **Horn code gone: HOLDS.** No `HORN_PIECES`/`b_O″` (`03e5df4c5`). A kept horn on a plane face
+   (cusp-line cap; plate top at 5v1/11v1) is read by main's first-order readings: its plane is a
+   carrier the others leave at a crease, plus `one_shared_vertex`; strut walls go to the edge
+   arm. `interim`'s refusals hit pairs holding the horn face, so they need smaller cells (likely).
+4. **Pitfalls 3/4: HOLDS** (inspection). Undecided/unbounded κ fails `definite_as`, so it splits;
+   `Err(())` refuses only with no carrier. See S-3 for `extent: None`.
+5. **Direction is the fact's: HOLDS.** All four poses pass, mirror included. `toward` reds the
+   tangent hole; `notoward` (`|bend|`) reds nothing, as expected (either strict sign of Δ″
+   parts the sides: consistency, not soundness). Face order symmetric; parting ⊥ ray by
+   construction; near-zero parting refused by tier 3.
+   **Moved fact under rigid motion and mirror: HOLDS for this arm, DEMONSTRATED** (probe row vs a
+   fresh tier 3 read, all three ops). Turned: all agree. Mirrored: fresh has edges swapped and
+   across/parting negated, the same fact. The arm reads only edges, ray, unit parting and arm.
+   **`sides` goes stale** (MINOR-2). `nomove` reds the tangent hole and the probe.
+6. **`tied_apart`: HOLDS by inspection, no bodies built.** Three faces: only the pair is read.
+   Vertex plus edge: `vertex_alone` is `None`. Sine just past band: small cells read both sides
+   "on ψ", `None`, split (fail-closed). Line side: y″ = 0. Soundness rests on the sides' own
+   jets and the arm's own slope check, not on ψ's direction.
+7. **`kappa_rel` gap: HOLDS.** Only `parting()` is read, never `across` (`injective.rs:593`);
+   any projection under-reads the separation.
+8. **Nothing certifies wrongly: HOLDS on what ran; mostly UNPINNED.** CI moves no negative;
+   `a_nested_aligned_touch` reads `Crosses` under every mutant (witness search, not this arm).
+   `noalong`/`noonside`/`noslope`/`noopp`/`vbigrun` red **nothing**: tier 3 refuses near misses
+   first, so no negative reaches the arm (MINOR-1).
+9. **Mutants reproduce: HOLDS** (`sign`, `refuse`, `toward`, unmoved facts; hull moot). 10. **Sign home: HOLDS** (no `tied_germ_turn`).
 11. **Composition with 8153: FALSIFIED, DEMONSTRATED** (MAJOR-1). The shape
     `Uncertified{shared: Vertex(v), arm: SecondOrder}` matches; the placement does not.
-12. **CI: HOLDS.** Kernel run 47207540569 is red only on cone-legs (×3 eps), `recourse_roster`
-    (stops on `containment_test_gap`), and the two inherited slow-set rows with the PR's
-    messages. Not re-run on main; the PR reports both on `14edcbed9`.
+12. **CI: HOLDS.** Run 47207540569 kernel: cone-legs ×3 eps, `recourse_roster`
+    (`containment_test_gap`), the two inherited slow-set rows. Not re-run on main.
 
 ## Findings
 
@@ -119,9 +92,8 @@ keeps `sides`, which then arrive at v.**
 
 ## Style
 
-Exercised: Q1, Q2 (pattern grep, one hit), Q3, Q4, Q5, Q6, Q7. **Q8 not done in full**
-(`injective.rs` is about 37k lines; I read the touched regions and `Psi`, and the
-`TiedVertex`/`Tier3Facts` part of `rest_facts.rs`).
+Exercised Q1–Q7 (Q2 by pattern grep: one hit). **Q8 not in full**: `injective.rs` is ~37k
+lines; read its touched regions, `Psi`, and `rest_facts.rs`'s tie part.
 
 - **S-1** `injective.rs:535`, `:597`: `Tie.across` is the unit whole parting;
   `TiedVertex::across` is the horn's in-plane direction. One name, two meanings, right where
@@ -140,9 +112,9 @@ Exercised: Q1, Q2 (pattern grep, one hit), Q3, Q4, Q5, Q6, Q7. **Q8 not done in 
 - **S-6** `rest_facts.rs:21-22`, `:239-240`: "every other fact is a length, a class or a key,
   the same on the image". False for `sides` under a mirror (MINOR-2). Q4 code-drift: check 9
   relies on it. **sure**.
-- **S-7** PR body, sibling section: the composition claim is false (MAJOR-1). **sure**.
-- **S-8** `.config/nextest.toml:9-13`: timings in a comment justify slow-set entries, and
-  nothing re-measures them. **unsure** (the file's convention).
+- **S-7** PR body, sibling section: composition claim false (MAJOR-1). **sure**.
+- **S-8** `.config/nextest.toml:9-13`: comment timings justify slow-set entries, never
+  re-measured. **unsure** (the file's convention).
 - **S-9** Class, not instance: the refusal side is pinned only through `toward`, because every
   body that would make the arm refuse stops at tier 3. Look for the same gap in other E7 arms
   that lean on tier 3 refusing first. **likely**.
