@@ -28657,3 +28657,8 @@ mod chart_curve_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "injective_probe_rows.rs"]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::cast_precision_loss)]
+mod injective_probe_rows;
