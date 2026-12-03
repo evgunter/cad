@@ -333,3 +333,7 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - Torus lane archived after its final report. It filed `the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric` (P2): since PR 8050 the lens and pierced-ring body rows run 73 s / 84 s against 7 s / 1 s. That is the second cost regression traced to 8050, beside the off-axis sphere's 247 splits; read the two together when sphere-split-cost reports.
 - Fold-back implementer archived; its gate's five reds are all main's and filed (cone frame census, nappes 1e-12, prism corner 1e-12, impeller digest, tess-lint baseline). Fold-back reviewers running mutants: A reports M2–M4 surviving the unit rows, B M1 and M4 of 15.
 - Sphere-corner re-running `sphere_face_flips` at a fixed seed after a killed build. Node-corner fix pass on its mutant sweep. Sphere-split-cost re-running its after-tour (OOM-killed).
+
+## 2026-12-03 09:18Z
+
+- Fold-back: reviewer A done (report read when B is in); B running mutants (M1, M4 survive all rows so far). Sphere-corner: census at head matches base; tour walk running, merge after. Node-corner fix pass: census and head CI running. Sphere-split-cost: tour walk identical before and after; checking its merge against 8049.
