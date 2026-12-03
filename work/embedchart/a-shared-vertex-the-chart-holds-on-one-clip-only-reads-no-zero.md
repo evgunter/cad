@@ -2,11 +2,12 @@
 id: a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero
 kind: issue
 title: Two presented faces meeting at a vertex alone that no separator parts refuse: a circle through the vertex against a plane corner, two circles through one vertex, the fillet group, a torus's reflex corner against a plane
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
-branch: embedchart/unparted-vertex
+closed: 2026-12-03
+pr: 8044
 ---
 
 
@@ -305,3 +306,10 @@ the reflex quadrant, each now a row of its own or a sibling's exit
 (the table). The lone clip's end beside a seam is the sibling's
 witness. The "one corner among several loose vertices" and "flap
 tangent at the vertex" readings of the 2026-11-23 review are untouched.
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+PR 8044 (`embedchart/unparted-vertex`) merged at head `42ac7bcc4a`. `zero_of` now names a circle's side through a lone vertex. `planes_through` offers the sphere through the circle beside the circle's plane, and the sphere's sign is read by `through_read`'s argument unchanged.
+- Both reviewers approved with fixes, and the fix pass landed them.
+- A ground-truth random-corner row guards the sphere's construction: red on an off-axis centre.
+- Still open on its own rows: the tangent-rims question (refuse typed `SecondOrder` at the root?), and the mirrored wide wall that splits to the depth floor at `Interval` (`two-halves-of-one-wide-wall-mirrored-split-to-the-depth-floor-at-interval-and-hold-at-f64`, P2).
