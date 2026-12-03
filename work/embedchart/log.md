@@ -300,3 +300,29 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 
 - Lens fork converged in round 2 (both designers): build the pencil product now, the second-derivative rule later on a witness; certifying needs a sentence in `[topology.tiers]`'s finished-body clause, so `[ev]` PR 8077 asks it, with the fork-log row's recommendation half. Rounds on `analysis/design-fork/node-lens`. Designers kept until Ev answers.
 - Still running: sphere-corner fix (8049), torus merge of main (8053), fold-back (8073 draft), node-corner reviewer A, sphere-split-cost.
+
+## 2026-12-03 06:40Z
+
+- Node-corner (PR 8052): both reviews APPROVE-WITH-FIXES, no false certificate. Findings: a G1 joint on a periodic chart now reads `Local` at every depth instead of a typed refusal (A); a random row red at one seed of 7 from a wrong oracle (B); nine surviving mutants on defence steps; two duplicated presentations; module doc reversed. Fix brief `briefs/fix-node-corner.md` (e332f7327d) includes the typed `SecondOrder` vertex refusal for the lens, which both lens designers agree on whatever Ev decides on PR 8077. Fix pass `session_01BJC3B2p7jLWFizZ1mRpv5Y` dispatched; reviewers archived.
+- Sphere-corner (PR 8049) fix pass done at 15f88d5d53; CI red only on main's two reds (identical receipts). Asked the lane to re-run the census door and tour walk before merge.
+- Torus (PR 8053): merged main; its CI shows `corrupt input` red besides main's; the lane is on it.
+
+## 2026-12-03 06:45Z
+
+- Lens: Ev asked on PR 8077 how it relates to PR 8059 (EMBEDCORNER's tangent-contact decision). Answered that 8059's sentence covers the lens node as a tied vertex, with "decided apart" read off what the faces share; Ev approved withdrawing 8077's DESIGN edit and resting on 8059, no preference on the mechanism. 8077 merged with the fork-log row only (Ev's decision and the label mapping). The lens row is decided: the pencil arm builds after PR 8052, coordinated with EMBEDCORNER's 8059 arm.
+
+## 2026-12-03 07:10Z
+
+- Fold-back (PR 8073) out of draft at 7879c877be: dual review dispatched (`briefs/review-fold-back.md`, 5769865730; A `session_01BJC3B5tL4j6jY9d4owv1Wt`, B `session_01BJC3B5APB6fwQGbyL6Fhjr`). Row to review.
+- Lens designers archived after PR 8077 merged.
+- Still running: sphere-corner census and tour re-run (8049), torus filing a fuzz-seed panic in `pcurves/site.rs` it reports is on main (8053), node-corner fix pass on fix 3 (8052), sphere-split-cost (sweep passes, 5.1 s against 1.2 s; tracing).
+
+## 2026-12-03 07:40Z
+
+- Fold-back reviewers dispatched at 07:06 never started: a short commit hash as `source_revision` is `ref_not_found` (unrecoverable, the session sits PENDING). Archived and re-dispatched at the full hash of the current head `7d874f5564` (7879c877be plus a main merge): A `session_01BJC3B5RnPdTG2b6tnxkVjf`, B `session_01BJC3B3Bwt466eSaeuAGFUY`. Always pass a full 40-hex hash or a branch name.
+- Running: sphere-corner census door at head (429 pass, 5 fail; base run next), torus CI on e56629d451, node-corner fix pass (a mutant survives the new oracle), sphere-split-cost (mutants on the split row).
+
+## 2026-12-03 08:15Z
+
+- Torus-wall-corner (PR 8053) merged at e56629d451: CI red only on main's `ruled_region_rows` row; `corrupt input` green this run (its earlier red was a varying fuzz seed that reproduces on main, filed on CHARTTAIL). The body rows' 73 s / 84 s comes from 8050 reading the spiric on the plane; filed by the lane. Row closed; lane told to stop.
+- Fold-back reviewers both running. Sphere-corner base census building (head: 5 fails, 22 timeouts, to compare). Node-corner fix pass on its mutant sweep. Sphere-split-cost comparing census verdicts.

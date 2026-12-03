@@ -57,7 +57,7 @@ fn read(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> Result<Vec<f64>, Meet
             .meetings
             .iter()
             .filter_map(|m| match m.on_span {
-                OnSpan::Inside { t } => Some(t),
+                OnSpan::Inside => Some(m.place.value()),
                 OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect()),
@@ -286,17 +286,17 @@ fn a_cubic_leaves_a_sphere_through_the_door() {
             .unwrap()
             .meetings
             .into_iter()
-            .map(|m| m.on_span)
+            .map(|m| (m.on_span, m.place.value()))
             .collect::<Vec<_>>()
     };
     let whole = read((0.0, 1.0));
     assert!(
-        matches!(whole[..], [OnSpan::Inside { t }] if (net.eval(t).x - 0.5).abs() < 1e-9),
+        matches!(whole[..], [(OnSpan::Inside, t)] if (net.eval(t).x - 0.5).abs() < 1e-9),
         "{whole:?}"
     );
     assert!(read((0.0, 0.25)).is_empty());
     assert!(
-        matches!(read((0.5, 1.0))[..], [OnSpan::End(SpanEnd::Start)]),
+        matches!(read((0.5, 1.0))[..], [(OnSpan::End(SpanEnd::Start), _)]),
         "the span's start on the sphere is its meeting at that end"
     );
 }
@@ -491,22 +491,29 @@ fn rising_family(w: f64) -> NurbsCurve3<Interval> {
 }
 
 /// A stored crossing through the storing door
-/// ([`crate::NurbsLane::admit_crossing`]) at `Interval`: the table's root
-/// `candidate`, read against the plane.
+/// ([`crate::curve_face::StoresCrossing`]) at `Interval`: `candidate`
+/// as the ring composite would propose it, read against the plane.
 fn settled(
     net: &NurbsCurve3<Interval>,
     candidate: f64,
 ) -> Result<Interval, geom_core::solved::Unadmitted> {
+    use crate::curve_face::{Door, Proposal, StoreRefusal, StoresCrossing};
+    use geom_core::Real as _;
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    };
+    }
+    .map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    crate::NurbsLane::<Interval>::certified().admit_crossing(
+    let found = Proposal::stated(
         &carrier,
         Interval::from_bounds(candidate, candidate),
-        &plane.map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x))),
-        band(),
-    )
+        Door::SplineComposite,
+    );
+    let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
+    Interval::store(&found, &span, &plane, band()).map_err(|why| match why {
+        StoreRefusal::Unadmitted(why) => why,
+        why => panic!("the admitting side refuses by its check alone: {why:?}"),
+    })
 }
 
 /// The door admits a crossing whose point reads on for the whole
@@ -570,7 +577,7 @@ fn admissible_candidates_of_one_shallow_crossing_place_three_ways() {
     };
     let (inside, refused) = at(root);
     assert!(
-        matches!(inside[..], [(t, OnSpan::Inside { .. })] if t == root) && refused == 0,
+        matches!(inside[..], [(t, OnSpan::Inside)] if t == root) && refused == 0,
         "a candidate past the escalation from the end is inside: {inside:?}"
     );
     let (none, refused) = at(1.0 - 5e-9);

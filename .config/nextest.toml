@@ -669,6 +669,11 @@ failure-output = "immediate-final"
 # bar on hosted runners without this branch touching it (PR 7959's gate:
 # 1.12 s alone; this branch's: 1.46 s alone):
 #    1.46 s  sweep::all bodies_that_touch_nowhere_hold_no_record::no_record_between_bodies_that_touch_nowhere_is_held
+# Main's ruling-in-band-of-the-wall row: 48 booleans, the six of a tube
+# against a moved prism in two poses, each moved both ways, at two extents
+# (gate run 47047379296, alone on an EPYC 9V74 runner, the median speed
+# class: 5.975, 6.024, 5.995 s; 5.77 s on PR 8019's gate):
+#    5.98 s  sweep::all a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on
 default-filter = """
 not (
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
@@ -832,6 +837,7 @@ not (
   (binary_id(geom-brep) & (test(=pair_section::wiring::a_count_the_march_disagrees_with_refuses) | test(=pair_section::wiring::a_doubled_ring_is_caught) | test(=pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync) | test(=pair_section::wiring::the_witnessless_matching_is_not_first_fit) | test(=pair_section::wiring::a_marched_loops_pad_holds_its_tube_and_its_limb_two_bound) | test(=pair_section::wiring::close_rings_carry_counted))) |
   (binary_id(sweep::all) & (test(=germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds) | test(=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op))) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike)) |
+  (binary_id(sweep::all) & (test(=a_torus_wall_corner_waits_on_the_planes_side::the_pierced_ring_waits_on_its_caps_plane) | test(=a_torus_wall_corner_waits_on_the_planes_side::the_lens_waits_on_its_caps_plane))) |
   (binary_id(sweep::all) & test(=germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in)) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it)) |
   (binary_id(sweep::all) & (test(=a_plane_through_a_pole_cuts_a_cap::a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap) | test(=a_plane_through_a_pole_cuts_a_cap::a_cap_cut_again_through_its_pole_halves))) |
@@ -1063,7 +1069,8 @@ not (
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read)) |
   (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens))) |
-  (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches))
+  (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
+  (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on))
 )
 """
 
