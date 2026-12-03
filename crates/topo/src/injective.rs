@@ -137,6 +137,16 @@
 //! within that tolerance, over `ψ`'s lean across the partner, of the
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
+//! The second-order arm concedes the first-order terms of its Taylor
+//! reading ([`curving`], [`horn_leaves`], [`tied_apart`]): the zero lies
+//! on the separator, or the two tied curves meet, only to the band, and
+//! the two leave it, or each other, at a sine zero only to the band, as
+//! tier 3 decided their class or tie. A point within reach of those two
+//! terms goes unread: one whose distance off the separator, or off the
+//! other curve, is less than they add over its distance from the shared
+//! cell. Where the sagitta at tier 3's run is past the band, that is a
+//! point within the band of the other face.
+//!
 //! The same membership reads a collapsed side ([`Along::at`]) zero under
 //! a plane through the stored vertex: the side's image is the cone's
 //! apex or the sphere's pole, which the vertex is within the band of
@@ -1340,22 +1350,25 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
 
-/// **Whether a face curves off a separator by more than the band**: its
-/// relative curvature ([`curving`]) decided one strict sign over its
-/// rectangle ([`departing`]), and its sagitta at `extent` decided past the
-/// band at [`SELF_INTERSECTION_SECOND_ORDER`], strictly. `extent` is tier
+/// **Whether a face curves off a separator by more than the band**: the
+/// least magnitude of its relative curvature over its rectangle
+/// ([`curving`]), as a sagitta at `extent`, decided past the band at
+/// [`SELF_INTERSECTION_SECOND_ORDER`]. An enclosure that holds zero has
+/// least magnitude zero, so the sign is decided apart by the same
+/// reading, either sign: off a wedge-0/2π edge the face parts from `ψ`
+/// to whichever side it curves. `extent` is tier
 /// 3's run, never the cell's: the ball about a contact read at second
 /// order does not shrink with the cell.
 fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let Some(extent) = extent else {
         return false;
     };
-    departing(kappa).is_some()
-        && definite_as(
-            SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(kappa.abs(), extent),
-            band,
-        ) == Some(Sign::Positive)
+    definite_as(
+        SELF_INTERSECTION_SECOND_ORDER,
+        Margin::sagitta(if tmp_mut("sign") { at(kappa.abs().hi()) } else { kappa.abs() }, extent),
+        band,
+    ) == Some(Sign::Positive)
+        || (tmp_mut("strict") && definite_as(SELF_INTERSECTION_SECOND_ORDER, Margin::sagitta(kappa.abs(), extent), band) != Some(Sign::Negative))
 }
 
 /// **The second-order arm at a wedge-0/2π edge** ([`departure`]): one
@@ -1390,7 +1403,8 @@ fn second_order_edge(
         };
         let psi = Psi::Carrier(imp);
         if every_piece(&other.pieces(), |p| {
-            p.zero.along(edge) && curving(&psi, p, band).is_some_and(|k| curves_off(k, extent, band))
+            p.zero.along(edge)
+                && curving(&psi, p, band).is_some_and(|k| curves_off(k, extent, band))
         }) {
             return Ok(true);
         }
@@ -1441,9 +1455,9 @@ fn tied_apart(
         .find_map(|t| {
             let [a, b] = t.edges;
             if has(x, a) && has(y, b) {
-                Some((t, 1.0))
+                Some((t, if tmp_mut("toward") { -1.0 } else { 1.0 }))
             } else if has(x, b) && has(y, a) {
-                Some((t, -1.0))
+                Some((t, if tmp_mut("toward") { 1.0 } else { -1.0 }))
             } else {
                 None
             }
@@ -1467,7 +1481,6 @@ fn tied_apart(
     let bend = (hy - hx) * at(toward);
     sx == flip(sy)
         && is_zero((ly - lx) * tie.arm.length(), band)
-        && matches!(departing(bend), Some(Departs::At(Sign::Positive, _)))
         && definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
             Margin::sagitta(bend, tie.arm),
@@ -1509,7 +1522,8 @@ fn tied_side(
         _ => return None,
     };
     let f = p.leaving(side);
-    let Some(Departs::At(sign, _)) = departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
+    let Some(Departs::At(sign, _)) =
+        departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
     else {
         return None;
     };
@@ -8215,7 +8229,12 @@ fn horn_parts(
         return None;
     }
     let at_vertex = end.pick((span.0, span.1));
-    if !on_vertex(chart(co.eval(at_vertex)), vertex, speeds((fu, fv, fu)), band) {
+    if !on_vertex(
+        chart(co.eval(at_vertex)),
+        vertex,
+        speeds((fu, fv, fu)),
+        band,
+    ) {
         return None;
     }
     // The piece of `O` that leaves the vertex inside `R`.
@@ -8232,10 +8251,10 @@ fn horn_parts(
         return None;
     }
     let last = pieces.get(leaving - 1)?;
-    let t = match end {
+    let t = if tmp_mut("hull") { Interval::from_bounds(t0, t1) } else { match end {
         End::Start => Interval::from_bounds(t0, last.hi()),
         End::Finish => Interval::from_bounds(last.lo(), t1),
-    };
+    }};
     // `E`'s graph over the columns, its slope and bend over `ts`.
     let (e1, e2) = (ce.deriv(ts), ce.deriv2(ts));
     let (ea1, eb1, ea2, eb2) = (da.dot(e1), db.dot(e1), da.dot(e2), db.dot(e2));
@@ -8248,13 +8267,12 @@ fn horn_parts(
         Axis::U => fv.norm(),
         Axis::V => fu.norm(),
     };
-    let kappa = height * speed_b / o1.norm_squared() * at(if above { 1.0 } else { -1.0 });
-    let decided = matches!(departing(kappa), Some(Departs::At(Sign::Positive, _)))
-        && definite_as(
-            SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(kappa, tie.arm),
-            band,
-        ) == Some(Sign::Positive);
+    let kappa = height * speed_b / o1.norm_squared() * at(if above != tmp_mut("above") { 1.0 } else { -1.0 });
+    let decided = definite_as(
+        SELF_INTERSECTION_SECOND_ORDER,
+        Margin::sagitta(kappa, tie.arm),
+        band,
+    ) == Some(Sign::Positive);
     decided.then_some(())
 }
 
@@ -10134,7 +10152,12 @@ impl Psi {
     /// axis (all of `v`, about a centre); a cone's is a cylinder's about
     /// its axis times `cos`, its height term being linear. `None` for the
     /// graph separator, whose second derivative is not read.
-    fn second(&self, p: Point3<Interval>, v: Vec3<Interval>, a: Vec3<Interval>) -> Option<Interval> {
+    fn second(
+        &self,
+        p: Point3<Interval>,
+        v: Vec3<Interval>,
+        a: Vec3<Interval>,
+    ) -> Option<Interval> {
         let bend = |w: Vec3<Interval>, v: Vec3<Interval>| {
             let rho = w.norm();
             (v.norm_squared() - (w.dot(v) / rho).powi(2)) / rho
@@ -10149,7 +10172,9 @@ impl Psi {
                 self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v))
             }
             Self::Carrier(Implicit::Sphere { c, .. }) => self.rate(p, a) + bend(p - c, v),
-            Self::Carrier(Implicit::Cone { apex, axis, cos, .. }) => {
+            Self::Carrier(Implicit::Cone {
+                apex, axis, cos, ..
+            }) => {
                 let line = geom::Line {
                     origin: apex,
                     dir: axis,
@@ -10788,7 +10813,13 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 3. the shared edge's graph ([`graph_of`]);
 /// 4. the plane through the pair's one shared vertex, with shared edges
 ///    near, each face presented against that vertex alone
-///    ([`one_shared_vertex`]; the argument is at its site below).
+///    ([`one_shared_vertex`]; the argument is at its site below);
+/// 5. at a vertex the pair shares alone where an edge of each is tied
+///    (tier 3's kept tie), the plane of the tie's ray and parting, the
+///    two tied sides read apart at second order ([`tied_apart`]).
+///
+/// Across a wedge-0/2π edge none of these runs: the second-order arm
+/// reads it alone ([`second_order_edge`]).
 ///
 /// A face is presented through [`present`], so a sphere face the stored
 /// chart leaves unread is presented in the pose of one of its circles
@@ -10884,6 +10915,7 @@ fn departure(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
+        let extent = if tmp_mut("cellrun") { Some(Lever::curvature_radius(x.ball.reach().min(y.ball.reach()))) } else { extent };
         return match second_order_edge(x, y, &px, &py, edge, extent, band) {
             Ok(true) => Outcome::Certified {
                 corner: tmp_arm("edge", x.face, y.face) || [&px, &py]
@@ -10891,7 +10923,7 @@ fn departure(
                     .filter_map(|p| p.as_ref().ok())
                     .any(|p| p.pieces().iter().any(|q| q.corner)),
             },
-            Ok(false) if stuck(x, &px).is_none() && stuck(y, &py).is_none() => Outcome::Split {
+            Ok(false) if !tmp_mut("refuse") && stuck(x, &px).is_none() && stuck(y, &py).is_none() => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
                 refine: match (needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)) {
@@ -31197,12 +31229,13 @@ mod margin_reach_rows {
     /// - a crease of the other turn: the sign proved contradicts the
     ///   verdict, refused naming the edge, alone or with a second crease
     ///   in the pair's reach, whichever of the two the reach lists first;
-    /// - an end: no first-order separator runs, refused naming the
-    ///   second-order arm, at once;
+    /// - an end: no first-order separator runs, and the second-order arm
+    ///   reads two flat faces as curving off each other by nothing, so the
+    ///   pair splits naming it;
     /// - a seam: the other face's carrier is barred, and the plane
     ///   through the edge certifies with no turn read.
     ///
-    /// Red if an end is split or certified, if a contradicted turn
+    /// Red if an end is certified or refused at once, if a contradicted turn
     /// certifies, if only the first crease in reach is held to its turn,
     /// or if a class is ignored.
     #[test]
@@ -31258,11 +31291,11 @@ mod margin_reach_rows {
                 assert!(
                     matches!(
                         got,
-                        Outcome::Refuse(EngineRefusal::Uncertified {
+                        Outcome::Split {
                             shared: SharedCell::Edge(e),
                             arm: CertificateArm::SecondOrder,
                             ..
-                        }) if e == key(1)
+                        } if e == key(1)
                     ),
                     "an end: {got:?}"
                 );
@@ -33377,10 +33410,100 @@ mod chart_curve_rows {
     }
 }
 
+#[cfg(test)]
+mod second_order_rows {
+    //! The second-order arm's comparison ([`curves_off`]): a relative
+    //! curvature decided one strict sign, its sagitta at tier 3's run
+    //! decided past the band, strictly.
+    use super::margin_rows::{band, iv0};
+    use super::*;
+    use geom_core::test_support::fixture_lever;
+
+    /// The least relative curvature whose sagitta at a unit run reaches
+    /// the band's escalation, `K·ε`, where the funnel decides a margin.
+    fn at_the_edge() -> f64 {
+        let (escalate, unit) = (band().escalate(), fixture_lever(1.0));
+        let mut k = 2.0 * escalate;
+        while Margin::sagitta(k, unit).value() < escalate {
+            k = k.next_up();
+        }
+        while Margin::sagitta(k.next_down(), unit).value() >= escalate {
+            k = k.next_down();
+        }
+        k
+    }
+
+    /// **The comparison is the funnel's, at each one-ulp side of its
+    /// edge.** The least curvature whose sagitta at the run reaches the
+    /// band's escalation certifies, at either sign; one an ulp under it
+    /// does not. Red if the comparison is read off anything but the
+    /// sagitta at the run through the funnel, or an ulp off.
+    #[test]
+    fn the_sagitta_at_the_bands_edge_certifies_only_past_it() {
+        let unit = Some(fixture_lever(iv0(1.0)));
+        let k = at_the_edge();
+        for sign in [1.0, -1.0] {
+            assert!(
+                curves_off(iv0(sign * k), unit, band()),
+                "at the edge, sign {sign} (κ {k:e})"
+            );
+            assert!(
+                !curves_off(iv0(sign * k.next_down()), unit, band()),
+                "an ulp under, sign {sign}"
+            );
+        }
+    }
+
+    /// **The sign is decided apart**: an enclosure straddling zero does
+    /// not certify, however far past the band its ends are, nor one
+    /// unbounded (a wide cylinder cell's `sin² + cos²`, enclosed to
+    /// zero, divides to one); a curvature decided one sign does. Red if
+    /// the comparison reads the enclosure's magnitude alone.
+    #[test]
+    fn the_curvature_is_decided_one_sign_before_it_is_levered() {
+        let unit = Some(fixture_lever(iv0(1.0)));
+        let wide = Interval::from_bounds(-1.0, 1.0);
+        assert!(!curves_off(wide, unit, band()), "straddling zero");
+        let unbounded = wide / Interval::from_bounds(0.0, 1.0);
+        assert!(!curves_off(unbounded, unit, band()), "unbounded");
+        assert!(
+            curves_off(Interval::from_bounds(0.5, 1.0), unit, band()),
+            "one sign"
+        );
+        assert!(
+            curves_off(Interval::from_bounds(-1.0, -0.5), unit, band()),
+            "the other sign"
+        );
+    }
+
+    /// **The run is tier 3's**: no run decides nothing, and the same
+    /// curvature passes at a run where its sagitta clears the band and
+    /// not at one where it does not. Red if the lever is not the run
+    /// handed in.
+    #[test]
+    fn the_sagitta_is_levered_at_the_run_handed_in() {
+        let k = iv0(4.0 * at_the_edge());
+        assert!(!curves_off(k, None, band()), "no run");
+        assert!(
+            curves_off(k, Some(fixture_lever(iv0(1.0))), band()),
+            "a unit run"
+        );
+        assert!(
+            !curves_off(k, Some(fixture_lever(iv0(0.25))), band()),
+            "a quarter run"
+        );
+    }
+}
+
 /// MEASUREMENT ONLY: which second-order arm read a pair; always false.
 fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) -> bool {
     if std::env::var_os("TMP_ARM").is_some() {
         eprintln!("TMPARM {arm} {a:?}/{b:?} test={}", std::thread::current().name().unwrap_or("?"));
     }
     false
+}
+
+/// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m == name)
 }
