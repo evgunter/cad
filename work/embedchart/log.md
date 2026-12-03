@@ -381,3 +381,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 14:44Z check-in. 8073 fold-back pushed 5aa5173894 (main incl. 8108 merged, 339/339 rows; CI and census running). both-shared tracing the pencil's floor exits; vertex-curves running its sweep witnesses. No new PR yet. 8097 open.
 
 - 2026-12-03 15:17Z check-in. Correction to 14:44Z: 8073's 5aa5173894 does not yet hold 8108, and conflicts with main in `injective.rs` (the lane was told at 14:00Z to merge it). both-shared tracing its pinned split-cone row (89 splits against ≤16); vertex-curves probing the crossing-rods cylinder corner (still `Local`). No new PR. 8097 open.
+
+- 2026-12-03 15:50Z check-in. both-shared opened PR 8129 and is running its tour walk and witnesses before reporting. vertex-curves: census done, diffing against the main re-measure. 8073 fold-back: sphere census still running; still to merge main for 8108. 8097 open.
