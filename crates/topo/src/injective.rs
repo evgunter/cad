@@ -4543,7 +4543,11 @@ fn wall_past(
     let above = side.into() > 0.0;
     wall_told(h, span, periodic, rect, |_, _, [u, v]| {
         let (lo, hi) = side.axis().of((u, v));
-        if above {
+        if review_m("WOUT") {
+            if above { lo >= line.hi() } else { hi <= line.lo() }
+        } else if review_m("WIN") {
+            if above { lo > line.hi().next_up() } else { hi < line.lo().next_down() }
+        } else if above {
             lo > line.hi()
         } else {
             hi < line.lo()
@@ -8553,7 +8557,7 @@ fn present_line_corner<'a>(
     let far_o = far_end(o, c.vertex).ok_or(Unpresented::Local)?;
     let (reach, along) = rect(&[vm])?;
     let (reach, along, beside, second) =
-        match corner_beside(piece, &reach, &[c.read, c.other], &[c.vertex, far_o], band) {
+        match (if review_m("MV2") { None } else { corner_beside(piece, &reach, &[c.read, c.other], &(if review_m("MV1") { let mut v = vec![c.vertex, far_o]; v.extend(far_end(e, c.vertex)); v } else { vec![c.vertex, far_o] }), band) }) {
             Some(beside) => (reach, along, beside, None),
             None => {
                 let f = far_corner(piece, c, band).ok_or(Unpresented::Local)?;
@@ -8562,16 +8566,29 @@ fn present_line_corner<'a>(
                     piece,
                     &reach,
                     &[c.read, c.other, f.other],
-                    &[c.vertex, far_o, f.vertex, f.far],
+                    &(if review_m("M4L") { let mut v: Vec<VertexKey> = piece.local.vertices.clone(); v.extend(Local::of(piece.boundary, reach.ball(), band).vertices); v } else if review_m("M5L") { vec![c.vertex, far_o, f.vertex] } else { vec![c.vertex, far_o, f.vertex, f.far] }),
                     band,
                 )
                 .ok_or(Unpresented::Local)?;
                 (reach, along, beside, Some(f))
             }
         };
-    leaves_line(
+    let skip_v = second.is_some() && review_m("M1L");
+    // REVIEW FIX-MUTANT: walk the other edges over hull(R, cell).
+    let walked_rect = hull_of((reach.x, reach.y), cell);
+    let walked = Presented {
+        surface,
+        map: Map::Chart,
+        x: walked_rect.0,
+        y: walked_rect.1,
+        zero: Zero::None,
+        corner: true,
+        cache: Cache::default(),
+    };
+    let walked = if std::env::var_os("REVIEW_FIX").is_some() { &walked } else { &reach };
+    if !skip_v { leaves_line(
         c.vertex,
-        &reach,
+        walked,
         false,
         &h,
         (span.0.lo(), span.1.hi()),
@@ -8579,9 +8596,11 @@ fn present_line_corner<'a>(
         (held, sigma),
         point(vm),
         band,
-    )?;
-    if let Some(f) = &second {
-        f.leaves(&reach, false, (held, sigma), point(vm_far), band)?;
+    )?; }
+    if let Some(f) = &second
+        && !review_m("M2L")
+    {
+        f.leaves(walked, false, (held, sigma), point(vm_far), band)?;
     }
     if !beside.is_empty() {
         // Only presentation rows reach this with a wall beside; no body
@@ -8694,7 +8713,7 @@ fn present_plane_corner<'a>(
     let far_o = far_end(o, c.vertex).ok_or(Unpresented::Local)?;
     let reach = rect(&[vx]);
     let (reach, beside, second) =
-        match corner_beside(piece, &reach, &[c.read, c.other], &[c.vertex, far_o], band) {
+        match (if review_m("MV2") { None } else { corner_beside(piece, &reach, &[c.read, c.other], &(if review_m("MV1") { let mut v = vec![c.vertex, far_o]; v.extend(far_end(e, c.vertex)); v } else { vec![c.vertex, far_o] }), band) }) {
             Some(beside) => (reach, beside, None),
             None => {
                 let f = far_corner(piece, c, band).ok_or(Unpresented::Local)?;
@@ -8703,7 +8722,7 @@ fn present_plane_corner<'a>(
                     piece,
                     &reach,
                     &[c.read, c.other, f.other],
-                    &[c.vertex, far_o, f.vertex, f.far],
+                    &(if review_m("M4P") { let mut v: Vec<VertexKey> = piece.local.vertices.clone(); v.extend(Local::of(piece.boundary, reach.ball(), band).vertices); v } else if review_m("M5P") { vec![c.vertex, far_o, f.vertex] } else { vec![c.vertex, far_o, f.vertex, f.far] }),
                     band,
                 )
                 .ok_or(Unpresented::Local)?;
@@ -8712,7 +8731,7 @@ fn present_plane_corner<'a>(
         };
     let x = reach.x;
     // A plane's chart has no copies.
-    leaves_line(
+    if !(second.is_some() && review_m("M1P")) { leaves_line(
         c.vertex,
         &reach,
         false,
@@ -8722,8 +8741,8 @@ fn present_plane_corner<'a>(
         (Axis::V, 1.0),
         [at(vx), at(0.0)],
         band,
-    )?;
-    if let Some(f) = second {
+    )?; }
+    if let Some(f) = second.filter(|_| !review_m("M2P")) {
         FarCorner {
             path: f.path.in_frame(p, lin),
             ..f
@@ -9361,6 +9380,11 @@ fn far_end(o: &Rim, v: VertexKey) -> Option<VertexKey> {
     Some(End::of(o, v)?.pick((o.ends[1], o.ends[0])))
 }
 
+/// REVIEW: mutant switch.
+fn review_m(name: &str) -> bool {
+    std::env::var("REVIEW_M").is_ok_and(|m| m.split(',').any(|x| x == name))
+}
+
 /// **A corner's read edge's far end and the edge leaving it there**
 /// ([`far_corner`]): `vertex` the read edge's end that is not the
 /// corner's, `other` the one other edge of the face at it, `path` its
@@ -9416,13 +9440,13 @@ impl FarCorner {
 /// other than one edge at `V'` beside `E`: none is chosen.
 fn far_corner(piece: &Piece<'_>, c: Corner, band: Band) -> Option<FarCorner> {
     let b = piece.boundary;
-    let vertex = far_end(b.edges.get(c.read)?, c.vertex).filter(|&v| v != c.vertex)?;
+    let vertex = far_end(b.edges.get(c.read)?, c.vertex).filter(|&v| review_m("M7") || v != c.vertex)?;
     let mut at = b
         .edges
         .iter()
         .enumerate()
         .filter(|&(i, r)| i != c.read && r.ends.contains(&vertex));
-    let (Some((other, rim)), None) = (at.next(), at.next()) else {
+    let (Some((other, rim)), None) = (at.next(), if review_m("M6") { None } else { at.next() }) else {
         return None;
     };
     let [(path, span)]: [(ChartCurve, (f64, f64)); 1] =
@@ -23851,6 +23875,275 @@ mod presentation_rows {
             Read::Local,
             "the wall's own far end in the cell"
         );
+    }
+
+    /// REVIEW PROBE (never merged). A chart harmonic in both axes:
+    /// `u = cu + bu·sin t + lu·t`, `v = cv + av·cos t + lv·t`.
+    fn probe_loop(n: u64, ends: [u64; 2], u: (f64, f64, f64), v: (f64, f64, f64), t: (f64, f64)) -> Rim {
+        let zero = iv0(0.0);
+        let mut rim = harmonic_rim(n, ends, harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
+        rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(u.0), iv0(v.0)],
+            pa: [zero, iv0(v.1)],
+            pb: [iv0(u.1), zero],
+            pl: [iv0(u.2), iv0(v.2)],
+        }));
+        rim
+    }
+    fn probe_at(u: (f64, f64, f64), v: (f64, f64, f64), t: f64) -> (f64, f64) {
+        (u.0 + u.1 * t.sin() + u.2 * t, v.0 + v.1 * t.cos() + v.2 * t)
+    }
+
+    /// REVIEW PROBE: the line corner's `R` stops at the line, and `O`
+    /// (one-ended, main's reading) is walked only in `R`. `O` leaves `V`
+    /// into `u < 1`, loops under the cell, and comes up through the
+    /// cell's part across the ruling at `u ≈ 1.04`, the face east of it.
+    #[test]
+    fn probe_b_other_edge_loops_into_the_cells_part_across_the_line() {
+        // Reversed so that `V` is the edge's end at `t = 0`.
+        let (u, v) = ((1.0, 0.03, -0.003), (0.35, 0.15, -0.02));
+        let t0 = -6.6;
+        let f = probe_at(u, v, t0);
+        let o = probe_loop(11, [3, 1], u, v, (t0, 0.0));
+        for (cell, what) in [
+            ((0.95, 1.05), "across"),
+            ((0.95, 1.0), "at"),
+        ] {
+            let got = by_ruling_holding(ruling_corner(o.clone(), vec![], f), vec![0, 1], &[vertex(1)], &[vertex(1)], (cell, (0.45, 0.55)));
+            eprintln!("PROBE one-ended loop, cell {what}: {got:?}  (F = {f:?})");
+        }
+        // Where the loop passes the cell across the ruling.
+        for k in 0..=20 {
+            let t = -6.6 + 0.33 * f64::from(k);
+            eprintln!("PROBE   O({t:.2}) = {:?}", probe_at(u, v, t));
+        }
+    }
+
+    /// REVIEW PROBE: the same with the far reading: `E` cut to
+    /// `Q = (1, 0.52)`, `O` main's straight line, `O'` leaving `Q` into
+    /// `u < 1`, looping over the cell and down through its part across
+    /// the ruling at `u ≈ 1.04`, the face east of it.
+    #[test]
+    fn probe_b_far_edge_loops_into_the_cells_part_across_the_line() {
+        let (u, v) = ((1.0, -0.03, 0.003), (0.67, -0.15, -0.02));
+        let t1 = 5.8;
+        let f2 = probe_at(u, v, t1);
+        let build = |cell: (f64, f64)| {
+            let other = harmonic_rim(11, [3, 1], harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)), (0.5, 1.0));
+            let o2 = probe_loop(12, [2, 5], u, v, (0.0, t1));
+            let mut b = ruling_corner(other, vec![o2], (0.5, 1.0));
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+                if let Some(us) = e.uses.first_mut() {
+                    us.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
+                }
+            }
+            b.vertices.insert(vertex(2), on_cyl(1.0, 0.52));
+            b.vertices.insert(vertex(5), on_cyl(f2.0, f2.1));
+            by_ruling_holding(b, vec![0, 1, 2], &[vertex(1), vertex(2)], &[vertex(1), vertex(2)], (cell, (0.45, 0.55)))
+        };
+        for (cell, what) in [((0.95, 1.05), "across"), ((0.95, 1.0), "at")] {
+            eprintln!("PROBE far loop, cell {what}: {:?}  (F' = {f2:?})", build(cell));
+        }
+        for k in 0..=20 {
+            let t = 0.29 * f64::from(k);
+            eprintln!("PROBE   O'({t:.2}) = {:?}", probe_at(u, v, t));
+        }
+    }
+
+
+    /// REVIEW PROBE: a full harmonic `u = cu + au·cos t + bu·sin t + lu·t`.
+    fn probe_h(n: u64, ends: [u64; 2], u: [f64; 4], v: [f64; 4], t: (f64, f64)) -> Rim {
+        let mut rim = harmonic_rim(n, ends, harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
+        rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(u[0]), iv0(v[0])],
+            pa: [iv0(u[1]), iv0(v[1])],
+            pb: [iv0(u[2]), iv0(v[2])],
+            pl: [iv0(u[3]), iv0(v[3])],
+        }));
+        rim
+    }
+    fn probe_h_at(u: [f64; 4], v: [f64; 4], t: f64) -> (f64, f64) {
+        let f = |c: [f64; 4]| c[0] + c[1] * t.cos() + c[2] * t.sin() + c[3] * t;
+        (f(u), f(v))
+    }
+
+    /// REVIEW PROBE: [`ruling_corner`] with its ruling cut to
+    /// `Q = (1, 0.52)` (the PR's row), `other` edge 1 (main's straight
+    /// line by default), `rims` after, the cell holding `holds`, extra
+    /// vertices placed at `at`.
+    fn probe_far(
+        other: Option<Rim>,
+        rims: Vec<Rim>,
+        edges: Vec<usize>,
+        holds: &[u64],
+        at: &[(u64, (f64, f64))],
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Read {
+        let other = other.unwrap_or_else(|| {
+            harmonic_rim(11, [3, 1], harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)), (0.5, 1.0))
+        });
+        let mut b = ruling_corner(other, rims, (0.5, 1.0));
+        if let Some(e) = b.edges.first_mut() {
+            e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+            if let Some(us) = e.uses.first_mut() {
+                us.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
+            }
+        }
+        b.vertices.insert(vertex(2), on_cyl(1.0, 0.52));
+        for &(k, (u, v)) in at {
+            b.vertices.insert(vertex(k), on_cyl(u, v));
+        }
+        let holds: Vec<VertexKey> = holds.iter().map(|&k| vertex(k)).collect();
+        by_ruling_holding(b, edges, &holds, &[vertex(1), vertex(2)], cell)
+    }
+
+    #[test]
+    fn probe_b_far_claims() {
+        let cell = ((0.95, 1.0), (0.45, 0.55));
+        let across = ((0.95, 1.05), (0.45, 0.55));
+        // `O'` from `Q` (vertex 2) to vertex 5 over `t`, its end placed.
+        let o2 = |u: [f64; 4], v: [f64; 4], t: (f64, f64)| (probe_h(21, [2, 5], u, v, t), probe_h_at(u, v, t.1));
+        let up = o2([1.0, 0.0, 0.0, -1.0], [0.52, 0.0, 0.0, 1.0], (0.0, 0.3));
+        let run = |what: &str, other: Option<Rim>, rims: Vec<Rim>, edges: Vec<usize>, holds: &[u64], at: &[(u64, (f64, f64))], cell| {
+            eprintln!("PROBE {what}: {:?}", probe_far(other, rims, edges, holds, at, cell));
+        };
+        run("C0 control, O' up", None, vec![up.0.clone()], vec![0, 1, 2], &[1, 2], &[(5, up.1)], cell);
+        run("C0 control, cell across", None, vec![up.0.clone()], vec![0, 1, 2], &[1, 2], &[(5, up.1)], across);
+        // F' = F: O' from Q to vertex 3 at (0.5, 1).
+        let to_f = probe_h(21, [2, 3], [1.0, 0.0, 0.0, -0.5], [0.52, 0.0, 0.0, 0.48], (0.0, 1.0));
+        run("C1 F'=F (triangle; read is fine)", None, vec![to_f], vec![0, 1, 2], &[1, 2], &[], cell);
+        // F' = V: O' from Q back to V bulging into u < 1.
+        let to_v = probe_h(21, [2, 1], [1.0, 0.0, -0.02, 0.0], [0.51, 0.01, 0.0, 0.0], (0.0, core::f64::consts::PI));
+        run("C1 F'=V", None, vec![to_v], vec![0, 1, 2], &[1, 2], &[], cell);
+        // O = O': the corner's other edge runs from Q to V bulging into u < 1.
+        let bigon = probe_h(11, [2, 1], [1.0, 0.0, -0.02, 0.0], [0.51, 0.01, 0.0, 0.0], (0.0, core::f64::consts::PI));
+        run("C1 O=O' (bigon)", Some(bigon), vec![], vec![0, 1], &[1, 2], &[], cell);
+        // A second edge at Q, leaving into the face at another heading.
+        let second = probe_h(22, [2, 7], [1.0, 0.0, 0.0, -1.0], [0.52, 0.0, 0.0, 0.3], (0.0, 0.3));
+        let s_end = probe_h_at([1.0, 0.0, 0.0, -1.0], [0.52, 0.0, 0.0, 0.3], 0.3);
+        run("C1 two edges at Q (M6's case)", None, vec![up.0.clone(), second], vec![0, 1, 2, 3], &[1, 2], &[(5, up.1), (7, s_end)], cell);
+        // A lone vertex in the cell.
+        run("C1 lone vertex in the cell", None, vec![up.0.clone()], vec![0, 1, 2], &[1, 2, 9], &[(5, up.1), (9, (0.97, 0.47))], cell);
+        // O' tangent to the line at Q, then into u < 1.
+        let tan = o2([0.97, 0.03, 0.0, 0.0], [0.52, 0.0, 0.0, 0.1], (0.0, 1.0));
+        run("C2 O' tangent to the line at Q", None, vec![tan.0], vec![0, 1, 2], &[1, 2], &[(5, tan.1)], cell);
+        // O' dipping across the line between pieces.
+        let dip = o2([1.0, 0.0, -0.004, -0.01], [0.52, 0.0, 0.0, 0.1], (0.0, 0.3));
+        // `-0.004·sin(40t)` is not harmonic in `t`; scale `t` by 40 instead.
+        let dip40 = o2([1.0, 0.0, -0.004, -0.01 / 40.0], [0.52, 0.0, 0.0, 0.1 / 40.0], (0.0, 12.0));
+        let _ = dip;
+        for k in 0..=12 {
+            eprintln!("PROBE   dip({k}) = {:?}", probe_h_at([1.0, 0.0, -0.004, -0.01 / 40.0], [0.52, 0.0, 0.0, 0.1 / 40.0], f64::from(k)));
+        }
+        run("C2 O' dipping across the line", None, vec![dip40.0], vec![0, 1, 2], &[1, 2], &[(5, dip40.1)], cell);
+        // O' a helix whose copy a turn on lies on the line at v = 0.545.
+        let helix = o2([1.0, 0.0, 0.0, -1.0], [0.52, 0.0, 0.0, 0.004], (0.0, TURN + 0.03));
+        run("C2 O' copy a turn on in R", None, vec![helix.0], vec![0, 1, 2], &[1, 2, 5], &[(5, helix.1)], cell);
+        // O' turning back across the continuation past V inside R.
+        let back = o2([1.0, 0.0, -0.03, 0.0], [0.495, 0.025, 0.0, 0.0], (0.0, core::f64::consts::PI + 0.3));
+        run("C4 O' back across the line past V", None, vec![back.0], vec![0, 1, 2], &[1, 2], &[(5, back.1)], cell);
+        // Walls: tangent to the continuation past Q at (1, 0.54), from the face side.
+        let wall = |c: [f64; 2], a: [f64; 2], t: f64| {
+            let (u, v) = ([c[0], a[0], 0.0, 0.0], [c[1], 0.0, a[1], 0.0]);
+            (probe_h(23, [7, 8], u, v, (-t, t)), probe_h_at(u, v, -t), probe_h_at(u, v, t))
+        };
+        for (what, (w, p0, p1)) in [
+            ("C3 wall tangent to the continuation past Q", wall([0.98, 0.54], [0.02, 0.2], 1.0)),
+            ("C3 wall tangent to E between V and Q", wall([0.98, 0.51], [0.02, 0.2], 1.0)),
+            ("C3 wall crossing E between V and Q", wall([0.99, 0.51], [0.02, 0.2], 1.0)),
+            ("C3 control wall clear by 0.005", wall([0.975, 0.54], [0.02, 0.2], 1.0)),
+        ] {
+            eprintln!("PROBE   wall ends {p0:?} {p1:?}");
+            run(what, None, vec![up.0.clone(), w.clone()], vec![0, 1, 3], &[1, 2], &[(5, up.1), (7, p0), (8, p1)], cell);
+            run(&format!("{what} [cell short of Q]"), None, vec![up.0.clone(), w], vec![0, 1, 3], &[1], &[(5, up.1), (7, p0), (8, p1)], ((0.95, 1.0), (0.45, 0.51)));
+        }
+        // Interval rounding: O' leaving at a slope of 1e-12 and of 1e-6.
+        for s in [1e-15, 1e-12, 1e-9, 1e-6, 1e-3, 1e-2, 0.1] {
+            let shallow = o2([1.0, 0.0, 0.0, -s], [0.52, 0.0, 0.0, 1.0], (0.0, 0.3));
+            run(&format!("C2 O' leaving at slope {s:e}"), None, vec![shallow.0], vec![0, 1, 2], &[1, 2], &[(5, shallow.1)], cell);
+        }
+    }
+
+    /// REVIEW PROBE: two edges at `Q`, the second a real parallel
+    /// (its 3D arc in reach of `R`), the cell short of `Q`.
+    #[test]
+    fn probe_b_two_edges_at_q_real_arc() {
+        let w = Rim {
+            stated: None,
+            key: edge(24),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(0.52)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(1.0),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.8), iv0(1.0)),
+            )),
+            ends: [vertex(8), vertex(2)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((0.8, 0.52)), p2((1.0, 0.52))]),
+                iso: Some(Iso { held: Axis::V, at: iv0(0.52), full: false }),
+                curve: None,
+            }],
+        };
+        let up = probe_h(21, [2, 5], [1.0, 0.0, 0.0, -1.0], [0.52, 0.0, 0.0, 1.0], (0.0, 0.3));
+        let up_end = probe_h_at([1.0, 0.0, 0.0, -1.0], [0.52, 0.0, 0.0, 1.0], 0.3);
+        for cell in [((0.95, 1.0), (0.45, 0.51)), ((0.95, 1.0), (0.45, 0.55))] {
+            eprintln!(
+                "PROBE two edges at Q, W a real parallel, cell {cell:?}: {:?}",
+                probe_far(None, vec![up.clone(), w.clone()], vec![0, 1], &[1, 2], &[(5, up_end), (8, (0.8, 0.52))], cell)
+            );
+            eprintln!(
+                "PROBE   only W at Q (W is O'), cell {cell:?}: {:?}",
+                probe_far(None, vec![w.clone()], vec![0, 1], &[1, 2], &[(8, (0.8, 0.52))], cell)
+            );
+        }
+    }
+
+    /// REVIEW PROBE: the plane corner's `R` holds the cell's part across
+    /// the line, so a loop of `O'` back into it is seen.
+    #[test]
+    fn probe_b_plane_far_loop() {
+        let q = (0.98, 0.0);
+        let with = |others: Vec<Rim>, holds: Vec<VertexKey>, v: (f64, f64)| {
+            let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
+            b.vertices
+                .insert(vertex(3), Point3::new(iv0(q.0), iv0(q.1), iv0(0.0)));
+            let s = floor();
+            let local = Local { edges: vec![0, 1, 2], vertices: holds };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.965, 1.01),
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band()))
+        };
+        let lp = Rim {
+            stated: None,
+            key: edge(21),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(0.96), iv0(0.0), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(0.02),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.0), iv0(5.06)),
+            )),
+            ends: [vertex(3), vertex(5)],
+            uses: vec![Use { plus: true, image: None, iso: None, curve: None }],
+        };
+        let up = segment(21, [5, 3], (0.9, 0.5), q);
+        eprintln!("PROBE plane control: {:?}", with(vec![up], vec![vertex(1), vertex(3)], (-0.02, 0.02)));
+        eprintln!("PROBE plane far loop: {:?}", with(vec![lp], vec![vertex(1), vertex(3), vertex(5)], (-0.02, 0.02)));
     }
 
     /// **A curve's corner whose straight other edge is short is read by
