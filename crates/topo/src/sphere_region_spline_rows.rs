@@ -246,3 +246,119 @@ fn a_crossing_joined_to_the_vertex_by_a_shallow_run_is_the_vertexs() {
         ),
     }
 }
+
+/// **A spline rim reads at a dual as its base build does.** [`halves`]
+/// built at `Dual64`, every number a constant, against its `f64` build:
+/// each point of a grid on the sphere, clear of the rim by a hundredth,
+/// reads the same side at both, and that side is the oracle's, the sign
+/// of the point's height against the rim's plane `z = ½`, folded once for
+/// the face's sense. The rim's crossings of a leg are proposals, placed
+/// along it on the value channel, so a leg's landings at the dual are the
+/// base build's, bit for bit.
+#[test]
+fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
+    use geom_core::Dual64;
+    let lift = Dual64::constant;
+    let base = halves();
+    let dual = SphereFaceRegion::on(
+        Charted::record(
+            Default::default(),
+            &base
+                .charted
+                .surface()
+                .map_scalar(geom_core::lift::Stated(&lift)),
+        ),
+        true,
+        base.edges
+            .iter()
+            .map(|e| RegionEdge {
+                edge: e.edge,
+                r#loop: e.r#loop,
+                cycle: e.cycle,
+                carrier: e.carrier.map_scalar(geom_core::lift::Stated(&lift)),
+                t0: lift(e.t0),
+                t1: lift(e.t1),
+                turn: None,
+                forward: e.forward,
+            })
+            .collect(),
+    );
+    let mut sides = [0usize; 2];
+    let mut folded = None;
+    for i in 1..7 {
+        for j in 0..6 {
+            let theta = core::f64::consts::PI * f64::from(i) / 7.0;
+            let phi = TAU * (f64::from(j) + 0.37) / 6.0;
+            let p = Point3::new(
+                theta.sin() * phi.cos(),
+                theta.sin() * phi.sin(),
+                theta.cos(),
+            );
+            if (p.z - 0.5).abs() < 1e-2 {
+                continue;
+            }
+            let at_base = base.contains(p, band());
+            let at_dual = dual.contains(p.map(lift), band());
+            let Ok(Some(inside)) = at_base else {
+                panic!("{p:?}: the base build reads a side: {at_base:?}");
+            };
+            assert_eq!(
+                at_dual.ok(),
+                Some(Some(inside)),
+                "{p:?}: the dual reads the base build's side"
+            );
+            let above = p.z > 0.5;
+            let fold = *folded.get_or_insert(inside != above);
+            assert_eq!(inside, above != fold, "{p:?}: the side is the rim's");
+            sides[usize::from(inside)] += 1;
+        }
+    }
+    assert!(sides[0] > 0 && sides[1] > 0, "both sides read: {sides:?}");
+    // A leg's landings, bit for bit.
+    let n = Vec3::new(0.3, -0.7, 0.2).normalize();
+    let p = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+    let t = n.cross(p).normalize();
+    let leg = base
+        .ray(
+            QueryFoot::read(base.charted.surface(), Point3::origin() + p, band()),
+            t,
+        )
+        .expect("the leg builds");
+    let dual_leg = dual
+        .ray(
+            QueryFoot::read(
+                dual.charted.surface(),
+                (Point3::origin() + p).map(lift),
+                band(),
+            ),
+            t.map(lift),
+        )
+        .expect("the leg builds at the dual");
+    let mut landed = 0;
+    for (e, d) in base.edges.iter().zip(&dual.edges) {
+        let at_base = region::landings(&base, e, &leg, band()).expect("the base build lands");
+        let at_dual = region::landings(&dual, d, &dual_leg, band()).expect("the dual lands");
+        assert_eq!(at_base.len(), at_dual.len(), "as many landings");
+        for ((y, t, sideless), (y_d, t_d, sideless_d)) in at_base.iter().zip(&at_dual) {
+            assert_eq!(
+                (
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.z.to_bits(),
+                    t.to_bits(),
+                    sideless
+                ),
+                (
+                    y_d.x.to_bits(),
+                    y_d.y.to_bits(),
+                    y_d.z.to_bits(),
+                    t_d.to_bits(),
+                    sideless_d
+                ),
+                "the landing at the dual is the base build's"
+            );
+            landed += 1;
+        }
+    }
+    assert!(landed > 0, "the leg lands on the rim");
+}

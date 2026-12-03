@@ -1360,12 +1360,31 @@ Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
 `[simple.conditioned]`), so it decides on the value channel and
 answers at every deciding scalar, a dual the meetings its base build
-finds; a crossing it finds is a proposal, read ON the surface and
-admitted only where the body stores it (`NurbsLane::admit_crossing`,
-DUAL-DESIGN DL5.2). The spline-face arm reads by enclosures. A
-searched meeting is a proposal and holds no `T`; a dual reads the arm's
-selection as its base does; storing a searched crossing at a dual is
-not yet built and refuses typed as such. A run of a spline span
+finds. The spline-face arm reads by enclosures. A meeting's place on
+the span is *solved* or *proposed* (`curve_face::Place`): a closed
+form's root is a `T`; a searched root (the ring composite's, a line's
+against a spline chart, a conic's bisected against a cylinder, a cone,
+a sphere or a torus) is a proposal and holds no `T`, only its candidate,
+the bracket the search closed on and its point, on the value channel
+(DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal through
+one door (`Place::decide`: its answer is a sealed selection, and its
+closure is `Copy`, so neither its answer nor a capture it owns can carry a
+`T` out; a shared borrow with interior mutability, a sending end, a
+thread-local or a caught panic payload could, and convention alone holds
+those), or, where its decision joins
+many meetings (point containment's ray, a region's legs), places them
+all on the value channel; a dual reads the arm's selection as its base
+does. A proposal becomes a stored
+`T` through one door, each scalar's own side of it
+(`curve_face::StoresCrossing`, `Place::stored`): where the scalar
+certifies, the candidate is admitted by its check, its point read ON
+the surface within the band's zero, a line's candidate against a chart
+first moved toward the chart inside its bracket, a search step ahead of
+the check and never in place of it; at a dual the base
+build's bits are kept and the tangent is the one the equation the root
+solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
+a line's crossing of a spline chart at a dual is not built and refuses
+typed as such (`StoreRefusal::NotBuilt`). A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose
@@ -1446,17 +1465,26 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. The run is read on the
-carrier, so each reader says what it is to a face: the boolean's face
-reading and its spline count take a joined end as its vertex's where the
-face's boundary is clear of the run, and where it is not read the run's
-part on the span through the trim by the stretch reading (below): a root
-past that part, in the end's stretch or in a piece off the face is the
-end's, one in a piece the face holds or in a boundary meeting's stretch
-a meeting there for the trim to place, and one in a piece no placement
-reads, or a run the reading cannot read, refuses (a member the pass
-cannot read with the pass's own why); the planar
-lane sets a joined touch aside by its own tangency
+surface is that end's meeting and no inside one. The meeting's place is
+the run's one root's (a proposal where a search found it), and the run
+is on the value channel, where every reader of it decides. The run is
+read on the carrier, so each reader says what it is to a face: the
+boolean's face reading, which a spline span's reading goes through,
+takes a joined end as its vertex's where the face's boundary is clear
+of the run, and where it is not read the run's part on the span through
+the trim by the stretch reading (below): a root past that part, in the
+end's stretch or in a piece off the face is the end's, one in a piece
+the face holds or in a boundary meeting's stretch a meeting there for
+the trim to place, and one in a piece no placement reads, or a run the
+reading cannot read, refuses (a member the pass cannot read with the
+pass's own why). The stretch reading walks a run at the body's scalar:
+a solved root's run directly, and a searched root's inside its place's
+door (`Place::decide`), on the search's own parameter, answering a
+selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
+several roots, whose far end the meeting does not carry, refuses as
+unbuilt there
+(`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
+the planar lane sets a joined touch aside by its own tangency
 reading; the covered posture and the bisector planes read the root at
 its own place; the split plane takes the end by that end's vertex's
 record; and a reader of an untrimmed plane or carrier takes it as the
@@ -1571,11 +1599,15 @@ span `Apart`, and one whose reach falls inside it is a window over that
 reach (`curve_face_pose_graze_reach`). On a cone, whose form `F` bounds
 the residual only through its floor, no class is decided on `F` in its
 zero band alone (`curve_face_pose_cone_on_surface`,
-`curve_face_pose_cone_graze`). `cross` answers the spline-face arm, and
-an unbuilt arm, with one window over the whole span, and the ring
-composite's refusal is one window over the whole span but at a span
-end: an end it reads in the band's gap is a window at that end, over
-the stretch on which its meeting may lie. Every other window is the arm's own
+`curve_face_pose_cone_graze`). `cross` answers an unbuilt arm, a conic
+or a spline span against a spline face among them
+(`PoseRefusal::Unbuilt`), with one window over the whole span. The ring
+composite's windows are its own: a piece it refused, widened by `Kε`,
+the walk reading on past it; the run before a knot where a pass within
+the band reaches the knot; the stretch about a crease a meeting lies
+within the band of; a touch's in-band run; and an end it reads in the
+band's gap, over the stretch on which its meeting may lie. A
+contradiction among its readings stops the walk. Every other window is the arm's own
 data, never a second reading: a graze rung in band (the belly, a line's
 discriminant on a wall or a sphere, a first harmonic's extreme, `Kappa`)
 is the graze's reach at `Kε` clipped to the span, a reach that
