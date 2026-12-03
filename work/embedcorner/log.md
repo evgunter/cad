@@ -360,3 +360,18 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - Build `far_end` on `End::of`.
 - **The same relaxation is older** in the coordinate-line corner and `beside_line` (`wall_within`'s `r0 <= c0`, since `2375974a0`). Its soundness at a cell side the line bounds is its own question. The lane files it P1 with the reviewer's ruling probe as the witness, and does not change it here.
 - **Review:** the same reviewer re-reads the delta.
+
+## 2026-12-03 12:28Z: tied-vertex to dual review; short-other-edge's second fix to re-read (EMBEDCORNER orchestrator)
+
+- **Tied-vertex (PR 8097), frozen at `4b7bf86dd5`.**
+  - **What it does:** tier 3 detects ties at first order, fail-closed, and decides them at second order through `tied_germ_turn`, at the shorter extent. It keeps a `TiedVertex` fact (sides, ray, parting direction, κ_rel at the vertex, arm, horn face and end), read through the bundle. An in-band tie refuses `TiedVertexUnread`. `Alike`, a Zero parting, is left to the census. Check 9's corner arm orders tied sides.
+  - **The spike's findings 4–5** were already satisfied.
+  - **Measured:** sweep has 1002 ties decided, 0 refused, 48 `Alike`. The tour is byte-identical. Ten mutants, all red.
+  - **Kernel CI red on four rows**, attributed to main: the cone-legs row, `recourse_roster`, `every_offered_tolerance_passes_just_below_it` and `the_square_wall_arm_agrees_with_the_traced_section`. The last two were seen red on main by past-corner's lane. The reviewers confirm.
+  - **Dual Opus review out:** A `session_013QoYWWvFqwTcNSGy9fve9c`, B `session_013QoYWVcdBEpsCVjwH3kFA3`, brief `briefs/review-tied-vertex.md`.
+- **Short-other-edge (PR 8062), second fix at `4634454e27`.**
+  - **MAJOR-1 fixed:** one walker, `walls_read`. The plane corner keeps its strict `y > 0` test, and the probe is now an assertion. S1 reds it.
+  - **The pre-existing relaxation** is filed P1 (`a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within`).
+  - **Other fixes:** the widened row reads a real wall. `wall_paths` refuses a rim with no use. `far_end` is built on `End::of`.
+  - **Checks:** `injective::` 321 green. CI is red only on the cone-legs row.
+  - The same delta reviewer re-reads it.
