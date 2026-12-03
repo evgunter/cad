@@ -439,21 +439,12 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// **EVIDENCE (claim 6 + D3 on the self-intersection door).** A sound
-/// body with one rounded feature. The bump face's window is the whole
-/// cylinder, whose phantom lower half touches the bottom wall's plane,
-/// and the bottom wall shares no vertex with the bump — so the wedge
-/// rule kept the pair and the engine had to classify a separation
-/// whose true value on the WINDOWS was 0. At `c = 0⁺` there is no
-/// slack, so neither `Violated` nor `Holds` was reachable and a sound
-/// rounded body got a budget refusal for its answer.
-///
-/// **FLIPPED by deciding cells off the face.** The bump's window is
-/// still the whole turn, so the pair reaches the tree; every cell of
-/// the phantom lower half meets no edge of the bump on its own carrier
-/// (the end circles read as their half arcs, not as whole circles) and
-/// its station is out of the face, so it drops (`outside > 0`) and the
-/// phantom contact is never classified. The body's real minimum gap is
-/// 0.5.
+/// body with one rounded feature, whose bump shares no vertex with the
+/// bottom wall. The bump's walk window is the azimuth its boundary
+/// spans, so no phantom half of its cylinder reaches the bottom wall's
+/// plane and no contact at separation zero is ever classified: at
+/// `c = 0⁺`, with no slack, the sound body holds. Its real minimum gap
+/// is 0.5.
 ///
 /// Since SELFX the question proves the boundary injective, so every
 /// face pair is examined, not just this one (`candidates > 1`), and the
@@ -494,16 +485,14 @@ fn a_block_with_a_rounded_bump_certifies_strictly_positive() {
         report.decided()
     );
     assert!(
-        r.candidates > 1 && r.outside > 0 && r.certified > 0,
-        "every pair is examined, the bump's whole-turn window reaches the bottom wall and its \
-         phantom cells drop, and the touching pairs certify: {}",
+        r.candidates > 1 && r.certified > 0,
+        "every pair is examined and the touching pairs certify: {}",
         report.serialize()
     );
     assert_eq!(
         report.verdict(),
         &ClearanceVerdict::Holds,
-        "the phantom lower half is decided out of the bump, so nothing on this sound body is \
-         at separation zero: {}",
+        "nothing on this sound body is at separation zero: {}",
         report.serialize()
     );
     assert!(

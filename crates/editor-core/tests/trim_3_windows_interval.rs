@@ -413,7 +413,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     (r.doc, solid, placed)
 }
 
-/// **E7 — a cylinder band answers on its whole-turn window.** What
+/// **E7 — a cylinder band answers on its window.** What
 /// this row pins is a `Violated` at the built 0.12, on the arc and not
 /// on the coplanar caps, with every window's cells decided against its
 /// face. The band is positive here (`[0, θ]`, the scallop minted with
@@ -539,9 +539,10 @@ fn block_at_azimuth(r: &mut Recorder, peg: RecipeNodeId, theta: f64, gap: f64) -
 /// in world terms. At `c = 0.3` the approach is real and the answer is
 /// `Violated`.
 ///
-/// The window is the canonical whole turn, and the wall's cells are
-/// decided off its edges in model space, which read no branch: the
-/// witness's chart `u` is the band's own azimuth mod `τ`. A drop rule
+/// The window is the azimuth the band's boundary spans, read on its
+/// lift, and the wall's cells are decided off its edges in model space,
+/// which read no branch: the witness's chart `u` is the band's own
+/// azimuth mod `τ`. A drop rule
 /// that read the band on its branch and folded it wrongly would drop
 /// the wall's material and answer a phantom `Holds` here.
 #[test]
@@ -604,9 +605,9 @@ fn a_negative_band_is_not_intersected_with_the_canonical_turn() {
 
 /// **E8 — a quarter annulus revolved about ŷ, beside a block where
 /// the other three quarters of its outer cylinder would be.** The
-/// true clearance is above 2; the outer wall's whole-turn window comes
-/// within 0.1 of the block, and its cells there are decided out of the
-/// wall, so the query holds at `c = 1`.
+/// true clearance is above 2; the outer wall's window is its quarter
+/// turn, so no cell of the turns it does not hold comes near the block,
+/// and the query holds at `c = 1`.
 #[test]
 fn a_revolved_quarter_band_is_windowed_and_holds() {
     let mut r = Recorder::new();
