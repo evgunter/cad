@@ -10990,11 +10990,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let band = linear_band(tol)?;
         let facts = std::sync::Arc::new(facts);
         if std::env::var_os("TMP_GATE").is_some() {
-            crate::clearance::tmp_gate(
-                &crate::Geometric::new(&body, facts.clone()),
-                band,
-                "join",
-            );
+            crate::clearance::tmp_gate(&crate::Geometric::new(&body, facts.clone()), band, "join");
         }
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
