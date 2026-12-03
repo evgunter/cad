@@ -5522,22 +5522,13 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
                     OnSpan::Inside { t } => t,
                     // At an end by its chord: the end vertex's.
                     OnSpan::End(_) => continue,
-                    // An end's by a run on the carrier: the vertex's only
-                    // where the face's boundary is clear of the run, and
-                    // otherwise its one root at its own place.
+                    // An end's by a run on the carrier: the vertex's, or
+                    // its root where the face holds the run there.
                     OnSpan::Joined { run, root, .. } => {
                         use super::face_reading::{JoinedRead, joined_on_face};
                         let span = geom_brep::curve_pair::Span::new(carrier, params);
-                        // The ring composite answers crossings alone
-                        // (`geom_brep::curve_face::composite`).
-                        let geom_brep::curve_face::MeetingKind::Cross = m.kind else {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "the ring composite answered a touch",
-                            });
-                        };
-                        let kind = geom_brep::curve_face::JoinedKind::Cross;
-                        match joined_on_face(y, face, surface, &span, (run, root), kind, band)? {
-                            JoinedRead::Vertex | JoinedRead::Past | JoinedRead::OffFace => continue,
+                        match joined_on_face(y, face, surface, &span, (run, root), band)? {
+                            JoinedRead::Vertex => continue,
                             JoinedRead::Inside { t } => t,
                             JoinedRead::Refused(why) => {
                                 return Ok(Counted::Refused(match why.diag() {
@@ -5584,7 +5575,8 @@ fn composite_count<T: Bounds + crate::props::AtRestPolicy>(
             what: pose,
         });
     }
-    if super::carrier_touch::off_face(y, face, surface, carrier, params, band)? {
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    if super::carrier_touch::off_face(y, face, surface, &span, params, band)? {
         return Ok(Counted::OffFace);
     }
     Ok(Counted::Refused(match (why.diag(), why) {
@@ -11480,11 +11472,11 @@ mod end_rule_rows {
     /// the rim, in the face. The run is decided on the sphere, so the
     /// root is the start's meeting with the carrier, but the rim cuts it:
     /// the start's own placement reads off the face a crossing the face
-    /// holds. The trim is not read along the run, so its one root is read
-    /// at its own place, inside the span past the band from the start,
-    /// and placed in the face: a pierce there, as with no run. Red where
-    /// a joined end is the vertex's whatever the trim: `NoInterior`, the
-    /// crossing lost.
+    /// holds. The stretch reading cuts the run at the rim's meeting and
+    /// places each piece once: the piece holding the root lies in the
+    /// face, so the root, inside the span past the band from the start,
+    /// is a pierce there. Red where a joined end is the vertex's whatever
+    /// the trim: `NoInterior`, the crossing lost.
     #[test]
     fn a_joined_run_the_faces_boundary_reaches_is_read_at_its_root() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
@@ -11503,19 +11495,19 @@ mod end_rule_rows {
         );
     }
 
-    /// **A joined root in its end's gap is read over the window it had
-    /// with no run**: the line heads up the meridian, away from the cap,
-    /// from a start `18.75ε` above the rim, off the face, and crossed the
+    /// **A root joined to an end by a run past the span is that end's
+    /// meeting**: the line heads up the meridian, away from the cap, from
+    /// a start `18.75ε` above the rim, off the face, and crossed the
     /// sphere `5ε` before that start, at slopes that leave the start
-    /// `0.05ε`, `0.5ε` and `0.9ε` off the sphere. The run joins the root
-    /// to the start, the rim is within the guard's ball, and the root's
-    /// chord to the start is in the band's gap: it reads as a window of
-    /// the band's escalation about the root, held to the span, which
-    /// lies off the face. No meeting of the face's. Red where the window
-    /// read is the run, which lies past the span's start: its ball
-    /// reaches the rim, and the reading escalates on the chord.
+    /// `0.05ε`, `0.5ε` and `0.9ε` off the sphere. The run joins the root to
+    /// the start and the rim is within the guard's ball, but the run has
+    /// no part on the span past its start: the root is the start's meeting
+    /// (the end rule), whatever its chord, and the start's own placement,
+    /// off the face, reads it. Red where the root is read at its own place
+    /// (a window about it, `OffFace`), or where the run is read past the
+    /// span, whose ball reaches the rim.
     #[test]
-    fn a_joined_root_in_its_ends_gap_is_read_over_its_own_window() {
+    fn a_root_joined_to_an_end_by_a_run_past_the_span_is_the_ends() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         let phi = f64::asin(0.5) + 18.75 * zero;
         let at = Point3::new(phi.cos(), 0.0, phi.sin());
@@ -11527,7 +11519,7 @@ mod end_rule_rows {
             let sin: f64 = off / 5.0;
             let got = read(at, up * f64::sqrt(1.0 - sin * sin) + inward * sin, -5.0);
             assert!(
-                matches!(got, Ok(SpanVerdict::OffFace)),
+                matches!(got, Ok(SpanVerdict::NoInterior)),
                 "the start {off}ε off the sphere: {got:?}"
             );
         }
@@ -11538,8 +11530,9 @@ mod end_rule_rows {
     /// leaves `0.5ε` above its plane and crosses it `20K·ε` along, then
     /// dives into the brick. Started well inside the face, the crossing
     /// is the start's and no crossing is counted. Started `18K·ε` outside
-    /// the face's edge at `x = 0`, the edge cuts the run, and the
-    /// crossing is counted at its own place, `2K·ε` inside the edge. Red
+    /// the face's edge at `x = 0`, the edge cuts the run, the piece past
+    /// it lies in the face, and the crossing is counted at its parameter,
+    /// `2K·ε` inside the edge. Red
     /// where the count passes every end meeting by: the second counts
     /// none, and the crossing is lost.
     #[test]
@@ -11600,8 +11593,8 @@ mod end_rule_rows {
     /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
     /// `20K·ε` along, `2K·ε` inside that edge. The edge crosses the run
     /// near its far end, `8K·ε` from its middle: the start is off the
-    /// face and the root in it, so the root is read at its own place and
-    /// pierces the face there. Red where the ball is the middle's own, of
+    /// face and the root in it, so the stretch reading places the piece
+    /// past the edge in the face, and the root pierces the face there. Red where the ball is the middle's own, of
     /// the band's reach and not the run's (`NoInterior`, the crossing
     /// lost), and where the planar face is read with no guard.
     #[test]

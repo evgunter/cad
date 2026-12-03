@@ -59,11 +59,20 @@ curve only and says so at its site. Five census tests stop there; they
 are listed in `departure-reads-no-curved-corner-off-its-shared-edge`
 (2026-11-23).
 
-## A sphere's circle now has a chart image (2026-12-02)
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
 
-`embedchart/sphere-corner` gives a sphere's off-axis circle an image on
-the sphere's chart, `OnSphere` (`ChartCurve::Sphere`: point and rate per
-axis, read off the carrier by the chart's inverse), which the line
-reading reads with the parallel or meridian shared. Like a wall image it
-is not closed under an affine map, so the sphere's vertex-alone corner
-wants the same two-rate reading this row names for the torus.
+`ChartCurve::Wall` is gone: `ChartCurve` is now the lifted row, a
+spiric wall row among them (`ChartCurve::wall` is its wall view). A row
+that is no harmonic one is read in an affine frame through
+`ChartCurve::in_frame`'s `Frame2`, an interval combination of the two
+axes' boxes and rates, so the wall's chart curve can now be read in the
+leaned coordinates by enclosure. Whether that reads this corner is not
+checked here; the claim above is unchanged.
+
+## A sphere's circle off the chart's lines (2026-12-03)
+
+`embedchart/sphere-corner` reads a sphere's off-axis circle by its
+stored projected row as the curve leaving a parallel or a meridian
+(`reading`'s line arm). A sphere's corner at a vertex the pair shares
+alone wants the same two-rate reading this row names for the torus:
+`vertex_corner` reads a plane's and a cylinder's only.
