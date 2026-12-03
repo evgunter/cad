@@ -393,3 +393,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 16:54Z check-in. 8073 fold-back merged main (8108 and EMBEDCORNER's 8075), head 199c6e2d95, mergeable; tracing a fold-back refusal at E1 that the merge brought. both-shared (8129) merging main before fixing two red rows. vertex-curves: mutants done, census compare running. 8097 open.
 
 - 2026-12-03 17:26Z check-in. 8073 fold-back: CI on 199c6e2d95 pending, sphere census 14/44. both-shared (8129, b40d1120c9) re-pinning the cut rows after its main merge. vertex-curves: 337 injective rows pass, tour and body rows running; no PR yet. 8097 open.
+
+- 2026-12-03 17:58Z check-in. 8073 fold-back: CI on 199c6e2d95 red only on main's ruled_region 30/29; waiting on its sphere census (polling) before reporting. vertex-curves opened PR 8138, tour walk running before its report. both-shared (8129, 9596b361d1): after its main merge `a_nodes_corners_hold_and_its_lens_refuses` went red; the lane is on it (the brief requires that refusal kept exactly). 8097 open.
