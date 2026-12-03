@@ -25,3 +25,7 @@ times; `bench`, `bench60`, `bench90` `Crosses (1v1, 8v1)` both times. No
 verdict moved. Four bodies certify with fewer splits: `tiltedcut_above`
 569 → 541, `tiltedcut_below` 106 → 78, `cutaway_above` 1144 → 1079,
 `cutaway_below` 2272 → 2173.
+
+## Fix pass (head `a4e399dbd`, main merged)
+
+`walk-fix.txt`: 82 of 85, no verdict moved; `cutaway_above` 1099, `cutaway_below` 2196 splits. `walk-ball.txt`: the same head with the plane corner on the reach ball's `Local` alone, byte-identical to `walk-fix.txt`.
