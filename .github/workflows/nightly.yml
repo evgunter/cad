@@ -453,7 +453,7 @@ jobs:
         run: scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
-        # One finding pinned at main's reading while
+        # One finding, pinned red at main's reading while
         # work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md
         # stays open: klein/klein_loop's face 2 is a different face since
         # PR 7478 cut the loop's walls at their sub-arc joints. The gate

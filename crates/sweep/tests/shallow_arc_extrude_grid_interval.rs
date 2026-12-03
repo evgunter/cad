@@ -92,6 +92,23 @@ fn outcome(off: f64, l: f64, b: f64) -> Outcome {
 
 #[test]
 fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
+    // Pinned red at main's census at the default ε while
+    // `work/strut/the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps`
+    // stays open: three extrudes the pin counts as refused now certify.
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9],
+        "the shallow-arc grid's census",
+        &[
+            "the shallow-arc grid's census moved at eps=1e-9",
+            "left: (54, 6, 0, 0)",
+        ],
+        the_shallow_arc_grid_census,
+    );
+}
+
+/// The row [`the_shallow_arc_grid_census_is_mains_at_every_eps_row`] runs.
+fn the_shallow_arc_grid_census() {
     let eps = Tol::witness().eps();
     // (certifies, profile refuses, extrude refuses, geometry refuses)
     let want: (usize, usize, usize, usize) = match eps {

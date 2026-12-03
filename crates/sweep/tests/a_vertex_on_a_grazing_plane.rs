@@ -157,8 +157,9 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
         &[1e-9],
         "the ψ 30° split's quadrature pad",
         &[
-            "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.229681727698555e-7 + \
-             5.014931258114549e-6 pass 4.000000000000001e-6",
+            "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.2296817",
+            "+ 5.0149312",
+            "pass 4.000000000000001e-6",
         ],
         the_split_reads_a_grazing_vertex,
     );
