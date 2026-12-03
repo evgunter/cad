@@ -997,8 +997,8 @@ pub(crate) mod tests {
                     geom_core::Vec3::unit_z(),
                     geom_core::Vec3::unit_x(),
                 ),
-                u,
-                v,
+                geom_core::Size::fixture(u),
+                geom_core::Size::fixture(v),
             )
         };
         let ordered = ellipse_step(target, &ellipse(a, b));

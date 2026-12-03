@@ -243,12 +243,14 @@ fn the_waist_meridian_reads_definitely_negative_on_the_sampled_enclosure() {
         let (t0, t1) = c.params();
         for fb in faces_where(&b, is_torus) {
             let s = surface(&b, fb);
-            let (lo, hi) =
-                geom_brep::circle_residual_extremes(s, &geom::Circle::new(conic_k.frame(), radius))
-                    .unwrap();
+            let (lo, hi) = geom_brep::circle_residual_extremes(
+                s,
+                &geom::Circle::new(conic_k.frame(), geom_core::Size::fixture(radius)),
+            )
+            .unwrap();
             let (arc_lo, arc_hi) = geom_brep::circle_arc_residual_range(
                 s,
-                &geom::Circle::new(conic_k.frame(), radius),
+                &geom::Circle::new(conic_k.frame(), geom_core::Size::fixture(radius)),
                 t0,
                 t1,
             )

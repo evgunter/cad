@@ -87,8 +87,8 @@ pub fn ellipse(c: [f64; 3], n: [f64; 3], u: [f64; 3], a: f64, b: f64) -> geom::C
     let u = Vec3::from_array(u);
     geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::from_array(c), n, (u - n * u.dot(n)).normalize()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -149,7 +149,7 @@ pub fn graze(
     geom::Curve3::circle(
         on + normal * depth - toward * rho,
         toward.cross(tangent).normalize(),
-        rho,
+        geom_core::Size::fixture(rho),
         toward,
     )
 }

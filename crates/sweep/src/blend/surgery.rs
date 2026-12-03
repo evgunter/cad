@@ -206,7 +206,7 @@
 //! [`SourceFaces::kef_minted`], the one face-destroying door of this
 //! file and of the two open bands under `open/`.
 
-use geom_core::{OrthonormalizeError, RigidMotion, UnitVec3};
+use geom_core::{OrthonormalizeError, RigidMotion, Size, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use topo::construction::Construct;
@@ -2650,7 +2650,7 @@ pub(super) fn piece_along<T: Decide + Bounds>(
         }
         Curve3::Ellipse(ref e) => {
             let f = e.frame();
-            let unit = geom::Circle::new(f, T::one());
+            let unit = geom::Circle::new(f, geom_core::Size::one());
             let (p, q) = geom::Conic::along(e, u);
             let lifted = f.u_ref() * p + f.v_ref() * q;
             let (low, high) = unit.arc_along((ta, tb), f.origin(), lifted);
@@ -3588,7 +3588,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Ok(Surface::Plane { .. }) => (ci, None, si, rim_circle.radius()),
+                Ok(Surface::Plane { .. }) => (ci, None, si.get(), rim_circle.radius()),
                 Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
@@ -4832,7 +4832,8 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             // The slit's true carrier: the band's meridian at this
             // vertex's azimuth (radial read off the foot, which lies
             // on the trim circle).
-            let (seamed, slit) = seamed_band(rim.chain.first(), (ca, sa), strut_hes[idx].1, band)?;
+            let (seamed, slit) =
+                seamed_band(rim.chain.first(), (ca, sa.get()), strut_hes[idx].1, band)?;
             junction::retire(body, *sp, *v, mr, "rim closure kev", tol)?;
             // The slit SURVIVES as the band's own double-traversed
             // meridian: a birth row, not a death.
@@ -5364,7 +5365,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         arcs.push(ArcPlan {
             host_curve,
             host_window: (hp0, hp1),
-            host_circle: (ca, sa),
+            host_circle: (ca, sa.get()),
             mate_curve,
             mate_window: (mp0, mp1),
             at: (ix_of(s)?, ix_of(e)?),
@@ -6199,7 +6200,7 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
 fn contact_arc_frame<T: Decide>(
     center: Point3<T>,
-    radius: T,
+    radius: Size<T>,
     (p0, p1): (Point3<T>, Point3<T>),
     plane: Option<UnitVec3<T>>,
     band: Band,
@@ -6215,7 +6216,7 @@ fn contact_arc_frame<T: Decide>(
                 at,
             ))
         }
-        None => frame_along(center, turn / radius, d0, band)?,
+        None => frame_along(center, turn / radius.get(), d0, band)?,
     };
     let circle = geom::Circle::new(frame, radius);
     let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
@@ -6310,6 +6311,14 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             radius,
             ..
         }) => {
+            // The radius is a minted band's size (its tube, its ring's
+            // minor, `r + r` at a corner) or the request's own, minted at
+            // the door: a size by construction.
+            let radius = Size::new(radius).map_err(|_| BlendError::SurgeryInvariant {
+                at: EntityId::Edge(edge),
+                detail: "a contact arc's radius is no size, though it is a minted band's or \
+                         the request's",
+            })?;
             let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
                 carrier_frame_refused(BlendSite::Link { edge: link }, EntityId::Edge(edge)),
             )?;
@@ -6685,24 +6694,25 @@ mod tests {
         };
         let z = UnitVec3::exact_z();
         refused_under(
-            super::contact_arc_frame(c, 0.1, (c, y), Some(z), band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (c, y), Some(z), band),
             OrthoAxis::V,
             "foot at the centre",
         );
         refused_under(
-            super::contact_arc_frame(c, 0.1, (c, y), None, band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (c, y), None, band),
             OrthoAxis::U,
             "foot at the centre, no axis",
         );
         let opposite = Point3::new(-0.1, 0.0, 0.0);
         refused_under(
-            super::contact_arc_frame(c, 0.1, (x, opposite), None, band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (x, opposite), None, band),
             OrthoAxis::U,
             "feet in line",
         );
         for (plane, what) in [(Some(z), "on +z"), (Some(-z), "on -z"), (None, "no axis")] {
-            let (circle, end) = super::contact_arc_frame(c, 0.1, (x, y), plane, band)
-                .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
+            let (circle, end) =
+                super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (x, y), plane, band)
+                    .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
             assert!(
                 (end - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
                 "{what}: end {end}"
@@ -6914,18 +6924,22 @@ mod tests {
             assert_eq!(pa.x, pb.x);
             assert_eq!(pa.y, pb.y);
             assert_eq!(pa.z, pb.z);
-            assert_eq!(ra, rb);
+            assert_eq!(ra.get(), rb.get());
         }
         assert!(
-            a.0.1 > a.1.1,
+            a.0.1.get() > a.1.1.get(),
             "the plane trim is the widened (outer) circle: {} vs {}",
-            a.0.1,
-            a.1.1
+            a.0.1.get(),
+            a.1.1.get()
         );
         // And the blind read on the swapped blend is exactly the bug
         // the selection retires: it would hand back the sphere trim.
         let blind = rim_trim_circles(e, &swapped, true).expect("circles");
-        assert_eq!(blind.0.1, a.1.1, "slot-blind trim_a IS the sphere trim");
+        assert_eq!(
+            blind.0.1.get(),
+            a.1.1.get(),
+            "slot-blind trim_a IS the sphere trim"
+        );
     }
 
     /// **A boundary piece's extremes are its ends' unless the piece
@@ -6948,7 +6962,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let at = |t: f64| Point3::new(t.cos(), t.sin(), 0.0);
@@ -7066,7 +7080,12 @@ mod tests {
             let mid = |m: T| geom_core::mid_param(m.lo(), m.hi());
             let circle = |x: f64, y: f64| {
                 let z = Vec3::new(T::zero(), T::zero(), T::one());
-                Curve3::circle(p(x, y), z, T::from_f64(0.1), v(1.0, 0.0))
+                Curve3::circle(
+                    p(x, y),
+                    z,
+                    geom_core::Size::fixture(T::from_f64(0.1)),
+                    v(1.0, 0.0),
+                )
             };
             let turn = (T::zero(), T::tau());
             let margin =
@@ -7095,7 +7114,7 @@ mod tests {
             let apex = Curve3::circle(
                 p(-0.1, -0.1),
                 Vec3::new(T::zero(), T::zero(), T::one()),
-                T::from_f64(0.13),
+                geom_core::Size::fixture(T::from_f64(0.13)),
                 v(1.0, 0.0),
             );
             close(
@@ -7220,8 +7239,8 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
             ))
         };
         let nurbs = Curve3::Nurbs(Arc::new(
@@ -7362,8 +7381,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            0.5,
-            2.0,
+            geom_core::Size::fixture(0.5),
+            geom_core::Size::fixture(2.0),
         ));
         let c = Point3::new(0.0, 0.0, 0.0);
         let ends = (ellipse.eval(0.0), ellipse.eval(TAU));

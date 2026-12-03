@@ -59,7 +59,7 @@ fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, v * SIN_A),
             v3(0.0, 0.0, 1.0),
-            v.abs() * SIN_A,
+            geom_core::Size::fixture(v.abs() * SIN_A),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -588,7 +588,7 @@ impl GCone {
             Curve3::circle(
                 self.apex + n * (v * c),
                 n,
-                v.abs() * s,
+                geom_core::Size::fixture(v.abs() * s),
                 if n.x.abs() < 0.9 {
                     v3(1.0, 0.0, 0.0).cross(n).normalize()
                 } else {

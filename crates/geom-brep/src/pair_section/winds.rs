@@ -279,11 +279,10 @@ fn channels(surface: &Surface<f64>) -> Vec<Channel> {
         (Surface::Cylinder { .. } | Surface::Cone { .. }, Some(frame)) => {
             vec![Channel::Axis(frame)]
         }
-        // The core's radius is the ring's major, a size: a finite
-        // length by type.
+        // The core's radius is the ring's major, a size.
         (Surface::Torus { ring, .. }, Some(frame)) => vec![
             Channel::Axis(frame),
-            Channel::Core(geom::Circle::new(frame, ring.major().get())),
+            Channel::Core(geom::Circle::new(frame, ring.major())),
         ],
         _ => Vec::new(),
     }

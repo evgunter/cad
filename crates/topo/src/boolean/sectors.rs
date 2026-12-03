@@ -3792,7 +3792,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             geom_core::Point3::origin() + bend,
             Vec3::new(1.0, 0.0, 0.0).cross(bend),
-            1.0,
+            geom_core::Size::fixture(1.0),
             -bend,
         );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
@@ -4016,12 +4016,17 @@ mod tests {
                             let big_n = Vec3::new(-beta.sin() * cg, sg, beta.cos() * cg);
                             let u = -big_n;
                             let carrier = if along_n == along_t {
-                                geom::Curve3::circle(base + big_n * along_n, u.cross(t), along_n, u)
+                                geom::Curve3::circle(
+                                    base + big_n * along_n,
+                                    u.cross(t),
+                                    geom_core::Size::fixture(along_n),
+                                    u,
+                                )
                             } else {
                                 geom::Curve3::Ellipse(geom::Ellipse::new(
                                     geom::Frame::new(base + big_n * along_n, u.cross(t), u),
-                                    along_n,
-                                    along_t,
+                                    geom_core::Size::fixture(along_n),
+                                    geom_core::Size::fixture(along_t),
                                 ))
                             };
                             (carrier, big_n)
@@ -4165,7 +4170,12 @@ mod tests {
         let span = (0.2 * b.zero() / r).sqrt();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let carrier = geom::Curve3::circle(geom_core::Point3::origin() + z * r, x.cross(z), r, -z);
+        let carrier = geom::Curve3::circle(
+            geom_core::Point3::origin() + z * r,
+            x.cross(z),
+            geom_core::Size::fixture(r),
+            -z,
+        );
         let chord = carrier.eval(span).distance(geom_core::Point3::origin());
         let far = (carrier.eval(span) - geom_core::Point3::origin()).z;
         assert!(

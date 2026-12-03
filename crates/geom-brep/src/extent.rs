@@ -1663,8 +1663,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            150.0,
-            100.0,
+            geom_core::Size::fixture(150.0),
+            geom_core::Size::fixture(100.0),
         ));
         let reach = edge_coordinate_reach_below(&ellipse, (0.0, core::f64::consts::TAU), None);
         assert!((reach - 850.0).abs() < 1e-9, "{reach}");
@@ -1691,7 +1691,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(1.0, 2.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                1.5,
+                geom_core::Size::fixture(1.5),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             Curve3::Ellipse(geom::Ellipse::new(
@@ -1700,8 +1700,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                0.6,
-                1.4,
+                geom_core::Size::fixture(0.6),
+                geom_core::Size::fixture(1.4),
             )),
         ] {
             for t1 in [1.0, core::f64::consts::TAU] {
@@ -1770,11 +1770,16 @@ mod tests {
         let tilted = Vec3::new(0.6, 0.0, 0.8);
         for r in [1e-3, 1.0, 1e3] {
             let carriers = [
-                Curve3::circle(off, tilted, r, Vec3::new(0.0, 1.0, 0.0)),
+                Curve3::circle(
+                    off,
+                    tilted,
+                    geom_core::Size::fixture(r),
+                    Vec3::new(0.0, 1.0, 0.0),
+                ),
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(off, tilted, Vec3::new(-0.8, 0.0, 0.6)),
-                    2.0 * r,
-                    0.7 * r,
+                    geom_core::Size::fixture(2.0 * r),
+                    geom_core::Size::fixture(0.7 * r),
                 )),
             ];
             for carrier in carriers {
@@ -1889,7 +1894,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(1.0, 2.0, 0.0),
                 tilted,
-                1.5,
+                geom_core::Size::fixture(1.5),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
             Curve3::Ellipse(geom::Ellipse::new(
@@ -1898,8 +1903,8 @@ mod tests {
                     tilted,
                     Vec3::new(-0.8, 0.0, 0.6),
                 ),
-                2.0,
-                0.7,
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(0.7),
             )),
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1907,8 +1912,8 @@ mod tests {
                     tilted,
                     Vec3::new(-0.8, 0.0, 0.6),
                 ),
-                0.7,
-                2.0,
+                geom_core::Size::fixture(0.7),
+                geom_core::Size::fixture(2.0),
             )),
         ];
         let tau = core::f64::consts::TAU;
@@ -2167,7 +2172,7 @@ mod tests {
         let arc = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let reach = Reach::of_span(&arc, (0.0, 1.0 / r)).expect("the span is covered");
@@ -2376,7 +2381,7 @@ mod tests {
         let arc = Curve3::circle(
             Point3::new(1.5, 0.0, 40.0),
             Vec3::new(1.0, 0.0, 0.0),
-            2.0,
+            geom_core::Size::fixture(2.0),
             Vec3::new(0.0, 1.0, 0.0),
         );
         let reach = Reach::of_span(&arc, (0.0, 1.0)).expect("the span is covered");
@@ -2498,7 +2503,12 @@ mod tests {
 
     /// A circle of radius `r` about the origin in the `xy` plane.
     fn circle(r: f64) -> Curve3<f64> {
-        Curve3::circle(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), r, v(1.0, 0.0, 0.0))
+        Curve3::circle(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(r),
+            v(1.0, 0.0, 0.0),
+        )
     }
 
     /// The segment from `a` to `b`, over its length.
@@ -2644,10 +2654,9 @@ mod tests {
         let ellipse = Curve3::ellipse(
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
-            3.0,
-            1.0,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
             v(1.0, 0.0, 0.0),
-            band(),
         )
         .unwrap();
         near(
@@ -2698,10 +2707,9 @@ mod tests {
             Curve3::ellipse(
                 p(0.3, -0.2, 0.1),
                 v(0.1, 0.2, 1.0),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
                 v(1.0, 0.3, 0.0),
-                band(),
             )
             .unwrap()
         };
@@ -2709,8 +2717,7 @@ mod tests {
             p(3.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
             v(1.0, 0.0, 0.0),
-            (3.0, 1.0),
-            band(),
+            (geom_core::Size::fixture(3.0), geom_core::Size::fixture(1.0)),
         )
         .unwrap();
         let oval = Curve3::spiric(
@@ -2826,10 +2833,9 @@ mod tests {
             Curve3::ellipse(
                 p(0.0, 0.0, 0.0),
                 v(0.0, 0.0, 1.0),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
                 v(1.0, 0.0, 0.0),
-                band(),
             )
             .unwrap()
         };
@@ -3078,7 +3084,7 @@ mod geometry_door_rows {
             n: Z,
             o: on_axis(-100.0),
             a: geom::stated_direction(a),
-            r: 1.0,
+            r: geom_core::Size::fixture(1.0),
         };
         let reach = segment(on_axis(4.0), on_axis(6.0));
         let frame = reach.ruled_pivot_lever(&pc);
@@ -3116,7 +3122,7 @@ mod geometry_door_rows {
             n: Z,
             o: on_axis(-100.0),
             a: geom::stated_direction(a),
-            r: 1.0,
+            r: geom_core::Size::fixture(1.0),
         };
         let face = Reach::of_face(
             on_axis(5.0) + Y * 0.7,
