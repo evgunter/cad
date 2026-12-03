@@ -8012,6 +8012,21 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
+                if th.stops && std::env::var_os("TMP_RPE").is_some() {
+                    eprintln!(
+                        "TMPRPE face={:?} column={column:?} leaves={} stays={} run={} onward={onward} cell={:?} vertex={:?}",
+                        piece.face,
+                        match l.leaves {
+                            Leaves::Face => "face",
+                            Leaves::Reflex => "reflex",
+                            Leaves::Undecided => "undecided",
+                        },
+                        stays_behind(&l, column, onward, band),
+                        th.corner.run,
+                        (piece.u, piece.v),
+                        th.corner.vertex,
+                    );
+                }
                 if th.stops
                     && !th.corner.run
                     && l.leaves == Leaves::Face
