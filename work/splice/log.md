@@ -1927,3 +1927,18 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - At Interval, `proved_order` can leave an inversion, which is grouped or skipped.
     - M13 and M10 survive, as a placement preference and a near-vacuous guard respectively.
   - Waiting on R1.
+- 2026-12-03 02:00Z — **PR 8039 round 3, R1** (Fable, evidence `splice/review-8039-a7c2` @ `67a5240f`): **APPROVE-WITH-FIXES**, 0/2/3.
+  - **MAJOR-A:** CONFIRMED-FIXED, DEMONSTRATED.
+  - **MINOR-1 (DEMONSTRATED):** mutant M3b, which halves every `within`, survives. No row pins how far a meeting's `within` extends, so the 3Kε/4 premise is unpinned.
+  - **MINOR-2:** M10 is unpinned in principle, for a carrier of small reach.
+  - **NOTEs:**
+    - `Unproved` has no row, and cannot have one at f64;
+    - the mid-span hug-and-bulge case rests on the candidate generator;
+    - the second-meeting hold is broader, a new refusal for short spans between two boundary cells.
+- 2026-12-03 02:00Z — **PR 8039 round-3 adjudication** (UNBLINDED):
+  - **Taken:** everything.
+  - **Coding:**
+    - MINOR-1 is unilateral to R1. R2 argued the premise had no separate mutation site; R1 built one.
+    - M10 is bilateral, with R2 calling it a NOTE.
+    - The f64-unreachable `Unproved` row is bilateral.
+  - **Fix pass 3:** rows and body text only. It is the orchestrator's read; no fourth review round.
