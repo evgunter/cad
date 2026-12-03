@@ -1,0 +1,9 @@
+        FAIL [   0.140s] (36/39) topo injective::second_order_rows::the_sagitta_at_the_bands_edge_certifies_only_past_it
+    thread 'injective::second_order_rows::the_sagitta_at_the_bands_edge_certifies_only_past_it' (7226) panicked at crates/topo/src/injective.rs:37556:13:
+        FAIL [   0.160s] (39/39) topo injective::second_order_rows::the_sagitta_is_levered_at_the_run_handed_in
+    thread 'injective::second_order_rows::the_sagitta_is_levered_at_the_run_handed_in' (7227) panicked at crates/topo/src/injective.rs:37597:9:
+     Summary [   0.215s] 39 tests run: 37 passed, 2 failed, 3730 skipped
+        FAIL [   0.140s] (36/39) topo injective::second_order_rows::the_sagitta_at_the_bands_edge_certifies_only_past_it
+        FAIL [   0.160s] (39/39) topo injective::second_order_rows::the_sagitta_is_levered_at_the_run_handed_in
+     Summary [  65.186s] 33 tests run: 33 passed (1 slow), 4188 skipped
+DONE

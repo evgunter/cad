@@ -1323,7 +1323,7 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
                 Axis::U => ((b, b), p.y),
                 Axis::V => (p.x, (b, b)),
             };
-            if !on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band)) {
+            if !rmut("noonside") && !on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band)) {
                 return None;
             }
             s.axis()
@@ -1359,7 +1359,13 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
     };
     definite_as(
         SELF_INTERSECTION_SECOND_ORDER,
-        Margin::sagitta(kappa.abs(), extent),
+        if rmut("sign") {
+            Margin::sagitta(at(geom_core::interval::certified_hi(kappa.abs())), extent)
+        } else if rmut("bigrun") {
+            Margin::sagitta(kappa.abs() * at(1e6), extent)
+        } else {
+            Margin::sagitta(kappa.abs(), extent)
+        },
         band,
     ) == Some(Sign::Positive)
 }
@@ -1396,7 +1402,7 @@ fn second_order_edge(
         };
         let psi = Psi::Carrier(imp);
         if every_piece(&other.pieces(), |p| {
-            p.zero.along(edge)
+            (rmut("noalong") || p.zero.along(edge))
                 && curving(&psi, p, band).is_some_and(|k| curves_off(k, extent, band))
         }) {
             return Ok(true);
@@ -1471,14 +1477,24 @@ fn tied_apart(
     ) else {
         return false;
     };
-    let bend = (hy - hx) * at(toward);
-    sx == flip(sy)
-        && is_zero((ly - lx) * tie.arm.length(), band)
+    let toward = if rmut("toward") { -toward } else { toward };
+    let bend = if rmut("notoward") { ((hy - hx) * at(toward)).abs() } else { (hy - hx) * at(toward) };
+    let tie_arm = if rmut("vbigrun") { Lever::max(tie.arm, tie.arm) } else { tie.arm };
+    let bend = if rmut("vbigrun") { bend * at(1e6) } else { bend };
+let got =     (rmut("noopp") || sx == flip(sy))
+        && (rmut("noslope") || is_zero((ly - lx) * tie_arm.length(), band))
         && definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(bend, tie.arm),
+            Margin::sagitta(bend, tie_arm),
             band,
-        ) == Some(Sign::Positive)
+        ) == Some(Sign::Positive);
+    if rmut("trace") {
+        eprintln!(
+            "[review] tied_apart v={v:?} sx={sx:?} sy={sy:?} dslope={:?} bend={:?} arm={:?} qx=({:?},{:?}) qy=({:?},{:?}) -> {got}",
+            ly - lx, bend, tie_arm.length(), qx.x, qx.y, qy.x, qy.y
+        );
+    }
+    got
 }
 
 /// **A face's tied side under [`tied_apart`]'s plane**: of its corner
@@ -1531,6 +1547,20 @@ fn tied_side(
         c1.dot(a) / c1.dot(r),
         (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
     ))
+}
+
+/// Review probe: a mutant switch (`REVIEW_MUT`), comma-separated names.
+pub(crate) fn rmut(name: &str) -> bool {
+    static M: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| {
+        std::env::var("REVIEW_MUT")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::to_owned)
+            .collect()
+    })
+    .iter()
+    .any(|m| m == name)
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -11686,6 +11716,37 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    let got = departure_inner(x, y, near, band, two, faces);
+    if !rmut("interim") || !matches!(got, Outcome::Split { .. }) {
+        return got;
+    }
+    let tied = |v: &VertexKey| {
+        [x, y].iter().any(|p| {
+            p.boundary
+                .facts
+                .as_ref()
+                .is_some_and(|f| f.ties.get(v).is_some_and(|t| !t.is_empty()))
+        })
+    };
+    match near.vertices.iter().find(|v| tied(v)) {
+        Some(&v) => Outcome::Refuse(EngineRefusal::Uncertified {
+            a: x.face,
+            b: y.face,
+            shared: SharedCell::Vertex(v),
+            arm: CertificateArm::SecondOrder,
+        }),
+        None => got,
+    }
+}
+
+fn departure_inner(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    two: bool,
+    faces: (&FacePoses, &FacePoses),
+) -> Outcome {
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
@@ -11764,6 +11825,7 @@ fn departure(
                     .filter_map(|p| p.as_ref().ok())
                     .any(|p| p.pieces().iter().any(|q| q.corner)),
             },
+            Ok(false) if rmut("refuse") => refused,
             Ok(false) if stuck(x, &px).is_none() && stuck(y, &py).is_none() => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),

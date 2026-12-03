@@ -1285,3 +1285,83 @@ fn a_wrap_seam_is_left_alone() {
     assert_eq!(wraps.len(), 1, "the drum's wall has one wrap strut");
     assert_eq!(topo::validate_geometric(&plate, tol()), Ok(()));
 }
+
+/// **Review probe (8142, reviewer A)**: a moved finished body's tie
+/// facts against a fresh tier 3 read of the same image, under a turn
+/// and under a mirror, for the tangent hole's three ops. Prints each
+/// tie both ways; asserts the reading the new arm uses (edges, ray,
+/// unit parting) agrees as "edges[1] stands past edges[0] along it",
+/// and reports whether each kept `sides` half-edge still leaves `v`.
+#[test]
+fn review_probe_moved_ties_match_a_fresh_read() {
+    use topo::FinishedBody;
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let mut stale = 0;
+    for (name, got) in [
+        ("cutter ∖ plate", topo::subtract(&cutter, &plate, tol())),
+        ("plate ∪ cutter", topo::union(&plate, &cutter, tol())),
+        ("plate ∩ cutter", topo::intersect(&plate, &cutter, tol())),
+    ] {
+        let body = match got {
+            Ok(topo::BooleanResult::Body(b)) => b.body,
+            other => panic!("{name}: {other:?}"),
+        };
+        let built = finished(name, body, tol());
+        let turned = built
+            .moved(
+                &geom_core::test_support::rigid(
+                    &geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7),
+                    tol(),
+                ),
+                tol(),
+            )
+            .unwrap();
+        let mirrored = built
+            .mirrored(
+                &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), axis, tol()).unwrap(),
+                tol(),
+            )
+            .unwrap();
+        for (pose, moved) in [("turned", turned), ("mirrored", mirrored)] {
+            let fresh = finished("fresh", (*moved).clone(), tol());
+            let (gm, gf) = (moved.geometric(), fresh.geometric());
+            for (v, _) in moved.vertices() {
+                let (tm, tf) = (gm.facts().ties(v), gf.facts().ties(v));
+                assert_eq!(tm.len(), tf.len(), "{name} {pose} {v:?}: tie count");
+                for (a, b) in tm.iter().zip(tf) {
+                    let unit = |t: &topo::TiedVertex<f64>| {
+                        let p = t.parting();
+                        p * (1.0 / p.norm())
+                    };
+                    let starts = |t: &topo::TiedVertex<f64>| {
+                        t.sides()
+                            .map(|he| moved.get_half_edge(he).unwrap().start == v)
+                    };
+                    println!(
+                        "[review] {name} {pose} {v:?}\n  moved edges {:?} ray {:?} across {:?} unit parting {:?} kappa {} horn {:?} sides-leave-v {:?}\n  fresh edges {:?} ray {:?} across {:?} unit parting {:?} kappa {} horn {:?} sides-leave-v {:?}",
+                        a.edges(), a.ray(), a.across(), unit(a), a.kappa_rel(), a.horn(), starts(a),
+                        b.edges(), b.ray(), b.across(), unit(b), b.kappa_rel(), b.horn(), starts(b),
+                    );
+                    let same = a.edges() == b.edges();
+                    let s = if same { 1.0 } else { -1.0 };
+                    if !same {
+                        assert_eq!(a.edges(), [b.edges()[1], b.edges()[0]], "{name} {pose}");
+                    }
+                    assert!((a.ray() - b.ray()).norm() < 1e-9, "{name} {pose}: ray");
+                    assert!((unit(a) - unit(b) * s).norm() < 1e-9, "{name} {pose}: parting");
+                    assert!((a.across() - b.across() * s).norm() < 1e-9, "{name} {pose}: across");
+                    if starts(a) != [true, true] {
+                        stale += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("[review] ties whose kept sides no longer leave their vertex: {stale}");
+}

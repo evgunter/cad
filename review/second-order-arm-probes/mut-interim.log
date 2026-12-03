@@ -1,0 +1,12 @@
+     Summary [   0.172s] 39 tests run: 39 passed, 3730 skipped
+        FAIL [   0.517s] ( 4/33) sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm
+    thread 'self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm' (10692) panicked at crates/sweep/tests/self_intersection_proves_injectivity.rs:346:5:
+        FAIL [   0.859s] ( 9/33) sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
+    thread 'wedge_end_doors::a_box_over_the_cusp_line_answers_every_op' (10748) panicked at crates/sweep/tests/band_open_mixed_chain.rs:682:9:
+        FAIL [   0.747s] (21/33) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+    thread 'wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op' (10792) panicked at crates/sweep/tests/band_open_mixed_chain.rs:682:9:
+     Summary [  49.667s] 33 tests run: 30 passed, 3 failed, 4188 skipped
+        FAIL [   0.517s] ( 4/33) sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm
+        FAIL [   0.859s] ( 9/33) sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
+        FAIL [   0.747s] (21/33) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+DONE

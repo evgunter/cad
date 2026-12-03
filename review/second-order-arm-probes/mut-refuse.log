@@ -1,0 +1,12 @@
+        FAIL [   0.175s] (39/39) topo injective::margin_reach_rows::the_class_decides_which_separators_run
+    thread 'injective::margin_reach_rows::the_class_decides_which_separators_run' (10239) panicked at crates/topo/src/injective.rs:35404:17:
+     Summary [   0.223s] 39 tests run: 38 passed, 1 failed, 3730 skipped
+        FAIL [   0.175s] (39/39) topo injective::margin_reach_rows::the_class_decides_which_separators_run
+        FAIL [   0.554s] ( 4/33) sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm
+    thread 'self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm' (10330) panicked at crates/sweep/tests/self_intersection_proves_injectivity.rs:346:5:
+        FAIL [   1.348s] ( 9/33) sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
+    thread 'wedge_end_doors::a_box_over_the_cusp_line_answers_every_op' (10389) panicked at crates/sweep/tests/band_open_mixed_chain.rs:682:9:
+     Summary [  50.598s] 33 tests run: 31 passed, 2 failed, 4188 skipped
+        FAIL [   0.554s] ( 4/33) sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm
+        FAIL [   1.348s] ( 9/33) sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
+DONE

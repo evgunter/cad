@@ -1,0 +1,6 @@
+        FAIL [   0.176s] (39/39) topo injective::second_order_rows::the_curvature_is_decided_one_sign_before_it_is_levered
+    thread 'injective::second_order_rows::the_curvature_is_decided_one_sign_before_it_is_levered' (6821) panicked at crates/topo/src/injective.rs:37572:9:
+     Summary [   0.228s] 39 tests run: 38 passed, 1 failed, 3730 skipped
+        FAIL [   0.176s] (39/39) topo injective::second_order_rows::the_curvature_is_decided_one_sign_before_it_is_levered
+     Summary [  62.258s] 33 tests run: 33 passed, 4188 skipped
+DONE

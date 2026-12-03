@@ -1,0 +1,9 @@
+     Summary [   0.152s] 39 tests run: 39 passed, 3730 skipped
+        FAIL [   2.274s] (26/33) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+    thread 'wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op' (11154) panicked at crates/sweep/tests/band_open_mixed_chain.rs:682:9:
+        FAIL [   0.409s] (27/33) sweep::all wedge_end_doors::review_probe_moved_ties_match_a_fresh_read
+    thread 'wedge_end_doors::review_probe_moved_ties_match_a_fresh_read' (11209) panicked at crates/sweep/tests/wedge_end_doors.rs:1356:21:
+     Summary [  62.050s] 33 tests run: 31 passed, 2 failed, 4188 skipped
+        FAIL [   2.274s] (26/33) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+        FAIL [   0.409s] (27/33) sweep::all wedge_end_doors::review_probe_moved_ties_match_a_fresh_read
+DONE
