@@ -287,8 +287,11 @@ pub(crate) struct Use {
     pub(crate) curve: Option<ChartCurve>,
 }
 
-/// **A harmonic chart image**, per chart axis `[u, v]`:
-/// `p0 + pa·cos t + pb·sin t + pl·t` on the curve's own parameter.
+/// **A harmonic chart image's coefficients**, per chart axis `[u, v]`:
+/// `p0 + pa·cos t + pb·sin t + pl·t` on the curve's own parameter. A
+/// view of a harmonic row ([`ChartCurve::harmonic`]), read where the
+/// face's image of the curve in space is built from it ([`Trig::of`]);
+/// the row's value and rate are [`ChartCurve`]'s.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Harmonic {
     pub(crate) p0: [Interval; 2],
@@ -302,7 +305,9 @@ pub(crate) struct Harmonic {
 /// `u = u0 + κ·atan2(f(t), d)`, `v = v0 + σ·t`, with
 /// `f(t) = √((R + r·cos t)² − d²)` and `R`, `r`, `d` the carrier's.
 /// `σ` and `κ` are exactly `±1`: `σ` the image's sense, `κ` it times
-/// the wall torus's sign.
+/// the wall torus's sign. A view of a wall row ([`ChartCurve::wall`]),
+/// read where the face's image of the curve in space is built from it
+/// ([`WallImage::of`]); the row's value and rate are [`ChartCurve`]'s.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wall {
     pub(crate) u0: Interval,
@@ -314,44 +319,58 @@ pub(crate) struct Wall {
     pub(crate) offset: Interval,
 }
 
-/// Which way a focal image's azimuth runs as its parameter grows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sense {
-    /// With the chart's frame.
-    With,
-    /// Against it.
-    Against,
-}
-
-/// **A focal-section chart image** (`geom_brep::Pcurve::FocalSection`:
-/// a plane's section ellipse on its cone), on the curve's own parameter:
-/// a Kepler azimuth `u = u0 ± (E + 2·atan2(β·sin E, 1 − β·cos E))`,
-/// `E = t − t0`, and a harmonic second channel `v`, `[v0, va, vb, vl]`.
-/// It holds the stored row's own image, lifted, and evaluates that.
+/// **A face's chart curve on an edge: its stored row, lifted**, read at
+/// the interval scalar. Every fact a reading takes of it is the row's own
+/// in `geom_brep`: its box over a piece of its span
+/// (`geom_brep::Pcurve::chart_box`) and its signed rate there
+/// (`geom_brep::Pcurve::rate_box`). On a plane, which stores no rows, the
+/// row is the image `geom_brep` derives for the edge's carrier
+/// ([`chart_curve`]).
 ///
-/// Built only by [`Focal::of`], so every number is certified and `β`'s
-/// enclosure lies strictly inside `(−1, 1)`. Two facts every reader
-/// rests on follow, for every member: the azimuth's derivative
-/// `±(1 − β²)/(1 − 2β·cos E + β²)` has its sense's sign, so the azimuth
-/// is strictly monotone in `t`; and `1 − β·cos E > 0`, so the Kepler
-/// angle's arctangent never meets its cut.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Focal {
-    image: geom_brep::FocalImage<Interval>,
-    sense: Sense,
+/// **Past its span** the row is read two ways. A closed form (harmonic,
+/// spiric, focal: `geom_brep::Pcurve::extends_past_span`) is evaluated
+/// there, which continues the curve through a vertex and through a closed
+/// edge's join. Any other row is read only across its closed edge's join,
+/// as the lift reads the next lap: the same row moved by its closing deck
+/// element, [`ChartCurve::wind`] whole turns on each axis. Elsewhere past
+/// its span it reads the whole line, which decides nothing.
+///
+/// `frame`, where a corner reads the curve in an affine frame of the
+/// chart ([`present_plane_corner`], [`present_vertex_corner`]): an affine
+/// map `w ↦ L·w + c` applied to every value and `L` to every rate, read
+/// as an interval combination of the two axes. A harmonic row is mapped
+/// coefficient by coefficient instead ([`ChartCurve::in_frame`]), which
+/// is exact.
+#[derive(Clone, Debug)]
+pub(crate) struct ChartCurve {
+    row: std::sync::Arc<geom_brep::Pcurve<Interval>>,
+    /// The edge's span the row is over.
+    span: (f64, f64),
+    /// The edge is closed: its row's two ends are one vertex, a deck
+    /// element apart.
+    closed: bool,
+    frame: Option<Frame2>,
 }
 
-/// **A chart image's closed form on its curve's own parameter**: what a
-/// curved edge's readings enclose it and its derivative by
-/// ([`present_curved`], [`present_wall`], [`leaves_line`]).
+/// An affine map of a chart, `w ↦ L·w + c`: `l` the columns of `L`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum ChartCurve {
-    /// A harmonic row.
-    Harmonic(Harmonic),
-    /// A spiric's wall image on a torus.
-    Wall(Wall),
-    /// A focal section's image.
-    Focal(Focal),
+struct Frame2 {
+    l: [[Interval; 2]; 2],
+    c: [Interval; 2],
+}
+
+impl Frame2 {
+    fn linear(&self, w: [Interval; 2]) -> [Interval; 2] {
+        [
+            self.l[0][0] * w[0] + self.l[1][0] * w[1],
+            self.l[0][1] * w[0] + self.l[1][1] * w[1],
+        ]
+    }
+
+    fn point(&self, w: [Interval; 2]) -> [Interval; 2] {
+        let x = self.linear(w);
+        [x[0] + self.c[0], x[1] + self.c[1]]
+    }
 }
 
 /// One edge of a face's boundary, lifted.
@@ -392,11 +411,13 @@ pub(crate) struct Boundary {
     /// at a pole is its pcurve's value there, a rounding to either side
     /// of the singular latitude, and [`face_extent`] puts the latitude
     /// in. A row that is a coordinate line whose moving
-    /// coordinate is monotone gives its ends, which bound it; a harmonic,
-    /// spiric wall or focal row its enclosure over its span, so the hull may be
-    /// a superset, which holds the face. It is the FACE's extent only
-    /// where the loop does not wrap a periodic axis. `None` where the loop
-    /// has no lift or a row has no closed form. Read only through
+    /// coordinate is monotone gives its ends, which bound it; any other
+    /// row its chart box over its span (`geom_brep::Pcurve::chart_box`),
+    /// so the hull may be a superset, which holds the face. It is the
+    /// FACE's extent only where the loop does not wrap a periodic axis.
+    /// `None` where the loop has no lift, a row's box or end does not
+    /// certify, or a superset spans a whole turn on a periodic axis
+    /// (`clearance::extent_of`). Read only through
     /// [`face_extent`], which reads it against the face's own lines.
     ///
     /// **Why a loop that does not wrap holds the face**: that rests on
@@ -1236,6 +1257,14 @@ pub(crate) fn full_turn() -> (f64, f64) {
     (0.0f64.next_down(), TURN_CEILING)
 }
 
+/// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
+/// each enclosed, read as one enclosure. `None` where they are not finite
+/// and in order.
+pub(crate) fn bounds(lo: Interval, hi: Interval) -> Option<Interval> {
+    let (lo, hi) = (lo.lo(), hi.hi());
+    (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
+}
+
 /// `k` whole turns, enclosed: the door every enclosed reading that
 /// moves a chart value by turns goes through. [`sheets`] alone moves
 /// bare `f64` bounds by `k·TURN`; its rounding, and `TURN`'s own, is
@@ -1668,7 +1697,7 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     };
     let iso = u.iso?;
     let moving = iso.held.other().index();
-    if let Some(ChartCurve::Harmonic(h)) = u.curve
+    if let Some(h) = u.curve.as_ref().and_then(ChartCurve::harmonic)
         && !(exactly(h.pa[moving], 0.0) && exactly(h.pb[moving], 0.0))
     {
         return None;
@@ -4206,7 +4235,7 @@ fn beside_line<'a>(
     if !piece.local.vertices.is_empty() {
         return None;
     }
-    let paths = wall_paths(piece.surface, b.edges.get(w)?)?;
+    let paths = wall_paths(piece.surface, b.edges.get(w)?, band)?;
     let local = Local {
         edges: piece
             .local
@@ -5096,111 +5125,6 @@ pub(crate) const SELF_INTERSECTION_COLUMN: &str = "self_intersection_column";
 /// two ends.
 const NARROW: u32 = 48;
 
-/// `p0 + pa·cos t + pb·sin t + pl·t` over the parameters `t`, enclosed:
-/// one channel of a harmonic image, `[p0, pa, pb, pl]`.
-fn channel_on([p0, pa, pb, pl]: [Interval; 4], t: Interval) -> Interval {
-    let (s, c) = t.sin_cos();
-    p0 + pa * c + pb * s + pl * t
-}
-
-/// [`channel_on`]'s derivative over `t`, enclosed.
-fn channel_rate([_, pa, pb, pl]: [Interval; 4], t: Interval) -> Interval {
-    let (s, c) = t.sin_cos();
-    pb * c - pa * s + pl
-}
-
-impl Harmonic {
-    /// One axis's channel.
-    fn channel(&self, axis: Axis) -> [Interval; 4] {
-        let i = axis.index();
-        [self.p0[i], self.pa[i], self.pb[i], self.pl[i]]
-    }
-
-    /// The image on `axis` over the parameters `t`, enclosed.
-    fn on(&self, axis: Axis, t: Interval) -> Interval {
-        channel_on(self.channel(axis), t)
-    }
-
-    /// Its derivative on `axis` over `t`, enclosed.
-    fn rate(&self, axis: Axis, t: Interval) -> Interval {
-        channel_rate(self.channel(axis), t)
-    }
-}
-
-impl Focal {
-    /// **A focal image from its eight numbers**, or `None` where they do
-    /// not make the azimuth monotone for every member: every number
-    /// certified, `sense` exactly `±1` and `β`'s enclosure strictly inside
-    /// `(−1, 1)`.
-    pub(crate) fn of(image: &geom_brep::FocalImage<Interval>) -> Option<Self> {
-        let sense = if exactly(image.sense, 1.0) {
-            Sense::With
-        } else if exactly(image.sense, -1.0) {
-            Sense::Against
-        } else {
-            return None;
-        };
-        let certified = [
-            image.u0, image.t0, image.v0, image.va, image.vb, image.vl, image.beta,
-        ]
-        .iter()
-        .all(|x| x.is_certified());
-        let inside = certified && -1.0 < image.beta.lo() && image.beta.hi() < 1.0;
-        inside.then_some(Self {
-            image: *image,
-            sense,
-        })
-    }
-
-    /// The image on `axis` over the parameters `t`, enclosed: the stored
-    /// row's own chart box over the span
-    /// (`geom_brep::Pcurve::closed_form_span_box`, the one home of the
-    /// construction and of its enclosure argument: the azimuth's hull of
-    /// its two end evaluations, which monotonicity makes its range, and
-    /// the slant's two end values widened by the chord-dip charge), read
-    /// at the interval scalar, where each end encloses the true bound for
-    /// every member of the image's eight numbers. Unbounded where a bound
-    /// does not certify.
-    fn on(&self, axis: Axis, t: Interval) -> Interval {
-        let image = geom_brep::Pcurve::FocalSection(self.image);
-        let Some(window) = image.closed_form_span_box(at(t.lo()), at(t.hi())) else {
-            return whole_line();
-        };
-        let (low, high) = match axis {
-            Axis::U => (window.u_min, window.u_max),
-            Axis::V => (window.v_min, window.v_max),
-        };
-        if low.is_certified() && high.is_certified() {
-            Interval::from_bounds(low.lo(), high.hi())
-        } else {
-            whole_line()
-        }
-    }
-
-    /// Its derivative on `axis` over `t`, enclosed: on the azimuth
-    /// `±(1 − β²)/(1 − 2β·cos E + β²)`, `cos E` named once; unbounded
-    /// where the denominator is not certified above zero.
-    fn rate(&self, axis: Axis, t: Interval) -> Interval {
-        let image = &self.image;
-        match axis {
-            Axis::U => {
-                let c = (t - image.t0).sin_cos().1;
-                let b2 = image.beta.powi(2);
-                let den = at(1.0) + b2 - image.beta * c * at(2.0);
-                if !(den.is_certified() && den.lo() > 0.0) {
-                    return whole_line();
-                }
-                let rate = (at(1.0) - b2) / den;
-                match self.sense {
-                    Sense::With => rate,
-                    Sense::Against => at(0.0) - rate,
-                }
-            }
-            Axis::V => channel_rate([image.v0, image.va, image.vb, image.vl], t),
-        }
-    }
-}
-
 /// **A curve `c + a·cos t + b·sin t` in space**: a face's boundary image
 /// over a harmonic chart curve, where the carrier makes it one.
 #[derive(Clone, Copy, Debug)]
@@ -5380,49 +5304,64 @@ struct RunOn {
     start: bool,
 }
 
-/// What a curved side's chart curve is.
-#[derive(Clone, Copy, Debug)]
+/// What a curved side's chart curve is, and the face's image of it in
+/// space where a separator's value is read along it.
+#[derive(Clone, Debug)]
 enum Form {
     /// A harmonic chart curve and its image on the face.
-    Harmonic { chart: Harmonic, image: Trig },
+    Harmonic { chart: ChartCurve, image: Box<Trig> },
     /// A spiric's wall image on a torus, and its image on the face.
-    Wall(WallImage),
+    Wall {
+        chart: ChartCurve,
+        image: Box<WallImage>,
+    },
+    /// A chart curve read by its enclosures alone: no separator's value
+    /// is read along it ([`Curved::psi`] is `None`), so the carrier arm
+    /// never signs a side it bounds, and a plane or the graph signs it by
+    /// membership.
+    Row(ChartCurve),
 }
 
 impl Form {
     /// **The form [`present_curved`] reads a chart curve in on
     /// `surface`**: a harmonic row whose image is a [`Trig`]
-    /// ([`Trig::of`]: on a plane or a cylinder). `None` for every other
-    /// curve and chart: a wall image is [`present_wall`]'s, and a focal
-    /// image is read as a curve by nothing: on a cone it is what a line's
-    /// corner reads leaving the line ([`reading`]'s line arm), and no
-    /// more
-    /// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+    /// ([`Trig::of`]: on a plane or a cylinder); a projected row, or a
+    /// spiric's image on its cutting plane, by its enclosures alone
+    /// ([`Form::Row`]). `None` for every other curve: a wall image is
+    /// [`present_wall`]'s; a focal image is read as a curve by nothing (on
+    /// a cone it is what a line's corner reads leaving the line,
+    /// [`reading`]'s line arm,
+    /// `work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`);
+    /// a harmonic row no [`Trig`] images; and a general or fitted row,
+    /// which no reading reads: [`present_curved`] types its side unread
+    /// (`chart_curve_rows::a_general_or_fitted_row_is_presented_as_a_curve_by_no_reading`).
     fn of(surface: &Surface<Interval>, chart: ChartCurve) -> Option<Self> {
-        match (chart, surface) {
-            (ChartCurve::Harmonic(chart), _) => {
-                Trig::of(surface, &chart).map(|image| Self::Harmonic { chart, image })
-            }
-            (ChartCurve::Focal(_) | ChartCurve::Wall(_), _) => None,
+        if let Some(h) = chart.harmonic() {
+            return Trig::of(surface, &h).map(|image| Self::Harmonic {
+                chart,
+                image: Box::new(image),
+            });
         }
+        chart.is_enclosed_only().then_some(Self::Row(chart))
     }
 
     /// The chart curve.
-    fn chart(&self) -> ChartCurve {
-        match *self {
-            Self::Harmonic { chart, .. } => ChartCurve::Harmonic(chart),
-            Self::Wall(w) => ChartCurve::Wall(w.wall),
+    fn chart(&self) -> &ChartCurve {
+        match self {
+            Self::Harmonic { chart, .. } | Self::Wall { chart, .. } | Self::Row(chart) => chart,
         }
     }
 }
 
 impl Curved {
-    /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]).
+    /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
+    /// `None` for a row read by its enclosures alone.
     fn psi(&self, psi: &Psi) -> Option<Interval> {
         let t = iv(self.t);
-        match self.form {
+        match &self.form {
             Form::Harmonic { image, .. } => image.psi(psi, t),
-            Form::Wall(w) => w.psi(psi, t),
+            Form::Wall { image, .. } => image.psi(psi, t),
+            Form::Row(_) => None,
         }
     }
 
@@ -5434,63 +5373,31 @@ impl Curved {
     }
 }
 
-/// A conic carrier as a [`Trig`]: `center + u_ref·a·cos t + v_ref·b·sin t`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-fn conic(c: &Curve3<Interval>) -> Option<Trig> {
-    let (center, axis, a, b, x) = match *c {
-        Curve3::Circle(circle) => {
-            let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
-            let radius = circle.radius();
-            (center, axis, radius, radius, u_ref)
-        }
-        Curve3::Ellipse(ellipse) => {
-            let (center, axis, u_ref) = (ellipse.frame().origin(), ellipse.axis(), ellipse.u_ref());
-            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
-            (center, axis, semi_u, semi_v, u_ref)
-        }
-        _ => return None,
-    };
-    Some(Trig {
-        c: center,
-        a: x * a,
-        b: axis.cross(x) * b,
-    })
-}
-
-/// **A face's chart curve on an edge it is not presented by lines
-/// on**: a plane's image of a conic carrier, through its affine chart;
-/// any other face's stored closed form. Which of these a face reads is
-/// [`Form::of`]'s to say, and nobody else's.
-fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use) -> Option<ChartCurve> {
+/// **A face's chart curve on a curved edge**: its stored row; on a
+/// plane, which stores none (`geom_brep`'s C4), the image `geom_brep`
+/// derives for the edge's carrier over its span through the plane's
+/// affine chart (`geom_brep::chart_pcurve_over`, the door the mint
+/// takes). Which of these a face reads, and how, is [`Form::of`]'s and
+/// the corner readings' to say.
+fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> Option<ChartCurve> {
     match surface {
-        Surface::Plane { .. } => plane_conic(surface, rim).map(ChartCurve::Harmonic),
-        _ => u.curve,
+        Surface::Plane { .. } => plane_curve(surface, rim, band),
+        _ => u.curve.clone(),
     }
 }
 
-/// A plane's image of a conic carrier, through its affine chart.
-fn plane_conic(surface: &Surface<Interval>, rim: &Rim) -> Option<Harmonic> {
-    let Surface::Plane { frame } = *surface else {
-        return None;
-    };
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let edge = conic(&rim.arc.as_ref()?.0)?;
-    let chart = |w: Vec3<Interval>| [w.dot(u_ref), w.dot(v_ref)];
-    let zero = at(0.0);
-    Some(Harmonic {
-        p0: chart(edge.c - origin),
-        pa: chart(edge.a),
-        pb: chart(edge.b),
-        pl: [zero, zero],
-    })
+/// A plane's image of a curved carrier over its edge's span
+/// ([`chart_curve`]); `None` for a line, which the plane's readings take
+/// as a line.
+fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
+    let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
+    let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
+    ChartCurve::of(row, (t0.lo(), t1.hi()), rim.ends[0] == rim.ends[1])
 }
 
 /// Whether an edge's chart curve is one [`present_curved`] reads.
-fn reads_curve(surface: &Surface<Interval>, rim: &Rim) -> bool {
-    matches!(rim.uses.as_slice(), [u] if chart_curve(surface, rim, u)
+fn reads_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> bool {
+    matches!(rim.uses.as_slice(), [u] if chart_curve(surface, rim, u, band)
         .is_some_and(|c| Form::of(surface, c).is_some()))
 }
 
@@ -5526,11 +5433,11 @@ fn curved_walls<'a>(
         _ => corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
             .and_then(|c| present_corner(piece, c, sheet, near_edges, near_vertices, band))
             .or_else(|| {
-                vertex_corner(piece, walls, near_edges, near_vertices)
+                vertex_corner(piece, walls, near_edges, near_vertices, band)
                     .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, band))
             })
             .unwrap_or_else(|| {
-                match beside_curve(piece, walls, first, near_edges, near_vertices) {
+                match beside_curve(piece, walls, first, near_edges, near_vertices, band) {
                     Unpresented::Local => {
                         beside_wall(piece, walls, sheet, near_edges, near_vertices, band)
                     }
@@ -5578,7 +5485,7 @@ fn beside_wall<'a>(
         .filter(|&i| {
             b.edges
                 .get(i)
-                .is_some_and(|e| reads_curve(piece.surface, e))
+                .is_some_and(|e| reads_curve(piece.surface, e, band))
         })
         .collect();
     order.sort_by_key(|i| !near_edges.contains(i));
@@ -5600,6 +5507,7 @@ fn beside_curve(
     first: usize,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    band: Band,
 ) -> Unpresented {
     let b = piece.boundary;
     let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
@@ -5639,8 +5547,8 @@ fn beside_curve(
             on_shared(v)
                 && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
                 && corner_of(b, &at_v, &near_at_v, shared_v, &[*v])
-                    .is_none_or(|c| reading(piece, c).is_none())
-                && vertex_corner(piece, &at_v, &near_at_v, shared_v).is_none()
+                    .is_none_or(|c| reading(piece, c, band).is_none())
+                && vertex_corner(piece, &at_v, &near_at_v, shared_v, band).is_none()
         })
         .collect();
     if !unread_at.is_empty() {
@@ -5648,7 +5556,7 @@ fn beside_curve(
     }
     match curved.iter().find(|&&i| {
         b.edges.get(i).is_none_or(|e| {
-            !reads_curve(piece.surface, e) && wall_image(piece.surface, e).is_none()
+            !reads_curve(piece.surface, e, band) && wall_image(piece.surface, e).is_none()
         })
     }) {
         Some(&i) => unread(i, near_edges),
@@ -5833,11 +5741,12 @@ fn present_curved<'a>(
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
-    let Some(form) = chart_curve(piece.surface, e, u).and_then(|c| Form::of(piece.surface, c))
+    let Some(form) =
+        chart_curve(piece.surface, e, u, band).and_then(|c| Form::of(piece.surface, c))
     else {
         return Err(unread(ei, near_edges));
     };
-    let chart = form.chart();
+    let chart = form.chart().clone();
     let Some((carrier, span)) = e.arc.as_ref() else {
         return Err(Unpresented::Local);
     };
@@ -5845,20 +5754,27 @@ fn present_curved<'a>(
     if !(t1 - t0).is_finite() || t1 <= t0 {
         return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
-    // The curve continues through the join where the edge is closed, its
-    // span a whole period, and the period moves the image by whole
-    // turns: none on an axis that is not periodic.
+    // The curve continues through the join where the edge is closed and a
+    // lap moves the image by whole turns, none on an axis that is not
+    // periodic: a closed form whose span is a whole period, by its form;
+    // any other row across the lift's joint ([`ChartCurve::wind`]).
     let lattice = [Axis::U, Axis::V].into_iter().all(|axis| {
         chart
             .wind(axis)
             .is_some_and(|k| k == 0 || periodic(piece.surface, axis))
     });
-    let continued = e.ends[0] == e.ends[1] && whole_turn(t0, t1) && lattice;
+    let lap = !chart.extends_past_span() || whole_turn(t0, t1);
+    let continued = e.ends[0] == e.ends[1] && lap && lattice;
     // The curve is the zero: the shared edge, or at a vertex the pair
     // shares alone the arc read on through it.
     let zeroed =
         corner.is_some_and(|c| c.alone || c.run) || sharing(ei, near_edges, near_vertices)?;
     let through = through_of(piece.boundary, e, corner, (t0, t1))?;
+    // Through a vertex the curve is read past its end: a row whose form
+    // is not defined there reads no corner at any depth.
+    if let Some(th) = through.as_ref().filter(|_| !chart.extends_past_span()) {
+        return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+    }
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -5973,80 +5889,413 @@ impl Wall {
     fn radial(&self, cos: Interval) -> (Interval, Interval) {
         geom::spiric_radial(self.major, self.minor, self.offset, cos)
     }
+}
 
-    /// The image on `axis` over the parameters `t`, enclosed.
-    fn on(&self, axis: Axis, t: Interval) -> Interval {
-        match axis {
-            Axis::U => {
-                let (_, f) = self.radial(t.sin_cos().1);
-                self.u0 + at(self.kappa) * f.atan2(self.offset)
-            }
-            Axis::V => self.v0 + at(self.sigma) * t,
+#[cfg(test)]
+impl ChartCurve {
+    /// A suite's harmonic curve, its coefficients as stated, every channel
+    /// free.
+    pub(crate) fn harmonic_for_tests(h: Harmonic) -> Self {
+        let free = |i: usize| geom_brep::Channel::Free {
+            c: h.p0[i],
+            a: h.pa[i],
+            b: h.pb[i],
+            l: h.pl[i],
+        };
+        Self {
+            row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
+                u: free(0),
+                v: free(1),
+            }),
+            span: (0.0, TURN),
+            closed: false,
+            frame: None,
         }
     }
 
-    /// Its derivative on `axis` over `t`, enclosed: `σ` on `v`, and on
-    /// `u` `κ·θ′ = −κ·d·r·sin t / (ρ·f)`, since `θ′ = d·f′/ρ²` and
-    /// `f′ = −r·ρ·sin t / f`.
-    fn rate(&self, axis: Axis, t: Interval) -> Interval {
-        match axis {
-            Axis::U => {
-                let (s, c) = t.sin_cos();
-                let (rho, f) = self.radial(c);
-                Interval::from_f64(0.0) - at(self.kappa) * self.offset * self.minor * s / (rho * f)
-            }
-            Axis::V => at(self.sigma),
+    /// A suite's wall curve, as stated.
+    pub(crate) fn wall_for_tests(w: Wall) -> Self {
+        let torus = if w.kappa == w.sigma {
+            geom_brep::WallTorus::Own
+        } else {
+            geom_brep::WallTorus::Mirror
+        };
+        Self {
+            row: std::sync::Arc::new(geom_brep::Pcurve::Spiric {
+                major: w.major,
+                minor: w.minor,
+                offset: w.offset,
+                image: geom_brep::SpiricImage::Wall {
+                    u0: w.u0,
+                    v0: w.v0,
+                    sense: at(w.sigma),
+                    torus,
+                },
+            }),
+            span: (0.0, TURN),
+            closed: false,
+            frame: None,
         }
     }
 
-    /// The chart point at `t`, or the image over the parameters `t`,
-    /// enclosed, `[u, v]`.
-    pub(crate) fn at(&self, t: Interval) -> [Interval; 2] {
-        [self.on(Axis::U, t), self.on(Axis::V, t)]
+    /// A suite's focal curve, through [`ChartCurve::of`]'s checks.
+    pub(crate) fn focal_for_tests(image: geom_brep::FocalImage<Interval>) -> Option<Self> {
+        Self::of(geom_brep::Pcurve::FocalSection(image), (0.0, TURN), false)
     }
 }
 
 impl ChartCurve {
-    /// The image on `axis` over the parameters `t`, enclosed.
-    fn on(&self, axis: Axis, t: Interval) -> Interval {
-        match self {
-            Self::Harmonic(h) => h.on(axis, t),
-            Self::Wall(w) => w.on(axis, t),
-            Self::Focal(f) => f.on(axis, t),
+    /// **The segment from `p` to `q`**, over the parameters `[0, 1]`: a
+    /// harmonic row with no periodic terms, its linear term `q − p`.
+    fn segment(p: [Interval; 2], q: [Interval; 2]) -> Self {
+        let zero = at(0.0);
+        let free = |i: usize| geom_brep::Channel::Free {
+            c: p[i],
+            a: zero,
+            b: zero,
+            l: q[i] - p[i],
+        };
+        Self {
+            row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
+                u: free(0),
+                v: free(1),
+            }),
+            span: (0.0, 1.0),
+            closed: false,
+            frame: None,
         }
+    }
+}
+
+/// **How far a closed edge's row may miss a whole number of turns across
+/// its join and still be read as closing on that deck element**, as a
+/// fraction of the larger magnitude its ends are read at (and at least
+/// that many chart units). It classifies; it does not enclose: a lap read
+/// across the join holds both the deck element and the row's own
+/// measured displacement ([`ChartCurve::deck`]), so any gap it admits
+/// costs width, never soundness. Its scale is a row's evaluation
+/// rounding at its two ends, which is relative to the values read there,
+/// a few ulps; a row whose ends miss a whole turn by a sizable share of
+/// one does not close on the lattice and is read as no lap. Not the
+/// band: the band is a length in the body's space, and a chart unit is
+/// an angle on a periodic axis, so the band has no meaning there.
+const DECK_GAP: f64 = 1e-9;
+
+impl ChartCurve {
+    /// **The chart curve of a stored row over the edge span `span`**, or
+    /// `None` where the row's numbers do not give the facts its readers
+    /// rest on: a focal image whose sense is not exactly `±1` or whose
+    /// `β` is not certified strictly inside `(−1, 1)` (its azimuth
+    /// monotone for every member), a wall image whose sense is not
+    /// exactly `±1`, or any number that does not certify.
+    pub(crate) fn of(
+        row: geom_brep::Pcurve<Interval>,
+        span: (f64, f64),
+        closed: bool,
+    ) -> Option<Self> {
+        let unit = |x: Interval| exactly(x, 1.0) || exactly(x, -1.0);
+        match &row {
+            geom_brep::Pcurve::FocalSection(f) => {
+                let certified = [f.u0, f.t0, f.v0, f.va, f.vb, f.vl, f.beta]
+                    .iter()
+                    .all(|x| x.is_certified());
+                if !(unit(f.sense) && certified && -1.0 < f.beta.lo() && f.beta.hi() < 1.0) {
+                    return None;
+                }
+            }
+            geom_brep::Pcurve::Spiric {
+                image: geom_brep::SpiricImage::Wall { sense, .. },
+                ..
+            } if !unit(*sense) => return None,
+            _ => {}
+        }
+        (span.0.is_finite() && span.1.is_finite() && span.0 <= span.1).then(|| Self {
+            row: std::sync::Arc::new(row),
+            span,
+            closed,
+            frame: None,
+        })
+    }
+
+    /// The row.
+    pub(crate) fn row(&self) -> &geom_brep::Pcurve<Interval> {
+        &self.row
+    }
+
+    /// **The harmonic coefficients of a harmonic row**, an angle
+    /// channel's rate its winding count read off the count (the rate is a
+    /// ratio of two equal periods, which an interval scalar encloses
+    /// wider than the integer it is); `None` for any other row, or one
+    /// read in a frame.
+    pub(crate) fn harmonic(&self) -> Option<Harmonic> {
+        let geom_brep::Pcurve::Harmonic { u, v } = *self.row else {
+            return None;
+        };
+        if self.frame.is_some() {
+            return None;
+        }
+        let channel = |ch: geom_brep::Channel<Interval>| match ch {
+            geom_brep::Channel::Angle { phase, winding } => {
+                let zero = at(0.0);
+                [phase, zero, zero, at(f64::from(winding))]
+            }
+            geom_brep::Channel::Free { c, a, b, l } => [c, a, b, l],
+        };
+        let ([cu, au, bu, lu], [cv, av, bv, lv]) = (channel(u), channel(v));
+        Some(Harmonic {
+            p0: [cu, cv],
+            pa: [au, av],
+            pb: [bu, bv],
+            pl: [lu, lv],
+        })
+    }
+
+    /// **The wall view of a spiric wall row** ([`Wall`]); `None` for any
+    /// other row.
+    pub(crate) fn wall(&self) -> Option<Wall> {
+        let geom_brep::Pcurve::Spiric {
+            major,
+            minor,
+            offset,
+            image:
+                geom_brep::SpiricImage::Wall {
+                    u0,
+                    v0,
+                    sense,
+                    torus,
+                },
+        } = *self.row
+        else {
+            return None;
+        };
+        let sigma = [1.0, -1.0].into_iter().find(|&s| exactly(sense, s))?;
+        let mu = match torus {
+            geom_brep::WallTorus::Own => 1.0,
+            geom_brep::WallTorus::Mirror => -1.0,
+        };
+        Some(Wall {
+            u0,
+            v0,
+            sigma,
+            kappa: sigma * mu,
+            major,
+            minor,
+            offset,
+        })
+    }
+
+    /// Whether the row is a focal section's image.
+    fn is_focal(&self) -> bool {
+        matches!(*self.row, geom_brep::Pcurve::FocalSection(_))
+    }
+
+    /// Whether the row is a projected image, or a spiric's image on its
+    /// cutting plane: the rows read by their enclosures alone
+    /// ([`Form::Row`]).
+    fn is_enclosed_only(&self) -> bool {
+        matches!(
+            *self.row,
+            geom_brep::Pcurve::Projected(_)
+                | geom_brep::Pcurve::Spiric {
+                    image: geom_brep::SpiricImage::Cap { .. },
+                    ..
+                }
+        )
+    }
+
+    /// Whether the row's closed form is read past its span
+    /// (`geom_brep::Pcurve::extends_past_span`): through a vertex, and
+    /// through a closed edge's join by evaluation. Read in a frame, the
+    /// mapped row is the same form.
+    fn extends_past_span(&self) -> bool {
+        self.row.extends_past_span()
+    }
+
+    /// **The curve read in the affine frame `w ↦ lin(w − o)`**, `lin`
+    /// linear: a harmonic row coefficient by coefficient, its linear term
+    /// too, so a helix keeps its pitch (exact: the map commutes with the
+    /// row's combination); any other row through [`Frame2`], composed
+    /// with a frame it is already read in.
+    fn in_frame(&self, o: [Interval; 2], lin: impl Fn([Interval; 2]) -> [Interval; 2]) -> Self {
+        if let Some(h) = self.harmonic() {
+            let p0 = lin([h.p0[0] - o[0], h.p0[1] - o[1]]);
+            let (pa, pb, pl) = (lin(h.pa), lin(h.pb), lin(h.pl));
+            let free = |i: usize| geom_brep::Channel::Free {
+                c: p0[i],
+                a: pa[i],
+                b: pb[i],
+                l: pl[i],
+            };
+            return Self {
+                row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
+                    u: free(0),
+                    v: free(1),
+                }),
+                frame: None,
+                ..self.clone()
+            };
+        }
+        let zero = at(0.0);
+        let (l, c) = match self.frame {
+            None => ([at(1.0), zero], [zero, at(1.0)]),
+            Some(inner) => (inner.l[0], inner.l[1]),
+        };
+        let inner_c = self.frame.map_or([zero, zero], |f| f.c);
+        Self {
+            frame: Some(Frame2 {
+                l: [lin(l), lin(c)],
+                c: lin([inner_c[0] - o[0], inner_c[1] - o[1]]),
+            }),
+            ..self.clone()
+        }
+    }
+
+    /// The row's box over `t` on both axes, before any frame: the hull
+    /// of each lap's box, moved by that lap's shift ([`Self::reduced`]).
+    /// `None` past its span where it is not read there.
+    fn raw(&self, t: Interval) -> Option<[Interval; 2]> {
+        let mut acc: Option<[Interval; 2]> = None;
+        for (row_t, shift) in self.reduced(t)? {
+            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let lap = [
+                bounds(w.u_min, w.u_max)? + shift[0],
+                bounds(w.v_min, w.v_max)? + shift[1],
+            ];
+            acc = Some(acc.map_or(lap, |h| [hull(h[0], lap[0]), hull(h[1], lap[1])]));
+        }
+        acc
+    }
+
+    /// **`t` read on the row**, as the parts of the span it covers, each
+    /// with the shift its lap moves the row by on each axis: `t` itself
+    /// within the span, or where the row extends past it; across a closed
+    /// edge's join, `t` less `n` laps of the span, enclosed, on every lap
+    /// `n` it meets, each part moved by `n` laps' deck shifts
+    /// ([`Self::deck`], which reads none on an open edge). So a `t` that
+    /// runs across a join is read on both sides of it. `None` where `t` is
+    /// past the span otherwise, or runs over more than two laps.
+    fn reduced(&self, t: Interval) -> Option<Vec<(Interval, [Interval; 2])>> {
+        let (s0, s1) = self.span;
+        if self.extends_past_span() || (s0 <= t.lo() && t.hi() <= s1) {
+            return Some(vec![(t, [at(0.0); 2])]);
+        }
+        let width = at(s1) - at(s0);
+        let lap_of = |x: f64| ((x - s0) / (s1 - s0)).floor();
+        let (first, last) = (lap_of(t.lo()) - 1.0, lap_of(t.hi()) + 1.0);
+        if !(s0 < s1 && first.is_finite() && last.is_finite() && last - first <= 3.0) {
+            return None;
+        }
+        let [Some((_, du)), Some((_, dv))] = [Axis::U, Axis::V].map(|axis| self.deck(axis)) else {
+            return None;
+        };
+        let mut parts = Vec::new();
+        let mut n = first;
+        while n <= last {
+            let r = t - width * at(n);
+            let (lo, hi) = (r.lo().max(s0), r.hi().min(s1));
+            if lo <= hi {
+                parts.push((Interval::from_bounds(lo, hi), [du * at(n), dv * at(n)]));
+            }
+            n += 1.0;
+        }
+        Some(parts)
+    }
+
+    /// The image on `axis` over the parameters `t`, enclosed: the row's
+    /// box (`geom_brep::Pcurve::chart_box`), in its frame. The whole line
+    /// where it does not certify.
+    fn on(&self, axis: Axis, t: Interval) -> Interval {
+        self.at(t)[axis.index()]
     }
 
     /// The chart point at `t`, or the image over the parameters `t`,
     /// enclosed, `[u, v]`.
     pub(crate) fn at(&self, t: Interval) -> [Interval; 2] {
-        [self.on(Axis::U, t), self.on(Axis::V, t)]
-    }
-
-    /// Its derivative on `axis` over `t`, enclosed.
-    fn rate(&self, axis: Axis, t: Interval) -> Interval {
-        match self {
-            Self::Harmonic(h) => h.rate(axis, t),
-            Self::Wall(w) => w.rate(axis, t),
-            Self::Focal(f) => f.rate(axis, t),
+        match (self.raw(t), self.frame) {
+            (Some(w), None) => w,
+            (Some(w), Some(f)) => f.point(w),
+            (None, _) => [whole_line(), whole_line()],
         }
     }
 
-    /// **How many whole turns one period of the parameter moves the image
-    /// on `axis`**: a harmonic channel's linear coefficient where it is
-    /// exactly `0` or `±1`. `None` where the period moves it by no whole
-    /// number of turns; for a wall image, which [`present_wall`]
-    /// continues itself; and for a focal image, which no reading
-    /// continues through a join.
+    /// Its derivative on `axis` over `t`, enclosed: the row's signed rate
+    /// box (`geom_brep::Pcurve::rate_box`), in its frame. The whole line
+    /// where the row has none there, typed by `geom_brep`.
+    fn rate(&self, axis: Axis, t: Interval) -> Interval {
+        let lap_rate = |row_t: Interval| -> Option<[Interval; 2]> {
+            let w = self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()?;
+            Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
+        };
+        let r = self.reduced(t).and_then(|parts| {
+            parts
+                .into_iter()
+                .try_fold(None, |acc: Option<[Interval; 2]>, (row_t, _)| {
+                    let r = lap_rate(row_t)?;
+                    Some(Some(
+                        acc.map_or(r, |h| [hull(h[0], r[0]), hull(h[1], r[1])]),
+                    ))
+                })
+        });
+        let Some(Some(r)) = r else {
+            return whole_line();
+        };
+        match self.frame {
+            None => r[axis.index()],
+            Some(f) => f.linear(r)[axis.index()],
+        }
+    }
+
+    /// **How many whole turns one lap of the parameter moves the image on
+    /// `axis`**: [`Self::deck`]'s deck element.
     fn wind(&self, axis: Axis) -> Option<i64> {
+        self.deck(axis).map(|(k, _)| k)
+    }
+
+    /// **What one lap of the parameter moves the image by on `axis`**: the
+    /// deck element `k` whole turns, and an enclosure of the shift a lap
+    /// read across the join is moved by. A harmonic channel's linear
+    /// coefficient where it is exactly `0` or `±1`, which moves it by
+    /// exactly `k` turns. For any other row of a closed edge that is not
+    /// read past its span, the one whole number of turns its two ends'
+    /// enclosures differ by, to within [`DECK_GAP`]; its shift holds both
+    /// `k` turns, the deck element's, and the ends' own displacement,
+    /// which the row's rounding puts beside it, so a lap holds the row
+    /// moved by either. `None` where a lap moves it by no whole number of
+    /// turns, for a wall image, which [`present_wall`] continues itself,
+    /// and for a focal image, which no reading continues through a join.
+    fn deck(&self, axis: Axis) -> Option<(i64, Interval)> {
         let whole = |l: Interval| {
             [(0.0, 0_i64), (1.0, 1), (-1.0, -1)]
                 .into_iter()
                 .find_map(|(x, k)| exactly(l, x).then_some(k))
         };
-        match self {
-            Self::Harmonic(h) => whole(h.pl[axis.index()]),
-            Self::Wall(_) | Self::Focal(_) => None,
+        if let Some(h) = self.harmonic() {
+            #[allow(clippy::cast_precision_loss)]
+            return whole(h.pl[axis.index()]).map(|k| (k, turns(k as f64)));
         }
+        if self.frame.is_some() || self.extends_past_span() || !self.closed {
+            return None;
+        }
+        let (s0, s1) = self.span;
+        let end = |t: f64| {
+            let w = self.row.chart_box(at(t), at(t));
+            match axis {
+                Axis::U => bounds(w.u_min, w.u_max),
+                Axis::V => bounds(w.v_min, w.v_max),
+            }
+        };
+        let (a, b) = (end(s0)?, end(s1)?);
+        let moved = b - a;
+        #[allow(clippy::cast_possible_truncation)]
+        let k = (mid(moved) / TURN).round() as i64;
+        #[allow(clippy::cast_precision_loss)]
+        let deck = turns(k as f64);
+        let gap = DECK_GAP
+            * [a, b]
+                .iter()
+                .fold(1.0, |m, x| m.max(x.lo().abs()).max(x.hi().abs()));
+        let off = (moved - deck).abs();
+        (off.hi() <= gap).then(|| (k, hull(deck, moved)))
     }
 
     /// **Its image on `axis` over the parameters `(p, q)`, moved by
@@ -6070,26 +6319,19 @@ impl ChartCurve {
 /// chart — as the segment between its ends' chart points, over `[0, 1]`.
 /// Only the set of points is read, never the parameter. `None` where a
 /// use has none of these.
-fn wall_paths(surface: &Surface<Interval>, rim: &Rim) -> Option<Vec<(ChartCurve, (f64, f64))>> {
+fn wall_paths(
+    surface: &Surface<Interval>,
+    rim: &Rim,
+    band: Band,
+) -> Option<Vec<(ChartCurve, (f64, f64))>> {
     let (carrier, span) = rim.arc.as_ref()?;
-    let zero = at(0.0);
-    let segment = |p: [Interval; 2], q: [Interval; 2]| {
-        (
-            ChartCurve::Harmonic(Harmonic {
-                p0: p,
-                pa: [zero, zero],
-                pb: [zero, zero],
-                pl: [q[0] - p[0], q[1] - p[1]],
-            }),
-            (0.0, 1.0),
-        )
-    };
+    let segment = |p: [Interval; 2], q: [Interval; 2]| (ChartCurve::segment(p, q), (0.0, 1.0));
     rim.uses
         .iter()
         .map(|u| {
             if let Surface::Plane { frame } = *surface {
                 if carrier.is_curved() {
-                    let h = chart_curve(surface, rim, u)?;
+                    let h = chart_curve(surface, rim, u, band)?;
                     return Some((h, (span.0.lo(), span.1.hi())));
                 }
                 let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
@@ -6103,7 +6345,7 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim) -> Option<Vec<(ChartCurve,
                 let [p, q] = u.image?;
                 return Some(segment([p.x, p.y], [q.x, q.y]));
             }
-            let curve = u.curve?;
+            let curve = u.curve.clone()?;
             Some((curve, (span.0.lo(), span.1.hi())))
         })
         .collect()
@@ -6192,12 +6434,9 @@ impl WallImage {
 
 /// **The wall image of a torus face's one use of an edge**, where it
 /// has one.
-fn wall_image(surface: &Surface<Interval>, rim: &Rim) -> Option<Wall> {
+fn wall_image(surface: &Surface<Interval>, rim: &Rim) -> Option<ChartCurve> {
     match (surface, rim.uses.as_slice()) {
-        (Surface::Torus { .. }, [u]) => match u.curve {
-            Some(ChartCurve::Wall(w)) => Some(w),
-            _ => None,
-        },
+        (Surface::Torus { .. }, [u]) => u.curve.clone().filter(|c| c.wall().is_some()),
         _ => None,
     }
 }
@@ -6254,7 +6493,7 @@ fn parallel(rim: &Rim) -> bool {
 fn present_wall<'a>(
     piece: &Piece<'a>,
     ei: usize,
-    w: Wall,
+    chart: ChartCurve,
     corner: Option<Corner>,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
@@ -6264,9 +6503,10 @@ fn present_wall<'a>(
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
-    let Some(image) = WallImage::of(piece.surface, w) else {
+    let Some(image) = chart.wall().and_then(|w| WallImage::of(piece.surface, w)) else {
         return Err(unread(ei, near_edges));
     };
+    let w = image.wall;
     let Some((_, span)) = e.arc.as_ref() else {
         return Err(Unpresented::Local);
     };
@@ -6281,7 +6521,7 @@ fn present_wall<'a>(
     // chart point, on the copy nearest the cell.
     let mut cell = (piece.u, piece.v);
     if let Some(th) = &through {
-        let [vu, vv] = w.at(at(th.t));
+        let [vu, vv] = chart.at(at(th.t));
         let near = |(lo, hi): (f64, f64), x: Interval| wrap(x, geom::mid_param(lo, hi));
         cell = (
             widened(cell.0, near(cell.0, vu)),
@@ -6298,7 +6538,7 @@ fn present_wall<'a>(
         // The lift whose span holds the columns strictly inside. Its `v`
         // range is narrower than a turn, so no other lift meets them.
         let (s0, s1) = through.as_ref().map_or((t0, t1), |th| th.span);
-        let reach = w.on(Axis::V, Interval::from_bounds(s0, s1));
+        let reach = chart.on(Axis::V, Interval::from_bounds(s0, s1));
         turn_ladder((reach.lo(), reach.hi()), a)
             .ok_or(Unpresented::Local)?
             .into_iter()
@@ -6313,7 +6553,7 @@ fn present_wall<'a>(
         return Err(Unpresented::Local);
     }
     // Step 2: `R`, and nothing in it but the curve.
-    let g = wrap(w.on(Axis::U, t), geom::mid_param(cu.0, cu.1));
+    let g = wrap(chart.on(Axis::U, t), geom::mid_param(cu.0, cu.1));
     if !Real::is_bounded(g) {
         return Err(Unpresented::Local);
     }
@@ -6346,14 +6586,14 @@ fn present_wall<'a>(
     if let Some(th) = &through {
         // The vertex is in `R`, on the lift read: its parameter among
         // the columns', its point within `R`'s `u` range.
-        let held = wrap(w.on(Axis::U, at(th.t)), geom::mid_param(x.0, x.1));
+        let held = wrap(chart.on(Axis::U, at(th.t)), geom::mid_param(x.0, x.1));
         if !(t.lo() <= th.t && th.t <= t.hi() && within(held, x)) {
             return Err(Unpresented::Local);
         }
-        let along = w.on(Axis::V, at(th.t)) + turns(lift);
+        let along = chart.on(Axis::V, at(th.t)) + turns(lift);
         // The other edge is a parallel ([`reading`]), so its direction
         // has no `v` part and the curve's rate on `u` multiplies zero.
-        let tau = (w.rate(Axis::V, t), w.rate(Axis::U, t));
+        let tau = (chart.rate(Axis::V, t), chart.rate(Axis::U, t));
         let vertex = [held, along];
         match leaves_graph(
             piece,
@@ -6376,7 +6616,10 @@ fn present_wall<'a>(
         Zero::Curve(
             Side::of(Axis::U, above),
             Box::new(Curved {
-                form: Form::Wall(image),
+                form: Form::Wall {
+                    chart: chart.clone(),
+                    image: Box::new(image),
+                },
                 t: (t.lo(), t.hi()),
                 along: Along {
                     edges: vec![e.key],
@@ -6683,7 +6926,7 @@ fn present_corner<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Result<Presentation<'a>, Unpresented>> {
-    Some(match reading(piece, c)? {
+    Some(match reading(piece, c, band)? {
         Reading::Curve | Reading::Conic => {
             present_curved(piece, c.read, Some(c), near_edges, near_vertices, band)
         }
@@ -6701,7 +6944,7 @@ fn present_corner<'a>(
                 ..c
             };
             let curve = piece.boundary.edges.get(c.other);
-            if !curve.is_some_and(|r| reads_curve(piece.surface, r)) {
+            if !curve.is_some_and(|r| reads_curve(piece.surface, r, band)) {
                 return Err(unread);
             }
             present_curved(piece, c.other, Some(run), near_edges, near_vertices, band).map_err(
@@ -6729,26 +6972,27 @@ enum Reading {
     Conic,
     /// The shared edge is a spiric's wall image on a torus
     /// ([`present_wall`]), the other edge a parallel of it.
-    Wall(Wall),
+    Wall(ChartCurve),
     /// The shared edge is a coordinate line of a cylinder's chart, the
-    /// other edge a harmonic chart curve; or a parallel of a torus's,
-    /// the other edge a wall image; or a ruling or a rim's arc of a
-    /// cone's, the other edge a section ellipse's focal image.
+    /// other edge a harmonic or projected chart curve; or a parallel of a
+    /// torus's, the other edge a wall image; or a ruling or a rim's arc
+    /// of a cone's, the other edge a section ellipse's focal image or a
+    /// projected image.
     Line(ChartCurve),
-    /// The shared edge is a plane's line edge, the other edge a conic,
-    /// its chart curve this.
-    PlaneLine(Harmonic),
+    /// The shared edge is a plane's line edge, the other edge a curve,
+    /// its chart curve this ([`chart_curve`]).
+    PlaneLine(ChartCurve),
 }
 
 /// **Which reading a corner has, if any**: one fixed by the two edges'
 /// kinds, so a corner with none has none at any depth.
-fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
+fn reading(piece: &Piece<'_>, c: Corner, band: Band) -> Option<Reading> {
     let b = piece.boundary;
     let (e, o) = (b.edges.get(c.read)?, b.edges.get(c.other)?);
     let (s, curved) = (piece.surface, |r: &Rim| is_curved(piece.surface, r));
     // A curve no presentation reads is read by no corner: `Structural`,
     // as [`present_curved`] types it unread on the shared cell.
-    if curved(e) && reads_curve(s, e) && continues(e, o, c.vertex) {
+    if curved(e) && reads_curve(s, e, band) && continues(e, o, c.vertex) {
         return Some(Reading::Conic);
     }
     if c.alone {
@@ -6768,10 +7012,10 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         let onward = || {
             periodic_axes(s) == [false; 2]
                 && curved(o)
-                && reads_curve(s, o)
+                && reads_curve(s, o, band)
                 && !lies_back(e, o, c.vertex)
         };
-        (reads_curve(s, e) && (straight || onward())).then_some(Reading::Curve)
+        (reads_curve(s, e, band) && (straight || onward())).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
         let [_] = o.uses.as_slice() else {
             return None;
@@ -6779,7 +7023,9 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         if !curved(o) || piece.whole {
             return None;
         }
-        plane_conic(s, o).map(Reading::PlaneLine)
+        plane_curve(s, o, band)
+            .filter(|h| h.harmonic().is_some() || h.is_enclosed_only())
+            .map(Reading::PlaneLine)
     } else {
         // The argument is made on a rectangle the chart maps one-to-one
         // with no collapse: any of a cylinder's or a ring torus's, and a
@@ -6799,14 +7045,17 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
             return None;
         }
         let curve = match o.uses.as_slice() {
-            [u] => u.curve,
-            _ => None,
+            [u] => u.curve.clone()?,
+            _ => return None,
         };
-        match (s, curve) {
-            (Surface::Cylinder { .. }, Some(c @ ChartCurve::Harmonic(_)))
-            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => Some(Reading::Line(c)),
-            (Surface::Torus { .. }, Some(c @ ChartCurve::Wall(_))) if parallel(e) => {
-                Some(Reading::Line(c))
+        let projected = matches!(curve.row(), geom_brep::Pcurve::Projected(_));
+        match s {
+            Surface::Cylinder { .. } if curve.harmonic().is_some() || projected => {
+                Some(Reading::Line(curve))
+            }
+            Surface::Cone { .. } if curve.is_focal() || projected => Some(Reading::Line(curve)),
+            Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => {
+                Some(Reading::Line(curve))
             }
             _ => None,
         }
@@ -7339,7 +7588,7 @@ fn curve_onward(
     let [u] = o.uses.as_slice() else {
         return Err(Unpresented::Local);
     };
-    let chart = chart_curve(surface, o, u).ok_or(Unpresented::Local)?;
+    let chart = chart_curve(surface, o, u, band).ok_or(Unpresented::Local)?;
     let (_, span) = o.arc.as_ref().ok_or(Unpresented::Local)?;
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !((t1 - t0).is_finite() && t0 < t1) {
@@ -7521,7 +7770,7 @@ fn present_line_corner<'a>(
         let off = beside.iter().all(|&w| {
             b.edges
                 .get(w)
-                .and_then(|rim| wall_paths(surface, rim))
+                .and_then(|rim| wall_paths(surface, rim, band))
                 .is_some_and(|paths| {
                     paths
                         .iter()
@@ -7561,7 +7810,7 @@ fn present_line_corner<'a>(
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
-    h: Harmonic,
+    h: ChartCurve,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -7624,7 +7873,7 @@ fn present_plane_corner<'a>(
         c.vertex,
         &reach,
         false,
-        &ChartCurve::Harmonic(in_frame(&h, p, lin)),
+        &h.in_frame(p, lin),
         (span.0.lo(), span.1.hi()),
         o.ends[0] == c.vertex,
         (Axis::V, 1.0),
@@ -7648,10 +7897,10 @@ fn present_plane_corner<'a>(
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
-/// line edge and a conic) and on a cylinder (a coordinate line and a
-/// harmonic chart curve), the charts that are regular everywhere and
-/// whose curved images are harmonic. `None` for any other corner: the
-/// vertex not shared alone, a wall on the shared cell, or edges or a
+/// line edge and a conic, spiric or spline carrier's image) and on a
+/// cylinder (a coordinate line and a harmonic or projected chart curve),
+/// the charts that are regular everywhere. `None` for any other corner:
+/// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
 /// neither wall near, not [`vertex_alone`]: a shared edge near that is no
 /// wall of the corner, a seam, does not stop it.
@@ -7660,7 +7909,8 @@ fn vertex_corner(
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
-) -> Option<(VertexKey, usize, usize, Harmonic)> {
+    band: Band,
+) -> Option<(VertexKey, usize, usize, ChartCurve)> {
     let b = piece.boundary;
     let (&[e, f], &[v]) = (walls, near_vertices) else {
         return None;
@@ -7692,10 +7942,8 @@ fn vertex_corner(
     // A focal image at a vertex the pair shares alone is read by no
     // quadrant
     // (`work/embed/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
-    let ChartCurve::Harmonic(h) = chart_curve(surface, ro, u)? else {
-        return None;
-    };
-    Some((v, line, other, h))
+    let h = chart_curve(surface, ro, u, band)?;
+    (h.harmonic().is_some() || h.is_enclosed_only()).then_some((v, line, other, h))
 }
 
 /// **Present a cell at a corner whose vertex `V` is the shared cell
@@ -7746,7 +7994,7 @@ fn present_vertex_corner<'a>(
     v: VertexKey,
     line: usize,
     other: usize,
-    h: Harmonic,
+    chart: ChartCurve,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -7788,10 +8036,8 @@ fn present_vertex_corner<'a>(
     let a_mid = [mid(a[0]), mid(a[1])];
     let d1 = unit2(a_mid).ok_or(Unpresented::Local)?;
     let tv = at(t_v);
-    let d2 = unit2(core::array::from_fn(|i| {
-        away * mid(-h.pa[i] * tv.sin() + h.pb[i] * tv.cos() + h.pl[i])
-    }))
-    .ok_or(Unpresented::Local)?;
+    let d2 = unit2([Axis::U, Axis::V].map(|axis| away * mid(chart.rate(axis, tv))))
+        .ok_or(Unpresented::Local)?;
     // `B` leans back off the curve's tangent by a quarter of `A`, so the
     // tangent is `A/4 + B`, strictly inside the quadrant.
     let len = length(a_mid);
@@ -7844,7 +8090,6 @@ fn present_vertex_corner<'a>(
     if wraps(periodic, [footprint.0, footprint.1]) {
         return Err(Unpresented::Local);
     }
-    let chart = ChartCurve::Harmonic(h);
     let kc = turns_to(periodic, chart.at(tv), vc);
     let curve_reach = reach_of(pieces_of((t0, t1), PIECES).iter().map(|&t| chart.at(t)));
     for c in copies(periodic, curve_reach, footprint).ok_or(Unpresented::Local)? {
@@ -7855,7 +8100,7 @@ fn present_vertex_corner<'a>(
     if !reach_holds_only(piece, &reach, &[line, other], &[v], band) {
         return Err(Unpresented::Local);
     }
-    let curve = ChartCurve::Harmonic(in_frame(&h, shifted(vc, kc.map(|k| -k)), lin));
+    let curve = chart.in_frame(shifted(vc, kc.map(|k| -k)), lin);
     let zero = at(0.0);
     let leaves = |held: Axis| {
         // The curve's copies were read above.
@@ -7913,22 +8158,6 @@ fn copy_misses(
         todo.extend([((p, m), depth + 1), ((m, q), depth + 1)]);
     }
     true
-}
-
-/// **A harmonic chart curve in an affine frame**: `h` less the frame's
-/// origin `o`, every coefficient carried by the frame's linear map `lin`
-/// (its linear term too, so a helix keeps its pitch).
-fn in_frame(
-    h: &Harmonic,
-    o: [Interval; 2],
-    lin: impl Fn([Interval; 2]) -> [Interval; 2],
-) -> Harmonic {
-    Harmonic {
-        p0: lin([h.p0[0] - o[0], h.p0[1] - o[1]]),
-        pa: lin(h.pa),
-        pb: lin(h.pb),
-        pl: lin(h.pl),
-    }
 }
 
 /// **Whether nothing in reach of a corner presentation's rectangle
@@ -8104,11 +8333,10 @@ type Run = Vec<(Node, f64)>;
 
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
 /// pieces**, read along one column axis, and how its pieces follow one
-/// another: through a closed edge's join, its period moves the curve by
-/// whole turns on the column axis ([`ChartCurve::wind`]: a harmonic
-/// channel's linear part). Only a harmonic curve reaches it: a wall
-/// image is continued by [`present_wall`], and a focal image is
-/// presented as a curve by no reading ([`Form::of`]).
+/// another: through a closed edge's join a lap moves the curve by whole
+/// turns on the column axis ([`ChartCurve::wind`]). A wall image is
+/// continued by [`present_wall`], and a focal image is presented as a
+/// curve by no reading ([`Form::of`]).
 struct Pieces<'c> {
     chart: &'c ChartCurve,
     column: Axis,
@@ -8346,7 +8574,7 @@ fn graph_read(
         rect: (x, y),
         above,
     };
-    if !beside.iter().all(|&w| graph_beside(piece, &read, w)) {
+    if !beside.iter().all(|&w| graph_beside(piece, &read, w, band)) {
         return None;
     }
     if let Some(th) = through {
@@ -8532,19 +8760,18 @@ fn monotone_run(
 ) -> Option<(Run, bool)> {
     let sign = |t: Interval| advance(p, t, lever, band);
     let first = sign(p.params(run.first()?))?;
-    // Every piece, not the first alone. On the charts read today — a
-    // plane's affine image of a conic, a cylinder's harmonic row — the
-    // column coordinate along a run is linear, or `c + a cos t + b sin t`
-    // over less than a turn of `t` (a run visits a piece once, and a
-    // closed one is none). Past both column ends at its ends, such a
-    // curve crosses each end's level, and every level between, once:
-    // twice more would be three crossings of one level within a turn. So
-    // what the columns hold is monotone whatever this reads, and the
-    // narrowing's predicates are too; this check is not load-bearing for
-    // them. It does change verdicts: a run that turns past the exit end,
-    // as an open arc may, refuses here, conservatively. It stays as the
-    // step's definition and the defence for charts whose coordinates
-    // turn more often.
+    // Every piece, not the first alone. On a harmonic curve — a plane's
+    // affine image of a conic, a cylinder's harmonic row — the column
+    // coordinate along a run is linear, or `c + a cos t + b sin t` over
+    // less than a turn of `t` (a run visits a piece once, and a closed
+    // one is none). Past both column ends at its ends, such a curve
+    // crosses each end's level, and every level between, once: twice
+    // more would be three crossings of one level within a turn, so this
+    // check is not load-bearing for it. On a curve read by its
+    // enclosures alone ([`Form::Row`]: a projected or spiric image) it is:
+    // nothing else keeps the run from turning back inside the columns. It
+    // also changes verdicts: a run that turns past the exit end, as an
+    // open arc may, refuses here, conservatively.
     if !run.iter().all(|n| sign(p.params(n)) == Some(first)) {
         return None;
     }
@@ -8784,7 +9011,7 @@ struct BesideRun<'r, 'c> {
 /// the face's side of the strip's: then at each of its columns it is on
 /// that side of `g`. The shear keeps two walls that run on side by
 /// side, close and in one direction, as far apart on `ℓ` as they are.
-fn graph_beside(piece: &Piece<'_>, g: &BesideRun<'_, '_>, w: usize) -> bool {
+fn graph_beside(piece: &Piece<'_>, g: &BesideRun<'_, '_>, w: usize, band: Band) -> bool {
     let surface = piece.surface;
     let p = g.p;
     let (column, other) = (p.column, p.column.other());
@@ -8793,7 +9020,7 @@ fn graph_beside(piece: &Piece<'_>, g: &BesideRun<'_, '_>, w: usize) -> bool {
         .boundary
         .edges
         .get(w)
-        .and_then(|r| wall_paths(surface, r))
+        .and_then(|r| wall_paths(surface, r, band))
     else {
         return false;
     };
@@ -8803,23 +9030,24 @@ fn graph_beside(piece: &Piece<'_>, g: &BesideRun<'_, '_>, w: usize) -> bool {
     if !m.is_finite() {
         return false;
     }
-    // The chart `[a, b]` carried to `[a, ℓ]`, by axis.
-    let shear = |h: &Harmonic| -> Harmonic {
+    // The chart `[a, b]` carried to `[a, ℓ]`, by axis, coefficient by
+    // coefficient ([`ChartCurve::in_frame`]).
+    let shear = |h: &ChartCurve| {
         let lin = |x: [Interval; 2]| {
             let (c, o) = (x[column.index()], x[other.index()]);
             let mut out = x;
             out[other.index()] = o - c * at(m);
             out
         };
-        in_frame(h, [at(0.0), at(0.0)], lin)
+        h.in_frame([at(0.0), at(0.0)], lin)
     };
     // The shear reads a harmonic chart only; on another, no wall is
     // admitted beside the curve.
-    let ChartCurve::Harmonic(h) = p.chart else {
+    if p.chart.harmonic().is_none() {
         return false;
-    };
-    let sheared = ChartCurve::Harmonic(shear(h));
-    let read = ChartCurve::Harmonic(*h);
+    }
+    let sheared = shear(p.chart);
+    let read = p.chart;
     let near = geom::mid_param(bo.0, bo.1);
     let periodic_o = periodic(surface, other);
     // Each strip's columns and `ℓ`, on the run's lift on the column axis
@@ -8841,10 +9069,10 @@ fn graph_beside(piece: &Piece<'_>, g: &BesideRun<'_, '_>, w: usize) -> bool {
         .collect();
     let periodic = periodic_axes(surface);
     paths.iter().all(|(h, span)| {
-        let ChartCurve::Harmonic(hw) = h else {
+        if h.harmonic().is_none() {
             return false;
-        };
-        let hs = ChartCurve::Harmonic(shear(hw));
+        }
+        let hs = shear(h);
         wall_told(h, *span, periodic, g.rect, |t, k, [u, v]| {
             let col = column.of((u, v));
             let (c0, c1) = (col.0.max(a.0), col.1.min(a.1));
@@ -19396,7 +19624,7 @@ mod presentation_rows {
                 plus: true,
                 image: None,
                 iso: None,
-                curve: Some(ChartCurve::Harmonic(h)),
+                curve: Some(ChartCurve::harmonic_for_tests(h)),
             }],
         }
     }
@@ -19509,7 +19737,7 @@ mod presentation_rows {
                 cache: Cache::default(),
             };
             let leaves = |start: f64| {
-                let h = ChartCurve::Harmonic(Harmonic {
+                let h = ChartCurve::harmonic_for_tests(Harmonic {
                     p0: [iv0(start), iv0(0.0)],
                     pa: [iv0(0.0); 2],
                     pb: [iv0(0.0); 2],
@@ -19705,7 +19933,7 @@ mod presentation_rows {
                 harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)),
                 (-2.84, -0.3),
             );
-            rim.uses[0].curve = Some(ChartCurve::Harmonic(Harmonic {
+            rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
                 p0: [iv0(c), iv0(0.6)],
                 pa: [iv0(0.01), zero],
                 pb: [zero, iv0(0.07)],
@@ -20605,7 +20833,7 @@ mod presentation_rows {
                 plus: true,
                 image: None,
                 iso: None,
-                curve: Some(ChartCurve::Harmonic(Harmonic {
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
                     p0: [iv0(0.0), iv0(0.5 - s * 1f64.sin())],
                     pa: [iv0(0.0), iv0(0.0)],
                     pb: [iv0(0.0), iv0(s)],
@@ -21358,7 +21586,7 @@ mod presentation_rows {
             along.lo().abs() < 1e-12 && along.hi().abs() < 1e-12,
             "on the zero set: {along:?}"
         );
-        let [u, v] = ChartCurve::Harmonic(h).at(t);
+        let [u, v] = ChartCurve::harmonic_for_tests(h).at(t);
         let boxed = psi.value(cyl.eval(u, v)).expect("a closed form");
         assert!(boxed.hi() - boxed.lo() > 0.1, "the box read: {boxed:?}");
     }
@@ -21502,7 +21730,7 @@ mod presentation_rows {
                     plus: true,
                     image: None,
                     iso: None,
-                    curve: Some(ChartCurve::Harmonic(Harmonic {
+                    curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
                         p0: [iv0(0.0), iv0(0.0)],
                         pa: [iv0(0.0), iv0(0.0)],
                         pb: [iv0(0.0), iv0(0.5)],
@@ -22767,7 +22995,7 @@ mod presentation_rows {
                 plus,
                 image: Some([p2((g(t.0), t.0)), p2((g(t.1), t.1))]),
                 iso: None,
-                curve: Some(ChartCurve::Wall(wall())),
+                curve: Some(ChartCurve::wall_for_tests(wall())),
             }],
         }
     }
@@ -23062,7 +23290,7 @@ mod presentation_rows {
                     let piece = Interval::from_bounds(t0, t0 + 0.01);
                     let closed = image.psi(&Psi::Linear { n, q }, piece).expect("linear");
                     for t in [t0, t0 + 0.005, t0 + 0.01] {
-                        let [u, v] = w.at(iv0(t));
+                        let [u, v] = ChartCurve::wall_for_tests(w).at(iv0(t));
                         let at_t = n.dot(s.eval(u, v) - q);
                         assert!(
                             closed.lo() <= at_t.hi() && at_t.lo() <= closed.hi(),
@@ -23212,8 +23440,12 @@ mod presentation_rows {
         );
         let fold = ((-1.6, 1.0), (0.95, 1.05));
         let got = across_the_wall(fold);
+        // With the cap presented by its spiric image, [`cusp`] reads the
+        // two sides' normals at their middles, which this wide cell puts
+        // where the tube turns back: a `Cusp`, which the walk splits at
+        // this depth. Neither certifies.
         assert!(
-            matches!(got, Outcome::Split { .. }),
+            matches!(got, Outcome::Split { .. } | Outcome::Cusp { .. }),
             "across the fold: {got:?}"
         );
     }
@@ -23473,7 +23705,7 @@ mod presentation_rows {
                         plus: true,
                         image: Some([p2((u0, v0)), p2((u1, v1))]),
                         iso: None,
-                        curve: Some(ChartCurve::Wall(self.wall())),
+                        curve: Some(ChartCurve::wall_for_tests(self.wall())),
                     }],
                 }],
                 vertices: BTreeMap::from([(vertex(1), p)]),
@@ -24253,7 +24485,7 @@ mod presentation_rows {
             let mut r = b.edges[0].clone();
             let mut h = harmonic([1.5, 0.5], -1.0, (0.0, 0.0, 0.0));
             h.pa[0] = iv0(a);
-            r.uses[0].curve = Some(ChartCurve::Harmonic(h));
+            r.uses[0].curve = Some(ChartCurve::harmonic_for_tests(h));
             iso_params(&cylinder(), &r, (0.8, 0.9))
         };
         let affine = with(0.0).expect("an affine channel");
@@ -29900,8 +30132,8 @@ mod focal_rows {
         }
     }
 
-    fn focal(image: &FocalImage<f64>) -> Focal {
-        Focal::of(&lifted(image, 0.0)).expect("the section's image builds")
+    fn focal(image: &FocalImage<f64>) -> ChartCurve {
+        ChartCurve::focal_for_tests(lifted(image, 0.0)).expect("the section's image builds")
     }
 
     /// **The enclosures hold the stored row, member by member, at any
@@ -29932,7 +30164,7 @@ mod focal_rows {
             ("a point image", section(0.4, true), 0.0),
             ("near-parabolic", near_parabolic, 0.0),
         ] {
-            let f = Focal::of(&lifted(&image, w)).expect("builds");
+            let f = ChartCurve::focal_for_tests(lifted(&image, w)).expect("builds");
             let members: Vec<FocalImage<f64>> = [-1.0, 0.0, 1.0]
                 .into_iter()
                 .flat_map(|sb| {
@@ -30039,7 +30271,7 @@ mod focal_rows {
                 beta: x(centre.beta, wb),
                 ..point(&centre)
             };
-            let Some(f) = Focal::of(&bracket) else {
+            let Some(f) = ChartCurve::focal_for_tests(bracket) else {
                 continue;
             };
             let lo = rng.range(-60.0, 60.0);
@@ -30121,7 +30353,7 @@ mod focal_rows {
                 sense: if case % 2 == 0 { 1.0 } else { -1.0 },
             };
             let (lo, w) = (rng.range(-10.0, 10.0), rng.range(0.0, 15.0));
-            let [u, v] = ChartCurve::Focal(focal(&image)).at(Interval::from_bounds(lo, lo + w));
+            let [u, v] = focal(&image).at(Interval::from_bounds(lo, lo + w));
             for k in 0..=400 {
                 let s = (lo + w * f64::from(k) / 400.0).min(lo + w);
                 let e = Pcurve::FocalSection(point(&image)).eval(iv0(s));
@@ -30164,8 +30396,9 @@ mod focal_rows {
         ] {
             let (t0, t1) = (PI - 1.2, PI + 0.9);
             let lifted = lifted(&image, 0.0);
-            let [u, v] =
-                ChartCurve::Focal(Focal::of(&lifted).unwrap()).at(Interval::from_bounds(t0, t1));
+            let [u, v] = ChartCurve::focal_for_tests(lifted)
+                .unwrap()
+                .at(Interval::from_bounds(t0, t1));
             let (far_u, far_v) = stored(&image, PI);
             let ends = [stored(&image, t0), stored(&image, t1)];
             assert!(
@@ -30192,12 +30425,12 @@ mod focal_rows {
     /// **A focal image builds only where its azimuth is monotone for
     /// every member**: a `β` whose enclosure touches `±1`, or a sense
     /// that is not exactly `±1`, builds none; `β = 1 − 1e-9` builds. Red
-    /// if [`Focal::of`] admits a bracket that holds a parabola's `β`.
+    /// if [`ChartCurve::of`] admits a bracket that holds a parabola's `β`.
     #[test]
     fn a_focal_image_builds_only_with_its_kepler_parameter_strictly_inside_one() {
         let image = section(0.4, true);
         let with = |beta: Interval, sense: Interval| {
-            Focal::of(&FocalImage {
+            ChartCurve::focal_for_tests(FocalImage {
                 beta,
                 sense,
                 ..lifted(&image, 0.0)
@@ -30247,7 +30480,7 @@ mod focal_rows {
                 plus: true,
                 image: None,
                 iso: None,
-                curve: Some(ChartCurve::Focal(focal(image))),
+                curve: Some(focal(image)),
             }],
         }
     }
@@ -30831,12 +31064,15 @@ mod focal_rows {
             vl: 1.0,
             ..section(0.0, true)
         };
-        let curve = ChartCurve::Focal(focal(&image));
-        assert!(Form::of(&torus, curve).is_none(), "no form on a torus");
+        let curve = focal(&image);
+        assert!(
+            Form::of(&torus, curve.clone()).is_none(),
+            "no form on a torus"
+        );
         assert!(Form::of(&cone(), curve).is_none(), "no form on a cone");
         let rim = section_rim(11, [1, 3], &image, (0.0, 1.0));
-        assert!(is_curved(&torus, &rim) && !reads_curve(&torus, &rim));
-        assert!(is_curved(&cone(), &rim) && !reads_curve(&cone(), &rim));
+        assert!(is_curved(&torus, &rim) && !reads_curve(&torus, &rim, band()));
+        assert!(is_curved(&cone(), &rim) && !reads_curve(&cone(), &rim, band()));
         let (b, (cu, cv)) = ruling_corner(0.0, 2.0);
         let cell = ((cu - 0.01, cu + 0.03), (cv - 0.02, cv + 0.03));
         assert_eq!(
@@ -30849,5 +31085,426 @@ mod focal_rows {
             Read::Of(Zeroed::Line(Side::XLo), true),
             "the corner, the ruling shared, is read by the line"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod chart_curve_rows {
+    use super::{Axis, ChartCurve, TURN, at, whole_line};
+    use geom::{Curve3, NurbsCurve3, Surface};
+    use geom_core::interval::Interval;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Bounds, Point3, Tol, Vec3};
+
+    /// The ellipse `(cos θ, sin θ, 0.3 + 0.2·cos θ)` round the unit
+    /// cylinder, a plane section stored as the nine-point rational
+    /// quadratic (a spline carrier, whose image on the cylinder is the
+    /// projected one), on `[0, 1]`, crossed to the interval scalar with
+    /// the cylinder.
+    fn ring() -> (Curve3<Interval>, Surface<Interval>) {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let q = [
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let xy = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let pts: Vec<Point3<f64>> = xy
+            .iter()
+            .map(|&(x, y)| Point3::new(x, y, 0.3 + 0.2 * x))
+            .collect();
+        let weights = vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0];
+        let net = NurbsCurve3::new(
+            KnotVector::clamped(q.to_vec(), 2).expect("knots"),
+            pts,
+            weights,
+        )
+        .expect("the ring");
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+        let surface = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        (
+            carrier.map_scalar(geom_core::lift::Embed),
+            surface.map_scalar(geom_core::lift::Embed),
+        )
+    }
+
+    /// The ring's chart curve over `span`, its edge `closed` or not.
+    fn curve(span: (f64, f64), closed: bool) -> ChartCurve {
+        let (carrier, surface) = ring();
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let row = geom_brep::chart_pcurve_over(&carrier, at(span.0), at(span.1), &surface, band)
+            .expect("the ring's image");
+        assert!(
+            matches!(row, geom_brep::Pcurve::Projected(_)),
+            "a spline's image"
+        );
+        ChartCurve::of(row, span, closed).expect("a chart curve")
+    }
+
+    /// **A closed row's join is read across its lift, and an open row is
+    /// read past its span by nothing.** The ring winds the azimuth once
+    /// and its height not at all ([`ChartCurve::wind`], the closing deck
+    /// element read off its two ends); a piece one lap on reads as the
+    /// piece a lap back moved by that turn, and its rate as that piece's.
+    /// The same row with its edge open reads the whole line there, which
+    /// decides nothing. Red if an open row is read past its span, or the
+    /// lap's turn is dropped.
+    #[test]
+    fn a_closed_rows_join_is_read_across_its_lift_and_an_open_rows_past_its_span_is_not() {
+        let closed = curve((0.0, 1.0), true);
+        let k = closed.wind(Axis::U).expect("a whole turn");
+        assert_eq!(k.abs(), 1, "the ring winds the azimuth once");
+        assert_eq!(closed.wind(Axis::V), Some(0), "and its height not at all");
+        let back = Interval::from_bounds(0.1, 0.12);
+        let on = Interval::from_bounds(1.1, 1.12);
+        #[allow(clippy::cast_precision_loss)]
+        let turn = TURN * k as f64;
+        let ([ub, vb], [uo, vo]) = (closed.at(back), closed.at(on));
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(
+            near(uo.lo(), ub.lo() + turn)
+                && near(uo.hi(), ub.hi() + turn)
+                && near(vo.lo(), vb.lo())
+                && near(vo.hi(), vb.hi()),
+            "a lap on is the piece a lap back, moved a turn: {ub:?} {vb:?} against {uo:?} {vo:?}"
+        );
+        let (rb, ro) = (closed.rate(Axis::U, back), closed.rate(Axis::U, on));
+        assert!(
+            near(rb.lo(), ro.lo()) && near(rb.hi(), ro.hi()) && (rb.lo() > 0.0 || rb.hi() < 0.0),
+            "its rate is the piece's, of one sign: {rb:?} {ro:?}"
+        );
+        let open = curve((0.0, 1.0), false);
+        let [u, v] = open.at(on);
+        let whole = whole_line();
+        assert!(
+            u.lo() == whole.lo() && v.hi() == whole.hi(),
+            "an open row past its span reads the whole line: {u:?} {v:?}"
+        );
+        assert_eq!(open.rate(Axis::U, on).lo(), whole.lo(), "and no rate there");
+        assert!(open.at(back)[0].is_certified(), "within its span it reads");
+    }
+
+    /// **A lap is read only where the row's two ends are a whole turn
+    /// apart.** Half the ring, its edge stated closed, ends half a turn
+    /// round: no whole number of turns, so no join is read across it.
+    /// Red if [`ChartCurve::wind`] rounds the ends' displacement to a turn
+    /// without reading it within the join's gap.
+    #[test]
+    fn a_rows_ends_no_whole_turn_apart_read_no_join() {
+        let half = curve((0.0, 0.5), true);
+        assert_eq!(half.wind(Axis::U), None, "half a turn is no whole turn");
+        let [u, _] = half.at(Interval::from_bounds(0.6, 0.62));
+        assert_eq!(u.lo(), whole_line().lo(), "nothing past its span: {u:?}");
+    }
+
+    /// A general row through `pts`, a uniform quadratic net on `[0, 1]`,
+    /// at both scalars.
+    fn general(pts: &[(f64, f64)]) -> (geom_brep::Pcurve<Interval>, geom::NurbsCurve2<f64>) {
+        let n = pts.len();
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| i as f64 / (n - 2) as f64);
+        let kv: Vec<f64> = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+        let net = geom::NurbsCurve2::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            pts.iter()
+                .map(|&(x, y)| geom_core::Point2::new(x, y))
+                .collect(),
+            vec![1.0; n],
+        )
+        .expect("a net");
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        (row, net)
+    }
+
+    /// Whether `x` lies in `w`, to no slack at all.
+    fn holds(w: Interval, x: f64) -> bool {
+        w.lo() <= x && x <= w.hi()
+    }
+
+    /// **A piece that runs across a closed row's join holds the row on
+    /// both sides of it.** A general row whose ends are a turn apart on
+    /// `u`, read over pieces that cross its join by a hair, by a whole
+    /// piece, wholly a lap on and a lap back: every point of the lifted
+    /// curve there (the row, and a lap on the row moved a turn) lies in
+    /// the piece's box. Red if a piece is read on the lap its start is on
+    /// alone, clipped at the join.
+    #[test]
+    fn a_piece_across_a_closed_rows_join_holds_both_sides() {
+        let (row, f) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)]);
+        let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+        let lifted = |t: f64| {
+            let laps = t.floor();
+            let q = f.eval(t - laps);
+            (q.x + laps * TURN, q.y)
+        };
+        for (lo, hi) in [(0.99, 1.0 + 0.9e-9), (0.95, 1.05), (1.2, 1.3), (-0.3, -0.2)] {
+            let w = c.at(Interval::from_bounds(lo, hi));
+            assert!(
+                w.iter().all(|x| x.hi() - x.lo() < 1.0),
+                "[{lo}, {hi}] is read, not the whole line: {w:?}"
+            );
+            for k in 0..=1000 {
+                let t = lo + (hi - lo) * f64::from(k) / 1000.0;
+                let (x, y) = lifted(t);
+                assert!(
+                    holds(w[0], x) && holds(w[1], y),
+                    "t {t} of [{lo}, {hi}]: the lifted curve at ({x}, {y}) is outside {w:?}"
+                );
+            }
+        }
+    }
+
+    /// **A lap holds the row moved by its ends' own displacement, and by
+    /// the deck element's.** A general row whose ends miss a turn by
+    /// `4e-9`, within the deck's gap: a lap on is read as the row moved
+    /// by a turn, which is the lift's deck element, and as the row moved
+    /// by its own end displacement, which is the curve run on from its
+    /// end; the box holds both. Red if a lap is moved by the deck element
+    /// alone.
+    #[test]
+    fn a_lap_holds_the_row_moved_by_its_own_displacement_and_by_a_turn() {
+        let gap = 4e-9;
+        let (row, f) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN + gap, 0.0)]);
+        let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+        assert_eq!(
+            c.wind(Axis::U),
+            Some(1),
+            "the ends are a turn apart, within the gap"
+        );
+        for t in [1.1, 1.5, 2.0] {
+            let w = c.at(at(t))[0];
+            let back = f.eval(t - 1.0).x;
+            assert!(w.hi() - w.lo() < 1e-6, "t {t} is read a lap on: {w:?}");
+            assert!(
+                holds(w, back + TURN) && holds(w, back + TURN + gap),
+                "t {t}: {w:?} holds the row a lap back moved by a turn ({}) and by its ends' \
+                 displacement ({})",
+                back + TURN,
+                back + TURN + gap
+            );
+        }
+        let off = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN + 1e-6, 0.0)]).0;
+        let off = ChartCurve::of(off, (0.0, 1.0), true).expect("a chart curve");
+        assert_eq!(
+            off.wind(Axis::U),
+            None,
+            "ends a turn and 1e-6 apart close on no turn"
+        );
+    }
+
+    /// **A run read by its enclosures alone is monotone only where every
+    /// piece of it advances one way** ([`super::monotone_run`]). A general
+    /// row whose `u` rises, turns back inside the columns `(0.1, 1.9)` and
+    /// rises again past them starts and ends beyond the columns, as a
+    /// monotone run would; only the sign of each piece's advance tells
+    /// them apart. Red if the run's first piece alone is read.
+    #[test]
+    fn a_run_that_turns_back_inside_its_columns_is_not_monotone() {
+        use super::{PIECES, Pieces, monotone_run};
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let run = || -> Vec<((i64, usize), f64)> { (0..PIECES).map(|i| ((0, i), 0.0)).collect() };
+        for (pts, monotone) in [
+            (&[(0.0, 0.0), (1.2, 0.1), (0.3, 0.2), (2.0, 0.3)], false),
+            (&[(0.0, 0.0), (0.7, 0.1), (1.3, 0.2), (2.0, 0.3)], true),
+        ] {
+            let c = ChartCurve::of(general(pts).0, (0.0, 1.0), false).expect("a chart curve");
+            let p = Pieces::of(&c, Axis::U, (0.0, 1.0), false);
+            let read = monotone_run(&p, run(), (0.1, 1.9), 1.0, band);
+            assert_eq!(
+                read.as_ref().map(|(_, rising)| *rising),
+                monotone.then_some(true),
+                "{pts:?}: monotone across the columns only if every piece rises"
+            );
+        }
+    }
+
+    /// **A general or fitted row is presented as a curve by no reading**
+    /// ([`super::Form::of`]): no form on the cylinder or on a plane, so
+    /// [`super::present_curved`] types the side unread.
+    #[test]
+    fn a_general_or_fitted_row_is_presented_as_a_curve_by_no_reading() {
+        use super::Form;
+        let (_, cylinder) = ring();
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let (row, _) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
+        let geom_brep::Pcurve::General(net) = row.clone() else {
+            unreachable!("a general row")
+        };
+        let fitted = geom_brep::Pcurve::Fitted(net);
+        for (what, row) in [("general", row), ("fitted", fitted)] {
+            let c = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
+            for surface in [&cylinder, &plane] {
+                assert!(Form::of(surface, c.clone()).is_none(), "{what}: no form");
+            }
+        }
+    }
+
+    /// A nine-point rational ring `centre + r·(cos θ·e1 + sin θ·e2)` on
+    /// `[0, 1]`.
+    fn ring_of(centre: [f64; 3], e1: [f64; 3], e2: [f64; 3], r: f64) -> Curve3<Interval> {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let q = [
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let xy = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let point = |(x, y): (f64, f64)| {
+            let c = |i: usize| centre[i] + r * (x * e1[i] + y * e2[i]);
+            Point3::new(c(0), c(1), c(2))
+        };
+        let net = NurbsCurve3::new(
+            KnotVector::clamped(q.to_vec(), 2).expect("knots"),
+            xy.iter().copied().map(point).collect(),
+            vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0],
+        )
+        .expect("a ring");
+        Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+    }
+
+    /// The torus of radii 2 and ½ about `±z`.
+    fn torus(axis_z: f64) -> Surface<Interval> {
+        Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, axis_z),
+                Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        }
+        .map_scalar(geom_core::lift::Embed)
+    }
+
+    /// **A lap on is the row continued from its own end**, its sign the
+    /// row's own displacement, not a sign read off the deck element. A
+    /// meridian ring on a torus winds the tube once, either way round, and
+    /// a parallel the azimuth once; on the torus and on its mirror (the
+    /// axis turned over, which turns each chart angle's sense), a lap on
+    /// holds `row(t − 1) + row(1) − row(0)` at every sample. The expected
+    /// value is read off the row's ends alone, so a deck element of the
+    /// wrong sign or axis is red here however it is derived.
+    #[test]
+    fn a_lap_on_is_the_row_continued_from_its_own_end_on_a_torus_and_its_mirror() {
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let parallel = 2.0 + (0.25f64 - 0.09).sqrt();
+        for axis_z in [1.0, -1.0] {
+            for (name, carrier) in [
+                (
+                    "meridian",
+                    ring_of([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5),
+                ),
+                (
+                    "meridian reversed",
+                    ring_of([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0.5),
+                ),
+                (
+                    "parallel",
+                    ring_of([0.0, 0.0, 0.3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], parallel),
+                ),
+            ] {
+                let what = format!("{name}, axis {axis_z}");
+                let row =
+                    geom_brep::chart_pcurve_over(&carrier, at(0.0), at(1.0), &torus(axis_z), band)
+                        .unwrap_or_else(|e| panic!("{what}: no row: {e:?}"));
+                let f = row.clone();
+                let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+                let e = |t: f64| f.eval(at(t)).map(|x| geom::mid_param(x.lo(), x.hi()));
+                let (start, end) = (e(0.0), e(1.0));
+                let moved = [end.x - start.x, end.y - start.y];
+                assert!(
+                    moved.iter().any(|m| m.abs() > 1.0),
+                    "{what}: the ring winds an axis: {moved:?}"
+                );
+                for j in 0..20 {
+                    let t = 1.025 + 0.05 * f64::from(j);
+                    let back = e(t - 1.0);
+                    let want = [back.x + moved[0], back.y + moved[1]];
+                    let got = c.at(at(t));
+                    for i in 0..2 {
+                        assert!(
+                            got[i].hi() - got[i].lo() < 1e-6,
+                            "{what}: t {t} axis {i} is read a lap on: {:?}",
+                            got[i]
+                        );
+                        assert!(
+                            got[i].lo() <= want[i] + 1e-9 && want[i] - 1e-9 <= got[i].hi(),
+                            "{what}: t {t} axis {i}: the row continued, {}, outside {:?}",
+                            want[i],
+                            got[i]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A row read in an affine frame holds the frame's image of the row**
+    /// ([`ChartCurve::in_frame`] on a row that is no harmonic one, read
+    /// as an interval combination of the two axes): at 64 pieces of the
+    /// ring, every piece's frame box holds the frame's image of the row's
+    /// points there, and its rate box the frame's image of the row's chord
+    /// slopes. Red if the frame's origin or one of its columns is dropped.
+    #[test]
+    fn a_row_read_in_a_frame_holds_the_frames_image() {
+        let c = curve((0.0, 1.0), true);
+        let (o, m) = ([at(0.4), at(-0.3)], [[0.8, 0.6], [-0.6, 0.8]]);
+        let lin = |w: [Interval; 2]| {
+            [
+                w[0] * at(m[0][0]) + w[1] * at(m[1][0]),
+                w[0] * at(m[0][1]) + w[1] * at(m[1][1]),
+            ]
+        };
+        let framed = c.in_frame(o, lin);
+        let point = |t: f64| {
+            let [u, v] = c.at(at(t));
+            lin([u - o[0], v - o[1]]).map(|x| geom::mid_param(x.lo(), x.hi()))
+        };
+        for k in 0..64 {
+            let (a, b) = (f64::from(k) / 64.0, f64::from(k + 1) / 64.0);
+            let piece = Interval::from_bounds(a, b);
+            let boxed = framed.at(piece);
+            for j in 0..=8 {
+                let t = a + (b - a) * f64::from(j) / 8.0;
+                let p = point(t);
+                for axis in 0..2 {
+                    assert!(
+                        boxed[axis].lo() <= p[axis] + 1e-12 && p[axis] - 1e-12 <= boxed[axis].hi(),
+                        "piece {k} axis {axis}: {p:?} outside {boxed:?}"
+                    );
+                }
+            }
+            let (p, q) = (point(a + (b - a) * 0.25), point(a + (b - a) * 0.75));
+            for (axis, dir) in [(0, Axis::U), (1, Axis::V)] {
+                let slope = (q[axis] - p[axis]) / ((b - a) * 0.5);
+                let r = framed.rate(dir, piece);
+                assert!(
+                    r.lo() <= slope + 1e-9 && slope - 1e-9 <= r.hi(),
+                    "piece {k} axis {axis}: a chord moves at {slope}, outside {r:?}"
+                );
+            }
+        }
     }
 }
