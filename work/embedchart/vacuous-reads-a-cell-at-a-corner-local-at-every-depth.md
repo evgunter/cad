@@ -2,12 +2,12 @@
 id: vacuous-reads-a-cell-at-a-corner-local-at-every-depth
 kind: issue
 title: injective's vacuous reads a cell that touches a face's corner from outside Local at every depth, because the touching line's edge is read without running on past the corner
-status: dispatched
+status: closed
 opened: 2026-11-01
 priority: P0
-branch: embedchart/clip-end-cover
-rides_with: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 cost: M
+closed: 2026-12-03
+pr: 8046
 ---
 
 
@@ -247,3 +247,29 @@ do not meet; each is a few comparisons over the cell's near edges.
 ## Re-measured (EMBEDCHART, 2026-12-02)
 
 On main (`embedchart/remeasure-main-a` `2bad554b95`) and stuck-typing's head (`embedchart/remeasure-stuck-a` `11051d7971`), alike. **The rim bucket holds**: the 13 cylinder/torus census rows and the torus/cylinder stage-6 row are `Embedded` at every ask. **The corner shape is SAME**: the three `germ_plane_torus_chord` tests (bar, box edge, one-face torus) refuse plane `Of(Curve)` × torus `Local` at `present_chart_in`'s `!sides_are_the_faces(..)` return, depth 40, the torus cell straddling or past the end of its clip's edge (the bar's at `v = 2.7300758`). That is the cover check at a clip's end, the exit `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair` is now re-scoped to; the unit `embedchart/clip-end-cover` carries both. **The notched half-donut MOVED** (`contact11_torus_chart_l::a_notched_half_donut…`): the notch pair no longer refuses; the walk now stops first at the L's reflex corner, torus `4v1` `Of(None)` × plane `7v5` `Of(Curve)` across `18v1`, both presented and no separator parting them, which is the shape `embedchart/unparted-vertex` takes. The seven census refusals the row calls not its own are all `departure`'s both-stuck return on STUCK (EMBED's).
+
+## Settled by the trace (EMBEDCHART, `embedchart/clip-end-cover`, 2026-12-02)
+
+**`vacuous` follows neither the run-on nor a corner reading: it is
+asked wherever no line whose edge reaches the cell has the cell on its
+face side** (`meets`, `crates/topo/src/injective.rs`). The cell past
+an edge's end beside a convex corner, on that edge's line's face side
+and outside the other line, is now read `Vacuous` by the other line's
+edge, which touches it along a covering edge; the edge it is past
+meets it only at its end and says nothing of it. No reading of the
+cover changed: `covered`, the touch and the run-on are as they were,
+and `meets` takes the span's ends `few_ulps` in, the cover's own
+concession.
+
+**The corner shape's three tests are not this row's**: their torus
+cells are not outside the face. Each lies at a reflex corner whose
+vertex is on the cell's side, inside the face, which fills it; they
+stay on the carrier row, which now names that exit
+(`zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair`).
+The notched half-donut's remaining refusal is
+`a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`'s
+(its 2026-12-02 re-measure). Nothing of this row's finding is left.
+
+## Closed (EMBEDCHART, 2026-12-03)
+
+PR 8046 (`embedchart/clip-end-cover`, merged at head `4e63deded7`) reads a line's reach through its joints (`meets`), so a cell touching a face's corner from outside is no longer `Local` at every depth. Both reviewers approved with fixes, and the fix pass landed them.
