@@ -96,13 +96,16 @@ jobs:
           FEATURES: ${{ inputs.features }}
           SLOW: ${{ inputs.slow }}
         run: |
-          args=(--profile ci --no-fail-fast)
+          args=(--profile ci)
           for p in $PACKAGE; do args+=(-p "$p"); done
           [ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
           [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
-          [ "$SLOW" != true ] || args+=(--ignore-default-filter)
           printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
-          echo "cargo nextest run ${args[*]}"
+          run=(--no-fail-fast)
+          [ "$SLOW" != true ] || run+=(--ignore-default-filter)
+          # `--no-run` refuses these, so the build step leaves them out.
+          printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
+          echo "cargo nextest run ${args[*]} ${run[*]}"
       - name: build
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
@@ -129,10 +132,11 @@ jobs:
           EPS: ${{ inputs.eps }}
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
+          mapfile -t run < "$RUNNER_TEMP/probe-run-args"
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
-          cargo nextest run "${args[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)
