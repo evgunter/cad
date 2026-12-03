@@ -144,7 +144,7 @@ Why now: `embed/wedge-measure`'s final count (`work/embed/log.md`, 23 Nov) puts 
 - `Use::curve: Option<ChartCurve>` replaces `harmonic` and `wall`; `ChartCurve::Focal(Focal)` is the focal image, a Kepler azimuth and a harmonic slant. It holds the stored row's own image and is enclosed over a span by that row's chart box (`geom_brep::Pcurve::closed_form_span_box`, read at the interval scalar: the azimuth's hull of its two end evaluations, which is its range since it is monotone for `|β| < 1`, and the slant's chord-dip box, a superset). `Focal::of` requires `|β| < 1` of `β`'s whole enclosure.
 - `Form::Focal`: `present_curved` reads the arc as a graph, alone in a cell and through a corner whose other edge is straight in the chart. Its image is read by no value (`Curved::psi` is `None`).
 - `reading`'s line arm admits a cone: a ruling or a rim's arc shared, a section arc leaving it (`present_line_corner`).
-- `cone_regular`: every one of those readings refuses a rectangle that holds `v = 0` or is a turn wide.
+- `chart_regular`: every one of those readings refuses a rectangle that holds `v = 0` or is a turn wide.
 - A focal row gives the face's extent its enclosure (`row_of`), as a harmonic row does: without it a cone face with a section arc has no sheet and no coordinate line of it is placed.
 
 **Measured** (f64, the 24 through the gate): 0 pass before, **12 after**, 11 of them with every ask `Embedded`. The other 12:

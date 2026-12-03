@@ -1187,8 +1187,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 .structure_bracket()
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
-            #[allow(clippy::cast_precision_loss)]
-            let steps = T::from_f64(m as f64);
+            let steps = T::count(m);
             let delta = arc.sweep / steps;
             let tan_q = geom_brep::sub_arc_tan_quarter(delta);
             let fraction = |u: f64| -> Result<T, LoftError> {

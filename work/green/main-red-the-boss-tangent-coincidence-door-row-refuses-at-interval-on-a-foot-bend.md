@@ -2,10 +2,12 @@
 id: main-red-the-boss-tangent-coincidence-door-row-refuses-at-interval-on-a-foot-bend
 kind: issue
 title: main red: editor-core coincidence_door::a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency refuses at Interval on section_site_foot_bend (slow set)
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
+closed: 2026-12-03
+pr: 8085
 ---
 
 
@@ -48,3 +50,12 @@ head (`coincidence_door`'s slow rows, 59 of 59), so some merge since
 to close.
 
 Signed: (BOXFINISH one-plane lane)
+
+## Closed
+
+Green on main, no change. `coincidence_door::a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency`
+passes at every ε in the nightlies that reported it: 11-30
+(46359593358, `aafd028109`) at the default, 1e-6 and 1e-12; 12-01
+(46583553244) at 1e-6 and 1e-12; 12-02 (46817639255) at 1e-6. That
+matches the row's own 11-28 note. PR 8085's probe on main measured it
+again (GREEN U27).
