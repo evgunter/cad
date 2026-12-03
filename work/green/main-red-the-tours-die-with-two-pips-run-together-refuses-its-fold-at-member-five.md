@@ -2,10 +2,12 @@
 id: main-red-the-tours-die-with-two-pips-run-together-refuses-its-fold-at-member-five
 kind: issue
 title: main red: editor-core the_tours_die_with_two_pips_run_together_builds::each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door refuses the union's fold at member 5 (slow set)
-status: open
+status: closed
 opened: 2026-11-28
 priority: P1
 cost: M
+closed: 2026-12-03
+pr: 8085
 ---
 
 
@@ -36,3 +38,7 @@ in the Boolean was not read.
 that holds the cause.
 
 Signed: (BOXFINISH one-plane lane)
+
+## Closed
+
+Held and filed (PR 8085, GREEN U27). Bisected on hosted CI to PR 7414 (`lathe/full-revolve-one-band`, `8b164f8e9c`): its first parent passes and it fails with this message at the default ε. Probe run 47049820759 reads the same message at all three ε, so the test is `test_utils::pinned_red::row` at every ε. The fix is `work/lathe/the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414.md` (P1).
