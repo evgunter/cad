@@ -1891,6 +1891,44 @@ fn the_seam_is_legal_and_the_same_geometry_flipped_is_a_lamina() {
     assert_eq!(errs.len(), 2, "one per edge of the digon: {errs:?}");
 }
 
+/// **Row: a horn is a tied vertex, decided and kept.** At each end of
+/// the cusp prism's kiss edge the cap's two arcs (radii 2 and 1) leave
+/// the vertex along `+x`, the cap the horn between them: tier 3 keeps
+/// one tie there, the cap's corner, `Cusp`, the two arcs' relative
+/// curvature `1 − 1/2` square to the ray, and none at the prism's
+/// other vertices. Red if a tie is not detected or not kept, if the
+/// horn's side is read about the wrong normal, or if κ_rel is not the
+/// two curvatures' difference.
+#[test]
+fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
+    let tol = Tol::witness();
+    let p = cusp_prism(tol);
+    let geometric = crate::geometric(&p.body, tol).expect("the cusp prism passes tier 3");
+    let facts = geometric.facts();
+    for (vertex, cap, arcs) in [
+        (p.t[0], p.face_top, [p.et[0], p.et[2]]),
+        (p.u[0], p.face_bottom, [p.eb[0], p.eb[2]]),
+    ] {
+        let ties = facts.ties(vertex);
+        assert_eq!(ties.len(), 1, "{vertex:?}: one tie, the cap's corner");
+        let tie = ties[0];
+        assert_eq!(tie.horn(), Some((cap, WedgeEnd::Cusp)), "{vertex:?}");
+        let mut edges = tie.sides().map(|he| p.body.get_half_edge(he).unwrap().edge);
+        edges.sort();
+        let mut want = arcs;
+        want.sort();
+        assert_eq!(edges, want, "{vertex:?}: the two arcs");
+        assert!((tie.kappa_rel() - 0.5).abs() < 1e-12, "{vertex:?}: κ_rel {}", tie.kappa_rel());
+        assert!((tie.ray() - Vec3::unit_x()).norm() < 1e-12, "{vertex:?}: ray {:?}", tie.ray());
+        assert!(tie.across().dot(tie.ray()).abs() < 1e-12, "{vertex:?}: across ⊥ ray");
+    }
+    for (vertex, _) in p.body.vertices() {
+        if vertex != p.t[0] && vertex != p.u[0] {
+            assert!(facts.ties(vertex).is_empty(), "{vertex:?}: no tie");
+        }
+    }
+}
+
 /// **Row: wedge 0, legal because jet-determinate.** The ruling's own
 /// figure — two kissing cylinders with one side cut away — meets along
 /// one shared edge whose faces' outward normals oppose and whose
