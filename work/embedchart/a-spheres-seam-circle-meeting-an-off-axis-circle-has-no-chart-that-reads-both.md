@@ -2,11 +2,12 @@
 id: a-spheres-seam-circle-meeting-an-off-axis-circle-has-no-chart-that-reads-both
 kind: issue
 title: At a sphere's corner where its seam circle meets an off-axis circle no chart of the sphere family reads both edges, so the off-equator lune's two halves refuse at the both-stuck return
-status: review
+status: closed
+closed: 2026-12-03
+pr: 8049
 opened: 2026-12-02
 priority: P0
 cost: M
-branch: embedchart/sphere-corner
 refs: [departure-reads-no-curved-corner-off-its-shared-edge]
 ---
 
