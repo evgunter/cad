@@ -2799,3 +2799,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - NaN is classed by site, not by one rule;
     - the lever comment overstates.
   - Awaiting R1.
+- 2026-12-03 — **S5 R1 confirm (Opus): CONFIRMED-WITH-NOTES** `bfd60d2e9`.
+  - All findings and R1–R12 are fixed.
+  - R4 is checked hard: NaN and poison still escalate, the delegation covers exactly the over-range arms, and no outside reader of `refusal()` changes answer.
+  - No mutant leftovers.
+  - **Notes:**
+    - two misplaced doc comments (`refusal()`, pn_apex_reach);
+    - deviation 8 does not hold where the other side collapses.
+  - **Last pass sent:** the doc fixes, deviation 8, the lever comment, and one filed issue for R2's notes. Merge follows with no new round.
