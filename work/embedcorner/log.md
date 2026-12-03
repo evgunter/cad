@@ -228,3 +228,18 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Shared-walls (PR 8064, merged, `work/` only, on my read):** neither witness refuses for the row's reason. The seam corner's refusals and two of the brick's lever at a plane face's kept run of one rounding (2.2e-16, 1.39e-17) from the conic's arcs, though the carriers sign; filed on EMBED as P0 (`a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs`, still there with near-run merged). The brick's other four are a cell the shared curve passes beyond a corner of, filed here P1 (`a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`). The row's two-piece reading was built and measured and cannot be signed (a separator zero on both walls has, by Rolle, a zero derivative between them, which `sign_on` needs strict over a piece); reverted. The shared-walls row is parked on the run row. Its open question (a pair where both faces read both walls across a fold, signed by nothing today) has no witness in the census: recorded, not built.
 - **Which-end (PR 8056):** one `End` for which end of an edge is a corner's vertex, eleven sites; `injective::` and the embedding suite identical, the tour walk byte-identical; two surviving mutants argued unreachable. Its only CI red is `ruled_region`'s main-red cone legs. Single STYLE review dispatched (`session_013QoYWYSRqnx1DGwXYJfdrb`, `briefs/review-which-end.md`).
 - **Past-corner** (`a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`, P1, M): dispatched, `embedcorner/past-corner`, single FULL review; brief `briefs/past-corner.md` (`25c20b4582`).
+
+## 2026-12-03 03:55Z: which-end reviewed; short-other-edge to dual review (EMBEDCORNER orchestrator)
+
+- **Which-end (PR 8056):** the style review (`review/which-end.md`, `embedcorner/review-which-end` `3646eb8edd`) finds it mergeable, no MAJOR. Every converted site computes what it did. The two surviving mutants saw zero probe hits over 468 `topo` rows. Adjudication:
+  - **MINOR-1:** `convex` filters a clip's edges by end only, so a closed iso edge reaches `End::of`, which reads it from its start alone. This is pre-existing and kept exactly by the PR. Filed P2: `convex-reads-a-closed-edge-at-a-vertex-only-from-its-start`, which also carries S7.
+  - **S1:** "the use's first vertex" is spelled at four sites. Filed P2: `the-uses-first-vertex-is-spelled-at-four-sites`, which also carries S2 and S5.
+  - **S3, S4, S6:** taste or pre-existing, recorded here.
+  - Main was merged into the branch (`6492611c78`). The only conflict was the row's status. `injective.rs` is untouched on main's side, so the merge does not change the diff. The PR lands once the gate's only red on that head is the cone-legs row (`work/green/`).
+- **Short-other-edge (PR 8062, head `b667d58cbb`):**
+  - Three of the five witness cells are read: the fillet turn, the mesh band, and the window cut's circle/short-line case. No solid moves to `Embedded`; each now refuses at a new exit, and each new exit has a row.
+  - Rows filed: (a) `a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading` P0, (c) P3, (d) P2, plus evidence on EMBED's margins row.
+  - Tour: no verdict moved; four bodies certify with fewer splits.
+  - Surviving mutants M6, M7 and M9 are argued as defence only.
+  - Kernel red is only the cone-legs row.
+  - Dual Opus review dispatched on the frozen head: A `session_013QoYWW549Wcn8x8RDcsLAF`, B `session_013QoYWYBVfWWtv9wxR8r1Bu`, brief `briefs/review-short-other-edge.md` (`7690b49b7a`).
