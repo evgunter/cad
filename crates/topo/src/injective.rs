@@ -21803,9 +21803,10 @@ mod presentation_rows {
     ///   read; on it, a turn back or a turn on, not read. Red, the first
     ///   if the test is asked one ulp into the face, the rest if one ulp
     ///   out of it or if copies are not read.
-    /// - The ruling stored as `[1 − 10⁻¹², 1 + 10⁻¹²]`: the wall `10⁻⁹`
-    ///   short of it read; inside the enclosure on the face side, or at
-    ///   `1`, not read. Red if the test is asked off the line's far bound.
+    /// - The ruling stored as `[1 − 10⁻¹⁴, 1 + 10⁻¹⁴]`, narrower than the
+    ///   band at every ε row: the wall `10⁻⁹` short of it read; inside the
+    ///   enclosure on the face side, or at `1`, not read. Red if the test
+    ///   is asked off the line's far bound.
     /// - Arcs tangent to the continuation at `v = 0.47` and to the ruling
     ///   at `v = 0.53`, and a wall ending at the vertex: not read; the
     ///   arc clear of the continuation by `0.005` and a face-side wall a
@@ -21819,7 +21820,7 @@ mod presentation_rows {
     #[test]
     fn a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops() {
         let v = (0.45, 0.55);
-        let d = 1e-12;
+        let d = 1e-14;
         let along = |w: f64| {
             harmonic_rim(
                 12,
