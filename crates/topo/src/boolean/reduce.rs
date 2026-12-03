@@ -11593,8 +11593,9 @@ mod end_rule_rows {
     /// the edge. The edge cuts a run on which the plane reads on, so the
     /// crossing's reach along the cubic, the stretch its check cannot
     /// tell from it, holds the edge: the crossing is not placed against
-    /// the trim, and the reading refuses, typed
-    /// ([`geom_brep::roots::Unsettled::Reach`], DL5.2). Before the reach
+    /// the trim, and the reading refuses ([`refused_within_reach`]: the
+    /// containment's escalation at the band moved out by the reach, or
+    /// [`geom_brep::roots::Unsettled::Reach`]; DL5.2). Before the reach
     /// travelled with the crossing this row read a pierce at the cubic's
     /// own zero, a place the check had not bounded to that side of the
     /// edge. Red where the reading passes every end meeting by: the
@@ -11642,7 +11643,7 @@ mod end_rule_rows {
                 band,
             )
             .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            let read = super::spline_verdict(
+            super::spline_verdict(
                 edge,
                 (&body, top, &plane),
                 (&carrier, net.domain()),
@@ -11650,24 +11651,17 @@ mod end_rule_rows {
                 band,
                 (&escalated, &escalated),
             )
-            .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-            (read.verdict, read.refusal)
+            .map(|read| (read.verdict, read.refusal))
         };
         let inside = read(0.3);
         assert!(
-            matches!(inside, (SpanVerdict::NoInterior, None)),
+            matches!(inside, Ok((SpanVerdict::NoInterior, None))),
             "started inside the face, the crossing is the start's and none is inside: {inside:?}"
         );
         let x0 = -18.0 * k * zero;
         let across = read(x0);
         assert!(
-            matches!(
-                across.1,
-                Some(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Reach,
-                    ..
-                })
-            ),
+            refused_within_reach(&across).is_some(),
             "started outside the edge, the crossing is within its reach of the edge: {across:?}"
         );
         // The oracle: the cubic's height, `x = x0 + s`, bisected for its
@@ -11697,14 +11691,37 @@ mod end_rule_rows {
         );
     }
 
+    /// How a spline reading refused a crossing within its reach of the
+    /// trim, if it did: the containment's own escalation at the band the
+    /// reach moved out ([`crate::contain::placed_within_reach`]), or the
+    /// crossing's window ([`geom_brep::roots::Unsettled::Reach`]).
+    fn refused_within_reach<T: geom_core::Real>(
+        read: &Result<(SpanVerdict<T>, Option<BooleanError>), BooleanError>,
+    ) -> Option<&'static str> {
+        match read {
+            Err(BooleanError::Escalated {
+                decision: crate::boolean::BooleanDecision::Containment { .. },
+                ..
+            }) => Some("the containment's escalation"),
+            Ok((
+                _,
+                Some(BooleanError::SplineCrossingUnsettled {
+                    why: geom_brep::roots::Unsettled::Reach,
+                    ..
+                }),
+            )) => Some("the crossing's window"),
+            _ => None,
+        }
+    }
+
     /// [`joined_cubic_read`]'s verdict, failing loud on a refusal.
     fn joined_cubic_verdict<T: geom_core::Real>(
-        read: (SpanVerdict<T>, Option<BooleanError>),
+        read: Result<(SpanVerdict<T>, Option<BooleanError>), BooleanError>,
     ) -> SpanVerdict<T> {
-        if let Some(e) = read.1 {
-            panic!("refused: {e:?}");
+        match read {
+            Ok((verdict, None)) => verdict,
+            Ok((_, Some(e))) | Err(e) => panic!("refused: {e:?}"),
         }
-        read.0
     }
 
     /// The spline reading of the cubic of
@@ -11716,7 +11733,7 @@ mod end_rule_rows {
         x0: f64,
         dir: f64,
         lift: &dyn Fn(f64) -> T,
-    ) -> (SpanVerdict<T>, Option<BooleanError>) {
+    ) -> Result<(SpanVerdict<T>, Option<BooleanError>), BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (zero, k) = (band.zero(), band.escalate() / band.zero());
@@ -11766,7 +11783,7 @@ mod end_rule_rows {
             band,
         )
         .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-        let read = super::spline_verdict(
+        super::spline_verdict(
             edge,
             (&body, top, &plane),
             (&carrier, params),
@@ -11774,8 +11791,7 @@ mod end_rule_rows {
             band,
             (&escalated, &escalated),
         )
-        .unwrap_or_else(|e| panic!("from {x0}: {e:?}"));
-        (read.verdict, read.refusal)
+        .map(|read| (read.verdict, read.refusal))
     }
 
     /// **A joined end's searched root reads at a dual as at its base
@@ -11797,19 +11813,15 @@ mod end_rule_rows {
             matches!(inside, SpanVerdict::NoInterior),
             "at a dual, started inside the face, none is inside: {inside:?}"
         );
-        let reach = |refusal: &Option<BooleanError>| {
-            matches!(
-                refusal,
-                Some(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Reach,
-                    ..
-                })
-            )
-        };
         let base = joined_cubic_read::<f64>(x0, 1.0, &|x| x);
-        assert!(reach(&base.1), "the f64 build refuses: {base:?}");
+        let how = refused_within_reach(&base);
+        assert!(how.is_some(), "the f64 build refuses: {base:?}");
         let lifted = joined_cubic_read(x0, 1.0, &dual);
-        assert!(reach(&lifted.1), "the dual build refuses alike: {lifted:?}");
+        assert_eq!(
+            refused_within_reach(&lifted),
+            how,
+            "the dual build refuses as its base does: {lifted:?}"
+        );
     }
 
     /// **A joined end's searched root off the face is the end's, through
