@@ -21705,6 +21705,170 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (B): a segment of the unit disc, the arc from `(1, 0)`
+    /// counter-clockwise over `theta` and its chord back; `inside` the
+    /// segment, else the face across the chord and the arc.
+    fn review_segment(theta: f64) -> Boundary {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let arc = Rim {
+            stated: None,
+            key: edge(10),
+            arc: Some((
+                Curve3::circle(
+                    origin(),
+                    z,
+                    iv0(1.0),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.0), iv0(theta)),
+            )),
+            ends: [vertex(1), vertex(2)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let w = (theta.cos(), theta.sin());
+        let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        Boundary {
+            sense: true,
+            edges: vec![arc, segment(20, [2, 1], w, (1.0, 0.0))],
+            vertices: BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(w.0, w.1))]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// REVIEW PROBE (B): the presented quadrant holds every sampled face
+    /// point of the cell, an oracle independent of the reading.
+    #[test]
+    fn review_b_quadrants_hold_every_sampled_face_point() {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let mut read = 0;
+        let mut bad = Vec::new();
+        let thetas = [0.05, 0.3, 1.0, 1.5707963267948966, 2.5, 3.141592653589793, 4.0, 5.0, 5.8, 6.1, 6.25];
+        let sizes = [0.002, 0.01, 0.03, 0.08, 0.15, 0.3, 0.6];
+        let offs = [(-0.5, -0.5), (-0.9, -0.1), (-0.1, -0.9), (-0.95, -0.95), (-0.05, -0.05), (-0.5, -0.05), (-0.5, -0.95)];
+        for &theta in &thetas {
+            let b = review_segment(theta);
+            let w = (theta.cos(), theta.sin());
+            let in_face = |px: f64, py: f64| {
+                let cross = (w.0 - 1.0) * py - (w.1) * (px - 1.0);
+                px * px + py * py < 1.0 && cross < 0.0
+            };
+            for &h in &sizes {
+                for &(ou, ov) in &offs {
+                    let u = (1.0 + ou * h, 1.0 + ou * h + h);
+                    let v = (ov * h, ov * h + h);
+                    let piece = Piece {
+                        face: FaceKey::default(),
+                        surface: &s,
+                        whole: false,
+                        boundary: &b,
+                        u,
+                        v,
+                        local: &local,
+                        ball: Ball::holding(origin(), origin()),
+                    };
+                    let Ok(Presentation::Of(q)) = present_plane(&piece, &[], &[vertex(1)], band())
+                    else {
+                        continue;
+                    };
+                    let Map::Affine { o, a, b: bv } = q.map else {
+                        continue;
+                    };
+                    if !matches!(q.zero, Zero::Point(..)) {
+                        continue;
+                    }
+                    read += 1;
+                    let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
+                    let det = a[0] * bv[1] - a[1] * bv[0];
+                    let n = 120;
+                    let mut worst: f64 = 0.0;
+                    for i in 0..=n {
+                        for j in 0..=n {
+                            let px = u.0 + (u.1 - u.0) * f64::from(i) / f64::from(n);
+                            let py = v.0 + (v.1 - v.0) * f64::from(j) / f64::from(n);
+                            if !in_face(px, py) {
+                                continue;
+                            }
+                            let (dx, dy) = (px - o[0], py - o[1]);
+                            let x = (dx * bv[1] - dy * bv[0]) / det;
+                            let y = (a[0] * dy - a[1] * dx) / det;
+                            let off = (-x).max(-y).max(x - q.x.1).max(y - q.y.1);
+                            worst = worst.max(off);
+                        }
+                    }
+                    if worst > 1e-9 {
+                        bad.push(format!("theta {theta} cell {u:?} x {v:?}: off by {worst:e}"));
+                    }
+                }
+            }
+        }
+        // The face outside the circle, above a line along `+x` from `(1, 0)`.
+        let mut outside = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
+        outside.sense = false;
+        let in_out = |px: f64, py: f64| px * px + py * py > 1.0 && py > 0.0 && px < 2.0;
+        // And the face outside the circle below a chord to `(cos θ, sin θ)`,
+        // θ past a half turn, the arc from `(1, 0)` clockwise.
+        for &h in &[0.002, 0.01, 0.03, 0.08, 0.15, 0.3, 0.45, 0.6] {
+            for &(ou, ov) in &[(-0.5, -0.05), (-0.9, -0.05), (-0.1, -0.05), (-0.95, -0.5), (-0.5, -0.5), (-0.05, -0.9), (-0.2, -0.02), (-0.6, -0.01)] {
+                let u = (1.0 + ou * h, 1.0 + ou * h + h);
+                let v = (ov * h, ov * h + h);
+                let piece = Piece {
+                    face: FaceKey::default(),
+                    surface: &s,
+                    whole: false,
+                    boundary: &outside,
+                    u,
+                    v,
+                    local: &local,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                let Ok(Presentation::Of(q)) = present_plane(&piece, &[], &[vertex(1)], band()) else {
+                    continue;
+                };
+                let Map::Affine { o, a, b: bv } = q.map else {
+                    continue;
+                };
+                read += 1;
+                let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
+                let det = a[0] * bv[1] - a[1] * bv[0];
+                let n = 160;
+                let mut worst: f64 = 0.0;
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let px = u.0 + (u.1 - u.0) * f64::from(i) / f64::from(n);
+                        let py = v.0 + (v.1 - v.0) * f64::from(j) / f64::from(n);
+                        if !in_out(px, py) {
+                            continue;
+                        }
+                        let (dx, dy) = (px - o[0], py - o[1]);
+                        let x = (dx * bv[1] - dy * bv[0]) / det;
+                        let y = (a[0] * dy - a[1] * dx) / det;
+                        let off = (-x).max(-y).max(x - q.x.1).max(y - q.y.1);
+                        worst = worst.max(off);
+                    }
+                }
+                eprintln!("REVIEW-B outside cell {u:?} x {v:?}: lean {:.4} worst {worst:e}", -(a[0] * bv[0] + a[1] * bv[1]) / (a[0] * a[0] + a[1] * a[1]));
+                if worst > 1e-9 {
+                    bad.push(format!("outside cell {u:?} x {v:?}: off by {worst:e}"));
+                }
+            }
+        }
+        eprintln!("REVIEW-B quadrants read: {read}");
+        assert!(read > 0, "no quadrant read");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
     /// **The unit sphere's octant about its north pole**: the equator
     /// from `u = 0` to `π/2`, the meridian `u = π/2` up to the pole
     /// (vertex 3), and the meridian `u = 0` back down; edges 0, 1, 2.
