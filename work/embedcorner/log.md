@@ -625,3 +625,17 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **CI run 47185850862:** red only on the cone-legs row.
 - The unit row closed in the PR. Lane archived.
 - **Next:** short-shared-edge merges main, moves onto `wall_past`, and freezes for its dual review.
+
+## 2026-12-03 21:30Z: short-shared-edge review out; tied-interim ruled (EMBEDCORNER orchestrator)
+
+- **PR 8126 dual review dispatched** on frozen head `a76bfb7b57`. Tier: dual. `far_corner` admits three more vertices into reach, and one admitted wrongly certifies a crossing.
+  - Reviewers: two Opus (Fable is out this sitting, per Ev).
+  - Brief: `briefs/review-short-shared-edge.md` at `6a690dfa39`.
+  - Probe branches: `embedcorner/review-short-shared-edge-a` and `-b`.
+  - The lane's two window-cut census runs were still going on that head; they are measurements, not code. Dispatching now, rather than after them, saves about an hour. The lane pushes no code until the reviews are in.
+- **Friction:** a window-cut census run on this head takes more than an hour (387 of 690 asks at 21:16Z, started about 20:20Z).
+- **Ruling on PR 8153's blocking question** (tied-interim). The decided interim fired before every separator. That moved 4 `Embedded` walks (`a_boss_over_a_hole_by_pose`, a `Cusp` horn that first order certifies) to `Uncertified{Vertex,SecondOrder}`.
+  - **Ruled:** the interim exit goes after the first-order separators. It refuses at once only where the pair would otherwise split.
+  - **Why:** the interim exists to stop a doomed depth-40 split and name the reason, not to overrule a first-order certificate. PR 8142's second-order arm then becomes one more separator ahead of the exit, whichever PR lands second.
+  - **Alternative not taken:** keep it before the separators and accept the 4 walks as the interim's cost until the arm lands. Rejected, because the arm's own undecided path ends at the same exit anyway.
+- **Class noted:** a typed depth-0 refusal pre-empts a `Crosses` elsewhere in the body. The interim pre-empts 231 sub-band `Crosses` (≤ 6e-10), 189 of them far from any tie; an `End` edge's refusal already does the same. The tied-interim lane checks for a covering row and files one if none exists.
