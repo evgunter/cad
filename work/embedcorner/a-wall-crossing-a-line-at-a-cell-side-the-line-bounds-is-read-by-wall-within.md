@@ -2,12 +2,13 @@
 id: a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within
 kind: issue
 title: wall_within is strict at a side of r only where that side lies inside the cell, so where the cell stops at a corner's line a wall crossing the line's continuation in R is read
-status: dispatched
+status: closed
 opened: 2026-12-03
 priority: P1
 cost: M
 pr: 8128
 branch: embedcorner/wall-strict
+closed: 2026-12-03
 ---
 
 
