@@ -5484,6 +5484,96 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
     );
 }
 
+/// **The crossing rods' booleans are embedded in every pose where a
+/// corner of two curves meets a face at a vertex alone.** `A` the rod
+/// about `z` mitred by the plane `z = x`, `B` the rod along `x` from
+/// `x0`, as the tee above, and their union, intersection and both
+/// differences, in each of [`FOUR_POSES`] and built off the grid (both
+/// rods' seams turned `0.4` about their axes and `B` from `x0 = 0.3`),
+/// at both scalars. Where `B`'s cap circle meets the mitre plane, at
+/// `(x0, ±√(1 − x0²), x0)`, the pair `A`'s wall and `B`'s cap share
+/// that vertex alone: the cap's corner is its arc and its chord on the
+/// mitre, a half-disc's corner, read as its quadrant
+/// (`injective::vertex_corner`), and the wall's is two arcs of the
+/// mitre's ellipse at a straight angle, read as one run through the
+/// vertex where the two are not one conic as one value, which an
+/// `Interval` body's and an edge copy's never are
+/// (`injective::alone_run`). Every body built is embedded: red if either
+/// corner is read by nothing, as both were, or if the narrow quadrant's
+/// lean is dropped, which no separator through the ellipse's tangent
+/// parts from the wall.
+#[test]
+fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_core::{Affine3, Vec3};
+    fn operands<T: Scalar>(x0: f64, spin: f64) -> (topo::AtRestBody<T>, topo::AtRestBody<T>) {
+        let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -PI / 4.0);
+        let spun = |b: topo::AtRestBody<T>| {
+            if spin == 0.0 {
+                b
+            } else {
+                moved(
+                    &b,
+                    &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), spin),
+                )
+            }
+        };
+        let a = built(topo::subtract(
+            &spun(rod((-3.0, 3.0))),
+            &moved(&slab(0.0), &tilt),
+            tol(),
+        ));
+        let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+        let b = moved(&spun(rod((x0, 3.0))), &onto_x);
+        (a, b)
+    }
+    fn ops<T: Scalar>(x0: f64, spin: f64) -> Vec<(&'static str, Option<topo::AtRestBody<T>>)> {
+        let (a, b) = operands::<T>(x0, spin);
+        let body = |r: Result<topo::BooleanResult<T>, topo::BooleanError>| match r {
+            Ok(topo::BooleanResult::Body(b)) => Some(b.body),
+            _ => None,
+        };
+        vec![
+            ("A ∪ B", body(topo::union(&a, &b, tol()))),
+            ("A ∩ B", body(topo::intersect(&a, &b, tol()))),
+            ("A ∖ B", body(topo::subtract(&a, &b, tol()))),
+            ("B ∖ A", body(topo::subtract(&b, &a, tol()))),
+        ]
+    }
+    fn rows<T: Scalar + geom_core::Certifies>(scalar: &str, bad: &mut Vec<String>) {
+        let mut asked = 0;
+        for (op, body) in ops::<T>(0.2, 0.0) {
+            let Some(body) = body else {
+                bad.push(format!("{op} at {scalar} does not build"));
+                continue;
+            };
+            for pose in FOUR_POSES {
+                let report = embedding_of_finished(&in_named_pose(body.clone(), pose));
+                asked += 1;
+                if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                    bad.push(format!("{op} {pose} at {scalar}: {:?}", report.verdict));
+                }
+            }
+        }
+        for (op, body) in ops::<T>(0.3, 0.4) {
+            let Some(body) = body else {
+                bad.push(format!("{op} off the grid at {scalar} does not build"));
+                continue;
+            };
+            let report = embedding_of_finished(&body);
+            asked += 1;
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                bad.push(format!("{op} off the grid at {scalar}: {:?}", report.verdict));
+            }
+        }
+        assert_eq!(asked, 20, "every op in every pose at {scalar} was asked");
+    }
+    let mut bad = Vec::new();
+    rows::<f64>("f64", &mut bad);
+    rows::<Interval>("Interval", &mut bad);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// **A folded oblique cut reads `Violated` off its corners.** Two
 /// [`oblique_cut`]s in one body, the second moved `0.3` along `x` and
 /// grafted in as a solid of its own: the caps and walls pass through
