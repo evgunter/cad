@@ -1,0 +1,12 @@
+485 ('Uncertified{Vertex,Departure}', 'Uncertified{Vertex,Departure}', True)
+483 ('Uncertified{Edge,Departure}', 'Uncertified{Vertex,SecondOrder}', False)
+444 ('Embedded', 'Embedded', True)
+333 ('Uncertified{Vertex,Departure}', 'Uncertified{Vertex,SecondOrder}', False)
+298 ('Uncertified{Edge,Departure}', 'Uncertified{Edge,Departure}', True)
+219 ('Uncertified{Edge,SecondOrder}', 'Uncertified{Vertex,SecondOrder}', False)
+187 ('Refused(Budget)', 'Uncertified{Vertex,SecondOrder}', False)
+164 ('Crosses', 'Crosses', True)
+161 ('Crosses', 'Uncertified{Vertex,SecondOrder}', False)
+101 ('Refused(Budget)', 'Refused(Budget)', True)
+20 ('Uncertified{Edge,SecondOrder}', 'Uncertified{Edge,SecondOrder}', True)
+walks 2895 2895 ms 865410 287889
