@@ -1970,3 +1970,10 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Class:** a state sync that moves a witness past a stop must re-point the umbrella's blocked_on at the new stop, not only remove the old one.
 - 2026-12-03 05:15Z — **PR 8068's single STYLE review** is drawn after this commit, on frozen head `c88ffcd3`.
 - 2026-12-03 05:20Z — **PR 8068 STYLE review dispatched.** Reviewer draw: byte 243, Fable, on the analysis branch. Session `session_01VyvYnLNmQ9Cz29faQKLbrQ`, frozen `c88ffcd3`.
+- 2026-12-03 05:35Z — **PR 8068 STYLE review** (Fable, `session_01VyvYnLNmQ9Cz29faQKLbrQ`, frozen `c88ffcd3`): **APPROVE-WITH-FIXES**, MAJOR 0 / MINOR 2 / NOTE 4, plus 7 style items.
+  - **DEMONSTRATED:** the pin goes red with "MOVED" when the partner kind changes. The mesh attempt costs 142 µs, so the 976 s is the union.
+  - **MINOR 1:** the retire text names a joined pot that does not exist.
+  - **MINOR 2:** a stale "which refuses" doc on `spout_union`.
+  - **NOTEs:** the caption is ε-static; the "then" cell is by analogy; a claim rests on an uncommitted probe; the "by geometry" wording.
+  - **Style:** a duplicated pin closure, among others.
+  - **Adjudication:** all taken, in one fix pass. The orchestrator reads it.
