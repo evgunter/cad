@@ -342,3 +342,21 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - update the stale `boxes` and `splice` rows and the unit's title;
   - one `ArcFloor` variant and one home for the row-name match;
   - doc lines, and the GREEN assertion named as scope.
+
+## 2026-12-03 11:20Z: short-other-edge's fix pass not mergeable; a second fix out (EMBEDCORNER orchestrator)
+
+- The delta review (`47c9016236`) finds the PR **not mergeable as is**, on one MAJOR the fix pass made.
+  - Folding the plane corner's `above` into `walls_within(…, (x, (0, y.1)))` made its face-side check non-strict wherever the cell's hull starts at `y = 0`, because `inside` is strict only where `r0 > c0`.
+  - Demonstrated at the presentation: a wall crossing the line's continuation inside `R` reads `Of` in a cell at the line, where `b667` read `Local`.
+  - The tour cannot see it: the strict walk is byte-identical.
+- **Also found:**
+  - The re-read widened row's wall has no use, so its wall check is vacuous (MINOR-1).
+  - The plane corner now reads non-harmonic walls unnamed (NOTE-1).
+  - `far_end` re-spells `End::of` and is not fail-loud.
+- **Sent back to the lane:**
+  - Restore strictness, with the reviewer's probe as a row.
+  - Give the widened row's wall a use.
+  - Name or refuse non-harmonic walls.
+  - Build `far_end` on `End::of`.
+- **The same relaxation is older** in the coordinate-line corner and `beside_line` (`wall_within`'s `r0 <= c0`, since `2375974a0`). Its soundness at a cell side the line bounds is its own question. The lane files it P1 with the reviewer's ruling probe as the witness, and does not change it here.
+- **Review:** the same reviewer re-reads the delta.
