@@ -50,3 +50,37 @@ every pose and refuses at `Interval` on cylinder `3v1` against cylinder
 rectangle 2.8e-14 wide at `u = 2π`: this row's exit (the
 three-fillet row's EMBEDCORNER section). Pinned there in
 `a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_every_pose`.
+
+## Built
+
+Branch `embedsmooth/cylinder-window`. A cylinder face's walk window in
+`u` is the azimuth its boundary's chart images span, on the face's
+bounded side, widened by the chord slack `π·envelope/r`
+(`cover::bounded_cylinder_azimuth`, read by `clearance::window_of`'s
+cylinder arm through `within_turn`). It takes the torus's one home:
+the side reading `cover::bounded_side_loops`, the fold
+`cover::fold_window` and `cover::chord_slack`, with a `u`-only finisher
+`TorusChartWindow::finish_azimuth` beside `finish_latitude`. A face
+with a ring, a loop that winds or does not close, an image that is not
+a straight chart segment, an undecided side, or a span reaching a
+period keeps the whole turn, so a drum's wall does.
+
+Measured (release, the suite file's rows, both scalars, as built,
+turned about a generic axis, mirrored, a hundred units off, and drawn
+off the dyadic grid):
+
+- the rounded octagon (`the_rounded_octagon_holds_at_both_scalars_in_every_pose`,
+  new): `Embedded` in all sixteen; on main its `Interval` legs refuse
+  `Uncertified Departure` on a wall cylinder against a plane across an
+  edge in six of eight (both mirrored legs hold), at the default ε and
+  at `1e-6`;
+- the four-arc barrel (`a_four_arc_barrel_holds_at_both_scalars_in_every_pose`,
+  renamed from its refusing pin): `Embedded` in all sixteen, with every
+  cap against each corner patch it shares an arc with `Embedded` alone;
+- the holed plate (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`):
+  its pinned `Interval` depth-floor refusals hold, recorded on
+  `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.
+
+The cone arm keeps the whole turn: the argument needs a radius floor
+and a nappe guard there, filed as
+`work/embedwalk/a-cone-faces-walk-window-is-its-whole-turn.md`.

@@ -71,3 +71,30 @@ wall beside it lies across one chart axis), the item's other half that
 this unit left; a depth floor per cell rather than per pair; or a reading
 of the plane's cell at the line with the arc in reach (EMBEDCORNER's
 converging walls read it now, but by the arc, naming no zero).
+
+## 2026-12-03: held at both scalars with the cylinder window (EMBEDSMOOTH lane cylinder-window)
+
+Branch `embedsmooth/cylinder-window` against main `c28e51f7c3`,
+release. The strip's cylinder `33v1` now starts the walk at the
+azimuth its boundary spans, a quarter turn, rather than the whole turn
+(`clearance::window_of`, `cover::bounded_cylinder_azimuth`), so it
+needs about two fewer halvings in `u` before it certifies against the
+plane. `discharged / splits`, main → here:
+
+| pose | main | here |
+|---|---|---|
+| `f64` as built | `Embedded` 6,549 / 6,406 | `Embedded` 5,802 / 5,670 |
+| `f64` turned, and 100 out | `Embedded` 9,931 / 9,746 | `Embedded` 6,163 / 5,994 |
+| `Interval` as built | `Embedded` 8,641 / 8,498 | `Embedded` 6,454 / 6,322 |
+| `Interval` turned, and 100 out | `Budget(Depth)` `1v1 × 33v1`, 11,755 / 11,854 | `Embedded` 6,163 / 5,994 |
+
+At `1e-6` every `Interval` pose holds too (6,462 / 6,330 as built,
+6,171 / 6,002 turned), where main reached the floor as built; at
+`1e-12` every pose holds on both. The suite row no longer pins a
+refusal and asserts `Embedded` in the four rigid poses at both scalars.
+
+Not measured: the depth at which `1v1 × 33v1` is now decided. The
+mechanism this row names (a pair's depth counts both cells' halvings,
+and the plane needs about 22) is unchanged; what moved is the
+cylinder's share, which should leave about the two levels the window
+saves as slack.
