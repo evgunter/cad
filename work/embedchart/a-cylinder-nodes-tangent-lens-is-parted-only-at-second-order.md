@@ -6,7 +6,8 @@ status: open
 opened: 2026-12-03
 priority: P1
 cost: H
-refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052]
+refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052, 8097]
+blocked_on: [8097]
 ---
 
 
@@ -49,3 +50,7 @@ beside a wedge-0/2π edge). Pinned by
 `self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`
 (`∖`, every pose, both scalars: `Uncertified SecondOrder at a vertex`).
 The arm itself is the pencil product above, built after PR 8052 lands.
+
+## Sequencing (EMBEDCHART orchestrator, 2026-12-03)
+
+PR 8052 has merged. The pencil arm is dispatched after EMBEDCORNER's PR 8097 (`embedcorner/tied-vertex`, this row's 8059 arm) lands: 8097 keeps a tied vertex in the verdict as a fact of the vertex, and the embedding question reads "a tied vertex" from there, so the lens arm reads that fact rather than deciding the tie a second time.
