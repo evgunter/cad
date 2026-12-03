@@ -42,3 +42,43 @@ answer is the run-on at the seam's vertex, the edge ending where the
 collar's seam does), or the enclosure is only the turned frame's
 rounding of the arc's stored end (then the reach wants the end's own
 vertex reading, by key, as the joint has).
+
+## Mechanism (both reviewers of PR 8046, traced)
+
+The two readings above are told apart: the arc's true end is `2π`
+(the collar's seam), and only its enclosure reaches into the cell.
+`meets` (`crates/topo/src/injective.rs`) takes the span's ends
+[`few_ulps`] in **at the cell's own values**, after the range has been
+moved by a whole turn (`turned_copies`). The range was rounded where
+it was stored, near `2π`, where `few_ulps` is `1.1e-14`; read against a
+cell near `0` it is granted `1.8e-15`. So a range stored near `2π`
+gets a sixth of the slack its own rounding needs at a cell near `0`,
+and the turned frame's `6e-15` of rounding reads as reaching.
+
+Review B's `M9` (`origin/embedchart/clip-end-cover-review-B`,
+`896b6e74e`, measurement only: `few_ulps(TURN) − few_ulps(0)` more
+slack on a periodic axis) clears this pair.
+
+**Why it is not fixed in PR 8046.** `M9` as written grants a turn's
+scale to every cell on a periodic axis, whatever sheet the range was
+stored on: for a range stored near `0` that widens the reach's
+concession past its own rounding, which is the direction that reads
+more cells empty. The sound form takes the slack at the scale of the
+range's stored end, per copy: `turned_copies` would carry each copy's
+own slack (the larger of `few_ulps` at the stored end and at the cell),
+and `meets` read each copy against it. That changes the helper both
+`meets` and `covered` read, so it wants its own rows (a range stored
+near `2π` running `few_ulps(2π)` into a cell near `0` reads as not
+reaching; one stored near `0` and read a turn up keeps `few_ulps` of
+the cell) and the census door on the witnesses, not a line here. The
+other answer the finding names, reading the end by its vertex's key
+where it ends on the seam's vertex (as `joints` reads a joint), needs
+no slack at all and may be the better one.
+
+`covered` has the mirror case: a range stored near `2π` that stops
+`few_ulps(2π)` short of a cell near `0` reads as not covering it. That
+direction refuses, never certifies, and the same per-copy slack fixes
+it.
+
+The pin: `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`'s
+turned `Interval` pose, re-pinned in PR 8046 to this pair and cell.

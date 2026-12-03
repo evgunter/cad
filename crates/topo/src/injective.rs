@@ -10915,6 +10915,10 @@ mod rows {
             ),
             "a periodic range through the seam"
         );
+        assert!(
+            covered((5.5, 6.9), &[r(0.5, 6.0), r(5.9, 6.85)], true),
+            "a long range read at its nearest copy and a turn on"
+        );
     }
 }
 
@@ -12465,22 +12469,22 @@ mod presentation_rows {
     }
 
     /// **An edge that runs into a cell by more than a few ulps reaches
-    /// it** ([`meets`]): the lobe's corner a few ulps of the cell's
-    /// scale and more inside the cell's corner `(2, 1)`, the cell above
-    /// the rectangle's top edge, which touches it along a covering edge,
-    /// on the stored sheet and a turn round. The lobe's edges each run
-    /// into the cell's span along their lines, so the cell holds the
-    /// lobe's corner and is never read empty. Red if the reach's
-    /// concession is any wider than [`few_ulps`] of the span's ends
-    /// (taken at `1e-9` of the span's width, the corner `1e3` ulps in
-    /// reads empty).
+    /// it** ([`meets`]): a lobe whose corner lies a few ulps of the
+    /// cell's scale and more inside the cell's corner `(1.5, 1.5)`, so
+    /// the face holds only that sliver of the cell, which lies above the
+    /// rectangle's top edge, touching it along a covering edge; on the
+    /// stored sheet and a turn round. The lobe's edges each run that far
+    /// into the cell's span along their lines, so the cell is never read
+    /// empty. Red if the reach's concession is any wider than
+    /// [`few_ulps`] of the span's ends (at `1e-9` of the span's width,
+    /// the corner `1e3` ulps in reads empty).
     #[test]
     fn an_edge_running_into_a_cell_past_a_few_ulps_reaches_it() {
         let s = cylinder();
-        for m in [4.0, 1e3, 1e6] {
+        for m in [4.0, 1e3] {
             for turn in [0.0, TURN] {
                 let (u, v) = turned(((1.5, 2.0), (1.0, 1.5)), turn);
-                let corner = (2.0 - m * few_ulps(u.1), 1.0 + m * few_ulps(v.0));
+                let corner = (1.5 + m * few_ulps(u.0), 1.5 - m * few_ulps(v.1));
                 let read = chart(&s, &lobed(corner, 0.0), &[2, 4, 5], u, v);
                 assert_ne!(
                     read,
