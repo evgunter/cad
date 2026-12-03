@@ -591,3 +591,18 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **NOTE-1:** the sweep's count of cell sites is short by two (`present_wall` :6787, `graph_read` :9559). Both widen to the vertex first, so nothing is unsound.
 - **Style, a class:** `beside_line` :4403 is a third derivation of "S's line as placed" (after :3348 and `face_extent` :2441). It lacks `is_certified` and the same-side merge, and agrees with the others only by call order. The lane makes one home or files a P2 row.
 - **Next:** the last fixes, then land on the orchestrator's read. Reviewer archived.
+
+## 2026-12-03 19:25Z: short-shared-edge reports (EMBEDCORNER orchestrator)
+
+- **PR 8126 at `bae7c46f6`.**
+  - **The reading:** `far_corner` in the line corner and the plane corner reads a short read edge from both ends. `leaves_line` runs from V and from V', and walls are read strictly with `wall_told`.
+  - **Results:**
+    - the winding witness goes from 14 E 3 R to 17 E 0 R;
+    - the window cut goes from 621 E 69 R to 626 E 64 R. 5 asks reach Embedded, and 15 move to a new exit, filed P0 as `a-coordinate-line-corner-of-two-lines-whose-other-is-short-is-read-by-no-corner-reading`;
+    - the tour is unchanged (82/85), with chute splitting 206 → 68;
+    - the body row is 20/20 Embedded.
+  - **Mutants:** all red but M6 (first edge at V', defended by the strict wall test) and M7 (closed E, unreachable).
+- **Held before review:** the lane waits for 8128 to land, then moves `far_corner`'s wall test onto `wall_past` (near bound, hull) and adds a bracketed-line row and an R-pokes-out row. The dual review goes out on that frozen head, which saves a delta round.
+- **Routed:** two inherited slow-set reds on main, notes left on EMBEDCONE's and EMBEDCHART's logs.
+  - EMBEDCONE: `BASE_CUT_BESIDE_THE_WRAP`, pinned refusing, reads Embedded.
+  - EMBEDCHART: the node lens "on the grid, ∪, mirrored" at Interval, pinned refusing, Holds.
