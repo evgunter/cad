@@ -2664,3 +2664,5 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The lane's tests: fast set green at three ε (main's two reds at 1e-12); slow set not re-run.
   - **Overlap noted for SPLICE:** `ScalarLanes` beside `StoresCrossing`.
   - Both reviewers were resumed to confirm.
+- 2026-12-03 — **S3c confirm (Opus): CONFIRMED-WITH-NOTES** `5cdb62d98`. Both MAJORs are fixed; all 8 mutants are still red; hosted reds are main's.
+  - **NOTE:** the new fuzz draw weakens the dominance sweep's catch of a partial Drift under-read (6/8 → 0/8 seeds red). The lane is asked for a deterministic row, or a filed issue, before the merge.
