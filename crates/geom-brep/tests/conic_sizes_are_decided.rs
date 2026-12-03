@@ -1,8 +1,9 @@
-//! **A section arm states a circle at a radius that is decided.**
-//! `geom::Circle::new` panics on a radius that is negative or not
-//! finite. A cylinder's or a sphere's own radius is decided where the
-//! surface is minted ([`geom::Radius`]); an arm that computes a radius
-//! with no finite value refuses typed first.
+//! **A section arm states a circle at a radius that is decided.** A
+//! circle holds its radius as a `geom_core::Size`. A cylinder's or a
+//! sphere's own radius is decided where the surface is minted
+//! ([`geom::Radius`]); an arm that computes a radius decides its pose
+//! first, then mints it, and a radius with no finite value refuses typed
+//! there (`SectionError::Size`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

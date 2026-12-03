@@ -1072,11 +1072,8 @@ pub struct ConicHarmonics<T> {
     ///
     /// **Every charge here reads the semi-axes through
     /// [`Conic::speed_hi`]**, which is `max(|a|, |b|)`: a stored
-    /// semi-axis is a finite length never definitely negative
-    /// (`geom::Ellipse::new`), and the reader holds the bound over an
-    /// enclosure that reaches below zero. The edge certificate's span
-    /// check reads a zero one as a collapsed length
-    /// (`CertifyError::StatedInterval`). This is
+    /// semi-axis is a `geom_core::Size`, and the reader holds the bound
+    /// over an enclosure that reaches below zero, which a size may. This is
     /// the invariant's one statement for this module's charges: these
     /// terms, the cone's reach in [`conic_cone_harmonics`] and
     /// [`conic_axis_distance_floor`]'s terms each read it.

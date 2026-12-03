@@ -1,7 +1,6 @@
 //! **A door handed a size with no finite value refuses it typed.** The
-//! blend arms and the offset doors mint circles from the size they are
-//! handed, and `geom::Circle::new` panics on a radius that is not
-//! finite.
+//! blend arms and the offset doors mint the sizes of the circles they
+//! state (`geom_core::Size`), and a size that is none refuses typed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
