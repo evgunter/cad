@@ -804,7 +804,7 @@ impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
                     })
                     .collect();
                 match splines {
-                    Some(arcs) => Ok(path.parity(&arcs, arrives_on, band)?),
+                    Some(arcs) => path.parity(&arcs, arrives_on, band),
                     None => Ok(None),
                 }
             }
@@ -1596,21 +1596,10 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
         }
     };
     let last = path.pieces.len().saturating_sub(1);
-    // Every piece against every arc, as one ladder ([`climb`],
-    // [`Answering::Any`]: a theorem, any pair at which the path says
-    // nothing leaves the path saying nothing, and its `None` answers).
-    // A pair read in band is kept, refusing only where no pair answers;
-    // every other pair flips the parity by its crossings.
-    let pairs = path.pieces.iter().enumerate().flat_map(|(i, piece)| {
-        arcs.iter()
-            .enumerate()
-            .map(move |(j, arc)| (i, piece, j, arc))
-    });
-    let mut odd = false;
-    let climbed = climb(Answering::Any, pairs, |(i, piece, j, arc)| {
-        // `None` where the path says nothing at this pair; else whether
-        // its crossings flip the parity.
-        let pair = || -> Result<Option<bool>, PathRefusal> {
+    pairs_parity(
+        &path.pieces,
+        arcs,
+        |(i, piece), (j, arc)| -> Result<Option<bool>, PathRefusal> {
             let mut flip = false;
             let arrival = i == last && arrives_on == Some(j);
             let mut readings: Vec<[Result<Sign, Indeterminate>; 5]> = Vec::with_capacity(2);
@@ -1934,8 +1923,29 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 flip = !flip;
             }
             Ok(Some(flip))
-        };
-        match pair() {
+        },
+    )
+}
+
+/// **The parity of a path's crossings, pair by pair**: every piece
+/// against every arc, as one ladder ([`climb`], [`Answering::Any`]: a
+/// theorem, any pair at which the path says nothing leaves the path
+/// saying nothing, and its `None` answers). `pair` reads one piece
+/// against one arc, each with its index: `None` where the path says
+/// nothing there, else whether its crossings flip the parity. A pair
+/// read in band is kept, refusing only where no pair answers.
+fn pairs_parity<'a, P, A>(
+    pieces: &'a [P],
+    arcs: &'a [A],
+    mut pair: impl FnMut((usize, &'a P), (usize, &'a A)) -> Result<Option<bool>, PathRefusal>,
+) -> Result<Option<bool>, PathRefusal> {
+    let pairs = pieces
+        .iter()
+        .enumerate()
+        .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
+    let mut odd = false;
+    let climbed = climb(Answering::Any, pairs, |(piece, arc)| {
+        match pair(piece, arc) {
             Ok(None) => Rung::Answers(()),
             Ok(Some(flip)) => {
                 odd ^= flip;

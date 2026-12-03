@@ -30,10 +30,11 @@
 
 use std::sync::Arc;
 
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-use super::{PieceSpan, SplineArc, charge, resolution, spline_crossings};
+use super::{
+    PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_crossings,
+};
 use crate::validate::decide;
 
 /// **The step from a place on the wall's chart to the wall's scalar**: a
@@ -239,7 +240,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
         arcs: &[SplineArc<V>],
         arrives_on: Option<usize>,
         band: Band,
-    ) -> Result<Option<bool>, Indeterminate> {
+    ) -> Result<Option<bool>, PathRefusal> {
         let mut points = Vec::with_capacity(2 * (self.pieces.len() + arcs.len()));
         for piece in &self.pieces {
             let (start, stop) = piece.ends();
@@ -250,28 +251,11 @@ impl<V: Decide<Value = V>> WallPath<V> {
         }
         let slack = resolution(&points);
         let last = self.pieces.len() - 1;
-        let pairs = self.pieces.iter().enumerate().flat_map(|(i, piece)| {
-            arcs.iter()
-                .enumerate()
-                .map(move |(j, arc)| (i, piece, j, arc))
-        });
-        let mut odd = false;
-        let climbed = climb(Answering::Any, pairs, |(i, piece, j, arc)| {
+        pairs_parity(&self.pieces, arcs, |(i, piece), (j, arc)| {
             let arrival = i == last && arrives_on == Some(j);
-            match spline_crossings(piece.spanned(), arc, arrival, slack, band) {
-                Ok(None) => Rung::Answers(()),
-                Ok(Some(crossings)) => {
-                    odd ^= crossings % 2 == 1;
-                    Rung::Passes
-                }
-                Err(diag) => Rung::kept(diag),
-            }
-        });
-        match climbed {
-            Climb::Answered { .. } => Ok(None),
-            Climb::Passed => Ok(Some(odd)),
-            Climb::Undecided(diag) => Err(diag),
-        }
+            let crossings = spline_crossings(piece.spanned(), arc, arrival, slack, band)?;
+            Ok(crossings.map(|n| n % 2 == 1))
+        })
     }
 }
 

@@ -87,6 +87,7 @@
 //! ```
 //!
 //! ```
+//! use geom_core::spline::SpanLocate;
 //! fn a_selection<T: geom_core::Decide>(x: T, y: T) -> bool {
 //!     x.without_tangent().value_channel() < y.without_tangent().value_channel()
 //! }
