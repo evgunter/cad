@@ -5,7 +5,7 @@ title: main red: off_axis_sphere_bodies_hold_within_a_small_walk holds but split
 status: open
 opened: 2026-12-03
 priority: P1
-cost: S
+cost: M
 ---
 
 Found by EMBEDCHART's `embedchart/sphere-corner` fix pass (PR 8049),
