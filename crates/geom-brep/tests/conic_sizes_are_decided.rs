@@ -151,7 +151,13 @@ fn a_plane_sphere_circle_past_the_float_range_refuses_at_interval() {
 ///   radius overflows;
 /// - an axis-normal torus whose `R + r` passes `MAX`
 ///   (`plane_torus_read`): its tilt lever overflows first, so the pose
-///   escalates (`pt_axis_normal` on poison) before any radius is read.
+///   escalates (`pt_axis_normal` on poison) before any radius is read;
+/// - audit #17, a crossing parallel of the torus (`crossing_parallels`,
+///   `Ring::parallel`): a sphere coaxial with that torus, crossing its
+///   tube at `1.5e308`, escalates its tube pose
+///   (`st_coaxial_tube_floor` on a margin of no number) before any
+///   crossing is read, so the crossing's mint (`SectionError::Size`)
+///   stays the backstop.
 ///
 /// `cone_cylinder_section`, `gap::Core::of` and `winds`' core channel
 /// read a witness's size and mint nothing: they close by type.
@@ -223,5 +229,20 @@ fn the_audits_open_sites_refuse_past_the_range() {
     assert!(
         matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pt_axis_normal")),
         "a torus past the range escalates its pose: {got:?}"
+    );
+    // Audit #17, `Ring::parallel` at a crossing: a sphere coaxial with
+    // the torus, crossing its tube, at the top of the range. Whether the
+    // sphere crosses the tube is read first, over squares past the range,
+    // so the pose escalates on a margin of no number
+    // (`st_coaxial_tube_floor`), and no crossing parallel is minted.
+    let ball = sphere(0.0, 1.5e308);
+    let got = geom_brep::pair_section(&ball, &torus, None, None::<geom_core::NoLane>, band());
+    assert!(
+        matches!(
+            &got,
+            Err(SectionError::Escalated(d))
+                if d.predicate == Some("st_coaxial_tube_floor") && d.margin.is_invalid()
+        ),
+        "a coaxial sphere crossing a torus past the range escalates its pose: {got:?}"
     );
 }

@@ -3365,7 +3365,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
     let old = curve.carrier();
     let description = curve.description().clone();
     untilted(edge, &description)?;
-    if let Some((carrier, delta)) = carried_alike(old, (t0, t1), (a, b), band, tol)? {
+    if let Some((carrier, delta)) = carried_alike(edge, old, (t0, t1), (a, b), band, tol)? {
         // Both charts move, so an image in either has slid within it and
         // is derived afresh from the moved carrier; a declaration rides
         // the edge's own rigid shift.
@@ -3456,6 +3456,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
 fn carried_alike<T: Decide>(
+    edge: EdgeKey,
     old: &Curve3<T>,
     (t0, t1): (T, T),
     (a, b): (&MovedChart<'_, T>, &MovedChart<'_, T>),
@@ -3472,12 +3473,17 @@ fn carried_alike<T: Decide>(
     }
     let mid = old.mid_point(t0, t1);
     let transport = |c: &MovedChart<'_, T>| {
-        // A side whose circle collapses, or grows past the range, has no
-        // image, as a side with no lane has none.
+        // A side whose circle collapses has no image, as a side with no
+        // lane has none: the section reads the collapse. A side whose
+        // circle grows past the range refuses, a limit (DESIGN `[sizes]`
+        // Q6): the moved surfaces' section holds the same circle, so no
+        // other witness has it.
         match transport_curve(&c.old_surface, c.nappe, c.d, old, mid, band) {
             Ok(image) => Ok(image),
-            Err(Unmoved::Collapses | Unmoved::Beyond(_)) => Ok(None),
-            Err(Unmoved::Escalated(source)) => Err(ReplaceFaceError::Escalated { source }),
+            Err(Unmoved::Collapses) => Ok(None),
+            Err(refused @ (Unmoved::Beyond(_) | Unmoved::Escalated(_))) => {
+                Err(refused.refused(edge, c.d))
+            }
         }
     };
     // A side with no image is no witness, whatever the other side read

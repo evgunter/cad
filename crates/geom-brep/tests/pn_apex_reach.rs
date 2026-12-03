@@ -182,6 +182,20 @@ impl Pose {
 
     /// The worst distance of a served conic from the plane and from the
     /// double cone, and its farthest point from the apex.
+    /// The closed form of a tilted section's major axis: its half-length
+    /// and its midpoint. Its ends are where the two generators in the
+    /// plane of the axis and the plane's normal meet the plane, each at
+    /// `apex + g·(−gap/(g·n))`, whichever nappe it lies on.
+    fn major_axis(&self) -> (f64, Point3<f64>) {
+        let (axis, n) = (self.axis, self.normal);
+        let m = (n - axis * n.dot(axis)).normalize();
+        let gap = self.realized_gap();
+        let (sin, cos) = self.alpha.sin_cos();
+        let end = |g: Vec3<f64>| self.apex + g * (-gap / g.dot(n));
+        let (a, b) = (end(axis * cos + m * sin), end(axis * cos - m * sin));
+        ((a - b).norm() / 2.0, a + (b - a) * 0.5)
+    }
+
     fn residuals(&self, c: &Curve3<f64>) -> (f64, f64, f64) {
         let gap = self.realized_gap();
         let mut worst = (0.0_f64, 0.0_f64, 0.0_f64);
@@ -686,6 +700,22 @@ fn a_bound_just_past_the_band_is_the_section() {
                     "{label}: served {on_plane:e} off the plane, {on_cone:e} off the cone, \
                      reaching {far:e} beside the oracle's {reach:e}"
                 );
+                // The major axis, against its closed form: its ends are
+                // where the two generators in the plane of the axis and
+                // the normal meet the plane, `apex + g·(−gap/(g·n))`.
+                let Curve3::Ellipse(ellipse) = c else {
+                    panic!("{label}: an ellipse, got {c:?}")
+                };
+                let (major, centre) = pose.major_axis();
+                let (semi, held) = (
+                    ellipse.semi_u().max(ellipse.semi_v()),
+                    ellipse.frame().origin(),
+                );
+                assert!(
+                    (semi - major).abs() < 1e-6 * major && (held - centre).norm() < 1e-6 * major,
+                    "{label}: the semi-major {semi:e} about {held:?}, beside the closed form's \
+                     {major:e} about {centre:?}"
+                );
             }
             Apex::Pair | Apex::Tangent => {
                 let conic = if apex == Apex::Pair {
@@ -1053,5 +1083,62 @@ fn apex_outcomes_agree_with_the_oracle() {
         contradictions.len(),
         fuzz::replay(),
         contradictions[0]
+    );
+}
+
+/// The section of the cone `upright(alpha, ·, ·)` at the origin with the
+/// plane of unit normal `n` whose stored origin stands at `far` from
+/// the apex, along `along` in the plane: `(apex − origin)·n` is exactly
+/// zero by construction, and its rounding (`2.5ε` per term of
+/// `|apex − origin|·|n|`) is past the band.
+fn through_the_apex_from_afar(
+    alpha: f64,
+    n: Vec3<f64>,
+    along: Vec3<f64>,
+    far: f64,
+) -> Result<PlaneConeSection<f64>, SectionError> {
+    let pose = upright(alpha, 0.0, 0.0);
+    let origin = Point3::origin() + along * far;
+    let u = (along - n * along.dot(n)).normalize();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(origin, n, u),
+    };
+    let cone = pose.cone();
+    plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band())
+}
+
+/// **A plane through the apex exactly, its section's start past the band
+/// for its stored origin's rounding, is the apex** (the `Zero` arms of
+/// the section's radius mints): the gap reads zero, `pn_apex_on_plane`,
+/// and the rounding of a far origin carries the apex outcome's bound past
+/// the band, so the gate passes it on. The circle's radius `|t|·tan α`
+/// and the ellipse's semi-axes, each the gap times a factor, are then
+/// exactly zero, which the mint refuses as zero and the section tells as
+/// the apex (`PlaneConeSection::ApexPoint`). The axis-normal plane leans
+/// `2⁻⁴⁰` (read as normal), its origin `(2⁸⁰, 0, −2⁴⁰)` away; the tilted
+/// one is `(0.6, 0, 0.8)`, its origin `2⁴⁰·(0.8, 0, −0.6)` away, cut
+/// across a `π/6` cone, an ellipse. Red with either zero told as a size.
+#[test]
+fn a_plane_through_the_apex_from_afar_is_the_apex() {
+    let lean = 2.0_f64.powi(-40);
+    let normal = through_the_apex_from_afar(
+        core::f64::consts::FRAC_PI_4,
+        Vec3::new(lean, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, -lean),
+        2.0_f64.powi(80),
+    );
+    assert!(
+        matches!(normal, Ok(PlaneConeSection::ApexPoint(p)) if p.distance(Point3::origin()) == 0.0),
+        "the axis-normal plane through the apex: {normal:?}"
+    );
+    let tilted = through_the_apex_from_afar(
+        core::f64::consts::FRAC_PI_6,
+        Vec3::new(0.6, 0.0, 0.8),
+        Vec3::new(0.8, 0.0, -0.6),
+        2.0_f64.powi(40),
+    );
+    assert!(
+        matches!(tilted, Ok(PlaneConeSection::ApexPoint(p)) if p.distance(Point3::origin()) == 0.0),
+        "the tilted plane through the apex: {tilted:?}"
     );
 }

@@ -458,3 +458,58 @@ fn the_dome_moved_past_the_float_range_escalates_at_interval() {
         }
     }
 }
+
+/// **A circle between two moving charts whose one side's image is past
+/// the range refuses as one** (`carried_alike`): the domed vessel's wall
+/// and dome moved together by `d` near `MAX` carry the joint circle each
+/// by its own action. The wall's `r + d` is a length, but the dome's
+/// homothety `(R + d)/R` at `R = ½` overflows, so the dome side's moved
+/// radius is no size, `MovedCircleBeyondRange` (a limit, DESIGN `[sizes]`
+/// Q6), and the edge is not handed to the section as if that side had
+/// no image. A move of `1` plans the circle: the control.
+///
+/// Mutant: the `Beyond` arm folded into "no image" (`Ok(None)`) reads
+/// red here.
+#[test]
+fn a_joint_circle_moved_past_the_range_on_one_side_refuses() {
+    let body = crate::common::shell_operands::domed_vessel(0.5, 1.0);
+    let wall: Vec<FaceKey> = body
+        .faces()
+        .map(|(k, _)| k)
+        .filter(|&k| matches!(body.face_surface(k), Ok(Surface::Cylinder { .. })))
+        .collect();
+    let dome = sphere_faces(&body);
+    assert!(wall.len() == 1 && dome.len() == 1, "one wall, one dome");
+    let joint = |d: f64| {
+        let moves: [(&[FaceKey], f64); 2] = [(&wall, d), (&dome, d)];
+        topo::offset_charts_edge_plans_for_tests(&body, &moves, Tol::witness())
+            .into_iter()
+            .filter(|(edge, _)| {
+                let halves = body.get_edge(*edge).expect("the edge resolves");
+                let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
+                    .into_iter()
+                    .filter_map(|he| body.face_of_half_edge(he))
+                    .collect();
+                sides.contains(&wall[0]) && sides.contains(&dome[0])
+            })
+            .map(|(_, plan)| plan)
+            .collect::<Vec<_>>()
+    };
+    let far = joint(f64::MAX);
+    assert!(
+        !far.is_empty()
+            && far.iter().all(|plan| matches!(
+                plan,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
+            )),
+        "the joint past the range on the dome's side: {far:?}"
+    );
+    let near = joint(1.0);
+    assert!(
+        !near.is_empty() && near.iter().all(|plan| matches!(plan, Ok(None))),
+        "the joint moved by one plans: {near:?}"
+    );
+}

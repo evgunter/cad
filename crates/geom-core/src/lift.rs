@@ -1,7 +1,9 @@
 //! **A scalar lift that keeps what a witness holds** (DESIGN `[sizes]`):
-//! the same real number at another scalar, so a [`Size`](crate::Size)
-//! lifted is a size, and a sign decided on a band is decided the same
-//! on the lifted value.
+//! a [`Size`](crate::Size) lifted is a size, and a sign decided on a band
+//! is decided the same on the lifted value. A [`Lift`] carries the value
+//! itself to another scalar; a [`TryLift`] answers with an image of its
+//! own, where it has one, and each implementation says what that image
+//! is.
 //!
 //! [`Lift`] is sealed: its implementations are the lifts below and no
 //! closure, so a holder of a size or of a decided witness can cross
@@ -129,9 +131,15 @@ impl sealed::Sealed for CertifiedPoint {}
 
 /// **A bracket's lower end, where it holds the bracket's side of
 /// zero**: the stored `f64` of a point, and the lower end of a bracket
-/// that does not straddle zero. A bracket across zero has none, so a
-/// size, positive at its upper end, crosses only as a size, and a sign
-/// decided on the bracket is the image's sign.
+/// that does not straddle zero. A bracket across zero has none, and nor
+/// does one that reaches zero from above, `[0, h]` with `h > 0`, so a
+/// size, positive at its upper end, crosses only as a size: its image
+/// is positive. A bracket at or below zero, `[l, 0]` or `[l, h]` with
+/// `h ≤ 0`, answers its lower end `l`, on the bracket's own side: zero
+/// for `[0, 0]`, negative for `[−3, 0]`, so a sign decided not positive
+/// on the bracket is the image's too, and the bracket `[−3, 0]`, which
+/// the mint refuses as zero, crosses as a negative number, which it
+/// refuses as negative.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LowerEnd;
 
@@ -182,10 +190,9 @@ impl<T, U, F: Fn(T) -> U> Lift<T, U> for Stated<F> {
 }
 
 /// **A test's own fallible map as a lift**: [`Stated`]'s twin for
-/// [`TryLift`]. No sealed fallible lift lands a value off its type's
-/// range ([`CertifiedPoint`] answers only on a point the value already
-/// held), so this is the one way a row reaches the mint a `try_lifted`
-/// re-reads its image by.
+/// [`TryLift`]: the one way a row hands a `try_lifted` an image the
+/// row chooses, such as one off its type's range, to reach the mint
+/// that re-reads it.
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug)]
 pub struct StatedTry<F>(pub F);
@@ -222,6 +229,15 @@ mod tests {
             "negative"
         );
         assert_eq!(lo(Interval::from_bounds(-1.0, 2.0)), None, "across zero");
+        // A bracket touching zero: from above it has no image, a point
+        // at zero is zero, and from below it answers its negative end.
+        assert_eq!(lo(Interval::from_bounds(0.0, 2.0)), None, "from zero up");
+        assert_eq!(lo(Interval::from_f64(0.0)), Some(0.0), "zero");
+        assert_eq!(
+            lo(Interval::from_bounds(-3.0, 0.0)),
+            Some(-3.0),
+            "up to zero"
+        );
         let straddle = Size::new(Interval::from_bounds(-1.0, 2.0)).unwrap();
         assert!(
             straddle.try_lifted(&LowerEnd).is_none(),

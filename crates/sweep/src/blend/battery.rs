@@ -3794,16 +3794,11 @@ mod coaxial_spine_rows {
                         "r = {r}: the chart at ({u}, {v}) moved by {gap}"
                     );
                 }
-                // Each trimline, the signed circle's parametrisation at a
-                // positive radius.
+                // Each trimline, the signed circle's parametrisation (its
+                // radius a size by type).
                 for trim in [&link.blend.trim_a, &link.blend.trim_b] {
                     let c = circle(trim);
                     let trim = Curve3::Circle(c);
-                    assert!(
-                        c.radius() > 0.0,
-                        "r = {r}: a trimline's radius, {}",
-                        c.radius()
-                    );
                     // The contact: where the circle crosses the rim's
                     // sheet, at the ball's radius from its centre.
                     let at = |x: f64| ((c.frame().origin() + radial * x) - ball).norm() - r;

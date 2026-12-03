@@ -2658,8 +2658,12 @@ pub fn plane_cone_section<T: Decide>(
     {
         // The cone's own frame at the circle's centre: held, so nothing
         // is decided or re-squared. The radius is a magnitude times the
-        // aperture rows' decided tangent, zero only where the plane holds
-        // the apex exactly (`t = 0`): the section is then the apex.
+        // aperture rows' decided tangent, zero where the plane holds the
+        // apex exactly (`t = 0`) or the product underflows: the section
+        // is then the apex. The apex gate above passes such a plane on
+        // where the rounding of its stored origin carries the apex
+        // outcome's bound past the band (`pn_apex_reach`'s
+        // `a_plane_through_the_apex_from_afar_is_the_apex`).
         true => match Size::new(rim_r) {
             Ok(radius) => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
                 geom::Circle::new(carrier_frame.with_origin(apex + a * t), radius),
@@ -2695,8 +2699,11 @@ pub fn plane_cone_section<T: Decide>(
                     let toward = u_major * (T::zero() - delta_sigma.unit_sign());
                     // `pn_conic_type` decided the tilt short of the
                     // generators, so both semi-axes are the apex's gap
-                    // times a positive factor: zero only where the plane
-                    // holds the apex exactly, whose section is the apex.
+                    // times a positive factor: zero where the plane holds
+                    // the apex exactly, or where the product underflows,
+                    // whose section is the apex. The apex gate passes the
+                    // first on where its origin's rounding is past the
+                    // band, as for the circle above.
                     let size = |x: T, what| match Size::new(x) {
                         Ok(size) => Ok(Some(size)),
                         Err(SizeRefusal::Zero { .. }) => Ok(None),
