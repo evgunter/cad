@@ -24,3 +24,9 @@ Never merged. Harness: shared-walls' `MEASUREMENT ONLY` commits
 - `walk-*.txt`: `demos/tour` `embed_walk`, release. One binary with the
   conic floor's old reading behind `PC_MUT=M0` (`before`), unset
   (`after`).
+- `cost-*`: the fix pass's cost measurement, the eleven census tests,
+  `PC_COUNT=1 TMP_GATE=1`, 4 threads, one binary (this branch's
+  `PC_MUT` switches): `M0b` main's floor (no walk; its time is the clean
+  re-run, `cost-status2`), `none` the fix (ellipse, spiric, spline
+  walked), `CIRC` circles walked too. `*.walks`: the last count of
+  walks, pieces visited and walks that ran out of budget.
