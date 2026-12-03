@@ -616,8 +616,11 @@ mod tests {
         // spindle are sheets' data.
         let sheet = |major_radius, minor_radius| Surface::Spindle {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            major_radius,
-            minor_radius,
+            sheet: geom::SpindleSheet::fixture(
+                major_radius,
+                minor_radius,
+                geom_core::Tol::witness(),
+            ),
         };
         assert_eq!(about(torus(2.0, 0.5)), (0.5, 0.5), "a ring torus");
         assert_eq!(about(sheet(0.5, 0.5)), (0.5, 0.5), "a horn sheet");

@@ -178,8 +178,7 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
     assert_eq!(inf(&torus(3.0, 1.0), -1.0, 1.0), 2.0, "a ring torus");
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 1.0,
-        minor_radius: 3.0,
+        sheet: geom::SpindleSheet::fixture(1.0, 3.0, geom_core::Tol::witness()),
     };
     assert_eq!(
         inf(&sheet, -1.0, 1.0),
