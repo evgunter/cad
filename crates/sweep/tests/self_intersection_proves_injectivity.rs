@@ -102,6 +102,7 @@ trait Scalar:
     + CertifiedBounds
     + topo::CertifiedPolicy
     + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+    + topo::validate::ConstructionFacts
 {
 }
 impl<
@@ -109,7 +110,8 @@ impl<
         + Bounds
         + CertifiedBounds
         + topo::CertifiedPolicy
-        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>
+        + topo::validate::ConstructionFacts,
 > Scalar for T
 {
 }

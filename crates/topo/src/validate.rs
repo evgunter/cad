@@ -6576,55 +6576,78 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
 }
 
 /// **Tier 3's facts on construction state the merge alone separates
-/// from a body at rest**: [`geometric`]'s, where the battery's one
-/// finding is check 12 naming exactly `glued`, the edges the merge
-/// kills, a `MergeableFacesAtRest` at each. Check 12 runs last and reads
-/// no entity's fact, so the facts the battery kept are whole. For a row
-/// that asks the embedding question of a body split by hand (a seam cut
-/// across one surface), which no door builds and tier 3 refuses at rest.
-///
-/// # Errors
-///
-/// The battery's findings, where any is not check 12 at an edge of
-/// `glued`, or `glued` names an edge no finding names.
+/// from a body at rest**, at the scalars a row builds such a body at
+/// (`f64`, `Interval` and `Sym<Interval>`; one impl per scalar, so no bound names a
+/// bracket): [`geometric`]'s, where the battery's one finding is check
+/// 12 at exactly the edges the merge kills
+/// ([`crate::test_support::glued_edges`]), a `MergeableFacesAtRest` at
+/// each. Check 12 runs last and reads no entity's fact, so the facts the
+/// battery kept are whole. For a row that asks the embedding question
+/// of a body split by hand (a seam cut across one surface), which no
+/// door builds and tier 3 refuses at rest.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn geometric_but_mergeable_at<
-    'b,
-    T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
->(
-    body: &'b Body<T>,
-    tol: Tol,
-    glued: &[crate::EdgeKey],
-) -> Result<crate::Geometric<'b, T>, Vec<ValidationError>> {
-    validate_closed(body)?;
-    let band = Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
-    crate::session_box::in_session_box(body, band).map_err(|e| vec![e])?;
-    let mut marks = slotmap::SecondaryMap::new();
-    let mut facts = crate::Tier3Facts::default();
-    let (errors, _) = tier3_local_checks_marked(
-        body,
-        &mut marks,
-        &mut facts,
-        tol,
-        PlusVCheck::NotMade,
-        <T as crate::props::AtRestPolicy>::offset_fit_lane(),
-    );
-    let mut at: Vec<crate::EdgeKey> = errors
-        .iter()
-        .filter_map(|e| match e {
-            ValidationError::MergeableFacesAtRest { edge, .. } => Some(*edge),
-            _ => None,
-        })
-        .collect();
-    let mut want = glued.to_vec();
-    at.sort();
-    want.sort();
-    if at.len() == errors.len() && at == want {
-        Ok(crate::Geometric::new(body, std::sync::Arc::new(facts)))
-    } else {
-        Err(errors)
-    }
+pub trait ConstructionFacts: geom_core::Real {
+    /// The facts, as above.
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where any is not check 12 at an edge the
+    /// merge kills, or the merge kills an edge no finding names.
+    fn geometric_but_mergeable(
+        body: &Body<Self>,
+        tol: Tol,
+    ) -> Result<crate::Geometric<'_, Self>, Vec<ValidationError>>;
 }
+
+/// [`ConstructionFacts`] at each scalar it names.
+#[cfg(any(test, feature = "test-support"))]
+macro_rules! construction_facts {
+    ($($t:ty),*) => {$(
+        impl ConstructionFacts for $t {
+            fn geometric_but_mergeable(
+                body: &Body<$t>,
+                tol: Tol,
+            ) -> Result<crate::Geometric<'_, $t>, Vec<ValidationError>> {
+                validate_closed(body)?;
+                let band =
+                    Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
+                crate::session_box::in_session_box(body, band).map_err(|e| vec![e])?;
+                let mut marks = slotmap::SecondaryMap::new();
+                let mut facts = crate::Tier3Facts::default();
+                let (errors, _) = tier3_local_checks_marked(
+                    body,
+                    &mut marks,
+                    &mut facts,
+                    tol,
+                    PlusVCheck::NotMade,
+                    <$t as crate::props::AtRestPolicy>::offset_fit_lane(),
+                );
+                let mut at: Vec<crate::EdgeKey> = errors
+                    .iter()
+                    .filter_map(|e| match e {
+                        ValidationError::MergeableFacesAtRest { edge, .. } => Some(*edge),
+                        _ => None,
+                    })
+                    .collect();
+                let mut want = crate::test_support::glued_edges(body, tol);
+                at.sort();
+                want.sort();
+                if at.len() == errors.len() && at == want {
+                    Ok(crate::Geometric::new(body, std::sync::Arc::new(facts)))
+                } else {
+                    Err(errors)
+                }
+            }
+        }
+    )*};
+}
+
+#[cfg(any(test, feature = "test-support"))]
+construction_facts!(
+    f64,
+    geom_core::Interval,
+    geom_core::Sym<geom_core::Interval>
+);
 
 /// **[`validate_geometric`] holding no certified lane** — the whole
 /// twelve-check battery at every [`crate::AtRestPolicy`] scalar with a

@@ -1014,19 +1014,18 @@ pub mod test_support {
     /// ([`crate::geometric`]'s, on construction state): `body`'s battery
     /// refuses it for check 12 at exactly the edges the merge kills
     /// ([`glued_edges`]) and for nothing else, and the facts it kept are
-    /// handed back. For a row that asks the embedding question of a body
-    /// split by hand across one surface.
+    /// handed back ([`crate::validate::ConstructionFacts`]). For a row
+    /// that asks the embedding question of a body split by hand across
+    /// one surface.
     ///
     /// # Errors
     ///
     /// The battery's findings, where any other refuses `body`.
-    pub fn geometric_but_mergeable<
-        T: geom_core::Decide + geom_core::Bounds + crate::AtRestPolicy,
-    >(
+    pub fn geometric_but_mergeable<T: crate::validate::ConstructionFacts>(
         body: &Body<T>,
         tol: geom_core::Tol,
     ) -> Result<crate::Geometric<'_, T>, Vec<crate::ValidationError>> {
-        crate::validate::geometric_but_mergeable_at(body, tol, &glued_edges(body, tol))
+        T::geometric_but_mergeable(body, tol)
     }
 
     /// **`body` with its rows completed**, the finish's first act
