@@ -60,8 +60,8 @@ fn steep(ratio: f64) -> Steep {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            a,
-            1.0,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(1.0),
         )),
         a,
     }

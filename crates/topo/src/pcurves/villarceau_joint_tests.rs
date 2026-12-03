@@ -37,7 +37,7 @@ fn a_whole_turn_decides_one_period_on_each_channel() {
                     let carrier = geom::Curve3::circle(
                         center + d * r,
                         d.cross(lean) * traversal,
-                        big,
+                        geom_core::Size::fixture(big),
                         d * psi.cos() + lean * psi.sin(),
                     );
                     let (t0, t1) = (0.3, 0.3 + TAU);

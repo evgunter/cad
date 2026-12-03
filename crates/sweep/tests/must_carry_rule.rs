@@ -610,7 +610,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
     let arc = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        MERIDIAN_R,
+        geom_core::Size::fixture(MERIDIAN_R),
         Vec3::new(1.0, 0.0, 0.0),
     );
     assert!(

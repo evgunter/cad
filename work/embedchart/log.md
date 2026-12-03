@@ -425,3 +425,18 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   against its pin; added to the nodes-union trace lane's scope.
 - both-shared (8129) still in dual review; lens-pencil working.
 - 2026-12-03 — (`embedchart/nodes-union-repin`) The cross's union mirrored on the grid now holds at `Interval`, a true certificate, and is re-pinned. PR 8075's ellipse piece walk lets `cell_region` place the cells past the seam-crossing vertex `Outside`, clearing the four symmetric vertex-alone wall pairs in every on-grid pose. `a-crosss-cap-and-wall-refuse-across-their-rim-at-interval` stays open on its seven other legs, re-measured. Also re-pinned: the cone cut beside the wrap, `Embedded` by the same floor through `departure`'s carrier arm (EMBEDCONE's row closed).
+
+## 2026-12-03 21:00Z
+
+- both-shared (8129): both Opus reviews APPROVE-WITH-FIXES, no false
+  certificate. Fix pass briefed: slope-hull row (M-hull survives), pin the
+  pencil row's locus, rows or comments for the both-arm's three guards,
+  un-mask the nodes row's lens legs, one helper for first_order/lens and
+  for the periodic scope, `unsigned_against` doc and scope, Corner enum,
+  `anchor`/`named_cell` at two shared edges, PR-body corrections.
+- nodes-union trace: ∪ leg Holds and `a_cone_cut_out_through_its_base…`
+  (BASE_CUT_BESIDE_THE_WRAP) both traced SOUND (8075's ellipse piece walk
+  clears the cells; oracle and walk-off mutant). Re-pin PR coming on
+  `embedchart/nodes-union-repin`; EMBEDCONE's beside-the-wrap row gets the
+  evidence appended, its status left to EMBEDCONE.
+- vertex-curves (8138): reviewer A done, B running.

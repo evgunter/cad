@@ -61,7 +61,7 @@ impl Pose {
                 T::from_f64(self.c[2]),
             ),
             v(self.n),
-            T::from_f64(self.rho),
+            geom_core::Size::fixture(T::from_f64(self.rho)),
             v(self.u),
         )
     }

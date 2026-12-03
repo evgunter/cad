@@ -608,3 +608,20 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - EMBEDCHART: the node lens "on the grid, ∪, mirrored" at Interval, pinned refusing, Holds.
 
 - 2026-12-03 — **Seam note from EMBEDCHART.** Since PR 8075 (`embedcorner/past-corner`), `sweep::all self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses` (slow set) is red on main: its ∪, mirrored, at `Interval` leg Holds against a pin of refusing away from the nodes (found by EMBEDCHART's PR 8129; row `work/green/main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner.md`). EMBEDCHART's trace lane `embedchart/nodes-union-trace` is checking whether the new certificate is sound; if it is not, it files the defect here against 8075's reading.
+
+## 2026-12-03 19:55Z: wall-strict landed (EMBEDCORNER orchestrator)
+
+- **PR 8128 merged at `50f8bebdc0`**, from head `793ca591a2`.
+- **Last fixes:**
+  - `placed_line` is one home for an edge use's placed line, with the certified check. It replaces four derivations: the clip loop, `beside_line`, `face_extent`, and the line corner's own placement, which also lacked the check.
+  - `hull_of` replaces both hull closures.
+  - The sweep's site list is complete.
+  - The unguarded-measurement comment sits at both wall checks.
+- **Behaviour changes, stated in the PR:**
+  - The line corner refuses an uncertified placed line (`Local`).
+  - Where both side and sheet fail, it now gives `Local` where it gave `Structural`.
+  - `face_extent` skips an uncertified line. Its doc already excluded such lines from the check, so the code now matches its contract; the extent falls back to the stored lift, as documented.
+  - The orchestrator read these and judged them safe without another review.
+- **CI run 47185850862:** red only on the cone-legs row.
+- The unit row closed in the PR. Lane archived.
+- **Next:** short-shared-edge merges main, moves onto `wall_past`, and freezes for its dual review.

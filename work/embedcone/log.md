@@ -13,3 +13,12 @@ For EMBEDCONE. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pull
 - **Yours to judge:** either the pin is stale (some landed reading now certifies it, and the row can close), or main certifies a body it should not.
 - EMBEDCORNER leaves the pin as main has it.
 - 2026-12-03 — (`embedchart/nodes-union-repin`) Closed `a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`: PR 8075's ellipse piece walk reads it (the wall cell at the wrap vertex is clear of the section arc, and the base's carrier signs the wall). Traced sound, and re-pinned `Embedded` in the line-corner row.
+
+## 2026-12-03 21:00Z — seam note from EMBEDCHART
+
+EMBEDCHART's nodes-union trace found `a_cone_cut_out_through_its_base…`
+reads Embedded on main since 8075 (BASE_CUT_BESIDE_THE_WRAP, all 8 legs),
+and traced it sound. Its re-pin PR (`embedchart/nodes-union-repin`)
+appends the evidence to
+`a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`
+and leaves that row's status to EMBEDCONE; it reads ready to close.

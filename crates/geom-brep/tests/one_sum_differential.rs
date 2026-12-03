@@ -185,7 +185,8 @@ fn one_sum_differential() {
                 // A tangency's truth: the plane's stand-off from the
                 // tube's crest circle on its side, what flips it.
                 Ok(PlaneTorusSection::TangentCircle(_)) => {
-                    let crest = Curve3::circle(c + a * (sign * r), a, big, x);
+                    let crest =
+                        Curve3::circle(c + a * (sign * r), a, geom_core::Size::fixture(big), x);
                     let t = circle_pts(&crest, 720)
                         .into_iter()
                         .map(|p| d_plane(p, q, nrm))
