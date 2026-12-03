@@ -40,3 +40,18 @@ both times. No verdict moved. Seven bodies certify with fewer splits:
 `mutants.log`: each mutant applied alone, `topo --lib` `injective::`
 rows run (the second block re-runs M2L and M5L after the ruling row's
 parallel case was added).
+
+## Frozen head (`a76bfb7b5`, main `50f8bebdc0` with wall-strict merged)
+
+Merged in as `429768447`. Before and after are on that one tree; the
+before is taken with `TMP_NO_FAR`, which makes `far_corner` return
+`None`. Records under `measure/short-shared-edge/frozen/`.
+
+| witness | before (`TMP_NO_FAR`) | after |
+|---|---|---|
+| winding `a_band_narrower_…` | 14 E 3 R | 17 E 0 R |
+| window `a_cut_clear_…` | 621 E 69 R | 626 E 64 R, the same 20 asks moving as above |
+
+`frozen/mutants.log`: the mutant table re-run on the frozen head, with
+`wall_past`'s far bound (MA), non-strict (MS), and the line corner's
+walls over the cell alone (MB).
