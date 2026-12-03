@@ -2703,3 +2703,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - B, a `T::Value → T` door: a new re-entry door against DL5.3 and the from-f64 gate, which is Ev's call.
     - A (the reader inside `Place::decide`, with seal decisions) and C (port to the value channel) are deferred. They are filed as a design fork for designers after the Fable reset on 12-06, per the user's hold on tricky design work.
   - One reviewer will confirm the merge and D before the merge.
+- 2026-12-03 03:55 — **U4d × 8039: D's condition tripped.** 7920's `the_spline_count_reads_a_joined_end_through_the_trim` (a spline-composite searched root, "across" case) goes from one pierce to `Unbuilt` under D.
+  - **Ruled A:** read a Proposed root's run inside `Place::decide`, encoding `read_run`'s outcome into T-free sealed selections. This applies ruling C as designed (the door is for decide-only readers), not a new design. The stop condition: if the outcome cannot be encoded without a T or a topo-side `Selection`, it is a real fork and waits for designers after 12-06.
+  - **Rejected:**
+    - D′ (searched roots keep 7920's own-place reading): it brings back the reading 8039 retired as unsound, trading a typed refusal for a possibly wrong answer.
+    - D with the row changed: it weakens a row.
+  - The time-bar row is main's, filed by the lane.
