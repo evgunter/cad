@@ -143,7 +143,7 @@ fn slot(a: f64, rr: f64) -> Outline {
     ])
 }
 
-fn regular(n: usize, circ: f64, rr: f64) -> Outline {
+pub(crate) fn regular(n: usize, circ: f64, rr: f64) -> Outline {
     let poly: Vec<P> = (0..n)
         .map(|i| {
             let a = 2.0 * PI * (i as f64) / (n as f64) - PI / 2.0;

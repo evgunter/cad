@@ -2,11 +2,11 @@
 id: a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth
 kind: issue
 title: a cell holding a vertex where two boundary edges of one face meet tangent (a zero-angle corner, or a lens whose two vertices sit at one contact) is read by no presentation, so the walk splits it to the floor and refuses Local
-status: parked
+status: dispatched
 opened: 2026-12-02
 priority: P0
 cost: H
-blocked_on: [tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact]
+branch: embedcorner/second-order-arm
 ---
 
 ## Decided (PR 8059, Ev, 2026-12-03)
