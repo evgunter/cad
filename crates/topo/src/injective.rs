@@ -1438,6 +1438,9 @@ fn tied_apart(
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
+    if std::env::var_os("TMP_TIED").is_some() {
+        eprintln!("TMPTIED-ENTER {v:?} {:?}/{:?} ties={}", x.face, y.face, x.boundary.facts.as_ref().and_then(|f| f.ties.get(&v)).map_or(0, Vec::len));
+    }
     let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
     let Some((tie, toward)) = x
         .boundary
@@ -1466,13 +1469,9 @@ fn tied_apart(
         n: tie.ray.cross(tie.across),
         q,
     };
-    if std::env::var_os("TMP_TIED").is_some() {
-        let all: Vec<_> = x.boundary.facts.as_ref().and_then(|f| f.ties.get(&v)).into_iter().flatten().map(|t| (t.edges, vmid(t.ray), vmid(t.across))).collect();
-        eprintln!("TMPTIED-PSI {v:?} n={:?} toward={toward} ties={all:?} xedges={:?} yedges={:?}", vmid(tie.ray.cross(tie.across)), x.boundary.edges.iter().filter(|e| e.ends.contains(&v)).map(|e| e.key).collect::<Vec<_>>(), y.boundary.edges.iter().filter(|e| e.ends.contains(&v)).map(|e| e.key).collect::<Vec<_>>());
-    }
     let (tx, ty) = (tied_side(&psi, qx, v, tie, band), tied_side(&psi, qy, v, tie, band));
     if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED {v:?} {:?}/{:?} zx={} zy={} x={tx:?} y={ty:?} arm={:?}", x.face, y.face, qx.zero_kind(), qy.zero_kind(), tie.arm.length());
+        eprintln!("TMPTIED {v:?} {:?}/{:?} rx={:?} ry={:?} x={tx:?} y={ty:?}", x.face, y.face, qx.x, qx.y, qy.x, qy.y);
     }
     let (Some((sx, lx, hx)), Some((sy, ly, hy))) = (tx, ty) else {
         return false;
@@ -1515,19 +1514,12 @@ fn tied_side(
         };
         on_side(psi, p, x, y).is_some_and(|z| is_zero(z, band))
     };
-    if std::env::var_os("TMP_TIED").is_some() {
-        let val = |side: Side| { let b = p.bound(side); let (x, y) = match side.axis() { Axis::U => ((b, b), p.y), Axis::V => (p.x, (b, b)) }; on_side(psi, p, x, y) };
-        eprintln!("TMPTIED-SIDE s={:?} t={:?}", val(s), val(t));
-    }
     let side = match (on(s), on(t)) {
         (true, false) => s,
         (false, true) => t,
         _ => return None,
     };
     let f = p.leaving(side);
-    if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED-DEP {:?}", psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()));
-    }
     let Some(Departs::At(sign, _)) =
         departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
     else {
@@ -1536,15 +1528,9 @@ fn tied_side(
     let (r, a) = (tie.ray, tie.across);
     let (g1, g2) = p.side_twice(side);
     let run = g1.dot(r);
-    if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED-RUN map={} x={:?} y={:?} side={side:?} run={run:?} g1={:?}", matches!(p.map, Map::Chart), p.x, p.y, vmid(g1));
-    }
     let (xs, ys) = Side::by_axis(s, t);
     let (cx, cy) = (p.bound(xs), p.bound(ys));
     let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
-    if std::env::var_os("TMP_TIED").is_some() {
-        eprintln!("TMPTIED-C1 side={side:?} c1={:?} s={s:?} t={t:?}", vmid(c1));
-    }
     Some((
         sign,
         c1.dot(a) / c1.dot(r),
@@ -37570,11 +37556,4 @@ fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) -> bool {
 /// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
 fn tmp_mut(name: &str) -> bool {
     std::env::var("TMP_MUT").is_ok_and(|m| m == name)
-}
-
-impl Presented<'_> {
-    /// MEASUREMENT ONLY.
-    fn zero_kind(&self) -> &'static str {
-        match self.zero { Zero::None => "None", Zero::Side(..) => "Side", Zero::Past(..) => "Past", Zero::Through(..) => "Through", Zero::Corner(..) => "Corner", Zero::Point(..) => "Point", Zero::Curve(..) => "Curve" }
-    }
 }
