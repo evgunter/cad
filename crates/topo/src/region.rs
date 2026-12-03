@@ -248,7 +248,7 @@ pub(crate) fn side_at_closest_as<T: Decide>(
 
 /// Where a leg crosses an edge: the crossing's point, the edge's
 /// parameter there, and whether it lies within the band of an end of the
-/// edge, where no side is read. On the value channel ([`Real::Value`]): a
+/// edge, where no side is read. On the value channel ([`geom_core::Real::Value`]): a
 /// path's reading decides, and a spline edge's crossing is a proposal,
 /// with no `T` ([`CoMeeting`](geom_brep::curve_pair::on_surface::CoMeeting)).
 pub(crate) type Landing<T> = (
@@ -744,12 +744,12 @@ pub(crate) trait Placing<T: Decide> {
     fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault>;
 
     /// Where `y`, an end of an edge lying along the course, lies along
-    /// it: as a crossing does ([`Course::place`]), unless the course
+    /// it: as a crossing does ([`Placing::place`]), unless the course
     /// says otherwise.
     ///
     /// # Errors
     ///
-    /// As [`Course::place`]'s.
+    /// As [`Placing::place`]'s.
     fn reach(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
         self.place(y, at, band)
     }
@@ -760,7 +760,7 @@ pub(crate) trait Placing<T: Decide> {
 
 /// **A leg's course** ([`Placing`]), as a curve on the door's surface.
 pub(crate) trait Course<T: Decide>: Placing<T> {
-    /// The course's places on the value channel ([`Real::Value`]): a
+    /// The course's places on the value channel ([`geom_core::Real::Value`]): a
     /// crossing a search proposed holds no `T`, and is placed along the
     /// leg there ([`landings`]).
     fn values(&self) -> Places<T::Value>;

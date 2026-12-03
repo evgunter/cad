@@ -2912,12 +2912,12 @@ impl<T: Copy> RayHit<T> {
 }
 
 /// A ray's crossings, each a [`RayHit`], placed along the ray on the
-/// value channel ([`Real::Value`]): every reading the walk takes of
+/// value channel ([`geom_core::Real::Value`]): every reading the walk takes of
 /// them is a selection (an order, a pair, a count), and a spline face's
 /// crossing is a proposal, whose place has no `T` (DUAL-DESIGN DL5.3).
 pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>>;
 
-/// A scalar's value channel ([`Real::Value`]).
+/// A scalar's value channel ([`geom_core::Real::Value`]).
 type Value<T> = <T as geom_core::Real>::Value;
 
 /// A spline face's crossing on the ray ([`spline_crossings`]): its
