@@ -1026,7 +1026,7 @@ mod kernel {
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
-            IsoRow, VertexDisagreement, EdgeSection, CornerSection,
+            IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
             ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
@@ -6383,6 +6383,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "VertexDisagreement",
                 R::VertexDisagreement { vertex, gap: 0.01 },
             ),
+            ("VertexBeyondRange", R::VertexBeyondRange { vertex }),
             (
                 "EdgeSection",
                 R::EdgeSection {

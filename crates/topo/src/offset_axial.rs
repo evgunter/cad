@@ -5059,7 +5059,7 @@ mod frame_extent_rows {
 /// norm of a corner at `(MAX, MAX)` is `[1.3e154, ∞]`, whose own width is
 /// not poison), and through a corner on the axis it collapses.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod latitude_radius_rows {
     use super::*;
 

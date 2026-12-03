@@ -21971,10 +21971,9 @@ mod presentation_rows {
         let section = Curve3::ellipse(
             Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
             Vec3::new(iv0(0.0), iv0(-s / b2.sqrt()), iv0(1.0 / b2.sqrt())),
-            iv0(1.0),
-            iv0(b2.sqrt()),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(b2.sqrt())),
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            band(),
         )
         .expect("the node's ellipse");
         Rim {

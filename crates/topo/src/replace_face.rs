@@ -6419,6 +6419,7 @@ mod from_computed_rows {
 /// a lane not built (row 2) is a limit, and an invalid input (row 1(a))
 /// aborts.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod refusal_rows {
     use geom_brep::ladder::{Aborts, Refusal};
 

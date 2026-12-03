@@ -445,17 +445,17 @@ fn the_dome_moved_past_the_float_range_refuses_as_a_limit_at_interval() {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
             let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
-            let variant = match (&got, d == f64::MAX) {
-                (Err(ReplaceFaceError::VertexBeyondRange { .. }), false) => true,
-                (
-                    Err(ReplaceFaceError::Offset {
-                        error: geom_brep::OffsetError::RadiusBeyondRange { .. },
-                        ..
-                    }),
-                    true,
-                ) => true,
-                _ => false,
-            };
+            let variant = matches!(
+                (&got, d == f64::MAX),
+                (Err(ReplaceFaceError::VertexBeyondRange { .. }), false)
+                    | (
+                        Err(ReplaceFaceError::Offset {
+                            error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                            ..
+                        }),
+                        true,
+                    )
+            );
             let standing = got.as_ref().err().map(|e| e.standing_for_tests());
             assert!(
                 variant && standing == Some(Ok(geom_core::ladder::Refusal::Limit)),
