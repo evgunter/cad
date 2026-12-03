@@ -4,7 +4,6 @@
 both surviving mutants are unreached by every row I could run; the CI red
 does not come from this diff. One MINOR on the mutant argument's coverage
 (convex), and the rest are style notes.
-
 ## Brief checks
 
 1. **Each site computes what it did** — *sure*. Read all 13 hunks against
@@ -19,7 +18,7 @@ does not come from this diff. One MINOR on the mutant argument's coverage
 2. **Surviving mutants unreachable** — *likely*. I probed `End::of`
    (eprintln when `v` is neither end and when the rim is closed at `v`), and
    separately `convex`'s closed edges. Over the 295 `injective::` rows,
-   **zero** hits on any probe. The wider `topo` run: see the last line. The
+   **zero** hits on any probe. The
    producers check out: `corner_of` (`injective.rs:6497`) refuses closed
    walls and takes `vertex` from the common ends. `vertex_corner`'s `ends`
    closure (:7629) does the same. But see MINOR-1.
@@ -41,7 +40,6 @@ does not come from this diff. One MINOR on the mutant argument's coverage
    every test job and shows green. So the row is red on every branch
    that runs it, and main never runs it. Whoever lands the next PR will
    see the same red. Nothing guards main here.
-
 ## Findings
 
 - **MINOR-1** (`injective.rs:4315`, PR body "Mutants" ¶): M4's "differs only on
@@ -53,8 +51,7 @@ does not come from this diff. One MINOR on the mutant argument's coverage
   The rows never reach it, so M4 survives as unexercised rather than
   unreachable. This is pre-existing, not introduced. *likely* that it is
   reachable from real bodies; *unsure* whether it ever passes a reflex corner.
-- **NOTE-1**: the CI premise (check 4 above). *sure*.
-
+- **NOTE-1**: the CI premise (check 4). *sure*.
 ## Style
 
 Questions exercised: Q1 (prose and constants greps over `injective.rs`
@@ -96,7 +93,6 @@ not end to end.
   `v` is both". Nothing asserts it, and no reader distinguishes it
   (M4 survives). The doc makes a rule no code depends on, except
   `convex` (MINOR-1), where it is arguably the wrong reading. *likely*.
-
 Local runs: the probe over `injective::` (295/295, zero probe hits). A
 wider probe of `topo`'s injective/embed/corner/present tests: 468/468 passed, **zero** probe hits (`End::of` never saw a vertex off
 the rim or a closed rim; `convex` never saw a closed edge). The full `topo`
