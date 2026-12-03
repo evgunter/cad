@@ -74,7 +74,7 @@ fn sign(s: &mut fuzz::Rng) -> f64 {
 fn circle(center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -228,8 +228,8 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                 chart,
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(at + axis * v0, normal, major_dir),
-                    radius / theta.cos(),
-                    radius,
+                    geom_core::Size::fixture(radius / theta.cos()),
+                    geom_core::Size::fixture(radius),
                 )),
             )
         }
@@ -598,11 +598,16 @@ fn perturbed(s: &mut fuzz::Rng, carrier: &Curve3<f64>, delta: f64) -> Curve3<f64
                 };
                 return Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(center, axis, u_ref),
-                    major,
-                    minor,
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor),
                 ));
             }
-            Curve3::circle(center, axis, scaled(s, radius), u_ref)
+            Curve3::circle(
+                center,
+                axis,
+                geom_core::Size::fixture(scaled(s, radius)),
+                u_ref,
+            )
         }
         Curve3::Ellipse(ellipse) => {
             let (center, axis, u_ref) = (
@@ -615,8 +620,8 @@ fn perturbed(s: &mut fuzz::Rng, carrier: &Curve3<f64>, delta: f64) -> Curve3<f64
             let u_ref = (u_ref - axis * u_ref.dot(axis)).normalize();
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center + nudge(s, 1), axis, u_ref),
-                scaled(s, semi_u),
-                scaled(s, semi_v),
+                geom_core::Size::fixture(scaled(s, semi_u)),
+                geom_core::Size::fixture(scaled(s, semi_v)),
             ))
         }
         Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
@@ -1223,7 +1228,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, v * alpha.cos()),
             Vec3::unit_z(),
-            v * alpha.sin(),
+            geom_core::Size::fixture(v * alpha.sin()),
             Vec3::unit_x(),
         );
         let Ok(image @ Pcurve::Harmonic { .. }) = chart_pcurve(&carrier, &cone, band()) else {
@@ -2301,8 +2306,8 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
             x.cross(y).normalize(),
             x.normalize(),
         ),
-        x.norm(),
-        y.norm(),
+        geom_core::Size::fixture(x.norm()),
+        geom_core::Size::fixture(y.norm()),
     ));
     let (t0, t1) = (-0.5, 0.5);
     let envelope = focal_section_envelope(

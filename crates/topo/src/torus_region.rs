@@ -522,7 +522,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, MINOR * v.sin()),
                 Vec3::new(0.0, 0.0, 1.0),
-                R + MINOR * v.cos(),
+                geom_core::Size::fixture(R + MINOR * v.cos()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: 0.0,
@@ -623,7 +623,7 @@ mod tests {
             let carrier = geom::Curve3::circle(
                 f.at_local((0.0, 0.0, v.sin())),
                 f.axis(),
-                self.big + v.cos(),
+                geom_core::Size::fixture(self.big + v.cos()),
                 f.u_ref(),
             );
             self.edge(carrier, us, forward, key)
@@ -634,7 +634,7 @@ mod tests {
             let carrier = geom::Curve3::circle(
                 f.origin() + radial * self.big,
                 radial.cross(f.axis()),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 radial,
             );
             self.edge(carrier, vs, forward, key)
@@ -887,7 +887,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::origin() + turned(phi, c0),
                 turned(phi, n0),
-                R,
+                geom_core::Size::fixture(R),
                 turned(phi, e0),
             ),
             t0: 0.0,
@@ -1018,7 +1018,7 @@ mod tests {
                 carrier: geom::Curve3::circle(
                     Point3::origin() + rot(phi, c0),
                     rot(phi, n0),
-                    big,
+                    geom_core::Size::fixture(big),
                     rot(phi, e0),
                 ),
                 t0: 0.0,
@@ -1105,7 +1105,7 @@ mod tests {
             cycle: 0,
             carrier: geom::Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(center, axis, u_ref),
-                radius,
+                geom_core::Size::fixture(radius),
             )),
             t0,
             t1,
@@ -1740,7 +1740,7 @@ mod tests {
                 carrier: geom::Curve3::circle(
                     Point3::origin() + turned(phi, c0),
                     turned(phi, n0),
-                    R,
+                    geom_core::Size::fixture(R),
                     turned(phi, e0),
                 ),
                 t0: start,

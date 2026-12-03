@@ -1226,7 +1226,7 @@ fn meridian(
             geom_core::UnitVec3::held(radial.cross(axis)),
             radial,
         )),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -1285,7 +1285,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 meridian(center, (radial, axis), radius.get()),
                 Curve3::Circle(geom::Circle::new(
                     frame.with_origin(center + axis * (radius.get() * dir.y)),
-                    radius.get() * dir.x,
+                    geom_core::Size::fixture(radius.get() * dir.x),
                 )),
             ]
         }
@@ -1308,7 +1308,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 meridian(center + radial * major_radius, (radial, axis), minor_radius),
                 Curve3::Circle(geom::Circle::new(
                     frame.with_origin(center + axis * (minor_radius * sv)),
-                    major_radius + minor_radius * cv,
+                    geom_core::Size::fixture(major_radius + minor_radius * cv),
                 )),
             ]
         }
@@ -2719,8 +2719,18 @@ mod tests {
     #[test]
     fn a_carriers_signature_parts_a_centre_from_an_anchor() {
         let (at, axis, u) = (Point3::new(0.3, -1.2, 2.5), Vec3::unit_z(), Vec3::unit_x());
-        let centred = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(at, axis, u), 2.0, 0.75));
-        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(at, axis, u, 2.0, 0.75));
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, axis, u),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(
+            at,
+            axis,
+            u,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
         assert!(centred.eval(1.0).distance(anchored.eval(1.0)) > 0.5);
         assert_ne!(carrier_sig(&centred), carrier_sig(&anchored));
         assert_eq!(carrier_sig(&anchored), carrier_sig(&anchored.clone()));
@@ -3068,7 +3078,7 @@ mod tests {
         let disc = |centre: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(centre, axis, u_ref),
-                1.0,
+                geom_core::Size::fixture(1.0),
             ))
         };
         let edges = [
@@ -3330,12 +3340,15 @@ mod tests {
         let n = Vec3::new(fold.sin(), 0.0, fold.cos());
         let away = Vec3::new(fold.cos(), 0.0, -fold.sin());
         let rim = |centre: Point3<f64>| {
-            Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, z, x), 1.0))
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(centre, z, x),
+                geom_core::Size::fixture(1.0),
+            ))
         };
         let lid_rim = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(second + z * (h - c0 * fold.tan()), n, away),
-            1.0 / fold.cos(),
-            1.0,
+            geom_core::Size::fixture(1.0 / fold.cos()),
+            geom_core::Size::fixture(1.0),
         ));
         let (first_span, second_span) = ((phi, 2.0 * pi - phi), (phi - pi, pi - phi));
         let edges = [
@@ -3564,7 +3577,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             (0.0, core::f64::consts::FRAC_PI_2),

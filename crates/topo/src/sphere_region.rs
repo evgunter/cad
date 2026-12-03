@@ -600,7 +600,7 @@ mod tests {
                 carrier: geom::Curve3::circle(
                     Point3::new(0.0, 0.0, 0.5),
                     Vec3::new(0.0, 0.0, 1.0),
-                    0.75f64.sqrt(),
+                    geom_core::Size::fixture(0.75f64.sqrt()),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 t0: 0.0,
@@ -722,7 +722,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::new(-az.sin(), az.cos(), 0.0),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::new(0.0, 0.0, 1.0),
             ),
             t0: 0.0,
@@ -759,7 +759,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::origin() + pole * theta.cos(),
                 pole,
-                theta.sin(),
+                geom_core::Size::fixture(theta.sin()),
                 u / u.norm(),
             ),
             t0,
@@ -1063,7 +1063,12 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let (mut body, face, _) = ball();
         // The meridian at azimuth 0: `cos t·x − sin t·z`.
-        let meridian = geom::Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_x());
+        let meridian = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let (t0, t1) = (-RIM_Z.asin(), 0.5f64.asin());
         assert!(
             (meridian.eval(t0) - rim_vertex()).norm() < 1e-12,
@@ -1277,8 +1282,12 @@ mod tests {
         let (z1, z2) = (0.5, 0.5 - 3.0 * tol.eps() * (pi / 3.0).sin());
         let rim = |z: f64| {
             let r = (1.0f64 - z * z).sqrt();
-            let circle =
-                geom::Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x());
+            let circle = geom::Curve3::circle(
+                Point3::new(0.0, 0.0, z),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            );
             (r, circle)
         };
         let mut body = Body::<f64>::new();
@@ -1449,14 +1458,14 @@ mod tests {
             geom::Curve3::circle(
                 Point3::new(lift(0.0), lift(0.0), lift(0.0)),
                 v(-az.sin(), az.cos(), 0.0),
-                lift(1.0),
+                geom_core::Size::fixture(lift(1.0)),
                 v(0.0, 0.0, 1.0),
             )
         };
         let parallel = geom::Curve3::circle(
             Point3::new(lift(0.0), lift(0.0), lift(1f64.cos())),
             v(0.0, 0.0, -1.0),
-            lift(1f64.sin()),
+            geom_core::Size::fixture(lift(1f64.sin())),
             v(0.0, -1.0, 0.0),
         );
         SphereFaceRegion::on(
@@ -1767,7 +1776,7 @@ mod tests {
                         carrier: geom::Curve3::circle(
                             p3([c[0] + r * cen[0], c[1] + r * cen[1], c[2] + r * cen[2]]),
                             v3(rot(beta, ax)),
-                            l(r * rad),
+                            geom_core::Size::fixture(l(r * rad)),
                             v3(rot(beta, u)),
                         ),
                         t0: l(t0),
@@ -1931,7 +1940,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, polar.cos()),
                 Vec3::new(0.0, 0.0, 1.0),
-                polar.sin(),
+                geom_core::Size::fixture(polar.sin()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: azimuths.0,

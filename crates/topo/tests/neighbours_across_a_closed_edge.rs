@@ -139,7 +139,7 @@ fn circle_at_rest(
     let carrier = geom::Curve3::circle(
         Point3::new(2.0 * s, 2.0 * s, s),
         geom_core::Vec3::new(0.0, 0.0, -1.0),
-        radius,
+        geom_core::Size::fixture(radius),
         geom_core::Vec3::new(1.0, 0.0, 0.0),
     );
     rested
@@ -334,7 +334,7 @@ fn hemispheres() -> Body<f64> {
         },
     )
     .unwrap();
-    let equator = geom::Curve3::circle(origin, z, 1.0, x);
+    let equator = geom::Curve3::circle(origin, z, geom_core::Size::fixture(1.0), x);
     body.mef(
         topo::construction::MefSite::Lone {
             r#loop: seed.r#loop,

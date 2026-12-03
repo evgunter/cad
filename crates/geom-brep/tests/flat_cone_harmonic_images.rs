@@ -62,7 +62,7 @@ fn rim(alpha: f64, v: f64, d: f64) -> (Curve3<f64>, f64) {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, h),
         Vec3::unit_z(),
-        rho,
+        geom_core::Size::fixture(rho),
         Vec3::unit_x(),
     );
     (rim, core::f64::consts::TAU)

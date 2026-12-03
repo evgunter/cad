@@ -5770,7 +5770,9 @@ mod tests {
         };
         let frame = geom::Frame::new(o, z, x);
         let conic = |carrier, from, to| EdgeArc::Conic { carrier, from, to };
-        let circle = |radius| geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        let circle = |radius| {
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+        };
         let close = |got: Vec<(f64, f64)>, want: &[(f64, f64)], what: &str| match want {
             [] => assert!(got.is_empty(), "{what}: got {got:?}"),
             [one] => covers_exactly(&got, *one, 1e-12, what),
@@ -5856,7 +5858,11 @@ mod tests {
             start: tip,
             end: tip,
             curve: conic(
-                geom::Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, 1.0)),
+                geom::Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
+                )),
                 (0.0, tip.0),
                 (2.0 * pi, tip.0),
             ),

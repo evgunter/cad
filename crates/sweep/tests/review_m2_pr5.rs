@@ -1064,7 +1064,7 @@ fn survives_near_full_period_rim_span_escalates() {
         carrier: Curve3::circle(
             center,
             Vec3::new(0.0, 1.0, 0.0),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         param_start: 0.0,

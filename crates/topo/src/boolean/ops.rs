@@ -8202,7 +8202,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     ),
                 },
             )?,
-            r,
+            geom_core::Size::fixture(r),
         ));
         let plane = body.add_surface(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),
@@ -10393,7 +10393,12 @@ mod tests {
         };
         let center = Point3::new(0.0, r, 0.0);
         let touch = Point3::new(big - r * sin, 0.0, r * cos);
-        let circle = geom::Curve3::circle(center, normal, big, (touch - center) / big);
+        let circle = geom::Curve3::circle(
+            center,
+            normal,
+            geom_core::Size::fixture(big),
+            (touch - center) / big,
+        );
         for i in 0..geom_brep::CERT_SAMPLES {
             let p = circle.eval(geom_brep::sample_param(-1.0, 1.0, i));
             let on = |s: &geom::Surface<f64>| geom_brep::implicit_residual(s, p).abs() < 1e-12;
@@ -10724,7 +10729,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let fitted = geom::Curve3::Nurbs(std::sync::Arc::new(

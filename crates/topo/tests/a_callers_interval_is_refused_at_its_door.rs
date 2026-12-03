@@ -27,7 +27,12 @@ fn p(x: f64, y: f64) -> Point3<f64> {
 
 /// The unit circle about the origin in the xy plane, of radius `r`.
 fn circle(r: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    )
 }
 
 /// Which span decision refused, once the door's whole render at a build

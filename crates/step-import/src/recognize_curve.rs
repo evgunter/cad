@@ -658,7 +658,10 @@ pub(crate) fn try_circle(
     ) else {
         return Ok(None);
     };
-    let circle = Curve3::Circle(geom::Circle::new(geom::Frame::of_motion(&motion), radius));
+    let circle = Curve3::Circle(geom::Circle::new(
+        geom::Frame::of_motion(&motion),
+        geom_core::Size::fixture(radius),
+    ));
     Ok(Some((circle, residual, (!closed).then_some(total))))
 }
 

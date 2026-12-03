@@ -6516,7 +6516,12 @@ mod tests {
     /// interval must be forward and shorter than a period (the ordinary
     /// certification gates).
     fn rim_run(body: &mut crate::Body<f64>, t0: f64, t1: f64) -> crate::entity::HalfEdgeKey {
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         // The seed solid first: `mvfs` asserts tier-1 validity, and a
         // surface nothing references yet is an orphan.
         let seed = body.mvfs(carrier.eval(t0), true).unwrap();
@@ -7002,7 +7007,12 @@ mod tests {
     #[test]
     fn a_face_at_one_station_is_cut_by_a_plane_across_the_axis_in_a_conic() {
         let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let base = carrier.eval(0.0);
         let mut body = crate::Body::<f64>::new();
         let seed = body.mvfs(base, true).unwrap();

@@ -95,7 +95,7 @@ fn line_read(at: Point3<f64>, d: Vec3<f64>, half: f64, s: &Surface<f64>) -> Read
 /// A whole circle about `c`, normal `n`, of radius `rad`.
 fn circle(c: Point3<f64>, n: Vec3<f64>, rad: f64) -> Curve3<f64> {
     let (u, _) = n.orthonormal_basis();
-    Curve3::circle(c, n, rad, u)
+    Curve3::circle(c, n, geom_core::Size::fixture(rad), u)
 }
 
 /// Every door's reading of one pose, at gap `g`: `(door, read)`.

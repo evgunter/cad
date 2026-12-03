@@ -912,7 +912,7 @@ mod tests {
         let equator = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let read = tangent_locus_relation(
@@ -956,7 +956,7 @@ mod tests {
         let equator = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let span = band().zero() * 1e-3;
@@ -1065,7 +1065,7 @@ mod tests {
         let meridian = geom::Curve3::circle(
             Point3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.1,
+            geom_core::Size::fixture(0.1),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let tau = core::f64::consts::TAU;
@@ -1146,7 +1146,7 @@ mod tests {
         let rim = geom::Curve3::circle(
             Point3::new(2.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let pose = geom_brep::TorusTorusPose::decide(&first, &bend, b).expect("two tori");
@@ -1478,7 +1478,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, small, 0.0),
             m,
-            big,
+            geom_core::Size::fixture(big),
             Vec3::new(tilt.cos(), 0.0, tilt.sin()),
         );
         let first = torus(z, x);
@@ -1609,7 +1609,7 @@ mod tests {
         let rim = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let turn = std::f64::consts::TAU;

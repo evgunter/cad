@@ -63,9 +63,20 @@ pub(crate) fn graze(rng: &mut test_utils::fuzz::Rng, far: f64, arc_held: bool) -
         // quarter or half turn under the anchor, so the anchor's phase is
         // any of the four vertices'.
         let turn = rng.range(0.0, TAU);
-        geom::Ellipse::anchored(centre + u * a, axis, u, a, b).seamed_toward(turn.cos(), turn.sin())
+        geom::Ellipse::anchored(
+            centre + u * a,
+            axis,
+            u,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        )
+        .seamed_toward(turn.cos(), turn.sin())
     } else {
-        geom::Ellipse::new(geom::Frame::new(centre, axis, u), a, b)
+        geom::Ellipse::new(
+            geom::Frame::new(centre, axis, u),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        )
     });
     Graze {
         stored: stored_placement(&conic),

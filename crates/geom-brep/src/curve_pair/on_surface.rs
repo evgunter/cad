@@ -394,7 +394,7 @@ pub struct NoSuchFamily {
 /// **Why a circle family has no member through a point**: the surface
 /// has no such family, or the family's circle there has no frame, decided
 /// or not.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum FamilyRefusal {
     /// The surface kind has no such family ([`NoSuchFamily`]).
     NoSuchFamily(NoSuchFamily),
@@ -421,6 +421,15 @@ pub enum FamilyRefusal {
         family: &'static str,
         /// The frame mint's refusal.
         error: geom_core::OrthonormalizeError,
+    },
+    /// The circle's radius, as the surface states it at the point, is no
+    /// size ([`geom_core::Size`]'s mint) where its frame was decided off
+    /// the axis: past what the representation carries, or not a number.
+    Size {
+        /// The family asked for.
+        family: &'static str,
+        /// The mint's refusal.
+        refusal: geom_core::SizeRefusal,
     },
 }
 
@@ -462,6 +471,11 @@ impl<T: Decide> SurfaceCurve<T> {
     /// the normal open it escalates ([`FamilyRefusal::Escalated`]); and a
     /// normal with no direction, or a seam not finite, refuses as no frame
     /// ([`FamilyRefusal::NoFrame`]). Never a poisoned frame.
+    ///
+    /// `radius` is minted after the frame ([`geom_core::Size::new`]): the
+    /// frame decided the point off the axis, so a radius that reads zero
+    /// is the same point circle ([`FamilyRefusal::PointCircle`]), and any
+    /// other refusal is [`FamilyRefusal::Size`].
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
     fn circle(
         name: &'static str,
@@ -493,6 +507,13 @@ impl<T: Decide> SurfaceCurve<T> {
                     error: refused,
                 },
             }
+        })?;
+        let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
+            geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
+            refusal => FamilyRefusal::Size {
+                family: name,
+                refusal,
+            },
         })?;
         Ok(Self {
             chart,
@@ -717,7 +738,10 @@ impl<T: Decide> SurfaceCurve<T> {
         // the radius, square to the axis: the circle's own frame turned
         // about its axis onto it, nothing decided.
         Self {
-            shape: Shape::Circle(Circle::new(turned_to(&held, w.normalize()), c.radius())),
+            shape: Shape::Circle(Circle::new(
+                turned_to(&held, w.normalize()),
+                c.radius_size(),
+            )),
             ..self
         }
     }
@@ -1893,7 +1917,14 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
         };
         let line = SurfaceCurve::u_line(&on(&plane), Point2::new(0.0, 0.0)).unwrap();
-        let circle = |cy: f64| geom::Curve3::circle(Point3::new(0.0, cy, 0.0), z(), 1.0, x());
+        let circle = |cy: f64| {
+            geom::Curve3::circle(
+                Point3::new(0.0, cy, 0.0),
+                z(),
+                geom_core::Size::fixture(1.0),
+                x(),
+            )
+        };
         let near = circle(0.5);
         let CoSurface::Roots(roots) = OnSurface::edge(key(), &near, (-PI, PI))
             .across(&line, b())
@@ -1940,7 +1971,7 @@ mod tests {
                 axis,
                 Vec3::new(-axis.y, axis.x, 0.0),
             );
-            let carrier = Curve3::Circle(Circle::new(frame, 2.0));
+            let carrier = Curve3::Circle(Circle::new(frame, geom_core::Size::fixture(2.0)));
             let plane = OnSurface::edge(key(), &carrier, (0.0, 1.0))
                 .plane()
                 .unwrap();

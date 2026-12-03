@@ -1079,7 +1079,12 @@ impl<'a> Resolver<'a> {
                 let frame = self.placement(id, as_ref(id, placement, expected)?)?;
                 Ok(Curve3::Circle(geom::Circle::new(
                     frame,
-                    self.root_length(id, radius, expected, CIRCLE_RADIUS)?,
+                    geom_core::Size::fixture(self.root_length(
+                        id,
+                        radius,
+                        expected,
+                        CIRCLE_RADIUS,
+                    )?),
                 )))
             }
             "ELLIPSE" => {
@@ -1097,10 +1102,9 @@ impl<'a> Resolver<'a> {
                 Curve3::ellipse(
                     frame.origin(),
                     frame.axis(),
-                    semi_u,
-                    semi_v,
+                    geom_core::Size::fixture(semi_u),
+                    geom_core::Size::fixture(semi_v),
                     frame.u_ref(),
-                    self.budget.band(),
                 )
                 .map_err(|_| {
                     self.budget.refused(
@@ -1830,7 +1834,7 @@ impl<'a> Resolver<'a> {
         let meridian = self.mint_id();
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
-            radius.get(),
+            geom_core::Size::fixture(radius.get()),
             axis,
             frame.u_ref_unit(),
         ));

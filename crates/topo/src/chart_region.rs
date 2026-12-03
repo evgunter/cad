@@ -5333,8 +5333,8 @@ mod tests {
                 Vec3::new(-k, 0.0, 1.0).normalize(),
                 Vec3::new(1.0, 0.0, k).normalize(),
             ),
-            major_len,
-            1.0,
+            geom_core::Size::fixture(major_len),
+            geom_core::Size::fixture(1.0),
         ));
         let surface = cyl_surface(1.0);
         let pcurve = geom_brep::chart_pcurve(&ellipse, &surface, band()).unwrap();

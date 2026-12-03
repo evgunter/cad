@@ -759,7 +759,7 @@ mod tests {
     ) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         circle_torus_roots(&carrier, t0, t1, torus, band)
     }
@@ -2052,8 +2052,11 @@ mod tests {
             .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
         let torus_frame = geom::Frame::admitted(p(12), w(15), w(15).orthonormal_basis().0)
             .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
-        let carrier = geom::Curve3::Circle(geom::Circle::new(circle_frame, v[8]))
-            .map_scalar(geom_core::lift::Stated(T::from_f64));
+        let carrier = geom::Curve3::Circle(geom::Circle::new(
+            circle_frame,
+            geom_core::Size::fixture(v[8]),
+        ))
+        .map_scalar(geom_core::lift::Stated(T::from_f64));
         let torus = geom::Surface::Torus {
             frame: torus_frame.map_scalar(T::from_f64),
             ring: geom::RingTorus::fixture(at(v[18]), at(v[19]), geom_core::Tol::witness()),

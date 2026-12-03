@@ -754,12 +754,12 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
     let c = Point3::new(0.5, 0.0, 0.0);
     let zero = Vec3::new(0.0, 0.0, 0.0);
     let x = Vec3::unit_x();
-    let circle = |axis: Vec3<f64>| Curve3::circle(c, axis, 0.5, -x);
+    let circle = |axis: Vec3<f64>| Curve3::circle(c, axis, geom_core::Size::fixture(0.5), -x);
     let ellipse = |axis: Vec3<f64>, major: f64, u_ref: Vec3<f64>| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(c, axis, u_ref),
-            major,
-            0.3,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(0.3),
         ))
     };
     let axis = Vec3::unit_z();
@@ -820,7 +820,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     let circle = |center, axis, radius, u_ref| {
         Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     };
     let spiric = |minor_radius: f64, offset: f64| Curve3::Spiric {
@@ -877,7 +877,11 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
         ),
         (
             "ellipse, zero minor",
-            Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.0)),
+            Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(o, z, x),
+                geom_core::Size::fixture(1.0),
+                geom_core::Size::fixture(0.0),
+            )),
             Some(V::Unrepresentable(D::SemiV, Lower)),
         ),
         ("honest spiric", spiric(0.5, 0.3), None),
@@ -1042,8 +1046,8 @@ fn the_elliptic_lever_holds_the_arc_whichever_semi_axis_is_larger() {
     // `minor > major`, `u_ref` along the minor axis.
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.5, 0.0, 0.0), Vec3::unit_z(), -Vec3::unit_x()),
-        0.5,
-        0.7,
+        geom_core::Size::fixture(0.5),
+        geom_core::Size::fixture(0.7),
     ));
     let (body, edge) = pillow_with_carrier(carrier, 0.0, pi, tol)
         .unwrap_or_else(|e| panic!("the mint certifies it: {e:?}"));
@@ -1097,7 +1101,12 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
     let tol = Tol::witness();
     let (mut body, split) = coplanar_pillow(tol);
     let past = 10.0 * tol.k() * tol.eps();
-    let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let t1 = core::f64::consts::TAU + past;
     let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
     let (start, end) = (spec.carrier.eval(0.0), spec.carrier.eval(t1));
@@ -1177,7 +1186,12 @@ fn pillow_with_an_arc_past_a_turn_in(
             (body.add_surface(plane), false)
         }
     };
-    let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let t1 = core::f64::consts::TAU + past;
     let arc = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
     let spec = match named {
@@ -1787,7 +1801,7 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
             (
                 geom::Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(center, axis, u_ref),
-                    radius,
+                    geom_core::Size::fixture(radius),
                 )),
                 0.0,
                 std::f64::consts::PI,
@@ -3451,7 +3465,12 @@ pub(crate) fn half_disc(
         let p0 = at(body.get_half_edge(he).unwrap().start);
         let center = Point3::new(cx, cy, p0.z);
         let u_ref = (p0 - center) / r;
-        geom::Curve3::circle(center, u_ref.cross(Vec3::unit_y()), r, u_ref)
+        geom::Curve3::circle(
+            center,
+            u_ref.cross(Vec3::unit_y()),
+            geom_core::Size::fixture(r),
+            u_ref,
+        )
     };
     let segment = |body: &Body<f64>, edge| {
         let (v0, v1) = body.edge_vertices(edge).unwrap();

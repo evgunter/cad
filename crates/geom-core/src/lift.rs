@@ -15,7 +15,7 @@
 //! takes(|x: f64| -x);
 //! ```
 
-use crate::real::{CertifiedBounds, CertifiedEnclosure};
+use crate::real::{Bounds, CertifiedBounds, CertifiedEnclosure};
 use crate::{Interval, Real};
 
 mod sealed {
@@ -63,6 +63,22 @@ impl sealed::Sealed for Certified {}
 impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
     fn of(&self, x: T) -> Interval {
         Interval::from_certified(x)
+    }
+}
+
+/// **A value's bracket read as an enclosure** ([`Interval::from_bounds`]
+/// over [`Bounds::lo`] and [`Bounds::hi`]): the driver's spelling, which
+/// reads the bracket without certifying it. The same ends as
+/// [`Certified`], so it keeps a size and a decided sign as that lift
+/// does; only the decoration differs.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bracket;
+
+impl sealed::Sealed for Bracket {}
+
+impl<T: Bounds> Lift<T, Interval> for Bracket {
+    fn of(&self, x: T) -> Interval {
+        Interval::from_bounds(x.lo(), x.hi())
     }
 }
 

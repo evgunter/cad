@@ -124,7 +124,10 @@ impl<T: Decide> Rim<T> {
     /// its stated centre, axis and seam. Nothing is squared again here,
     /// so a rim's every reading of its circle is of one frame.
     pub(crate) fn circle(&self) -> geom::Curve3<T> {
-        geom::Curve3::Circle(geom::Circle::new(self.frame(), self.radius))
+        geom::Curve3::Circle(geom::Circle::new(
+            self.frame(),
+            geom_core::Size::fixture(self.radius),
+        ))
     }
 
     /// **The farthest the whole circle stands from `pivot`**: its cover's
@@ -1479,7 +1482,12 @@ pub(crate) fn classify_shared_rim<T: Decide>(
 /// circle's reach from its centre.
 #[cfg(test)]
 fn rim_diameter(rim: Rim<f64>) -> geom_core::Lever<f64> {
-    let circle = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
+    let circle = geom::Curve3::circle(
+        rim.center,
+        rim.axis.get(),
+        geom_core::Size::fixture(rim.radius),
+        rim.u_ref,
+    );
     geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).twice_lever_from(rim.center)
 }
 
@@ -1504,9 +1512,14 @@ mod cover_rows {
             let (o, w, u) = (f.origin(), f.axis(), f.u_ref());
             [o.x, o.y, o.z, w.x, w.y, w.z, u.x, u.y, u.z].map(f64::to_bits)
         };
-        let re_squared = geom::Curve3::circle(held.origin(), held.axis(), 1.3, held.u_ref())
-            .frame()
-            .unwrap();
+        let re_squared = geom::Curve3::circle(
+            held.origin(),
+            held.axis(),
+            geom_core::Size::fixture(1.3),
+            held.u_ref(),
+        )
+        .frame()
+        .unwrap();
         assert_ne!(
             bits(re_squared),
             bits(held),
@@ -2262,11 +2275,21 @@ mod boundary_midpoint_rows {
         );
         for alpha in [0.3, 2.0, 4.0] {
             let e = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
-            let small = geom::Curve3::circle(Point3::origin() + e * 0.5, Vec3::unit_z(), 0.5, e);
+            let small = geom::Curve3::circle(
+                Point3::origin() + e * 0.5,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(0.5),
+                e,
+            );
             let (a, fa) = arc_cap(small, (-1.0, 1.0), Vec3::new(0.0, 0.0, 0.0), tol);
             let got = GAPS.map(|gap| {
                 let beta = (2.0 * gap * zero).sqrt();
-                let unit = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
+                let unit = geom::Curve3::circle(
+                    rim.center,
+                    rim.axis.get(),
+                    geom_core::Size::fixture(rim.radius),
+                    rim.u_ref,
+                );
                 let (b, fb) = arc_cap(
                     unit,
                     (alpha - 1.0, alpha + 2.0 * beta),

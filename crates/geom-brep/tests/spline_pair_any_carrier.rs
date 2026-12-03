@@ -128,7 +128,7 @@ fn circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -157,8 +157,8 @@ fn ellipse() -> (Curve3<f64>, Surface<f64>) {
                 axis,
                 Vec3::new(1.0 / s, 0.0, k / s),
             ),
-            s,
-            1.0,
+            geom_core::Size::fixture(s),
+            geom_core::Size::fixture(1.0),
         )),
         Surface::Plane {
             frame: geom::Frame::new(

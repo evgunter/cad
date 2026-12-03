@@ -17,7 +17,7 @@ fn band() -> Band {
 fn circle(center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 

@@ -5039,7 +5039,12 @@ pub(crate) mod winding_arm_tests {
             .unwrap();
         let arc = |axis: Vec3<f64>| EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, Vec3::unit_x()),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: 0.0,
             param_end: core::f64::consts::PI,
         };
@@ -5096,7 +5101,7 @@ pub(crate) mod winding_arm_tests {
                     carrier: geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         -Vec3::unit_z(),
-                        1.0,
+                        geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
                     ),
                     param_start: -core::f64::consts::FRAC_PI_2,
@@ -5242,7 +5247,7 @@ pub(crate) mod winding_arm_tests {
                     carrier: geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         -Vec3::unit_z(),
-                        1.0,
+                        geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
                     ),
                     param_start: -core::f64::consts::FRAC_PI_2,
@@ -5315,8 +5320,8 @@ pub(crate) mod winding_arm_tests {
                             -Vec3::unit_z(),
                             Vec3::unit_x(),
                         ),
-                        MAJOR,
-                        MINOR,
+                        geom_core::Size::fixture(MAJOR),
+                        geom_core::Size::fixture(MINOR),
                     )),
                     param_start: -core::f64::consts::FRAC_PI_2,
                     param_end: 0.0,

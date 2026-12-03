@@ -40,7 +40,7 @@ fn hanging(r: f64, lift: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, r + lift),
         Vec3::unit_y(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::unit_x(),
     )
 }
@@ -150,7 +150,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 0.0),
             Vec3::unit_z(),
-            0.7 + lift,
+            geom_core::Size::fixture(0.7 + lift),
             Vec3::unit_y(),
         );
         let label = format!("first harmonic, lift {lift:e}");
@@ -184,7 +184,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
             Vec3::unit_z(),
-            0.7 + lift,
+            geom_core::Size::fixture(0.7 + lift),
             Vec3::unit_y(),
         );
         let label = format!("cone's first harmonic, lift {lift:e}");
@@ -371,7 +371,7 @@ fn measured_touch() -> (Curve3<f64>, Surface<f64>) {
     let ring = Curve3::circle(
         Point3::new(1.75, 0.0, 0.0),
         Vec3::unit_y(),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::new(-1.0, 0.0, 0.0),
     );
     (
@@ -776,7 +776,7 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
     let c = Curve3::circle(
         Point3::new(0.5 + delta, 0.0, 0.0),
         Vec3::unit_z(),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
     // The crossings in double-double: `|p|² = 1` at `cos θ = (1 − d² −
@@ -1093,7 +1093,7 @@ fn every_crossing_answered(
 /// A circle of radius `r` in `y = 0` about `center`, its point at
 /// `θ = 0` at `center + r·u`.
 fn ring(center: Point3<f64>, r: f64, u: Vec3<f64>) -> Curve3<f64> {
-    Curve3::circle(center, Vec3::unit_y(), r, u)
+    Curve3::circle(center, Vec3::unit_y(), geom_core::Size::fixture(r), u)
 }
 
 /// **A window across the seam holds its crossings at either end**
@@ -1401,7 +1401,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let c = Curve3::circle(
         Point3::new(d, 0.0, 0.0),
         Vec3::unit_z(),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
     let lift = Dd::of(d)
@@ -1482,7 +1482,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 0.0),
             Vec3::unit_z(),
-            0.7 + lift,
+            geom_core::Size::fixture(0.7 + lift),
             Vec3::unit_y(),
         );
         every_unread_point_is_in_a_window(

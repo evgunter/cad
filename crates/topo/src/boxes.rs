@@ -521,7 +521,7 @@ pub(crate) mod tests {
         let carrier = Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(phi.cos(), phi.sin(), 0.0),
         );
         (
@@ -547,8 +547,8 @@ pub(crate) mod tests {
         let u_ref = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
         let carrier = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), normal, u_ref),
-            r / alpha.cos(),
-            r,
+            geom_core::Size::fixture(r / alpha.cos()),
+            geom_core::Size::fixture(r),
         ));
         let plane_surface = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), normal, u_ref),
@@ -757,7 +757,12 @@ pub(crate) mod tests {
             let wall = body.add_surface(cyl_r(r));
             let (carrier, t0, t1) = if ccw {
                 (
-                    Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
+                    Curve3::circle(
+                        Point3::new(0.0, 0.0, z),
+                        Vec3::unit_z(),
+                        geom_core::Size::fixture(r),
+                        Vec3::unit_x(),
+                    ),
                     u0,
                     u1,
                 )
@@ -766,7 +771,7 @@ pub(crate) mod tests {
                     Curve3::circle(
                         Point3::new(0.0, 0.0, z),
                         Vec3::new(0.0, 0.0, -1.0),
-                        r,
+                        geom_core::Size::fixture(r),
                         Vec3::new(u1.cos(), u1.sin(), 0.0),
                     ),
                     0.0,
@@ -1744,12 +1749,16 @@ pub(crate) mod tests {
             });
             let (carrier, t0, t1) = if up {
                 (
-                    Curve3::circle(c, axis, radius, u_ref),
+                    Curve3::circle(c, axis, geom_core::Size::fixture(radius), u_ref),
                     u0 - shift,
                     u1 - shift,
                 )
             } else {
-                (Curve3::circle(c, -axis, radius, e(u1)), 0.0, u1 - u0)
+                (
+                    Curve3::circle(c, -axis, geom_core::Size::fixture(radius), e(u1)),
+                    0.0,
+                    u1 - u0,
+                )
             };
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
@@ -1783,13 +1792,22 @@ pub(crate) mod tests {
                 EdgeDescriptionSpec::chart(torus)
             };
             let (carrier, t0, t1) = if up {
-                (Curve3::circle(spine, e(u).cross(axis), minor, e(u)), v0, v1)
+                (
+                    Curve3::circle(
+                        spine,
+                        e(u).cross(axis),
+                        geom_core::Size::fixture(minor),
+                        e(u),
+                    ),
+                    v0,
+                    v1,
+                )
             } else {
                 (
                     Curve3::circle(
                         spine,
                         axis.cross(e(u)),
-                        minor,
+                        geom_core::Size::fixture(minor),
                         e(u) * v1.cos() + axis * v1.sin(),
                     ),
                     0.0,
@@ -2092,7 +2110,7 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(torus, pk),
                         selector: geom_brep::CurveSelector::Witness(on(u, core::f64::consts::PI)),
                     },
-                    carrier: Curve3::circle(spine, ax, minor, e(u)),
+                    carrier: Curve3::circle(spine, ax, geom_core::Size::fixture(minor), e(u)),
                     param_start: 0.0,
                     param_end: core::f64::consts::TAU,
                 },
@@ -2121,7 +2139,7 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(torus, eq_plane),
                 selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, 0.0)),
             },
-            carrier: Curve3::circle(center, axis, major + minor, u_ref),
+            carrier: Curve3::circle(center, axis, geom_core::Size::fixture(major + minor), u_ref),
             param_start: u0,
             param_end: u1,
         };
@@ -2981,7 +2999,12 @@ pub(crate) mod tests {
             origin: at,
             dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
         });
-        let circle = Curve3::circle(at, n, 2.0, Vec3::new(1.0, 0.0, 0.0));
+        let circle = Curve3::circle(
+            at,
+            n,
+            geom_core::Size::fixture(2.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         for (what, carrier, span) in [
             ("the segment", line, (0.0, 1.0)),
             (
@@ -3993,10 +4016,20 @@ pub(crate) mod sphere_rect_rows {
             let rho = (1.0 - h * h).sqrt();
             let centre = Point3::new(0.0, 0.0, h);
             if ascending {
-                let c = Curve3::circle(centre, Vec3::unit_z(), rho, Vec3::unit_x());
+                let c = Curve3::circle(
+                    centre,
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(rho),
+                    Vec3::unit_x(),
+                );
                 (c, (u0, u1))
             } else {
-                let c = Curve3::circle(centre, -Vec3::unit_z(), rho, radial(u1));
+                let c = Curve3::circle(
+                    centre,
+                    -Vec3::unit_z(),
+                    geom_core::Size::fixture(rho),
+                    radial(u1),
+                );
                 (c, (0.0, u1 - u0))
             }
         };
@@ -4005,10 +4038,20 @@ pub(crate) mod sphere_rect_rows {
         let meridian = |u: f64, rising: bool| {
             let up = radial(u).cross(Vec3::unit_z());
             if rising {
-                let c = Curve3::circle(Point3::origin(), up, 1.0, radial(u));
+                let c = Curve3::circle(
+                    Point3::origin(),
+                    up,
+                    geom_core::Size::fixture(1.0),
+                    radial(u),
+                );
                 (c, (h0.asin(), h1.asin()))
             } else {
-                let c = Curve3::circle(Point3::origin(), -up, 1.0, radial(u));
+                let c = Curve3::circle(
+                    Point3::origin(),
+                    -up,
+                    geom_core::Size::fixture(1.0),
+                    radial(u),
+                );
                 (c, (-h1.asin(), -h0.asin()))
             }
         };
@@ -4256,7 +4299,7 @@ pub(crate) mod sphere_rect_rows {
         } else {
             (y, (-s0, -s1))
         };
-        let meridian = Curve3::circle(c, axis, r, x);
+        let meridian = Curve3::circle(c, axis, geom_core::Size::fixture(r), x);
         let strut = arc(&mut body, meridian, z, span);
         let e_s = body
             .mev(
@@ -4268,7 +4311,12 @@ pub(crate) mod sphere_rect_rows {
                 tol,
             )
             .unwrap();
-        let rim = Curve3::circle(c + z * (r * h0), z, r * (1.0 - h0 * h0).sqrt(), x);
+        let rim = Curve3::circle(
+            c + z * (r * h0),
+            z,
+            geom_core::Size::fixture(r * (1.0 - h0 * h0).sqrt()),
+            x,
+        );
         let rim = arc(&mut body, rim, x, (0.0, core::f64::consts::TAU));
         let made = body
             .mef(
@@ -4290,7 +4338,12 @@ pub(crate) mod sphere_rect_rows {
         if zone {
             // Against the base rim's direction, so the seed's loop runs
             // round the zone once.
-            let tip = Curve3::circle(c + z * (r * hc), -z, r * (1.0 - hc * hc).sqrt(), x);
+            let tip = Curve3::circle(
+                c + z * (r * hc),
+                -z,
+                geom_core::Size::fixture(r * (1.0 - hc * hc).sqrt()),
+                x,
+            );
             let tip = arc(&mut body, tip, x, (0.0, core::f64::consts::TAU));
             let cap = |sense| FaceSurface::Shared { key: sphere, sense };
             let site = MefSite::Chords {

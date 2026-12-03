@@ -2649,7 +2649,7 @@ pub(super) fn piece_along<T: Decide + Bounds>(
         }
         Curve3::Ellipse(ref e) => {
             let f = e.frame();
-            let unit = geom::Circle::new(f, T::one());
+            let unit = geom::Circle::new(f, geom_core::Size::fixture(T::one()));
             let (p, q) = geom::Conic::along(e, u);
             let lifted = f.u_ref() * p + f.v_ref() * q;
             let (low, high) = unit.arc_along((ta, tb), f.origin(), lifted);
@@ -6216,7 +6216,7 @@ fn contact_arc_frame<T: Decide>(
         }
         None => frame_along(center, turn / radius, d0, band)?,
     };
-    let circle = geom::Circle::new(frame, radius);
+    let circle = geom::Circle::new(frame, geom_core::Size::fixture(radius));
     let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
     Ok((circle, end))
 }
@@ -6947,7 +6947,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let at = |t: f64| Point3::new(t.cos(), t.sin(), 0.0);
@@ -7065,7 +7065,12 @@ mod tests {
             let mid = |m: T| geom_core::mid_param(m.lo(), m.hi());
             let circle = |x: f64, y: f64| {
                 let z = Vec3::new(T::zero(), T::zero(), T::one());
-                Curve3::circle(p(x, y), z, T::from_f64(0.1), v(1.0, 0.0))
+                Curve3::circle(
+                    p(x, y),
+                    z,
+                    geom_core::Size::fixture(T::from_f64(0.1)),
+                    v(1.0, 0.0),
+                )
             };
             let turn = (T::zero(), T::tau());
             let margin =
@@ -7094,7 +7099,7 @@ mod tests {
             let apex = Curve3::circle(
                 p(-0.1, -0.1),
                 Vec3::new(T::zero(), T::zero(), T::one()),
-                T::from_f64(0.13),
+                geom_core::Size::fixture(T::from_f64(0.13)),
                 v(1.0, 0.0),
             );
             close(
@@ -7219,8 +7224,8 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
             ))
         };
         let nurbs = Curve3::Nurbs(Arc::new(
@@ -7361,8 +7366,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            0.5,
-            2.0,
+            geom_core::Size::fixture(0.5),
+            geom_core::Size::fixture(2.0),
         ));
         let c = Point3::new(0.0, 0.0, 0.0);
         let ends = (ellipse.eval(0.0), ellipse.eval(TAU));

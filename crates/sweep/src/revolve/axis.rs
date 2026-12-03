@@ -86,7 +86,7 @@ impl<T: Real> AxisFrame<T> {
         };
         geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::of_motion(&signed.with_origin(center)),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     }
 }

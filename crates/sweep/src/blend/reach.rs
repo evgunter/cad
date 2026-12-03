@@ -1068,8 +1068,14 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
         Surface::Torus { frame, ring } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
-            foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
-                .map(|c| (c, minor_radius))
+            foot_on(
+                &Curve3::Circle(geom::Circle::new(
+                    frame,
+                    geom_core::Size::fixture(major_radius),
+                )),
+                p,
+            )
+            .map(|c| (c, minor_radius))
         }
         _ => None,
     };
@@ -4438,7 +4444,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let core = |d: f64| {

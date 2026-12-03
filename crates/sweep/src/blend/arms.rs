@@ -322,7 +322,7 @@ impl<T: Real> TrimShape<T> {
             Self::Line(line) => Curve3::Line(line),
             Self::Circle { frame, radius } => Curve3::Circle(geom::Circle::new(
                 frame,
-                sized(radius, ArmSize::Trim)?.get(),
+                geom_core::Size::fixture(sized(radius, ArmSize::Trim)?.get()),
             )),
         })
     }

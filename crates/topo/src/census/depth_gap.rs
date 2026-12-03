@@ -735,8 +735,8 @@ mod tests {
     fn an_ellipses_cover_holds_its_minor_vertices() {
         let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            2.0,
-            1.0,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
         ));
         let (lo, hi) = carrier.cover().unwrap().range_about(&z_axis());
         assert!(lo <= 1.0, "the minor vertex: {lo}");

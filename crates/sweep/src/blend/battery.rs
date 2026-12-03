@@ -2601,15 +2601,21 @@ pub fn cap_transverse<T: Decide + Bounds>(
             let u_major = geom_brep::tilted_section_major(n, tilt);
             let major = radius / n.dot(tau).abs();
             let origin = Point3::new(T::zero(), T::zero(), T::zero());
-            Curve3::ellipse(origin, n, major, radius, u_major, band)
-                .map(EndSection::Ellipse)
-                .map_err(|_: EllipseInvalid| BlendError::SurgeryInvariant {
-                    at: EntityId::Vertex(vertex),
-                    detail: "an oblique end face's ellipse came out with a semi-axis not \
+            Curve3::ellipse(
+                origin,
+                n,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(radius),
+                u_major,
+            )
+            .map(EndSection::Ellipse)
+            .map_err(|_: EllipseInvalid| BlendError::SurgeryInvariant {
+                at: EntityId::Vertex(vertex),
+                detail: "an oblique end face's ellipse came out with a semi-axis not \
                              definitely positive or not finite, though it is the radius \
                              fillet3_radius_headroom decided positive, over a cosine the \
                              tilt gate read definite",
-                })
+            })
         }
     }
 }
@@ -3722,7 +3728,9 @@ mod coaxial_spine_rows {
                 let (major_radius, minor_radius) = (spine, tube.get());
                 let surface = revolved(carrier_frame, major_radius, minor_radius);
                 let circle = |t: &TrimRecord<f64>| match t.curve {
-                    TrimShape::Circle { frame, radius } => geom::Circle::new(frame, radius),
+                    TrimShape::Circle { frame, radius } => {
+                        geom::Circle::new(frame, geom_core::Size::fixture(radius))
+                    }
                     TrimShape::Line(_) => panic!("r = {r}: a coaxial trimline is a circle"),
                 };
                 let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
@@ -3803,9 +3811,19 @@ mod coaxial_spine_rows {
                     // seamed a half turn on: `(u·cos θ + v·sin θ)·(−r)` is
                     // `((−u)·cos θ + (axis × −u)·sin θ)·r`.
                     let signed = if rho > 0.0 {
-                        Curve3::circle(c.frame().origin(), axis, rho, radial)
+                        Curve3::circle(
+                            c.frame().origin(),
+                            axis,
+                            geom_core::Size::fixture(rho),
+                            radial,
+                        )
                     } else {
-                        Curve3::circle(c.frame().origin(), axis, -rho, -radial)
+                        Curve3::circle(
+                            c.frame().origin(),
+                            axis,
+                            geom_core::Size::fixture(-rho),
+                            -radial,
+                        )
                     };
                     for k in 0..8 {
                         let t = f64::from(k) * 0.8;

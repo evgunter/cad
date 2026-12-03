@@ -131,6 +131,21 @@ impl<T: Real> Size<T> {
         Self::new(T::one()).expect("one is a size at every scalar")
     }
 
+    /// **A fixture's size**: `x`, which a test states, as a size.
+    ///
+    /// # Panics
+    ///
+    /// Where `x` is no size: a fixture states one.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    #[allow(clippy::panic)]
+    pub fn fixture(x: T) -> Self {
+        match Self::given(x) {
+            Ok(size) => size,
+            Err(e) => panic!("a fixture's size is no size: {e}"),
+        }
+    }
+
     /// The length.
     #[must_use]
     pub fn get(self) -> T {

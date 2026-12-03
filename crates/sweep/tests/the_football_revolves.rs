@@ -1000,8 +1000,12 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
     let y = Vec3::new(0.0, 1.0, 0.0);
     let meridian = |phi: f64| {
         let d = Vec3::new(phi.cos(), 0.0, -phi.sin());
-        let circle =
-            geom::Curve3::circle(geom_core::Point3::origin() + d, d.cross(y), 1.0, d * -1.0);
+        let circle = geom::Curve3::circle(
+            geom_core::Point3::origin() + d,
+            d.cross(y),
+            geom_core::Size::fixture(1.0),
+            d * -1.0,
+        );
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap()
     };
     let strut = body

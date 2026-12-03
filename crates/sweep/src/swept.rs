@@ -841,7 +841,7 @@ fn register_placed_carrier_ends<T: Real>(
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {
-        let built = Curve3::circle_at(&circle.frame(), circle.radius(), param);
+        let built = Curve3::circle_at(&circle.frame(), circle.radius_size(), param);
         let held = place.point(sketch);
         for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
             b.register_equal(h, tol).handle(fact);
@@ -931,7 +931,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     };
                     Curve3::Circle(geom::Circle::new(
                         geom::Frame::of_motion(&signed.with_origin(c_world)),
-                        arc.radius,
+                        geom_core::Size::fixture(arc.radius),
                     ))
                 }
                 Some(radial) => {
@@ -945,7 +945,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                         geom::Frame::of_motion(
                             &fixed.reversed_as_difference().with_origin(c_world),
                         ),
-                        arc.radius,
+                        geom_core::Size::fixture(arc.radius),
                     ))
                 }
             };
@@ -1923,9 +1923,14 @@ mod tests {
             let center = circle.frame().origin();
             let radius = circle.radius();
             let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
-            let start = Curve3::circle_at(&circle.frame(), radius, lit(0.0));
+            let start =
+                Curve3::circle_at(&circle.frame(), geom_core::Size::fixture(radius), lit(0.0));
             let rim = q_from - center;
-            let end = Curve3::circle_at(&circle.frame(), radius, spec.param_end);
+            let end = Curve3::circle_at(
+                &circle.frame(),
+                geom_core::Size::fixture(radius),
+                spec.param_end,
+            );
             [
                 sign(start.distance(q_from)),
                 sign(rim.dot(rim) - radius.powi(2)),

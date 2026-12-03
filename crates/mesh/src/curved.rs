@@ -2014,7 +2014,8 @@ mod tests {
             at(&body, q.vertex) - Point3::origin(),
         );
         let normal = pv.cross(qv) * (1.0 / pv.cross(qv).norm());
-        let meridian = geom::Curve3::circle(Point3::origin(), normal, 1.0, pv);
+        let meridian =
+            geom::Curve3::circle(Point3::origin(), normal, geom_core::Size::fixture(1.0), pv);
         let pq = body.get_edge(p.new_edge).unwrap();
         let from_p = [pq.he_plus, pq.he_minus]
             .into_iter()

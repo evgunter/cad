@@ -436,7 +436,7 @@ pub fn circle_crossings_to<T: geom_brep::ScalarLanes>(
     let frame = circle_frame((center, axis, u_ref), band)?;
     let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
     let tau = geom::conic_period::<T>().length();
-    let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
+    let carrier = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)));
     let read = |run: T, _whole: bool| {
         let span = Span::new(&carrier, (T::zero(), run));
         meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?
@@ -607,7 +607,7 @@ mod arc_reach_rows {
         let u = Vec3::new(start.cos(), start.sin(), 0.0);
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), u),
-            r,
+            geom_core::Size::fixture(r),
         ));
         let run = core::f64::consts::FRAC_PI_2 + 1.0;
         let arc = geom_brep::curve_pair::Span::new(&carrier, (0.0, run));

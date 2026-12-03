@@ -1264,12 +1264,17 @@ impl<T: Decide> PairPose<T> {
     /// coaxial tube or wall row reads `Zero`. The same circle
     /// [`coaxial_tangent_circle`] builds from the surfaces, read off the
     /// pose a held section already decided. `None` for every other pose.
-    pub fn tangent_parallel(&self) -> Option<Curve3<T>> {
+    ///
+    /// # Errors
+    ///
+    /// A sphere × torus contact whose distance from the axis is no size
+    /// ([`SectionError::Size`]).
+    pub fn tangent_parallel(&self) -> Result<Option<Curve3<T>>, SectionError> {
         match self {
-            Self::CylinderSphere(p) => p.tangent_circle(),
+            Self::CylinderSphere(p) => Ok(p.tangent_circle()),
             Self::SphereTorus(p) => p.tangent_parallel(),
-            Self::CylinderTorus(p) => p.tangent_parallel(),
-            _ => None,
+            Self::CylinderTorus(p) => Ok(p.tangent_parallel()),
+            _ => Ok(None),
         }
     }
 
@@ -1784,7 +1789,7 @@ pub fn coaxial_tangent<T: Decide>(
         Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
-                Ok(of(p.tangent_parallel(), p.tangent_margin()))
+                Ok(of(p.tangent_parallel()?, p.tangent_margin()))
             }
             None => Ok(None),
         },
@@ -1897,12 +1902,12 @@ pub fn coaxial_tangent_circle<T: Decide>(
 impl<T: Decide> CylinderSpherePose<T> {
     /// **A circle about the shared axis at `center`**: on the cylinder's
     /// own frame, whose axis and seam the pose holds, moved there, so
-    /// nothing is decided or re-squared.
-    fn circle_at(&self, center: Point3<T>, radius: T) -> Curve3<T> {
-        let Surface::Cylinder { frame, .. } = self.cylinder else {
+    /// nothing is decided or re-squared, of the cylinder's radius.
+    fn circle_at(&self, center: Point3<T>) -> Curve3<T> {
+        let Surface::Cylinder { frame, radius } = self.cylinder else {
             unreachable!("a cylinder × sphere pose holds its cylinder")
         };
-        Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius))
+        Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius.size()))
     }
 
     /// The margins that decided [`Self::tangent_circle`]: the
@@ -1921,7 +1926,7 @@ impl<T: Decide> CylinderSpherePose<T> {
     fn tangent_circle(&self) -> Option<Curve3<T>> {
         match self.stance {
             CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => {
-                Some(self.circle_at(self.center, self.r))
+                Some(self.circle_at(self.center))
             }
             _ => None,
         }
@@ -1942,7 +1947,7 @@ fn cylinder_sphere<T: Decide>(
         }
     };
     let mut decided = Vec::new();
-    let circle = |station: T| pose.circle_at(pose.center + pose.axis * station, pose.r);
+    let circle = |station: T| pose.circle_at(pose.center + pose.axis * station);
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };
@@ -4558,7 +4563,12 @@ mod wiring {
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier: geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::cut(),

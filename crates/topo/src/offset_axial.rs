@@ -2862,7 +2862,7 @@ fn latitude_circle<T: Decide>(
     }
     Ok(Curve3::Circle(geom::Circle::new(
         seam.with_origin(frame.axis.foot(p_start)),
-        radius,
+        geom_core::Size::fixture(radius),
     )))
 }
 
@@ -2875,7 +2875,10 @@ fn moved_seam<T: Decide>(
     band: Band,
 ) -> Result<Curve3<T>, Unmoved> {
     let radius = crate::replace_face::moved_radius(radius, band)?;
-    Ok(Curve3::Circle(geom::Circle::new(*frame, radius)))
+    Ok(Curve3::Circle(geom::Circle::new(
+        *frame,
+        geom_core::Size::fixture(radius),
+    )))
 }
 
 /// The parameter `t` of an end of `carrier`, metered against the
@@ -4462,7 +4465,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.5,
+            geom_core::Size::fixture(1.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let moved = reauthor(edge, &carrier, (p_start, p_end), EdgeKey::default(), band())
@@ -4549,7 +4552,7 @@ mod keep_turn_rows {
                     let carrier = Curve3::circle(
                         Point3::new(f(0.0), f(0.0), f(0.0)),
                         Vec3::new(f(0.0), f(0.0), f(1.0)),
-                        f(2.0),
+                        geom_core::Size::fixture(f(2.0)),
                         Vec3::new(f(1.0), f(0.0), f(0.0)),
                     );
                     // A unit added to both spans keeps the forward decision

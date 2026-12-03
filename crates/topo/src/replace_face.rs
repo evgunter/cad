@@ -1313,7 +1313,10 @@ fn transport_curve<T: Decide>(
                     let carrier_frame_40 = &conic_k.frame();
                     let radius = moved_radius(conic_k.radius() + d, band)?;
                     Some((
-                        Curve3::Circle(geom::Circle::new(*carrier_frame_40, radius)),
+                        Curve3::Circle(geom::Circle::new(
+                            *carrier_frame_40,
+                            geom_core::Size::fixture(radius),
+                        )),
                         None,
                     ))
                 }
@@ -1363,7 +1366,7 @@ fn transport_curve<T: Decide>(
                     Some((
                         Curve3::Circle(geom::Circle::new(
                             frame.with_origin(action.apex() + axis.get() * (v_new * cos_a)),
-                            radius,
+                            geom_core::Size::fixture(radius),
                         )),
                         None,
                     ))
@@ -1427,7 +1430,7 @@ fn transport_curve<T: Decide>(
                         Some((
                             Curve3::Circle(geom::Circle::new(
                                 carrier_frame_39.with_origin(center + axis * (h + d * sin_v)),
-                                moved,
+                                geom_core::Size::fixture(moved),
                             )),
                             None,
                         ))
@@ -1436,7 +1439,10 @@ fn transport_curve<T: Decide>(
                         // fixed and the radius moves with the minor.
                         let moved = moved_radius(minor_radius + d, band)?;
                         Some((
-                            Curve3::Circle(geom::Circle::new(*carrier_frame_39, moved)),
+                            Curve3::Circle(geom::Circle::new(
+                                *carrier_frame_39,
+                                geom_core::Size::fixture(moved),
+                            )),
                             None,
                         ))
                     }
@@ -1518,7 +1524,7 @@ fn homothety<T: Real>(
             let carrier_frame_38 = &conic_k.frame();
             Curve3::Circle(geom::Circle::new(
                 carrier_frame_38.with_origin(map(carrier_frame_38.origin())),
-                moved?,
+                geom_core::Size::fixture(moved?),
             ))
         }
         // A homothety is affine: the net's image, knots and weights as
@@ -5226,8 +5232,8 @@ mod pose_reach_rows {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(u, 0.0, 0.0),
                 ),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
             ));
             let span = 2.0;
             let reach = Reach::of_span(&e, (0.0, span))
@@ -6412,7 +6418,7 @@ mod moved_radius_rows {
         let circle = Curve3::circle(
             Point3::new(zero, zero, z),
             Vec3::new(zero, zero, one),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(one, zero, zero),
         );
         let mid = Point3::new(zero - radius, zero, z);

@@ -83,8 +83,8 @@ fn ellipse_in(
     };
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ))
 }
 
@@ -662,7 +662,7 @@ fn a_long_stretch_in_band_beside_the_face_is_read_by_its_balls() {
     let c = Curve3::circle(
         Point3::new(0.0, 0.0, 1.3),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let got = off_face(&body, face, &surface, &c, (0.0, 6.0), band());

@@ -662,7 +662,10 @@ pub(super) fn scaled<T: Real>(
     radius: T,
     forward: bool,
 ) -> (Curve3<T>, T, T) {
-    let circle = Curve3::Circle(geom::Circle::new(rc.frame.with_origin(center), radius));
+    let circle = Curve3::Circle(geom::Circle::new(
+        rc.frame.with_origin(center),
+        geom_core::Size::fixture(radius),
+    ));
     if forward {
         (circle, rc.t0, rc.t1)
     } else {

@@ -2222,7 +2222,7 @@ impl<T: Real> EdgeCurveSpec<T> {
             // The written frame `u = −x̂`, `w = ẑ`: the half turn about
             // `ẑ`, exact at every scalar, placed at the centre.
             geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(center)),
-            T::one(),
+            geom_core::Size::one(),
         );
         Self {
             description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
@@ -8453,7 +8453,12 @@ mod tests {
                     angle: TAU,
                 },
             )),
-            carrier: Curve3::circle(center, Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: Curve3::circle(
+                center,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: 0.0,
             param_end: TAU,
         };
@@ -8494,7 +8499,7 @@ mod tests {
             carrier: Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,
@@ -8992,7 +8997,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let t1 = core::f64::consts::TAU + 5e-7;
@@ -9122,7 +9127,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let past = EdgeCurveSpec::arc_of_circle(circle, 0.0, 3.0 * core::f64::consts::PI).unwrap();
@@ -9219,7 +9224,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let arc = |t1: f64| EdgeCurveSpec::arc_of_circle(circle.clone(), 0.0, t1).unwrap();
