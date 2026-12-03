@@ -1501,6 +1501,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::PinnedRunStation { .. } => "pinned_run_station",
         RevolveError::Op { .. } => "op",
         RevolveError::NotFinished { .. } => "not_finished",
+        RevolveError::MergeUndecided { .. } => "merge_undecided",
     }
 }
 
@@ -2332,6 +2333,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::WallColumnStructure { .. } => "wall_column_structure",
         StepImportError::RecognitionAmbiguous { .. } => "recognition_ambiguous",
         StepImportError::Join { .. } => "join",
+        StepImportError::Merge { .. } => "merge",
         StepImportError::SingularityUndecided { .. } => "singularity_undecided",
         StepImportError::SingularitySideUndecided { .. } => "singularity_side_undecided",
         StepImportError::SingularityMeetUnread { .. } => "singularity_meet_unread",
@@ -2404,6 +2406,7 @@ pub fn normalization_kind_tag(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::SurfacePromotion { .. } => "surface_promotion",
         NormalizationKind::CollapsedSideMadeOne { .. } => "collapsed_side_made_one",
         NormalizationKind::JoinedEdges => "joined_edges",
+        NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
         NormalizationKind::PlacementReMinted { .. } => "placement_re_minted",
@@ -3275,7 +3278,6 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
         ValidationError::DegenerateTorus { .. } => "degenerate_torus",
         ValidationError::DegenerateTorusEscalated { .. } => "degenerate_torus_escalated",
-        ValidationError::DegenerateSpindle { .. } => "degenerate_spindle",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
         ValidationError::UnrepresentableSurfaceDatum { .. } => "unrepresentable_surface_datum",
@@ -3296,6 +3298,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::ScaffoldAtRest { .. } => "scaffold_at_rest",
         ValidationError::JoinableVertexAtRest { .. } => "joinable_vertex_at_rest",
         ValidationError::JoinUndecidedAtRest { .. } => "join_undecided_at_rest",
+        ValidationError::MergeableFacesAtRest { .. } => "mergeable_faces_at_rest",
+        ValidationError::MergeUndecidedAtRest { .. } => "merge_undecided_at_rest",
         ValidationError::TangentNotIntrinsic { .. } => "tangent_not_intrinsic",
         ValidationError::LaminaWedge { .. } => "lamina_wedge",
         ValidationError::LoopRoleInverted { .. } => "loop_role_inverted",

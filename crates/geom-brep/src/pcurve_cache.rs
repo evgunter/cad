@@ -1845,18 +1845,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 angle,
                 ..
             } => {
-                let inside = match (
-                    t0.structure_bracket(),
-                    t1.structure_bracket(),
-                    start.structure_bracket(),
-                    (*start + *angle).structure_bracket(),
-                ) {
-                    (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => {
-                        a >= s0 && b <= s1
-                    }
-                    _ => false,
-                };
-                if inside {
+                if iso_arc_inside((t0, t1), *start, *angle) {
                     let (a, b) = (self.eval(t0), self.eval(t1));
                     return ChartWindow {
                         u_min: a.x.min(b.x),
@@ -4285,12 +4274,8 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         };
         // On a sheet, an end within `10⁻⁶ r` of the axis (read in `f64`, a
         // schedule's reading) is graded toward ([`apex_grading`]).
-        if let Surface::Spindle {
-            frame,
-            minor_radius,
-            ..
-        } = *surface
-        {
+        if let Surface::Spindle { frame, sheet, .. } = *surface {
+            let minor_radius = sheet.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
             let on_axis = |t: T| {
@@ -6610,11 +6595,10 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             let minor_radius = ring.minor_radius();
             major_radius - minor_radius
         }
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos(),
+        Surface::Spindle { sheet, .. } => {
+            let (major_radius, minor_radius) = sheet.radii();
+            major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
+        }
         Surface::Cone { half_angle, .. } => {
             v_lo.max(T::zero() - v_hi).max(T::zero()) * half_angle.sin()
         }
@@ -7144,15 +7128,7 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
         Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-        },
+        Surface::Spindle { sheet, .. } => Surface::Spindle { frame, sheet },
         Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("a spline chart has no frame to replace")
         }
@@ -9641,6 +9617,21 @@ pub(crate) fn arc_rim_turn<T: Decide>(
 #[must_use]
 pub fn iso_arc_spans(breaks: &KnotVector) -> usize {
     breaks.control_count().saturating_sub(1)
+}
+
+/// **Whether the span `[t0, t1]` lies decidedly inside an arc rim's arc**
+/// `[start, start + angle]`, for every member of each end: where the
+/// chart parameter `g` is the arc's own monotone map, not clamped.
+pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T) -> bool {
+    match (
+        t0.structure_bracket(),
+        t1.structure_bracket(),
+        start.structure_bracket(),
+        (start + angle).structure_bracket(),
+    ) {
+        (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
+        _ => false,
+    }
 }
 
 /// **The ARC-RIM iso class** (M8-3) — certification of a

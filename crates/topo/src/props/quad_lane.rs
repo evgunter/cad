@@ -274,12 +274,10 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
         } => Surface::Spindle {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            sheet,
         },
         _ => return None,
     })

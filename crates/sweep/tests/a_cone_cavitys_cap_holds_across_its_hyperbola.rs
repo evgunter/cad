@@ -99,15 +99,10 @@ impl Cavity {
     /// The hollow at rest, or the shell's refusal.
     fn hollowed<T: Scalar>(self) -> Result<topo::AtRestBody<T>, topo::ShellError<T>> {
         let lp = profile::test_support::bulge_loop(
-            [
-                (0.0, 0.0),
-                (self.r0, 0.0),
-                (self.r1, self.h),
-                (0.0, self.h),
-            ]
-            .iter()
-            .map(|&(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
-            .collect(),
+            [(0.0, 0.0), (self.r0, 0.0), (self.r1, self.h), (0.0, self.h)]
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+                .collect(),
         );
         let profile = Profile::new(SketchPlane::<T>::xy(), vec![lp])
             .validate(tol())
@@ -299,7 +294,11 @@ fn the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavity
             panic!("{what} refuses at the depth budget: {verdict:?}");
         };
         let shell = |k: FaceKey| body.faces().find(|&(f, _)| f == k).map(|(_, f)| f.shell);
-        let (outer, cone) = if cavity_cone.contains(&b) { (a, b) } else { (b, a) };
+        let (outer, cone) = if cavity_cone.contains(&b) {
+            (a, b)
+        } else {
+            (b, a)
+        };
         assert!(
             cavity_cone.contains(&cone),
             "{what}: one face is the cavity's cone: {verdict:?}"
