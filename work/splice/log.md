@@ -1891,3 +1891,22 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - the grouped sliver is unread and not documented;
     - M10 has no row.
   - Adjudication waits for R1.
+- 2026-12-03 00:25Z — **PR 8039 confirming review, R1** (Fable, `session_01VyvYnKEHtoLRfMTW1Mx4PP`, evidence `splice/review-8039-a7c2` @ `aea0b8d5`): **NOT-MERGEABLE-AS-IS**, MAJOR 1 / MINOR 3 / NOTE 4.
+  - **Round 1's MAJOR:** confirmed fixed.
+  - **NEW MAJOR-A (DEMONSTRATED):** an arc with both ends on an edge, bulging 1.05·Kε into the face, reads off. Both end meetings are granted the whole span, because `Cut::of`'s other-end clause is inert: the other end sits exactly at `reach`. Mutants M5 and M5b survive.
+  - **MINORs:**
+    - `side_at`'s `None` conflation, shared with R2;
+    - no row pins the 3Kε/4 premise;
+    - M5 and M10 survive.
+  - **NOTEs:**
+    - sorting with a non-total order, shared with R2;
+    - removing the ball arm is right, as R2 also says;
+    - `Cut::of` silently drops a meeting with no stretch;
+    - knobs that no row varies.
+- 2026-12-03 00:25Z — **PR 8039 round-2 adjudication** (UNBLINDED):
+  - **Taken:** everything.
+  - **Coding:**
+    - MAJOR-A is unilateral to R1, though R2's surviving M7 is the row gap for the same defect without the demonstration;
+    - the `side_at` MINOR and the sort NOTE are bilateral;
+    - the M10 gap is bilateral.
+  - **Fix pass 2** went to the lane, then the same pair confirms.
