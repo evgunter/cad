@@ -195,7 +195,11 @@ fn waits_on_the_plane<T: Scalar + Real>(what: &str, body: &Body<T>) {
 }
 
 /// **The pierced ring refuses on a pair holding a cap's plane, in every
-/// pose at both scalars.**
+/// pose at both scalars.** Its torus corners are a wall image against a
+/// parallel; it has no corner of two wall images, so it cannot reach
+/// that reading, and the door stops on the plane before any torus
+/// reading decides its verdict. It stays to pin the plane's exit until
+/// the plane's image lands.
 #[test]
 fn the_pierced_ring_waits_on_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
@@ -207,7 +211,13 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
 }
 
 /// **The lens refuses on a pair holding a plane face, in every pose at
-/// both scalars.**
+/// both scalars.** Its torus corners are of two wall images, but every
+/// one is a wedge, both arcs on one side of the vertex's `v` column,
+/// which the two-wall run does not read
+/// (`work/embedchart/a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run.md`);
+/// and the door stops on a plane pair first. So it cannot see the
+/// two-wall run either. It stays to pin the plane's exit until the
+/// plane's image lands, when its wedges become the next exit.
 #[test]
 fn the_lens_waits_on_its_caps_plane() {
     for (pose, body) in poses(&lens::<f64>()) {
