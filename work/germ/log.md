@@ -2724,3 +2724,4 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - N3: the vertex and refused door verdicts are unpinned;
     - N4: the body's CI line is incomplete.
 - 2026-12-03 06:30 — **U4d merged:** PR 8019 at `bd52bcdb980`. The notes go to a follow-up PR (`germ/u4d-notes`) from the same lane.
+- 2026-12-03 — **Model-compare rows** for 8014, 8015, 8019 (and 8043 per the protocol) delegated to a background writer; its PR comes to me to merge.
