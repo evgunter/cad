@@ -254,10 +254,11 @@ impl Ball {
     }
 
     fn clear_as(self, row: &'static str, distance: Interval, band: Band) -> bool {
-        matches!(
-            decide(row, Margin::of(distance - self.reach), band),
-            Ok(Sign::Positive)
-        )
+        let d = decide(row, Margin::of(distance - self.reach), band);
+        if crate::splitting::containment::probe_on("PROBE_M4") {
+            return matches!(d, Ok(Sign::Positive | Sign::Zero));
+        }
+        matches!(d, Ok(Sign::Positive))
     }
 
     /// Is the point decided clear of the ball?

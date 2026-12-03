@@ -1449,7 +1449,15 @@ pub(crate) fn arc_distance_floor<T: Decide>(
         .ok()?
         .distance_range(&Site::Point(q))
         .0;
-    let pieces = (!geom_brep::extent::cover_is_exact(carrier)).then_some(ArcPieces {
+    // REVIEW PROBE: PROBE_M0 drops every walk; PROBE_CIRC walks circles too.
+    let walk_it = if probe_on("PROBE_M0") {
+        false
+    } else if probe_on("PROBE_CIRC") {
+        !matches!(carrier, geom::Curve3::Line(_))
+    } else {
+        !geom_brep::extent::cover_is_exact(carrier)
+    };
+    let pieces = walk_it.then_some(ArcPieces {
         carrier,
         span: (t0, t1),
         q,
@@ -1552,8 +1560,50 @@ impl<T: Decide> ArcPieces<'_, T> {
             }
             geom::PieceStep::Halve
         });
+        if probe_on("PROBE_M2") {
+            return matches!(walk, Ok(None) | Err(_));
+        }
+        if walk.is_err() {
+            PROBE_EXHAUSTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(path) = std::env::var_os("PROBE_CIRC_FILE") {
+            if matches!(self.carrier, geom::Curve3::Circle(_)) {
+                use std::io::Write as _;
+                let what = match &walk {
+                    Ok(None) => "cleared",
+                    Ok(Some(())) => "stopped",
+                    Err(_) => "exhausted",
+                };
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                    let test = std::thread::current().name().unwrap_or("?").to_string();
+                    let _ = writeln!(f, "{what} {test}");
+                }
+            }
+        }
         matches!(walk, Ok(None))
     }
+}
+
+/// REVIEW PROBE: walks that ran out of budget.
+pub(crate) static PROBE_EXHAUSTED: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// REVIEW PROBE: an env switch, read once per name.
+pub(crate) fn probe_on(name: &'static str) -> bool {
+    use std::sync::OnceLock;
+    static M0: OnceLock<bool> = OnceLock::new();
+    static M2: OnceLock<bool> = OnceLock::new();
+    static M4: OnceLock<bool> = OnceLock::new();
+    static CIRC: OnceLock<bool> = OnceLock::new();
+    static MARK: OnceLock<bool> = OnceLock::new();
+    let cell = match name {
+        "PROBE_M0" => &M0,
+        "PROBE_M2" => &M2,
+        "PROBE_M4" => &M4,
+        "PROBE_CIRC" => &CIRC,
+        _ => &MARK,
+    };
+    *cell.get_or_init(|| std::env::var_os(name).is_some())
 }
 
 /// The points and covers [`extent_from`] folds for `loop`, read with no
@@ -2101,6 +2151,10 @@ pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
     }
     Ok(Some(crossings))
 }
+
+#[cfg(test)]
+#[path = "review_delta_probe.rs"]
+mod review_delta_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

@@ -472,6 +472,8 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
         return Ok(true);
     }
     let curve = super::reduce::certified(y.proven_edge(edge))?;
+    PROBE_GATE.with(|g| g.set(g.get() + 1));
+    let _undo = ProbeUndo;
     Ok(arc_clear_of_ball(
         curve.carrier(),
         curve.params(),
@@ -492,8 +494,51 @@ pub(super) fn arc_clear_of_ball<T: Decide>(
     radius: T,
     band: Band,
 ) -> bool {
-    crate::splitting::containment::arc_distance_floor(carrier, span, at)
-        .is_some_and(|floor| floor.clears(|gap| gap_clears(gap, radius, band)))
+    let clear = crate::splitting::containment::arc_distance_floor(carrier, span, at)
+        .is_some_and(|floor| floor.clears(|gap| gap_clears(gap, radius, band)));
+    // REVIEW PROBE marker: clear where the cover alone is not.
+    if clear {
+        let near = crate::cover::arc_cover(carrier, span)
+            .ok()
+            .map(|c| c.distance_range(&geom::cover::Site::Point(at)).0);
+        if near.is_some_and(|n| !gap_clears(n, radius, band)) {
+            let n = PROBE_ARC_PIECES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let gate = PROBE_GATE.with(std::cell::Cell::get);
+            if gate > 0 {
+                PROBE_GATE_PIECES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            if n < 3 || gate > 0 {
+                eprintln!("PROBE_MARK arc_clear_of_ball pieces-clear gate_depth={gate}");
+            }
+            if let Some(path) = std::env::var_os("PROBE_MARK_FILE") {
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                    let test = std::thread::current().name().unwrap_or("?").to_string();
+                    let _ = writeln!(f, "gate_depth={gate} test={test}");
+                }
+            }
+        }
+    }
+    clear
+}
+
+/// REVIEW PROBE: leaves the gate's depth.
+struct ProbeUndo;
+impl Drop for ProbeUndo {
+    fn drop(&mut self) {
+        PROBE_GATE.with(|g| g.set(g.get() - 1));
+    }
+}
+
+/// REVIEW PROBE counters.
+pub(crate) static PROBE_ARC_PIECES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+/// REVIEW PROBE: of those, inside `edge_clear_of_ball`.
+pub(crate) static PROBE_GATE_PIECES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+thread_local! {
+    /// REVIEW PROBE: >0 inside `edge_clear_of_ball`.
+    pub(crate) static PROBE_GATE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
