@@ -373,3 +373,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
   - Filed `a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart` (P0, shapes 1 and 4; cites EMBEDCONE's same-site row, noted on EMBEDCONE's log). The departure row now carries the vertex-alone two-curve shape alone, retitled and unparked (8028 merged).
   - Dispatched both: `embedchart/both-shared` and `embedchart/vertex-curves` (briefs `both-shared-corner.md`, `vertex-curves.md` on `embedchart/briefs` `1e024a335b`), dual review each.
   - 8073 fold-back: sphere census running. 8108: fix pass sweep 28/28 green, pushing. 8097 still open.
+
+- 2026-12-03 14:00Z: merged 8108 (sphere-split-cost, da1643a4d4) after its review fix pass; CI red only on main's ruled_region 30/29, and `off_axis_sphere_bodies_hold_within_a_small_walk` now green. M5/M6 stated as liveness/cost guards; M4 filed P2 (`a-pose-presenting-half-its-cell-reddens-no-crossing-row`). Closed the sphere-split-cost row and GREEN's duplicate `main-red-off-axis-sphere-bodies-walk-past-their-split-ceiling`. Lane archived. Fold-back told to merge main.
