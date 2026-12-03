@@ -1,0 +1,18 @@
+M1L skip V1 leaves (line, two-ended): compile_error=False reds=['injective::presentation_rows::a_line_corner_refuses_its_lines_own_far_end_in_reach', 'injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+M1P skip V1 leaves (plane, two-ended): compile_error=False reds=['injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends']
+M2L skip far-end leaves (line): compile_error=False reds=['injective::presentation_rows::a_line_corner_refuses_its_lines_own_far_end_in_reach', 'injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+M2P skip far-end leaves (plane): compile_error=False reds=['injective::presentation_rows::a_line_corner_refuses_its_lines_own_far_end_in_reach']
+M3P plane wall test non-strict: compile_error=False reds=['injective::presentation_rows::a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end', 'injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends']
+M3Lr line two-ended walls by wall_within: compile_error=False reds=['injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+M3Ln line two-ended wall test non-strict: compile_error=False reds=['injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+M4L admit every cell vertex (line): compile_error=False reds=['injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+M4P admit every cell vertex (plane): compile_error=False reds=['injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends']
+M5L F' not admitted (line): compile_error=False reds=[]
+M5P F' not admitted (plane): compile_error=False reds=['injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends']
+M6 far_corner takes the first edge at V' (no uniqueness): compile_error=False reds=[]
+M7 far_corner admits a closed read edge (no v != c.vertex filter): compile_error=False reds=[]
+DONE
+--- rerun
+M2L skip far-end leaves (line): compile_error=False reds=['injective::presentation_rows::a_line_corner_refuses_its_lines_own_far_end_in_reach', 'injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+M5L F' not admitted (line): compile_error=False reds=['injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends']
+DONE
