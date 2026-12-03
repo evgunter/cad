@@ -813,6 +813,9 @@ fn a_plane_tangent_to_a_hole_answers_every_op() {
             Ok(()),
             "{name}: tier 3"
         );
+        // The wall touches the hole at one vertex, tangent: read at
+        // second order under the plane of the tie's ray and parting.
+        crate::band_open_mixed_chain::embedded_in_every_pose(name, finished(name, body, tol()));
     }
 }
 
@@ -1011,6 +1014,12 @@ fn a_box_over_the_cusp_line_answers_every_op() {
                 topo::validate_geometric(&body, tol()),
                 Ok(()),
                 "{name} {op}: tier 3"
+            );
+            // The cusp strut is read at second order, and each cap's
+            // horn at its ends by its other edge's height over its arc.
+            crate::band_open_mixed_chain::embedded_in_every_pose(
+                &format!("{name} {op}"),
+                finished("the result", body.clone(), tol()),
             );
             let on_line = tangent_edges(&body)
                 .iter()

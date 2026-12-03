@@ -1350,22 +1350,24 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
 
-/// **Whether a face curves off a separator by more than the band**: its
-/// relative curvature ([`curving`]) decided one strict sign over its
-/// rectangle ([`departing`]), and its sagitta at `extent` decided past the
-/// band at [`SELF_INTERSECTION_SECOND_ORDER`], strictly. `extent` is tier
+/// **Whether a face curves off a separator by more than the band**: the
+/// least magnitude of its relative curvature over its rectangle
+/// ([`curving`]), as a sagitta at `extent`, decided past the band at
+/// [`SELF_INTERSECTION_SECOND_ORDER`]. An enclosure that holds zero has
+/// least magnitude zero, so the sign is decided apart by the same
+/// reading, either sign: off a wedge-0/2π edge the face parts from `ψ`
+/// to whichever side it curves. `extent` is tier
 /// 3's run, never the cell's: the ball about a contact read at second
 /// order does not shrink with the cell.
 fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let Some(extent) = extent else {
         return false;
     };
-    departing(kappa).is_some()
-        && definite_as(
-            SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(kappa.abs(), extent),
-            band,
-        ) == Some(Sign::Positive)
+    definite_as(
+        SELF_INTERSECTION_SECOND_ORDER,
+        Margin::sagitta(kappa.abs(), extent),
+        band,
+    ) == Some(Sign::Positive)
 }
 
 /// **The second-order arm at a wedge-0/2π edge** ([`departure`]): one
@@ -1478,7 +1480,6 @@ fn tied_apart(
     let bend = (hy - hx) * at(toward);
     sx == flip(sy)
         && is_zero((ly - lx) * tie.arm.length(), band)
-        && matches!(departing(bend), Some(Departs::At(Sign::Positive, _)))
         && definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
             Margin::sagitta(bend, tie.arm),
@@ -8278,12 +8279,11 @@ fn horn_parts(
         Axis::V => fu.norm(),
     };
     let kappa = height * speed_b / o1.norm_squared() * at(if above { 1.0 } else { -1.0 });
-    let decided = matches!(departing(kappa), Some(Departs::At(Sign::Positive, _)))
-        && definite_as(
-            SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(kappa, tie.arm),
-            band,
-        ) == Some(Sign::Positive);
+    let decided = definite_as(
+        SELF_INTERSECTION_SECOND_ORDER,
+        Margin::sagitta(kappa, tie.arm),
+        band,
+    ) == Some(Sign::Positive);
     decided.then_some(())
 }
 
