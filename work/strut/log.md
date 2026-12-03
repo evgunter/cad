@@ -193,3 +193,4 @@ ratified text, so the orchestrator adopted them rather than opening an
 
   Both rows' recommendation halves ride their PRs, and the draws are on `analysis/design-fork/<id>`. Every P1 left on this track waits on Ev. `plan.md` is rewritten to the present state. The track stays `active` while the orchestrator watches the three `[ev]` PRs.
 - 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps` (P2; pinned red at 1e-9; not bisected, so move it if the cause is not yours).
+- 2026-12-03 — (GREEN U27, PR 8085) Filed `the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941` (P1). Since PR 7941's import merge, tier_gate's xsplit census reads 14 faces against the table's 18 at 1e-6, and it is pinned red there.
