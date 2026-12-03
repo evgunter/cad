@@ -340,3 +340,56 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 ## 2026-12-03 09:50Z
 
 - Sphere-corner: head tour walk 82/85 (main's count); base walk building to compare verdicts. Fold-back: B's 15 mutants done, building a merge with 8052 for the conflict note. Node-corner fix pass: census and head CI running. Sphere-split-cost: census before/after done; clippy and the conic-centre census running.
+
+## 2026-12-03 — coupling from EMBEDCORNER
+
+`embedcorner/past-corner` (PR 8075): A conic arc's distance floor (`splitting::containment::arc_distance_floor`) now reads an ellipse arc's pieces where its cover (the conic's annulus over the arc's sector) does not clear; a circle's cover is the arc's own and is read alone, as before. `Local::of` and `cell_region` both read that floor. So a curved face's cell in a conic arc's annulus but away from the arc no longer holds the arc as a wall: `present_chart` reads it with that wall gone, and `cell_region` can place it off the face. No presentation's code changed. Witness: the brick through the `s = 3` band's elliptic end, where the cylinder `10v1`'s cell at `u (0.7731, π/4)` lay `0.10` from the arc `15v1`.
+
+## 2026-12-03 10:25Z
+
+- Sphere-split-cost: PR 8108 at b812c1c362. Cause: since 8050 a sphere's stored chart reads the off-axis circle's projected row by enclosure, which shadowed the pose (tried only where the stored chart failed); along a `Form::Row` side the carrier signs nothing, so only the circle's plane parts the pair, in half-size cells. Fix: try the poses where the stored chart presents a side by enclosure alone. 123 splits against the measured 129 (main 247); pin not raised; census verdicts identical; tour identical. Filed P2: neither the pose nor the row dominates on two bodies. Single review dispatched (`briefs/review-sphere-split-cost.md`, a2a9ccef1c; `session_01BJC3B1Az2pCCYeg7xjpfUa`). Row to review.
+- The torus body rows' 8050 cost (73 s / 84 s) is a different shape: a torus has no pose, and a spiric's `Form::Row` cost is its own by construction (8108's sweep). It stays its own row.
+- Sphere-corner: base tour walk still building. Fold-back B: committing probes. Node-corner fix pass: before-tree census and CI running.
+
+## 2026-12-03 10:58Z
+
+- Fold-back (PR 8073): both reviews APPROVE-WITH-FIXES at 7d874f5564, no false certificate. Both found `through_of`'s `stops && conic` refusal load-bearing and pinned by nothing, and `graph_read`'s unclipped fall-through reachable for a stops row; B demonstrated it on a local merge with 8052 (a curved `O` decided onto the face side falls through, `R` holds a face point past the column). B also found a band-wide gap: `R` clipped at `vc.hi()` while `O`'s column is decided only to within the band. Several guards pinned only by slow body rows. Fix brief `briefs/fix-fold-back.md` (5c046cb1f4); fix pass `session_01BJC3B3pwcBqSCbHr2oEBvF`; reviewers archived. Node-corner's fix pass told of the coupling (whichever lands second keeps the `th.stops` guard).
+- Sphere-corner (PR 8049): census and tour unchanged against base; it conflicts with main after 8053 and 8059, so the lane is merging main. Merge when CI is red only on main's rows.
+- Sphere-split-cost (PR 8108): reviewer running; the implementer re-running a kernel-test red that is green locally on latest main.
+
+- 2026-12-03 11:30Z check-in. 8049 (sphere-corner) at ddbcbfed0d after main merge, 322/322 local; CI running. 8052 node-corner fix pass running census/CI (head 7344d302e2). 8073 fold-back fix pass: 332/333 rows, mutant sweep running. 8108 sphere-split-cost: reviewer running census door and mutants; implementer idle (kernel red reproduces on main).
+
+- 2026-12-03 11:48Z: merged 8049 (sphere-corner, ddbcbfed0d); CI red only on main's ruled_region 30/29 and off_axis_sphere 243/129. Row closed. Node-corner fix pass told to merge main and fold curves_corner into corner_read. Sphere-corner lane archived.
+
+- 2026-12-03 12:00Z check-in. 8052 node-corner merging main after 8049 (folding curves_corner into corner_read), running rows. 8073 fold-back pushed 8a18e3ecce, mutant sweep done, drafting PR body. 8108 reviewer at ~16/23 of before-arm sphere gate.
+
+- 2026-12-03 12:35Z check-in.
+  - Merged 8052 (node-corner, 95cfbd19eb): contains 8049, `curves_corner` folded into `corner_read`; CI red only on main's ruled_region 30/29 and off_axis_sphere split ceiling. Row `a-cylinder-node-reads-no-corner-of-its-two-ellipses` closed. Lane archived.
+  - 8108 review (APPROVE-WITH-FIXES, no unsound read; 2,450 asks over 105 sphere tests unmoved): stale docs at injective.rs:2297/4219/4256 and the test doc's 247 (now 243); M5/M6 survive; M4 half-cell mutants redden no crossing row (row or issue on present_posed's coverage); PR-body corrections (by_enclosure misses non-shared Row sides; departure's refine does read the presentation; six more stored-beats-pose tests for the P2 row). Sent to the implementer; reviewer archived.
+  - Fold-back (8073) told to merge main again for 8052, keeping `th.stops` and one home for O's advance.
+  - Lens pencil arm sequenced after EMBEDCORNER's 8097 (tied vertex kept as a fact); `blocked_on: [8097]`.
+  - Dispatched `embedchart-remeasure-main-D` (session_01BJC3B47yHoLKm3MQG3bmba) to re-measure the departure row's four shapes on main after 8044/8049/8050/8052/8053.
+
+- 2026-12-03 13:06Z check-in. All lanes working: 8073 fold-back re-checking after main merge (sphere census ~1 h a side); 8108 sphere-split-cost fix pass re-running topo after its main merge; remeasure-main-D running sweep rows. EMBEDCORNER 8097 still open, so the lens arm waits.
+
+- 2026-12-03 13:45Z check-in.
+  - `embedchart-remeasure-main-D` (main `5e8870016`, `embedchart/remeasure-main-D` `8df5531b6`) on the departure row's four shapes: both-shared SAME; periodic one-shared PARTIAL (`two_slanted_bottoms` holds; `a_slanted_stub` now EMBEDCORNER past-corner's shape; no cylinder one-shared corner left); vertex-alone two curves SAME (8044 turned none); plane's four walls SAME, always the both-shared corner's partner. Lane archived.
+  - Filed `a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart` (P0, shapes 1 and 4; cites EMBEDCONE's same-site row, noted on EMBEDCONE's log). The departure row now carries the vertex-alone two-curve shape alone, retitled and unparked (8028 merged).
+  - Dispatched both: `embedchart/both-shared` and `embedchart/vertex-curves` (briefs `both-shared-corner.md`, `vertex-curves.md` on `embedchart/briefs` `1e024a335b`), dual review each.
+  - 8073 fold-back: sphere census running. 8108: fix pass sweep 28/28 green, pushing. 8097 still open.
+
+- 2026-12-03 14:00Z: merged 8108 (sphere-split-cost, da1643a4d4) after its review fix pass; CI red only on main's ruled_region 30/29, and `off_axis_sphere_bodies_hold_within_a_small_walk` now green. M5/M6 stated as liveness/cost guards; M4 filed P2 (`a-pose-presenting-half-its-cell-reddens-no-crossing-row`). Closed the sphere-split-cost row and GREEN's duplicate `main-red-off-axis-sphere-bodies-walk-past-their-split-ceiling`. Lane archived. Fold-back told to merge main.
+
+- 2026-12-03 14:12Z check-in. All lanes working: 8073 fold-back (338/338 rows, sphere census running, to merge main for 8108); both-shared (tracing; `a_ruling_across` holds, checking the pencil's exits); vertex-curves (tracing the crossing-rods tee splits). EMBEDCORNER 8097 still open (moved to 03e1a92e84).
+
+- 2026-12-03 14:44Z check-in. 8073 fold-back pushed 5aa5173894 (main incl. 8108 merged, 339/339 rows; CI and census running). both-shared tracing the pencil's floor exits; vertex-curves running its sweep witnesses. No new PR yet. 8097 open.
+
+- 2026-12-03 15:17Z check-in. Correction to 14:44Z: 8073's 5aa5173894 does not yet hold 8108, and conflicts with main in `injective.rs` (the lane was told at 14:00Z to merge it). both-shared tracing its pinned split-cone row (89 splits against ≤16); vertex-curves probing the crossing-rods cylinder corner (still `Local`). No new PR. 8097 open.
+
+- 2026-12-03 15:50Z check-in. both-shared opened PR 8129 and is running its tour walk and witnesses before reporting. vertex-curves: census done, diffing against the main re-measure. 8073 fold-back: sphere census still running; still to merge main for 8108. 8097 open.
+
+- 2026-12-03 16:22Z check-in. both-shared (PR 8129, c217376c9a) fixing a lint failure in CI before reporting; vertex-curves running mutants; 8073 fold-back census still running, still to merge main. 8097 moved (7793458ea3), open.
+
+- 2026-12-03 16:54Z check-in. 8073 fold-back merged main (8108 and EMBEDCORNER's 8075), head 199c6e2d95, mergeable; tracing a fold-back refusal at E1 that the merge brought. both-shared (8129) merging main before fixing two red rows. vertex-curves: mutants done, census compare running. 8097 open.
+
+- 2026-12-03 17:26Z check-in. 8073 fold-back: CI on 199c6e2d95 pending, sphere census 14/44. both-shared (8129, b40d1120c9) re-pinning the cut rows after its main merge. vertex-curves: 337 injective rows pass, tour and body rows running; no PR yet. 8097 open.
