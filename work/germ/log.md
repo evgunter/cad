@@ -2725,3 +2725,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - N4: the body's CI line is incomplete.
 - 2026-12-03 06:30 — **U4d merged:** PR 8019 at `bd52bcdb980`. The notes go to a follow-up PR (`germ/u4d-notes`) from the same lane.
 - 2026-12-03 — **Model-compare rows** for 8014, 8015, 8019 (and 8043 per the protocol) delegated to a background writer; its PR comes to me to merge.
+- 2026-12-03 — **Model-compare rows merged:** PR 8083 at `ace5e58d9e5`.
+  - Rows for 8015, 8014 and 8019, with outage exclusions.
+  - S3c (8043) and S5 get no row (dispatched during the outage, rule 12); they are noted in draws.md (`2abe568a500`).
+  - Rule 12 read strictly would drop rows for interrupted units. The rows follow the second-outage note and PR 8001's precedent, and each row says so.
+  - S3b's blind coding was not done (unblinded, as in PR-7998).
