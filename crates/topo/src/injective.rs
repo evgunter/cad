@@ -1744,8 +1744,7 @@ enum Presentation<'a> {
     Of(Box<Presented<'a>>),
     /// Two pieces that together hold the face's part of the cell: a
     /// plane face's sector at a two-line corner, cut by a ray into the
-    /// face ([`present_plane`]), or a face between two shared walls, cut
-    /// by a level between them ([`shared_walls`]).
+    /// face ([`present_plane`]).
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
 }
 
@@ -5494,11 +5493,9 @@ fn curved_walls<'a>(
 }
 
 /// **A curve with a wall beside it**: a cell holding two walls and no
-/// vertex, read as the face between them where both are shared
-/// ([`shared_walls`]), else by a curve of the two alone
-/// ([`present_curved`]), the shared one first, which admits the other
-/// only where it decides it on the face's side of the curve in every
-/// column ([`graph_beside`]); or
+/// vertex, read by a curve of the two alone ([`present_curved`]), the
+/// shared one first, which admits the other only where it decides it on
+/// the face's side of the curve in every column ([`graph_beside`]); or
 /// a cell holding three, read at a corner of two of them
 /// ([`present_corner`]), whose readings admit the third the same way
 /// ([`graph_beside`], [`wall_within`]). `Local` where none reads it.
@@ -5527,13 +5524,6 @@ fn beside_wall<'a>(
     if walls.len() != 2 || !piece.local.vertices.is_empty() {
         return Err(Unpresented::Local);
     }
-    if let &[i, j] = walls
-        && near_edges.contains(&i)
-        && near_edges.contains(&j)
-        && let Some(pair) = shared_walls(piece, (i, j), near_edges, near_vertices, band)
-    {
-        return Ok(pair);
-    }
     let mut order: Vec<usize> = walls
         .iter()
         .copied()
@@ -5548,152 +5538,6 @@ fn beside_wall<'a>(
         .into_iter()
         .find_map(|i| present_curved(piece, i, None, near_edges, near_vertices, band).ok())
         .ok_or(Unpresented::Local)
-}
-
-/// **Two shared walls, the face between them**: a cell holding the
-/// curved edges `i` and `j`, both on the shared cell, and no vertex, read
-/// as two pieces ([`Presentation::Pair`]) each with one wall as its zero.
-///
-/// **Why the two pieces hold the face's part of the cell.** Each wall is
-/// read by [`present_curved`] over one column axis `a`, the other wall
-/// admitted beside it ([`graph_beside`]): the face's part of the cell
-/// lies over the cell's columns, on the face's side of each wall's graph,
-/// so above one (`A`) and below the other (`B`), the two read on opposite
-/// sides. On the sheared axis `ℓ = b − m·a`, which at each column orders
-/// points as `b` does, every point of `A` over the columns lies strictly
-/// below a level `c` and every point of `B` strictly above it
-/// ([`ell_reach`]). A point `p` of the face in its column is at or above
-/// `A`'s point there and at or below `B`'s, so where `ℓ(p) ≤ c` the
-/// segment down its column to `A` stays in `columns × [ℓ_A, c]`, and
-/// where `ℓ(p) ≥ c` the segment up to `B` stays in `columns × [c, ℓ_B]`:
-/// each piece is that parallelogram, presented in its affine frame, its
-/// zero the one wall it reaches, the face on the side the wall's own
-/// reading put it. Along the column the shear moves nothing, so a
-/// separator vanishing on a piece's wall and strictly monotone across it
-/// over the piece takes one sign on its points off the wall
-/// ([`sign_on`]), and the other wall, on which a separator through both
-/// vanishes too, lies in neither piece.
-///
-/// `None` where the walls are read over no common column axis on
-/// opposite sides, or no level parts them there: a smaller cell, whose
-/// walls bend less across it, may.
-fn shared_walls<'a>(
-    piece: &Piece<'a>,
-    (i, j): (usize, usize),
-    near_edges: &[usize],
-    near_vertices: &[VertexKey],
-    band: Band,
-) -> Option<Presentation<'a>> {
-    [Axis::U, Axis::V].into_iter().find_map(|column| {
-        let read = |w: usize| match present_curved_over(
-            piece,
-            w,
-            None,
-            &[column],
-            near_edges,
-            near_vertices,
-            band,
-        ) {
-            // With no corner the curve is read alone, past nothing.
-            Ok(Presentation::Of(p)) => match &p.zero {
-                Zero::Curve(s, c) => Some((*s, c.clone(), p)),
-                _ => None,
-            },
-            _ => None,
-        };
-        // Each admits the other strictly on its face side, so the two are
-        // read on opposite sides, over the cell's own columns.
-        let (sa, ca, pa) = read(i)?;
-        let (sb, cb, pb) = read(j)?;
-        let other = column.other();
-        let columns = column.of((pa.x, pa.y));
-        // The wall the face lies above first, the one it lies below second.
-        let above = |s: Side| s.into() > 0.0;
-        let ((s_lo, c_lo, p_lo), (s_hi, c_hi, p_hi)) = if above(sa) {
-            ((sa, ca, pa), (sb, cb, pb))
-        } else {
-            ((sb, cb, pb), (sa, ca, pa))
-        };
-        let slope = |c: &Curved| {
-            let tm = at(geom::mid_param(c.t.0, c.t.1));
-            let chart = c.form.chart();
-            mid(chart.rate(other, tm)) / mid(chart.rate(column, tm))
-        };
-        let (m_lo, m_hi) = (slope(&c_lo), slope(&c_hi));
-        [0.5 * (m_lo + m_hi), m_lo, m_hi]
-            .into_iter()
-            .filter(|m| m.is_finite())
-            .find_map(|m| {
-                let lo = ell_reach(piece.surface, &c_lo, &p_lo, column, m)?;
-                let hi = ell_reach(piece.surface, &c_hi, &p_hi, column, m)?;
-                if lo.1 >= hi.0 {
-                    return None;
-                }
-                let cut = geom::mid_param(lo.1, hi.0);
-                let sheared = |ell: (f64, f64), s: Side, c: &Curved| {
-                    let (zero, one) = (at(0.0), at(1.0));
-                    let (x, y, a, b) = match column {
-                        Axis::U => (columns, ell, [one, at(m)], [zero, one]),
-                        Axis::V => (ell, columns, [one, zero], [at(m), one]),
-                    };
-                    Box::new(Presented {
-                        surface: piece.surface,
-                        map: Map::Affine {
-                            o: [zero, zero],
-                            a,
-                            b,
-                        },
-                        x,
-                        y,
-                        zero: Zero::Curve(s, Box::new(c.clone())),
-                        corner: false,
-                        cache: Cache::default(),
-                    })
-                };
-                Some(Presentation::Pair(
-                    sheared((lo.0, cut), s_lo, &c_lo),
-                    sheared((cut, hi.1), s_hi, &c_hi),
-                ))
-            })
-    })
-}
-
-/// **A curved zero's reach on the sheared axis** `ℓ = b − m·a`, `a` the
-/// `column` coordinate and `b` the other: the hull, over [`STRIPS`]
-/// pieces of its parameters, of each piece's `ℓ` on the copy by whole
-/// turns its presentation `p` reads it on ([`ChartCurve::narrow`]).
-/// `None` where it is not bounded.
-fn ell_reach(
-    surface: &Surface<Interval>,
-    c: &Curved,
-    p: &Presented<'_>,
-    column: Axis,
-    m: f64,
-) -> Option<(f64, f64)> {
-    let other = column.other();
-    let ChartCurve::Harmonic(h) = c.form.chart() else {
-        return None;
-    };
-    let rect = (p.x, p.y);
-    let k = |axis: Axis| {
-        let (lo, hi) = axis.of(rect);
-        if periodic(surface, axis) {
-            turns_toward(h.on(axis, iv(c.t)), geom::mid_param(lo, hi))
-        } else {
-            0.0
-        }
-    };
-    let shift = turns(k(other)) - turns(k(column)) * at(m);
-    let sheared = ChartCurve::Harmonic(in_frame(&h, [at(0.0), at(0.0)], |x| {
-        let mut out = x;
-        out[other.index()] = x[other.index()] - x[column.index()] * at(m);
-        out
-    }));
-    let reach = pieces_of(c.t, STRIPS)
-        .into_iter()
-        .map(|t| sheared.narrow(other, (t.lo(), t.hi()), shift))
-        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
-    Real::is_bounded(Interval::from_bounds(reach.0, reach.1)).then_some(reach)
 }
 
 /// **Why a cell is not presented beside a curved edge that is not its
@@ -5937,27 +5781,6 @@ fn present_curved<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    present_curved_over(
-        piece,
-        ei,
-        corner,
-        &[Axis::U, Axis::V],
-        near_edges,
-        near_vertices,
-        band,
-    )
-}
-
-/// [`present_curved`] over the column axes `columns` alone, in order.
-fn present_curved_over<'a>(
-    piece: &Piece<'a>,
-    ei: usize,
-    corner: Option<Corner>,
-    columns: &[Axis],
-    near_edges: &[usize],
-    near_vertices: &[VertexKey],
-    band: Band,
-) -> Result<Presentation<'a>, Unpresented> {
     let e = piece.boundary.edges.get(ei).ok_or(Unpresented::Local)?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
@@ -5992,7 +5815,7 @@ fn present_curved_over<'a>(
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
     let mut unread: Option<Unpresented> = None;
-    for &column in columns {
+    for column in [Axis::U, Axis::V] {
         let span = through.as_ref().map_or((t0, t1), |th| th.span);
         let pieces = Pieces::of(&chart, column, span, continued);
         let Graph {
@@ -10270,7 +10093,7 @@ fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option
             }
             _ => None,
         },
-        // Two pieces: neither's zero is a curve run past the shared cell.
+        // A plane's two pieces: neither's zero is a curve.
         Ok(Presentation::Pair(..) | Presentation::Vacuous) => None,
         Err(Unpresented::Local | Unpresented::Collapsed(_)) => None,
     }
@@ -19700,7 +19523,33 @@ mod presentation_rows {
     #[test]
     fn an_arc_with_an_arc_beside_it_is_read_only_where_the_second_is_on_its_face_side() {
         let (u, v) = ((0.93, 0.96), (0.2, 0.33));
-        let beside = |r: f64| on_floor(&lune(r), vec![0, 1], Vec::new(), u, v);
+        let beside = |r: f64| {
+            let wall = Rim {
+                stated: None,
+                key: edge(21),
+                arc: Some((
+                    Curve3::circle(
+                        Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
+                        Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                        iv0(r),
+                        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    ),
+                    (iv0(0.1), iv0(1.5)),
+                )),
+                ends: [vertex(5), vertex(6)],
+                uses: vec![Use {
+                    plus: false,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+            };
+            let mut b = quarter(wall, Vec::new());
+            let p = |t: f64| Point3::new(iv0(0.5 + r * t.cos()), iv0(r * t.sin()), iv0(0.0));
+            b.vertices.insert(vertex(5), p(0.1));
+            b.vertices.insert(vertex(6), p(1.5));
+            on_floor(&b, vec![0, 1], Vec::new(), u, v)
+        };
         assert!(
             matches!(beside(0.5), Read::Of(x, y) if x == u && y.0 == v.0 && y.1 > 0.36),
             "a second arc inside the first: the first's graph over the columns: {:?}",
@@ -19841,315 +19690,6 @@ mod presentation_rows {
             matches!(got, Read::Of(..)),
             "the parallel arc beside: {got:?}"
         );
-    }
-
-    /// **The quarter disc's unit arc with a second arc beside it**: the
-    /// arc of the circle of radius `r` about `(½, 0)` over `t ∈ [0.1,
-    /// 1.5]` (edge 21, run backward), so at `r = ½` the face is the lune
-    /// inside the unit circle and outside the second, the two tangent at
-    /// `(1, 0)`.
-    fn lune(r: f64) -> Boundary {
-        let wall = Rim {
-            stated: None,
-            key: edge(21),
-            arc: Some((
-                Curve3::circle(
-                    Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
-                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(r),
-                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                ),
-                (iv0(0.1), iv0(1.5)),
-            )),
-            ends: [vertex(5), vertex(6)],
-            uses: vec![Use {
-                plus: false,
-                image: None,
-                iso: None,
-                curve: None,
-            }],
-        };
-        let mut b = quarter(wall, Vec::new());
-        let p = |t: f64| Point3::new(iv0(0.5 + r * t.cos()), iv0(r * t.sin()), iv0(0.0));
-        b.vertices.insert(vertex(5), p(0.1));
-        b.vertices.insert(vertex(6), p(1.5));
-        b
-    }
-
-    /// [`present_chart`] or [`present_plane`] of `b` on `s` in the cell
-    /// `u × v`, holding edges 0 and 1 and no vertex, the edges `near`
-    /// shared, handed to `check`.
-    fn two_walls<R>(
-        s: &Surface<Interval>,
-        b: &Boundary,
-        near: &[usize],
-        (u, v): ((f64, f64), (f64, f64)),
-        check: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
-    ) -> R {
-        let local = Local {
-            edges: vec![0, 1],
-            vertices: Vec::new(),
-        };
-        let piece = Piece {
-            face: FaceKey::default(),
-            surface: s,
-            whole: false,
-            boundary: b,
-            u,
-            v,
-            local: &local,
-            ball: Ball::holding(origin(), origin()),
-        };
-        check(match s {
-            Surface::Plane { .. } => present_plane(&piece, near, &[], band()),
-            _ => present_chart(&piece, near, &[], band()),
-        })
-    }
-
-    /// **The point of `q`'s rectangle a chart point is**, through its
-    /// frame at `f64`.
-    fn in_frame_of(q: &Presented<'_>, (u, v): (f64, f64)) -> (f64, f64) {
-        match q.map {
-            Map::Chart => (u, v),
-            Map::Affine { o, a, b } => {
-                let (a, b, o) = (a.map(mid), b.map(mid), o.map(mid));
-                let (du, dv) = (u - o[0], v - o[1]);
-                let det = a[0] * b[1] - a[1] * b[0];
-                ((du * b[1] - dv * b[0]) / det, (a[0] * dv - a[1] * du) / det)
-            }
-        }
-    }
-
-    /// Whether `q`'s rectangle holds the chart point, within `slack`.
-    fn holds_point(q: &Presented<'_>, at: (f64, f64), slack: f64) -> bool {
-        let (x, y) = in_frame_of(q, at);
-        q.x.0 - slack <= x && x <= q.x.1 + slack && q.y.0 - slack <= y && y <= q.y.1 + slack
-    }
-
-    /// **Two walls of a face's part of a cell, both shared, read as two
-    /// pieces** ([`shared_walls`]) and checked: each piece's zero is one
-    /// wall, the face above the first and below the second (`walls`, by
-    /// key); every point of the face sampled in the cell (`inside`, on a
-    /// grid) is in a piece; and no point of either wall over the columns
-    /// (`on`, wall `i` at `s ∈ [0, 1]` across them) is in the other's
-    /// piece, so the separator through both reads each piece off one zero.
-    fn check_pair(
-        got: Result<Presentation<'_>, Unpresented>,
-        walls: [EdgeKey; 2],
-        (u, v): ((f64, f64), (f64, f64)),
-        inside: impl Fn(f64, f64) -> bool,
-        on: impl Fn(usize, f64) -> (f64, f64),
-        what: &str,
-    ) {
-        let Ok(Presentation::Pair(lo, hi)) = &got else {
-            panic!("{what}: two pieces, got {:?}", read(got));
-        };
-        for (q, key, side) in [(lo, walls[0], 1.0), (hi, walls[1], -1.0)] {
-            let Zero::Curve(s, c) = &q.zero else {
-                panic!("{what}: each piece's zero is its wall");
-            };
-            assert_eq!(c.along.edges, [key], "{what}: the piece's wall");
-            assert_eq!(Side::into(*s), side, "{what}: the face's side of {key:?}");
-        }
-        const N: u32 = 48;
-        let grid = |i: u32, (a, b): (f64, f64)| a + (b - a) * f64::from(i) / f64::from(N);
-        for i in 0..=N {
-            for j in 0..=N {
-                let pt = (grid(i, u), grid(j, v));
-                if inside(pt.0, pt.1) {
-                    assert!(
-                        holds_point(lo, pt, 1e-12) || holds_point(hi, pt, 1e-12),
-                        "{what}: the face's point {pt:?} is in a piece"
-                    );
-                }
-            }
-        }
-        for (wall, other) in [(0, hi), (1, lo)] {
-            for k in 0..=N {
-                let pt = on(wall, f64::from(k) / f64::from(N));
-                assert!(
-                    !holds_point(other, pt, 0.0),
-                    "{what}: wall {wall}'s point {pt:?} is in the other's piece"
-                );
-            }
-        }
-    }
-
-    /// **A face between two shared walls is presented as two pieces, one
-    /// wall the zero of each** ([`shared_walls`]): the [`lune`] at `r =
-    /// ½`, both arcs shared. In the cell `(0.93, 0.96) × (0.2, 0.33)`
-    /// the two walls' mean slope parts them on `ℓ`; in `(0.79, 0.99) ×
-    /// (0.06, 0.65)` it does not, and the unit arc's own slope does (red
-    /// if a level that does not part the walls is taken). Every point of
-    /// the lune sampled in each cell is in a piece (red if a piece stops
-    /// short of its wall's reach on `ℓ`). With the unit arc alone shared
-    /// the cell is read by that arc, the second beside it.
-    #[test]
-    fn a_face_between_two_shared_arcs_is_two_pieces_one_arc_the_zero_of_each() {
-        let (s, b) = (floor(), lune(0.5));
-        let inside =
-            |x: f64, y: f64| x * x + y * y < 1.0 - 1e-9 && (x - 0.5).powi(2) + y * y > 0.25 + 1e-9;
-        for cell @ (u, _) in [((0.93, 0.96), (0.2, 0.33)), ((0.79, 0.99), (0.06, 0.65))] {
-            let on = |wall: usize, f: f64| {
-                let x = u.0 + (u.1 - u.0) * f;
-                match wall {
-                    0 => (x, (0.25 - (x - 0.5).powi(2)).sqrt()),
-                    _ => (x, (1.0 - x * x).sqrt()),
-                }
-            };
-            two_walls(&s, &b, &[0, 1], cell, |got| {
-                check_pair(
-                    got,
-                    [edge(21), edge(10)],
-                    cell,
-                    inside,
-                    on,
-                    &format!("{cell:?}"),
-                );
-            });
-            assert!(
-                matches!(two_walls(&s, &b, &[0], cell, read), Read::Of(..)),
-                "{cell:?}: the unit arc alone shared"
-            );
-        }
-    }
-
-    /// **The two pieces are read on the copy of each wall the cell is
-    /// on** ([`ell_reach`]'s turns): the [`cylinder`] face between the
-    /// curve `v = ½ + sin u / 20` (edge 0, run forward, the face above)
-    /// and the wall `v = 0.55 + sin u / 20` (edge 1, run backward, the
-    /// face below), both shared, in the cell `(0.9, 1) × (0.4, 0.7)`, the
-    /// wall stored as built, a turn on, or a turn back. Red if a wall's
-    /// reach on `ℓ` is read on its stored copy.
-    #[test]
-    fn two_shared_walls_on_a_periodic_column_axis_are_read_on_the_cells_copy() {
-        let s = cylinder();
-        let cell = ((0.9, 1.0), (0.4, 0.7));
-        for shift in [0.0, TURN, -TURN] {
-            let curve = harmonic_rim(
-                10,
-                [1, 2],
-                harmonic([0.0, 0.5], 1.0, (0.0, 0.05, 0.0)),
-                (0.0, 2.0),
-            );
-            let mut wall = harmonic_rim(
-                11,
-                [3, 4],
-                harmonic([shift, 0.55], 1.0, (0.0, 0.05, 0.0)),
-                (0.0, 2.0),
-            );
-            wall.uses[0].plus = false;
-            let b = Boundary {
-                sense: true,
-                edges: vec![curve, wall],
-                vertices: BTreeMap::from([
-                    (vertex(1), on_cyl(0.0, 0.5)),
-                    (vertex(2), on_cyl(2.0, 0.5)),
-                    (vertex(3), on_cyl(0.0, 0.55)),
-                    (vertex(4), on_cyl(2.0, 0.55)),
-                ]),
-                extent: Some([(-0.5, 2.5), (0.0, 1.0)]),
-                outer: None,
-                facts: None,
-            }
-            .with_runs();
-            let low = |u: f64| 0.5 + u.sin() / 20.0;
-            let inside = |u: f64, v: f64| low(u) + 1e-9 < v && v < low(u) + 0.05 - 1e-9;
-            let on = |wall: usize, f: f64| {
-                let u = 0.9 + 0.1 * f;
-                (u, low(u) + if wall == 0 { 0.0 } else { 0.05 })
-            };
-            two_walls(&s, &b, &[0, 1], cell, |got| {
-                check_pair(
-                    got,
-                    [edge(10), edge(11)],
-                    cell,
-                    inside,
-                    on,
-                    &format!("shift {shift}"),
-                );
-            });
-        }
-    }
-
-    /// **Each piece of a face between two arcs of one circle is signed
-    /// off the circle's cylinder** ([`sign_on`]): the floor's disc of
-    /// radius 1 cut short by the chord `x = cos 0.05`, its arcs over `t ∈
-    /// [0.05, 1.5]` (edge 10) and `[−1.5, −0.05]` (edge 11), both shared
-    /// with the cylinder `x² + y² = 1`, in the cell `(0.95, 0.97) ×
-    /// (−0.33, 0.33)`, which holds both and no vertex. Each piece reads
-    /// the face inside the cylinder. The cell read by one arc, the other
-    /// beside it, is signed by nothing: the other arc lies in it, on the
-    /// cylinder too. Red if a piece's zero side is read across from its
-    /// face.
-    #[test]
-    fn each_piece_between_two_arcs_of_one_circle_is_signed_off_its_cylinder() {
-        let s = floor();
-        let arc = |n: u64, ends: [u64; 2], t: (f64, f64)| Rim {
-            stated: None,
-            key: edge(n),
-            arc: Some((
-                Curve3::circle(
-                    origin(),
-                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    iv0(1.0),
-                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                ),
-                (iv0(t.0), iv0(t.1)),
-            )),
-            ends: ends.map(vertex),
-            uses: vec![Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            }],
-        };
-        let p = |t: f64| Point3::new(iv0(t.cos()), iv0(t.sin()), iv0(0.0));
-        let b = Boundary {
-            sense: true,
-            edges: vec![arc(10, [1, 2], (0.05, 1.5)), arc(11, [3, 4], (-1.5, -0.05))],
-            vertices: BTreeMap::from([
-                (vertex(1), p(0.05)),
-                (vertex(2), p(1.5)),
-                (vertex(3), p(-1.5)),
-                (vertex(4), p(-0.05)),
-            ]),
-            extent: None,
-            outer: None,
-            facts: None,
-        }
-        .with_runs();
-        let psi = Psi::Carrier(Implicit::Cylinder {
-            o: origin(),
-            axis: geom_core::UnitVec3::exact_z(),
-            r: iv0(1.0),
-        });
-        let cell = ((0.95, 0.97), (-0.33, 0.33));
-        two_walls(&s, &b, &[0, 1], cell, |got| {
-            let Ok(Presentation::Pair(lo, hi)) = &got else {
-                panic!("two pieces, got {:?}", read(got));
-            };
-            for q in [lo, hi] {
-                assert!(
-                    matches!(
-                        sign_on(&psi, None, q, None, band()),
-                        Some(Departs::At(Sign::Negative, _))
-                    ),
-                    "each piece inside the cylinder: {:?}",
-                    sign_on(&psi, None, q, None, band())
-                );
-            }
-        });
-        two_walls(&s, &b, &[0], cell, |got| {
-            let Ok(Presentation::Of(q)) = &got else {
-                panic!("one arc, the other beside it, got {:?}", read(got));
-            };
-            assert!(
-                sign_on(&psi, None, q, None, band()).is_none(),
-                "the arc beside is on the cylinder too"
-            );
-        });
     }
 
     /// **A cylinder face's corner at `(1, ½)`, a vertex it shares
