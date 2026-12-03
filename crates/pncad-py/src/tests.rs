@@ -6249,6 +6249,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "trace_step_fault_tag",
         values: &[
             "apex",
+            "arc_radius",
             "circle_frame",
             "escalated",
             "grazing",
