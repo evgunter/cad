@@ -58,5 +58,8 @@ commit by commit: the timeline is sparse and the runner speed varies.
 - The gate: a Python slow set, like nextest's `ci` filter, run at the nightly.
   That is new CI machinery (CIW / GREEN) and a design choice.
 
-Until one lands, PR 8101's parallel runner holds the job's suite step to the
-longer of the two rows (about 1,100 s) rather than their sum.
+Parallel workers do not get around it. PR 8101's runner puts the two rows on
+separate workers, and its gate (job 144149301811) read them at 1,404 s and 754 s,
+up from 1,106 s and 493 s when they ran one after the other. The kernel already
+spreads the evaluation over the runner's cores (rayon), so two evaluations at
+once contend for the same 4 cores. The suite step went from 1,603 s to 1,431 s.
