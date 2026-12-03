@@ -1961,3 +1961,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-03 03:15Z — **`the-teapots-spout-union-builds-and-the-montage-draws-it-apart` (P1) specced for dispatch.**
   - **Letter L; tier single STYLE review.** The reason: demo plumbing (the montage, the exports and the gallery row draw the joined union where it builds). It can be believed by reading it; whether the joined body meshes is measured, not reasoned.
   - Branch `splice/teapot-joined-montage`. The implementer is drawn after this commit.
+- 2026-12-03 03:20Z — **Teapot montage unit dispatched.** The implementer draw is byte 2, Opus, on the analysis branch. Lane `session_01VyvYnHDE6Y6y59qoq8SAza`, branch `splice/teapot-joined-montage`. The joined body's mesh is to be measured at each ε, with any mesh stop filed rather than drawn over.
