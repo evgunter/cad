@@ -2,12 +2,12 @@
 id: a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner
 kind: issue
 title: At the corner where two trimmed spline walls' seam meets the row that trims them, the seam side starts a rounding off its edge, so the pair splits to the depth floor
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P0
 cost: M
 refs: [a-trimmed-free-form-face-has-no-window-in-the-injectivity-engine, edge-piece-misses-a-chart-sides-stored-carrier-by-the-charts-rounding]
-design: true
+branch: embedsmooth/lift-corners
 ---
 
 
@@ -163,3 +163,7 @@ Blind spot: the general image's feet (`derive_general_image` →
 inversions are no `chart_foot` call, so the grep cannot see a general
 image or an analytic row whose end misses a stated joint by its
 inversion's rounding.
+
+## 2026-12-03: weighed: the certificate reads corners from the lift (EMBEDSMOOTH orchestrator)
+
+Two designers (both Opus, by Ev's instruction while Fable is out), given the finding and trace only, agreed independently and both corrected the brief's premise. The defect is not that the producer computes the row twice. It is that the certificate's `clearance::boundary_of` reads each row's chart ends as `row.pcurve.eval(t)`. `[one-way.places]` (fork 271, approved on PR 6975) says an image stores the line it holds and its map, never its ends, and that a row/column corner is the meet of the two held lines, read from the lift (`Lift::joint_point` / `Lift::exit_point`). Every other corner reader (the rectangle certificate, the chart region, the spline trim, `spline_known`, the offset door) already reads it that way. Two independent computations of a corner agree only to rounding (EMBED's census measured 1–4 ulps in about a third of 20,000 joint reads), so a producer-side fix closes this vase and leaves the class open. The fix: `boundary_of` takes a use's chart ends from the lift. No ratified text changes; not Ev's. A cleanup both noted, not taken: the door discards the row it extracted (`level_row`), which completion then re-measures to projection precision. Rows this bears on: EMBED's `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it` (this is its row/column half), EMBEDCHART's `the-lift-reads-a-rows-ends-as-points-at-f64-so-a-joints-two-rows-read-a-rounding-apart` (its missing home now exists), and the false claim in `Lift::joint_point`'s doc that every corner reader reads it.
