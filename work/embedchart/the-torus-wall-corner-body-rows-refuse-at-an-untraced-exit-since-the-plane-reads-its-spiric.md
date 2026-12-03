@@ -31,6 +31,10 @@ runs each, the refused pair holding a plane.
   end square against its side) to **torus × plane** in every run; 74 s
   alone (was 2 to 3 s).
 
+On the PR gate's runner (head `0b3a9a999e`, the `ci` profile's slow
+set) the two run 73 s (the pierced ring) and 84 s (the lens), against
+7.2 s and 1.0 s there before the merge.
+
 So the plane side is now read and the refusal comes from somewhere not
 traced: the torus's wedge two-wall corners
 (`a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run`),
