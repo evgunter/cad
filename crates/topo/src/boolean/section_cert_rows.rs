@@ -46,22 +46,21 @@ pub(super) fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Sur
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 pub(super) fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 pub(super) fn torus(center: Point3<f64>, major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -375,8 +374,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
             v(0.0, (0.5f64).sin(), (0.5f64).cos()),
             Vec3::unit_x(),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (what, partner, count) in [
         ("the tilted rod", rod.clone(), 2),
@@ -456,14 +454,11 @@ fn metric_distance(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = q - origin;
-            ((w - axis * w.dot(axis)).norm() - radius).abs()
+            ((w - axis * w.dot(axis)).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = q - center;
             let z = w.dot(axis);
@@ -521,7 +516,7 @@ fn a_marched_witness_is_placed_padded() {
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     for (what, partner) in [
         (
@@ -567,7 +562,7 @@ fn bump() -> Surface<f64> {
 /// either side and either orientation, is apart before any reading; a
 /// plane that cuts the net and one that touches its top row are read
 /// whole (`section_cert_spline_rows`), which a scalar with no march door
-/// does not; a placeholder's poison net is refused at the hull, with or
+/// does not; a net that is not finite is refused at the hull, with or
 /// without a door (R-reach). Two spline patches are read whole too
 /// (`section_cert_spline_pair_rows`), so with no door they are R-lane.
 /// Red against W0 reading any one point clear rather than all (the cut
@@ -575,7 +570,7 @@ fn bump() -> Surface<f64> {
 /// the poison read past the hull (R-lane).
 #[test]
 fn a_nurbs_patch_and_a_plane_are_apart_by_the_net_or_refuse_with_no_lane() {
-    let placeholder = Surface::Nurbs(std::sync::Arc::new(geom::NurbsSurface::placeholder()));
+    let poisoned = crate::fixtures::poisoned_net(|_| true);
     let apart =
         |s: &Section<f64>| matches!(s, Section::Components { parts, .. } if parts.is_empty());
     for (what, pl, want_apart) in [
@@ -599,7 +594,7 @@ fn a_nurbs_patch_and_a_plane_are_apart_by_the_net_or_refuse_with_no_lane() {
         }
     }
     let pl = plane(p(0.0, 0.0, 2.5), v(0.0, 0.0, 1.0));
-    assert!(matches!(unmarched(&placeholder, &pl), Section::Intractable));
+    assert!(matches!(unmarched(&poisoned, &pl), Section::Intractable));
     assert!(matches!(
         unmarched(&bump(), &bump()),
         Section::NoLane("f64")
@@ -1513,7 +1508,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: frame.surface(),
+                surface: frame.surface(geom_core::Tol::witness()),
                 sense: true,
             },
         )
@@ -1614,7 +1609,7 @@ pub(super) fn tilted_slab() -> Body<f64> {
 #[test]
 fn w2_refuses_a_seamless_band_and_clears_a_banded_wall() {
     let (band_body, band_face) = seamless_band(-1.0, 1.0);
-    let surface = band_body.proven_face(band_face).surface().clone();
+    let surface = band_body.proven_face(band_face).surface().unwrap().clone();
     let read = crate::pcurves::loop_windings(&band_body, band_face, &surface, band())
         .expect("the seamless band's loops read");
     assert!(
@@ -1829,7 +1824,7 @@ fn the_chart_cache_does_not_share_a_key_across_operands() {
     );
     // The sheet's seed face is the band's key in its own arena.
     assert!(wall_body.get_face(band_face).is_some(), "the keys coincide");
-    let surface = |b: &Body<f64>, f| b.proven_face(f).surface().clone();
+    let surface = |b: &Body<f64>, f| b.proven_face(f).surface().unwrap().clone();
     let mut cache = ops::ChartCache::default();
     assert!(matches!(
         cache.describes(
@@ -2063,7 +2058,7 @@ fn a_glued_pair_exempts_itself_only() {
 pub(super) fn unit_cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: PI / 4.0,
+        half_angle: geom::HalfAngle::fixture(PI / 4.0),
     }
 }
 
@@ -2603,18 +2598,6 @@ fn an_l_shaped_torus_face_reads_its_notch_not_its_hull() {
 /// tube, a near-horn one and a wide one.
 const RINGS: [(f64, f64); 4] = [(2.0, 0.5), (10.0, 0.1), (1.0, 0.9), (100.0, 1.0)];
 
-/// Whether a parallel leg on `ring`'s outer equator resolves its
-/// crossing of a meridian edge at this run's band: the root is a
-/// parameter of the leg, and the first-harmonic door charges a root's
-/// angle arithmetic `SHORT_CHAIN_ULPS` half-ulps of a turn at the
-/// leg's radius `R + r`; a slack past the band's zero refuses it
-/// (`Unsettled::Meter`). On the wide ring at ε `1e-12` it does not, and a
-/// point whose every path must cross a meridian edge on a parallel leg
-/// refuses `RayExhausted`, never answers.
-fn parallel_leg_resolves(ring: (f64, f64)) -> bool {
-    geom_core::rounding_charge(TAU) * (ring.0 + ring.1) < band().zero()
-}
-
 /// The chart rectangle `[0, π/2] × [−π/4, π/4]` less a `du × dv` notch
 /// cut from its top-right corner (`corner`, an L) or from the middle of
 /// its top side (a U), and the notch's centre.
@@ -2660,11 +2643,9 @@ fn notched_chart(du: f64, dv: f64, corner: bool) -> (Vec<(f64, f64)>, (f64, f64)
 /// `s` by `π/8` each way.
 #[test]
 fn a_small_notch_in_a_torus_face_reads_out_at_every_size() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "a_small_notch_in_a_torus_face_reads_out_at_every_size",
         || {
             let eps = Tol::witness().eps();
@@ -2700,17 +2681,12 @@ fn a_small_notch_in_a_torus_face_reads_out_at_every_size() {
 }
 
 /// **The rectangle still trims on every ring**: `In` at its centre, and
-/// `Out` a tenth of a radian past its major window. That point lies on no
-/// meridian or parallel of the rectangle's span, so every path from it
-/// crosses a meridian edge on a parallel leg; where the leg's radius puts
-/// that root past the band ([`parallel_leg_resolves`]) it refuses typed.
+/// `Out` a tenth of a radian past its major window, at every ε.
 #[test]
 fn a_torus_rectangle_trims_on_every_ring() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "a_torus_rectangle_trims_on_every_ring",
         || {
             let a = PI / 4.0;
@@ -2722,19 +2698,11 @@ fn a_torus_rectangle_trims_on_every_ring() {
                     Some(FaceContainment::In),
                     "ring {ring:?}: the centre"
                 );
-                let past = door(&body, face, torus_at(ring, (2.0 * a + 0.1, 0.0)));
-                if parallel_leg_resolves(ring) {
-                    assert_eq!(
-                        past.unwrap(),
-                        Some(FaceContainment::Out),
-                        "ring {ring:?}: past the window"
-                    );
-                } else {
-                    assert!(
-                        matches!(past, Err(crate::ContainError::RayExhausted)),
-                        "ring {ring:?}: past the window: {past:?}"
-                    );
-                }
+                assert_eq!(
+                    door(&body, face, torus_at(ring, (2.0 * a + 0.1, 0.0))).unwrap(),
+                    Some(FaceContainment::Out),
+                    "ring {ring:?}: past the window"
+                );
             }
         },
     );
@@ -2892,11 +2860,9 @@ fn a_small_notch_in_a_cone_face_reads_out_at_every_size() {
 /// the other way.
 #[test]
 fn the_smallest_notch_never_reads_in() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "the_smallest_notch_never_reads_in",
         || {
             let tol = Tol::witness();
@@ -3116,8 +3082,7 @@ impl Tor {
     fn surface(&self) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(self.c, self.a, self.e1),
-            major_radius: self.big_r,
-            minor_radius: self.r,
+            ring: geom::RingTorus::fixture(self.big_r, self.r, geom_core::Tol::witness()),
         }
     }
 }

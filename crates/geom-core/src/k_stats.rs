@@ -34,6 +34,12 @@
 //! here that takes a band or such a parameter is named as a non-door in
 //! the reader that would otherwise take it for one.
 //!
+//! **Two test dials** read the funnel and are compiled only where a
+//! test asks for them, with no branch in it otherwise: the staged-ceiling
+//! dial (`identity-pass-testing`, `IDENTITY_PASS`) and the margin
+//! watch (`margin_watch`, `test-support`), which reads every
+//! classified margin equal bit for bit to a value a row names.
+//!
 //! Cost on the production path: one thread-local `Cell` write per
 //! decision, plus — **inside an open [`Bracket`]** — one `Vec` push per
 //! outcome, definite or not (see `decide`'s own contract below). That
@@ -358,9 +364,15 @@ where
 {
     use rayon::prelude::*;
     let role = current_role();
+    #[cfg(feature = "test-support")]
+    let watch = margin_watch::current();
     items
         .into_par_iter()
-        .map(|item| with_role(role, || run(item)))
+        .map(|item| {
+            #[cfg(feature = "test-support")]
+            let _carried = margin_watch::carried(watch.clone());
+            with_role(role, || run(item))
+        })
         .collect()
 }
 
@@ -503,6 +515,16 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
         }),
         o => o,
     };
+    // THE MARGIN WATCH ([`margin_watch`]), under the test-only
+    // `test-support` feature: with the feature off there is no branch.
+    #[cfg(feature = "test-support")]
+    margin_watch::note(
+        name,
+        match &outcome {
+            Ok(decided) => decided.margin,
+            Err(source) => source.margin,
+        },
+    );
     // Both channels of the innermost open bracket: a definite sign as
     // a verdict, an indeterminate outcome as an escalation.
     match outcome {
@@ -515,6 +537,127 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
             Ok(decided)
         }
         Err(source) => Err(record_escalation(quote(source))),
+    }
+}
+
+/// **THE MARGIN WATCH** (`test-support`, beside the staged-ceiling dial
+/// `identity-pass-testing`): a row's reading of every margin the funnel
+/// classifies whose value is one it names, under whatever predicate
+/// classified it, so a row can say that nothing decided a given number
+/// without knowing the name it would be decided under (the `[sizes]`
+/// claim that no reader of a torus decides its ring's halves again).
+///
+/// **Its limit**: it matches a classified margin to a watched value BIT
+/// FOR BIT (a value's `f64`, or either bound of an enclosure), so a
+/// decision of the same fact spelled differently (`R − r` read as
+/// `−(r − R)`, or with a term added, `R − r − d`) is not a match and
+/// escapes it. A row reading it names the spellings it watches.
+///
+/// It is the calling thread's, carried into the jobs of a recorded
+/// parallel map ([`par_map`]) as their role is. With the feature off
+/// there is no watch and no branch in the funnel.
+#[cfg(feature = "test-support")]
+pub mod margin_watch {
+    use crate::MarginDiag;
+    use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
+
+    /// One watched margin the funnel classified.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Hit {
+        /// The predicate that classified it.
+        pub predicate: &'static str,
+        /// The watched value it read.
+        pub margin: f64,
+    }
+
+    pub(super) struct Inner {
+        values: Vec<u64>,
+        hits: Vec<Hit>,
+    }
+
+    pub(super) type Shared = Arc<Mutex<Inner>>;
+
+    thread_local! {
+        static WATCH: RefCell<Option<Shared>> = const { RefCell::new(None) };
+    }
+
+    /// **A watch open on this thread**: its hits are read by
+    /// [`Watch::finish`], and dropping it closes it.
+    #[must_use = "a watch reads nothing once dropped"]
+    pub struct Watch(Shared);
+
+    /// Opens a watch for `values` on this thread, replacing any open one.
+    pub fn watch(values: &[f64]) -> Watch {
+        let shared = Arc::new(Mutex::new(Inner {
+            values: values.iter().map(|v| v.to_bits()).collect(),
+            hits: Vec::new(),
+        }));
+        WATCH.with(|w| *w.borrow_mut() = Some(Arc::clone(&shared)));
+        Watch(shared)
+    }
+
+    impl Watch {
+        /// Closes the watch and hands back its hits, in classification
+        /// order on each thread.
+        #[must_use]
+        pub fn finish(self) -> Vec<Hit> {
+            let hits = self
+                .0
+                .lock()
+                .map(|inner| inner.hits.clone())
+                .unwrap_or_default();
+            drop(self);
+            hits
+        }
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            WATCH.with(|w| *w.borrow_mut() = None);
+        }
+    }
+
+    /// The watch open on this thread, to carry into a parallel job.
+    pub(super) fn current() -> Option<Shared> {
+        WATCH.with(|w| w.borrow().clone())
+    }
+
+    /// A parallel job's carried watch, restored on drop.
+    pub(super) struct Carried(Option<Shared>);
+
+    /// Sets `shared` as this thread's watch until the guard drops.
+    pub(super) fn carried(shared: Option<Shared>) -> Carried {
+        Carried(WATCH.with(|w| w.replace(shared)))
+    }
+
+    impl Drop for Carried {
+        fn drop(&mut self) {
+            let prev = self.0.take();
+            WATCH.with(|w| *w.borrow_mut() = prev);
+        }
+    }
+
+    /// The funnel's note of one classified margin.
+    pub(super) fn note(predicate: &'static str, margin: MarginDiag) {
+        let Some((lo, hi)) = margin.bounds() else {
+            return;
+        };
+        WATCH.with(|w| {
+            if let Some(shared) = w.borrow().as_ref()
+                && let Ok(mut inner) = shared.lock()
+            {
+                for x in [lo, hi] {
+                    if inner.values.contains(&x.to_bits()) {
+                        inner.hits.push(Hit {
+                            predicate,
+                            margin: x,
+                        });
+                        break;
+                    }
+                }
+            }
+        });
     }
 }
 
@@ -2262,6 +2405,10 @@ impl Real for Probe {
             o.map(|x| x.0),
             n.map(|x| x.0),
         ))
+    }
+
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        f64::quartic_sign_algebra(p.0, q_hat.0, s.0).map(Self)
     }
 
     fn abs(self) -> Self {

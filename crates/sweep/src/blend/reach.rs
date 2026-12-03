@@ -96,17 +96,19 @@ use std::collections::{BTreeMap, VecDeque};
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Surface};
 use geom_core::k_stats::TestSite;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
+use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Chain, Convexity, Link, MixedVertex, Turn, TurnRunOut, carrier_of, classified,
-    face_clearance_margin, outward, same_supports,
+    Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
 };
+use super::build::corner_missed;
+use super::chain::{Chain, Link};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
-use super::surgery::{disagrees, loop_walk, unresolved, unwalked};
-use super::{BlendDecision, BlendError, BlendKind, BlendSite, classify};
+use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
+use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused, classify};
 
 /// How many cells one face may be cut into against one reach before it
 /// is refused uncertified: the meter's cost ceiling per pair, which
@@ -627,22 +629,20 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let (origin, normal) = (frame.origin(), frame.axis());
             Some((x - origin).dot(normal.normalize()))
         }
-        Surface::Cylinder { radius, .. } => Some(sheet_of(s.axis_line()?, x).0 - *radius),
+        Surface::Cylinder { radius, .. } => Some(sheet_of(s.axis_line()?, x).0 - radius.get()),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            Some((x - center).norm() - *radius)
+            Some((x - center).norm() - radius.get())
         }
         Surface::Cone { half_angle, .. } => {
             let (rho, z) = sheet_of(s.axis_line()?, x);
             Some(rho * half_angle.cos() - z.abs() * half_angle.sin())
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (rho, z) = sheet_of(s.axis_line()?, x);
-            Some(((rho - *major_radius).powi(2) + z.powi(2)).sqrt() - *minor_radius)
+            Some(((rho - major_radius).powi(2) + z.powi(2)).sqrt() - minor_radius)
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
@@ -665,8 +665,8 @@ fn surface_range<T: Real>(s: &Surface<T>, cell: &Cell<T>) -> Option<(T, T)> {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                nearest(center, cell) - *radius,
-                corner_max(cell.lo, cell.hi, |x| (x - center).norm()) - *radius,
+                nearest(center, cell) - radius.get(),
+                corner_max(cell.lo, cell.hi, |x| (x - center).norm()) - radius.get(),
             )
         }
         _ => {
@@ -684,7 +684,7 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
         Surface::Cylinder { radius, .. } => SheetFn::Line {
             alpha: one,
             beta: T::zero(),
-            gamma: -*radius,
+            gamma: -radius.get(),
         },
         Surface::Cone { half_angle, .. } => SheetFn::Cone {
             q: T::zero(),
@@ -692,16 +692,16 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             sin: half_angle.sin(),
             sigma: one,
         },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => SheetFn::Circle {
-            p: *major_radius,
-            q: T::zero(),
-            r: *minor_radius,
-            sigma: one,
-        },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            SheetFn::Circle {
+                p: major_radius,
+                q: T::zero(),
+                r: minor_radius,
+                sigma: one,
+            }
+        }
         _ => return None,
     };
     Some((f, s.axis_line()?))
@@ -756,7 +756,7 @@ fn sheet_fn<T: Decide + Bounds>(
                 SheetFn::Line {
                     alpha: one,
                     beta: T::zero(),
-                    gamma: -*radius,
+                    gamma: -radius.get(),
                 },
                 off_axis(foot).0 + tilt(axis) * lever(foot),
             )
@@ -768,7 +768,7 @@ fn sheet_fn<T: Decide + Bounds>(
                 SheetFn::Circle {
                     p: T::zero(),
                     q: z,
-                    r: *radius,
+                    r: radius.get(),
                     sigma: one,
                 },
                 rho,
@@ -789,22 +789,19 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho + T::from_f64(1.5) * tilt(axis) * lever(apex),
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (rho, z) = off_axis(center);
             (
                 SheetFn::Circle {
-                    p: *major_radius,
+                    p: major_radius,
                     q: z,
-                    r: *minor_radius,
+                    r: minor_radius,
                     sigma: one,
                 },
-                rho + tilt(axis) * *major_radius,
+                rho + tilt(axis) * major_radius,
             )
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
@@ -897,14 +894,13 @@ fn normal_at<T: Decide>(
     face: FaceKey,
     p: Point3<T>,
 ) -> Result<Vec3<T>, BlendError> {
-    outward(body, face, p)
-        .ok_or_else(|| unresolved(EntityId::Face(face), "a face the band reach reads"))
+    outward(body, face, p).map_err(|miss| surface_missed(face, "a face the band reach reads", miss))
 }
 
 fn surface_of<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Surface<T>, BlendError> {
     body.face_surface(face)
         .cloned()
-        .ok_or_else(|| unresolved(EntityId::Face(face), "a face's stored surface"))
+        .map_err(|miss| surface_missed(face, "a face's stored surface", miss))
 }
 
 fn surface_key<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<SurfaceKey, BlendError> {
@@ -1068,13 +1064,13 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .blend
             .surface
             .axis_line()
-            .map(|axis| (axis.foot(p), radius)),
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
-            .map(|c| (c, minor_radius)),
+            .map(|axis| (axis.foot(p), radius.get())),
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
+                .map(|c| (c, minor_radius))
+        }
         _ => None,
     };
     Ok(Station { p, fa, fb, c })
@@ -1470,19 +1466,18 @@ fn circular_reach<T: Decide + Bounds>(
         dir: axis,
     });
     // A band of revolution about its own axis lies within `reach` of the
-    // circle through its spine point: that tube's cover.
-    let (lo, hi) = Cover::torus(
-        &Frame::new(center, a.get(), (circle - center).normalize()),
-        big,
-        reach,
-    )
-    .map(|c| c.box_in(&BoxAxes::World))
-    .ok_or_else(|| {
-        disagrees(
-            EntityId::Edge(link.edge),
-            "a circular link's band is no finite tube about its axis",
-        )
-    })?;
+    // circle through its spine point: that tube's cover, which reads the
+    // axis line alone, so any frame aimed along it places it.
+    let (lo, hi) = RigidMotion::aimed(center, a)
+        .ok()
+        .and_then(|aimed| Cover::torus(&Frame::of_motion(&aimed), big, reach))
+        .map(|c| c.box_in(&BoxAxes::World))
+        .ok_or_else(|| {
+            disagrees(
+                EntityId::Edge(link.edge),
+                "a circular link's band is no finite tube about its axis",
+            )
+        })?;
     let sheet = |x: Point3<T>| sheet_of(meridian, x);
     let in_sheet = |f: SheetFn<T>, slack: T| Bound::Sheet {
         axis: meridian,
@@ -1658,7 +1653,7 @@ fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
 
 /// **A mixed turn's near band, cut off in the far band's strip
 /// plane** (the odd edge with one pair edge: the pair strip ends in the
-/// odd strip's plane, `battery::Turn`), where a uniform turn's ends in
+/// odd strip's plane, `band_end::Turn`), where a uniform turn's ends in
 /// its third face's.
 struct MixedCut<T: Real> {
     vertex: VertexKey,
@@ -1686,7 +1681,10 @@ fn mixed_cuts<T: Real>(
                     )
                 })
         };
-        let pair = [link(t.requested[0])?, link(t.requested[1])?];
+        let pair = [
+            link(t.meet.trihedron.edges[0])?,
+            link(t.meet.trihedron.edges[1])?,
+        ];
         if pair[0].convexity == pair[1].convexity {
             continue;
         }
@@ -1738,8 +1736,8 @@ fn corner_reach<T: Decide + Bounds>(
     v: VertexKey,
     here: &[(usize, &Link<T>)],
     mixed: &[MixedVertex],
-    size: T,
-    kind: BlendKind,
+    (size, kind): (T, BlendKind),
+    band: Band,
 ) -> Result<Option<CornerReach<T>>, BlendError> {
     let links: Vec<&Link<T>> = here.iter().map(|(_, l)| *l).collect();
     let mut chains: Vec<usize> = here.iter().map(|(ci, _)| *ci).collect();
@@ -1771,14 +1769,22 @@ fn corner_reach<T: Decide + Bounds>(
                 "a corner whose convexity mixes is not a mixed corner the battery admitted",
             )
         })?;
-        return mixed_corner_reach(body, *m, here, (&faces, pv, normals), (size, kind), chains)
-            .map(Some);
+        return mixed_corner_reach(
+            body,
+            *m,
+            here,
+            (&faces, pv, normals),
+            (size, kind, band),
+            chains,
+        )
+        .map(Some);
     }
     let mut bounds = Vec::new();
     let mut confine = None;
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([pv; 3], normals, size, links[0].convexity);
+            let ball = corner_ball([pv; 3], normals, size, links[0].convexity, band)
+                .map_err(corner_missed(v))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
             // Every extreme point of the corner's material — the vertex,
@@ -1808,7 +1814,11 @@ fn corner_reach<T: Decide + Bounds>(
                     bounds.push((Role::Other, half_space(c, tau, pv)));
                 }
             }
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], ball.surface)
+            let sphere = Surface::Sphere {
+                frame: ball.frame,
+                radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
+            };
+            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -1824,7 +1834,10 @@ fn corner_reach<T: Decide + Bounds>(
                 feet.push(line_meet(*a, *b, n));
             }
             let feet = [feet[0], feet[1], feet[2]];
-            let patch = chamfer_corner_patch(feet, normals[0] + normals[1] + normals[2]);
+            let patch =
+                chamfer_corner_patch(feet, normals[0] + normals[1] + normals[2], band).map_err(
+                    carrier_frame_refused(BlendSite::Joint { vertex: v }, EntityId::Vertex(v)),
+                )?;
             let Surface::Plane {
                 frame: carrier_frame,
                 ..
@@ -1938,7 +1951,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
     m: MixedVertex,
     here: &[(usize, &Link<T>)],
     (faces, pv, normals): (&[FaceKey], Point3<T>, [Vec3<T>; 3]),
-    (size, kind): (T, BlendKind),
+    (size, kind, band): (T, BlendKind, Band),
     chains: Vec<usize>,
 ) -> Result<CornerReach<T>, BlendError> {
     let v = m.vertex;
@@ -1949,7 +1962,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
         host_normal: n_e,
         pair,
         ..
-    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), size, kind)?;
+    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (size, kind), band)?;
     // The patch is the pair's link, and does to the material what the
     // pair's bands do: the reach is named by a pair band's chain.
     let chain = here
@@ -1973,7 +1986,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 // The section plane's unit normal ([`BallSection`]).
                 dir: axis,
             };
-            bounds.push((Role::Side(m.host), half_space(pv, n_e, q)));
+            bounds.push((Role::Side(m.pair.shared), half_space(pv, n_e, q)));
             bounds.push((Role::Other, half_space(q, n_e, p_e)));
             for (r, inside) in [(radius, false), (major, true)] {
                 bounds.push((
@@ -2004,7 +2017,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 },
             ));
             ends.push(PatchEnd {
-                edge: m.odd,
+                edge: m.pair.third,
                 window: vec![p_e, q],
                 core: vec![q],
             });
@@ -2018,7 +2031,12 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             // The region lies in the torus's convex hull, `ρ ≤ R + r`
             // about its axis and within `r` of its centre along it: its
             // box is that of the torus's cover.
-            let frame = Frame::new(q, axis.get(), (rests[0].1 - q).normalize());
+            let frame = surface.frame().ok_or_else(|| {
+                disagrees(
+                    EntityId::Vertex(v),
+                    "a mixed corner's fillet patch is not a torus",
+                )
+            })?;
             let (lo, hi) = Cover::torus(&frame, major, radius)
                 .map(|c| c.box_in(&BoxAxes::World))
                 .ok_or_else(|| {
@@ -2040,7 +2058,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             // The odd strip's plane holds both crossings and their feet on
             // `E`; the patch's both crossings and the host feet.
             let across = g.wall - f.wall;
-            bounds.push((Role::Side(m.host), half_space(pv, n_e, inside)));
+            bounds.push((Role::Side(m.pair.shared), half_space(pv, n_e, inside)));
             bounds.push((
                 Role::Other,
                 half_space(f.wall, across.cross(c - f.wall), inside),
@@ -2056,7 +2074,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 ));
             }
             ends.push(PatchEnd {
-                edge: m.odd,
+                edge: m.pair.third,
                 window: vec![pv, f.wall, g.wall],
                 core: vec![f.wall, g.wall],
             });
@@ -2102,7 +2120,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             hi,
             chain,
             sheet: None,
-            sides: vec![surface_key(body, m.host)?],
+            sides: vec![surface_key(body, m.pair.shared)?],
             surface,
             replaces,
             confine: None,
@@ -2261,7 +2279,7 @@ fn inside_bound<T: Bounds>(
 /// range along the axis, the nearest it stands from the axis line
 /// ([`topo::face_nearest`]) and the farthest. `None` where the face has
 /// no cover.
-fn sheet_clip<T: Decide>(
+fn sheet_clip<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     meridian @ geom::Line { origin: o, dir: a }: geom::Line<T>,
@@ -2290,7 +2308,7 @@ fn misses<T: Decide + Bounds>([r0, r1, z0, z1]: Rect<T>, band: Band) -> bool {
 /// face's box met with its cover's image ([`sheet_clip`]). `None` where
 /// the surface has no sheet form or a bound of the reach is not a sheet
 /// bound.
-fn face_bound_in_sheet<T: Decide + Bounds>(
+fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: Option<FaceKey>,
     reach: &Stretch<T>,
@@ -2942,7 +2960,7 @@ impl<T: Bounds> Unclear<T> {
 /// and cycle read not clear lies wholly inside ([`Unclear`]);
 /// [`BlendError::Escalated`] for an in-band margin;
 /// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
-pub(crate) fn band_reach<T: Decide + Bounds>(
+pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (chains, mixed, turns): (&[Chain<T>], &[MixedVertex], &[Turn<T>]),
     size: T,
@@ -2977,7 +2995,7 @@ pub(crate) fn band_reach<T: Decide + Bounds>(
         if !fan.iter().all(|e| requested.binary_search(e).is_ok()) {
             continue;
         }
-        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, size, kind)? {
+        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (size, kind), band)? {
             reaches.push(r);
             corners.push((v, ends));
         }
@@ -3370,7 +3388,7 @@ fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
 /// and `extra_in_sheet` are further clearing reads (a lower bound that,
 /// positive, says the cell holds no point to meter).
 #[allow(clippy::too_many_arguments)]
-fn metered<T: Decide + Bounds>(
+fn metered<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: Option<FaceKey>,
     reach: &Stretch<T>,
@@ -3402,11 +3420,13 @@ fn metered<T: Decide + Bounds>(
     }
 }
 
-/// The test-support door to [`band_reach`] alone, for a fillet request:
+/// The test-support door to `band_reach` alone, for a fillet request:
 /// its links resolved, walked into chains and broken at their turns as
-/// the battery builds the verdict's chains, and no other predicate run
-/// but the carve's plan of what the verdict consumes
-/// (`consume::plan`) — so a row can pin the reach on a body some earlier
+/// the battery builds the verdict's chains; predicate 3 run on each
+/// link, since a torus band is minted only on its token, and the bands
+/// minted as the battery mints them; and no other predicate but the
+/// carve's plan of what the verdict consumes (`consume::plan`) — so a
+/// row can pin the reach on a body some earlier
 /// predicate or door refuses, over the chains production meters. No
 /// predicate 6 runs, so it knows no mixed corner, and one with all
 /// three edges requested refuses as a verdict the body disagrees with.
@@ -3414,10 +3434,10 @@ fn metered<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`band_reach`]'s and the plan's, and whatever resolving a link or
-/// classifying a junction refuses.
+/// `band_reach`'s, predicate 3's and the plan's, and whatever resolving
+/// a link or classifying a junction refuses.
 #[cfg(any(test, feature = "test-support"))]
-pub fn band_reach_for_tests<T: Decide + Bounds>(
+pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     req: &super::BlendRequest<'_, T>,
     band: Band,
 ) -> Result<(), BlendError> {
@@ -3430,7 +3450,14 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
         }
     }
     let (chains, _) =
-        super::battery::broken_at_turns(req.body, super::battery::walk_chains(links), band)?;
+        super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
+    let mut regular = Vec::new();
+    for link in chains.iter().flat_map(super::chain::Chain::links) {
+        regular.extend(super::battery::link_spine(link, |s, r, e| {
+            super::battery::spine_regularity(s, r, (e, band))
+        })?);
+    }
+    let chains = super::battery::minted(chains, regular, band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),
@@ -3547,7 +3574,7 @@ mod tests {
         let (wall, stored) = faces
             .into_iter()
             .find_map(|f| {
-                let s = body.face_surface(f)?;
+                let s = body.face_surface(f).ok()?;
                 matches!(s, geom::Surface::Cylinder { .. }).then(|| (f, s.clone()))
             })
             .expect("the rod's wall");
@@ -3584,9 +3611,8 @@ mod tests {
         }
     }
 
-    /// The unit ball's cap above `y = ½`, revolved about `y`, and one of
-    /// its sphere faces, which holds the pole `+y`. The full revolve mints
-    /// the cap's sphere as two half-turn faces; this is the first.
+    /// The unit ball's cap above `y = ½`, revolved about `y`, and its one
+    /// sphere face, which holds the pole `+y` at its meridian's tip.
     #[allow(clippy::expect_used)]
     fn cap<T: topo::AtRestPolicy>() -> (topo::Body<T>, topo::FaceKey) {
         use geom_core::{Point2, Tol};
@@ -3608,7 +3634,7 @@ mod tests {
             .into_iter()
             .find(|&f| {
                 body.face_surface(f)
-                    .is_some_and(|s| matches!(s, geom::Surface::Sphere { .. }))
+                    .is_ok_and(|s| matches!(s, geom::Surface::Sphere { .. }))
             })
             .expect("the cap's sphere face");
         (body, face)
@@ -3636,7 +3662,7 @@ mod tests {
             .map(|(k, _)| k)
             .find(|&f| {
                 body.face_surface(f)
-                    .is_some_and(|s| matches!(s, geom::Surface::Sphere { .. }))
+                    .is_ok_and(|s| matches!(s, geom::Surface::Sphere { .. }))
             })
             .expect("the pip's bowl");
         let t = 0.2_f64;
@@ -3678,7 +3704,7 @@ mod tests {
                     .into_iter()
                     .filter(|&f| {
                         body.face_surface(f)
-                            .is_some_and(|s| matches!(s, geom::Surface::Plane { .. }))
+                            .is_ok_and(|s| matches!(s, geom::Surface::Plane { .. }))
                     })
                     .map(|f| {
                         sheet_clip(&body, f, axis, band).map(|[r0, r1, _, _]| (r0.lo(), r1.hi()))
@@ -4239,7 +4265,7 @@ mod tests {
                             b * 3.0,
                             b.cross(Vec3::new(0.3, 1.0, 0.1)).normalize(),
                         ),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     };
                     let plane = geom::Surface::Plane {
                         frame: geom::Frame::new(
@@ -4252,7 +4278,7 @@ mod tests {
                         geom::Surface::Cylinder { frame, radius, .. } => {
                             let (origin, axis) = (frame.origin(), frame.axis());
                             let (v, n) = (x - origin, axis.normalize());
-                            (v - n * v.dot(n)).norm() - radius
+                            (v - n * v.dot(n)).norm() - radius.get()
                         }
                         geom::Surface::Plane { frame, .. } => {
                             let (origin, normal) = (frame.origin(), frame.axis());

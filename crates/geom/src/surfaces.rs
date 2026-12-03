@@ -5,8 +5,7 @@
 //! …), and a closed enum makes every dispatch site exhaustively checked
 //! at compile time. The [`Surface::Nurbs`] variant is the universal
 //! fallback — it carries a validated [`NurbsSurface`] payload (see
-//! [`nurbs`]) and its evaluator arms are real; the "no description yet"
-//! state is [`Surface::nurbs_placeholder`].
+//! [`nurbs`]) and its evaluator arms are real.
 //!
 //! # Surface conventions (normative; the surface half)
 //!
@@ -57,27 +56,32 @@
 
 pub mod approx;
 pub mod boxes;
+pub mod half_angle;
 pub mod nurbs;
 pub mod projection;
+pub mod radius;
+pub mod ring;
+pub mod sheet;
 
-use crate::rows::{RingReader, RingSites};
 use std::sync::Arc;
 
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Point3, Real, Vec3};
 
-use crate::convention::{ConventionEnd, RepresentabilityMargin};
+use crate::convention::RepresentabilityMargin;
 use crate::curves::Line;
 use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
 
 use crate::azimuth;
 pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
-pub use nurbs::{
-    NetState, NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow,
-};
+pub use half_angle::{HalfAngle, HalfAngleRefusal};
+pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
+pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
+pub use ring::{NotARing, NotARingTorus, RingTorus};
+pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
 
 /// An analytic surface — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the
@@ -86,7 +90,13 @@ pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 /// singularities are this module's.
 ///
 /// Fields are public data (D2: conventions are carried by data);
-/// construction is by struct-literal variant syntax.
+/// construction is by struct-literal variant syntax. A cylinder's and a
+/// sphere's `radius` is a [`Radius`], so stating one takes a radius
+/// decided positive on the run's band ([`Radius::of`]); a torus's
+/// `ring` is a [`RingTorus`], decided a ring on it ([`RingTorus::of`]);
+/// a cone's `half_angle` is a [`HalfAngle`], minted by
+/// [`HalfAngle::of`]; and a spindle's `sheet` is a [`SpindleSheet`],
+/// decided a sheet's on the run's band ([`SpindleSheet::of`]).
 ///
 /// **`Clone`, not `Copy` (M5 PR 3, accepted and binding):** the
 /// [`Surface::Nurbs`] payload is an [`Arc`]-shared [`NurbsSurface`], so
@@ -117,16 +127,16 @@ pub enum Surface<T: Real> {
     /// - `u` in radians, 2π-periodic (the azimuth; seam at `u_ref`);
     ///   `v` in meters along `axis` (`origin` is the `v = 0` point on
     ///   the axis); domain ℝ².
-    /// - Chart normal: `radial(u)` — radially outward (for
-    ///   `radius > 0`), since `∂u × ∂v = tangential·r × axis =
-    ///   radial·r`.
-    /// - No chart singularities (`radius > 0` by convention).
+    /// - Chart normal: `radial(u)` — radially outward, since
+    ///   `∂u × ∂v = tangential·r × axis = radial·r` and `radius > 0`.
+    /// - No chart singularities.
     Cylinder {
         /// The placement: the `v = 0` point on the axis, the axis and the
         /// seam, held as the rigid frame it is.
         frame: Frame<T>,
-        /// The radius in meters (positive by convention).
-        radius: T,
+        /// The radius in meters, decided positive where the surface was
+        /// minted.
+        radius: Radius<T>,
     },
 
     /// The (double) cone with apex `apex`, axis `axis`, and
@@ -155,18 +165,15 @@ pub enum Surface<T: Real> {
     ///   Away from the apex the chart normal is
     ///   `radial(u)·cos α − axis·sin α` for `v > 0` (tilted outward,
     ///   perpendicular to the generator) and its negation for `v < 0`.
-    /// - `half_angle` strictly inside (0, π/2) by convention: 0
-    ///   degenerates to a line, π/2 to a plane — evaluated as-is here,
-    ///   like every conventional invariant; the net at rest is
-    ///   `topo::validate`'s tier-3 check 1, which reads
-    ///   [`Surface::representability_margins`].
+    /// - `half_angle` strictly inside (0, π/2) by its type
+    ///   ([`HalfAngle`]): 0 degenerates to a line, π/2 to a plane.
     Cone {
         /// The placement: the apex, the axis the `v > 0` nappe opens
         /// along, and the seam, held as the rigid frame it is.
         frame: Frame<T>,
         /// The half-angle α ∈ (0, π/2), radians, between `axis` and the
         /// generator lines.
-        half_angle: T,
+        half_angle: HalfAngle<T>,
     },
 
     /// The sphere
@@ -195,8 +202,9 @@ pub enum Surface<T: Real> {
         /// The placement: the centre, the polar axis and the seam,
         /// held as the rigid frame it is.
         frame: Frame<T>,
-        /// The radius in meters (positive by convention).
-        radius: T,
+        /// The radius in meters, decided positive where the surface was
+        /// minted.
+        radius: Radius<T>,
     },
 
     /// The torus
@@ -208,15 +216,10 @@ pub enum Surface<T: Real> {
     ///   **minor** angle around the tube; `v = 0` on the outer equator
     ///   (radially farthest from the axis), `v = π/2` on the top circle
     ///   (toward `+axis`).
-    /// - Convention `R > r > 0` (a ring torus — no self-intersection);
-    ///   spindle/horn configurations are degenerate data. `sweep::revolve`
-    ///   refuses them at construction, but the other door that can mint a
-    ///   torus (`step-import`'s `TOROIDAL_SURFACE`) reads both radii
-    ///   verbatim — so the net covering BOTH is `topo::validate`'s tier-3
-    ///   check 1, which refuses any face carrying one at rest: a tube
-    ///   radius that is not positive as `UnrepresentableSurfaceDatum`
-    ///   (through [`Surface::representability_margins`]), and a horn or
-    ///   spindle (`R ≤ r`) as `DegenerateTorus`.
+    /// - Convention `R > r > 0` (a ring torus — no self-intersection),
+    ///   held as a [`RingTorus`], decided on the run's band where the
+    ///   torus comes to exist ([`RingTorus::of`]); a spindle or horn
+    ///   sheet is its own kind, [`Surface::Spindle`].
     /// - Chart normal: `radial(u)·cos v + axis·sin v` — out of the tube
     ///   — since `∂u × ∂v = (that)·(r·(R + r·cos v))` and
     ///   `R + r·cos v > 0` for a ring torus. No chart singularities on
@@ -225,12 +228,10 @@ pub enum Surface<T: Real> {
         /// The placement: the centre, the axis and the seam,
         /// held as the rigid frame it is.
         frame: Frame<T>,
-        /// The major radius R in meters: center-to-tube-center
-        /// distance (`R > r` by convention).
-        major_radius: T,
-        /// The minor radius r in meters: the tube radius (positive by
-        /// convention).
-        minor_radius: T,
+        /// The radii, decided a ring where the torus was minted
+        /// ([`RingTorus`]): `R` the center-to-tube-center distance and
+        /// `r` the tube radius, in meters.
+        ring: RingTorus<T>,
     },
 
     /// One **sheet** of a spindle or horn torus: the revolved circle
@@ -249,8 +250,9 @@ pub enum Surface<T: Real> {
     ///   between the apexes: a football's wall); `0 < R < r` the
     ///   **apple** (the major arc); `R = r` the horn. `R = 0` is the
     ///   sphere, its own kind, and `R > r` the ring, [`Surface::Torus`].
-    /// - Convention `r > 0`, `R ≠ 0`, `−r < R ≤ r`, decided at rest by
-    ///   [`Surface::representability_margins`] and tier 3.
+    /// - Convention `r > 0`, `R ≠ 0`, `−r < R ≤ r`, held as a
+    ///   [`SpindleSheet`], decided on the run's band where the sheet
+    ///   comes to exist ([`SpindleSheet::of`]).
     /// - The formula, its jet and its implicit residual are the
     ///   torus's: with `R` signed, the residual
     ///   `((ρ − R)² + h² − r²)/2r` vanishes on exactly this sheet, so
@@ -262,22 +264,18 @@ pub enum Surface<T: Real> {
         /// The placement: the centre, the axis and the seam,
         /// held as the rigid frame it is.
         frame: Frame<T>,
-        /// The signed major radius R in meters: the signed distance of
-        /// the meridian circle's centre from the axis, in the sketch
-        /// half-plane at `u`; negative on the lemon.
-        major_radius: T,
-        /// The minor radius r in meters: the meridian circle's radius
-        /// (positive by convention, `r ≥ |R|`).
-        minor_radius: T,
+        /// The datums, decided a sheet's where the sheet was minted
+        /// ([`SpindleSheet`]): `R` the signed distance of the meridian
+        /// circle's centre from the axis, in the sketch half-plane at
+        /// `u`, negative on the lemon, and `r` the meridian circle's
+        /// radius, in meters.
+        sheet: SpindleSheet<T>,
     },
 
     /// The NURBS fallback (D3: representable from day one; evaluators
     /// implemented at M5 PR 3). The payload is a validated
     /// [`NurbsSurface`] behind an [`Arc`] (immutable, cheap to clone —
-    /// see the enum docs on the `Copy` loss). The "no description yet"
-    /// state the former unit variant carried is
-    /// [`Surface::nurbs_placeholder`] — a poison-valued payload with
-    /// the same all-poison evaluation behavior.
+    /// see the enum docs on the `Copy` loss).
     Nurbs(Arc<NurbsSurface<T>>),
 
     /// An **approximating** surface: a fitted NURBS standing in for a
@@ -293,9 +291,7 @@ pub enum Surface<T: Real> {
     /// trusts the stored certificate.
     ///
     /// The payload is certified by construction ([`ApproxSurface`] has
-    /// no other door), so unlike [`Surface::Nurbs`] there is no
-    /// placeholder state in this variant: an `Approx` surface is always
-    /// described.
+    /// no other door).
     ///
     /// **Its own kind, not `Nurbs`** ([`SurfaceKind::Approx`]), and its
     /// fit as geometry: evaluation, boxes, pcurves and sections read the
@@ -327,7 +323,7 @@ pub enum SurfaceKind {
     Torus,
     /// A [`Surface::Spindle`].
     Spindle,
-    /// A [`Surface::Nurbs`], described or the placeholder.
+    /// A [`Surface::Nurbs`].
     Nurbs,
     /// A [`Surface::Approx`]: its own kind, not [`Self::Nurbs`]. A
     /// kind-indexed table says what it does with one; the intersection
@@ -357,7 +353,7 @@ impl<T: Real> Surface<T> {
                     frame: g,
                     radius: r,
                 },
-            ) => frame(f, g) && same(*radius, *r),
+            ) => frame(f, g) && same(radius.get(), r.get()),
             (
                 Self::Cone {
                     frame: f,
@@ -367,38 +363,24 @@ impl<T: Real> Surface<T> {
                     frame: g,
                     half_angle: h,
                 },
-            ) => frame(f, g) && same(*half_angle, *h),
+            ) => frame(f, g) && same(half_angle.get(), h.get()),
             (
                 Self::Sphere { frame: f, radius },
                 Self::Sphere {
                     frame: g,
                     radius: r,
                 },
-            ) => frame(f, g) && same(*radius, *r),
-            (
-                Self::Torus {
-                    frame: f,
-                    major_radius,
-                    minor_radius,
-                },
-                Self::Torus {
-                    frame: g,
-                    major_radius: big,
-                    minor_radius: small,
-                },
-            )
-            | (
-                Self::Spindle {
-                    frame: f,
-                    major_radius,
-                    minor_radius,
-                },
-                Self::Spindle {
-                    frame: g,
-                    major_radius: big,
-                    minor_radius: small,
-                },
-            ) => frame(f, g) && same(*major_radius, *big) && same(*minor_radius, *small),
+            ) => frame(f, g) && same(radius.get(), r.get()),
+            (Self::Torus { frame: f, ring: a }, Self::Torus { frame: g, ring: b }) => {
+                frame(f, g)
+                    && same(a.major_radius(), b.major_radius())
+                    && same(a.minor_radius(), b.minor_radius())
+            }
+            (Self::Spindle { frame: f, sheet: a }, Self::Spindle { frame: g, sheet: b }) => {
+                frame(f, g)
+                    && same(a.major_radius(), b.major_radius())
+                    && same(a.minor_radius(), b.minor_radius())
+            }
             (Self::Nurbs(x), Self::Nurbs(y)) => Arc::ptr_eq(x, y),
             (Self::Approx(x), Self::Approx(y)) => Arc::ptr_eq(x, y),
             (
@@ -565,9 +547,8 @@ impl SurfaceKind {
 /// difference stays positive (`r = −0.3` against `R = 0.75`), so a door
 /// that needs both asks the tube first.
 ///
-/// A chart's azimuth stretch floor is the same number, `R − r`, but it
-/// is an arm bound that any positive floor satisfies, gated like every
-/// other kind's arm, and not a statement of the convention.
+/// A chart's azimuth stretch floor is the same number, `R − r`, read off
+/// the ring the torus holds and decided nothing further.
 ///
 /// # Errors
 ///
@@ -578,12 +559,7 @@ pub fn ring_torus<T: geom_core::Decide>(
     minor_radius: T,
     band: Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    ring_half_as(
-        RingReader::Convention.sites().ring(),
-        major_radius,
-        minor_radius,
-        band,
-    )
+    ring_half_as(crate::rows::RING_ROW, major_radius, minor_radius, band)
 }
 
 /// The ring half's one spelling, `R − r` as a length, under `name`.
@@ -600,283 +576,180 @@ fn ring_half_as<T: geom_core::Decide>(
     )
 }
 
-/// **The ring-torus convention's tube half, decided**: `r > 0`, as a
-/// length on the band under `torus_tube_positive`, the verdict keeping
-/// its reporting margin as [`ring_torus`]'s does. The door that needs
-/// both halves asks this one first ([`ring_torus`]'s docs say why), or
-/// reads both through [`require_ring_torus`].
+/// **A circular spine decided regular for its tube**: the blend's
+/// spine-regularity margin `r − r²·(1/s)`, for a spine circle of radius
+/// `s` swept by a tube of radius `r`, decided `Positive` on a band by
+/// [`SpineRegular::regular_as`], its one mint. A positive margin with
+/// `0 < r` puts `s > r` on the band, so both halves of the ring
+/// convention hold and [`RingTorus::of_regular_spine`] takes the token
+/// as its ring without a second decision.
 ///
-/// # Errors
+/// **What a holder may assume**: the token was decided for exactly the
+/// radii and the band it carries, and certifies no others
+/// ([`SpineRegular::certifies`]). It is neither `Clone` nor `Copy`, so it
+/// mints one ring.
 ///
-/// [`geom_core::Indeterminate`] when the margin lands in the
-/// escalation band.
-pub fn torus_tube<T: geom_core::Decide>(
-    minor_radius: T,
+/// A token is minted only by the decision:
+///
+/// ```compile_fail,E0451
+/// let s = geom_core::Size::new(2.0_f64).unwrap();
+/// let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+/// let _ = geom::SpineRegular { spine: s, tube: s, band };
+/// ```
+///
+/// and spends once:
+///
+/// ```compile_fail,E0599
+/// fn twice(t: geom::SpineRegular<f64>) {
+///     let _ = t.clone();
+/// }
+/// ```
+#[derive(Debug)]
+pub struct SpineRegular<T> {
+    spine: geom_core::Size<T>,
+    tube: geom_core::Size<T>,
     band: Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    tube_half_as(RingReader::Convention.sites().tube(), minor_radius, band)
 }
 
-/// The tube half's one spelling, `r` as a length, under `name`.
-fn tube_half_as<T: geom_core::Decide>(
-    name: &'static str,
-    minor_radius: T,
-    band: Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    geom_core::k_stats::decide_reported(name, geom_core::Margin::of(minor_radius), band)
-}
-
-/// **Both halves of the ring convention, as a requirement**: the ring
-/// [`RingTorus::of`] decides, a half it refuses stated as the funnel's
-/// collapsed-arm gate states it ([`NotARing::escalation`]), so a
-/// decided non-positive half is the funnel's recorded escalation under
-/// the half's own name — for a door whose only answer to a non-ring
-/// torus is to decline the query.
-///
-/// # Errors
-///
-/// [`geom_core::Indeterminate`] under `torus_tube_positive` or
-/// `ring_torus_convention`: in-band, or definitely non-positive.
-pub fn require_ring_torus<T: geom_core::Decide>(
-    major_radius: T,
-    minor_radius: T,
-    band: Band,
-) -> Result<RingTorus<T>, geom_core::Indeterminate> {
-    RingTorus::of(major_radius, minor_radius, band).map_err(|not| not.escalation(band))
-}
-
-/// **Whether a torus is a ring, as a reading**: both halves of the
-/// convention decided positive, the tube first ([`ring_torus`] says
-/// why), through [`RingTorus::of`]. For a door that
-/// takes a coarser construction where the convention does not hold,
-/// so a non-ring torus is an answer it has rather than an escalation
-/// it mints ([`require_ring_torus`] is the declining form). At a
-/// bracketed scalar a decided positive margin is positive over the
-/// whole bracket, so every torus the brackets admit is a ring.
-pub fn is_ring_torus<T: geom_core::Decide>(major_radius: T, minor_radius: T, band: Band) -> bool {
-    RingTorus::of(major_radius, minor_radius, band).is_ok()
-}
-
-/// **A torus's radii, decided a ring**: `R > r > 0`, the tube half
-/// ([`torus_tube`]) and then the ring half ([`ring_torus`]) decided
-/// `Positive` on these radii ([`RingTorus::of`]). The fields are private.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RingTorus<T> {
-    major_radius: T,
-    minor_radius: T,
-}
-
-/// **Radii that are not a ring**, by the first half of the convention
-/// that did not read `Positive`: the row it was decided under and its
-/// verdict, decided non-positive or left undecided.
+/// **A spine the decision did not mint a token for**.
 #[derive(Clone, Debug, PartialEq)]
-pub enum NotARing {
-    /// The tube half, `r > 0`.
-    Tube {
-        /// The row it was decided under.
-        site: &'static str,
+pub enum SpineMiss<T> {
+    /// The margin `r − r²·(1/s)`, meters, read anything but `Positive`:
+    /// decided non-positive, or left undecided.
+    Folds {
+        /// The margin.
+        margin: T,
         /// Its verdict.
-        verdict: Result<geom_core::Decided, geom_core::Indeterminate>,
+        verdict: Result<geom_core::Sign, geom_core::Indeterminate>,
     },
-    /// The ring half, `R − r > 0`.
-    Ring {
-        /// The row it was decided under.
-        site: &'static str,
-        /// Its verdict.
-        verdict: Result<geom_core::Decided, geom_core::Indeterminate>,
-    },
+    /// The margin read `Positive` and the spine is no size: past the
+    /// float range, where `1/s` vanishes and the margin is the tube's.
+    Spine(geom_core::SizeRefusal),
 }
 
-impl NotARing {
-    /// The refusing half's verdict: decided non-positive, or undecided.
+impl<T: geom_core::Decide> SpineRegular<T> {
+    /// **The spine-regularity margin** `r − r²·(1/s)`, meters at lever
+    /// arm `r`: positive exactly where the tube does not swallow the
+    /// spine.
+    fn margin(spine: T, tube: T) -> T {
+        tube - tube.powi(2) * (T::one() / spine)
+    }
+
+    /// **The one mint**: the margin decided on `band` under the
+    /// caller's row `site`, and the token on `Positive` only, for a spine
+    /// that is a size. A caller may assume a token it holds certifies
+    /// exactly `(spine, tube, band)` and nothing else.
     ///
     /// # Errors
     ///
-    /// The half's [`geom_core::Indeterminate`] where it was undecided.
-    pub fn verdict(self) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-        match self {
-            Self::Tube { verdict, .. } | Self::Ring { verdict, .. } => verdict,
-        }
-    }
-
-    /// The refusal as the collapsed-arm gate states it
-    /// ([`geom_core::k_stats::gate_rejection`]): an undecided half's own
-    /// escalation, or a decided non-positive half's rejection under the
-    /// half's row.
-    #[must_use]
-    pub fn escalation(self, band: Band) -> geom_core::Indeterminate {
-        let (Self::Tube { site, verdict } | Self::Ring { site, verdict }) = self;
-        match verdict {
-            Err(diag) => diag,
-            Ok(decided) => geom_core::k_stats::gate_rejection(
-                site,
-                decided,
-                band,
-                geom_core::SizedPass::Positive,
-            ),
-        }
-    }
-}
-
-impl<T: geom_core::Decide> RingTorus<T> {
-    /// **Decides radii `(major_radius, minor_radius)` a ring** under the
-    /// convention's own rows ([`RingReader::Convention`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`RingTorus::of_at`].
-    pub fn of(major_radius: T, minor_radius: T, band: Band) -> Result<Self, NotARing> {
-        Self::of_at(
-            major_radius,
-            minor_radius,
-            RingReader::Convention.sites(),
-            band,
-        )
-    }
-
-    /// **Decides radii `(major_radius, minor_radius)` a ring under a
-    /// reader's own `sites`**: the tube half first ([`ring_torus`] says
-    /// why), then the ring half.
-    ///
-    /// # Errors
-    ///
-    /// [`NotARing`], naming the first half that does not read
-    /// `Positive`, with its row and verdict.
-    pub fn of_at(
-        major_radius: T,
-        minor_radius: T,
-        sites: RingSites,
+    /// [`SpineMiss::Folds`] with the margin and its verdict on any other
+    /// sign, or where it is undecided; [`SpineMiss::Spine`] where it reads
+    /// `Positive` on a spine the mint refuses.
+    pub fn regular_as(
+        site: &'static str,
+        spine: T,
+        tube: geom_core::Size<T>,
         band: Band,
-    ) -> Result<Self, NotARing> {
-        let positive = |d: &Result<geom_core::Decided, geom_core::Indeterminate>| matches!(d, Ok(d) if d.sign == geom_core::Sign::Positive);
-        let tube = tube_half_as(sites.tube(), minor_radius, band);
-        if !positive(&tube) {
-            return Err(NotARing::Tube {
-                site: sites.tube(),
-                verdict: tube,
-            });
+    ) -> Result<Self, SpineMiss<T>> {
+        let margin = Self::margin(spine, tube.get());
+        match geom_core::k_stats::decide(site, geom_core::Margin::of(margin), band) {
+            Ok(geom_core::Sign::Positive) => Ok(Self {
+                spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
+                tube,
+                band,
+            }),
+            verdict => Err(SpineMiss::Folds { margin, verdict }),
         }
-        let ring = ring_half_as(sites.ring(), major_radius, minor_radius, band);
-        if !positive(&ring) {
-            return Err(NotARing::Ring {
-                site: sites.ring(),
-                verdict: ring,
-            });
-        }
-        Ok(Self {
-            major_radius,
-            minor_radius,
-        })
     }
 }
 
-impl<T: Real> RingTorus<T> {
-    /// Radii this crate has decided a ring on its own rows.
-    pub(crate) fn decided(major_radius: T, minor_radius: T) -> Self {
-        Self {
-            major_radius,
-            minor_radius,
-        }
-    }
-
-    /// `R`.
+impl<T: Real> SpineRegular<T> {
+    /// **Whether this token was decided for exactly `(spine, tube)` on
+    /// `band`**: the same band, and each number the token's own — the
+    /// same value ([`Real::same_value`]) at a scalar that reads one, and
+    /// otherwise a difference exactly zero at every point it carries (a
+    /// dual's value channel, which its decision read).
     #[must_use]
-    pub fn major_radius(self) -> T {
-        self.major_radius
-    }
-
-    /// `r`.
-    #[must_use]
-    pub fn minor_radius(self) -> T {
-        self.minor_radius
+    pub fn certifies(&self, spine: T, tube: T, band: Band) -> bool {
+        band == self.band
+            && same_number(spine, self.spine.get())
+            && same_number(tube, self.tube.get())
     }
 }
 
-/// What a refusal of the placeholder chart
-/// ([`Surface::is_placeholder_chart`]) says, wherever it is refused —
-/// one text, so every reader sees the same fact in the same words.
-pub const PLACEHOLDER_SURFACE: &str =
-    "the surface has no description yet: it is only the placeholder a construction starts from";
-
-/// An end of [`Surface::Spindle`]'s datum range `−r < R ≤ r`, `R ≠ 0`
-/// ([`spindle_sheet`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpindleEnd {
-    /// `R + r > 0`: at `R = −r` the lemon closes to a point on its axis.
-    Far,
-    /// `R ≠ 0`: at `R = 0` the sheet is a sphere, its own kind.
-    Sphere,
-    /// `r − R ≥ 0`: the horn closes the range, and past it the circle
-    /// sweeps a ring torus, its own kind.
-    Horn,
+/// `a` and `b` one number: [`Real::same_value`], or `a − b` at or below
+/// zero and at or above it at every point, read exactly
+/// ([`Real::select_le_zero`]). Poison is no number.
+fn same_number<T: Real>(a: T, b: T) -> bool {
+    if a.same_value(b) {
+        return true;
+    }
+    let le_zero = |x: T| geom_core::size::le_zero(x) == Some(true);
+    let d = a - b;
+    le_zero(d) && le_zero(T::zero() - d)
 }
 
-impl SpindleEnd {
-    /// What the end decides, as a clause.
+impl<T: Real> Surface<T> {
+    /// **The radii of the circle a torus or a spindle sheet revolves**,
+    /// `(R, r)` in meters, the numbers the two kinds' shared formulas
+    /// read: a torus's ring's, and a sheet's datums with `R` signed.
+    /// Poison for every other kind, which revolves no circle, so a reader
+    /// that asks of one reads no number.
     #[must_use]
-    pub const fn subject(self) -> &'static str {
+    pub fn revolved_radii(&self) -> (T, T) {
         match self {
-            Self::Far => "whether a spindle sheet's major radius lies above minus its minor radius",
-            Self::Sphere => "whether a spindle sheet's major radius is nonzero",
-            Self::Horn => "whether a spindle sheet's major radius is at most its minor radius",
+            Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()),
+            Surface::Spindle { sheet, .. } => sheet.radii(),
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => {
+                let poison = T::from_f64(f64::NAN);
+                (poison, poison)
+            }
         }
     }
 }
 
-/// A spindle sheet's datums outside its range ([`spindle_sheet`]): the
-/// end missed, and its margin's verdict — decided with a sign that
-/// refuses, or undecided.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpindleMiss {
-    /// The end of the range missed.
-    pub end: SpindleEnd,
-    /// The end's margin, decided or not.
-    pub verdict: Result<geom_core::Decided, geom_core::Indeterminate>,
-}
-
-/// **The spindle sheet's datum range, decided: its one home.** With
-/// `r > 0` asked first (the margin's own, as a torus's tube is), the
-/// two datums relate by `−r < R ≤ r` and `R ≠ 0`, each a length on the
-/// band: `R + r` decided positive (`spindle_far_end`), `R` decided
-/// nonzero (`spindle_not_sphere`), and the ring half `R − r` decided
-/// negative or zero (`spindle_horn_end`, [`ring_torus`]'s margin read
-/// from the sheet's side), its zero the horn.
-///
-/// # Errors
-///
-/// [`SpindleMiss`] naming the first end missed, in that order.
-pub fn spindle_sheet<T: geom_core::Decide>(
+/// The point at `(u, v)` of the circle of radius `minor_radius` revolved
+/// at `major_radius` about `carrier_frame`'s axis: a torus's, and a
+/// spindle sheet's with `R` signed.
+fn revolved_point<T: Real>(
+    carrier_frame: Frame<T>,
     major_radius: T,
     minor_radius: T,
-    band: Band,
-) -> Result<(), SpindleMiss> {
-    use geom_core::Sign::{Negative, Positive, Zero};
-    let held = |verdict: Result<geom_core::Decided, geom_core::Indeterminate>,
-                end,
-                passes: &[geom_core::Sign]| match verdict {
-        Ok(d) if passes.contains(&d.sign) => Ok(()),
-        _ => Err(SpindleMiss { end, verdict }),
-    };
-    let read_as = |name, margin: T| {
-        geom_core::k_stats::decide_reported(name, geom_core::Margin::of(margin), band)
-    };
-    held(
-        read_as("spindle_far_end", major_radius + minor_radius),
-        SpindleEnd::Far,
-        &[Positive],
-    )?;
-    held(
-        read_as("spindle_not_sphere", major_radius),
-        SpindleEnd::Sphere,
-        &[Positive, Negative],
-    )?;
-    // The horn end is the ring convention's ring half read from the other
-    // side: the sheet holds where `R − r` is not positive.
-    held(
-        ring_half_as("spindle_horn_end", major_radius, minor_radius, band),
-        SpindleEnd::Horn,
-        &[Negative, Zero],
-    )
+    u: T,
+    v: T,
+) -> Point3<T> {
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (s_v, c_v) = v.sin_cos();
+    let radial = azimuth::frame(&carrier_frame, u).radial.0;
+    center + radial * (major_radius + minor_radius * c_v) + axis * (minor_radius * s_v)
+}
+
+/// [`revolved_point`]'s second-order jet.
+fn revolved_jet<T: Real>(
+    carrier_frame: Frame<T>,
+    major_radius: T,
+    minor_radius: T,
+    u: T,
+    v: T,
+) -> SurfaceJet<T> {
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (s_v, c_v) = v.sin_cos();
+    let f = azimuth::frame(&carrier_frame, u);
+    let radial = f.radial.0;
+    let tangential = f.tangential.0;
+    SurfaceJet {
+        point: center + radial * (major_radius + minor_radius * c_v) + axis * (minor_radius * s_v),
+        du: tangential * (major_radius + minor_radius * c_v),
+        dv: (radial * (-s_v) + axis * c_v) * minor_radius,
+        duu: radial * (-(major_radius + minor_radius * c_v)),
+        duv: tangential * (-(minor_radius * s_v)),
+        dvv: (radial * c_v + axis * s_v) * (-minor_radius),
+    }
 }
 
 /// **The meridian's side, its one home**: `σ = sgn R` as an exact `±1`,
@@ -888,8 +761,8 @@ pub fn spindle_sheet<T: geom_core::Decide>(
 ///
 /// It transfers a sign that is DECIDED at rest, and is not a two-way
 /// choice standing in for one (`work/lathe/copysign-stands-in-for-a-nappe-and-a-max-fold-and-hulls.md`):
-/// a ring torus carries `R > r > 0` ([`require_ring_torus`]), and
-/// [`spindle_sheet`] decides a sheet's `R` clear of zero
+/// a ring torus carries `R > r > 0` ([`RingTorus`]), and
+/// [`SpindleSheet`] holds a sheet's `R` decided clear of zero
 /// (`spindle_not_sphere`, `R = 0` is the sphere). So no datum at rest
 /// gives it a zero, and at `Interval` an enclosure of `R` that holds
 /// no zero gives the point `±1`, never the hull.
@@ -911,9 +784,9 @@ pub struct SheetApex<T> {
 
 /// **A spindle sheet's apex, its one home.** The height reads the
 /// radicand as `(r − R)(r + R)`, clamped at zero, so a horn
-/// [`spindle_sheet`] accepts a hair past `R = r` (inside the band's
+/// [`SpindleSheet`] holds a hair past `R = r` (inside the band's
 /// zero) closes at its one cusp, height zero and `v* = π`, rather than
-/// at a root of a negative number. Total on every datum `spindle_sheet`
+/// at a root of a negative number. Total on every datum a sheet
 /// accepts; past it the clamp still answers a cusp, which the range
 /// check has refused.
 pub fn sheet_apex<T: Real>(major_radius: T, minor_radius: T) -> SheetApex<T> {
@@ -925,20 +798,31 @@ pub fn sheet_apex<T: Real>(major_radius: T, minor_radius: T) -> SheetApex<T> {
     }
 }
 
+/// **A point's distance from a spindle sheet, its one home**: the point
+/// at height `h` along the axis and distance `rho ≥ 0` from it, the sheet
+/// `(R, r)` the arc of its meridian circle on `ρ ≥ 0`. Where the circle's
+/// point nearest the point lies on that arc, the distance is the circle's,
+/// `|√((ρ − R)² + h²) − r|`; where it lies across the axis (its `ρ`,
+/// `R + r·(ρ − R)/d`, not positive), on the spindle's other sheet, the
+/// sheet's nearest point is the apex ([`sheet_apex`]) on the point's side,
+/// and the distance is to it. The two agree where they meet, at the apex,
+/// so the distance is unsigned: a signed one would change sign there.
+///
+/// It is a point's distance, not a bound over a box; zero exactly on the
+/// sheet.
+pub fn sheet_distance<T: Real>(major_radius: T, minor_radius: T, rho: T, h: T) -> T {
+    let d = ((rho - major_radius).powi(2) + h.powi(2)).sqrt();
+    let across = major_radius * d + minor_radius * (rho - major_radius);
+    let apex = sheet_apex(major_radius, minor_radius).height;
+    let to_apex = (rho.powi(2) + (h.abs() - apex).powi(2)).sqrt();
+    across.select_le_zero(to_apex, (d - minor_radius).abs())
+}
+
 /// An analytic chart's `(u, v)` angle periods ([`Surface::angle_periods`]):
 /// `Some` on a channel that is an angle, `None` on one that is a length.
 pub type AnglePeriods<T> = (Option<Period<T>>, Option<Period<T>>);
 
 impl<T: Real> Surface<T> {
-    /// The "no description yet" NURBS state (the former unit
-    /// placeholder variant, as data): a structurally valid payload
-    /// whose control points are all-poison, so evaluation yields the
-    /// all-poison point and every downstream certification fails
-    /// loudly (D4 ¶2) — representable ≠ described.
-    pub fn nurbs_placeholder() -> Self {
-        Surface::Nurbs(Arc::new(NurbsSurface::placeholder()))
-    }
-
     /// The **spline chart** a surface evaluates through, when it has
     /// one: the payload for [`Surface::Nurbs`], the fit for
     /// [`Surface::Approx`], `None` for the analytic kinds.
@@ -992,34 +876,21 @@ impl<T: Real> Surface<T> {
         }
     }
 
-    /// Is this surface's chart the placeholder — the
-    /// [`NurbsSurface::placeholder`] payload a construction starts from,
-    /// or an approximating surface whose fit is one? Such a chart has no
-    /// locus (its net is all-poison), so nothing can be imaged on it or
-    /// metred through it. The ONE spelling of the question: every door
-    /// that refuses the placeholder asks here, so `Nurbs` and `Approx`
-    /// cannot drift apart. The refusal text is [`PLACEHOLDER_SURFACE`].
-    pub fn is_placeholder_chart(&self) -> bool {
-        self.spline_chart()
-            .is_some_and(NurbsSurface::is_placeholder)
-    }
-
     /// **The representability margins of this surface's datum
     /// conventions** — each quantity a variant's docs require to be
     /// strictly positive for its stored datum to describe the surface
     /// its variant names at all, named by the datum it constrains and
     /// the END of the convention it measures:
     ///
-    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`);
-    /// - `Cone`: `half_angle` at both ends — `half_angle` (lower: at `0`
-    ///   the cone is a line) and `π/2 − half_angle` (upper: at `π/2` it
-    ///   is a plane);
+    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`), which
+    ///   its witness holds ([`Radius`]);
+    /// - `Cone`: none. Its `half_angle` is strictly inside `(0, π/2)` by
+    ///   its type ([`HalfAngle`]);
     /// - `Torus`: `minor_radius`, lower end (the `r > 0` half of the
     ///   ring convention `R > r > 0`). The other half, `R > r`, relates
     ///   two datums rather than bounding one, and is not a margin here;
-    /// - `Spindle`: `minor_radius`, lower end, likewise; the sheet's
-    ///   range `−r < R ≤ r`, `R ≠ 0` relates the two datums and is
-    ///   [`spindle_sheet`]'s;
+    /// - `Spindle`: none: its datums are held decided a sheet's on the
+    ///   band where it was minted ([`SpindleSheet`]), `r > 0` with them;
     /// - **no frame margin**, for any kind: a carrier's frame is a
     ///   [`crate::Frame`], a `RigidMotion`, unit and square by its type
     ///   (fork 274 decision 1). At an enclosure scalar its entries
@@ -1028,16 +899,17 @@ impl<T: Real> Surface<T> {
     ///   charged where it is levered (`Frame::rounding`);
     /// - `Plane`, `Nurbs`, `Approx`: no scalar margin — a plane stores
     ///   no scalar datum, and a spline's datum is its net
-    ///   ([`NurbsSurface::net_state`]).
+    ///   ([`NurbsSurface::is_finite`]).
     ///
     /// **This is the one place in code these bounds are computed for
     /// the at-rest check**, and it is not the only place they are
     /// stated: the variant docs above state them in prose,
-    /// `step-import`'s `CONICAL_SURFACE` arm restates the cone's as an
-    /// `f64` literal, and `geom_brep`'s section arms decide the same
-    /// datums (`torus_tube_positive`, `coc_cylinder_radius`) on the
-    /// tolerance band rather than against zero — a different posture
-    /// on the same fact, recorded where each is.
+    /// and `geom_brep`'s section arms decide the torus's
+    /// (`torus_tube_positive`) on the tolerance band rather than against
+    /// zero — a different posture on the same fact, recorded where each
+    /// is. A cylinder's and a sphere's radius is decided on the band
+    /// where the surface is minted ([`Radius`]), so its margin here is
+    /// positive by its type.
     ///
     /// **Nothing is decided here.** The quantities are computed at `T`
     /// and returned; whether one is positive is the consumer's
@@ -1051,30 +923,19 @@ impl<T: Real> Surface<T> {
         use crate::convention::lower;
         match self {
             Surface::Cylinder { frame: _, radius } | Surface::Sphere { frame: _, radius } => {
-                vec![lower(SurfaceDatum::Radius, *radius)]
+                vec![lower(SurfaceDatum::Radius, radius.get())]
             }
-            Surface::Cone {
-                frame: _,
-                half_angle,
-            } => vec![
-                lower(SurfaceDatum::HalfAngle, *half_angle),
-                RepresentabilityMargin {
-                    datum: SurfaceDatum::HalfAngle,
-                    end: ConventionEnd::Upper,
-                    margin: T::pi() * T::from_f64(0.5) - *half_angle,
-                },
-            ],
-            Surface::Torus {
-                frame: _,
-                major_radius: _,
-                minor_radius,
+            Surface::Torus { frame: _, ring } => {
+                vec![lower(SurfaceDatum::MinorRadius, ring.minor_radius())]
             }
-            | Surface::Spindle {
+            Surface::Spindle { frame: _, sheet: _ }
+            | Surface::Plane { frame: _ }
+            | Surface::Cone {
                 frame: _,
-                major_radius: _,
-                minor_radius,
-            } => vec![lower(SurfaceDatum::MinorRadius, *minor_radius)],
-            Surface::Plane { frame: _ } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+                half_angle: _,
+            }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => Vec::new(),
         }
     }
 }
@@ -1189,7 +1050,7 @@ impl<T: Real> Surface<T> {
     /// build that first instantiates the walk (`AnalyticData::new`'s
     /// bound), which `cargo check` does not reach.
     pub fn data(&self) -> SurfaceData<'_, T> {
-        use DatumValue::{Direction, Point, Scalar};
+        use DatumValue::{Direction, Held, Point, Scalar};
         use SurfaceDatum as D;
         SurfaceData::Analytic(match *self {
             Surface::Plane { frame } => {
@@ -1205,7 +1066,7 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Origin, Point(origin)),
                     (D::Axis, Direction(axis)),
-                    (D::Radius, Scalar(radius)),
+                    (D::Radius, Scalar(radius.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1214,7 +1075,7 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Apex, Point(apex)),
                     (D::Axis, Direction(axis)),
-                    (D::HalfAngle, Scalar(half_angle)),
+                    (D::HalfAngle, Held(half_angle.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1222,16 +1083,14 @@ impl<T: Real> Surface<T> {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
-                    (D::Radius, Scalar(radius)),
+                    (D::Radius, Scalar(radius.get())),
                     (D::Axis, Direction(axis)),
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Torus { frame, ring } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
@@ -1241,11 +1100,8 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Spindle { frame, sheet } => {
+                let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
@@ -1304,8 +1160,7 @@ impl<T: SpanLocate> Surface<T> {
     pub fn eval(&self, u: T, v: T) -> Point3<T> {
         match self {
             &Surface::Plane { frame } => {
-                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let v_ref = normal.cross(u_ref);
+                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
                 origin + u_ref * u + v_ref * v
             }
             &Surface::Cylinder {
@@ -1314,7 +1169,7 @@ impl<T: SpanLocate> Surface<T> {
             } => {
                 let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
-                origin + radial * radius + axis * v
+                origin + radial * radius.get() + axis * v
             }
             &Surface::Cone {
                 frame: carrier_frame,
@@ -1332,22 +1187,13 @@ impl<T: SpanLocate> Surface<T> {
                 let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 let (s_v, c_v) = v.sin_cos();
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
-                center + (radial * c_v + axis * s_v) * radius
+                center + (radial * c_v + axis * s_v) * radius.get()
             }
-            &Surface::Torus {
-                frame: carrier_frame,
-                major_radius,
-                minor_radius,
+            &Surface::Torus { frame, ring } => {
+                revolved_point(frame, ring.major_radius(), ring.minor_radius(), u, v)
             }
-            | &Surface::Spindle {
-                frame: carrier_frame,
-                major_radius,
-                minor_radius,
-            } => {
-                let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_v, c_v) = v.sin_cos();
-                let radial = azimuth::frame(&carrier_frame, u).radial.0;
-                center + radial * (major_radius + minor_radius * c_v) + axis * (minor_radius * s_v)
+            &Surface::Spindle { frame, sheet } => {
+                revolved_point(frame, sheet.major_radius(), sheet.minor_radius(), u, v)
             }
             Surface::Nurbs(n) => n.eval(u, v),
             // The fit IS the geometry (the variant's docs): evaluation
@@ -1449,8 +1295,7 @@ impl<T: SpanLocate> Surface<T> {
     pub fn jet(&self, u: T, v: T) -> SurfaceJet<T> {
         match self {
             &Surface::Plane { frame } => {
-                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let v_ref = normal.cross(u_ref);
+                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
                 SurfaceJet {
                     point: origin + u_ref * u + v_ref * v,
                     du: u_ref,
@@ -1469,10 +1314,10 @@ impl<T: SpanLocate> Surface<T> {
                 let radial = f.radial.0;
                 let tangential = f.tangential.0;
                 SurfaceJet {
-                    point: origin + radial * radius + axis * v,
-                    du: tangential * radius,
+                    point: origin + radial * radius.get() + axis * v,
+                    du: tangential * radius.get(),
                     dv: axis,
-                    duu: radial * (-radius),
+                    duu: radial * (-radius.get()),
                     duv: Vec3::zero(),
                     dvv: Vec3::zero(),
                 }
@@ -1505,39 +1350,19 @@ impl<T: SpanLocate> Surface<T> {
                 let radial = f.radial.0;
                 let tangential = f.tangential.0;
                 SurfaceJet {
-                    point: center + (radial * c_v + axis * s_v) * radius,
-                    du: tangential * (radius * c_v),
-                    dv: (radial * (-s_v) + axis * c_v) * radius,
-                    duu: radial * (-(radius * c_v)),
-                    duv: tangential * (-(radius * s_v)),
-                    dvv: (radial * c_v + axis * s_v) * (-radius),
+                    point: center + (radial * c_v + axis * s_v) * radius.get(),
+                    du: tangential * (radius.get() * c_v),
+                    dv: (radial * (-s_v) + axis * c_v) * radius.get(),
+                    duu: radial * (-(radius.get() * c_v)),
+                    duv: tangential * (-(radius.get() * s_v)),
+                    dvv: (radial * c_v + axis * s_v) * (-radius.get()),
                 }
             }
-            &Surface::Torus {
-                frame: carrier_frame,
-                major_radius,
-                minor_radius,
+            &Surface::Torus { frame, ring } => {
+                revolved_jet(frame, ring.major_radius(), ring.minor_radius(), u, v)
             }
-            | &Surface::Spindle {
-                frame: carrier_frame,
-                major_radius,
-                minor_radius,
-            } => {
-                let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_v, c_v) = v.sin_cos();
-                let f = azimuth::frame(&carrier_frame, u);
-                let radial = f.radial.0;
-                let tangential = f.tangential.0;
-                SurfaceJet {
-                    point: center
-                        + radial * (major_radius + minor_radius * c_v)
-                        + axis * (minor_radius * s_v),
-                    du: tangential * (major_radius + minor_radius * c_v),
-                    dv: (radial * (-s_v) + axis * c_v) * minor_radius,
-                    duu: radial * (-(major_radius + minor_radius * c_v)),
-                    duv: tangential * (-(minor_radius * s_v)),
-                    dvv: (radial * c_v + axis * s_v) * (-minor_radius),
-                }
+            &Surface::Spindle { frame, sheet } => {
+                revolved_jet(frame, sheet.major_radius(), sheet.minor_radius(), u, v)
             }
             Surface::Nurbs(n) => n.ders(u, v),
             // As `eval`: the fit is the geometry, so every derivative
@@ -1552,8 +1377,7 @@ impl<T: SpanLocate> Surface<T> {
     /// Cone: `tangential(u)·(v·sin α)` — **zero at the apex** (`v = 0`,
     /// the chart singularity). Sphere: `tangential(u)·(radius·cos v)` —
     /// **zero at the poles**. Torus:
-    /// `tangential(u)·(R + r·cos v)`. Nurbs: the payload jet's `du`
-    /// (all-poison for the placeholder state).
+    /// `tangential(u)·(R + r·cos v)`. Nurbs: the payload jet's `du`.
     ///
     /// [`Surface::jet`]'s `du`, projected — the enum evaluates its jet
     /// once, and a caller wanting a second partial at the same `(u, v)`
@@ -1569,7 +1393,7 @@ impl<T: SpanLocate> Surface<T> {
     /// generator direction (slant parameterization). Sphere:
     /// `(radial(u)·(−sin v) + axis·cos v)·radius` — the meridian
     /// tangent. Torus: `(radial(u)·(−sin v) + axis·cos v)·r`. Nurbs:
-    /// the payload jet's `dv` (all-poison for the placeholder state).
+    /// the payload jet's `dv`.
     ///
     /// [`Surface::jet`]'s `dv`, projected (see [`Surface::deriv_u`]).
     pub fn deriv_v(&self, u: T, v: T) -> Vec3<T> {
@@ -1596,7 +1420,7 @@ impl<T: SpanLocate> Surface<T> {
     /// Plane: zero. Cylinder: `radial(u)·(−radius)`. Cone:
     /// `radial(u)·(−(v·sin α))`. Sphere: `radial(u)·(−(radius·cos v))`.
     /// Torus: `radial(u)·(−(R + r·cos v))`. Nurbs: the payload jet's
-    /// `duu` (all-poison for the placeholder state). (Each is the
+    /// `duu`. (Each is the
     /// azimuthal-rotation second derivative: `radial″ = −radial`.)
     ///
     /// [`Surface::jet`]'s `duu`, projected (see [`Surface::deriv_u`]).
@@ -1609,8 +1433,7 @@ impl<T: SpanLocate> Surface<T> {
     ///
     /// Plane, cylinder: zero. Cone: `tangential(u)·sin α`. Sphere:
     /// `tangential(u)·(−(radius·sin v))`. Torus:
-    /// `tangential(u)·(−(r·sin v))`. Nurbs: the payload jet's `duv`
-    /// (all-poison for the placeholder state).
+    /// `tangential(u)·(−(r·sin v))`. Nurbs: the payload jet's `duv`.
     ///
     /// [`Surface::jet`]'s `duv`, projected (see [`Surface::deriv_u`]).
     pub fn deriv_uv(&self, u: T, v: T) -> Vec3<T> {
@@ -1622,8 +1445,7 @@ impl<T: SpanLocate> Surface<T> {
     /// Plane, cylinder, cone: zero (rulings/generators are straight).
     /// Sphere: `(radial(u)·cos v + axis·sin v)·(−radius)` — the inward
     /// radial. Torus: `(radial(u)·cos v + axis·sin v)·(−r)` — into the
-    /// tube. Nurbs: the payload jet's `dvv` (all-poison for the
-    /// placeholder state).
+    /// tube. Nurbs: the payload jet's `dvv`.
     ///
     /// [`Surface::jet`]'s `dvv`, projected (see [`Surface::deriv_u`]).
     pub fn deriv_vv(&self, u: T, v: T) -> Vec3<T> {
@@ -1651,40 +1473,67 @@ mod tests {
         Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0)
     }
 
-    /// The cone's two margins place each end of `(0, π/2)` exactly and
-    /// label it: the datum AT an end has a margin of zero at that end
-    /// (not a small positive one), and a datum ONE ULP inside either
-    /// end has two positive margins — so a bound written with any
-    /// tolerance, or as `π − α` or `α − π/2`, reds here.
-    #[test]
-    fn cone_margins_vanish_exactly_at_each_end_of_the_convention() {
-        let cone = |half_angle: f64| Surface::Cone {
-            frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
-        };
-        let margins = |a: f64| -> Vec<(ConventionEnd, f64)> {
-            cone(a)
-                .representability_margins()
-                .into_iter()
-                .map(|m| {
-                    assert_eq!(m.datum, SurfaceDatum::HalfAngle);
-                    (m.end, m.margin)
-                })
-                .collect()
-        };
-        use ConventionEnd::{Lower, Upper};
-        assert_eq!(margins(0.0), vec![(Lower, 0.0), (Upper, FRAC_PI_2)]);
-        assert_eq!(margins(FRAC_PI_2), vec![(Lower, FRAC_PI_2), (Upper, 0.0)]);
-        let just_above_zero = f64::from_bits(1);
-        let just_below_half_pi = f64::from_bits(FRAC_PI_2.to_bits() - 1);
-        for a in [just_above_zero, just_below_half_pi, FRAC_PI_6] {
-            assert!(
-                margins(a).iter().all(|(_, m)| *m > 0.0),
-                "{a:e} is inside the convention: {:?}",
-                margins(a)
-            );
+    proptest! {
+        /// **The spine token's margin is the blend's predicate-3 margin,
+        /// bit for bit**: `r − r²·κ` with `κ = 1/s` as the arm computed
+        /// it, the spelling the decision was recorded on before the token
+        /// existed.
+        #[test]
+        fn the_spine_margin_is_predicate_3s_spelling(
+            s in 1e-6_f64..1e6,
+            r in 1e-6_f64..1e6,
+        ) {
+            let kappa = 1.0 / s;
+            let spelled = r - r.powi(2) * kappa;
+            let margin = SpineRegular::margin(s, r);
+            prop_assert_eq!(margin.to_bits(), spelled.to_bits());
         }
-        assert!(margins(2.0)[1].1 < 0.0);
+    }
+
+    /// **The token mints exactly on `Positive`, and its ring is its own
+    /// radii**: a spine wider than its tube by past the band mints and
+    /// hands its `(s, r)` to the ring; one the tube swallows, or one
+    /// level with it, refuses with the margin it decided.
+    #[test]
+    fn the_spine_token_mints_on_positive_only() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let size = |x: f64| geom_core::Size::new(x).unwrap();
+        let token = SpineRegular::regular_as("fillet3_spine_regularity", 2.0, size(0.5), band)
+            .expect("s > r mints");
+        assert!(token.certifies(2.0, 0.5, band), "its own numbers");
+        assert!(!token.certifies(2.0, 0.25, band), "another tube");
+        assert!(
+            !token.certifies(2.0 + 1e-15, 0.5, band),
+            "another spine, by a bit"
+        );
+        let other = Band::least();
+        assert!(!token.certifies(2.0, 0.5, other), "another band");
+        let ring = RingTorus::of_regular_spine(token);
+        assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
+        for (s, want) in [
+            (0.5, geom_core::Sign::Zero),
+            (0.25, geom_core::Sign::Negative),
+        ] {
+            match SpineRegular::regular_as("fillet3_spine_regularity", s, size(0.5), band) {
+                Err(SpineMiss::Folds { margin, verdict }) => {
+                    assert_eq!(verdict, Ok(want), "s = {s}");
+                    assert_eq!(margin, 0.5 - 0.25 / s, "s = {s}: the margin it decided");
+                }
+                other => panic!("s = {s}: the spine folds, got {other:?}"),
+            }
+        }
+        assert!(
+            matches!(
+                SpineRegular::regular_as(
+                    "fillet3_spine_regularity",
+                    f64::INFINITY,
+                    size(0.5),
+                    band
+                ),
+                Err(SpineMiss::Spine(geom_core::SizeRefusal::Unbounded { .. }))
+            ),
+            "an infinite spine reads the tube's margin and is no size"
+        );
     }
 
     fn t_uref() -> Vec3<f64> {
@@ -1707,29 +1556,28 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    radius: 2.5,
+                    radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
                 "cone",
                 Surface::Cone {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    half_angle: FRAC_PI_6,
+                    half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
                 },
             ),
             (
                 "sphere",
                 Surface::Sphere {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    radius: 2.5,
+                    radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
                 "torus",
                 Surface::Torus {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    major_radius: 3.0,
-                    minor_radius: 1.25,
+                    ring: crate::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
                 },
             ),
             // A lemon (`v* = acos(0.15) ≈ 1.42`) and an apple narrow
@@ -1742,16 +1590,14 @@ mod tests {
                 "lemon",
                 Surface::Spindle {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    major_radius: -0.3,
-                    minor_radius: 2.0,
+                    sheet: SpindleSheet::fixture(-0.3, 2.0, geom_core::Tol::witness()),
                 },
             ),
             (
                 "apple",
                 Surface::Spindle {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    major_radius: 0.8,
-                    minor_radius: 2.0,
+                    sheet: SpindleSheet::fixture(0.8, 2.0, geom_core::Tol::witness()),
                 },
             ),
         ]
@@ -1762,11 +1608,9 @@ mod tests {
     /// unchanged on every other kind.
     fn sheet_v(s: &Surface<f64>, v: f64) -> f64 {
         match *s {
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => v * 0.97 * sheet_apex(major_radius, minor_radius).v / 1.4,
+            Surface::Spindle { sheet, .. } => {
+                v * 0.97 * sheet_apex(sheet.major_radius(), sheet.minor_radius()).v / 1.4
+            }
             _ => v,
         }
     }
@@ -1804,7 +1648,7 @@ mod tests {
     fn cylinder_cardinal_points_and_normal() {
         let c = Surface::Cylinder {
             frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // u = 0, v = 5: (2, 0, 5) exactly.
         let q = c.eval(0.0, 5.0);
@@ -1821,7 +1665,7 @@ mod tests {
     fn sphere_cardinal_points() {
         let s = Surface::Sphere {
             frame: crate::Frame::new(Point3::new(1.0, 1.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // Equator seam: center + x·r.
         let q = s.eval(0.0, 0.0);
@@ -1840,8 +1684,7 @@ mod tests {
     fn torus_cardinal_points() {
         let t = Surface::Torus {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: crate::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         // Outer equator at the seam: (R + r, 0, 0) exactly.
         let q = t.eval(0.0, 0.0);
@@ -1862,7 +1705,7 @@ mod tests {
         // Half-angle π/6: cos = √3/2, sin = 1/2.
         let c = Surface::Cone {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: FRAC_PI_6,
+            half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
         };
         // v is slant length: |S(u, v) − apex| = |v| (unit generator).
         for v in [0.5, 2.0, -1.5] {
@@ -1907,15 +1750,18 @@ mod tests {
                 let rho = radial_part.norm();
                 let residual = match s {
                     Surface::Plane { .. } => along, // in-plane ⇔ no axis component
-                    Surface::Cylinder { radius, .. } => rho - radius,
+                    Surface::Cylinder { radius, .. } => rho - radius.get(),
                     Surface::Cone { half_angle, .. } =>
                         // slant |v|: axis component v·cosα, radial |v|·sinα
                         rho - d.norm() * half_angle.sin(),
-                    Surface::Sphere { radius, .. } => d.norm() - radius,
-                    Surface::Torus { major_radius, minor_radius, .. }
-                    | Surface::Spindle { major_radius, minor_radius, .. } => {
-                        let dr = rho - major_radius;
-                        (dr.powi(2) + along.powi(2)).sqrt() - minor_radius
+                    Surface::Sphere { radius, .. } => d.norm() - radius.get(),
+                    Surface::Torus { ring, .. } => {
+                        let dr = rho - ring.major_radius();
+                        (dr.powi(2) + along.powi(2)).sqrt() - ring.minor_radius()
+                    }
+                    Surface::Spindle { sheet, .. } => {
+                        let dr = rho - sheet.major_radius();
+                        (dr.powi(2) + along.powi(2)).sqrt() - sheet.minor_radius()
                     }
                     Surface::Nurbs(_) | Surface::Approx(_) => 0.0,
                 };
@@ -1954,7 +1800,7 @@ mod tests {
         fn first_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(Dual::constant);
+                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
                 let pf = s.eval(u, v);
 
                 let pu = sd.eval(Dual::variable(u), Dual::constant(v));
@@ -1981,7 +1827,7 @@ mod tests {
         fn second_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(Dual::constant);
+                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
 
                 let duu = sd.deriv_u(Dual::variable(u), Dual::constant(v));
                 let uu = s.deriv_uu(u, v);
@@ -2042,7 +1888,7 @@ mod tests {
     fn sphere_pole_chart_defect() {
         let s = Surface::Sphere {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // In exact arithmetic ∂u vanishes at v = π/2; fl(π/2) is not
         // π/2, so at f64 the pole is *approached*, not hit: ∂u is tiny
@@ -2091,14 +1937,14 @@ mod tests {
         ))
     }
 
-    /// A described NURBS lifts as its PAYLOAD, never as the placeholder:
+    /// A NURBS lifts as its PAYLOAD:
     /// the lifted surface's value channel is the source's evaluation bit
     /// for bit, and its `u`-tangent channel is the source's closed-form
     /// `∂u` to rounding.
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let s = arch_sheet_nurbs();
-        let sd: Surface<Dual64> = s.map_scalar(Dual::constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
             let p = sd.eval(Dual::variable(u), Dual::constant(v));
             let q = s.eval(u, v);
@@ -2122,8 +1968,8 @@ mod tests {
             }
         }
         assert!(
-            matches!(&sd, Surface::Nurbs(n) if !n.is_placeholder()),
-            "a described NURBS lifted to the placeholder"
+            matches!(&sd, Surface::Nurbs(_)),
+            "a NURBS lifts as its payload"
         );
     }
 
@@ -2155,7 +2001,7 @@ mod tests {
         };
         let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
         let s = Surface::Approx(Arc::new(approx));
-        let sd: Surface<Dual64> = s.map_scalar(Dual::constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
@@ -2224,15 +2070,15 @@ mod tests {
     /// every weight — and the lifted surface evaluates to the source at
     /// every `(u, v)` drawn from knot values, span boundaries and span
     /// midpoints in both directions. A lift that perturbs an interior
-    /// knot or a weight is red here and nowhere in the
-    /// placeholder-vs-payload rows above.
+    /// knot or a weight is red here and nowhere in the payload rows
+    /// above.
     #[test]
     fn knotted_nurbs_lift_carries_structure_verbatim_at_dual() {
         let s = knotted_sheet();
         let Surface::Nurbs(source) = &s else {
             panic!("fixture is a NURBS");
         };
-        let sd: Surface<Dual64> = s.map_scalar(Dual::constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Nurbs(lifted) = &sd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -2274,40 +2120,6 @@ mod tests {
                     );
                 }
             }
-        }
-    }
-
-    /// The placeholder lifts to the placeholder: a structural map keeps
-    /// poison, so `is_placeholder` survives the lift at both scalars.
-    #[test]
-    fn placeholder_lifts_to_the_placeholder() {
-        let n: Surface<f64> = Surface::nurbs_placeholder();
-        let nd: Surface<Dual64> = n.map_scalar(Dual::constant);
-        assert!(matches!(&nd, Surface::Nurbs(p) if p.is_placeholder()));
-        let p = nd.eval(Dual::constant(0.5), Dual::constant(0.5));
-        assert!(p.x.value.is_nan() && p.y.value.is_nan() && p.z.value.is_nan());
-    }
-
-    /// The placeholder's own doc promises an ALL-poison answer, so
-    /// every channel is read: a first-channel assertion here passes on
-    /// an answer poisoned in `x` and finite in `y`/`z`, which is
-    /// exactly the state the placeholder has to be distinguishable
-    /// from.
-    #[test]
-    fn nurbs_placeholder_evaluates_to_poison() {
-        let n: Surface<f64> = Surface::nurbs_placeholder();
-        let all_poison = |x: f64, y: f64, z: f64| x.is_nan() && y.is_nan() && z.is_nan();
-        let p = n.eval(0.5, 0.5);
-        assert!(all_poison(p.x, p.y, p.z));
-        for v in [
-            n.deriv_u(0.5, 0.5),
-            n.deriv_v(0.5, 0.5),
-            n.normal(0.5, 0.5),
-            n.deriv_uu(0.5, 0.5),
-            n.deriv_uv(0.5, 0.5),
-            n.deriv_vv(0.5, 0.5),
-        ] {
-            assert!(all_poison(v.x, v.y, v.z));
         }
     }
 
@@ -2355,7 +2167,7 @@ mod tests {
         #[test]
         fn evaluators_instantiate_and_residuals_enclose_zero() {
             for (name, s) in all_surfaces() {
-                let si = s.map_scalar(Interval::from_f64);
+                let si = s.map_scalar(geom_core::lift::Embed);
                 let (u, v) = (Interval::from_f64(0.7), Interval::from_f64(0.4));
                 // Instantiation coverage: every method at interval type.
                 let _ = si.eval(u, v);
@@ -2376,7 +2188,7 @@ mod tests {
                 );
             }
 
-            let sphere = all_surfaces()[3].1.map_scalar(Interval::from_f64);
+            let sphere = all_surfaces()[3].1.map_scalar(geom_core::lift::Embed);
             let (center, r) = match sphere {
                 Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
@@ -2386,12 +2198,12 @@ mod tests {
             };
             for (uu, vv) in [(0.0, 0.0), (0.7, 0.4), (-3.0, 1.2), (100.0, -0.9)] {
                 let p = sphere.eval(Interval::from_f64(uu), Interval::from_f64(vv));
-                let res = (p - center).norm_squared() - r.powi(2);
+                let res = (p - center).norm_squared() - r.get().powi(2);
                 assert!(contains(res, 0.0), "sphere residual at ({uu}, {vv})");
                 assert!(res.hi() - res.lo() < 1e-12);
             }
 
-            let cyl = all_surfaces()[1].1.map_scalar(Interval::from_f64);
+            let cyl = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
             let (origin, axis, r) = match cyl {
                 Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2403,7 +2215,7 @@ mod tests {
                 let p = cyl.eval(Interval::from_f64(uu), Interval::from_f64(vv));
                 let d = p - origin;
                 let rho2 = d.norm_squared() - d.dot(axis).powi(2);
-                let res = rho2 - r.powi(2);
+                let res = rho2 - r.get().powi(2);
                 assert!(contains(res, 0.0), "cylinder residual at ({uu}, {vv})");
             }
         }
@@ -2413,7 +2225,7 @@ mod tests {
         #[test]
         fn plane_encloses_f64_evaluation() {
             let p = all_surfaces()[0].1.clone();
-            let pi_ = p.map_scalar(Interval::from_f64);
+            let pi_ = p.map_scalar(geom_core::lift::Embed);
             for (uu, vv) in [(0.0, 0.0), (1.75, -3.5), (1234.5, 0.125)] {
                 let q = p.eval(uu, vv);
                 let qi = pi_.eval(Interval::from_f64(uu), Interval::from_f64(vv));
@@ -2429,7 +2241,7 @@ mod tests {
         #[test]
         fn wide_boxes_enclose_sampled_images() {
             let p = all_surfaces()[0].1.clone(); // plane: exact ops, assertable
-            let pi_ = p.map_scalar(Interval::from_f64);
+            let pi_ = p.map_scalar(geom_core::lift::Embed);
             let ub = Interval::from_bounds(-1.0, 2.0);
             let vb = Interval::from_bounds(0.5, 0.75);
             let img = pi_.eval(ub, vb);
@@ -2450,7 +2262,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let s = super::arch_sheet_nurbs();
-            let si = s.map_scalar(Interval::from_f64);
+            let si = s.map_scalar(geom_core::lift::Embed);
             for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
                 let p = si.eval(Interval::from_f64(u), Interval::from_f64(v));
                 let q = s.eval(u, v);
@@ -2469,8 +2281,8 @@ mod tests {
                 }
             }
             assert!(
-                matches!(&si, Surface::Nurbs(n) if !n.is_placeholder()),
-                "a described NURBS lifted to the placeholder"
+                matches!(&si, Surface::Nurbs(_)),
+                "a NURBS lifts as its payload"
             );
         }
 
@@ -2486,7 +2298,7 @@ mod tests {
             let Surface::Nurbs(source) = &s else {
                 panic!("fixture is a NURBS");
             };
-            let si = s.map_scalar(Interval::from_f64);
+            let si = s.map_scalar(geom_core::lift::Embed);
             let Surface::Nurbs(lifted) = &si else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -2528,53 +2340,18 @@ mod tests {
             }
         }
 
-        /// NaI in → NaI out, and the Nurbs placeholder poisons at
-        /// interval type.
+        /// NaI in → NaI out.
         #[test]
         fn poison_propagates_at_interval() {
-            let si = all_surfaces()[1].1.map_scalar(Interval::from_f64);
+            let si = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
             let p = si.eval(Interval::from_f64(f64::NAN), Interval::zero());
             assert!(p.x.is_poison() && p.y.is_poison() && p.z.is_poison());
-            let n: Surface<Interval> = Surface::nurbs_placeholder();
-            // All-poison, not first-channel-poison: the placeholder's
-            // promise is the whole point.
-            let q = n.eval(Interval::zero(), Interval::zero());
-            assert!(q.x.is_poison() && q.y.is_poison() && q.z.is_poison());
         }
-    }
-
-    /// **The sheet's range at both ends and at the sphere between**:
-    /// a lemon, an apple and a horn pass; `R = −r`, `R = 0` and a ring
-    /// past `r` each refuse naming their end, decided; a margin inside
-    /// the band refuses undecided.
-    #[test]
-    fn a_spindle_sheet_is_decided_inside_its_range() {
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        for (major, minor) in [(-0.4, 1.0), (0.4, 1.0), (1.0, 1.0)] {
-            assert_eq!(
-                spindle_sheet(major, minor, band),
-                Ok(()),
-                "R = {major}, r = {minor} is a sheet"
-            );
-        }
-        for (major, minor, end) in [
-            (-1.0, 1.0, SpindleEnd::Far),
-            (-1.5, 1.0, SpindleEnd::Far),
-            (0.0, 1.0, SpindleEnd::Sphere),
-            (1.5, 1.0, SpindleEnd::Horn),
-        ] {
-            let miss = spindle_sheet(major, minor, band).unwrap_err();
-            assert_eq!(miss.end, end, "R = {major}, r = {minor}");
-            assert!(miss.verdict.is_ok(), "R = {major}: decided, not in band");
-        }
-        let in_band = spindle_sheet(1.0 + 5e-9, 1.0, band).unwrap_err();
-        assert_eq!(in_band.end, SpindleEnd::Horn);
-        assert!(in_band.verdict.is_err(), "a horn in band is undecided");
     }
 
     /// **The apex's one home is total on the accepted range**: a lemon
     /// and an apple read `cos v* = −R/r` and height `r·sin v*`; a horn,
-    /// and one a hair past `R = r` that `spindle_sheet` accepts in band,
+    /// and one a hair past `R = r` that the mint accepts in band,
     /// both close at the centre with `v* = π`, finite.
     #[test]
     fn a_sheet_apex_is_finite_on_every_accepted_sheet() {
@@ -2588,7 +2365,7 @@ mod tests {
         }
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         for major in [1.0, 1.0 + 0.25 * band.zero()] {
-            assert_eq!(spindle_sheet(major, 1.0, band), Ok(()));
+            assert!(SpindleSheet::given(major, 1.0, band).is_ok(), "R = {major}");
             assert_eq!(
                 sheet_apex(major, 1.0),
                 SheetApex {
@@ -2609,23 +2386,23 @@ mod tests {
     /// its offer, and the tolerance it names decides the convention.
     #[test]
     fn a_ring_convention_zero_on_the_spindle_side_offers_no_tolerance() {
+        let refused = |major: f64, minor: f64, band: Band| match RingTorus::new(major, minor, band)
+        {
+            Err(super::NotARingTorus::NotARing(not)) => not.escalation(band).to_string(),
+            got => panic!("refused on the band: {got:?}"),
+        };
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let spindle = require_ring_torus(1.0, 1.0 + 5e-10, band)
-            .unwrap_err()
-            .to_string();
+        let spindle = refused(1.0, 1.0 + 5e-10, band);
         assert!(!spindle.contains("tighten"), "{spindle}");
         assert!(
             spindle.contains("a reading with no size on the side this decision accepts"),
             "{spindle}"
         );
-        let ring = require_ring_torus(1.0 + 5e-10, 1.0, band)
-            .unwrap_err()
-            .to_string();
+        let ring = refused(1.0 + 5e-10, 1.0, band);
         assert!(ring.contains("tighten the tolerance below"), "{ring}");
         let offered = Band::new(1e-11, 1e-10).unwrap();
-        assert_eq!(
-            require_ring_torus(1.0 + 5e-10, 1.0, offered).map(|_| ()),
-            Ok(()),
+        assert!(
+            RingTorus::new(1.0 + 5e-10, 1.0, offered).is_ok(),
             "the offered tolerance decides the ring"
         );
     }

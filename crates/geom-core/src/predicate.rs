@@ -474,6 +474,23 @@ impl Band {
         }
     }
 
+    /// **The rounding band**: the band a dimensionless quantity computed in
+    /// a few correctly rounded steps of unit inputs is decided in, its
+    /// zero the rounding such a chain carries ([`crate::rounding_charge`]
+    /// of one, sixteen half-ulps) and its escalation twice that. A value
+    /// below it is rounding alone; the one home of that judgement for a
+    /// sine or a cosine read off unit directions (a reference's tilt off
+    /// an axis, a tangent's off a radius), which the metre band does not
+    /// measure and the least band admits as noise.
+    #[must_use]
+    pub fn rounding() -> Self {
+        let zero = crate::rounding_charge(1.0_f64);
+        Self {
+            zero,
+            escalate: 2.0 * zero,
+        }
+    }
+
     /// Validates and constructs a band with the given thresholds.
     ///
     /// # Errors
@@ -902,6 +919,21 @@ impl<T: crate::real::Real> Lever<T> {
     #[must_use]
     pub fn length(self) -> T {
         self.0
+    }
+
+    /// **This arm on the `Interval` lane**, its length carried through
+    /// the one certified crossing ([`crate::Interval::from_certified`]):
+    /// the arm a verdict kept at the body's scalar, read by a question
+    /// asked in enclosures. The source is the arm's own and the crossing
+    /// is fixed here, so no caller can state a length of its own through
+    /// it. The enclosure's lower end is then the arm from below, which
+    /// is the end a definite reading levered at it is decided on.
+    #[must_use]
+    pub fn certified(self) -> Lever<crate::Interval>
+    where
+        T: crate::CertifiedBounds,
+    {
+        Lever(crate::Interval::from_certified(self.0))
     }
 
     /// The larger of two arms: a read of the union of their extents
@@ -2140,6 +2172,18 @@ pub enum MissSource {
 impl MarginDiag {
     /// A poisoned margin.
     pub const INVALID: Self = Self(Reading::Invalid);
+
+    /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
+    /// enclosure, exactly as classified; `None` where it was poisoned.
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
+    #[cfg(feature = "test-support")]
+    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+        match self.0 {
+            Reading::Value(x, ..) => Some((x, x)),
+            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
+            Reading::Invalid => None,
+        }
+    }
 
     /// The reading of a point margin, as `f64` classification mints it.
     #[must_use]

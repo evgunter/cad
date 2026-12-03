@@ -248,11 +248,25 @@ pub enum Witness {
 }
 
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
-/// [`Real::difference_dot`]'s default, and the reading every scalar falls
-/// back to where its posed one does not apply.
+/// the reading a scalar falls back to where its posed one
+/// ([`Real::difference_dot`]) does not apply.
 #[must_use]
 pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
+}
+
+/// **The plain formulas for a depressed quartic's `Δ` and
+/// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
+/// one ([`Real::quartic_sign_algebra`]) does not apply.
+#[must_use]
+pub fn plain_quartic_sign_algebra<T: Real>(p: T, q_hat: T, s: T) -> [T; 2] {
+    let (p2, q2, s2) = (p.powi(2), q_hat.powi(2), s.powi(2));
+    let disc = T::from_f64(256.0) * s2 * s - T::from_f64(128.0) * p2 * s2
+        + T::from_f64(144.0) * p * q2 * s
+        - T::from_f64(27.0) * q2.powi(2)
+        + T::from_f64(16.0) * p2.powi(2) * s
+        - T::from_f64(4.0) * p2 * p * q2;
+    [disc, T::from_f64(64.0) * s - T::from_f64(16.0) * p2]
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -290,8 +304,8 @@ impl<T: Copy> StoredHarmonic<T> {
 }
 
 /// **The plain formula for [`Real::harmonic_belly`]**: `√(A² + B²) − |D|`
-/// with every term rounded as it is formed: its default, and the reading
-/// every scalar falls back to where its posed one does not apply.
+/// with every term rounded as it is formed: the reading a scalar falls
+/// back to where its posed one does not apply.
 #[must_use]
 pub fn plain_harmonic_belly<T: Real>(curve: StoredHarmonic<T>, o: [T; 3], n: [T; 3]) -> T {
     let StoredHarmonic {
@@ -520,10 +534,7 @@ pub trait Real:
     ///
     /// This is a *value-channel* question — the one every scalar can
     /// answer without a bracket — and it exists for **structure
-    /// discrimination**, not for deciding geometry: the first consumer
-    /// is `NurbsSurface::is_placeholder` (M6-3), which must tell the
-    /// all-poison "no description yet" placeholder from a described
-    /// control net at every evaluation scalar. Predicates on real
+    /// discrimination**, not for deciding geometry. Predicates on real
     /// margins keep going through `Decide`, whose poison arm carries
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
@@ -596,14 +607,12 @@ pub trait Real:
     /// (Ogita, Rump and Oishi's `Dot2`), so the value is the exact one's
     /// rounding up to a term of order `u²·Σ|nᵢ(qᵢ − oᵢ)|`, whatever the
     /// cancellation; at an enclosure stated at points it is the exact sum
-    /// enclosed. The
-    /// default is the plain formula, the real function every scalar
-    /// computes; a scalar that carries `T`'s value channel computes it
-    /// through `T`'s own.
+    /// enclosed. A scalar that carries `T`'s value channel computes it
+    /// through `T`'s own. There is no default: the plain formula
+    /// ([`plain_difference_dot`]) is what this posing exists to replace,
+    /// so a scalar states its reading.
     #[must_use]
-    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
-        plain_difference_dot(q, o, n)
-    }
+    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self;
 
     /// **The belly `√(A² + B²) − |D|` of a first harmonic read across a
     /// plane, posed so its digits are the belly's own**: the height
@@ -643,13 +652,34 @@ pub trait Real:
     /// its axis and seam as enclosures of the polar factor, not as
     /// points, so it reads the plain enclosure, about `10¹⁶u` of the
     /// belly wide at a far scale, and a decision on it escalates
-    /// (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`). The default is the plain formula ([`plain_harmonic_belly`]);
-    /// a scalar that carries `T`'s value channel computes it through
-    /// `T`'s own.
+    /// (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`).
+    /// A scalar that carries `T`'s value channel computes it through
+    /// `T`'s own. There is no default ([`plain_harmonic_belly`] is the
+    /// fallback a scalar names), as for [`Real::difference_dot`].
     #[must_use]
-    fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        plain_harmonic_belly(curve, o, n)
-    }
+    fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self;
+
+    /// **The discriminant `Δ` and the depth `D = 64s − 16p²` of the
+    /// depressed monic quartic `y⁴ + p y² + q̂ y + s`, posed so their
+    /// digits are their own**: the two signs its real-root count is read
+    /// off. Near a repeated root `Δ` is a sum of terms orders larger than
+    /// it (two roots `δ` apart put `Δ ≈ δ²·L¹⁰` beside terms of `L¹²` and
+    /// more, `L` the roots' spread), and `D` cancels where `16s ≈ 4p²`,
+    /// so the plain formulas keep only their terms' rounding there.
+    ///
+    /// **At a value scalar** each is its exact expansion over the stored
+    /// coefficients ([`crate::exact::quartic_sign_algebra`]) rounded once,
+    /// within `2u` of itself whatever the cancellation; poison where the
+    /// coefficients' digits do not fit an exact expansion (a monomial's
+    /// lowest bit below the least subnormal, or an overflow), so a
+    /// decision on it escalates rather than answering on a plain reading.
+    /// **At an enclosure** stated at points, the exact expansions
+    /// enclosed; anywhere else the plain enclosure, which is sound. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s
+    /// own. There is no default ([`plain_quartic_sign_algebra`] is the
+    /// fallback a scalar names), as for [`Real::difference_dot`].
+    #[must_use]
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
@@ -661,6 +691,21 @@ pub trait Real:
     #[must_use]
     fn stated_point(self) -> Option<f64> {
         None
+    }
+
+    /// **A point of this value, chosen**: at a scalar whose value is an
+    /// enclosure, one real it encloses, stated exactly; elsewhere (the
+    /// default) the value itself. It is a choice, not a reading: the
+    /// result encloses a real the value encloses, not the real the value
+    /// stands for, so it serves only a caller to whom any point of the
+    /// enclosure is as good as the true one, such as an anchor whose
+    /// foot on a carrier's orbit is a point of the same carrier wherever
+    /// it is taken (`geom_brep::surface_anchored_at`, a face's anchor).
+    /// The default keeps every point scalar's value and every lane's
+    /// derivative.
+    #[must_use]
+    fn chosen_point(self) -> Self {
+        self
     }
 
     /// **The meet of two readings of one real**, where `first` and the
@@ -1400,35 +1445,25 @@ pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
 }
 
 /// **A measured norm less a locus's radius**, `norm − radius`, spelled
-/// `(norm_sq − radius²) / (norm + radius)`: the same real wherever
-/// `norm + radius ≠ 0`, its one precondition. `norm_sq` is the measured
-/// vector's own dot product and `norm` its root, so the numerator is a
-/// polynomial in the vector's and the radius's data: for a vector built
-/// at the radius's length it is the zero form with nothing known of the
-/// radius's sign, where `√(radius²) − radius` is not. The sign is the
-/// difference's; a caller that wants the distance takes the `abs` of
-/// the whole quotient.
+/// `(norm − radius)·(norm + radius) / (norm + radius)`: the same real
+/// wherever `norm + radius ≠ 0`. The numerator is the difference of
+/// squares, a polynomial in the vector's and the radius's data, so for
+/// a vector built at the radius's length it is the zero form with
+/// nothing known of the radius's sign. `radius` is positive in value
+/// and passed as its construction spelled it; the doors that admit one
+/// decide it positive first.
 ///
-/// `radius` is the locus's positive radius. A caller that holds a
-/// signed radius passes its magnitude: the numerator folds either way
-/// (`|r|² = r²`), and with the signed value `norm + radius` is zero at
-/// the locus's own points.
-///
-/// A caller holding the vector reads [`crate::Vec3::radius_gap`] or
-/// [`crate::Vec2::radius_gap`], which form `norm_sq` and `norm` from it.
-///
-/// Per scalar:
-/// - `f64`: `norm − radius` to rounding wherever `norm + radius` is not
-///   zero in rounding; there it is a quotient of two roundings and no
-///   value is claimed.
-/// - `Interval`: an enclosure of `norm − radius` wherever the
-///   denominator's enclosure excludes zero; where it contains zero the
-///   quotient is invalid, and a decision on it refuses.
-/// - `Dual`: the quotient's tangent is the difference's.
-/// - `Sym<T>`: the value channel is `T`'s sentence; a zero form over an
-///   invalid value refuses.
-pub fn radius_gap<T: Real>(norm_sq: T, norm: T, radius: T) -> T {
-    (norm_sq - radius.powi(2)) / (norm + radius)
+/// - `f64`: the difference to two roundings of itself, exactly zero
+///   where `norm` is `radius`; no rounding of the squares enters.
+/// - `Interval`: an enclosure of the difference, wider than the direct
+///   subtraction by `(1 + ρ)/(1 − ρ)` at most, `ρ` the relative
+///   half-width of `norm + radius`; unbounded where that sum's
+///   enclosure holds zero, and a decision on it refuses.
+/// - `Dual`: the difference's tangent.
+/// - `Sym<T>`: `T`'s value, and the zero form above.
+pub fn radius_gap<T: Real>(norm: T, radius: T) -> T {
+    let sum = norm + radius;
+    (norm - radius) * sum / sum
 }
 
 /// Whether `x` is EXACTLY zero, of either sign: at the point scalars
@@ -2110,8 +2145,7 @@ pub mod bounds_allowlist {
     //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
     //! analytic surface's or edge carrier's conventions state (`geom`'s
     //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius, and a cone half-angle's distance from each end
-    //! of `(0, π/2)` — and `Curve3::representability_margins`, a circle's
+    //! torus tube's radius — and `Curve3::representability_margins`, a circle's
     //! radius, an ellipse's semi-axes and a spiric's tube radius; a
     //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
     //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum
@@ -2173,6 +2207,22 @@ pub mod bounds_allowlist {
     //! by the trait NAME, so it reads `Decide + CertifiedBounds` as compound
     //! in either operand order, and a **sole** [`CertifiedBounds`](super::CertifiedBounds) does not
     //! fire.
+    //!
+    //! **2026-11-30 (Ev, `[ev]` PR 7898, "sounds good!") — `geom_brep::within_band`**,
+    //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
+    //! "bounded on certifying scalars with both bracket doors", as the
+    //! ruling's final state states it. It decides (its measured miss,
+    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! READ is its callees': limb 2's composite
+    //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
+    //! limb 2's twin, whose reference direction is the coordinate axis
+    //! least along the surface's read on the axis's brackets
+    //! (`pcurve_cache::limb2_twin`), at the same bound. Drop either term and
+    //! neither call compiles: the delegation rule, resting on those
+    //! entries. The rows' file (`within_band/rows.rs`) reads limb 2 alone at
+    //! that bound, the closed forms' retirement gate. No dual reaches it: a
+    //! dual reaches the reader's answer through `ScalarLanes::within_band`
+    //! on its value view (DL5.3's selection), which carries no scalar back.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2631,6 +2681,13 @@ impl Real for f64 {
             return 0.0;
         }
         squares.estimate() / rise
+    }
+
+    /// The exact expansions, each rounded once; poison where they cannot
+    /// be exact (the trait's docs).
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        crate::exact::quartic_sign_algebra(p, q_hat, s)
+            .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
     }
 
     /// The identity — every `f64` embeds as itself, exactly.

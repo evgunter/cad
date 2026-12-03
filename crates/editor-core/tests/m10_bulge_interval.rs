@@ -283,7 +283,12 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("arc_apex_identity", [0, 1]),
     ("arc_diameter_clearance", [0, 6]),
-    ("arc_span", [6, 4]),
+    // The bulge arc against the lines it meets: two `arc_span` and two
+    // `circle_side` decisions the registered rim used to carry are
+    // numeric at the nominal, the crossing found through the half
+    // chord's root
+    // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+    ("arc_span", [4, 6]),
     ("assert_bound", [0, 1]),
     ("carrier_circles_identity", [3, 0]),
     ("carrier_endpoint_end", [36, 0]),
@@ -293,7 +298,10 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("carrier_on_surface_2", [126, 18]),
     ("carrier_pose_axes_parallel", [1, 0]),
     ("chord_side", [2, 12]),
-    ("circle_side", [2, 2]),
+    // Two of the four were theorems through the registered rim; the
+    // rim is not registered, and the D-tab's bulge outruns the
+    // coefficient ring, so the gap reads them numerically.
+    ("circle_side", [0, 4]),
     ("contact_at_shared_vertex", [8, 4]),
     ("pose_unit_norm", [0, 2]),
     // The extrude reads each of its 16 edges by its whole wedge, the
@@ -343,8 +351,9 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // carries the carrier's free-parameter residual against the operand
     // as its identity (fork row 204), whose form is zero; the other 4
     // are the enclosure's own Zero, their identity not reaching the zero
-    // form at the shipped rules.
-    ("ssi_hull_sup", [28, 4]),
+    // form at the shipped rules. The within-band reader's closed forms
+    // answer twelve of them first (below): 28/4 -> 18/2.
+    ("ssi_hull_sup", [18, 2]),
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
@@ -352,6 +361,19 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("witness_at_mid_parameter", [16, 0]),
     ("witness_on_surface_1", [14, 2]),
     ("witness_on_surface_2", [14, 2]),
+    // The within-band reader (`[ev]` PR 7898) reads an Intersection
+    // carrier's rims before limb 2: its closed forms answer the six
+    // plane sections (`within_band_plane_*`) and the six cylinder rims
+    // (`within_band_second_harmonic`, `_coaxial`, `_noise`,
+    // `_constant`), so those twelve read no `ssi_hull_sup`.
+    // The rims' first-harmonic constant (`within_band_constant`, two a
+    // rim) and its noise are numeric at the shipped rules.
+    ("within_band_coaxial", [6, 0]),
+    ("within_band_constant", [0, 12]),
+    ("within_band_noise", [0, 6]),
+    ("within_band_plane_offset", [12, 0]),
+    ("within_band_plane_parallel", [6, 0]),
+    ("within_band_second_harmonic", [6, 0]),
 ];
 
 /// **The boss at `bulge = 2`, whole.** `carrier_matches_mapped_source`
@@ -542,11 +564,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             ("pcurve_chart_radial_moving", [14, 12]),
             // PCERT E1c (every mint reads incidence first, PR 5889):
             // one read per carrier, the twin re-read gone: [24, 6] -> [16, 4]
-            // and [28, 6] -> [20, 4]. A carrier's distance from its own
-            // wall is read through the rationalized gap
-            // (`geom_core::radius_gap`), so the four numeric Zeros of
-            // each incidence predicate are theorems: [8, 4] -> [12, 0]
-            // and [10, 4] -> [14, 0].
+            // and [28, 6] -> [20, 4].
             ("pcurve_cylinder_chart_incident", [12, 0]),
             ("pcurve_envelope", [12, 0]),
             ("pcurve_interval_forward", [0, 12]),
@@ -568,8 +586,10 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's
-            // free-parameter residual (fork row 204).
-            ("ssi_hull_sup", [20, 0]),
+            // free-parameter residual (fork row 204). The within-band
+            // reader's closed forms answer twelve of them first (as on
+            // the D-tab): 20/0 -> 8/0.
+            ("ssi_hull_sup", [8, 0]),
             // ONEHOME (`mate::solve::admitted` removed: a placement composed
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no
@@ -578,6 +598,13 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             ("witness_at_mid_parameter", [10, 0]),
             ("witness_on_surface_1", [10, 0]),
             ("witness_on_surface_2", [10, 0]),
+            // The within-band reader's closed forms, as on the D-tab.
+            ("within_band_coaxial", [6, 0]),
+            ("within_band_constant", [0, 12]),
+            ("within_band_noise", [0, 6]),
+            ("within_band_plane_offset", [12, 0]),
+            ("within_band_plane_parallel", [6, 0]),
+            ("within_band_second_harmonic", [6, 0]),
         ],
     );
 }

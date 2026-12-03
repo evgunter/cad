@@ -67,9 +67,8 @@
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
-use geom_brep::recourse::Refused;
-use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc, TorusConvention};
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Face, FaceKey};
@@ -127,8 +126,8 @@ pub(crate) fn surface_outward_normal<T: Real>(
 /// supports); the module docs list the in-crate callers.
 ///
 /// `None` for a non-planar face (the caller falls through to its own
-/// curved arms, or has none), and for a face key that no longer
-/// resolves.
+/// curved arms, or has none), for a face with no surface yet, and for a
+/// face key that no longer resolves.
 ///
 /// # Panics
 ///
@@ -136,7 +135,7 @@ pub(crate) fn surface_outward_normal<T: Real>(
 /// a torn surface is not a non-planar one.
 pub fn face_outward_normal<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<OutwardNormal<T>> {
     let f = body.face(face)?;
-    match f.surface() {
+    match f.surface().ok()? {
         geom::Surface::Plane { frame, .. } => {
             let normal = frame.axis();
             Some(plane_outward_normal(f.record(), normal))
@@ -152,8 +151,9 @@ pub fn face_outward_normal<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<O
 /// a material side off the sign (`side_code`, a containment ray's
 /// `d·n̂`) are why the fold is here.
 ///
-/// `None` for a face that is not a plane, and for a `face` key that
-/// does not resolve: a public door hands this its own caller's key.
+/// `None` for a face that is not a plane, for a face with no surface
+/// yet, and for a `face` key that does not resolve: a public door hands
+/// this its own caller's key.
 ///
 /// # Panics
 ///
@@ -161,7 +161,7 @@ pub fn face_outward_normal<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<O
 /// surface is not a non-planar one.
 pub fn face_plane<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<PlaneDesc<T>> {
     let f = body.face(face)?;
-    match f.surface() {
+    match f.surface().ok()? {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
             Some(plane_desc_of(f.record(), origin, normal))
@@ -194,8 +194,9 @@ pub(crate) fn plane_desc_of<T: Real>(
 /// material side whatever the kind.
 ///
 /// `None` for a carrier with no closed description here (a spindle, a
-/// NURBS patch, a fitted stand-in), and for a `face` key that does not
-/// resolve: a public door hands this its own caller's key.
+/// NURBS patch, a fitted stand-in), for a face with no surface yet, and
+/// for a `face` key that does not resolve: a public door hands this its
+/// own caller's key.
 ///
 /// # Panics
 ///
@@ -203,7 +204,7 @@ pub(crate) fn plane_desc_of<T: Real>(
 /// surface is not a carrier outside the inventory.
 pub fn face_carrier_desc<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<CarrierDesc<T>> {
     let f = body.face(face)?;
-    carrier_desc_on(f.record(), f.surface())
+    carrier_desc_on(f.record(), f.surface().ok()?)
 }
 
 /// [`face_carrier_desc`] of a face read from another operand's frame
@@ -216,7 +217,7 @@ pub fn seated_carrier_desc<T: Decide>(
     face: FaceKey,
 ) -> Option<CarrierDesc<T>> {
     let f = seat.body().face(face)?;
-    carrier_desc_on(f.record(), &seat.surface(f.surface())?)
+    carrier_desc_on(f.record(), &seat.surface(f.surface().ok()?)?)
 }
 
 /// The description of a face whose record is `record` on `surface`.
@@ -238,30 +239,21 @@ fn carrier_desc_on<T: Decide>(
         ))),
         geom::Surface::Sphere { frame, radius, .. } => Some(CarrierDesc::Sphere {
             center: frame.origin(),
-            radius: *radius,
+            radius: radius.get(),
             outward,
         }),
         geom::Surface::Cylinder { frame, radius, .. } => Some(CarrierDesc::Cylinder {
             origin: frame.origin(),
             axis: frame.axis_unit(),
-            radius: *radius,
+            radius: radius.get(),
             outward,
         }),
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis_unit());
-            Some(CarrierDesc::Torus {
-                center,
-                axis,
-                major_radius: *major_radius,
-                minor_radius: *minor_radius,
-                outward,
-            })
-        }
+        geom::Surface::Torus { frame, ring, .. } => Some(CarrierDesc::Torus {
+            center: frame.origin(),
+            axis: frame.axis_unit(),
+            ring: *ring,
+            outward,
+        }),
         geom::Surface::Cone {
             frame, half_angle, ..
         } => {
@@ -269,7 +261,7 @@ fn carrier_desc_on<T: Decide>(
             Some(CarrierDesc::Cone {
                 apex,
                 axis,
-                half_angle: *half_angle,
+                half_angle: half_angle.get(),
                 outward,
             })
         }
@@ -287,17 +279,6 @@ pub enum NormalAtError {
         decision: NormalDecision,
         /// Its diagnostics.
         diag: Indeterminate,
-    },
-    /// The face's torus is definitely outside the ring convention: a
-    /// shape with no regular normal on its tube, refused with the lever
-    /// the in-band arm of the same half names. As the convention states a
-    /// torus decided outside it
-    /// ([`geom_brep::TorusRefusal::standing`]): an abort.
-    DegenerateTorus {
-        /// The half of the convention that refused.
-        convention: TorusConvention,
-        /// Its decided verdict.
-        verdict: Refused,
     },
     /// `p` is definitely NOT on the face's surface, so the surface has
     /// no normal there to fold a sense into. The door's contract is a
@@ -347,71 +328,6 @@ pub enum NormalAbort {
     /// Row 4, a kernel fault: the point read off the face's surface, the
     /// door's caller's invariant broken ([`NormalAtError::OffSurface`]).
     KernelFault,
-    /// Row 1(a), an invalid input: a torus decided outside the ring
-    /// convention, a shape the kernel's model never represents, as the
-    /// torus convention's own standing states it
-    /// ([`geom_brep::TorusRefusal::standing`]). It carries the half that
-    /// refused and its decided verdict, which a caller renders through
-    /// the convention's own clause and lever
-    /// ([`geom_brep::TorusConvention::refused`],
-    /// [`geom_brep::TorusConvention::sized`]).
-    InvalidInput {
-        /// The half of the convention that refused.
-        convention: TorusConvention,
-        /// Its decided verdict.
-        verdict: Refused,
-    },
-}
-
-/// An invalid input on each half of the ring convention, decided, for
-/// the samples: a tube below zero, a tube larger than its ring.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) const NORMAL_INVALID_INPUTS: [NormalAbort; 2] = [
-    NormalAbort::InvalidInput {
-        convention: TorusConvention::Tube,
-        verdict: Refused::Negative {
-            margin: geom_core::MarginDiag::INVALID,
-        },
-    },
-    NormalAbort::InvalidInput {
-        convention: TorusConvention::Ring,
-        verdict: Refused::Negative {
-            margin: geom_core::MarginDiag::INVALID,
-        },
-    },
-];
-
-impl NormalAbort {
-    /// **An invalid input at a touch, said**: a torus face there outside
-    /// the ring convention, in the convention's own clause, ended by its
-    /// half's lever read at `at` ([`geom_brep::TorusRefusal::said`]); the
-    /// clause alone where `at` is `None`. The census's touch sentences
-    /// say an invalid input by this.
-    #[must_use]
-    pub(crate) fn torus_there(
-        convention: TorusConvention,
-        verdict: Refused,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> String {
-        format!(
-            "a torus face there breaks the ring convention: {}",
-            geom_brep::TorusRefusal::decided(convention, verdict).said("its", at)
-        )
-    }
-
-    /// The torus convention's refusal an invalid input is, in the slit
-    /// door's and the plane section's carried form; `None` for a kernel
-    /// fault.
-    #[must_use]
-    pub const fn torus(self) -> Option<geom_brep::TorusRefusal> {
-        match self {
-            Self::InvalidInput {
-                convention,
-                verdict,
-            } => Some(geom_brep::TorusRefusal::decided(convention, verdict)),
-            Self::KernelFault => None,
-        }
-    }
 }
 
 impl NormalAtError {
@@ -424,8 +340,7 @@ impl NormalAtError {
     /// # Errors
     ///
     /// [`NormalAbort::KernelFault`] for a point definitely off the face's
-    /// surface; [`NormalAbort::InvalidInput`] for a torus the model never
-    /// represents.
+    /// surface.
     pub const fn standing(&self) -> Result<geom_core::ladder::Refusal, NormalAbort> {
         use geom_core::ladder::Refusal;
         match self {
@@ -434,15 +349,6 @@ impl NormalAtError {
                 Ok(Refusal::of_crease(*reading))
             }
             Self::AtConeApex { .. } => Ok(Refusal::of_apex()),
-            // A torus decided outside the convention: invalid input, by
-            // its type (`geom_brep::TorusStanding::InvalidInput`).
-            Self::DegenerateTorus {
-                convention,
-                verdict,
-            } => Err(NormalAbort::InvalidInput {
-                convention: *convention,
-                verdict: *verdict,
-            }),
             Self::OffSurface => Err(NormalAbort::KernelFault),
         }
     }
@@ -470,7 +376,7 @@ pub(crate) enum SplineNormalError {
     /// The face's carrier is not a spline chart: the point door
     /// ([`face_outward_normal_at`]) answers for it.
     NotSpline,
-    /// The face's chart is the placeholder, which has no locus.
+    /// The face's surface is still pending: it has no locus.
     PlaceholderChart,
     /// The chart point read no normal ([`NormalAtError`]).
     At(NormalAtError),
@@ -479,31 +385,9 @@ pub(crate) enum SplineNormalError {
 /// Which decision [`face_outward_normal_at`] escalated on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NormalDecision {
-    /// A half of the torus's ring convention.
-    Torus(TorusConvention),
     /// Whether the point lies on the face's surface, so the surface's
     /// normal can be read there.
     OnSurface,
-}
-
-/// The ring convention's `half`, as `band` decided it: `Ok` where it
-/// holds, and otherwise its escalation or its decided refusal.
-fn ring_half(
-    half: TorusConvention,
-    decided: Result<Decided, Indeterminate>,
-    band: Band,
-) -> Result<(), NormalAtError> {
-    let decided = decided.map_err(|diag| NormalAtError::Escalated {
-        decision: NormalDecision::Torus(half),
-        diag,
-    })?;
-    match Refused::of(decided, band) {
-        None => Ok(()),
-        Some(verdict) => Err(NormalAtError::DegenerateTorus {
-            convention: half,
-            verdict,
-        }),
-    }
 }
 
 /// A face's OUTWARD normal **at a point on it** — the same one door,
@@ -529,9 +413,7 @@ fn ring_half(
 /// `Ok(None)` here: their arm reads a chart point, not a point
 /// ([`spline_outward_normal_at`]). A ring torus is
 /// singular only on its axis, which no point of the tube reaches
-/// (`ρ ≥ R − r > 0`), so it has an arm; a torus outside the ring
-/// convention is refused as a shape ([`NormalAtError::DegenerateTorus`]),
-/// not as a kind without an arm. A point the margin below
+/// (`ρ ≥ R − r > 0`), so it has an arm. A point the margin below
 /// certifies onto the tube is off the axis, and one ON the axis reads
 /// `0/0`, which the margin escalates rather than classifies. For the kinds that DO
 /// have an arm, `p` is certified onto the chart first: the gradient's
@@ -563,61 +445,46 @@ fn ring_half(
 ///
 /// # Errors
 ///
-/// [`NormalAtError`] — an in-band margin, a torus outside the ring
-/// convention, a point definitely off the surface, or a cone's apex. A
-/// face key that
-/// no longer resolves is `Ok(None)`.
+/// [`NormalAtError`] — an in-band margin, a point definitely off the
+/// surface, or a cone's apex. A
+/// face with no normal to read is `Ok(Err(_))`, by why ([`NoNormalAt`]):
+/// a spline, approximating or spindle sheet, or a key that no longer
+/// resolves to a face on a surface.
 ///
 /// # Panics
 ///
 /// Where the surface a resolved face names does not resolve (D2 row 4).
-pub(crate) fn face_outward_normal_at<T: Decide>(
+pub(crate) fn face_outward_normal_or_why<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
     band: Band,
-) -> Result<Option<OutwardNormal<T>>, NormalAtError> {
+) -> Result<Result<OutwardNormal<T>, NoNormalAt>, NormalAtError> {
     let Some(f) = body.face(face) else {
-        return Ok(None);
+        return Ok(Err(NoNormalAt::Unresolved));
     };
-    let surface = f.surface();
+    // A pending face has no arm at a point, as a spline chart has none:
+    // a caller whose refusal names the cause reads the slot apart.
+    let Ok(surface) = f.surface() else {
+        return Ok(Err(NoNormalAt::Unresolved));
+    };
     match surface {
         geom::Surface::Plane { frame, .. } => {
             let normal = frame.axis();
-            Ok(Some(plane_outward_normal(f.record(), normal)))
+            Ok(Ok(plane_outward_normal(f.record(), normal)))
         }
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => {
-            // A torus outside the ring convention has no regular chart: a
-            // nonpositive tube has no surface to be normal to, and a horn
-            // or spindle (`R ≤ r`) is singular ON its surface, where the
-            // tube meets the axis. The tube is asked first, since `R − r`
-            // alone passes a negative `r`.
-            if let geom::Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } = surface
-            {
-                ring_half(
-                    TorusConvention::Tube,
-                    geom::torus_tube(*minor_radius, band),
-                    band,
-                )?;
-                ring_half(
-                    TorusConvention::Ring,
-                    geom::ring_torus(*major_radius, *minor_radius, band),
-                    band,
-                )?;
-            }
             // The chart's own length scale, which turns `|∇F| − 1` (the
-            // elevation over it) into metres — not a curvature bound.
+            // elevation over it) into metres — not a curvature bound. A
+            // torus holds a ring ([`geom::RingTorus`]), whose chart is
+            // regular.
             let arm = geom_brep::curvature_lever_arm(surface, p);
             let grad = geom_brep::implicit_gradient(surface, p);
             let margin = Margin::levered(grad.norm() - T::one(), arm);
             match decide("bool_pierce_normal_on_chart", margin, band) {
-                Ok(Sign::Zero) => Ok(Some(OutwardNormal::from_chart(grad, f.sense()))),
+                Ok(Sign::Zero) => Ok(Ok(OutwardNormal::from_chart(grad, f.sense()))),
                 Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
@@ -635,7 +502,7 @@ pub(crate) fn face_outward_normal_at<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 nappe,
                 p,
             );
@@ -652,7 +519,7 @@ pub(crate) fn face_outward_normal_at<T: Decide>(
                 band,
             )?;
             match on {
-                Ok(_) => Ok(Some(surface_outward_normal(surface, p, f.sense()))),
+                Ok(_) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
                     diag,
@@ -665,9 +532,41 @@ pub(crate) fn face_outward_normal_at<T: Decide>(
         // [`spline_outward_normal_at`], and one without names the kind in
         // its own refusal. A spindle sheet's arm is not written yet.
         geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
-            Ok(None)
+            Ok(Err(NoNormalAt::UnreadKind(surface.kind())))
         }
     }
+}
+
+/// [`face_outward_normal_or_why`] with the reason it reads no normal
+/// dropped: `Ok(None)` for a key that no longer resolves, a face with
+/// no surface yet, and a face whose kind has no arm at a point.
+///
+/// # Errors
+///
+/// As [`face_outward_normal_or_why`].
+///
+/// # Panics
+///
+/// As [`face_outward_normal_or_why`].
+pub(crate) fn face_outward_normal_at<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> Result<Option<OutwardNormal<T>>, NormalAtError> {
+    face_outward_normal_or_why(body, face, p, band).map(Result::ok)
+}
+
+/// **Why [`face_outward_normal_or_why`] reads no normal**: the one home
+/// of the kinds with no arm at a point, so a caller tells a limit apart
+/// from a defect by this, not by re-deriving the kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoNormalAt {
+    /// The face is on a spline, approximating or spindle sheet, of this
+    /// kind, whose normal has no arm at a point alone. A limit.
+    UnreadKind(geom::SurfaceKind),
+    /// The key resolves to no face, or the face has no surface yet.
+    Unresolved,
 }
 
 /// **The outward normal of a face's carrier at the foot of `p`**: at
@@ -708,7 +607,9 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
         Ok(Sign::Positive | Sign::Negative) => Ok(()),
         Ok(Sign::Zero) | Err(_) => Err(FootNormalError::NoFoot { band }),
     };
-    let surface = f.surface();
+    let surface = f
+        .surface()
+        .map_err(|crate::Pending| FootNormalError::Pending)?;
     match *surface {
         geom::Surface::Plane { frame, .. } => {
             let normal = frame.axis();
@@ -735,11 +636,8 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             .map_err(|_| FootNormalError::NoFoot { band })?;
             clear(Margin::of((p - apex).dot(axis.get())))?;
         }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        } => {
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             let radial = geom::Line {
                 origin: center,
@@ -772,6 +670,8 @@ pub(crate) enum FootNormalError {
     },
     /// The carrier is one this door reads no foot on.
     Unread,
+    /// The face has no surface yet ([`crate::SurfaceMiss::Pending`]).
+    Pending,
 }
 
 /// A spline face's OUTWARD normal **at the chart point `uv` a point
@@ -817,11 +717,10 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
 ) -> Result<OutwardNormal<T>, SplineNormalError> {
     use geom_brep::ChartPointRefusal;
     let f = body.face(face).ok_or(SplineNormalError::StaleFace)?;
-    let surface = f.surface();
+    let surface = f
+        .surface()
+        .map_err(|_| SplineNormalError::PlaceholderChart)?;
     let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
-    if surface.is_placeholder_chart() {
-        return Err(SplineNormalError::PlaceholderChart);
-    }
     let uv = (T::from_computed(u), T::from_computed(v));
     let net = geom::cover::Cover::net(chart.control().to_vec());
     let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), p).lever();
@@ -950,17 +849,14 @@ pub(crate) fn cone_axis_clearance<T: Decide>(
 mod tests {
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{NormalAtError, TorusConvention, face_outward_normal, face_outward_normal_at};
+    use super::{NormalAtError, face_outward_normal, face_outward_normal_at};
     use crate::euler::FaceSurface;
-    use geom_brep::recourse::Refused;
 
     /// **An abort's row is the error's own fact**, stated for every
     /// variant: a new variant fails to compile here until it is sorted,
     /// and one whose standing moves reds before a caller names its answer
     /// by it ([`NormalAtError::standing`]). The point off the surface is a
-    /// kernel fault; a torus decided outside the ring convention an
-    /// invalid input, as [`geom_brep::TorusRefusal::standing`] states its
-    /// class; every other variant keeps its query.
+    /// kernel fault; every other variant keeps its query.
     #[test]
     fn each_normal_refusal_states_its_abort_row() {
         use super::{NormalAbort, NormalDecision};
@@ -974,18 +870,6 @@ mod tests {
             NormalAtError::Escalated {
                 decision: NormalDecision::OnSurface,
                 diag,
-            },
-            NormalAtError::DegenerateTorus {
-                convention: TorusConvention::Ring,
-                verdict: Refused::Negative {
-                    margin: geom_core::MarginDiag::INVALID,
-                },
-            },
-            NormalAtError::DegenerateTorus {
-                convention: TorusConvention::Tube,
-                verdict: Refused::Negative {
-                    margin: geom_core::MarginDiag::value(-1.0),
-                },
             },
             NormalAtError::OffSurface,
             NormalAtError::AtConeApex { band: band() },
@@ -1001,13 +885,6 @@ mod tests {
         for why in samples {
             let row = match why {
                 NormalAtError::OffSurface => Some(NormalAbort::KernelFault),
-                NormalAtError::DegenerateTorus {
-                    convention,
-                    verdict,
-                } => Some(NormalAbort::InvalidInput {
-                    convention,
-                    verdict,
-                }),
                 NormalAtError::Escalated { .. }
                 | NormalAtError::AtConeApex { .. }
                 | NormalAtError::SplineCrease { .. }
@@ -1137,7 +1014,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         });
         for (p, radial) in [
             (Point3::new(2.0, 0.0, 5.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -1184,7 +1061,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         });
         assert!(matches!(
             face_outward_normal_at(&body, face, Point3::new(5.0, 0.0, 0.0), band()),
@@ -1212,7 +1089,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, axis_sign),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: ALPHA,
+            half_angle: geom::HalfAngle::fixture(ALPHA),
         };
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
@@ -1361,7 +1238,7 @@ mod tests {
             .unwrap();
         let (body, face) = face_on(geom::Surface::Cone {
             frame: geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: ALPHA,
+            half_angle: geom::HalfAngle::fixture(ALPHA),
         });
         for z in [0.7, -0.7] {
             let (p, chart) = on_wall(0.4, z);
@@ -1649,8 +1526,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         });
         let (sv, cv) = v.sin_cos();
         let p = Point3::new(big_r + r * cv, r * sv, 0.0);
@@ -1674,22 +1550,19 @@ mod tests {
     }
 
     /// **The on-chart certificate is metered at the tube radius, on a
-    /// fat ring too, and a horn torus is refused as a shape.** A point
-    /// just past the escalation width off a fat ring's tube (`R = 0.8`,
-    /// `r = 0.5`) is definitely off the surface; levering its reading by
-    /// the ring's tighter inner bend would shrink it by `(R − r)/r` into
-    /// the band. A horn torus (`R = r`) is singular on its surface, and
-    /// its ring half refuses it at zero.
+    /// fat ring too.** A point just past the escalation width off a fat
+    /// ring's tube (`R = 0.8`, `r = 0.5`) is definitely off the surface;
+    /// levering its reading by the ring's tighter inner bend would shrink
+    /// it by `(R − r)/r` into the band.
     #[test]
-    fn a_fat_ring_meters_at_the_tube_and_a_horn_torus_is_refused() {
+    fn a_fat_ring_meters_at_the_tube() {
         let torus = |big_r: f64, r: f64| geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         let (body, face) = face_on(torus(0.8, 0.5));
         // Off the tube by one and a half escalation widths: definite at
@@ -1700,47 +1573,6 @@ mod tests {
             face_outward_normal_at(&body, face, off, band()),
             Err(NormalAtError::OffSurface)
         ));
-        let (horn, face) = face_on(torus(0.5, 0.5));
-        let got = face_outward_normal_at(&horn, face, Point3::new(1.0, 0.0, 0.0), band());
-        assert!(
-            matches!(
-                got,
-                Err(NormalAtError::DegenerateTorus {
-                    convention: TorusConvention::Ring,
-                    verdict: Refused::Zero(_),
-                })
-            ),
-            "{got:?}"
-        );
-    }
-
-    /// **The tube is asked before the ring.** `r = −0.3` against
-    /// `R = 0.75` has `R − r = 1.05`, a definite ring margin, so a door
-    /// that read the ring alone would take the chart arm on a torus whose
-    /// tube is not a length. The point sits where that datum's residual
-    /// vanishes (`|ρ − R| = |r|`); the tube half refuses it.
-    #[test]
-    fn a_nonpositive_tube_is_refused_though_its_ring_margin_is_definite() {
-        let (body, face) = face_on(geom::Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            major_radius: 0.75,
-            minor_radius: -0.3,
-        });
-        let got = face_outward_normal_at(&body, face, Point3::new(1.05, 0.0, 0.0), band());
-        assert!(
-            matches!(
-                got,
-                Err(NormalAtError::DegenerateTorus {
-                    convention: TorusConvention::Tube,
-                    verdict: Refused::Negative { .. },
-                })
-            ),
-            "{got:?}"
-        );
     }
 
     /// **A stale face reads `None`; a torn surface past a face that
@@ -1955,9 +1787,9 @@ mod tests {
 
     /// **The spline door names each face it has no chart point to read
     /// on**: a key that no longer resolves, a carrier that is not a spline
-    /// chart, a placeholder chart.
+    /// chart, a face with no surface yet.
     #[test]
-    fn the_spline_door_names_a_stale_a_non_spline_and_a_placeholder_face() {
+    fn the_spline_door_names_a_stale_a_non_spline_and_a_pending_face() {
         use super::SplineNormalError;
         let p = Point3::new(0.0, 0.0, 1.0);
         let read = |body: &crate::body::Body<f64>, face| {
@@ -1970,10 +1802,8 @@ mod tests {
             read(&plane, face),
             Err(SplineNormalError::NotSpline)
         ));
-        let (placeholder, face) = face_on(geom::Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::placeholder(),
-        )));
-        let got = read(&placeholder, face);
+        let st = crate::fixtures::mvfs_state();
+        let got = read(&st.body, st.face);
         assert!(
             matches!(got, Err(SplineNormalError::PlaceholderChart)),
             "{got:?}"

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
+blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
 ---
 
 
@@ -266,3 +266,8 @@ projected certificates (0.5 s), the turn's first speed-meter computes
 of those three made cheaper, and the largest is check 4 on a fitted
 carrier's row. At 1e-12 the ops are 4.5–5.5× the default ε and the
 target is out of sight on any of these levers.
+
+## 2026-11-29: now dominated by the PR 7801 regression (by QUAD)
+
+On main `20dc54cd`, ball ∪ rod costs 19.8–22.3 s (opt 2, `CARGO_INCREMENTAL=0`). About 18 s is check 7's side reader and the structural pass's ray walks, evidence on INSIDE's P0 `main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours`; the volume is 0.61–0.69 s. (QUAD ball-cylinder lane)
+

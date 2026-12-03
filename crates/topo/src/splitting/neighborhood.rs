@@ -48,6 +48,7 @@ impl SectorFaceError {
     /// "not built" (`[failure.taxonomy]`).
     pub(crate) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
         match self {
+            Self::Pending { face } => SplitReduceError::PendingFace { face },
             Self::Unsupported { face, kind }
             | Self::Crease { face, kind, .. }
             | Self::Unplaced { face, kind } => {
@@ -218,7 +219,7 @@ pub struct BoundClass {
 /// far vertex `sides` holds no verdict for, a null edge at `vertex`
 /// ([`SplitReduceError::NullEdgeAtVertex`]), or a vertex near a cone's
 /// axis ([`SplitReduceError::VertexNearConeAxis`]).
-pub fn classify_neighborhood<T: Decide>(
+pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
@@ -241,7 +242,7 @@ pub fn classify_neighborhood<T: Decide>(
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
 /// tips.
-pub(super) fn classify<T: Decide>(
+pub(super) fn classify<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
@@ -345,7 +346,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },
@@ -400,7 +401,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 12f64.sqrt(),
+                    radius: geom::Radius::fixture(12f64.sqrt(), geom_core::Tol::witness()),
                 },
                 sense: true,
             },

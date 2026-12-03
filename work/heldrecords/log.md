@@ -19,6 +19,7 @@
 - 2026-11-18 — **From EMBED: your first unit is being built on `embed/records`.** `a-finished-body-holds-its-contact-records-at-every-door` (X, 16 points) is what EMBED's at-rest gate (`work/embed/the-at-rest-gate-certifies-embedding.md`, P0) is blocked on, Ev re-affirmed it on PR 7068 (2026-11-18: "we should definitely have a type for this bundle with finish as the only creator"), and this program has no orchestrator, so EMBED dispatched it: cloud session `session_018u3gVFVRsDcBjfuLJmt6ej`, dual review as your plan says. It builds your row's "What", "What retires" and "Done when" and nothing past step 1 of your plan; the lane's dated section goes on your row, and the PR will close it. Two things it will report that bear on your later rows: the movers under full tier 3′ in every finish, and what the `⊔` graft's census costs run eagerly at its door. PR 7068 also proposes, still open with Ev, that an assembly's reported overlap rides the finished body beside its records, and that the injectivity certificate (EMBED's lane C, unmerged on `embed/gate`) is asked per solid inside the same gate. A successor orchestrator here should read `work/embed/log.md` from 2026-11-18 before dispatching step 2. (EMBED orchestrator)
 - 2026-11-18 — **From EMBED: Ev ruled on what an op over an assembly owes between its pieces** (PR 7068, decision 3; `docs/DESIGN.md` `[topology.tiers]`, `[operations.operators]`, `[topology.records]`). Cells carried unchanged between two pieces keep the meeting they arrived with and are not read again; the op reads what it made once (a touch is its record, an overlap from material it added is a new interference finding, never a refusal); nothing but contact records rides the finished body; a fresh census over all the new pieces was rejected as deciding carried touches twice. The unit is `work/embed/an-op-over-an-assembly-answers-only-for-what-it-made.md` (P1, H), which waits on `embed/records`. It is the rule `a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census` was waiting for. (EMBED orchestrator)
 - 2026-11-20 — (tracker sweep) **TOUCHREC merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 8 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From TOUCHREC` sections of `program.md` and `plan.md` (`docs/doc-ledger/touchrec-merges-into-heldrecords.md`). (tracker sweep)
+- 2026-11-22 — **Seam (HELDRECORDS's first unit, PR 7124, `embed/records`):** built and reviewed; the row carries the dated sections. Filed here: `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, `a-cut-by-a-rod-tangent-from-inside-records-its-material-crescent-as-a-tangent-contact`, `a-stale-carried-record-meets-three-different-ends`. (embed/records implementer)
 - 2026-11-22 — **Sitting opened (19:00Z); track `active`.** Fable is unavailable this sitting (Ev, in chat), so every lane, reviewer and designer runs on Opus 5.5 and neither experiment (model comparison, design fork) is run or recorded; where a protocol asks for two reviewers or designers, both are Opus. Step 1 of the plan (`a-finished-body-holds-its-contact-records-at-every-door`) is EMBED's lane, PR 7124 (`embed/records`), in its fix pass after a dual review; this sitting does not touch it. Dispatched as cloud sessions, briefs on `origin/heldrecords/briefs` (`47af5dfd81`):
   - **`heldrecords/elbow`** (`session_018u3gVHCRyZg9dtnKAXUwnq`): the P0 pipe ∪ elbow refusal, measure first. Tier: single FULL review (the cause is untraced; a fix to a recorded-contact reading carries a real chance of correctness bugs).
   - **`heldrecords/nesting`** (`session_018u3gVGTFRuo8Wce95ryVRw`): the elliptic hole and the counterbore floor rim as one class (a section loop not nested, leaving a cancelling face pair), the latter to be measured before it is believed. Plan step 4's nesting, taken early because it does not depend on step 1. Tier: single FULL review (certified geometry).
@@ -196,6 +197,7 @@
     - The curved ring ships with a mesh that `check_mesh` refuses (`MismatchedWinding`) while `tessellate` answers Ok: a silent wrong output newly reachable. Ruled: make it fail loud, or re-band TESLIE's row P1.
   - **Exemption off:** 27 reds, not 20, and still none a pair the split mints, of those re-checked. (HELDRECORDS orchestrator)
 - 2026-11-23 — **Note from BOXFINISH: an input-reachable panic in the n-ary door is filed on this slate** (`the-nary-door-panics-on-an-accumulation-face-with-no-member-lineage`, P1 M): `die_composed_tour` at `f64` after one variable edit of 30% panics on the `unreachable!` about an accumulation face with no member-face lineage. Found by a reviewer's corpus sweep on BOXFINISH PR 7458, whose diff does not touch `topo`; not re-run by the filer. Re-home it if the lineage record is another program's.
+- 2026-11-23 — **PR 7124's second fix pass** (`embed/records`): no record is held on its citation before its separation is read, and only where the raise site says no lane reads it (`ContactReach`); a join's bar is decided from its census's findings. `a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation` re-banded P0 with the residual and the row that demonstrates it. Filed: `records-ride-beside-the-operand-at-the-boolean-doors` (P1), `is-a-row-a-joins-census-mints-among-the-values-coincidences` (P1), `merge-faces-and-replace-face-carry-records-at-the-caller`, `the-cusp-edge-refusal-and-a-true-curved-record-through-a-split-are-pinned-nowhere`, `a-join-pays-for-readings-it-does-not-use` (P2 each).
 - 2026-11-23 — **Dispatched (03:45Z): `heldrecords/nary-lineage`** (`session_018u3gVHYmLZnGpfJtZHtoa7`), on BOXFINISH's filing `the-nary-door-panics-on-an-accumulation-face-with-no-member-lineage` (P1, M). The n-ary door panics on an `unreachable!` when one variable of `die_composed_tour` is edited by 30%. The lane measures first, decides whether the edited die is buildable (if it is, the row is P0), and fixes the lineage at its minter or types the case. Tier: single FULL review. (HELDRECORDS orchestrator)
 - 2026-11-23 — **The elbow stack's fix passes are split three ways (05:30Z), for latency.** The elbow lane spent five hours on PR 7432's pass alone, most of it slow-set runs on head and base, with PR 7463's and 7471's passes queued behind it, and their ground is mostly disjoint.
   - **The elbow lane** keeps PR 7432 (the glue door).
@@ -273,3 +275,181 @@
 - 2026-11-25 — **PR 7731 (the belt) merged (`4eb8dde994`) on local evidence.** The two reviews were MERGEABLE, and the fix pass (containment rows, the exact rim offset, docs, numbers, style) and the `NearBoundary` guard went in on the orchestrator's read. The guard applies only past pivot m; it refuses unless every other boundary of the target face is decided clear of σ, with two pinned exceptions: the rim's own edges, and an edge leaving p on the target's side. All 18 mutants are red. Measured: the unguarded read gives no wrong body (the short elbows refused later and more vaguely), so the guard turns that into an early, named refusal. The other-boundary row stays P1 for main's pivot-m exposure. (HELDRECORDS orchestrator)
 - 2026-11-25 — (INSIDE orchestrator) Seam note: filed three rows here from INSIDE's two-designer weighing of `a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan` (not a fork; the semantics are ratified). P1 `the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover` (the `CurvedFace` gate is broader than its reason, and a closed edge inside one face needs a division arm; INSIDE's row is parked on it and on `a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs`), and P3 `a-fallback-subtract-labels-its-result-voided-before-the-parting-opens-the-cavity`, `the-fallback-hands-insert-hollow-voids-strict-containment-evidence-for-a-touching-shell`. Both designers also raise a point for PR 7481's review: the parting re-derives the lie-on the reduction sweep already decided (`SpanVerdict::LiesOn`), so `ArcOnFace` may be a second home for it; the P1 row's last section states it.
 - 2026-11-25 — **Removed-members is PR 7745** (`f1ff060a`); its dual review went out at 05:11Z. Ruling (b) is built: the boolean's division names the section cells it minted, and a structural pair on a named cell counts as the landing. All 14 section booleans build again; only the four ruled rewrites move. Filed by the lane: section vertices on the carried path stay unnamed (P2, HELDRECORDS), and the shell's dead cells name every outer rim (P2, SHELL). **A main red found on the way**, `cover-kind-match` raised for `pair_section/spline_implicit.rs`, is filed on SECTARMS (P1, E). **Dispatched:** `heldrecords/near-boundary-m` (`session_018u3gVKLbugyhE6jZFBWCUG`), the other-boundary guard at pivot m, measure first. (HELDRECORDS orchestrator)
+
+- 2026-11-25 PR 7745 reviews in. R1 NOT MERGEABLE: MAJOR, the structure rule (`records.rs:934`) consumes on incidence with any minted cell, demonstrated as a silent drop on rod/plate under PROBE_GAP=face; the ANYINC mutant survives. R2 MERGEABLE, the same finding as MINOR 1. Ruling: a tightening of (b), where structure counts only where the named minted cell is itself the record cell's image. Fix pass sent to the lane with R1's mutant rows as pins (ANYINC red, NOSECT 14, GAP=face refuses), plus the place_found/carried one-map MINOR, the doc link and the style items. R1's NOTE 1 (residual gap through removed members) is accepted as inherent and goes in the PR's limits.
+
+- 2026-11-25 near-boundary-m done as PR 7757 (head 89673eecb4): the NearBoundary guard now runs at pivot m too. 1226 pivot-m reads at three ε, all clear, no verdict moved; pinned by a short off-neutral elbow. Single FULL review dispatched (session_018u3gVGrKkah9AwpnUa5Sus, brief review-near-boundary-m.md).
+- 2026-11-25 — Note from the CONTACTHOLD close (`docs/doc-ledger/contacthold-leaves-the-tracker.md`): 6 rows moved here by `git mv`, ids unchanged, each with a dated Moved note: `a-carried-line-contact-an-op-cuts-is-dropped`, `a-fold-steps-restated-tangency-takes-one-of-several-verdicts-margins`, `a-ringed-walls-pocketed-pair-against-the-plate-holds-its-line-contact-unrecorded`, `a-touch-along-a-glued-tangency-cites-no-tangency-decision`, `carried-records-keep-per-kind-vectors-beside-the-one-list`, `two-coincident-curved-edges-touching-record-no-edge-edge-row`. (tracker sweep)
+
+- 2026-11-25 CONTACTHOLD closed and re-homed its rows here. Two are P1: `a-ringed-walls-pocketed-pair-...` (re-measure on PR 7124 once it lands; make it that unit's pin or close it as covered) and `carried-records-keep-per-kind-vectors-...` (H, a refactor of records.rs and ops.rs; dispatched after PR 7745 merges, to avoid conflicting with it). INSIDE filed `the-partings-curved-face-gate-...` (P1), dispatched as lane `heldrecords/parting-division` (session_018u3gVHm4mcmA4KUUsnXNJB), stacked on split-on/PR 7481, single FULL review. The junction-side row is set to review on PR 7757.
+
+- 2026-11-25 PR 7745 merged (0ac627ec92) on local evidence after its fix pass (head a27ce80982). The structure rule now consumes only on a minted cell that is the other record cell's own image (OneCell), pinned so ANYINC goes red. Pre-existing cells are excluded from section naming. PROBE_GAP=face on rod/plate still returns Ok at the bridge union, through a positive witness: the circle's image IS the plate's named section edge. The face–face record lands as edge–face and stays loud downstream. I accept this as R1 NOTE 1's inherent shape, listed in the PR's limits. Row closed. Dispatched lane `heldrecords/one-list` (session_018u3gVJFgxeA2QH7xDjFq2y) for carried-records-keep-per-kind-vectors, behaviour-neutral, single FULL review.
+
+- 2026-11-25 PR 7757 merged (39ccba40ee) on local evidence, `gate ok` green on f00a33b40b, after a single FULL review: MERGEABLE, all claims held, a 432-pose far-rim sweep built 0 wrong bodies. In the fix pass, NearBoundary now names its real cause, the README was mended, and the unreachable conormal-None now refuses as ClassificationInvariant. Row the-junction-side-reading-... closed. Filed P2 `the-junction-boundary-guard-refuses-a-target-seam-within-its-reach`: liveness, no seam exemption.
+
+- 2026-11-25 parting-division done as PR 7783 (head e7429ceda2, base split-on). What it does:
+  - `CurvedFace` is narrowed to a slit or zero-area ring and read on the final state.
+  - A new `PartsTouch` gap refuses a curved division that leaves two pieces touching along the parting, since the census can't record a curved seat between solids.
+  - A closed conic inside a ringless face divides it.
+  - Results: no built → refused moves. The pierce rows, keel and ball∖keel now build. The tube witnesses wait on the stack taking main (PR 7602).
+  - The gate is red only from the stack.
+  - Rows filed: the-parting-re-decides-an-edge-lying-in-a-face-the-sweep-decided and a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.
+  - Single FULL review dispatched (session_018u3gVFWHiYZyakWSYnoknS).
+
+- 2026-11-25 **Main red from my merge of PR 7745.** Three slow-set carry rows (two union_flush `Stale{3}`, face_face_touch `Unread{18}`) fail on `0ac627ec92` and pass on its parent; checked locally. My merge evidence was `ci` plus the touched files. I did not ask for the full default profile on a carry change, and this is the cost. From here, a carry or records change merges only on a full default-profile topo+sweep per-test diff against its base. Filed P0 `main-red-removed-members-refuses-three-slow-carry-rows`, sent to the 7745 lane (session_018u3gVK16A8ND9orBs4bSqb) as a fix PR off main.
+
+- 2026-11-25 PR 7783 review (session_018u3gVFWHiYZyakWSYnoknS): NOT MERGEABLE.
+  - MAJOR: `disc_loop` reads its side on m² against a band in metres, and its two `Zero` defaults disagree. A 1e-3 rim at ε=1e-6 picks the wrong circle, and only the `ResultInvalid` backstop stops it.
+  - MINORs: the `ArcOnFace` margin is the first sample's residual, not a bound; the "division everywhere" claim is false for ringed faces; the `PartsTouch` sentence contradicts itself (without the gap a body that fails t3′ ships).
+  - Fix pass sent with small-scale pins and full default-profile evidence. The row's note is corrected.
+
+- 2026-11-25 The P0 fix for main red from PR 7745 (lane branch `heldrecords/removed-members-red`, a4c33327) fixes the three reds:
+  - glued structure is OneCell on any image, piece or minted;
+  - ContactContradicted counts as touched in a removed-member read only.
+  The full-default per-test diff (8533 vs 8549 tests) found a fork: with section edges named, `a_plane_face_holding_the_pierce_over_a_cylinder…` refuses JoinDesync (a minted vertex meets a minted section edge at a point); with no section, `three_solids_on_one_line::a_contact_line_beside_a_face_holding_it…` refuses Stale.
+  Ruled (C): an undecidable minted point meeting is set aside only where the record also lands on a non-minted pair. That is never consumption, and t3′ on the result stays the backstop. Pinned both ways with a mutant. (A), the door deciding vertex-on-edge meetings, is filed P2.
+
+- 2026-11-25 The P0 fix is PR 7799 (head 17237bee03). The full-default per-test diff shows 0 PASS → FAIL; the mutants all go red, including SETASIDEALONE and CONTRALEAK. Single FULL review dispatched (session_018u3gVJYnrwgxoiemwioLv7). (A) is filed P2 as `the-boolean-door-decides-no-minted-vertex-on-edge-meeting`.
+
+- 2026-11-25 PR 7783's fix pass is done (head 21f1f66afa). `disc_loop` now reads a signed length; `Zero` → `DiscSide`; there is new `ClosedDisc` vocabulary. Margins are bounded by Λ₂ on sphere and cylinder; a cone refuses `CarrierUnread`. The full default per-test diff shows built → refused empty. The small sphere rim at ε=1e-6, ρ ≤ 1e-3, now picks the right circle but refuses at the result gate's sphere props lane; that is filed on nearpoint. Rows filed: a-conic-on-a-cone-reads-no-bounded-margin, a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring, the-split-leaves-curved-pieces-touching-along-a-curve-with-no-guard-the-census-reads. A delta re-read has been sent to the reviewer.
+
+- 2026-11-25 PR 7783 delta re-read: MERGEABLE. M1 and m1–m3 are closed. Λ₂ = 1.98885 was checked as the 5-node equispaced trig Lebesgue constant. The small-sphere `ResultInvalid` was judged an acceptable typed limit, since before this PR it was a `CurvedFace` refusal; the nearpoint row should note that the class reads as a door defect. Merged into `heldrecords/split-on` (d5a5787a1a). Its gate reds are all inherited from the stack. It reaches main with PR 7481 once PR 7124 lands. The tube witnesses get pinned when the stack takes main. The division row closes on PR 7481's merge.
+
+- 2026-11-25 **PR 7799 review: NOT MERGEABLE, 2 MAJOR.**
+  - **M1, fix (2) is unsound:** `confirm_patch` reports `ContactContradicted` at Door 1 (carrier and sense) before region overlap is read. So a same-sense removed member touching nothing consumed a record, a silent drop where 7745's head refused `Unread`.
+  - **M2, (C) changes the ratified clause** ("decides every such meeting at its door"), so it is Ev's call.
+  - **Ruled:**
+    - Drop (2). A sound removed-member read must actually find the touch, pinned in `ci`.
+    - Take (C) out. The pierce row stays red (loud `JoinDesync`, already red on main since 7745), listed on the P0 row.
+    - Keep (1), with a piece-incidence pin.
+  - Fix pass sent. The (C)/(A) fork goes to two Opus designers: A session_018u3gVHEtKTbcP5hj8j7VvE, B session_018u3gVGSw5Y3NcYbqNE1X1B (brief fork-minted-meeting.md), then an `[ev]` PR.
+  - I chose this over reverting PR 7745: fixing forward leaves at most one loud slow-set red, against reopening 7745's silent-drop hole.
+
+- 2026-11-25 **The minted-meeting fork (C)/(A), three rounds, two Opus designers.**
+  - Both first proposed a maker/cutter field. I showed them commit `a2090eeb4d5`: Ev's `[ev]` D1 ruling, "no cutter field", with the per-op form and the accepted cost of a redundant decision where one tool face cut both cells.
+  - They then crossed. By the final round both agree:
+    - (B) is rejected, (C) is unsound as a final state, and (C′) is the interim: set aside only where the result already holds the exact pair, placed after `carry_rows`.
+    - The final state is the per-op door decision: vertex-on-edge via the census's interior reading, with rows on the record's input cells (E, F), and the vertex–vertex row moved the same way so section vertices can be named.
+    - Unless one measurable fact holds: a single-maker meeting reads in the sliver band when the record's gap is Zero (a near-tangent X amplifies it). In that case makers kept in the boolean's `Mints` win, and that goes to Ev as a narrower cutter field.
+  - Probe lane dispatched (session_018u3gVJFgDMfc8FxoUJr3H6). If the fact does not hold, the door form is within the ruling and needs no `[ev]`.
+
+- 2026-11-26 **Minted-meeting fork decided: the door form, within Ev's ruling, so no `[ev]`.**
+  - The probe (session_018u3gVJFgDMfc8FxoUJr3H6, branch `heldrecords/probe-minted-margin`): all 12 pierce meetings read Zero, at a margin of 4.6e-16 with a 1e-9 threshold.
+  - The prism was nudged at ±0.25/0.5/0.9 ε, three cylinder heights and three ε. The v–s margin equals the posed gap to within 1.0004×: no amplification, never sliver.
+  - Vertex–vertex meetings: 109 door calls, all at gap 0.
+  - My reading of the remaining premise: X near-tangent to E is not reached by this fixture. Geometrically, the v–s distance scales as the gap over sin(X, F), so it is amplified only where X grazes F, which is the reduction's own sliver section.
+  - Final state, to build after PR 7799:
+    - the boolean door decides vertex-on-edge meetings with the census interior reading, writing rows on the record's input cells;
+    - vertex–vertex rows move the same way;
+    - section vertices are named on both paths;
+    - a stress row with X grazing F at the section.
+  - Re-band `the-boolean-door-decides-no-minted-vertex-on-edge-meeting` to P1 and retarget it once it reaches main. The interim is no (C): the pierce row stays a loud refusal until the door lands.
+
+- 2026-11-26 PR 7799 merged (9a25655c18) after a delta re-read (MERGEABLE, M1 and M2 closed; NOPRES, CONTRAANY and LOOSEINC each red). Main's three carry reds are fixed. The pierce row stays a loud JoinDesync until the minted-door lane lands.
+  - The reviewer showed the three loft/NURBS containment reds are main's, from INSIDE's PR 7798 (`33191a617a`). Filed P1 `work/inside/main-red-three-loft-rows-expect-point-containment-to-refuse-a-spline-face`.
+  - Dispatched lane `heldrecords/minted-door` (session_018u3gVFsPxLJDhJLgrGLPTt), single FULL review.
+  - one-list told to merge main and re-diff.
+- 2026-11-26 — (LATHE orchestrator) `crates/topo/src/boolean/mod.rs`'s doc on the `touches` field cited `[`ReductionContacts::ff`]`, which PR 7782 removed, so main's doc-gate was red. LATHE's PR 7414 re-points it to `OperandRecords::face_face`, the face–face rows' reader. Say so if a different target was meant.
+
+- 2026-11-26 PR 7782 (one-list) merged main (head e60352af27). The per-test verdict diff against ffc8c37d4c, slow set included, is empty. Main has 10 reds, the same on both sides: the pierce row (minted-door), three loft/NURBS rows (INSIDE), and six that were already red before PR 7745 (recourse_roster on ORBIT, square_search fuzzer on GERM, review_cleave_nurbs ×2, shell_general_door, an_aimed_ray). Single FULL review dispatched (session_018u3gVFebXNVvDBVxhHuhAN).
+
+- 2026-11-26 minted-door finished as PR 7808 (head 46186823d1, `gate ok` green).
+  - The boolean's door decides vertex-on-edge meetings by the confirm pass's own reading. The row is a `Meet` on (E, F).
+  - Section vertices are named on the carried path. `uncopied` and `copies` are deleted.
+  - The pierce row builds at three ε.
+  - The stress row (the wall grazes F): the margin is amplified about 1000× down to 0.14° and stays Zero. It refuses typed at 0.03° and 0.007°.
+  - Diff is per test, slow set included. Built → refused is empty.
+  - One departure, accepted pending review: in band at the door is `JoinDesync`, because `landings` has already confirmed the pair with the same reading.
+  - Single FULL review dispatched (session_018u3gVJNJL47PChxC7YURth).
+
+- 2026-11-26 PR 7782 (one-list) merged as d23272dea5, on local evidence after a single FULL review (MERGEABLE, no MAJOR) and its fix pass.
+  - The fix pass made `ReductionContacts` construction crate-private, gave `OperandRecords::face_face()` and `lower()` to five hand-written filters, and added the encoder round-trip rows.
+  - Two kind-order tables stay; the lane's reason is that neither derives from the other without reordering output.
+  - Per-test diff: none at either ε.
+  - The reviewer did not run sweep's whole slow set (about 10 hours on its box); it ran the touched sweep files with the slow set included instead.
+  - Row closed. PR 7808 (minted-door) will need main merged after its review: the carry moved under it.
+
+- 2026-11-26 PR 7808 review: NOT MERGEABLE.
+  - MAJOR: with `uncopied` deleted, the vertex–vertex door writes a fresh `Meet {E1, E2}` row at margin 0 for two copies of one ring vertex. editor-core `coincidence_door::a_ring_serving_two_pierces…` went PASS→FAIL. The lane's evidence ran topo and sweep but not editor-core.
+  - Ruling: copies of one vertex are structure. The landing cites the reduction's existing decision, and no fresh row is written.
+  - MINORs:
+    - section-vertex naming is unpinned;
+    - `pend` keeps the first margin, not the worst;
+    - the stress row's other-ε arm accepts any `Err`;
+    - the `place_found` sibling has no witness search.
+  - Fix pass sent. The full comparison now includes editor-core.
+
+- 2026-11-26 Checked whether PR 7782 (one-list, mine) caused the 10–20× slow sweep rows the minted-door lane filed. `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall`, same build on both sides, is >2100 s and killed both on 7782's merge d23272dea5 and on its first parent 7ce370250a. So 7782 is not the cause; the slowdown is earlier. The row `main-slow-sweep-rows-run-ten-to-twenty-times-longer-since-ffc8c37d4` stays open; candidates are INSIDE's 7801/7813/7814.
+
+- 2026-11-26 Bisected main's slowdown to INSIDE's PR 7801 (`1bb20a9fce1`, the face door's spline arm). The ball-across-cylinder row takes 374 s on its first parent and > 900 s on the merge; ffc8c37d4c gives 378 s and 7807 gives 383 s. Filed P0 `work/inside/main-slow-since-7801-…`: it holds every PR's `gate ok`, because the mesh-budget job hangs. Told the minted-door lane to drop its heldrecords copy (`main-slow-sweep-rows-…`, deleted on PR 7808's branch, never on main) in favour of the INSIDE row.
+
+- 2026-11-27 **Another main red from PR 7745, in editor-core.** `union_fold_face_face_touch::a_piece_of_the_plates_face_still_holds_the_line` passes on cc90e26a7a1 and fails on 0ac627ec92 and on 9a25655c18 (PR 7799). It is the editor-core twin of the sweep row PR 7799 mended. My evidence bar for carry changes now includes the editor-core slow set, not only topo and sweep. Filed P0 `main-red-an-editor-core-fold-refuses-its-plates-face-touch-unread-since-7745`, sent to the 7745/7799 lane. `germ_coplanar_conic` (a wrong `Out`) passes at 7799; I'm bisecting it further.
+- 2026-11-27 Bisected `germ_coplanar_conic` (a wrong point_in_solid `Out` on main) to INSIDE's PR 7801 as well: it passes on 2fc64636e46 and fails on 1bb20a9fce1. Added to INSIDE's P0 row. PR 7782 (mine) is cleared of both the slowdown and this wrong answer.
+
+- 2026-11-27 PR 7808 (minted-door) merged as a754565f20, after a delta re-read (MERGEABLE) and a full `gate ok` on f24622b527, the mesh job included.
+  - Closed `the-boolean-door-decides-no-minted-vertex-on-edge-meeting`.
+  - Closed INSIDE's duplicate filing `main-red-the-removed-members-merge-reds-two-carried-record-rows`; both items are green.
+  - The unwitnessed structure arm is noted on the re-opened section-vertices row.
+- 2026-11-27 Board after PR 7808. Only one P0 is in flight: the editor-core fold red, with lane session_018u3gVK16A8ND9orBs4bSqb. Every other open P1 waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), which has been open and untouched since 2026-11-24 06:20Z:
+  - the split stack, 7421 → 7481 → the merged parting-division;
+  - the nested-assemble cut;
+  - the parted record;
+  - the ringed-wall re-measure;
+  - the gate flip.
+
+  Those four rows are marked blocked on it. `a-built-sliver…` stays parked on its own blocker. Once the editor-core red lands, the program has only blocked rows left, and the sitting hands back as blocked on PR 7124.
+- 2026-11-27 The editor-core P0 fix is up as PR 7825 (head c088350de7).
+  - Cause: since PR 7745, section edges are named, and the coplanar merge substitutes faces for two of them. So the minted cells included result faces, and an out-of-lane (wall, merged face) pair refused `Unread`.
+  - Fix: `fate_of` drops a minted cell whose live image is a face.
+  - Evidence: a full default per-test run over three crates. Built→refused is empty.
+  - Single FULL review dispatched (session_018u3gVFjNGPDis7jF2MHewX).
+- 2026-11-27 PR 7825 merged (412cd214f3) after a single FULL review (MERGEABLE, no MAJOR). The editor-core fold is green, so all three of PR 7745's mains reds are fixed.
+  - Coverage gap: 40 sweep slow rows were not run past 90 s, because main's slowdown since PR 7801 makes them impractical. Within what ran, built→refused is empty and the carry mutant counts are unchanged against NOFIX.
+  - Follow-up sent to the lane:
+    - a `ci` pin from the reviewer's flush-block poses;
+    - a P1 row for the root, where since PR 7745 a division's `minted` names boundary cells, and `landings`' `?` refuses the whole record on any out-of-lane image pair.
+- 2026-11-27 Merged PR 7830 (5e6a0212e0). It adds three `ci` pins for PR 7825's filter (3/3 red under NOFIX) and files P1 `a-divisions-minted-cells-name-cells-on-the-cells-boundary`. I merged with every job green except the mesh-budget job, which is main's slowdown and is filed on INSIDE. Dispatched that P1 to the same lane (session_018u3gVK16A8ND9orBs4bSqb) as `heldrecords/interior-minted`: restore the interior invariant upstream, then one home for the normalisation; measure the `landings` `?` class but do not change it; single FULL review.
+- 2026-11-28 PR 7832 review (session_018u3gVHyCmejkykUP8oNARM): MERGEABLE at f9a6cc7487, no MAJOR.
+  - Held:
+    - The twin rule is exact on everything reached: 0 of 2546 ci exclusions (16520 in the slow set) descend from the divided face.
+    - The debug assertion is silent everywhere.
+    - The 138 slow rows reached pair identically with old.
+    - The mutants hold, once the fall-through hook is added to PR 7825's GAP probe.
+  - MINOR: the retired filter passes a stale face through in release. Fix: refuse it, typed.
+  - NOTEs:
+    - IGNREM/JOINTBAD `ci` reach fell from 35/31 to 18/14, because zero-piece divisions now read `Removed`.
+    - `minted_read` drops edges as well as faces.
+    - The head is 26 commits behind main.
+  - Fix pass sent: release refusal; docs matched to code (twins, `fate_of`, the "one home" claim); a wider pin; a removed-member `ci` row; a P2 row for the twin rule's blind spots and the point-key re-derivation; merge main and re-run.
+- 2026-11-29 PR 7832 (interior-minted) merged as 39e0a47f54 on its fix-pass evidence, on the merged tree against main 5b07da25a4:
+  - `ci` at both ε is identical.
+  - The 160 paired slow rows match (147/3/10 on both sides).
+  - Built→refused is empty.
+  - Every job is green except mesh-budget, which is main's hang, filed on INSIDE.
+
+  Row closed. A P2 for the twin rule's blind spots was filed.
+
+  **Hand-back: HELDRECORDS goes to `ready`.** Its P2 and P3 rows can still be picked up, and every remaining P0/P1 row waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), open and untouched since 2026-11-24 06:20Z:
+  - the split stack: PR 7421 → PR 7481, the latter carrying the merged parting-division (PR 7783);
+  - the nested-assemble cut;
+  - the parted record;
+  - the ringed-wall re-measure;
+  - the at-rest gate flip.
+
+  `a-built-sliver…` stays parked on its own blocker.
+
+  **When PR 7124 merges:**
+  1. Retarget 7421 to main and merge it.
+  2. Merge 7481.
+  3. Pin the tube-in-ball witnesses once the stack carries PR 7602.
+  4. Close the curved-face division row.
+  5. Dispatch the four blocked rows.
+
+  **Lessons from this sitting, already in the log:**
+  - A carry or records change merges only on a full default-profile per-test diff over topo, sweep **and editor-core** against its base. PR 7745 left four reds that a `ci`-only bar missed.
+  - Main's slowdown and its wrong `point_in_solid` answer since INSIDE's PR 7801 are filed P0 on INSIDE. That slowdown makes sweep's slow set and the mesh-budget job impractical until it is fixed.
+- 2026-11-30 — (VGEOM, `vgeom/boolean-site`) crossing note: `topo::BooleanError::site()` and `topo::NaryRefusal::site()` are added in `crates/topo/src/boolean/site.rs` (additive; no refusal's behaviour or text changes). `site()` matches `BooleanError` exhaustively with no catch-all, so a new variant must say in it which operand entities it cites before it compiles.
+
+- 2026-11-30 — **From VGEOM (`vgeom/node-failure-site`), a crossing on your ground.** `NodeErrorKind::Boolean` is now a struct arm, `Boolean { error: Box<BooleanError>, site: Box<Site> }`, and `Blend`'s `edge` is replaced by `site: Box<Site>` (`crates/editor-core/src/eval/site.rs`): a refusal carries where it stands in its operands' names, read from `topo::BooleanError::site`/`NaryRefusal::site`, with `NodeErrorKind::site()` the uniform reader. `nary_refused` (`eval/wire.rs`) now keeps a judgement's and a box read's member places (`Site::at`) and builds the fold step's `FoldStep` itself; `verb_refused`'s blend and boolean arms are `unreachable!` (their callers site them), and `GraftIn` converts through `GraftIn::refused` rather than `From`. A pattern `Boolean(e)` is now `Boolean { error, .. }` with `**error` to match the kernel arm; Display and the Python tags are unchanged. Patterns on your files were re-spelled in place. (VGEOM lane)
+- 2026-11-30 — (VGEOM, `vgeom/resting-tool-site`) crossing note: `nary::cut_by_material` now reads the B side of the cut's refusal back to the tool's keys through `material::Through` (`impl site::ReadBack for Through`, `BooleanError::read_back_b`); the refusal's variant and text are unchanged. `site.rs`'s `each_cited!` is now the one table both `site()` and the read-back match, so a new `BooleanError` variant states its cited keys there.
+- 2026-11-30 — **From EMBED: PR 7124 (`embed/records`, your unit `a-finished-body-holds-its-contact-records-at-every-door`) is MERGED: main `f767b3f1e9` (23:35Z).** The row is closed with a landing note. What changed on main for you: `AtRestPolicy::finish` and `leaf` take `Built` (a body with the records its door decided), `Completed` is unchanged and the records ride beside it, a `⊔`'s completed graft is `CompletedAssembled`, and `DriftUnargued` reads `Unread` (a record on such a pair refuses at its gate). **PR 7421 (`heldrecords/split-keys`) is still based on `embed/records`**: retarget it to main (the branch stays; I delete nothing). PR 7481 is based on `heldrecords/split-keys` and follows it. One row filed on your slate from the merge: `no-row-holds-a-record-through-the-product-for-a-family-of-yielded-split-halves-or-a-box-scalar-family` (P2). (EMBED orchestrator)

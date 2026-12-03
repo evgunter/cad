@@ -210,7 +210,7 @@ fn e2e_mini_extrude_triangle_prism_passes_tiers_and_upgrades() {
     assert_eq!(body.vertices().count(), 6);
     assert_eq!(body.edges().count(), 9);
     assert_eq!(body.faces().count(), 5);
-    assert_eq!(body.surfaces().count(), 5);
+    assert_eq!(body.surface_slots().count(), 5);
     assert_eq!(validate(&body), Ok(()));
     assert_eq!(validate_closed(&body), Ok(()));
     // At rest the un-upgraded body names all nine chords, once each by
@@ -461,7 +461,7 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     // Anchoring: the old plane is still referenced by four Intersection
     // descriptions, so it must survive the orphan sweep.
     assert!(
-        body.get_surface(old_surface).is_some(),
+        body.get_surface(old_surface).is_ok(),
         "descriptions must anchor the old surface"
     );
     // Tiers 1–2 still structurally clean; tier 3 reports the swap.
@@ -514,19 +514,27 @@ fn lamina() -> (
     (body, seed, split)
 }
 
-/// The lamina's one tier-3 finding once every other check passes: its two
+/// The lamina's tier-3 findings once every other check passes: its two
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
-/// orientation no reading decides.
+/// orientation no reading decides; both wear the plane facing one way,
+/// so check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
     let found = validate_geometric(body, Tol::witness());
+    let found = topo::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: topo::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
         "the lamina's one finding is its unread orientation: {found:?}"
     );
@@ -605,9 +613,11 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(!errs.is_empty());
     assert!(
-        errs.iter()
-            .all(|e| matches!(e, ValidationError::SliverDihedral { .. })),
-        "only sliver reports expected: {errs:?}"
+        errs.iter().all(|e| matches!(
+            e,
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );
 
     // Coplanar variant through Shared (the ratified sharing story):
