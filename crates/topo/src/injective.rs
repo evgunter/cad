@@ -51,7 +51,7 @@
 //!
 //! # The ε concessions
 //!
-//! A presentation drops points of the face in six places, each stated
+//! A presentation drops points of the face in seven places, each stated
 //! where it is decided. Every point dropped lies within a few ulps, in
 //! the chart, of a line the face's boundary or extent is placed on, or
 //! within a few ulps, in the curve's parameter, of a closed edge's
@@ -69,13 +69,20 @@
 //!   every point of the enclosure does (its far bound), so the pose's
 //!   touch is the stored one's, no wider; a posed extent's overlap is
 //!   read as a stored one's;
-//! - **the cover** ([`covered`], [`meets`]): an edge whose range stops
-//!   within [`few_ulps`] of the cell's side covers it, and one that
-//!   runs no more than [`few_ulps`] into the cell's span along its line
-//!   reaches none of it. (A side's edge is first
+//! - **the cover** ([`covered`]): an edge whose range stops within
+//!   [`few_ulps`] of the cell's side covers it. (A side's edge is first
 //!   run on past a corner it makes with a line on the other axis, to
 //!   that line's far bound ([`run_on`]): structure, not a concession,
 //!   as the corner is on both.)
+//! - **the reach** ([`meets`], read by [`present_chart`]): an edge that
+//!   runs no more than [`few_ulps`] into the cell's span along its line
+//!   reaches none of it, so its line neither clips the cell nor has it
+//!   on its face side, and [`vacuous`] may read the cell empty. It is
+//!   granted in the opposite sense to the cover's: there a range that
+//!   stops that short of the cell's side reads as reaching it, here one
+//!   that runs that far into the cell reads as stopping short. What it
+//!   drops is the face beside that stub, within [`few_ulps`] of the
+//!   cell's side the edge enters by;
 //! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
@@ -2038,33 +2045,40 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
     ))
 }
 
-/// Whether `want` lies in the union of `ranges`, each moved by whole
-/// turns where the axis is periodic. Its ends are taken [`few_ulps`]
-/// in, as a line placed by whole turns ([`wrap`]) is rounded outward:
-/// an ε concession, since an edge that truly stops that short of the
-/// side reads as covering it.
+/// `want` with its ends taken [`few_ulps`] in, as a range placed by whole
+/// turns ([`wrap`]) is rounded outward: what [`covered`] and [`meets`]
+/// read a range against.
+fn inward(want: (f64, f64)) -> (f64, f64) {
+    (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
+}
+
+/// **The copies of a range along its line that a span about `near` is
+/// read against**: the range as stored and, where the axis is periodic,
+/// moved by whole turns ([`turns`]) to sit nearest `near`, and a turn
+/// either side of that.
+fn turned_copies(r: Interval, near: f64, periodic: bool) -> impl Iterator<Item = Interval> {
+    let wrapped = periodic.then(|| wrap(r, near));
+    core::iter::once(r).chain(
+        wrapped
+            .into_iter()
+            .flat_map(|w| [w + turns(-1.0), w, w + turns(1.0)]),
+    )
+}
+
+/// Whether `want` lies in the union of `ranges`' [`turned_copies`]. Its ends
+/// are taken [`inward`]: an ε concession, since an edge that truly stops
+/// that short of the side reads as covering it.
 fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
-    if want.0 > want.1 {
-        return true;
-    }
-    if ranges.iter().any(|r| r.lo() <= want.0 && want.1 <= r.hi()) {
+    let want = inward(want);
+    if want.0 >= want.1 {
         return true;
     }
     let near = geom::mid_param(want.0, want.1);
     let mut rs: Vec<(f64, f64)> = ranges
         .iter()
-        .map(|&r| if periodic { wrap(r, near) } else { r })
+        .flat_map(|&r| turned_copies(r, near, periodic))
         .map(|r| (r.lo(), r.hi()))
         .collect();
-    if periodic {
-        // A range a turn either side may cover the rest.
-        let more: Vec<(f64, f64)> = rs
-            .iter()
-            .flat_map(|&(a, b)| [(a - TURN, b - TURN), (a + TURN, b + TURN)])
-            .collect();
-        rs.extend(more);
-    }
     rs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut reach = want.0;
     for (a, b) in rs {
@@ -2076,32 +2090,26 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
             return true;
         }
     }
-    reach >= want.1
+    false
 }
 
-/// **Whether some of `ranges` reaches into the span `want`**, each moved
-/// by whole turns where the axis is periodic: an edge that meets the span
-/// only at its end, or not at all, reaches none of it. The span's ends
-/// are taken [`few_ulps`] in, as [`covered`] takes them, a range placed
-/// by whole turns being rounded outward. **That is an ε concession**:
-/// an edge that truly runs that little into the cell reads as not
-/// reaching it. A span no wider than that is reached by every range.
+/// **Whether some of `ranges` reaches into the span `want`**: some copy
+/// of one ([`turned_copies`]) overlaps it with width. An edge that meets the
+/// span only at its end, or not at all, reaches none of it. The span's
+/// ends are taken [`inward`], and **that is an ε concession** of the
+/// opposite sense to [`covered`]'s: an edge that truly runs that little
+/// into the cell reads as not reaching it. A span no wider than that is
+/// reached by every range.
 fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
+    let want = inward(want);
     if want.0 >= want.1 {
         return true;
     }
     let near = geom::mid_param(want.0, want.1);
-    let into = |r: Interval| r.lo() < want.1 && want.0 < r.hi();
-    ranges.iter().any(|&r| {
-        if into(r) || !periodic {
-            return into(r);
-        }
-        let r = wrap(r, near);
-        [-1.0, 0.0, 1.0]
-            .into_iter()
-            .any(|k| into(if k == 0.0 { r } else { r + turns(k) }))
-    })
+    ranges
+        .iter()
+        .flat_map(|&r| turned_copies(r, near, periodic))
+        .any(|r| r.lo() < want.1 && want.0 < r.hi())
 }
 
 /// One line a presentation clips its rectangle by.
@@ -2661,12 +2669,11 @@ fn placed(
     }
 }
 
-/// **Whether a cell every near line puts on its non-face side holds
-/// none of the face.** No near line crosses the cell, a line on whose
-/// face side it lies meets it only at its edges' ends ([`meets`]), and
+/// **Whether a cell no near line reaching it ([`meets`]) has on its
+/// face side holds none of the face.** No near line crosses the cell, a
+/// line on whose face side it lies meets it only at its edges' ends, and
 /// every other edge is clear of its ball, so the cell holds no boundary
-/// in its interior: it is
-/// wholly in the face or wholly out. It is out where one of the lines
+/// in its interior: it is wholly in the face or wholly out. It is out where one of the lines
 /// TOUCHES it — the cell's points beside the line are then on its
 /// non-face side — along an edge that covers the cell's whole side, so
 /// the edge, not its end, is what the cell is beside. A line apart from
@@ -2706,17 +2713,23 @@ fn vacuous(
             Side::XHi | Side::YHi => x >= lo - few_ulps(lo),
         };
         let (held, axis) = (side.axis(), side.axis().other());
-        // The edges this one's line may run on through: the face on the
-        // same side of each. Which of them are its line is the joints'.
-        let same_side: Vec<usize> = outside
-            .iter()
-            .filter(|&&(s, ..)| s == side)
-            .map(|&(.., e)| e)
-            .collect();
         touches
-            && line_ranges(b, lines, &same_side, held, Some(ei))
-                .is_some_and(|r| covered(axis.of(cell), &r, lines.periodic[axis.index()]))
+            && line_ranges(
+                b,
+                lines,
+                &same_side(side, outside.iter().map(|&(s, _, e)| (s, e))),
+                held,
+                Some(ei),
+            )
+            .is_some_and(|r| covered(axis.of(cell), &r, lines.periodic[axis.index()]))
     })
+}
+
+/// **The edges a line on `side` may run on through**: of `lines`, those
+/// with the face on the same side. Which of them are its line is the
+/// joints' ([`line_ranges`]).
+fn same_side(side: Side, lines: impl Iterator<Item = (Side, usize)>) -> Vec<usize> {
+    lines.filter(|&(s, _)| s == side).map(|(_, e)| e).collect()
 }
 
 /// **What the cover reads of a chart**: which axes are periodic, and
@@ -3074,10 +3087,14 @@ fn whole_space() -> Vec3<Interval> {
 /// - Every line is read against the CELL, never against a rectangle an
 ///   earlier line clipped, and on a periodic axis every line is placed
 ///   on the one sheet of the face's own extent the cell meets
-///   ([`sheets`]). No line's reading depends on another's, so the
-///   result does not depend on the order of [`Boundary::edges`].
-/// - A line the cell lies on the face side of bounds it there; two
-///   bounds on one side must be one line, and a low bound above a high
+///   ([`sheets`]). A line's reach reads the lines on its side through
+///   their joints ([`line_ranges`]), all of them, never the ones read
+///   before it, so the result does not depend on the order of
+///   [`Boundary::edges`].
+/// - A line the cell lies on the face side of bounds it there where its
+///   edges, run through their joints, reach into the cell's span along
+///   it ([`meets`]); past them it bounds nothing. Two bounds on one
+///   side must be one line, and a low bound above a high
 ///   one is a face that re-enters the cell (a slot), which a rectangle
 ///   does not present.
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
@@ -3240,11 +3257,7 @@ fn present_chart_in<'a>(
     for &(side, line, ei, clips_it) in &beside {
         let held = side.axis();
         let along = held.other();
-        let same: Vec<usize> = beside
-            .iter()
-            .filter(|&&(s, ..)| s == side)
-            .map(|&(_, _, e, _)| e)
-            .collect();
+        let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let reaches = line_ranges(b, lines, &same, held, Some(ei))
             .is_none_or(|r| meets(along.of((x, y)), &r, lines.periodic[along.index()]));
         if !reaches {
@@ -3285,7 +3298,7 @@ fn present_chart_in<'a>(
         let common_hi = on.iter().map(|c| c.at.hi()).fold(f64::INFINITY, f64::min);
         if common_lo > common_hi {
             let edges: Vec<usize> = on.iter().flat_map(|c| c.edges.iter().copied()).collect();
-            let joints = joints(b, Lines::of(piece.surface), &edges, side.axis());
+            let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
             if !edges.iter().all(|e| run.contains(e)) {
                 return Err(Unpresented::Local);
@@ -3426,7 +3439,7 @@ fn present_chart_in<'a>(
     // separator: `embed/corner-pieces` for a plane,
     // `work/embed/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`
     // for a face with no implicit.
-    if !piece.whole && !sides_are_the_faces(b, Lines::of(piece.surface), &merged, (x, y)) {
+    if !piece.whole && !sides_are_the_faces(b, lines, &merged, (x, y)) {
         return Err(Unpresented::Local);
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
@@ -3438,9 +3451,9 @@ fn present_chart_in<'a>(
             // run-on past a vertex ([`run_on`]), whose far bound is the
             // other line's enclosure, off the edge's span.
             let on_edges = clip.is_some_and(|c| {
-                line_ranges(b, Lines::of(piece.surface), &c.edges, held, None).is_some_and(
-                    |ranges| covered(range, &ranges, periodic(piece.surface, held.other())),
-                )
+                line_ranges(b, lines, &c.edges, held, None).is_some_and(|ranges| {
+                    covered(range, &ranges, periodic(piece.surface, held.other()))
+                })
             });
             match clip.map(|c| c.edges.as_slice()) {
                 Some(&[e]) => {
