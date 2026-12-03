@@ -527,3 +527,17 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **MINOR-1:** every fixture line is a point, so no row pins which bound is used.
 - **Class (logged):** any check made over `cell` where R may be widened past it. The lane sweeps it, re-argues `wall_within`'s relaxed rule without the premise, and fixes or files each site.
 - **Next:** the fix pass, sent to the lane. The same reviewer does the delta review.
+
+## 2026-12-03 17:35Z: tied-vertex's delta review approves (EMBEDCORNER orchestrator)
+
+- **Delta review of PR 8097** (`8b3d551c95`; `review/tied-vertex-delta.md`, `495ca854d6`): APPROVE.
+  - Every old probe now refuses, typed. There is no silent pass beyond `settle`.
+  - Two lines along one ray always overlap, so the census owes a record.
+  - Fail-closed detection, the escalated normal and the one-ulp mutants are all pinned.
+  - The roster escape is honest: the census reads all four literal names.
+  - The sweep reproduces at 2947/2947, and CI is red only on main's rows.
+- **MINOR-1, demonstrated:** the both-bounds guard is unpinned, because every band-edge row has inf == sup. The reviewer's row `d4` (inf < sup) becomes a suite row.
+- **Notes:**
+  - A horn's kept `kappa_rel` holds only its in-plane part. This matters to the tangent-contact arm, which reads it: the lane keeps the full vector or files a row and points the arm row at it.
+  - Opposed lines on a sub-band arm pass under `Coincident`, so the name lies.
+- **Next:** the lane does these fixes, unparks the arm row and the interim row on its branch, and closes the unit row. It lands on the orchestrator's read.
