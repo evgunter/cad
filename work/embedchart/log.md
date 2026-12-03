@@ -327,3 +327,9 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - Torus-wall-corner (PR 8053) merged at e56629d451: CI red only on main's `ruled_region_rows` row; `corrupt input` green this run (its earlier red was a varying fuzz seed that reproduces on main, filed on CHARTTAIL). The body rows' 73 s / 84 s comes from 8050 reading the spiric on the plane; filed by the lane. Row closed; lane told to stop.
 - Fold-back reviewers both running. Sphere-corner base census building (head: 5 fails, 22 timeouts, to compare). Node-corner fix pass on its mutant sweep. Sphere-split-cost comparing census verdicts.
 - 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `the-endpoint-census-reads-injectives-count-moved-to-259-and-103` (P1). The census line for topo `injective.rs` is pinned at 259/103; each further move of that file reds the census again.
+
+## 2026-12-03 08:45Z
+
+- Torus lane archived after its final report. It filed `the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric` (P2): since PR 8050 the lens and pierced-ring body rows run 73 s / 84 s against 7 s / 1 s. That is the second cost regression traced to 8050, beside the off-axis sphere's 247 splits; read the two together when sphere-split-cost reports.
+- Fold-back implementer archived; its gate's five reds are all main's and filed (cone frame census, nappes 1e-12, prism corner 1e-12, impeller digest, tess-lint baseline). Fold-back reviewers running mutants: A reports M2–M4 surviving the unit rows, B M1 and M4 of 15.
+- Sphere-corner re-running `sphere_face_flips` at a fixed seed after a killed build. Node-corner fix pass on its mutant sweep. Sphere-split-cost re-running its after-tour (OOM-killed).
