@@ -1919,3 +1919,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Other items:** a missing stretch is a typed fault; the sliver doc is added; the grazing hold is measured as the walk's budget.
   - **Round 3** sent to both reviewers concurrently.
 - 2026-12-03 00:35Z — **A crossed message:** the lane reported the duplicate GREEN row handled (head `04d4122c`) before it read fix pass 2. I pointed it at fix pass 2.
+- 2026-12-03 01:57Z — **PR 8039 round 3, R2** (Opus, @ `3c10c894`, evidence `splice/review-8039-a3f1-r3` @ `99b19a8f`): **APPROVE**, 0/0/3.
+  - **MAJOR-A:** CONFIRMED-FIXED, DEMONSTRATED. Mutants M7 and M11 are killed.
+  - **The hug-and-bulge argument:** R2 probed 360 cases and found no counterexample.
+  - **NOTEs:**
+    - M12 (`Unproved` read as `Vertex`) survives. It is unreachable at f64, and no Interval joined-root row exists.
+    - At Interval, `proved_order` can leave an inversion, which is grouped or skipped.
+    - M13 and M10 survive, as a placement preference and a near-vacuous guard respectively.
+  - Waiting on R1.
