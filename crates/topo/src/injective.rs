@@ -5222,13 +5222,11 @@ impl OnSphere {
 
     /// Its derivative on `axis` over `t`, enclosed: `(x·y′ − y·x′)/ρ²`
     /// on the azimuth, `(z′·ρ² − z·(x·x′ + y·y′))/(ρ·(ρ² + z²))` on the
-    /// latitude; unbounded where `ρ` is not certified above zero.
+    /// latitude. Unbounded where `ρ` reaches zero, where neither is a
+    /// derivative: interval division by a range holding zero is.
     fn rate(&self, axis: Axis, t: Interval) -> Interval {
         let ([x, y, z], [dx, dy, dz]) = self.jet(t);
         let rho2 = x.powi(2) + y.powi(2);
-        if !(rho2.is_certified() && rho2.lo() > 0.0) {
-            return whole_line();
-        }
         match axis {
             Axis::U => (x * dy - y * dx) / rho2,
             Axis::V => (dz * rho2 - z * (x * dx + y * dy)) / (rho2.sqrt() * (rho2 + z.powi(2))),
@@ -28514,10 +28512,10 @@ mod posed_rows {
     /// chart's axis** ([`OnSphere::rate`]): the great circle `x = 0`
     /// through both poles, over a range across the north pole, where its
     /// azimuth jumps by half a turn and its latitude turns back. The
-    /// quotient forms are the derivatives only off the axis: there the
-    /// azimuth's numerator is exactly zero (`x ≡ 0`), so unguarded it
-    /// reads the rate `[0, 0]`, an azimuth constant across a jump of `π`.
-    /// Red if a rate is read where `ρ` is not certified above zero.
+    /// quotient forms are the derivatives only off the axis, and over a
+    /// range reaching it interval division reads them unbounded, even
+    /// where the azimuth's numerator is exactly zero (`x ≡ 0` here). Red if
+    /// a rate is read there, a jump of `π` read as an azimuth constant.
     #[test]
     fn a_sphere_circles_rate_is_unbounded_over_a_range_reaching_the_axis() {
         use core::f64::consts::FRAC_PI_2;

@@ -47,7 +47,22 @@ goes; the reading (`Reading::Line`, the pole guard, `unread_corner`) is
 unchanged by that.
 
 The lune hollow holds at 0, 0.4 and −0.3, at both scalars, in the
-program's five poses (`a_lunes_hollow_holds_across_its_seam_in_five_poses`);
-its `Interval` shell, refused at `Departure` on main, now builds
-(EMBEDCORNER's `a-lunes-cavity-refuses-its-shell-at-interval`, evidence
-added there).
+program's five poses
+(`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`, one
+row with main's after PR 7974; its history is on EMBEDCORNER's
+`a-lunes-cavity-refuses-its-shell-at-interval`).
+
+## Review fixes (2026-12-03)
+
+Both reviewers APPROVE-WITH-FIXES, no false certificate. The fix pass
+merges main, lands the meridian arm's soundness row
+(`a_spheres_meridian_corner_is_read_where_convex_and_never_where_reflex`)
+and the turn shift's
+(`a_spheres_parallel_corner_is_read_across_the_azimuths_cut`), pins the
+rate's axis guard, deletes `chart_regular`'s width test (the one caller's
+`wraps` bars every width it did), reads the enclosure against
+`point_eval` and central differences on a far, turned sphere, gives the
+unread corner one predicate (`corner_read`) and the pole one constant
+(`pole_latitude`), and marks `OnSphere` interim at its code site. The
+image's home is unchanged: whichever of PR 8049 and PR 8050 lands second
+replaces `OnSphere` with the lifted row.
