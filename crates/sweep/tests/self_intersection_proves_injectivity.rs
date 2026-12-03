@@ -43,8 +43,8 @@
 //! - a two-arc lune's hollow holds, its cavity's sphere read beside its
 //!   caps' circles in the caps' poses, turned six ways, moved at random,
 //!   and hollowed after a turn; balls crossing or touching its posed
-//!   sphere read `Violated` and balls clear of it hold; with its seam off
-//!   the equator it refuses across the seam.
+//!   sphere read `Violated` and balls clear of it hold; with its seam on
+//!   the equator or off it, it holds across the seam at both scalars.
 //!
 //! Every row builds its body twice, by the same generic builders: at
 //! `f64`, whose verdict and receipt the row pins, and at `Interval`, the
@@ -1144,6 +1144,22 @@ fn footballs_through_one_another_never_read_embedded() {
 /// a sheet's window falls short of its apexes by more than that.
 #[test]
 fn footballs_crossing_beside_an_apex_never_read_embedded() {
+    // Pinned red at 1e-6: one crossing's walk runs out of cell pairs
+    // (`work/embedwalk/footballs-crossing-beside-an-apex-run-out-of-cell-pairs-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "footballs crossing beside an apex",
+        &[
+            "footballs of R = -0.9 and -0.5 moved 1.3019022789855246 read their crossing at f64",
+            "Refused(Budget { stop: Pairs { max_cell_pairs: 1024 }",
+        ],
+        footballs_crossing_beside_an_apex_never_read_embedded_row,
+    );
+}
+
+/// The row [`footballs_crossing_beside_an_apex_never_read_embedded`] runs, under its pin.
+fn footballs_crossing_beside_an_apex_never_read_embedded_row() {
     let h = |big: f64| ((1.0 - big) * (1.0 + big)).sqrt();
     for (first, copy, short) in [(-0.5, -0.5, 1e-3), (-0.5, -0.9, 1e-3), (-0.9, -0.5, 1e-5)] {
         let by = (h(first) + h(copy)) * (1.0 - short);
@@ -1958,27 +1974,36 @@ fn a_two_arc_lune_holds_at_both_scalars() {
 }
 
 /// **The two-arc lune's hollow holds at both scalars, in every
-/// placement**: as built, turned about a generic axis, a hundred units
-/// out, and mirrored across a generic plane, the hollow assembled at
-/// construction state ([`two_arc_lune_hollow`]), each placement moved
-/// as a body. At `Interval` the shell's
-/// own certificate once refused the cavity at `Departure`: a cap, stuck
-/// at one pole of its lens, against a cavity sphere half stuck at the
-/// other, each in a cell holding both. The two are stuck at different
-/// vertices, so the pair is split, and a cell pair at either pole is
-/// certified by the stuck face's carrier over the other face presented
-/// there (the sphere's over the cap read through its corner, its zero
-/// the shared circle; the cap's plane over the sphere half presented
-/// along the shared circle).
+/// placement, its seam on or off the equator**: the hollow assembled at
+/// construction state ([`two_arc_lune_hollow`]), split at the latitudes
+/// 0, 0.4 and −0.3 and hollowed by 0.05, asked as built (its radius 0.3,
+/// shell 0.05 and off-equator latitudes already off the dyadic grid),
+/// turned about a generic axis, a hundred units out, moved by a
+/// non-dyadic offset and mirrored across a generic plane, each placement
+/// moved as a body.
+///
+/// On the equator, at `Interval`, a cap stuck at one pole of its lens
+/// meets a cavity sphere half stuck at the other, each in a cell holding
+/// both: the pair is split, and a cell pair at either pole is certified
+/// by the stuck face's carrier over the other face presented there. Off
+/// the equator the seam is a small circle, a parallel of the stored chart
+/// and a meridian of neither cap's pose; at each end it meets a cavity
+/// cap's circle, a parallel of that cap's pose alone. The stored chart
+/// reads such a corner by the seam's parallel, the cap's circle read off
+/// its carrier by the chart's own inverse and decided to leave the
+/// parallel onto the face's side.
 ///
 /// Red if two parts stuck at different vertices are refused without a
-/// split: the `Interval` shell then refuses `CavityUncertified`.
+/// split (the `Interval` shell's own certificate then refuses
+/// `CavityUncertified`), or, off the equator, if the seam's corner is
+/// read by no chart (the cavity's two sphere halves then refuse
+/// `Departure` across the seam).
 #[test]
 fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
-    fn placed<T: Scalar + geom_core::Certifies>(scalar: &str) {
-        let hollow = two_arc_lune_hollow::<T>(0.0, 0.05);
+    fn placed<T: Scalar + geom_core::Certifies>(phi: f64, scalar: &str) {
+        let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
         let moved = |m: &Affine3<f64>| {
             let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
             topo::transform_rigid(&hollow, &rigid).expect("the hollow moves")
@@ -1989,6 +2014,11 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
             0.7,
         ));
         let out = moved(&Affine3::translation(Vec3::new(60.0, -70.0, 40.0)));
+        let off_grid = moved(&Affine3::translation(Vec3::new(
+            1.0 / 3.0,
+            -1.0 / 7.0,
+            1.0 / 11.0,
+        )));
         let mirrored = mirrored_across(
             &hollow,
             [0.2, 0.1, -0.3],
@@ -1998,63 +2028,21 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
             ("as built", hollow),
             ("turned", turned),
             ("a hundred units out", out),
+            ("moved off the dyadic grid", off_grid),
             ("mirrored", mirrored),
         ] {
             let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
             assert!(
                 matches!(report.verdict, Embedding::Embedded),
-                "the hollow {pose} at {scalar}: embedded: {:?} {:?}",
+                "the hollow split at {phi}, {pose}, at {scalar}: embedded: {:?} {:?}",
                 report.verdict,
                 report.receipt
             );
         }
     }
-    placed::<f64>("f64");
-    placed::<Interval>("Interval");
-}
-
-/// **The lune's hollow with its seam off the equator refuses across the
-/// seam**: [`two_arc_lune`] split at the latitudes 0.4 and −0.3, then
-/// hollowed by 0.05. The seam is a small circle, a parallel of the
-/// stored chart and a meridian of neither cap's pose; where it meets a
-/// cavity cap's circle, a parallel of that cap's pose alone, no chart
-/// reads the corner, and the cavity's two sphere halves refuse
-/// `Departure` across the seam. Measured: about 2,700 splits and 9 cells
-/// refused, 3 s, at either latitude. The hollow's `Interval` twin,
-/// assembled at construction state as the `f64` one is, refuses at the
-/// same arm across a seam.
-/// Red if the corner is read (the row then holds and is to be re-pinned)
-/// or the refusal moves to another arm or off the seam.
-#[test]
-fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
-    fn across_the_seam<T: Scalar>(phi: f64, scalar: &str) {
-        let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
-        let seams: Vec<topo::EdgeKey> = hollow
-            .edges()
-            .filter(|&(ek, _)| {
-                topo::edge_faces(&hollow, ek)
-                    .iter()
-                    .all(|&f| matches!(hollow.face_surface(f), Ok(Surface::Sphere { .. })))
-            })
-            .map(|(ek, _)| ek)
-            .collect();
-        let report = injective(&hollow, None, BUDGET);
-        assert!(
-            matches!(
-                report.verdict,
-                BoundVerdict::Refused(EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    shared: SharedCell::Edge(e),
-                    ..
-                }) if seams.contains(&e)
-            ),
-            "split at {phi}, {scalar}: Departure across a seam of two sphere halves: {:?}",
-            report.verdict
-        );
-    }
-    for phi in [0.4, -0.3] {
-        across_the_seam::<f64>(phi, "f64");
-        across_the_seam::<Interval>(phi, "Interval");
+    for phi in [0.0, 0.4, -0.3] {
+        placed::<f64>(phi, "f64");
+        placed::<Interval>(phi, "Interval");
     }
 }
 
@@ -6868,15 +6856,115 @@ fn a_four_arc_barrel_holds_at_f64_and_refuses_at_its_walls_seam_at_interval_in_e
         walls("Uncertified Departure cylinder x cylinder across an edge"),
         true,
     );
+    let depth =
+        "Refused Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(4v1) }";
     ask::<Interval>(
         &mut wrong,
         "the barrel off the grid at Interval",
         barrel_at(0.3, 0.13, 0.5 + third),
-        walls(
-            "Refused Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(3v1), b: FaceKey(4v1) }",
-        ),
+        [
+            depth,
+            "Uncertified Departure cylinder x cylinder across an edge",
+            "Embedded",
+            depth,
+        ],
         true,
     );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A hole a millimetre short of a fillet strip, filleted all round,
+/// is embedded where it stands, on non-dyadic coordinates and turned.**
+/// The plate of `band_mixed_rim_shared_supports`'s holes beside a
+/// corner, its hole of radius `0.05` at `(0.849, 0.25)`: the top plane's
+/// trim circle about the hole passes `1e-3` from the line the plane
+/// shares with the outline's fillet cylinder, so a plane cell at that
+/// line still holds the arc, while the cylinder is presented. The plane
+/// is then either unpresented (`Local`) or read by the arc with the
+/// shared line beside it, which names no zero and so is parted by no
+/// separator. Red if the walk halves the cylinder as often as the plane
+/// in either case: the plane then reaches the depth floor holding the
+/// arc, and the pair refuses on the plane against the cylinder.
+///
+/// Held at `f64` in the four rigid poses at every ε, and at `Interval`
+/// as built and off the grid at the default ε. The plane against the
+/// cylinder reaches the depth floor at `Interval` turned (and as built
+/// at `1e-6`): the pair's depth is both cells' halvings together, and
+/// the `f64` holds are decided at depth 39 and 40
+/// (`work/embedsmooth/the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor.md`).
+/// The mirror image, its rows completed, is refused by tier 3's battery
+/// (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`),
+/// and is pinned there.
+#[test]
+fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
+    use crate::band_closed_mixed_chain_shapes::{every_edge, holed_plate};
+    use geom_core::{Affine3, Vec3};
+    fn row<T: Scalar + geom_core::Certifies>(
+        wrong: &mut Vec<String>,
+        scalar: &str,
+        interval: bool,
+    ) {
+        let (_, plate) = holed_plate::<T>((0.849, 0.25), 0.05);
+        let what = format!("the plate holed at 0.849 at {scalar}");
+        let Some(body) = rounded(&what, &plate, &every_edge(&plate), 0.05) else {
+            return;
+        };
+        let turned = moved(&body, &generic_turn());
+        let out = moved(&turned, &Affine3::translation(Vec3::new(100.0, 0.0, 0.0)));
+        let off = moved(
+            &body,
+            &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
+        );
+        let fine = tol().eps() <= geom_core::tolerance::DEFAULT_EPS;
+        for (pose, posed, holds) in [
+            ("as built", body.clone().into_body(), !interval || fine),
+            ("non-dyadic", off.into_body(), !interval || fine),
+            ("turned", turned.into_body(), !interval),
+            ("turned and 100 out", out.into_body(), !interval),
+        ] {
+            let report = embedding(&posed);
+            println!("[split-arm] {what}, {pose}: {report:?}");
+            // The refusing legs, at the floor on the top plane against the
+            // strip's cylinder across their line, read off this pose's
+            // own faces.
+            let got = format!("{:?}", report.verdict);
+            let pin = if holds {
+                "Embedded".to_string()
+            } else {
+                let face = |k: &str| {
+                    posed
+                        .faces()
+                        .map(|(f, _)| f)
+                        .find(|f| format!("{f:?}") == format!("FaceKey({k})"))
+                        .unwrap_or_else(|| panic!("{what}, {pose}: no face {k}"))
+                };
+                let (a, b) = (face("1v1"), face("33v1"));
+                assert_eq!(
+                    [kind(&posed, a), kind(&posed, b)],
+                    ["plane", "cylinder"],
+                    "{what}, {pose}: the plane and the strip's cylinder"
+                );
+                format!(
+                    "Refused(Budget {{ stop: Depth {{ max_cell_depth: {DEFAULT_MAX_CELL_DEPTH} }}, a: {a:?}, b: {b:?} }})"
+                )
+            };
+            if got != pin {
+                wrong.push(format!("{what}, {pose}: {pin}, got {report:?}"));
+            }
+        }
+        let mirrored = mirrored_generically(&body);
+        let first = match topo::geometric(&mirrored, tol()) {
+            Ok(_) => panic!("{what}, mirrored: tier 3 passes it; ask it"),
+            Err(findings) => format!("{:?}", findings.first()),
+        };
+        println!("[split-arm] {what}, mirrored: tier 3 refuses, {first}");
+        if !(first.contains("EdgeCertification") && first.contains("FidelityU")) {
+            wrong.push(format!("{what}, mirrored: tier 3's FidelityU, got {first}"));
+        }
+    }
+    let mut wrong = Vec::new();
+    row::<f64>(&mut wrong, "f64", false);
+    row::<Interval>(&mut wrong, "Interval", true);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -7562,6 +7650,22 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 /// refusal as the embedding question does.
 #[test]
 fn a_metric_bound_reads_a_violation_past_a_refusal() {
+    // Pinned red at 1e-12: the walk meets no refusal on this body there
+    // (`work/embedwalk/a-metric-bound-meets-no-refusal-on-its-body-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "a metric bound past a refusal",
+        &[
+            "a refusal is met, and the walk ends after the violation",
+            "refused: 0",
+        ],
+        a_metric_bound_reads_a_violation_past_a_refusal_row,
+    );
+}
+
+/// The row [`a_metric_bound_reads_a_violation_past_a_refusal`] runs, under its pin.
+fn a_metric_bound_reads_a_violation_past_a_refusal_row() {
     fn at<T: Scalar>() -> String {
         use sweep::test_support::{brick, finished};
         let mut plate = void_touching_plate::<T>().into_body();
@@ -9489,6 +9593,22 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
 /// measured with the refusal taken out).
 #[test]
 fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
+    // Pinned red at 1e-12: the mirrored wall cut refuses uncertified at
+    // `Interval`
+    // (`work/lathe/a-split-cones-mirrored-wall-cut-refuses-uncertified-at-interval-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "a split cone's wall pair",
+        &[
+            "the wall cut on the grid Mirrored at Interval: embedded: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(6v1), shared: Edge(EdgeKey(7v3)), arm: Departure })",
+        ],
+        a_split_cone_refuses_on_a_pair_holding_its_wall_row,
+    );
+}
+
+/// The row [`a_split_cone_refuses_on_a_pair_holding_its_wall`] runs, under its pin.
+fn a_split_cone_refuses_on_a_pair_holding_its_wall_row() {
     use topo::clearance::Embedding;
     /// More splits than the walk makes before it first asks the stuck
     /// pair (3 measured), far fewer than a walk to the depth floor.

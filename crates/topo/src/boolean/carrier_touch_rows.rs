@@ -43,7 +43,7 @@ fn clusters(
         speed,
         bend,
         rho,
-        floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()),
+        floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width()),
         ends: vec![carrier.eval(span.0), carrier.eval(span.1)],
         band,
     };

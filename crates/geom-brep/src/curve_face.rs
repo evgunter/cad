@@ -475,7 +475,7 @@ pub fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
 /// parameter, at its least speed. The one widening a window takes, so a
 /// run past it by a gap in the zero band misses every meeting it holds.
 pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
-    T::from_f64(band.escalate()) / span.speeds().0.get()
+    band.escalate_width().at::<T>() / span.speeds().0.get()
 }
 
 /// **Where a window meets the span** (W3), the one reading of it: each

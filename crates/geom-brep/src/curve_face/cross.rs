@@ -389,7 +389,15 @@ impl<T: Real> Place<T> {
     /// - `std::panic::panic_any` carrying the `T`, caught by the caller's
     ///   `catch_unwind`;
     /// - a number read out as an `f64` and entered again as a constant
-    ///   (`Real::from_f64`), which the from-f64 gate holds at every site.
+    ///   (`Real::from_f64`), which the from-f64 gate holds at every site;
+    /// - more generally, bits or text read out through a selection (a
+    ///   `usize` holding `to_bits`, or a `&'static str` such as a
+    ///   `Box::leak` of a formatted string) and handed to a concrete
+    ///   constructor outside (`Dual64::new(value, tangent)`), which rebuilds
+    ///   the whole iterate, its tangent included, in one call. A
+    ///   selection's type cannot tell a count from an encoding, so this is
+    ///   held by convention alone: no reader encodes a scalar in what it
+    ///   answers.
     pub fn decide<R: Selection>(&self, read: impl FnOnce(T, Point3<T>) -> R + Copy) -> R {
         match *self {
             Self::Solved { t, point } => read(t, point),
