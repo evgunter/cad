@@ -24044,6 +24044,283 @@ mod posed_rows {
             "to the south pole"
         );
     }
+
+    // ---- REVIEW-A PROBES (not for merge) ----
+
+    /// A sphere far off and turned: centre (100.3, −57.1, 33.7), radius
+    /// 2.7, axis (2,3,6)/7, seam (3,−6,2)/7.
+    fn far_sphere() -> (Surface<Interval>, [f64; 3], [[f64; 3]; 3], f64) {
+        let o = [100.3, -57.1, 33.7];
+        let ax = [2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0];
+        let ur = [3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0];
+        let vr = [
+            ax[1] * ur[2] - ax[2] * ur[1],
+            ax[2] * ur[0] - ax[0] * ur[2],
+            ax[0] * ur[1] - ax[1] * ur[0],
+        ];
+        let s = Surface::Sphere {
+            frame: geom::Frame::new(pt(o[0], o[1], o[2]), v3(ax[0], ax[1], ax[2]), v3(ur[0], ur[1], ur[2])),
+            radius: geom::Radius::fixture(iv0(2.7), geom_core::Tol::witness()),
+        };
+        (s, o, [ur, vr, ax], 2.7)
+    }
+
+    /// Enclosure of the image and its rates over ranges, checked against
+    /// the chart's own `point_eval` too (the convention), on `surface`.
+    fn enclosure_check(
+        surface: &Surface<Interval>,
+        o: [f64; 3],
+        e: [[f64; 3]; 3],
+        rim: &Rim,
+        widths: &[f64],
+        t_vertex: f64,
+    ) -> (usize, usize) {
+        let Some(ChartCurve::Sphere(image)) = sphere_image(surface, rim, t_vertex) else {
+            panic!("a circle on a sphere has an image")
+        };
+        let carrier = &rim.arc.as_ref().unwrap().0;
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let angles = |t: f64| {
+            let p = carrier.eval(at(t));
+            let w = [mid(p.x) - o[0], mid(p.y) - o[1], mid(p.z) - o[2]];
+            let (x, y, z) = (dot(w, e[0]), dot(w, e[1]), dot(w, e[2]));
+            ([y.atan2(x), z.atan2((x * x + y * y).sqrt())], [mid(p.x), mid(p.y), mid(p.z)])
+        };
+        // Rates by a central difference, independent of the closed form.
+        let chart = |t: f64| {
+            let (a, p) = angles(t);
+            let h = 1e-6;
+            let (ap, _) = angles(t + h);
+            let (am, _) = angles(t - h);
+            let wrap = |d: f64| d - TURN * (d / TURN).round();
+            (
+                a,
+                [wrap(ap[0] - am[0]) / (2.0 * h), (ap[1] - am[1]) / (2.0 * h)],
+                p,
+            )
+        };
+        let holds = |e: Interval, x: f64, tol: f64| e.lo() - tol <= x && x <= e.hi() + tol;
+        let (mut checked, mut unbounded) = (0, 0);
+        for &width in widths {
+            let mut lo = -0.05;
+            while lo < TURN {
+                let t = Interval::from_bounds(lo, lo + width);
+                let (u, v) = (image.on(Axis::U, t), image.on(Axis::V, t));
+                if !u.is_certified() || u.hi() - u.lo() > 10.0 || v.hi() - v.lo() > 10.0 {
+                    unbounded += 1;
+                }
+                for k in 0..=8 {
+                    let tk = lo + width * f64::from(k) / 8.0;
+                    let ([cu, cv], rate, p) = chart(tk);
+                    // The convention: the chart's own point at (cu, cv).
+                    let q = surface.point_eval(cu, cv);
+                    let gap = ((mid(q.x) - p[0]).powi(2)
+                        + (mid(q.y) - p[1]).powi(2)
+                        + (mid(q.z) - p[2]).powi(2))
+                    .sqrt();
+                    assert!(gap < 1e-9, "chart convention at {tk}: gap {gap}");
+                    let turned = cu + TURN * ((mid(u) - cu) / TURN).round();
+                    let tol = 1e-12;
+                    if u.hi() - u.lo() < 10.0 {
+                        assert!(holds(u, turned, tol), "azimuth at {tk}: {cu} in {u:?}");
+                    }
+                    assert!(holds(v, cv, tol), "latitude at {tk}: {cv} in {v:?}");
+                    for (axis, r) in [(Axis::U, rate[0]), (Axis::V, rate[1])] {
+                        let e = image.rate(axis, t);
+                        if cv.abs() < 1.5 && r.is_finite() && e.hi() - e.lo() < 1e6 {
+                            let rt = 1e-5 * r.abs().max(1.0);
+                            assert!(holds(e, r, rt), "{axis:?} rate at {tk}: {r} in {e:?}");
+                        }
+                    }
+                    checked += 1;
+                }
+                lo += if width < 1e-4 { 0.0137 } else { width * 7.3 };
+            }
+        }
+        (checked, unbounded)
+    }
+
+    #[test]
+    fn review_a_far_turned_sphere_circle_image_encloses() {
+        let (s, o, e, r) = far_sphere();
+        let m = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
+        let rim = circle_rim(
+            1,
+            [1, 2],
+            (
+                pt(o[0] + 0.6 * r * m[0], o[1] + 0.6 * r * m[1], o[2] + 0.6 * r * m[2]),
+                v3(m[0], m[1], m[2]),
+                v3(2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0),
+                0.8 * r,
+            ),
+            (0.0, TURN),
+            curve_use(true, (0.0, 0.0), (0.0, 0.0)),
+        );
+        let (n, unb) = enclosure_check(&s, o, e, &rim, &[0.3, 1e-3, 1e-7], 2.0);
+        eprintln!("REVIEW-A far/turned: {n} samples, {unb} ranges unbounded");
+    }
+
+    /// A great circle tilted 1e-7 off the frame's poles: passes within
+    /// ~2.7e-7 of each pole.
+    #[test]
+    fn review_a_circle_near_a_pole_encloses() {
+        let (s, o, e, r) = far_sphere();
+        let (ur, ax) = (e[0], e[2]);
+        let d = 1e-7;
+        let raw = [ur[0] + d * ax[0], ur[1] + d * ax[1], ur[2] + d * ax[2]];
+        let l = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).sqrt();
+        let m = raw.map(|c| c / l);
+        // A seam square to m: v_ref of the frame is square to both.
+        let seam = e[1];
+        let rim = circle_rim(
+            1,
+            [1, 2],
+            (pt(o[0], o[1], o[2]), v3(m[0], m[1], m[2]), v3(seam[0], seam[1], seam[2]), r),
+            (0.0, TURN),
+            curve_use(true, (0.0, 0.0), (0.0, 0.0)),
+        );
+        let (n, unb) = enclosure_check(&s, o, e, &rim, &[0.3, 1e-3, 1e-8], 0.3);
+        eprintln!("REVIEW-A near pole: {n} samples, {unb} ranges unbounded");
+    }
+
+    /// **A meridian shared against a circle leaving the vertex**: the
+    /// face from `P` (latitude 0.6 on the meridian `u = 0`) down the
+    /// meridian to `V = (1, 0, 0)`, then along the circle `o` from `V`
+    /// to `Q`, then a great circle back to `P`. `dir` is the circle's
+    /// tangent at V. Returns the boundary.
+    fn meridian_corner(axis: [f64; 3], radius: f64, centre: [f64; 3], span: f64) -> Boundary {
+        let lat = 0.6_f64;
+        let p = [lat.cos(), 0.0, lat.sin()];
+        // The circle: centre, axis, seam toward V from centre.
+        let seam = {
+            let w = [1.0 - centre[0], -centre[1], -centre[2]];
+            let l = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+            w.map(|c| c / l)
+        };
+        let cross = |a: [f64; 3], b: [f64; 3]| {
+            [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        };
+        let bin = cross(axis, seam);
+        let q = core::array::from_fn::<f64, 3, _>(|i| {
+            centre[i] + radius * (span.cos() * seam[i] + span.sin() * bin[i])
+        });
+        let lonlat = |w: [f64; 3]| (w[1].atan2(w[0]), w[2].atan2((w[0] * w[0] + w[1] * w[1]).sqrt()));
+        let (qu, qv) = lonlat(q);
+        // The great circle Q → P.
+        let n = {
+            let c = cross(q, p);
+            let l = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+            c.map(|x| x / l)
+        };
+        let ang = {
+            let d = q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
+            d.clamp(-1.0, 1.0).acos()
+        };
+        Boundary {
+            sense: true,
+            edges: vec![
+                circle_rim(
+                    1,
+                    [2, 1],
+                    (pt(0.0, 0.0, 0.0), v3(0.0, -1.0, 0.0), v3(1.0, 0.0, 0.0), 1.0),
+                    (0.0, lat),
+                    Use {
+                        iso: Some(Iso {
+                            held: Axis::U,
+                            at: iv0(0.0),
+                            full: false,
+                        }),
+                        ..curve_use(false, (0.0, 0.0), (0.0, lat))
+                    },
+                ),
+                circle_rim(
+                    2,
+                    [2, 3],
+                    (
+                        pt(centre[0], centre[1], centre[2]),
+                        v3(axis[0], axis[1], axis[2]),
+                        v3(seam[0], seam[1], seam[2]),
+                        radius,
+                    ),
+                    (0.0, span),
+                    curve_use(true, (0.0, 0.0), (qu, qv)),
+                ),
+                circle_rim(
+                    3,
+                    [3, 1],
+                    (pt(0.0, 0.0, 0.0), v3(n[0], n[1], n[2]), v3(q[0], q[1], q[2]), 1.0),
+                    (0.0, ang),
+                    curve_use(true, (qu, qv), (0.0, lat)),
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), pt(p[0], p[1], p[2])),
+                (vertex(2), pt(1.0, 0.0, 0.0)),
+                (vertex(3), pt(q[0], q[1], q[2])),
+            ]),
+            extent: Some([(qu.min(0.0) - 0.1, qu.max(0.0) + 0.1), (qv.min(0.0) - 0.1, lat + 0.1)]),
+            outer: None,
+        }
+    }
+
+    fn meridian_verdicts(b: &Boundary) -> Vec<String> {
+        let s = sphere();
+        let mut out = Vec::new();
+        for cell in [
+            ((-0.02, 0.03), (-0.02, 0.03)),
+            ((-0.004, 0.002), (-0.003, 0.002)),
+            ((0.0, 0.01), (0.0, 0.01)),
+            ((-0.01, 0.0), (-0.01, 0.0)),
+            ((-1e-4, 1e-4), (-1e-4, 1e-4)),
+        ] {
+            out.push(format!("{cell:?} -> {:?}", posed(&s, b, cell, (&[0], &[vertex(2)]))));
+        }
+        out
+    }
+
+    /// The great circle through V with axis (0, 0.6, 0.8) leaves V along
+    /// ±(0, 0.8, −0.6): with axis +, eastward and down (u > 0); with the
+    /// axis negated, westward and up (u < 0).
+    #[test]
+    fn review_a_meridian_corner_convex_and_reflex() {
+        // Loop: P → V down the meridian (arriving southward), then out.
+        // The face lies on the left about the outward normal x: +y, u > 0.
+        let convex = meridian_corner([0.0, 0.6, 0.8], 1.0, [0.0, 0.0, 0.0], 0.8);
+        let reflex = meridian_corner([0.0, -0.6, -0.8], 1.0, [0.0, 0.0, 0.0], 0.8);
+        for (name, b) in [("convex", &convex), ("reflex", &reflex)] {
+            for line in meridian_verdicts(b) {
+                eprintln!("REVIEW-A meridian {name}: {line}");
+            }
+        }
+        for line in meridian_verdicts(&reflex) {
+            assert!(!line.contains("Ok("), "reflex presented: {line}");
+        }
+    }
+
+    /// A small circle tangent to the meridian at V: plane normal
+    /// (cos a, sin a, 0), centre cos a·n, radius sin a, leaving V along
+    /// ±z, lying at u ≥ 0 (axis toward −y·… chosen so t > 0 goes down or up).
+    #[test]
+    fn review_a_meridian_tangent_circle() {
+        let a = 0.5_f64;
+        // side +1: the circle at u >= 0 (the face's side); -1: at u <= 0.
+        for side in [1.0, -1.0] {
+            let n = [a.cos(), side * a.sin(), 0.0];
+            let c = n.map(|x| x * a.cos());
+            for (dir, axis) in [("A", n), ("B", n.map(|x| -x))] {
+                let b = meridian_corner(axis, a.sin(), c, 1.2);
+                let vs = meridian_verdicts(&b);
+                for line in &vs {
+                    eprintln!("REVIEW-A tangent side {side} dir {dir}: {line}");
+                }
+                if side < 0.0 {
+                    for line in &vs {
+                        assert!(!line.contains("Ok("), "non-face-side tangent presented: {line}");
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
