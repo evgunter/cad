@@ -391,3 +391,5 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 16:22Z check-in. both-shared (PR 8129, c217376c9a) fixing a lint failure in CI before reporting; vertex-curves running mutants; 8073 fold-back census still running, still to merge main. 8097 moved (7793458ea3), open.
 
 - 2026-12-03 16:54Z check-in. 8073 fold-back merged main (8108 and EMBEDCORNER's 8075), head 199c6e2d95, mergeable; tracing a fold-back refusal at E1 that the merge brought. both-shared (8129) merging main before fixing two red rows. vertex-curves: mutants done, census compare running. 8097 open.
+
+- 2026-12-03 17:26Z check-in. 8073 fold-back: CI on 199c6e2d95 pending, sphere census 14/44. both-shared (8129, b40d1120c9) re-pinning the cut rows after its main merge. vertex-curves: 337 injective rows pass, tour and body rows running; no PR yet. 8097 open.
