@@ -18383,6 +18383,193 @@ mod presentation_rows {
         assert_eq!(read, Err(Unpresented::Local), "the corner is not presented");
     }
 
+    // ---- review-B probes (EMBEDCHART fold-back) ----
+
+    /// [`spline_corner`] with the curve's parameter reversed: the Bézier
+    /// on `ctrl` reversed, so `(1, 0)` (vertex 1) is its end, run
+    /// backward by the loop, the face as [`spline_corner`]'s.
+    fn spline_corner_reversed(ctrl: &[(f64, f64)], other: Rim, extra: Vec<Rim>) -> Boundary {
+        let rev: Vec<(f64, f64)> = ctrl.iter().rev().copied().collect();
+        let mut b = spline_corner(&rev, other, extra);
+        // spline_corner put vertex 2 at rev's last point, (1, 0): undo it.
+        let &(x, y) = ctrl.last().expect("an end");
+        b.vertices
+            .insert(vertex(2), Point3::new(iv0(x), iv0(y), iv0(0.0)));
+        b.vertices
+            .insert(vertex(1), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
+        b.edges[0].ends = [vertex(2), vertex(1)];
+        b.edges[0].uses[0].plus = false;
+        b.with_runs()
+    }
+
+    fn probe_read(q: &Presented<'_>) -> String {
+        format!("x {:?} y {:?} zero {:?}", q.x, q.y, match &q.zero {
+            Zero::Curve(_, c) => format!("t {:?} past {:?} run {:?}", c.t, c.past, c.run.map(|r| r.edge)),
+            other => format!("{other:?}"),
+        })
+    }
+
+    /// Zero step on `u`: `O` runs down `V`'s own column.
+    #[test]
+    fn probe_b_zero_step_fold_back_over_u() {
+        let b = spline_corner(&SPLINE, segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("presented: {:?}", p.err());
+            };
+            eprintln!("PROBE zero-step: {}", probe_read(q));
+            for point in [(0.99, -0.01), (0.99, 0.005), (0.999, -0.019)] {
+                assert!(holds_point(q, point), "R holds the face's {point:?}");
+            }
+        });
+    }
+
+    /// The fold-back with the curve's parameter reversed (`V` its end).
+    #[test]
+    fn probe_b_reversed_fold_back() {
+        let b = spline_corner_reversed(&SPLINE, segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("presented: {:?}", p.err());
+            };
+            eprintln!("PROBE reversed fold-back: {}", probe_read(q));
+            for point in [(0.99, 0.005), (0.981, 0.0001), (0.995, 0.01)] {
+                assert!(holds_point(q, point), "R holds the face's {point:?}");
+            }
+        });
+    }
+
+    /// One run with the curve's parameter reversed: R holds the face past.
+    #[test]
+    fn probe_b_reversed_one_run() {
+        let b = spline_corner_reversed(&SPLINE, segment(20, [3, 1], (1.3, -1.0), (1.0, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| {
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("presented: {:?}", p.err());
+            };
+            eprintln!("PROBE reversed one run: {}", probe_read(q));
+            assert!(holds_point(q, (1.005, -0.03)), "R holds the face past the column");
+        });
+    }
+
+    /// Mirrored: the curve leaves `V` up and to the right; onward is -u.
+    #[test]
+    fn probe_b_mirrored_fold_back() {
+        let ctrl = [(1.0, 0.0), (1.3, 0.7), (2.0, 1.0)];
+        let b = spline_corner(&ctrl, segment(20, [3, 1], (1.1, 1.0), (1.0, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            match &p {
+                Ok(Presentation::Of(q)) => {
+                    eprintln!("PROBE mirrored fold-back: {}", probe_read(q));
+                    assert!(holds_point(q, (1.005, 0.019)), "R holds the face's wedge point");
+                }
+                other => eprintln!("PROBE mirrored fold-back: {:?}", other.as_ref().err()),
+            }
+        });
+    }
+
+    /// Mirrored, `O` advancing past the column (onward is -u): one run.
+    #[test]
+    fn probe_b_mirrored_advancing() {
+        let ctrl = [(1.0, 0.0), (1.3, 0.7), (2.0, 1.0)];
+        // O from V up and to the left, beyond the curve's tangent: face wedge.
+        let b = spline_corner(&ctrl, segment(20, [3, 1], (0.95, 1.0), (1.0, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            match &p {
+                Ok(Presentation::Of(q)) => {
+                    eprintln!("PROBE mirrored advancing: {}", probe_read(q));
+                    // on O's right at v = 0.015: O is at u = 1 - 0.05*0.015.
+                    assert!(holds_point(q, (0.99999, 0.015)), "R holds the face past the column");
+                }
+                other => eprintln!("PROBE mirrored advancing: {:?}", other.as_ref().err()),
+            }
+        });
+    }
+
+    /// `O` in a column a band's fraction past `V`'s: the face lies there.
+    #[test]
+    fn probe_b_o_a_band_past_the_column() {
+        let d = 1e-11;
+        let b = spline_corner(&SPLINE, segment(20, [3, 1], (1.0 + d, -1.0), (1.0 + d, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| match &p {
+            Ok(Presentation::Of(q)) => {
+                eprintln!("PROBE band-past: {}", probe_read(q));
+                assert!(holds_point(q, (1.0 + d / 2.0, -0.01)), "R holds the face's point between V's column and O's");
+            }
+            other => eprintln!("PROBE band-past: {:?}", other.as_ref().err()),
+        });
+    }
+
+
+    /// `O` a circle arc leaving `V` toward `(0.3, -1)`, bending toward its
+    /// centre `(2, 0.3)`: it advances past `V`'s column, the face beside it.
+    fn curved_other() -> Boundary {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let r = (1.0f64 + 0.09).sqrt();
+        let tv = (-0.3f64).atan2(-1.0) + 2.0 * core::f64::consts::PI;
+        let tv = tv - 2.0 * core::f64::consts::PI * ((tv / (2.0 * core::f64::consts::PI)).floor());
+        let o = Rim {
+            stated: None,
+            key: edge(20),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(2.0), iv0(0.3), iv0(0.0)),
+                    z,
+                    iv0(r),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(tv), iv0(tv + 0.5)),
+            )),
+            ends: [vertex(1), vertex(3)],
+            uses: vec![Use {
+                plus: false,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let mut b = spline_corner(&SPLINE, o, Vec::new());
+        let far = (2.0 + r * (tv + 0.5).cos(), 0.3 + r * (tv + 0.5).sin());
+        b.vertices
+            .insert(vertex(3), Point3::new(iv0(far.0), iv0(far.1), iv0(0.0)));
+        b.with_runs()
+    }
+
+    #[test]
+    fn probe_b_curved_other_advancing() {
+        let b = curved_other();
+        at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| match &p {
+            Ok(Presentation::Of(q)) => {
+                eprintln!("PROBE curved O: {}", probe_read(q));
+                let point = (1.002, -0.02);
+                if holds_point(q, point) {
+                    if let Zero::Curve(_, c) = &q.zero {
+                        assert!(
+                            c.past.is_some() || c.run.is_some(),
+                            "R holds the face's point past V's column, the zero is the curve to V alone: {}",
+                            probe_read(q)
+                        );
+                    }
+                }
+            }
+            other => eprintln!("PROBE curved O: {:?}", other.as_ref().err()),
+        });
+    }
+
+    /// `O` advancing by a sub-band step: must not fold back.
+    #[test]
+    fn probe_b_sub_band_advance() {
+        let d = 1e-12;
+        let b = spline_corner(&SPLINE, segment(20, [3, 1], (1.0 + d, -1.0), (1.0, 0.0)), Vec::new());
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| match &p {
+            Ok(Presentation::Of(q)) => {
+                eprintln!("PROBE sub-band: {}", probe_read(q));
+                assert!(holds_point(q, (1.0 + d * 0.01, -0.015)), "R holds the face's point past the column");
+            }
+            other => eprintln!("PROBE sub-band: {:?}", other.as_ref().err()),
+        });
+    }
+
     /// The run a cell of `b` on [`floor`] about `(1, 0)` is presented by,
     /// the edge `shared` on the shared cell: the side the face is on,
     /// the curve's parameters, the edges its part on the shared cell
