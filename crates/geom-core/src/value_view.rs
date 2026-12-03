@@ -175,4 +175,64 @@ mod tests {
             );
         });
     }
+
+    /// **No scalar trait takes the value scalar back in** (DL5.3: what
+    /// is read on a value view does not come back as the scalar). In
+    /// code generic over `T`, `T::Value` is not `T`, so a number read on
+    /// a view stays off the build's own values unless some function
+    /// turns one into the other; this row reads the traits a generic
+    /// bound can name (`Real`, `SpanLocate`, `Decide`, `Bounds`,
+    /// `Certifies`) and reds on a method with `Self::Value` among its
+    /// parameters. It does not see a function at a concrete scalar
+    /// (`Dual::new`, the stored crossing's dual side), nor an `f64` read
+    /// off the view and entered again, which `from-computed-sites.sh`
+    /// and `from-f64-allowlist.sh` list.
+    #[test]
+    fn no_scalar_trait_method_takes_the_value_scalar() {
+        let takers = |text: &str| -> Vec<String> {
+            let code = test_utils::source::code_only(text);
+            let mut found = Vec::new();
+            let mut rest = code.as_str();
+            while let Some(at) = rest.find("fn ") {
+                let after = &rest[at + 3..];
+                let open = after.find('(').unwrap_or(after.len());
+                let mut depth = 0usize;
+                let mut close = after.len();
+                for (i, c) in after.char_indices().skip(open) {
+                    match c {
+                        '(' => depth += 1,
+                        ')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                close = i;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let params = after.get(open..close).unwrap_or_default();
+                if params.contains("Self::Value") {
+                    found.push(after[..open].trim().to_owned());
+                }
+                rest = &after[open.min(after.len())..];
+            }
+            found
+        };
+        assert_eq!(
+            takers("trait X { fn back(v: Self::Value) -> Self; fn down(self) -> Self::Value; }"),
+            ["back"],
+            "the reader finds a method that takes the value scalar, and not one that returns it"
+        );
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for file in ["real.rs", "predicate.rs", "spline/locate.rs"] {
+            let text = std::fs::read_to_string(src.join(file)).expect("a scalar trait's file reads");
+            let body = text.split("#[cfg(test)]").next().unwrap_or_default();
+            assert_eq!(
+                takers(body),
+                Vec::<String>::new(),
+                "{file}: a method takes `Self::Value`, a way from a value view back to the scalar"
+            );
+        }
+    }
 }

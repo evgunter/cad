@@ -53,6 +53,44 @@
 //!     c.value_view().eval_at(0.5).x
 //! }
 //! ```
+//!
+//! **What is read on a value view is not the scalar** (DL5.3: code a
+//! dual reaches through its value view returns no `T`). A view's
+//! geometry is held at `T::Value`, which code generic over `T` cannot
+//! turn back into a `T`: `Real` has no function from one to the other,
+//! and an `f64` read off it re-enters only through `from_computed` or
+//! `from_f64`, each of which a gate lists site by site
+//! (`scripts/gates/from-computed-sites.sh`, `from-f64-allowlist.sh`). So
+//! a point read there cannot be returned as the build's own, and a
+//! reader takes it at `T::Value` or takes a selection from it:
+//!
+//! ```compile_fail,E0308
+//! fn a_point_of_the_build<T: geom_core::Decide>(
+//!     c: &geom::NurbsCurve3<T>,
+//! ) -> geom_core::Point3<T> {
+//!     c.value_view().eval_at(0.5)
+//! }
+//! ```
+//!
+//! ```
+//! fn a_point_on_the_value_channel<T: geom_core::Decide>(
+//!     c: &geom::NurbsCurve3<T>,
+//! ) -> geom_core::Point3<T::Value> {
+//!     c.value_view().eval_at(0.5)
+//! }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! fn a_scalar_of_the_build<T: geom_core::Real>(x: T) -> T {
+//!     x.without_tangent()
+//! }
+//! ```
+//!
+//! ```
+//! fn a_selection<T: geom_core::Decide>(x: T, y: T) -> bool {
+//!     x.without_tangent().value_channel() < y.without_tangent().value_channel()
+//! }
+//! ```
 
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};

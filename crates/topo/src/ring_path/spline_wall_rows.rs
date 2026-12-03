@@ -8,8 +8,18 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point3, Sign};
 
 use super::cone_islands::band;
-use super::spline_wall::SplineWall;
-use super::{LoopArc, SplineArc, path_parity};
+use super::spline_wall::{SplineWall, WallPath};
+use super::{Carrier, CarrierPath, LoopArc, PathRefusal, SplineArc};
+
+/// A wall path's parity across `arcs`, as a carrier's path reads it.
+fn path_parity(
+    path: &WallPath<f64>,
+    arcs: &[LoopArc<f64>],
+    arrives_on: Option<usize>,
+    band: geom_core::Band,
+) -> Result<Option<bool>, PathRefusal> {
+    CarrierPath::Wall(path.clone()).parity(arcs, arrives_on, band)
+}
 
 /// A bent wall: one biquadratic span over the unit chart, bulged off
 /// the plane `y = 0` in its middle and sheared along `x`, so neither
@@ -417,7 +427,7 @@ fn a_wall_paths_lean_is_levered_within_its_arriving_pieces_chord_and_turn() {
             (&paths[0], (a.0, b.1), true),
             (&paths[1], (b.0, a.1), false),
         ] {
-            let reach = path.reach.unwrap().length();
+            let reach = path.reach.length();
             let chord = (ends.1 - chart.eval(corner.0, corner.1)).norm();
             let jet = chart.ders(b.0, b.1);
             let (d1, d2) = if along_u {
@@ -523,7 +533,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
 /// stop is on the straight run, whose bend leaves the reach the arm.
 ///
 /// This pins the arm, on a piece built by hand, not the lean it levers.
-/// No row reaches `chord_join`'s `split_ring_path_lean` with this arm
+/// No row reaches `CarrierPath::lean`'s `split_ring_path_lean` with this arm
 /// deciding: the lean is the cosine of the arriving piece against the
 /// closing chord's left normal, and a door body reads it between its
 /// arm's thresholds only where an island's boundary arrives at the wall
@@ -571,18 +581,20 @@ fn an_iso_pieces_lean_is_levered_at_its_reach_from_its_stop() {
 }
 
 /// **At a dual a wall's paths are the `f64` ones**: a wall and ends
-/// whose every coordinate carries a tangent decide a foot on the wall on
-/// the chart without its tangent, so they are offered the paths the same
-/// wall and ends are offered at `f64`, arriving the same way, bit for
-/// bit, or refuse the same refusal. The ends are moved off the wall from
-/// on it, through the band, to well clear. Red where the view keeps the
-/// tangent in what it decides or folds it into the value.
+/// whose every coordinate carries a tangent are read on the chart and
+/// the ends without their tangents, so they are offered the paths the
+/// same wall and ends are offered at `f64`, arriving the same way, bit
+/// for bit, or refuse the same refusal. What a dual build holds of a
+/// path is an `f64` path by type (`CarrierPath<Dual64>::Wall` holds a
+/// `WallPath<f64>`), so no tangent is there to be wrong. The ends are
+/// moved off the wall from on it, through the band, to well clear. Red
+/// where the view folds the tangent into the value it decides on.
 #[test]
 fn at_a_dual_the_walls_paths_are_the_f64_ones_across_the_band() {
     use geom_core::Dual64;
     let chart = wall();
-    let plain = SplineWall::of(&geom::Surface::Nurbs(Arc::new(chart.clone()))).unwrap();
-    let dual = SplineWall::of(&geom::Surface::Nurbs(Arc::new(
+    let plain = Carrier::of(&geom::Surface::Nurbs(Arc::new(chart.clone()))).unwrap();
+    let dual = Carrier::of(&geom::Surface::Nurbs(Arc::new(
         chart.map_scalar(Dual64::variable),
     )))
     .unwrap();
@@ -614,9 +626,12 @@ fn at_a_dual_the_walls_paths_are_the_f64_ones_across_the_band() {
                         offered += 1;
                     }
                     for (f, d) in f.iter().zip(d) {
-                        let (f, d) = (f.arrival, d.arrival);
+                        let (CarrierPath::Wall(f), CarrierPath::Wall(d)) = (f, d) else {
+                            panic!("lift {lift}: a wall's path is a wall path");
+                        };
+                        let (f, d): (geom_core::Vec3<f64>, geom_core::Vec3<f64>) = (f.arrival, d.arrival);
                         for (x, y) in [(f.x, d.x), (f.y, d.y), (f.z, d.z)] {
-                            assert_eq!(x.to_bits(), y.value.to_bits(), "lift {lift}: arrival");
+                            assert_eq!(x.to_bits(), y.to_bits(), "lift {lift}: arrival");
                         }
                     }
                 }
