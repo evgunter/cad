@@ -5,7 +5,7 @@ title: main red: flagged_census reads cone_pair_search's classify call as a door
 status: open
 opened: 2026-12-03
 priority: P1
-cost: S
+cost: C
 ---
 
 
