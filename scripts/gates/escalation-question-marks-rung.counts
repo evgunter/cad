@@ -31,6 +31,10 @@ rung:crates/topo/src/rim_wedge.rs:at 1
 # PREMISE. Both arms that read a segment's two ends read them together,
 # since an end decided on the cylinder or the plane answers alone.
 rung:crates/topo/src/ring_path.rs:path_parity 4
+# A spline wall path's piece against a spline arc, the reader
+# `pairs_parity` reads through its parameter: `spline_crossings` is the
+# rung's one read, as it is alone in `path_parity`'s arm: PREMISE.
+rung:crates/topo/src/ring_path/spline_wall.rs:parity 1
 # ruled_region's apex walk, a reader `ray_walk::walk` reads through its
 # parameter: `apex_generator` builds the generator `read_leg` reads:
 # PREMISE.
