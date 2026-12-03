@@ -3399,7 +3399,7 @@ pub enum BooleanError {
     /// foot on a chart, this scalar's side of the door is not built for
     /// the door that proposed it
     /// ([`geom_brep::curve_face::StoreRefusal::NotBuilt`]: a line against
-    /// a spline face at a dual), or the residual's slope reads zero there
+    /// a spline face at a dual), or the residual's slope is zero there
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the

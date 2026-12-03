@@ -45,10 +45,12 @@ pub enum StoreRefusal {
         /// The scalar.
         scalar: &'static str,
     },
-    /// The residual's slope along the carrier at the candidate reads zero,
-    /// or straddles zero, at the band: the implicit-function tangent
-    /// `−(∂F/∂p)/F′` has no bound there, so no tangent is stored. The
-    /// reading where it was in the band's gap; `None` where it read zero.
+    /// The residual's slope along the carrier at the candidate is zero, or
+    /// its enclosure straddles zero, read as a sign (it is metres per
+    /// parameter unit, no length the band is held against): the
+    /// implicit-function tangent `−(∂F/∂p)/F′` has no bound there, so no
+    /// tangent is stored. The reading where it straddled; `None` where it
+    /// was zero.
     FlatSlope(Option<geom_core::Indeterminate>),
     /// A proposal handed to the door with a span or a surface its searched
     /// door does not read: a kernel fault.
@@ -155,12 +157,13 @@ where
     Self: Decide<Value = B>,
 {
     /// The lift (module docs): the base value's bits, and the tangent of
-    /// the equation the root solves. No check runs.
+    /// the equation the root solves. No check runs, and no band is read:
+    /// the one decision, the slope's sign, is the enclosure's own.
     fn store(
         found: &Proposal<Self>,
         span: &Span<'_, Self>,
         surface: &Surface<Self>,
-        band: Band,
+        _band: Band,
     ) -> Result<Self, StoreRefusal> {
         let value: B = found.candidate();
         let carrier = span.carrier();
