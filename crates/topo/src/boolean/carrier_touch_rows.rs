@@ -1274,3 +1274,114 @@ fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
         "past the start's within, at {patch:e}: {side:?}"
     );
 }
+
+/// REVIEW PROBE: a short span entering the face from its edge, its true
+/// stretch ending between the last doubling probe and the span's end.
+#[test]
+fn review_short_span_entering_the_face() {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let esc = band().escalate();
+    for k in [4u32, 10, 16] {
+        for scale in [1.9, 1.0, 4.0, 40.0] {
+            let len = 0.25 * esc * f64::from(1u32 << k) * scale;
+            let sin = esc / (0.6 * 0.25 * esc * f64::from(1u32 << k) * 1.9);
+            for sign in [-1.0, 1.0] {
+                let d = Vec3::new(-f64::sqrt(1.0 - sin * sin), sign * sin, 0.0);
+                let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
+                let got = off_face(&body, face, &surface, &line, (0.0, len), band());
+                eprintln!(
+                    "line k {k} scale {scale} {} len {len:e} end depth {:.2} esc: off_face {got:?}",
+                    if sign < 0.0 { "entering" } else { "leaving" },
+                    len * sin / esc
+                );
+            }
+        }
+    }
+    // A cubic entering: y = -c t^3, x = 0.5 - len t.
+    for k in [10u32, 16] {
+        for scale in [1.9, 40.0] {
+            let len = 0.25 * esc * f64::from(1u32 << k) * scale;
+            let on_to = 0.6 * 0.25 * esc * f64::from(1u32 << k) * 1.9;
+            let depth = esc * (len / on_to).powi(3);
+            let p = Point3::new(0.5, 0.0, 0.0);
+            let knots =
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let c = Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(
+                    Knots::from(knots),
+                    vec![
+                        p,
+                        p + Vec3::new(-len / 3.0, 0.0, 0.0),
+                        p + Vec3::new(-2.0 * len / 3.0, 0.0, 0.0),
+                        p + Vec3::new(-len, -depth, 0.0),
+                    ],
+                    vec![1.0; 4],
+                )
+                .unwrap(),
+            ));
+            let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+            eprintln!("cubic k {k} scale {scale} len {len:e} end depth {:.2} esc: off_face {got:?}", depth / esc);
+        }
+    }
+}
+
+/// REVIEW PROBE (round 2): an arc with both ends on the lamina's edge,
+/// bulging past the band into the face between two doubling probes.
+#[test]
+fn review_arc_between_two_ends_on_the_edge() {
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let esc = band().escalate();
+    for k in [12u32, 16] {
+        for (frac, lift) in [(0.7, 1.05), (0.7, 1.2), (0.75, 1.05), (0.65, 1.05), (0.7, 3.0), (0.7, 0.5)] {
+            let len = 0.25 * esc * f64::from(1u32 << k) / frac;
+            let h = lift * esc;
+            let r = len * len / (8.0 * h) + h / 2.0;
+            let a = Point3::new(0.5, 0.0, 0.0);
+            let centre = Point3::new(0.5 - len / 2.0, r - h, 0.0);
+            let seam = (a - centre) * (1.0 / (a - centre).norm());
+            let alpha = 2.0 * f64::asin(len / (2.0 * r));
+            for axis in [Vec3::unit_z(), -Vec3::unit_z()] {
+                let c = Curve3::circle(centre, axis, r, seam);
+                let end = c.eval(alpha);
+                let mid = c.eval(alpha / 2.0);
+                if end.y.abs() > 1e-12 || mid.y > 0.0 {
+                    continue;
+                }
+                let whole = geom_brep::curve_pair::Span::new(&c, (0.0, alpha));
+                let fb = crate::face_boundary::face_boundary(&body, face).unwrap().unwrap();
+                let pass = geom_brep::curve_face::located_stretched(&whole, &fb.spans(), &fb.lone_points(), band());
+                let got = off_face(&body, face, &surface, &c, (0.0, alpha), band());
+                eprintln!(
+                    "arc k {k} frac {frac} peak {lift} esc (mid y {:e}) alpha {alpha:e}: off_face {got:?}; undecided {}; meetings {:?}",
+                    mid.y,
+                    pass.undecided().len(),
+                    pass.meetings().iter().map(|m| (format!("{:?}", m.on_span), m.stretch.map(|s| (s.within, s.reach)))).collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+}

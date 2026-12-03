@@ -1,0 +1,44 @@
+=== M0_baseline rc=0
+Summary [  20.229s] 66 tests run: 66 passed, 5498 skipped
+=== M1_no_end_piece rc=100
+FAIL [   0.144s] ( 9/66) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_and_one_entering_is_not
+FAIL [   0.148s] (33/66) topo boolean::carrier_touch::carrier_touch_rows::the_reading_holds_at_a_band_too_narrow_for_its_step
+FAIL [   0.163s] (10/66) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope
+FAIL [   0.163s] (32/66) topo boolean::carrier_touch::carrier_touch_rows::an_end_where_the_rim_is_split_reads_the_same
+FAIL [   0.182s] (18/66) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval
+Summary [  19.514s] 66 tests run: 61 passed, 5 failed, 5498 skipped
+error: test run failed
+=== M2_within_is_reach rc=100
+FAIL [   0.142s] (32/66) topo boolean::carrier_touch::carrier_touch_rows::the_ends_piece_runs_to_its_stretchs_within_not_its_reach
+Summary [  18.987s] 66 tests run: 65 passed, 1 failed, 5498 skipped
+error: test run failed
+=== M3a_meeting_class_is_free rc=100
+FAIL [   0.134s] (38/66) topo boolean::reduce::end_rule_rows::a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_read_at_its_root
+FAIL [   0.150s] (39/66) topo boolean::reduce::end_rule_rows::a_joined_run_the_faces_boundary_reaches_is_read_at_its_root
+FAIL [   0.156s] (53/66) topo boolean::reduce::end_rule_rows::the_spline_count_reads_a_joined_end_through_the_trim
+Summary [  18.015s] 66 tests run: 63 passed, 3 failed, 5498 skipped
+error: test run failed
+=== M4_any_carrier_distance rc=100
+FAIL [   0.142s] (34/66) topo boolean::face_reading::face_reading_rows::a_clusters_ball_carries_its_middles_distance_from_the_carrier
+Summary [  19.693s] 66 tests run: 65 passed, 1 failed, 5498 skipped
+error: test run failed
+=== M5_no_second_meeting_hold rc=0
+Summary [  19.560s] 66 tests run: 66 passed, 5498 skipped
+=== M5b_other_end_not_second rc=0
+Summary [  19.695s] 66 tests run: 66 passed, 5498 skipped
+=== M7_no_K_check rc=100
+FAIL [   0.150s] (34/66) topo boolean::carrier_touch::carrier_touch_rows::the_reading_holds_at_a_band_too_narrow_for_its_step
+Summary [  19.799s] 66 tests run: 65 passed, 1 failed, 5498 skipped
+error: test run failed
+=== M8_no_undecided_hold rc=100
+FAIL [   0.300s] (34/66) topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope
+Summary [  19.854s] 66 tests run: 65 passed, 1 failed, 5498 skipped
+error: test run failed
+=== M9_no_end_probe rc=100
+FAIL [   0.124s] ( 8/66) geom-brep curve_face::stretch::rows::within_stops_short_of_a_point_decided_off
+FAIL [   1.022s] (64/66) topo boolean::carrier_touch::carrier_touch_rows::a_span_into_the_face_past_its_starts_stretch_is_not_off_it
+Summary [  20.002s] 66 tests run: 64 passed, 2 failed, 5498 skipped
+error: test run failed
+=== M10_in_reach_dropped rc=0
+Summary [  19.708s] 66 tests run: 66 passed, 5498 skipped
+DONE
