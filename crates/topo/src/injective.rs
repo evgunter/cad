@@ -7549,7 +7549,17 @@ fn leaves_graph(
 /// edge is outside `R`. [`Leaves::Face`] where both are decided
 /// everywhere; [`Leaves::Reflex`] where the height falls on the piece
 /// at the vertex; `None` where the edge is not read. A piece that is
-/// not told is halved, [`LEAVES`] times at most.
+/// not told is halved, [`LEAVES`] times at most ([`walk_from_vertex`]).
+///
+/// **Defence, not load-bearing.** The height alone keeps the edge on
+/// the face's side wherever it is in the columns, since `g′` is read
+/// over every column (`ts`); the advance and the walk's `gone` each keep
+/// it from coming back into `R` once it has left, so each is the other's
+/// defence, and no row reaches a return (dropping both leaves every row
+/// green; [`walk_from_vertex`] says why). [`on_vertex`] states that the
+/// edge's chart point at the vertex is the curve's, which the B-rep's
+/// topology makes it on any body whose edges' chart curves pass through
+/// their vertices; no row reads a body where they do not.
 #[allow(clippy::too_many_arguments)]
 fn leaves_curve(
     piece: &Piece<'_>,
@@ -8454,6 +8464,8 @@ struct Leg {
 /// reach of it bounds the face but `walls`, `V` the only vertex
 /// ([`reach_holds_only`]); no copy of a curved wall (`legs`) by whole
 /// turns but the one through `V` meets the footprint ([`copy_misses`]);
+/// both are load-bearing, each red without it in
+/// `a_cylinders_corner_at_a_vertex_alone_is_its_quadrant`;
 /// and each leg's copy through `V` leaves it into `x > 0` and `y > 0`
 /// and stays there within `R` ([`leaves_line`], once per axis per leg).
 /// A straight wall is the side `y = 0` and needs no scan
@@ -8709,16 +8721,22 @@ enum Walked {
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
 ///
-/// Two guards, each load-bearing for the reader that leans on them. The
-/// rise keeps the run from the vertex on the face's side while it is in
-/// `R`; `gone` keeps a piece that comes back into `R` after the run has
-/// left — from any side, at any rate — from being read as the run.
+/// The rise keeps the run from the vertex on the face's side while it
+/// is in `R`. `gone` keeps a piece that comes back into `R` after the run
+/// has left, from any side, at any rate, from being read as the run. No
+/// unit row reaches such a return: a curve that comes back into `R`
+/// moving onto the face's side without passing the vertex again ends
+/// inside `R`, at a vertex the readers' reach refuses ([`only`]), or
+/// crosses another edge. So `gone` is defence beside that, as
+/// [`leaves_curve`]'s column advance is
+/// (`work/embedchart/a-corner-curves-return-into-r-is-guarded-twice-and-reached-by-no-row.md`).
 ///
-/// The scan of the other copies is defence on a chart: the curve lies
-/// in the face's extent, so a copy a turn on that meets the cell puts
-/// two copies of the extent in it, which [`sheets`] refuses before any
-/// corner is read. It is reached only through `R`'s part outside the
-/// cell, the reach to the vertex, and no row pins it there
+/// The scan of the other copies is load-bearing:
+/// `a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`
+/// reads a helix whose turn before passes through the cell, and is red
+/// without it. On a curve no longer than a turn it is defence: a copy a
+/// turn on that meets the cell puts two copies of the face's extent in
+/// it, which [`sheets`] refuses before any corner is read
 /// (`work/embed/leaves-lines-scan-of-a-chart-curves-other-copies-is-pinned-by-no-row.md`).
 fn walk_from_vertex(
     h: &ChartCurve,

@@ -28,3 +28,19 @@ Either:
 - refuse the lens under a reason of its own, so it is typed rather than falling to `beside_curve`'s unread corner.
 
 The orchestrator weighs this with designers before any unit is dispatched.
+
+## Typed (node-corner fix pass, 2026-12-03)
+
+Both designers of the lens fork (PR 8077) agree on the remainder
+whichever way it goes: the lens refuses typed, not as an unread corner.
+PR 8052 does that and builds no reading. `injective::lens` names a pair
+already stuck together at a vertex `V` where both faces share two
+crease edges whose chart curves lean apart at `V` by a decided amount
+(`curves_lean`): `departure` then refuses
+`Uncertified { shared: Vertex(V), arm: SecondOrder }` instead of
+`Departure` at the shared edge. The existing types say it: no new
+variant (`CertificateArm::SecondOrder`'s doc now names a lens's vertex
+beside a wedge-0/2π edge). Pinned by
+`self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`
+(`∖`, every pose, both scalars: `Uncertified SecondOrder at a vertex`).
+What stays open is the question above: whether to build the arm.
