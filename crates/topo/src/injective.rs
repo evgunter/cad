@@ -29575,29 +29575,68 @@ mod posed_rows {
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
-    /// of the circle's own pose** ([`present_posed`]). At `E1`, across
-    /// the circle `x = A`, the stored chart has no coordinate line for the
-    /// circle and reads `Structural`; the pose about `x` reads the circle
-    /// as the parallel `asin A`, the face above it, and its side is the
-    /// zero. Across the equator the stored chart reads the corner itself:
+    /// of the circle's own pose** ([`present_posed`]). At `E1` the stored
+    /// chart has no coordinate line for the circle `x = A`; the pose about
+    /// `x` reads it as the parallel `asin A`, the face above it, and is
+    /// placed there. Across the circle the stored chart reads the corner
+    /// first: the circle's projected row has no form past `E1`, and the
+    /// equator, in `E1`'s own column, folds it back there
+    /// ([`graph_read`]): `R` stops at the equator, the circle up to `E1`
+    /// its zero. Across the equator the stored chart reads the corner itself:
     /// the equator is its parallel `0`, the face above it, and the circle
     /// leaves `E1` upward (its projected row), so the equator's side is the
     /// zero, on the stored chart. Red if a pose reads a line on the wrong
     /// side of its face, misplaces the parallel, or is not tried, or if
-    /// the stored chart reads no corner of a parallel and a circle.
+    /// the stored chart reads no corner of a parallel and a circle, or
+    /// the fold-back's `R` leaves the equator's column.
     #[test]
     fn a_sphere_face_beside_an_off_axis_circle_reads_it_as_a_parallel_of_its_pose() {
         let (s, b) = (sphere(), charted(triangle()));
         let at_e1 = ((1.29, 1.34), (-0.03, 0.03));
         let parallel = A.asin();
-        match posed(&s, &b, at_e1, (&[0], &[vertex(1)])) {
-            Ok((Zero::Side(Side::YLo, along), x, y, axis)) => {
+        let (placed, _, unread) = exit(&s, &b, at_e1, (&[0], &[vertex(1)]));
+        assert!(placed > 0 && !unread, "a pose is placed at E1");
+        let in_pose = poses_of(
+            &Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: at_e1.0,
+                v: at_e1.1,
+                local: &reach(&s, &b, at_e1).0,
+                ball: reach(&s, &b, at_e1).1,
+            },
+            &[0],
+            &[vertex(1)],
+            band(),
+            &FacePoses::default(),
+        )
+        .poses
+        .into_iter()
+        .find_map(|p| {
+            let posed = Piece {
+                face: face(1),
+                surface: &p.pose.surface,
+                whole: false,
+                boundary: &p.pose.boundary,
+                u: p.x,
+                v: p.y,
+                local: &p.local,
+                ball: p.ball,
+            };
+            match present_chart_in(&posed, &[0], &[vertex(1)], band(), true) {
+                Ok(Presentation::Of(q)) => Some((q.zero.clone(), q.x, q.y)),
+                _ => None,
+            }
+        });
+        match in_pose {
+            Some((Zero::Side(Side::YLo, along), x, y)) => {
                 assert_eq!(along.edges, vec![edge(1)], "the circle is the zero");
                 assert!(
                     along.params.is_none(),
                     "a pose's side carries no parameters"
                 );
-                assert_eq!(axis.to_array(), [1.0, 0.0, 0.0], "the pose about x");
                 assert!(
                     y.0 <= parallel && parallel - y.0 < 1e-12,
                     "the side is the parallel asin A: {y:?}"
@@ -29606,6 +29645,15 @@ mod posed_rows {
                     x.0 < 0.0 && 0.0 < x.1,
                     "the rectangle reaches E1's meridian: {x:?}"
                 );
+            }
+            other => panic!("across the circle at E1, in the pose: {other:?}"),
+        }
+        match posed(&s, &b, at_e1, (&[0], &[vertex(1)])) {
+            Ok((Zero::Curve(_, c), _, y, axis)) => {
+                assert_eq!(c.along.edges, vec![edge(1)], "the circle is the zero");
+                assert_eq!((c.past, c.run), (None, None), "up to E1: the fold-back");
+                assert_eq!(axis.to_array(), [0.0, 0.0, 1.0], "the stored chart");
+                assert!(y.0 <= 0.0 && y.0 > -1e-12, "R stops at the equator: {y:?}");
             }
             other => panic!("across the circle at E1: {other:?}"),
         }
