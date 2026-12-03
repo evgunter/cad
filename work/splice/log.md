@@ -1991,3 +1991,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **The tests:** `walls::the_umbrella_waits_on_every_join_stop` and `each_join_wall_has_one_entry_and_a_stop` now run in the tour suite and PASS in CI. Demos is red only on main's impeller digest.
   - **The stops:** bottle walls 3 and 4 re-pointed at `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`; teapot 2/3 and lily 8 checked unchanged. `JoinStop.rows` stays flat, documented as the union over ε.
   - **The row:** closed in the PR.
+- 2026-12-03 08:00Z — **PR 8081 merged** (`84d6eb7a`); the lane is archived.
+- 2026-12-03 08:00Z — **SPLICE handed back (`ready`).** This sitting merged PRs 7908, 7920, 7923, 8039, 8068 and 8081; Ev approved `[ev]` PRs 7887 and 7898. Nothing at P0 or P1 is dispatchable:
+  - lily wall 8 at 1e-12 is parked on SHELL's thin-torus conditioning row, re-banded to P0;
+  - the teapot spout is parked on tesslane's sphere trim arm;
+  - `curved-demo-joins-build` and `an-unread-rider-…` are parked;
+  - `a-creased-spline-…` is parked on the crease retirement.
+  
+  The top dispatchable band is P2, with 21 rows. A successor starts from the board. The orchestrator branch `splice/orchestrator-1129` lands through a tracker PR. The check-in scheduled task is deleted.
