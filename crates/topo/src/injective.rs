@@ -8172,7 +8172,9 @@ fn horn_leaves(
     if tie.horn != Some((piece.face, geom_brep::WedgeEnd::Cusp)) {
         return None;
     }
-    Some(horn_parts(piece, &tie, (e, o), th.corner.vertex, column, above, vertex, ts, r, band).is_some())
+    let read = horn_parts(piece, &tie, (e, o), th.corner.vertex, column, above, vertex, ts, r, band).is_some();
+    tmp_arm(if read { "horn" } else { "horn-undecided" }, piece.face, piece.face);
+    Some(read)
 }
 
 /// [`horn_leaves`]'s reading of a kept horn: `Some` where it is decided.
@@ -10884,7 +10886,7 @@ fn departure(
         });
         return match second_order_edge(x, y, &px, &py, edge, extent, band) {
             Ok(true) => Outcome::Certified {
-                corner: [&px, &py]
+                corner: tmp_arm("edge", x.face, y.face) || [&px, &py]
                     .into_iter()
                     .filter_map(|p| p.as_ref().ok())
                     .any(|p| p.pieces().iter().any(|q| q.corner)),
@@ -11028,7 +11030,7 @@ fn departure(
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
             || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
-            || tied_apart(x, y, near, qx, qy, band)
+            || (tied_apart(x, y, near, qx, qy, band) && !tmp_arm("vertex", x.face, y.face))
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
@@ -33373,4 +33375,12 @@ mod chart_curve_rows {
             }
         }
     }
+}
+
+/// MEASUREMENT ONLY: which second-order arm read a pair; always false.
+fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) -> bool {
+    if std::env::var_os("TMP_ARM").is_some() {
+        eprintln!("TMPARM {arm} {a:?}/{b:?} test={}", std::thread::current().name().unwrap_or("?"));
+    }
+    false
 }
