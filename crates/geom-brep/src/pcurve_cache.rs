@@ -1845,18 +1845,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 angle,
                 ..
             } => {
-                let inside = match (
-                    t0.structure_bracket(),
-                    t1.structure_bracket(),
-                    start.structure_bracket(),
-                    (*start + *angle).structure_bracket(),
-                ) {
-                    (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => {
-                        a >= s0 && b <= s1
-                    }
-                    _ => false,
-                };
-                if inside {
+                if iso_arc_inside((t0, t1), *start, *angle) {
                     let (a, b) = (self.eval(t0), self.eval(t1));
                     return ChartWindow {
                         u_min: a.x.min(b.x),
@@ -9628,6 +9617,21 @@ pub(crate) fn arc_rim_turn<T: Decide>(
 #[must_use]
 pub fn iso_arc_spans(breaks: &KnotVector) -> usize {
     breaks.control_count().saturating_sub(1)
+}
+
+/// **Whether the span `[t0, t1]` lies decidedly inside an arc rim's arc**
+/// `[start, start + angle]`, for every member of each end: where the
+/// chart parameter `g` is the arc's own monotone map, not clamped.
+pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T) -> bool {
+    match (
+        t0.structure_bracket(),
+        t1.structure_bracket(),
+        start.structure_bracket(),
+        (start + angle).structure_bracket(),
+    ) {
+        (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
+        _ => false,
+    }
 }
 
 /// **The ARC-RIM iso class** (M8-3) — certification of a

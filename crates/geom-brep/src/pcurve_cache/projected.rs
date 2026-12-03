@@ -196,6 +196,7 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Vec2,
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
 use crate::offset::Nappe;
 
+use super::rate::{add, scale};
 use super::speed::NoSpeedBound;
 
 use super::{
@@ -714,16 +715,6 @@ pub(crate) struct FrameBox<T> {
     /// image with a pole end they box the reduced radial the azimuth
     /// reads ([`PoleEnd`]), and `ρ` is the carrier's own.
     pub(crate) rho: Option<(T, T)>,
-}
-
-/// `[lo, hi]·k` as a range.
-fn scale<T: Real>((lo, hi): (T, T), k: T) -> (T, T) {
-    let (a, b) = (lo * k, hi * k);
-    (a.min(b), a.max(b))
-}
-
-fn add<T: Real>((a, b): (T, T), (c, d): (T, T)) -> (T, T) {
-    (a + c, b + d)
 }
 
 /// The range of `atan2(y, x)` over a box: its corners' extremes, which
@@ -1380,7 +1371,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
     /// pole end, whose azimuth is the reduced radial's.
     pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
-        use super::rate::{add, div_pos, mul, positive, sqr, sub, window};
+        use super::rate::{div_pos, mul, positive, sqr, sub, window};
         if self.pole.is_some() {
             return Err(NoSpeedBound::ThroughSingularSet);
         }
