@@ -62,6 +62,17 @@ The same row is red on main `61a3d77a0b`'s sources on seed `0x856e9c81e4b404d1` 
 - 2026-11-23 (GERM, PR 7553): seed `0x1` reds the row too, at ε 1e-12. Draw 58 at `f64` is read `Recedes` against the dense distance, the same on main `64aeba04f9`.
 - 2026-11-30 (ONEROUND, PR 7661's hosted run 46493441575, slow-set step): seed `0xb0b8f23e852c2ff1`, at ε 1e-12. Draw 17 is read `Recedes` at `f64` on `(-4.43e-8, -4.31e-8)`, an ellipse about 202 m out. Replayed locally on main `43a63ae34a`, it reds the same way. The diff's one edit in `curve_pair/pose.rs` (`span_reaches`) is a refactor onto `span_reach_bounds`, which has the same body.
 
+## Another seed (2026-11-24)
+
+The slow-set step of `test (kernel)` on PR 7721's head 178df821 (the `from_f64` split), run 45491038880, at ε 1e-12:
+
+    ε 0.000000000001: 1 readings contradicted (reproduce with CAD_FUZZ_SEED=0xf1a52b3870a3ff2d CAD_FUZZ_EFFORT=1): [
+      "draw 2 f64: Recedes on (-8.294407381257752e-8, -7.49411029936634e-8) ring None: a Circle(Circle { at: Frame {
+        origin: (-34.31712592948188, -520.0918498430135, -6.57769710515127e-7), axis: (-4.416980757276639e-10, 1.2879276924040873e-9, -1.0),
+        u_ref: (0.013641054092152391, 0.9999069564930805, 1.2817826317515264e-9) }, radius: 513.1685708671345 }) b (121.2632798098247, 7.154933522639548)" ]
+
+That PR edits `curve_pair/pose/window.rs` (six band widths now enter through `BandWidth::at`, the same `f64` each), so the row ran on it. Replayed locally with that seed at ε 1e-12 on that head and on main `f21ca495`: both fail, with the same contradicted reading to the last digit, so the draw is main's and the PR moves nothing in it.
+
 **Measured failure rate, left enabled (GREEN U27, 2026-12-03).** Over
 the ten nightlies from 11-23 to 12-02 (45095384717 to 46817639255), the
 random sweep ran on 25 legs that reported it and failed on 2: the 11-28
