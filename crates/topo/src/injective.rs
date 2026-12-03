@@ -5279,6 +5279,11 @@ fn sharing(
 /// again, or half what a turn leaves, whichever is less. `None` with no
 /// corner; a closed edge has no end to read through.
 ///
+/// A row with no form past its span (`stops`) is read over its own span
+/// alone, up to the vertex ([`Through::stops`]); its other edge is then
+/// an arc of its conic only by a carrier no row is read past, which is
+/// unread at any depth.
+///
 /// The half-turn cap keeps the continued span short of a turn, which
 /// [`present_curved`]'s and [`present_wall`]'s step 1 rest on: a span a
 /// turn long or more would carry its continuation round to its own far
@@ -5295,6 +5300,7 @@ fn through_of(
     e: &Rim,
     corner: Option<Corner>,
     (t0, t1): (f64, f64),
+    stops: bool,
 ) -> Result<Option<Through>, Unpresented> {
     let Some(c) = corner else {
         return Ok(None);
@@ -5308,7 +5314,12 @@ fn through_of(
         .edges
         .get(c.other)
         .is_some_and(|o| continues(e, o, c.vertex));
-    let span = if conic {
+    if stops && conic {
+        return Err(Unpresented::Structural(Stuck::at(c.vertex)));
+    }
+    let span = if stops {
+        (t0, t1)
+    } else if conic {
         let half = TURN * (0.5 + 1.0 / 64.0);
         (t - half, t + half)
     } else {
@@ -5328,6 +5339,7 @@ fn through_of(
         t,
         span,
         conic,
+        stops,
     }))
 }
 
@@ -5459,12 +5471,13 @@ fn present_curved<'a>(
     // shares alone the arc read on through it.
     let zeroed =
         corner.is_some_and(|c| c.alone || c.run) || sharing(ei, near_edges, near_vertices)?;
-    let through = through_of(piece.boundary, e, corner, (t0, t1))?;
-    // Through a vertex the curve is read past its end: a row whose form
-    // is not defined there reads no corner at any depth.
-    if let Some(th) = through.as_ref().filter(|_| !chart.extends_past_span()) {
-        return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
-    }
+    let through = through_of(
+        piece.boundary,
+        e,
+        corner,
+        (t0, t1),
+        !chart.extends_past_span(),
+    )?;
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -6091,7 +6104,7 @@ fn present_wall<'a>(
     }
     let shared = sharing(ei, near_edges, near_vertices)?;
     let closed = e.ends[0] == e.ends[1] && whole_turn(t0, t1);
-    let through = through_of(piece.boundary, e, corner, (t0, t1))?;
+    let through = through_of(piece.boundary, e, corner, (t0, t1), false)?;
     // Through a corner `R` holds the vertex: the cell is widened to its
     // chart point, on the copy nearest the cell.
     let mut cell = (piece.u, piece.v);
@@ -6308,6 +6321,10 @@ struct Through {
     t: f64,
     span: (f64, f64),
     conic: bool,
+    /// The row has no form past the vertex (`Pcurve::extends_past_span`):
+    /// `span` is the edge's own, and the curve is read up to the vertex
+    /// and no further, by any extension ([`graph_read`]).
+    stops: bool,
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
@@ -7006,6 +7023,27 @@ fn leaves_graph(
         Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
     }
+}
+
+/// **A corner's other edge stays in the closed half on the curve's side
+/// of the vertex's column** ([`graph_read`]'s fold-back). Straight in the
+/// chart from the vertex, its column coordinate is the vertex's plus a
+/// share of its step `d_a`, so it stays there exactly where that step
+/// never goes `onward`: a step that is zero (the edge lies in the
+/// vertex's column: an iso line held on the column axis), or one decided
+/// against `onward` as a run's advance is ([`SELF_INTERSECTION_COLUMN`]).
+fn stays_behind(l: &Leaving, column: Axis, onward: bool, band: Band) -> bool {
+    let step = column.of((l.d[0], l.d[1]));
+    if step.lo() == 0.0 && step.hi() == 0.0 {
+        return true;
+    }
+    let back = if onward {
+        Sign::Negative
+    } else {
+        Sign::Positive
+    };
+    let advance = step * at(l.speed[column.index()]);
+    interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band) == Some(back)
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -7791,6 +7829,28 @@ fn graph(
 /// corner is decided reflex or is read from its line ([`Corner::run`]),
 /// and `None` where no rate was decided; an other edge that is not
 /// straight in the chart is `None`.
+///
+/// **A curve with no form past the vertex** ([`Through::stops`]) is read
+/// up to it and never past it. Its run stops at the vertex
+/// ([`monotone_run`]); the other edge `O` gives the rest:
+/// - **the fold-back**: `O` leaves onto the curve's face side
+///   ([`leaving`], over the curve's own parameters in the columns) and
+///   stays in the closed half on the curve's side of the vertex's column
+///   ([`stays_behind`]). `R` then stops at that column, the curve read up
+///   to the vertex its zero. Sound because over the whole rectangle,
+///   the cell and the vertex's columns unclipped, nothing bounds the face
+///   but the curve and `O` ([`alone`]), no other run or copy of the
+///   curve is in reach ([`runs`] over those columns, [`apart`]), and no
+///   other copy of `O` ([`no_other_copy`]): the curve's run, monotone up
+///   to the vertex, and `O` lie in the closed half, so the part of the
+///   rectangle past the vertex's column meets no boundary of the face.
+///   Beside the vertex it lies outside the face's sector there, which is
+///   bounded by the curve and `O`, both in the closed half, so all of it
+///   is off the face; and every point of the face in `R` is over a
+///   column the curve crosses;
+/// - **one run**: otherwise the curve up to the vertex and then `O`, as
+///   for a corner not decided onto the face's side, `O` reached without
+///   continuing the curve.
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
@@ -7867,7 +7927,8 @@ fn graph_read(
     let mut others = reaches;
     others.swap_remove(chosen);
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
-    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band)?;
+    let stop = through.filter(|th| th.stops).map(|th| th.start);
+    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band, stop)?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
     // Step 2: `R`, and nothing in it but the curve.
     const REACH: u32 = 8;
@@ -7951,9 +8012,31 @@ fn graph_read(
                     (x, y),
                     band,
                 )?;
-                if th.corner.run || l.leaves != Leaves::Face {
+                if th.stops
+                    && !th.corner.run
+                    && l.leaves == Leaves::Face
+                    && stays_behind(&l, column, onward, band)
+                {
+                    // The fold-back: `R` stops at the vertex's column.
+                    let vc = column.of((vertex[0], vertex[1]));
+                    let clipped = if onward { (a0, vc.hi()) } else { (vc.lo(), a1) };
+                    let (x, y) = match column {
+                        Axis::U => (clipped, y),
+                        Axis::V => (x, clipped),
+                    };
+                    let t = if th.start { (th.t, tb) } else { (ta, th.t) };
+                    return (t.0 < t.1).then_some(Ok(Graph {
+                        x,
+                        y,
+                        above,
+                        t,
+                        run: None,
+                    }));
+                }
+                if th.corner.run || th.stops || l.leaves != Leaves::Face {
                     // The other edge is not decided onto the face's side
-                    // of the curve continued: the two are one run. One
+                    // of the curve continued, or the curve has no form
+                    // past the vertex: the two are one run. One
                     // that is no graph with the curve over this axis is
                     // none at any depth: the corner stays unread, as it
                     // was typed.
@@ -8071,12 +8154,19 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
 /// A run that stops on a column end, where the next piece lies ulps
 /// beyond it (a closed edge's join), takes that piece too, on the same
 /// terms.
+///
+/// **A curve that stops at a vertex** (`stop`: `Some(true)` at its
+/// start, `Some(false)` at its end; [`Through::stops`]) ends there
+/// instead of passing that column end: the run is the span's own up to
+/// the vertex, and nothing past it is asked to be monotone. The vertex is
+/// in `R` ([`graph_read`]), which reads what lies past it.
 fn monotone_run(
     p: &Pieces<'_>,
     mut run: Run,
     (a0, a1): (f64, f64),
     lever: f64,
     band: Band,
+    stop: Option<bool>,
 ) -> Option<(Run, bool)> {
     let sign = |t: Interval| {
         let advance = p.chart.rate(p.column, t) * at(t.hi() - t.lo()) * at(lever);
@@ -8114,10 +8204,24 @@ fn monotone_run(
         }
         Some(())
     };
-    if !ends.before(p.params(run.first()?).lo()) {
+    // At a vertex the curve stops at, the run is the span's to its end:
+    // its first piece, or its last, on the lift itself.
+    let at_end = |&((_, i), offset): &(Node, f64), last: bool| {
+        offset == 0.0 && i == if last { PIECES - 1 } else { 0 }
+    };
+    let (at_first, at_last) = (stop == Some(true), stop == Some(false));
+    if at_first {
+        if !at_end(run.first()?, false) {
+            return None;
+        }
+    } else if !ends.before(p.params(run.first()?).lo()) {
         grow(&mut run, true)?;
     }
-    if !ends.after(p.params(run.last()?).hi()) {
+    if at_last {
+        if !at_end(run.last()?, true) {
+            return None;
+        }
+    } else if !ends.after(p.params(run.last()?).hi()) {
         grow(&mut run, false)?;
     }
     // Passing both column ends. A monotone run that stops inside the
@@ -8131,7 +8235,7 @@ fn monotone_run(
     // step's definition, and the defence for a boundary `alone` reads
     // otherwise.
     let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
-    (ends.before(ts) && ends.after(te)).then_some((run, rising))
+    ((at_first || ends.before(ts)) && (at_last || ends.after(te))).then_some((run, rising))
 }
 
 /// Where a run's column coordinate stands against the columns' ends:
@@ -16383,6 +16487,186 @@ mod presentation_rows {
                 "out over both axes, a cell {h} about the vertex"
             );
         }
+    }
+
+    /// **A corner of a spline edge on [`floor`]**: the edge (0) the
+    /// Bézier curve on `ctrl`, from `(1, 0)` (vertex 1) to its last point
+    /// (vertex 2), a carrier whose plane image is a projected row, with no
+    /// form past its span; `other` (1) reaches `(1, 0)`. The face is on
+    /// the curve's left.
+    fn spline_corner(ctrl: &[(f64, f64)], other: Rim) -> Boundary {
+        let degree = ctrl.len() - 1;
+        let knots: Vec<f64> = core::iter::repeat_n(0.0, ctrl.len())
+            .chain(core::iter::repeat_n(1.0, ctrl.len()))
+            .collect();
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, degree).expect("knots"),
+            ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; ctrl.len()],
+        )
+        .expect("the curve");
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed);
+        let mut b = quarter(other, Vec::new());
+        b.edges[0].arc = Some((carrier, (iv0(0.0), iv0(1.0))));
+        let &(x, y) = ctrl.last().expect("an end");
+        b.vertices
+            .insert(vertex(2), Point3::new(iv0(x), iv0(y), iv0(0.0)));
+        b.with_runs()
+    }
+
+    /// [`spline_corner`]'s curve, leaving `(1, 0)` up and to the left,
+    /// across both axes' columns, its face toward the origin.
+    const SPLINE: [(f64, f64); 3] = [(1.0, 0.0), (0.7, 0.7), (0.0, 1.0)];
+
+    /// `read` of [`present_plane`] of `b` in the cell `u × v`, the curve
+    /// shared and the corner at `(1, 0)` near.
+    fn at_spline_corner<R>(
+        b: &Boundary,
+        u: (f64, f64),
+        v: (f64, f64),
+        read: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
+    ) -> R {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_plane(&piece, &[0], &[], band()))
+    }
+
+    /// Whether a presentation's rectangle holds the chart point `(x, y)`.
+    fn holds_point(q: &Presented<'_>, (x, y): (f64, f64)) -> bool {
+        q.x.0 <= x && x <= q.x.1 && q.y.0 <= y && y <= q.y.1
+    }
+
+    /// **A row with no form past its vertex folds back at the vertex's
+    /// column** ([`graph_read`]'s fold-back). [`SPLINE`]'s corner with the
+    /// line from the origin along `v = 0`: the line leaves the vertex onto
+    /// the face's side and stays on the curve's side of the vertex's
+    /// column (`u ≤ 1`), so the face has no point past it. The cell about
+    /// the vertex is presented by `R` stopping at that column, the curve
+    /// up to the vertex its zero, read past nothing; `R` holds the face's
+    /// points in the cell.
+    ///
+    /// Red if the corner refuses for the curve's having no form past the
+    /// vertex, or if the curve is read on past it.
+    #[test]
+    fn a_row_with_no_form_past_its_vertex_folds_back_at_the_vertexs_column() {
+        let b = spline_corner(&SPLINE, segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)));
+        at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("the corner is presented: {:?}", p.err());
+            };
+            let Zero::Curve(_, c) = &q.zero else {
+                panic!("the curve is the zero: {:?}", q.zero);
+            };
+            assert_eq!(
+                (c.past, c.run),
+                (None, None),
+                "read up to the vertex and no further"
+            );
+            assert!(
+                c.t.1 <= 1.0 && (c.t.0 == 0.0 || c.t.1 == 1.0),
+                "within the span, to the vertex: {:?}",
+                c.t
+            );
+            assert!(
+                q.x.1 <= 1.0 + 1e-9,
+                "R stops at the vertex's column: {:?}",
+                q.x
+            );
+            for point in [(0.99, 0.005), (0.981, 0.0001), (0.995, 0.01)] {
+                assert!(holds_point(q, point), "R holds the face's {point:?}");
+            }
+        });
+    }
+
+    /// **The curve run on along a line past the vertex's column, for a row
+    /// with no form past it** ([`graph_read`], one run). [`SPLINE`]'s
+    /// corner with a line leaving the vertex down and to the right onto
+    /// the face's side: it advances past the vertex's column, so the face
+    /// has points past it, and the curve up to the vertex and then the
+    /// line are read as one run. `R` holds the face's point past the
+    /// column.
+    ///
+    /// Red if the fold-back drops its "does not advance" test
+    /// ([`stays_behind`]): `R` would stop at the vertex's column, short of
+    /// the face's point.
+    #[test]
+    fn a_row_with_no_form_past_its_vertex_runs_on_along_a_line_that_advances() {
+        let b = spline_corner(&SPLINE, segment(20, [3, 1], (1.3, -1.0), (1.0, 0.0)));
+        at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| {
+            let Ok(Presentation::Of(q)) = &p else {
+                panic!("the corner is presented: {:?}", p.err());
+            };
+            assert!(
+                holds_point(q, (1.005, -0.03)),
+                "R holds the face's point past the vertex's column: {:?} × {:?}",
+                q.x,
+                q.y
+            );
+            let Zero::Curve(_, c) = &q.zero else {
+                panic!("the curve is the zero: {:?}", q.zero);
+            };
+            assert_eq!(
+                (c.past, c.run.map(|r| r.edge)),
+                (Some(vertex(1)), Some(edge(20))),
+                "one run on along the line"
+            );
+        });
+    }
+
+    /// **A row with no form past its vertex, at a reflex corner turning
+    /// back, refuses `Structural`.** [`SPLINE`]'s corner with a line
+    /// leaving the vertex steeply up, on the curve's side away from the
+    /// face: it does not advance past the vertex's column on either axis,
+    /// and the face is the three quarters about the vertex. No reading
+    /// holds at any depth.
+    ///
+    /// Red if the fold-back drops its "onto the face's side" test: it would
+    /// present `R` stopped at the vertex's column, where the face runs on.
+    #[test]
+    fn a_row_with_no_form_past_its_vertex_at_a_reflex_corner_is_stuck() {
+        let b = spline_corner(&SPLINE, segment(20, [3, 1], (0.9, 1.0), (1.0, 0.0)));
+        for h in [0.02, 0.002] {
+            assert_eq!(
+                at_spline_corner(&b, (1.0 - h, 1.0 + h), (-h, h), |p| p.err()),
+                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                "the cell {h} about the vertex"
+            );
+        }
+    }
+
+    /// **Another run of the curve past the vertex's column refuses the
+    /// fold-back.** A cubic leaves `(1, 0)` up and to the left, turns
+    /// over to the right and comes back down through the columns past the
+    /// vertex's (`u` 1.05 to 1.08), crossing `v = 0` there; the line along
+    /// `v = 0` from the origin would fold the corner back. The clipped-off
+    /// columns hold the curve's other run, which bounds the face there:
+    /// `R` stopped at the vertex's column would miss the face beyond it.
+    ///
+    /// Red if the other runs are read over the curve's columns up to the
+    /// vertex only, not the cell's and the vertex's unclipped.
+    #[test]
+    fn a_fold_back_refuses_where_the_curve_runs_again_past_the_vertexs_column() {
+        let b = spline_corner(
+            &[(1.0, 0.0), (0.6, 1.0), (1.6, 1.0), (1.01, -0.1)],
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+        );
+        let read = at_spline_corner(&b, (0.96, 1.08), (-0.02, 0.02), |p| {
+            p.map(|p| p.pieces().iter().map(|q| (q.x, q.y)).collect::<Vec<_>>())
+        });
+        assert_eq!(read, Err(Unpresented::Local), "the corner is not presented");
     }
 
     /// The run a cell of `b` on [`floor`] about `(1, 0)` is presented by,
