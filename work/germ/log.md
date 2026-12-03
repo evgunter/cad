@@ -2786,3 +2786,16 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **Slow-set reds:** all replayed red on clean main; the unnamed ones are filed in green/.
   - **A slip:** one commit carried a mutant, restored in the next. Both reviewers were asked to grep for leftovers.
   - Both reviewers were resumed to confirm.
+- 2026-12-03 — **S5 R2 confirm (Opus): CONFIRMED-WITH-NOTES** `bfd60d2e9`.
+  - All items fixed or disclosed acceptably.
+  - **Checked:**
+    - the R1 band choice is sound (`Band::least` reds), and the spindle-only restriction is necessary (M17);
+    - both apex arms are reached;
+    - no mutant leftovers.
+  - Fast set 16005/16005.
+  - **Notes:**
+    - the region-door `FamilyRefusal::Size` is unrowed;
+    - plane×torus overflow still escalates at `pt_axis_normal`;
+    - NaN is classed by site, not by one rule;
+    - the lever comment overstates.
+  - Awaiting R1.
