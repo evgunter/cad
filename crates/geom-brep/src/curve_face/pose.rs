@@ -223,9 +223,8 @@ pub enum PoseRefusal {
         /// The meter's row.
         row: &'static str,
     },
-    /// A spline arm: no closed pose, its enclosures are the method.
-    Enclosed,
-    /// An arm the table has not built ([`Route::implemented`]).
+    /// An arm the table has not built ([`Route::implemented`]), or one
+    /// `cross` does not read yet ([`CONIC_OR_SPLINE_ON_A_SPLINE_FACE`]).
     Unbuilt(Route),
     /// The within-band reader stopped at the kernel's limit
     /// ([`BandRefusal::Limit`]): no stage of it decides whether the span
@@ -285,6 +284,20 @@ fn zero_band(
     }
 }
 
+/// **A conic or a spline span against a spline face, as `cross` reads
+/// it**: unbuilt. The table routes the pair to the spline-face door
+/// ([`route`]), which the boolean's sweep reads by its boxes; the
+/// crossing reading waits for the arm that decides it by the signs of
+/// Bernstein coefficients, as a line's is decided
+/// (`work/inside/cross-answers-a-spline-arm-with-a-whole-span-window`).
+pub const CONIC_OR_SPLINE_ON_A_SPLINE_FACE: Route = Route {
+    door: Door::SplineFace,
+    implemented: false,
+    note: "a conic or a spline span against a spline face has no crossing reading: its \
+           Bernstein arm is unbuilt \
+           (work/inside/cross-answers-a-spline-arm-with-a-whole-span-window)",
+};
+
 /// **An arm's refusal, and the stretch of the span it confines**: `None`
 /// is the whole span ([`PoseRefusal`]'s rung list).
 pub(super) struct Refused<T> {
@@ -327,7 +340,7 @@ pub fn pose<T: ScalarLanes>(
             Door::SplineFace if matches!(carrier, geom::Curve3::Line(_)) => {
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
-            Door::SplineFace => Err(PoseRefusal::Enclosed.into()),
+            Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
             Door::Spiric | Door::Sheet => Err(PoseRefusal::Unbuilt(way).into()),
         }
     } else {
@@ -459,7 +472,7 @@ pub(super) fn culled<T: Decide>(
     matches!(
         decide(
             "curve_face_pose_clearance",
-            Margin::of(g.abs() - reach * lipschitz - T::from_f64(band.escalate())),
+            Margin::of(g.abs() - reach * lipschitz - band.escalate_width().at::<T>()),
             band
         ),
         Ok(Sign::Positive)
@@ -738,7 +751,7 @@ fn local<T: Decide>(span: &Span<'_, T>, window: (T, T), band: Band) -> Option<(T
 /// excluded `Lies`, so outside the reach its form, and the residual, is
 /// past `Kε`: no meeting lies there.
 fn graze_reach<T: Real>(g: &Graze<T>, band: Band) -> (T, T) {
-    let r = arc(g, T::from_f64(band.escalate()));
+    let r = arc(g, band.escalate_width().at::<T>());
     (g.at - r, g.at + r)
 }
 
@@ -847,7 +860,7 @@ fn curvature<T: Decide>(
             band,
         ));
     }
-    let half = arc(&g, T::from_f64(band.zero()));
+    let half = arc(&g, band.zero_width().at::<T>());
     Ok(Pose::Tangent(Touch {
         at: g.at,
         point: span.carrier().eval(g.at),

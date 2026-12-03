@@ -299,7 +299,7 @@ fn unread_point_touch(
     use crate::contact::ContactReach;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal};
     match why {
-        Some(CrossWhy::Pose(PoseRefusal::Unbuilt(_) | PoseRefusal::Enclosed)) => (
+        Some(CrossWhy::Pose(PoseRefusal::Unbuilt(_))) => (
             "an edge–face point touch of a pair the curve × face reading has no arm for (an \
              unbuilt pair, or a spline arm with no closed pose)",
             ContactReach::NoLane,
@@ -406,8 +406,18 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(touch) => match found.meetings.first().map(|m| (m.on_span, m.point)) {
-                Some((OnSpan::Inside { .. }, at)) => Touch::At(at),
+            Pose::Tangent(touch) => match found.meetings.first() {
+                // The pose's touch is a closed form: solved. A proposal
+                // here is a kernel fault, never a miss.
+                Some(m) if matches!(m.on_span, OnSpan::Inside) => {
+                    let Some((_, point)) = m.place.solved() else {
+                        unreachable!(
+                            "the census was handed a Tangent pose's touch as a searched \
+                             crossing: the pose places its touch in closed form"
+                        );
+                    };
+                    Touch::At(point)
+                }
                 // A touch the end rule gives an end by its run: its
                 // in-band arc reaches the end, and the meeting is the
                 // end's with the surface. The record is of the edge's
@@ -415,15 +425,17 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 // that point is decided inside the span, clear of both
                 // ends by its chord; at an end or past it the touch is
                 // the vertex's, and a chord in the band's gap escalates.
-                Some((OnSpan::Joined { .. }, _)) => match span.span().place_param(touch.at, band) {
-                    Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
-                    Ok(_) => Touch::Apart,
-                    Err(cause) => {
-                        errors.push(ValidationError::CensusEscalated { cause });
-                        return Read::Pushed;
+                Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
+                    match span.span().place_param(touch.at, band) {
+                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                        Ok(_) => Touch::Apart,
+                        Err(cause) => {
+                            errors.push(ValidationError::CensusEscalated { cause });
+                            return Read::Pushed;
+                        }
                     }
-                },
-                Some((OnSpan::End(_), _)) | None => Touch::Apart,
+                }
+                _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
             Pose::Lies => {
@@ -480,6 +492,20 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         },
         errors,
     )
+}
+
+/// [`edge_face`] for a row outside the census: whether the record read
+/// stale, and how many findings the reading pushed.
+#[cfg(test)]
+pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> (bool, Vec<ValidationError>) {
+    let mut errors = Vec::new();
+    let read = edge_face(body, edge, face, band, &mut errors);
+    (read == Read::Stale, errors)
 }
 
 /// One face–face record read as a point touch, where its two carriers
@@ -617,7 +643,9 @@ mod reach_tests {
     fn a_point_touch_with_no_arm_is_no_lane_and_a_meter_that_refused_is_unread() {
         let reach = |why| unread_point_touch(why).1;
         assert_eq!(
-            reach(Some(CrossWhy::Pose(PoseRefusal::Enclosed))),
+            reach(Some(CrossWhy::Pose(PoseRefusal::Unbuilt(
+                geom_brep::curve_face::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE
+            )))),
             ContactReach::NoLane
         );
         assert_eq!(

@@ -230,3 +230,7 @@ Signed (CLEAVE orchestrator).
 - 2026-11-22 — **Seam (HELDRECORDS's first unit, PR 7124, `embed/records`):** the at-rest gate (`AtRestBody::validate`, `validate_assembled` in `crates/topo/src/validate.rs`) confirms the contact records it is handed; `ValidationError::StaleContactDeclaration`'s text now ends for a record an operation wrote as well as one a caller declared. (embed/records implementer)
 
 - 2026-11-25 (GREEN orchestrator): closed the P0 `main-red-rustdoc-validate-links-to-surface-boundary-cycle-winding`. ONECOPY's `94feb337b4` had already fixed it, and the nightly rustdoc job passed on 11-23 and 11-24.
+
+## 2026-12-03: a tied vertex becomes a tier-3 fact (EMBEDCORNER orchestrator)
+
+Ev decided on PR 8059 that tier 3 decides a tied vertex (two faces' corners, or one face's two edges, leaving it along one ray). Tier 3 decides it from the jets, keeps it as a fact of the vertex in the verdict, and the embedding question reads it from there. EMBEDCORNER's `tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact` (P0, H) builds it in `validate.rs` around `pinch_corner_errors`. That closes the third bullet of this program's `the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties` ("two sides leaving along one tangent"). The row's other bullets (cone and NURBS faces, NURBS sides) stay here. This note announces the seam.
