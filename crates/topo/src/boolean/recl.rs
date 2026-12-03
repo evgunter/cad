@@ -99,7 +99,7 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
         return Ok(relation);
     }
     for (body, operand, s) in [(body1, o1, s1), (body2, o2, s2)] {
-        let kind = body.proven_face(s.face).surface().kind();
+        let kind = body.proven_face(s.face).expect_described().kind();
         if FaceShape::of_kind(kind) != FaceShape::Plane {
             return Err(BooleanError::CurvedBooleanUnsupported {
                 operand,
@@ -199,8 +199,8 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 let [a_start, a_end] = sa.reached_bounds();
                 let [b_start, b_end] = sb.reached_bounds();
                 if class == GlueClass::Tangent {
-                    let s_a = a_body.proven_face(sa.face).surface().clone();
-                    let s_b = b_body.proven_face(sb.face).surface().clone();
+                    let s_a = a_body.proven_face(sa.face).expect_described().clone();
+                    let s_b = b_body.proven_face(sb.face).expect_described().clone();
                     let side =
                         |own: &geom::Surface<T>, other: &geom::Surface<T>, n, (d, reached)| {
                             super::sectors::tangent_relative_side(
@@ -227,7 +227,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                     // Each bound with the edge behind it, which a bound
                     // rides the rim only by being.
                     let side = |body: &Body<T>, operand, face, bound, other| {
-                        let kind = body.proven_face(face).surface().kind();
+                        let kind = body.proven_face(face).expect_described().kind();
                         super::sectors::junction_bound_side(
                             rim, p, bound, other, operand, face, kind, read, band,
                         )
@@ -336,7 +336,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 return Err(BooleanError::CurvedBooleanUnsupported {
                     operand,
                     face,
-                    kind: body.proven_face(face).surface().kind(),
+                    kind: body.proven_face(face).expect_described().kind(),
                 });
             }
         };
@@ -1128,7 +1128,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
 /// coincident edges, where the edge's own vertex meets them, or inside
 /// the edge where a pinch vertex meets it, starts as a vertex-on-edge
 /// event, and the reduction splits the edges there before this lane
-/// reads `contacts.vv`, so that end too pairs one vertex with both
+/// reads `contacts.vv()`, so that end too pairs one vertex with both
 /// pieces' (the witness's top end does: its prism corner meets the
 /// pinch edges' interiors). The pieces' membership about the edge
 /// reads the same along it, so both ends hold the same two crossing
@@ -1734,13 +1734,19 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (other_body, other_sec.face),
                 own_op,
                 own_sec.face,
-                own_body.proven_face(own_sec.face).surface().kind(),
+                own_body.proven_face(own_sec.face).expect_described().kind(),
                 read,
                 band,
             )?
         } else if read == DeclarationRead::Spent(crate::contact::GlueClass::Tangent) {
-            let s_own = own_body.proven_face(own_sec.face).surface().clone();
-            let s_other = other_body.proven_face(other_sec.face).surface().clone();
+            let s_own = own_body
+                .proven_face(own_sec.face)
+                .expect_described()
+                .clone();
+            let s_other = other_body
+                .proven_face(other_sec.face)
+                .expect_described()
+                .clone();
             let p = site()?;
             let reach = declared.reach_of(own_op, own_sec.face, other_op, other_sec.face)?;
             super::sectors::tangent_lump(
@@ -1755,6 +1761,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 own_sec.face,
                 own_sec.reached_bounds(),
                 arm,
+                declared.tangent_locus(own_op, own_sec.face, other_op, other_sec.face),
                 read,
                 band,
             )?
@@ -1778,7 +1785,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let planar = [(body_of(own), own_face), (body_of(other), other_face)]
             .iter()
             .all(|&(body, face)| {
-                FaceShape::of_kind(body.proven_face(face).surface().kind()) == FaceShape::Plane
+                FaceShape::of_kind(body.proven_face(face).expect_described().kind())
+                    == FaceShape::Plane
             });
         let which = if planar {
             Coincide::FlankSense
@@ -2085,7 +2093,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 (ref_body, ref_sector.face),
                 own_op,
                 own_sec.face,
-                own_body.proven_face(own_sec.face).surface().kind(),
+                own_body.proven_face(own_sec.face).expect_described().kind(),
                 tangent_read(own_sec.face),
                 band,
             )?
@@ -2093,8 +2101,8 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
             let read = tangent_read(own_sec.face);
             let p = site_point(own_sec)?;
             super::sectors::tangent_lump(
-                own_body.proven_face(own_sec.face).surface(),
-                ref_body.proven_face(ref_sector.face).surface(),
+                own_body.proven_face(own_sec.face).expect_described(),
+                ref_body.proven_face(ref_sector.face).expect_described(),
                 declared.reach_of(own_op, own_sec.face, ref_op, ref_sector.face)?,
                 ref_sector.plane(ref_op)?,
                 own_sec.plane(own_op)?,
@@ -2104,6 +2112,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 own_sec.face,
                 own_sec.reached_bounds(),
                 arm,
+                declared.tangent_locus(own_op, own_sec.face, ref_op, ref_sector.face),
                 read,
                 band,
             )?
@@ -2446,7 +2455,7 @@ mod tests {
         let live = |w: [BoolSector<f64>; 2]| w.map(|s| BoolSector { he, ..s });
         let a = live(wedge_about_z([-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0));
         let b = live(wedge_about_z(sliver, turned, 1.0));
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let got = resolve_edge_edge(
             &a,
             &b,
@@ -2811,7 +2820,7 @@ mod tests {
             1.0,
             tol,
         );
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         // B's convex wedge counterclockwise about +z from `b1` to `b2`
         // (degrees), each face's corner counterclockwise about its
         // outward normal, which turns away from the wedge.
@@ -3087,7 +3096,7 @@ mod tests {
         // y = 0, tangent along the common line.
         let (ca, fca) = face_on(geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         let (cb, fcb) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
         // Two skeletal faces, each a ruled carrier whose outer loop is a
@@ -3162,7 +3171,7 @@ mod tests {
         let corner = [sector(z, x), sector(x, z)];
         let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
         let mut first_read = records.clone();
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let body = crate::body::Body::<f64>::new();
         let err = recl_edges(
             &mut records,
@@ -3229,7 +3238,7 @@ mod tests {
         let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
         let bore = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, -1.0, 0.0), z, y),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         // A bore: the material outside the cylinder.
         let bend_b = crate::bound_side::FaceBend::at(&bore, false, o);
@@ -3291,7 +3300,7 @@ mod tests {
             assert_eq!(read.code, In, "{what} descends into the other's material");
         }
         // The edge-edge site: the same reading, handed to each line cone.
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let (read, [a_in, b_in]) = resolve_edge_edge(
             &sa,
             &sb,
@@ -3377,7 +3386,7 @@ mod tests {
             bend: crate::bound_side::FaceBend::Plane,
         };
         let sa = [sector(o, z, x, fa), sector(o, -y, z, fa)];
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let run = |tie: f64, d: f64| {
             let at = o + z * tie;
             let flank = Vec3::new(1.0, -d, 0.0).normalize();
@@ -3523,7 +3532,7 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             partner: crate::entity::VertexKey::default(),
         };
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let body = crate::body::Body::<f64>::new();
         let run = |tie: f64, d: f64| {
             let b = dipped(tie, d);
@@ -3663,7 +3672,7 @@ mod tests {
             Vec3::new(c, s, 0.0),
             Vec3::new(-c, s, 0.0),
         );
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let body = crate::body::Body::<f64>::new();
         // A's face through the point, its outward normal `n`.
         let face = |n: Vec3<f64>| HeldFace {
@@ -3972,7 +3981,7 @@ mod tests {
             sector(hb, z, at(90.0), at(180.0), none),
             sector(hb, at(330.0), z, at(240.0), none),
         ];
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         for op in [BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect] {
             let mut records = vec![
                 rec(0, 0, (On, Out), (On, Out)),

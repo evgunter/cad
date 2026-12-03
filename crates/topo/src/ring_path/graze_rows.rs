@@ -178,7 +178,7 @@ fn a_graze_within_the_gaps_band_escalates_and_the_next_path_decides() {
     let (graze, arcs) = case(q, o, r, phi, beta, -gap, 0.3, (Vec3::unit_x(), 0.0));
     let got = path_parity(&graze, &arcs, None, band);
     assert!(
-        matches!(&got, Err(diag) if diag.predicate == Some("curve_face_pose_belly_graze")),
+        matches!(&got, Err(PathRefusal::Band(diag)) if diag.predicate == Some("curve_face_pose_belly_graze")),
         "the graze escalates on the gap: {got:?}"
     );
     let Piece::Arc(piece) = graze.pieces[0] else {
@@ -226,7 +226,7 @@ struct Cell {
 
 impl Cell {
     /// One reading of an odd crossing.
-    fn read(&mut self, got: Result<Option<bool>, Indeterminate>, tag: impl FnOnce() -> String) {
+    fn read(&mut self, got: Result<Option<bool>, PathRefusal>, tag: impl FnOnce() -> String) {
         match got {
             Ok(Some(true)) => self.decided += 1,
             Ok(Some(false)) => {
@@ -350,7 +350,7 @@ fn steep_section(
     let w = |v: Vec3<f64>| q[0] * v.x + q[1] * v.y + q[2] * v.z;
     let cone = geom::Surface::Cone {
         frame: geom::Frame::new(apex, q[2], q[0]),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let n = w(Vec3::new(theta.sin(), 0.0, theta.cos()));
     let o = apex + q[2] * h0;

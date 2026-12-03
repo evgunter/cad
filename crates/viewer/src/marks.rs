@@ -20,15 +20,31 @@
 //! - [`compose`] — both of the above with the picks a form or tool
 //!   HOLDS ([`Held`]) added: everything a frame marks about picks, as
 //!   the one value the viewport draws them from;
+//! - [`stand_in_said`] — what a hover over a stand-in says: the node
+//!   with no value it stands in for. The stand-in's own tint is the
+//!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
+//!   `PickIndex::stands_in_for`), not a lane here.
+//! - [`site`] — **what a failure's site is lit on.** Each failed
+//!   node's site (`NodeErrorKind::site`) names entities on the bodies it
+//!   reads; [`site`] lights each named one on every drawn part that
+//!   carries that read's body — a stand-in or a body drawn as itself,
+//!   through the drawn map (`Evaluation::body_read_of`) — in a lane of
+//!   its own (`SceneMesh::FLAG_SITE` for a face, [`EdgeOverlay::site`]
+//!   for an edge or a vertex). The failed row says every entry, and why
+//!   one lights nothing (`crate::tree::site_lines`, [`SiteMark::unlit`]);
+//!   [`site_said`] is what a hover on a lit entity says.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
 //!   a variable means walking `doc.ids()` for the nodes it drives.
 //!   It reaches for an index because that is where the ids live, not
-//!   because it is about a pick.
+//!   because it is about a pick. [`step_focus`] narrows it to the walls
+//!   ONE profile step swept, while the panel edits that step
+//!   ([`panel_focus`]).
 //!
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
-//! `edge_names_in` and `edge_polyline_for` — so no layout inside `PickIndex` is
+//! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `parts`,
+//! `stands_in_for` and `run_standing` — so no layout inside `PickIndex` is
 //! reachable from here and none of these answers can be tightened by
 //! reaching past one. That property is what made the module separable,
 //! and keeping it is what keeps the two files independent.
@@ -58,15 +74,260 @@
 
 use std::collections::BTreeSet;
 
-use pncad::document::{Doc, Node, ProfileProgram, RecipeNodeId, VarId};
+use editor_core::names::{CarriedAs, SegOrigin, VerbatimEdge, origin, verbatim_edge};
+use pncad::document::{Doc, Node, ProfileProgram, RecipeNodeId, StepId, VarId};
 use pncad::geom_core::Point3;
-use pncad::prelude::{NameOrigin, StableName, attribute};
+use pncad::prelude::{NameOrigin, ProfileEdgeRef, RoleSeg, StableName, attribute};
 
 use crate::display::DisplayView;
 use crate::narrowing::Narrow;
 use crate::pickindex::{EdgeId, EdgeNamesRefused, IdMap, PickIndex};
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Selection, VertexSelection};
 use crate::vocab::vocabulary;
+
+/// **What hovering a stand-in says**: that the body under the cursor
+/// stands in for the reader with no value that reads it
+/// ([`PickIndex::stands_in_for`]), named as `doc` says it. `None` for
+/// no hover, and for a hover on anything else.
+pub fn stand_in_said(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    hover: Option<&Hovered>,
+) -> Option<String> {
+    let hover = hover?;
+    let reader = index.stands_in_for(hover.node(), hover.body()?)?;
+    Some(format!(
+        "standing in for {}, which has no value",
+        crate::tree::spelled(&doc.spoken(reader))
+    ))
+}
+
+/// **A failure's site, marked on the picture**
+/// (`crates/viewer/README.md`, *What the picture shows*: "a site lane of
+/// its own"): the patches, edges and vertices the failed nodes' sites
+/// light, which failed nodes each lit entity is the site of, and why
+/// each named entry that lights nothing does not.
+///
+/// Computed once per frame from the landed run and the index
+/// (`ViewerApp::sync_scene`) and handed to every reader: the scene takes
+/// [`Self::faces`], the edge lane [`Self::segments`] under the frame's
+/// own display (so a free-move or a placement draft moves the legs with
+/// the body), the hover [`site_said`] and the failed row [`Self::unlit`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SiteMark {
+    /// The lit patches' ids.
+    pub faces: BTreeSet<u32>,
+    /// The lit edges.
+    pub edges: BTreeSet<EdgeId>,
+    /// The lit vertices.
+    pub vertices: Vec<VertexSelection>,
+    /// Each lit entity, by the drawn body it is lit on, and the failed
+    /// nodes whose sites name it.
+    pub lit: std::collections::BTreeMap<(RecipeNodeId, u32, StableName), BTreeSet<RecipeNodeId>>,
+    /// Each named operand entry that lights nothing, by its failed node
+    /// and its place in that node's site, and why.
+    pub unlit: std::collections::BTreeMap<(RecipeNodeId, usize), Unlit>,
+}
+
+/// **Why a named site entry lights nothing** ([`SiteMark::unlit`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unlit {
+    /// It names the whole body, which the site lane lights no part of.
+    WholeBody,
+    /// Every drawn part carrying its body is hidden.
+    Hidden,
+    /// The picture draws no part carrying its body.
+    NotDrawn,
+    /// A drawn part carries its body, and its name resolves to nothing
+    /// there.
+    NotOnTheBody,
+}
+
+impl Unlit {
+    /// The words the failed row says it in.
+    pub fn words(self) -> &'static str {
+        match self {
+            Unlit::WholeBody => "lit nowhere: it names the whole body",
+            Unlit::Hidden => "lit nowhere: the body it lies on is hidden",
+            Unlit::NotDrawn => "lit nowhere: the picture does not draw the body it lies on",
+            Unlit::NotOnTheBody => "lit nowhere: the drawn body does not hold it",
+        }
+    }
+}
+
+impl SiteMark {
+    /// The lit edges' and vertices' legs, two positions per segment,
+    /// under `display`, through the display seam as every edge mark is
+    /// ([`edge_id_segments`], [`vertex_segments`]).
+    pub fn segments(&self, index: &PickIndex, display: &DisplayView) -> Vec<[f32; 3]> {
+        let mut out: Vec<[f32; 3]> = self
+            .edges
+            .iter()
+            .flat_map(|id| edge_id_segments(index, display, *id))
+            .collect();
+        for vertex in &self.vertices {
+            out.extend(vertex_segments(index, display, vertex));
+        }
+        out
+    }
+}
+
+/// **Where every failure's site is lit**: for each node of `doc` that
+/// failed in `run` (as the feature tree draws it,
+/// [`crate::tree::standing_as_drawn`]), each entry its site names on an
+/// operand is lit on every drawn, unhidden part whose body is that
+/// operand's read (`Evaluation::body_read_of`): a face as its patches,
+/// an edge as its legs, a vertex as its cross. A poisoned reader lights
+/// nothing of its own: the failure it is poisoned through is lit where
+/// that failure reads.
+///
+/// `run` and `doc` are the landed pair the index stands for.
+pub fn site(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    run: &pncad::document::Evaluation<f64>,
+    display: &DisplayView,
+) -> SiteMark {
+    use pncad::document::{NodeStanding, SiteName, SiteOn};
+    use pncad::prelude::EntityKind;
+    let mut mark = SiteMark::default();
+    for failed in doc.ids() {
+        let own = matches!(
+            run.usable(failed)
+                .map_err(|standing| crate::tree::standing_as_drawn(standing, run)),
+            Err(NodeStanding::Failed { node }) if node == failed
+        );
+        let Some(error) = run.node_error(failed).filter(|_| own) else {
+            continue;
+        };
+        for (at_entry, entry) in error.kind.site().iter().enumerate() {
+            let (SiteOn::Operand(at), SiteName::Named(name)) = (&entry.on, &entry.cited) else {
+                continue;
+            };
+            if name.kind == EntityKind::Body {
+                mark.unlit.insert((failed, at_entry), Unlit::WholeBody);
+                continue;
+            }
+            let output = run.read_port(at.read);
+            let carrying: Vec<(RecipeNodeId, u32)> = index
+                .parts()
+                .iter()
+                .map(|part| (part.node(), part.body()))
+                .filter(|&(node, body)| {
+                    output.is_some()
+                        && run
+                            .body_read_of(node, body)
+                            .and_then(|(var, _)| run.read_port(var))
+                            == output
+                })
+                .collect();
+            let shown: Vec<(RecipeNodeId, u32)> = carrying
+                .iter()
+                .copied()
+                .filter(|&(node, body)| !display.hides(node, body))
+                .collect();
+            let mut any = false;
+            for (node, body) in shown.iter().copied() {
+                let lit = match name.kind {
+                    EntityKind::Face => {
+                        let ids = index.ids_of_target(&FaceSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        });
+                        let lit = !ids.is_empty();
+                        mark.faces.extend(ids);
+                        lit
+                    }
+                    EntityKind::Edge => {
+                        let ids = index.edges_of_target(&EdgeSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        });
+                        let lit = !ids.is_empty();
+                        mark.edges.extend(ids);
+                        lit
+                    }
+                    EntityKind::Vertex => {
+                        let vertex = VertexSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        };
+                        let lit = !index.vertex_legs_for(&vertex, display).is_empty();
+                        if lit && !mark.vertices.contains(&vertex) {
+                            mark.vertices.push(vertex);
+                        }
+                        lit
+                    }
+                    EntityKind::Body => false,
+                };
+                if lit {
+                    mark.lit
+                        .entry((node, body, name.clone()))
+                        .or_default()
+                        .insert(failed);
+                    any = true;
+                }
+            }
+            if !any {
+                let why = if carrying.is_empty() {
+                    Unlit::NotDrawn
+                } else if shown.is_empty() {
+                    Unlit::Hidden
+                } else {
+                    Unlit::NotOnTheBody
+                };
+                mark.unlit.insert((failed, at_entry), why);
+            }
+        }
+    }
+    mark
+}
+
+/// **Why each named site entry lights nothing, said in its failed
+/// row**: each `RowStatus::Failed` row's site entry that `mark` holds as
+/// unlit ([`SiteMark::unlit`]) takes its [`Unlit::words`]. The tree
+/// builds rows off the run alone and leaves these `None`; the features
+/// pane fills them from the frame's mark before it draws.
+pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
+    for row in rows {
+        if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
+            for (entry, said) in site.iter_mut().enumerate() {
+                said.unlit = mark.unlit.get(&(row.id, entry)).map(|why| why.words());
+            }
+        }
+    }
+}
+
+/// **What hovering a lit site entity says**: where the failure that names
+/// it stands, the node as `doc` says it, and its error's words.
+/// `None` for no hover, and for a hover on anything [`SiteMark::lit`]
+/// does not hold.
+pub fn site_said(
+    mark: &SiteMark,
+    run: &pncad::document::Evaluation<f64>,
+    doc: &Doc<ProfileProgram>,
+    hover: Option<&Hovered>,
+) -> Option<String> {
+    let hover = hover?;
+    let key = (hover.node(), hover.body()?, hover.name()?.clone());
+    let said: Vec<String> = mark
+        .lit
+        .get(&key)?
+        .iter()
+        .filter_map(|&failed| {
+            let error = run.node_error(failed)?;
+            Some(format!(
+                "where {} failed: {}",
+                crate::tree::spelled(&doc.spoken(failed)),
+                error.spoken(doc, run)
+            ))
+        })
+        .collect();
+    (!said.is_empty()).then(|| said.join("; "))
+}
 
 /// Which drawn patches the viewport should mark, and how.
 ///
@@ -416,6 +677,10 @@ pub struct EdgeOverlay {
     /// Whether the hovered edge belongs to a free-moved instance. See
     /// [`EdgeOverlay::selected_probed`].
     pub hovered_probed: bool,
+    /// **A failure's site's edges and vertices** ([`site`]), two
+    /// positions per segment: the site's own lane, under every mark of
+    /// a pick.
+    pub site: Vec<[f32; 3]>,
     /// **The edges a tool HOLDS** ([`Held::edges`]), two positions per
     /// segment: the held mark. Not narrowed against the selected or
     /// hovered edge — [`Held`] states which wins.
@@ -482,6 +747,9 @@ vocabulary! {
     ///   preview: it is what the preview's kept pieces were cut from.
     /// - A preview is over the committed profiles: it is what the person
     ///   is composing now, possibly on top of one.
+    /// - A failure's site is over the preview and under the marks of a
+    ///   pick: it stands for as long as the failure does, and a pick on
+    ///   a site edge must still read as picked.
     /// - The marks are last, in [`Held`]'s precedence: a mark is the
     ///   answer to "which one is that", and it is worthless where
     ///   something else covers it.
@@ -493,6 +761,8 @@ vocabulary! {
         Construction,
         /// [`EdgeOverlay::preview`].
         Preview,
+        /// [`EdgeOverlay::site`].
+        Site,
         /// [`EdgeOverlay::held`].
         Held,
         /// [`EdgeOverlay::hovered`].
@@ -528,6 +798,7 @@ impl EdgeOverlay {
             EdgeLane::Profile => &self.profiles,
             EdgeLane::Construction => &self.construction,
             EdgeLane::Preview => &self.preview,
+            EdgeLane::Site => &self.site,
             EdgeLane::Held => &self.held,
             EdgeLane::Hovered => &self.hovered,
             EdgeLane::Selected => &self.selected,
@@ -542,7 +813,12 @@ impl EdgeOverlay {
             EdgeLane::Held => self.held_probed,
             EdgeLane::Hovered => self.hovered_probed,
             EdgeLane::Selected => self.selected_probed,
-            EdgeLane::Profile | EdgeLane::Construction | EdgeLane::Preview => false,
+            // A site's legs span every stand-in a failure is lit on, of
+            // no one instance, so they composite over the unprobed body
+            // base; the probe tint is the face's to carry.
+            EdgeLane::Profile | EdgeLane::Construction | EdgeLane::Preview | EdgeLane::Site => {
+                false
+            }
         }
     }
 }
@@ -579,8 +855,11 @@ impl EdgeOverlay {
 /// outline ([`PickIndex::drawn_outline`]), its edit preview's while one
 /// draws it in place: hovered where the cursor
 /// is over it, selected where its node is the selection, from the tree
-/// or the viewport alike. A profile is never free-moved, so its marks
-/// are never probed.
+/// or the viewport alike. Its marks are
+/// never probed: the probe flag says the mark composites over a
+/// probe-tinted body base, and an outline has no body base — the
+/// outline lane draws a moved outline untinted too (filed as
+/// `a-free-moved-outline-is-drawn-untinted-and-marked-at-its-first-drawing`).
 pub fn edge_overlay(
     index: &PickIndex,
     display: &DisplayView,
@@ -616,7 +895,8 @@ pub fn edge_overlay(
                 .map(|vertex| vertex_segments(index, display, vertex))
                 .unwrap_or_default(),
         );
-        for polyline in profile.map_or(&[][..], |node| index.drawn_outline(node, display)) {
+        let outline = profile.map(|node| index.drawn_outline(node, display));
+        for polyline in outline.iter().flat_map(|outline| outline.iter()) {
             // The seam's undrawn count is dropped here as the edge
             // mark's is (`edge_segments`): the profile lane carries the
             // same legs, and its count is the VNEWS badge row's.
@@ -641,6 +921,7 @@ pub fn edge_overlay(
         // whoever is composing it. Committed profiles are not derived
         // from a pick either — they are simply what the document holds
         // — so the same line covers them.
+        site: Vec::new(),
         held: Vec::new(),
         held_refused: None,
         held_probed: false,
@@ -871,17 +1152,8 @@ impl LegLane {
 /// is the feature the tree and the property header name, a name the
 /// attribution walk cannot classify included.
 ///
-/// **What it does NOT do yet (issue 1182)**, stated so the gap is not
-/// mistaken for a decision: the marking is per NODE, so selecting a
-/// profile lights the whole body built from it rather than the walls of
-/// the one segment being edited. Per-segment marking is expressible in
-/// this type — the answer is a set of patch ids and nothing about the
-/// shape assumes a whole node's worth — and wants the profile-step ↔
-/// `RoleSeg::Lateral(ProfileEdgeRef)` correspondence established rather
-/// than guessed: a slot's `step` is an index in the AUTHORING chain and
-/// the name's `segment` an index in the LOWERED one, and one authored
-/// step can lower to several segments. A wrong guess there lights a
-/// confidently wrong face, silently.
+/// The marking is per NODE. While the panel edits one step of a
+/// profile, [`panel_focus`] answers [`step_focus`] in its place.
 ///
 /// A selection whose referent is not drawn — vanished, unevaluated,
 /// hidden, or a feature that produces no body at all — answers the
@@ -969,10 +1241,327 @@ fn marked_for(
     if !through.is_empty() {
         return through;
     }
-    crate::display::drawn_deriving_from(doc, node)
+    crate::display::drawn_deriving_from(doc, index.run_standing(), node)
         .into_iter()
         .flat_map(|drawn| index.ids_of_node(drawn))
         .collect()
+}
+
+/// **The profile step the side panel is editing**: the profile node,
+/// and the minted id of the step whose field holds the keyboard or the
+/// drag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EditedStep {
+    /// The profile node.
+    pub profile: RecipeNodeId,
+    /// The step's minted id.
+    pub step: StepId,
+}
+
+/// **The walls [`step_focus`] lights**, and how many of them are merged
+/// faces: a face a boolean fused from this step's wall and coplanar
+/// faces beside it, drawn whole, so it is wider than the wall.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepWalls {
+    /// The lit patches.
+    pub lit: BTreeSet<u32>,
+    /// How many of them are merged faces.
+    pub merged: usize,
+}
+
+/// **Why [`step_focus`] lights nothing**: drawn faces built from the
+/// profile carry names the walk cannot read — the naming layer named
+/// no entity there, the role path is one the attribution walk cannot
+/// classify, or a carried level's site does not reach the node that
+/// spelled it — so whether any of them is the step's wall is not known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepFocusUnread {
+    /// How many faces built from the profile have such a name.
+    pub unread: usize,
+    /// How many faces built from the profile are drawn.
+    pub drawn: usize,
+}
+
+impl core::fmt::Display for StepFocusUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { unread, drawn } = *self;
+        let has = if unread == 1 {
+            "has a name"
+        } else {
+            "have names"
+        };
+        write!(
+            f,
+            "{unread} of the {drawn} faces built from this profile {has} the viewer \
+             cannot read, so the walls this step swept are not lit"
+        )
+    }
+}
+
+impl core::error::Error for StepFocusUnread {}
+
+/// **The walls one profile step swept**: the drawn faces built from
+/// `edited.profile` whose name, read down its carried levels to the
+/// level that made the face, is a wall over a piece of `edited.step` —
+/// an extrude's side wall, a revolve's band, a loft's wall — or a
+/// merged face one of whose retired faces is.
+///
+/// A name spells a profile piece by the minted id of the step that drew
+/// it, so the step's pieces are read off the names themselves and no
+/// step-to-segment correspondence is consulted. What a step lights is
+/// the walls over the pieces the profile attributes to it, which is not
+/// every wall its numbers move: a fillet's arc is its own, and of the
+/// runs either side of it only those no earlier step's piece already
+/// draws (`profile::Piece`), so a fillet lights one of the two tangent
+/// walls it trims where the other is an earlier fillet's run. A wall
+/// built over a run of several steps' pieces is lit for each of them.
+/// Only faces are drawn, so a step's rim edges are shown by the walls
+/// beside them.
+///
+/// A step that draws no wall — an entry verb, a direction-binding verb,
+/// or a step a pending edit re-verbed or added, which the picture does
+/// not draw — lights nothing. So does a step whose walls a later
+/// feature consumed or hid: what is lit is what is drawn. A blend or a
+/// corner face cut against the wall is not the wall, and is not lit;
+/// nor is a wall of a part an instance carries in, whatever its ids
+/// ([`swept_by`]).
+///
+/// # Errors
+///
+/// [`StepFocusUnread`] when any face built from the profile has a name
+/// the walk cannot read: whether it is this step's wall is unknown, so
+/// lighting the readable walls alone would present a partial set as the
+/// whole one.
+pub fn step_focus(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    edited: EditedStep,
+) -> Result<StepWalls, StepFocusUnread> {
+    let built: BTreeSet<u32> =
+        crate::display::drawn_deriving_from(doc, index.run_standing(), edited.profile)
+            .into_iter()
+            .flat_map(|drawn| index.ids_of_node(drawn))
+            .collect();
+    let mut walls = StepWalls::default();
+    let mut unread = 0;
+    for &id in &built {
+        let read = index.name_of(id).ok().zip(index.ids().key_of(id));
+        match read.and_then(|(name, patch)| {
+            attribute(name).minted_by()?;
+            swept_by(doc, patch.node, name, edited.step)
+        }) {
+            Some(Swept::Wall) => {
+                walls.lit.insert(id);
+            }
+            Some(Swept::Merged) => {
+                walls.lit.insert(id);
+                walls.merged += 1;
+            }
+            Some(Swept::No) => {}
+            None => unread += 1,
+        }
+    }
+    if unread == 0 {
+        Ok(walls)
+    } else {
+        Err(StepFocusUnread {
+            unread,
+            drawn: built.len(),
+        })
+    }
+}
+
+/// **What a drawn face is to one step** ([`swept_by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Swept {
+    /// No wall of the step's.
+    No,
+    /// A wall over a piece of the step.
+    Wall,
+    /// A merged face that retired such a wall.
+    Merged,
+}
+
+/// **What the face `name`, read at the node `site`, is to `step`** (see
+/// [`step_focus`]), or `None` where that cannot be read: a carried
+/// level whose site does not reach the node that spelled it, or a
+/// merged face retiring such a face.
+///
+/// The name is walked down its carried levels, each read at its own
+/// site: a `From`'s at the operation its read depends on
+/// (`Doc::read_operation`, which takes a selection to its body's), any other carry's at
+/// the node that spelled the level carrying it. A level whose site
+/// reaches an instance before the node that spelled it is the part's,
+/// spelled in the part's ids ([`spelled_at`]), and is no wall of this
+/// document's step whatever its ids say: a mint chain starts empty in
+/// every document, so a part and a host whose first edits are alike
+/// mint the same ids, and the ids alone cannot tell a part's wall from
+/// the host's.
+fn swept_by(
+    doc: &Doc<ProfileProgram>,
+    mut site: RecipeNodeId,
+    mut level: &StableName,
+    step: StepId,
+) -> Option<Swept> {
+    loop {
+        if spelled_at(doc, site, level.node)? == Spelled::Part {
+            return Some(Swept::No);
+        }
+        // The carry classification is `names::origin`'s, the one the
+        // attribution walk reads.
+        let (next, inner) = match level.path.first().map(origin) {
+            Some(SegOrigin::Carried(inner, CarriedAs::From(read))) => {
+                (doc.read_operation(read)?, inner)
+            }
+            Some(SegOrigin::Carried(inner, _)) => (level.node, inner),
+            Some(SegOrigin::Minted | SegOrigin::Unclassified) | None => break,
+        };
+        site = next;
+        level = inner;
+    }
+    match level.path.first()? {
+        RoleSeg::Merged(retired) => {
+            let mut any = false;
+            for face in retired {
+                any |= swept_by(doc, level.node, face, step)? != Swept::No;
+            }
+            Some(if any { Swept::Merged } else { Swept::No })
+        }
+        own => {
+            let wall = own.pieces().iter().any(
+                |piece| matches!(piece, ProfileEdgeRef::Piece { step: of, .. } if *of == step),
+            );
+            Some(if wall { Swept::Wall } else { Swept::No })
+        }
+    }
+}
+
+/// Whose ids a name level read at a site is spelled in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Spelled {
+    /// This document's.
+    Here,
+    /// A part's: the site's copy carries the part's names verbatim.
+    Part,
+}
+
+/// **Whose ids the level spelled at `minter` is in, read at `site`**:
+/// `site` followed through the nodes that pass their input's names on
+/// unchanged (a placement's copy, a split's intact entities, a mirror's
+/// image) reaches `minter`, and the level is this document's, or
+/// reaches an instance first, and the level is the part's. `None` where
+/// it reaches neither — a node that spells nothing it carries.
+fn spelled_at(
+    doc: &Doc<ProfileProgram>,
+    site: RecipeNodeId,
+    minter: RecipeNodeId,
+) -> Option<Spelled> {
+    let mut at = site;
+    let mut seen = BTreeSet::new();
+    while seen.insert(at) {
+        // The pass-through classification is `names::verbatim_edge`'s,
+        // the one every walk of that list reads.
+        let edge = verbatim_edge(doc.node(at)?);
+        if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
+            return Some(Spelled::Part);
+        }
+        if at == minter {
+            return Some(Spelled::Here);
+        }
+        at = doc.read_operation(edge?.carried_read()?)?;
+    }
+    None
+}
+
+/// **What the picture marks for the side panel**: [`focus`], narrowed
+/// to [`step_focus`] while the panel edits a step of the selected
+/// profile, with what the editor owes the person about that step.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PanelFocus {
+    /// The lit patches.
+    pub lit: BTreeSet<u32>,
+    /// What the profile editor says under the step it holds, if
+    /// anything, with the step it was found for.
+    pub note: Option<HeldNote>,
+}
+
+/// **A [`StepNote`] and the step it was found for**: said only while
+/// that step is still the one held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldNote {
+    /// The step the note is about.
+    pub step: EditedStep,
+    /// The note.
+    pub note: StepNote,
+}
+
+impl HeldNote {
+    /// The note, where `held` is the step it was found for; nothing for
+    /// any other step, or none.
+    #[must_use]
+    pub fn for_held(self, held: Option<EditedStep>) -> Option<StepNote> {
+        (held == Some(self.step)).then_some(self.note)
+    }
+}
+
+/// **What the profile editor says about the walls a held step lights.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepNote {
+    /// They are not lit ([`StepFocusUnread`]).
+    Unread(StepFocusUnread),
+    /// This many of the lit faces are merged, wider than the step's
+    /// walls ([`StepWalls::merged`]).
+    Merged(usize),
+}
+
+impl core::fmt::Display for StepNote {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match *self {
+            Self::Unread(unread) => unread.fmt(f),
+            Self::Merged(1) => f.write_str(
+                "a lit face is merged with faces beside this step's wall, so it is drawn \
+                 wider than the wall",
+            ),
+            Self::Merged(n) => write!(
+                f,
+                "{n} lit faces are merged with faces beside this step's walls, so they are \
+                 drawn wider than the walls"
+            ),
+        }
+    }
+}
+
+/// [`PanelFocus`] for `selection`, with `edited` the step the panel
+/// held on the last frame. A step whose walls cannot be read lights
+/// nothing, never the whole profile's body, and the note says why.
+pub fn panel_focus(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    selection: &Selection,
+    edited: Option<EditedStep>,
+) -> PanelFocus {
+    match edited.filter(|edited| selection.node() == Some(edited.profile)) {
+        Some(edited) => match step_focus(index, doc, edited) {
+            Ok(StepWalls { lit, merged }) => PanelFocus {
+                lit,
+                note: (merged > 0).then_some(HeldNote {
+                    step: edited,
+                    note: StepNote::Merged(merged),
+                }),
+            },
+            Err(unread) => PanelFocus {
+                lit: BTreeSet::new(),
+                note: Some(HeldNote {
+                    step: edited,
+                    note: StepNote::Unread(unread),
+                }),
+            },
+        },
+        None => PanelFocus {
+            lit: focus(index, doc, selection),
+            note: None,
+        },
+    }
 }
 
 /// Whether any of `node`'s slot expressions reads the variable `var`
@@ -1201,12 +1790,12 @@ mod tests {
         let profile = *doc
             .ids()
             .iter()
-            .find(|node| !index.profile_outline(**node).is_empty())
+            .find(|node| !index.drawn_outline(**node, &DisplayView::none()).is_empty())
             .expect("the plate draws a profile");
         let selected = Selection::Node(profile);
         let committed = super::edge_overlay(&index, &DisplayView::none(), &selected, None).selected;
         let outline: Vec<Vec<Point3<f64>>> = index
-            .profile_outline(profile)
+            .drawn_outline(profile, &DisplayView::none())
             .iter()
             .map(|lp| {
                 lp.iter()
@@ -1235,5 +1824,81 @@ mod tests {
             marked, want,
             "the preview's outline is marked as the selection"
         );
+    }
+
+    /// **A face whose name cannot be read refuses the step's walls**
+    /// rather than lighting the readable ones as if they were all of
+    /// them, and the panel's focus is then nothing, never the whole
+    /// body the profile built.
+    #[test]
+    fn an_unread_face_refuses_the_step_and_lights_nothing() {
+        let tol = Tol::witness();
+        let (_, mut index, _) = plate_indexed(tol);
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
+        let Some((profile, program)) = doc.ids().iter().find_map(|&id| match doc.node(id) {
+            Some(pncad::document::Node::Profile(program)) => Some((id, program.clone())),
+            _ => None,
+        }) else {
+            panic!("the plate has a profile")
+        };
+        // The outline's first leg, past its entry.
+        let edited = super::EditedStep {
+            profile,
+            step: program.ids[0][1],
+        };
+        let walls = super::step_focus(&index, &doc, edited)
+            .expect("every plate face is named")
+            .lit;
+        assert_eq!(walls.len(), 1, "the leg sweeps one wall: {walls:?}");
+        let body = super::focus(&index, &doc, &Selection::Node(profile));
+        let other = *body
+            .iter()
+            .find(|id| !walls.contains(id))
+            .expect("the plate draws more than one face");
+        index.unname_patch(other);
+        assert!(
+            index.name_of(other).is_err(),
+            "the planted refusal reads back"
+        );
+        assert_eq!(
+            super::step_focus(&index, &doc, edited),
+            Err(super::StepFocusUnread {
+                unread: 1,
+                drawn: body.len(),
+            }),
+        );
+        assert_eq!(
+            super::panel_focus(&index, &doc, &Selection::Node(profile), Some(edited)),
+            super::PanelFocus {
+                lit: BTreeSet::new(),
+                note: Some(super::HeldNote {
+                    step: edited,
+                    note: super::StepNote::Unread(super::StepFocusUnread {
+                        unread: 1,
+                        drawn: body.len(),
+                    }),
+                }),
+            },
+            "a refused step lights nothing, and the editor is told why"
+        );
+    }
+
+    /// **A note is said only under the step it was found for**: a note
+    /// found for one step and read while another is held, or none,
+    /// says nothing.
+    #[test]
+    fn a_note_is_said_only_under_its_own_step() {
+        let profile = RecipeNodeId(pncad::document::MintId::new(1, 1));
+        let at = |ordinal| super::EditedStep {
+            profile,
+            step: pncad::document::StepId(pncad::document::MintId::new(ordinal, 1)),
+        };
+        let note = super::HeldNote {
+            step: at(2),
+            note: super::StepNote::Merged(1),
+        };
+        assert_eq!(note.for_held(Some(at(2))), Some(super::StepNote::Merged(1)));
+        assert_eq!(note.for_held(Some(at(3))), None, "another step held");
+        assert_eq!(note.for_held(None), None, "no step held");
     }
 }

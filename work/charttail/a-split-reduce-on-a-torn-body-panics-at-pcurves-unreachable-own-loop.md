@@ -64,3 +64,21 @@ main at `fa4e9ba921`: the same failure (run).
 - 2026-11-22 — **another seed, from TESSLANE's PR 7096** (its diff is `crates/mesh`, `.config/nextest.toml` and tracker files): the same job drew `0xa9c4d3c03b0ffeb2` on the work-in-progress head `4a546df0e1` on 2026-11-17 and panicked at `crates/topo/src/pcurves/site.rs:381`. Not replayed on main by that lane.
 
 **Another seed (2026-11-23, `oneround/lever-sites-topo`, PR 7228's CI run 45095926336, corrupt-input job).** `review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise` at `CAD_FUZZ_SEED=0xc5a70b56d9b20bfb CAD_FUZZ_EFFORT=1` panics at `pcurves/site.rs:395` ("HalfEdgeKey(4v1) is a member of its own loop"). The replay used `cargo test --release -p topo --lib` with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`, as the job runs it. It panics identically on `origin/main` at `2130aa45f5` and on the lane's head.
+
+## 2026-11-25 — another seed (INSIDE, PR 7801)
+
+`CAD_FUZZ_SEED=0xb7a195234bb7e042` reds
+`review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise` in the
+release-profile corrupt-input job the same way
+(`pcurves/site.rs`: "HalfEdgeKey(4v1) is a member of its own loop"), on
+a branch that does not touch the pcurve sites.
+A second seed on the next head: `CAD_FUZZ_SEED=0xccd85e4535544fc8`, the same panic.
+A third, 2026-11-26 (PR 7801 at `d98cd3bf6`): `CAD_FUZZ_SEED=0xc8c4a2645bb07846`, the same panic (`HalfEdgeKey(4v1)`).
+
+- 2026-11-26 — **another seed, from HELDRECORDS' PR 7808** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0xa39f3a69499ffbda` and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395`. Not replayed on main by this lane.
+- 2026-12-02 — **two more seeds, from EMBEDCORNER's PR 8029** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): CI runs 46877876024 and 46882874740 drew `0x033cbf0602d5397b` (`HalfEdgeKey(4v1)`) and `0x5b5fe5900f02545f` (`HalfEdgeKey(3v1)`), both at `pcurves/site.rs:395`. Both replay identically in release (`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`) on the PR's base `embedcorner/reach-preamble` at `bc0b84677f`.
+
+
+- 2026-12-02 — **another seed, from EMBEDCORNER's PR 8028** (its diff touches `crates/topo/src/injective.rs` and test files, nothing under `pcurves/`, `splitting/` or `review_d18.rs`): CI run 46888025526 at `5c0116f4d8` drew `0xe0517623f33d1e02` and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395`; the two heads before it, with the same `topo` source, were green. Not replayed.
+
+- 2026-12-02 — **another seed, from GERM's PR 8014** (S4; its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x39c44c793d699a63` (effort 1) on head `3ddb7f8e4` and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395:36` ("a member of its own loop"). The PR's two previous heads, differing from it only under `work/`, were green on the same job. It panics identically on the PR's merge base with main.

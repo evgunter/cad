@@ -2,10 +2,11 @@
 id: an-elbow-bent-back-into-its-pipe-meets-it-along-a-rim-and-a-crossing
 kind: issue
 title: An elbow revolved off a pipe's cap and bent back into the pipe overlaps it: the rim is a nested touch, the carriers cross beside it, and no overlap arm builds it
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+closed: 2026-11-29
 ---
 
 
@@ -44,3 +45,27 @@ The overlap arm for two operands that share a rim as a nested touch
 beside it, or the typed refusal that names it. Not measured: where
 the membership and the section walk stop on this pair today, behind
 the crossing layer's refusal.
+
+## Closed (2026-11-29): the typed refusal landed, the arm filed
+
+The door was not asking the right question of these rims. Its in-band
+reading (`BooleanError::Escalated`, "ill-conditioned at this ε") was
+the tangency table's second-order row rejecting a margin decided at
+−7.07, far outside the band: `|κ_rel|` under its drift bound where the
+bend passes through zero. The pose is decided, not ill-conditioned:
+`κ_rel` reads definitely positive at some stations of the rim and
+definitely negative at others, so the walls cross beside it. The door
+now reads that (`contact_verify::bend_changes_sign`) on a nested rim
+(`nested_rim`: the seam routing, one departure side) and refuses
+`BooleanError::RimOverlapArmUnbuilt`, a limit whose recourse (bend
+one part the other way, so that its face leaves the rim away from the
+other) the poses bent away follow. Pinned in
+`an_elbow_bent_back_into_its_pipe_refuses_its_rims_as_an_unbuilt_overlap`
+(the pipe and the rod, every wall pair at the door and the union) and
+`contact_verify`'s
+`a_rim_whose_bend_changes_sign_reads_both_signs_at_its_stations`.
+
+Behind the door the crossing layer stops twice before the section walk
+(measured by local bypass): the overlap arm is an H-sized mechanism,
+filed with those stop points as
+`a-nested-rim-whose-bend-changes-sign-has-no-overlap-arm`.

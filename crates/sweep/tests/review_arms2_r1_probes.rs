@@ -14,20 +14,21 @@
 
 use std::fmt::Write as _;
 
-use geom::{Curve3, Surface};
-use geom_core::{Point2, Tol};
+use geom::Surface;
+use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
+use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
-use sweep::test_support::{one_edge_rim_at, revolved_about_y};
+use sweep::test_support::{CircleAt, RevolvedBody, Within, keyed, rim_trim_on};
 use topo::{Body, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn body_of(verts: Vec<(Point2<f64>, f64)>) -> Body<f64> {
-    revolved_about_y(verts, Revolution::Full, tol())
+fn body_of(verts: Vec<(Point2<f64>, f64)>) -> RevolvedBody<f64> {
+    keyed::revolved_about_y(verts, Revolution::Full, tol())
 }
 
 fn v(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
@@ -36,15 +37,11 @@ fn v(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
 
 fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (f64, f64, f64) {
     let s = body.face_surface(face).unwrap();
-    let Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = *s
-    else {
+    let Surface::Torus { frame, ring, .. } = *s else {
         panic!("the band's surface is a torus, got {s:?}");
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let center = frame.origin();
     (major_radius, minor_radius, center.y)
 }
@@ -72,7 +69,12 @@ fn mouth_centre(mx: f64, my: f64, nx: f64, ny: f64, r: f64) -> (f64, f64) {
     (ox + tx * l, oy + ty * l)
 }
 
-fn high_bud() -> Body<f64> {
+/// The profile vertex of [`high_bud`], [`double_cone`], [`capped_drum`]
+/// and [`snowman`] whose rim each row fillets: where the second wall
+/// begins.
+const RIM: usize = 2;
+
+fn high_bud() -> RevolvedBody<f64> {
     // Sphere zone equator → asin(0.8); cone (0.6,0.8) → (0.2,1.0).
     let bulge = (0.8f64.asin() / 4.0).tan();
     body_of(vec![
@@ -86,9 +88,9 @@ fn high_bud() -> Body<f64> {
 #[test]
 fn a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus() {
     let source = high_bud();
-    let mouth = one_edge_rim_at(&source, 0.6, 0.8);
+    let mouth = source.one_edge_rim(0, RIM);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[mouth],
         R1,
         tol(),
@@ -108,28 +110,26 @@ fn a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus() {
         (band_y - cy).abs() < 1e-12,
         "axial station: hand {cy}, kernel {band_y}"
     );
-    // Both trim circles at their closed forms.
+    // Both trim circles at their closed forms: one of the record's rim
+    // trims on each, and no other edge on either. The closed forms
+    // re-derive the kernel's arithmetic, so the trims land within
+    // rounding of them.
     let sphere_trim = (cx / (1.0 - R1), cy / (1.0 - R1));
     let cone_trim = (cx + R1 / s5, cy + 2.0 * R1 / s5);
     for (want_r, want_y, which) in [
         (sphere_trim.0, sphere_trim.1, "sphere"),
         (cone_trim.0, cone_trim.1, "cone"),
     ] {
-        let e = one_edge_rim_at(&out.body, want_r, want_y);
-        let c = out
-            .body
-            .get_curve_geom(out.body.get_edge(e).unwrap().curve)
-            .unwrap()
-            .certified()
-            .unwrap();
-        let Curve3::Circle(conic_k) = *c.carrier() else {
-            panic!("a trim circle")
+        let at = CircleAt {
+            centre: Point3::new(0.0, want_y, 0.0),
+            axis: Vec3::new(0.0, 1.0, 0.0),
+            radius: want_r,
         };
-        let frame = conic_k.frame();
-        let center = frame.origin();
-        let radius = conic_k.radius();
-        assert!((radius - want_r).abs() < 1e-12, "{which} trim radius");
-        assert!((center.y - want_y).abs() < 1e-12, "{which} trim station");
+        let within = Within {
+            length: 1e-12,
+            angle: 1e-12,
+        };
+        rim_trim_on(&out, at, within, &format!("the {which} trim"));
     }
 }
 
@@ -138,7 +138,7 @@ fn a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus() {
 // the outer drum rim folds R − r, the bore rim folds R + r.
 // ------------------------------------------------------------------
 
-fn washer() -> Body<f64> {
+fn washer() -> RevolvedBody<f64> {
     body_of(vec![
         v(0.2, 0.0, 0.0),
         v(1.0, 0.0, 0.0),
@@ -153,11 +153,13 @@ fn the_cylinder_plane_arm_carves_both_material_configurations() {
     // (rim radius, expected spine radius): the outer wall's outward
     // normal is its chart normal (R − r); the bore wall's is the
     // negation (R + r). Both ball centres sit at y = 0.5 − r.
-    for (rim_r, want_major, which) in [(1.0, 1.0 - r, "drum"), (0.2, 0.2 + r, "bore")] {
+    // (rim vertex, expected spine radius): the drum's top rim at
+    // `(1, 0.5)`, the bore's at `(0.2, 0.5)`.
+    for (rim_v, want_major, which) in [(2, 1.0 - r, "drum"), (3, 0.2 + r, "bore")] {
         let source = washer();
-        let rim = one_edge_rim_at(&source, rim_r, 0.5);
+        let rim = source.one_edge_rim(0, rim_v);
         let out = fillet_edges(
-            &sweep::test_support::at_rest(&source, tol()),
+            &sweep::test_support::at_rest(&source.body, tol()),
             &[rim],
             r,
             tol(),
@@ -180,7 +182,7 @@ fn the_cylinder_plane_arm_carves_both_material_configurations() {
 // equations solved here by 2×2 elimination.
 // ------------------------------------------------------------------
 
-fn double_cone() -> Body<f64> {
+fn double_cone() -> RevolvedBody<f64> {
     body_of(vec![
         v(0.2, 0.0, 0.0),
         v(1.0, 0.0, 0.0),
@@ -193,9 +195,9 @@ fn double_cone() -> Body<f64> {
 fn a_cone_cone_rim_fillets_to_the_hand_crossing() {
     let r = 0.03;
     let source = double_cone();
-    let rim = one_edge_rim_at(&source, 0.7, 0.3);
+    let rim = source.one_edge_rim(0, RIM);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         r,
         tol(),
@@ -226,7 +228,7 @@ fn a_cone_cone_rim_fillets_to_the_hand_crossing() {
 // Row 4: cylinder×sphere — the spec's "R ∓ r exactly" spine.
 // ------------------------------------------------------------------
 
-fn capped_drum() -> Body<f64> {
+fn capped_drum() -> RevolvedBody<f64> {
     // Base, outer cylinder 0.8, unit-sphere zone (0.8,0.6)→(0.6,0.8),
     // top plane, bore.
     let sweep = 0.8f64.asin() - 0.6f64.asin();
@@ -244,9 +246,9 @@ fn capped_drum() -> Body<f64> {
 fn a_cylinder_sphere_rim_fillets_to_r_minus_r_exactly() {
     let r = 0.05;
     let source = capped_drum();
-    let rim = one_edge_rim_at(&source, 0.8, 0.6);
+    let rim = source.one_edge_rim(0, RIM);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         r,
         tol(),
@@ -272,7 +274,7 @@ fn a_cylinder_sphere_rim_fillets_to_r_minus_r_exactly() {
 // down: what this waist meets is its own CONCAVITY, not a missing arm.
 // ------------------------------------------------------------------
 
-fn snowman() -> Body<f64> {
+fn snowman() -> RevolvedBody<f64> {
     // Unit sphere at the origin up to (0.8, 0.6); unit sphere centred
     // (0, 1.2) from (0.8, 0.6) up to its equator (1.0, 1.2). The waist
     // rim is the spheres' intersection circle.
@@ -308,11 +310,12 @@ fn snowman() -> Body<f64> {
 /// arc is material. Pappus over the pieces' first moments gives `ΔV`.
 #[test]
 fn a_sphere_sphere_waist_reaches_its_arm_and_carves_as_a_concave_chain() {
-    let source = topo::test_support::finished("source", snowman(), tol());
+    let snowman = snowman();
+    let source = topo::test_support::finished("source", snowman.body.clone(), tol());
     // Both walls really are spheres with distinct centres.
     let mut sphere_centres: Vec<f64> = source
         .faces()
-        .filter_map(|(k, _)| match source.face_surface(k)? {
+        .filter_map(|(k, _)| match source.face_surface(k).ok()? {
             Surface::Sphere { frame, .. } => {
                 let center = frame.origin();
                 Some(center.y)
@@ -323,7 +326,7 @@ fn a_sphere_sphere_waist_reaches_its_arm_and_carves_as_a_concave_chain() {
     sphere_centres.sort_by(f64::total_cmp);
     assert_eq!(sphere_centres.len(), 2, "two sphere walls");
     assert!((sphere_centres[0]).abs() < 1e-12 && (sphere_centres[1] - 1.2).abs() < 1e-12);
-    let waist = one_edge_rim_at(&source, 0.8, 0.6);
+    let waist = snowman.one_edge_rim_in(&source, 0, RIM);
     let v0 = topo::test_support::pinned_volume("mass properties", &source, tol()).volume;
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
@@ -408,14 +411,10 @@ fn bitdump_dome_annulus() {
     let Some(dir) = dump_dir() else {
         return;
     };
-    let source = revolved_about_y(
-        sweep::test_support::dome_profile(1.0),
-        Revolution::Full,
-        tol(),
-    );
-    let rim = sweep::test_support::one_edge_rim_at(&source, 1.0, 0.0);
+    let source = keyed::dome(1.0, tol());
+    let rim = source.one_edge_rim(0, EQUATOR);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         0.05,
         tol(),

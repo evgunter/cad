@@ -137,7 +137,7 @@ fn unread_volumes() -> usize {
 /// [`geometry_enclosing`] reads: not where its mass properties escalate
 /// (the 0.1° draft wall at `10⁻¹²`, `props_cone_circle_off_axis`).
 fn volume_read(solid: &Body<f64>) -> bool {
-    <f64 as topo::AtRestPolicy>::finish(solid.clone(), tol()).is_ok()
+    <f64 as topo::AtRestPolicy>::finish(topo::Built::of(solid.clone()), tol()).is_ok()
 }
 
 /// **The count relation**: `split` (`solid` with points on its line
@@ -256,10 +256,11 @@ fn holds_the_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f
 ///   wall, a frustum wall, a slender wall (outer half-angle ≈ 6°, its top
 ///   annulus 0.05 wide, narrower than δ 0.1) and a needle wall, each
 ///   face outer and reversed inner;
-/// - **faces through the axis**, which a full revolve builds as two half
-///   faces: cones through their apex at 45°, 80°, 5° and 0.1°, and a
-///   frustum; a half cylinder wall and a half frustum, whose planar cut
-///   face holds both of the curved face's sides.
+/// - **faces through the axis**, which a full revolve builds as one face
+///   whose seam runs to the axis, its tip there: cones through their apex
+///   at 45°, 80°, 5° and 0.1°, and a frustum; a half cylinder wall and a
+///   half frustum, whose planar cut face holds both of the curved face's
+///   sides.
 ///
 /// Each line edge is split at one point, at two and at five, and every
 /// line edge at once at one point; each body is placed obliquely; at δ
@@ -332,7 +333,12 @@ fn a_split_side_adds_one_triangle_per_point() {
             }
         }
     }
-    assert_eq!(cells, 330, "the cells this row reads");
+    // A half turn of a profile on the axis ends with one cap
+    // (`sweep::RevolvedKind::Partial`'s `closing_merge`): the half frustum's
+    // axis edge lies inside it and its two caps' radial pairs are joined
+    // across the poles, three line edges fewer than two caps had, at
+    // nine cells each.
+    assert_eq!(cells, 258, "the cells this row reads");
     assert_eq!(
         unread_volumes(),
         0,
@@ -595,7 +601,7 @@ fn banded(angle: f64) -> Body<f64> {
     let (face, _) = body
         .faces()
         .find(|(fk, _)| {
-            matches!(body.face_surface(*fk), Some(geom::Surface::Cylinder { radius, .. }) if *radius > 1.5)
+            matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 1.5)
         })
         .expect("the outer wall");
     let rims: Vec<topo::EdgeKey> = body
@@ -743,7 +749,11 @@ fn no_walked_triangle_has_an_edge_a_neighbour_makes() {
             }
         }
     }
-    assert_eq!(cells, 218, "the cells this row reads");
+    // The half cylinder and the half cone end with one cap each
+    // (`sweep::RevolvedKind::Partial`'s `closing_merge`): no axis edge, and the
+    // radial pairs joined across the poles, three line edges fewer on the
+    // cylinder and two on the cone, at six cells each.
+    assert_eq!(cells, 188, "the cells this row reads");
     assert_eq!(
         unread_volumes(),
         24,
@@ -935,8 +945,8 @@ fn every_close_split_of_a_draft_cones_rulings_meshes() {
         ("solid, half", solid, half),
         ("bored wall, full", bored, Revolution::Full),
     ];
-    // Cone rulings: one on a full-turn wall, two on every other body.
-    let mut rulings = 1 + 2 + 2 + 2 + 1;
+    // Cone rulings: one on a full turn (its seam), two on every other body.
+    let mut rulings = 1 + 2 + 1 + 2 + 1;
     if eps_row() != EpsRow::Coarse {
         bodies.push(wedge);
         rulings += 2;

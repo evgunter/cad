@@ -135,31 +135,16 @@
 //! A [`Curve3::Nurbs`] lifts to a [`Curve3::Nurbs`] whose control net
 //! went through `f` ([`NurbsCurve3::map_scalar`]); a [`Surface::Nurbs`]
 //! and a [`Surface::Approx`] likewise ([`NurbsSurface::map_scalar`],
-//! [`ApproxSurface::map_scalar`]). No variant is mapped to the
-//! placeholder: a described surface that came back "no description yet"
-//! after a lift would be a silent substitution, and the whole reason a
-//! lift exists is to evaluate the *same* geometry at another scalar.
-//!
-//! # The placeholder and the poisoned net (the one home of this argument)
-//!
-//! The placeholder is the surface's alone ([`NurbsSurface::placeholder`]);
-//! a curve's net is always described, and a poisoned one lifts to a net
-//! poisoned in the same channels. What the surface placeholder and a
-//! poisoned net lift to follows from the map being structural. The
-//! placeholder's every control point is
-//! all-poison, and every scalar embedding keeps poison (`from_f64(NaN)`
-//! is the interval's poison, `Dual::constant(NaN)` a poisoned dual), so
-//! **the placeholder lifts to the placeholder** — `is_placeholder` is
-//! preserved through the map. A described net carrying poison in some
-//! points lifts to a described net carrying poison in the same points:
-//! **never the benign placeholder**, because the crate docs' rule is
-//! `all`-not-`any` and a map applied pointwise cannot turn some into
-//! all. That rule's own width (which channels `is_placeholder` reads)
-//! is untouched here; the lift neither narrows nor widens it.
+//! [`ApproxSurface::map_scalar`]), the same geometry at another scalar.
+//! The map is structural and every scalar embedding keeps a value that
+//! is not a finite number non-finite (`from_f64` sends NaN and `±∞` to
+//! the interval's poison), so a net that is not finite lifts to one
+//! that is not finite, in the same points.
 
 use geom_core::Real;
 #[cfg(doc)]
 use geom_core::UnitVec3;
+use geom_core::lift::Lift;
 
 use crate::curves::Curve3;
 use crate::surfaces::Surface;
@@ -174,32 +159,35 @@ use geom_core::KnotVector;
 impl<T: Real> Curve3<T> {
     /// **The same curve at another scalar** (module docs): a frame or a
     /// direction re-minted there ([`crate::Frame::map_scalar`],
-    /// [`UnitVec3::map_scalar`]), every other analytic field through `f`, the
-    /// NURBS payload through [`NurbsCurve3::map_scalar`]. Poison travels.
-    /// A conic's sizes are rebuilt through its
+    /// [`UnitVec3::map_scalar`]), every other analytic field through the
+    /// lift, the NURBS payload through [`NurbsCurve3::map_scalar`].
+    /// Poison travels. A conic's sizes are rebuilt through its
     /// constructor ([`crate::Ellipse::new`]), so a lift that makes one
     /// non-finite or definitely negative panics there.
+    ///
+    /// The lift is sealed ([`Lift`]): a spiric's ring crosses with its
+    /// decision ([`crate::RingTorus::lifted`]), which an arbitrary map
+    /// would not keep.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Curve3<U> {
+    pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Curve3<U> {
+        let f = |x| lift.of(x);
         match self {
             Curve3::Line(crate::Line { origin, dir }) => {
-                Curve3::line(origin.map(&f), dir.map_scalar(&f))
+                Curve3::line(origin.map(f), dir.map_scalar(f))
             }
-            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(&f), &f)),
-            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(&f), &f)),
+            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(f), f)),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(f), f)),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             } => Curve3::Spiric {
-                frame: frame.map_scalar(&f),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                frame: frame.map_scalar(f),
+                ring: ring.lifted(&lift),
                 offset: f(*offset),
             },
-            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_scalar(&f))),
-            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_scalar(&f))),
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_scalar(f))),
         }
     }
 }
@@ -209,12 +197,16 @@ impl<T: Real> Surface<T> {
     /// re-minted there ([`crate::Frame::map_scalar`]), every other analytic
     /// field through `f`, the NURBS payload through
     /// [`NurbsSurface::map_scalar`], the approximating payload through
-    /// [`ApproxSurface::map_scalar`]. Poison travels; the placeholder
-    /// lifts to the placeholder and a described surface to a described
-    /// surface.
+    /// [`ApproxSurface::map_scalar`]. Poison travels.
+    ///
+    /// The lift is sealed ([`Lift`]): a cylinder's and a sphere's radius
+    /// and a torus's ring cross with their decision
+    /// ([`crate::Radius::lifted`], [`crate::RingTorus::lifted`]), which an
+    /// arbitrary map would not keep.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Surface<U> {
-        self.map_with(&f, |frame| frame.map_scalar(&f))
+    pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Surface<U> {
+        let f = |x| lift.of(x);
+        self.map_with(&lift, &f, |frame| frame.map_scalar(f))
     }
 
     /// **A test's reading of this surface at another scalar**, its frame
@@ -226,14 +218,15 @@ impl<T: Real> Surface<T> {
     #[must_use]
     pub fn map_scalar_on<U: Real>(
         &self,
-        f: impl Fn(T) -> U,
+        lift: impl Lift<T, U>,
         frame: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
     ) -> Surface<U> {
-        self.map_with(&f, frame)
+        self.map_with(&lift, &|x| lift.of(x), frame)
     }
 
     fn map_with<U: Real>(
         &self,
+        lift: &impl Lift<T, U>,
         f: &impl Fn(T) -> U,
         frame_of: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
     ) -> Surface<U> {
@@ -243,33 +236,23 @@ impl<T: Real> Surface<T> {
             },
             Surface::Cylinder { frame, radius } => Surface::Cylinder {
                 frame: frame_of(frame),
-                radius: f(*radius),
+                radius: radius.lifted(lift),
             },
             Surface::Cone { frame, half_angle } => Surface::Cone {
                 frame: frame_of(frame),
-                half_angle: f(*half_angle),
+                half_angle: half_angle.lifted(lift),
             },
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
-                radius: f(*radius),
+                radius: radius.lifted(lift),
             },
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Surface::Torus {
+            Surface::Torus { frame, ring } => Surface::Torus {
                 frame: frame_of(frame),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                ring: ring.lifted(lift),
             },
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Surface::Spindle {
+            Surface::Spindle { frame, sheet } => Surface::Spindle {
                 frame: frame_of(frame),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                sheet: sheet.lifted(lift),
             },
             Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
             Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(a.map_scalar(f))),

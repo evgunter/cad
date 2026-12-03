@@ -27,8 +27,7 @@ fn sheet<T: Decide>(major: f64) -> Surface<T> {
             Vec3::new(f(0.0), f(0.0), f(1.0)),
             Vec3::new(f(1.0), f(0.0), f(0.0)),
         ),
-        major_radius: f(major),
-        minor_radius: f(1.0),
+        sheet: geom::SpindleSheet::fixture(f(major), f(1.0), geom_core::Tol::witness()),
     }
 }
 
@@ -42,7 +41,7 @@ fn joint<T: Decide>(
 ) -> Result<JointElement, PinMiss> {
     let f = T::from_f64;
     decide_plain_joint(
-        DescribedChart::of(surface).unwrap(),
+        DescribedChart::of(surface),
         &Pcurve::Harmonic {
             u: geom_brep::Channel::fixed_angle(f(entry.0)),
             v: geom_brep::Channel::fixed_angle(f(entry.1)),
@@ -138,18 +137,24 @@ fn ends_either_side_of_a_horns_cusp_refuse() {
     ends_either_side_refuse::<Interval>("Interval");
 }
 
-/// **An end whose `v` reads no side refuses**: on the lemon of zero
-/// height (`R = −r`), whose two apexes are its centre, an end at `v = 0`
-/// decides zero ([`SingularMiss::CuspUnsided`]), and one `3ε` off it, in
-/// the band at the polar radius `1`, escalates. Either end alone is
-/// enough: the arriving end's reading is the first.
+/// **An end whose `v` reads no side refuses**: at a lemon's upper apex,
+/// an end planted at `v = 0` decides zero ([`SingularMiss::CuspUnsided`]),
+/// and one `3ε` off it, in the band at the polar radius `1`, escalates.
+/// Either end alone is enough: the arriving end's reading is the first.
+/// No sheet a face holds puts its apex at `v = 0` (its far end `R + r`
+/// is decided past the band, `geom::SpindleSheet`), so the ends are
+/// planted beside the apex the joint is read at.
 fn an_end_with_no_side<T: Decide>(lane: &str) {
-    let flat = sheet::<T>(-1.0);
+    let flat = sheet::<T>(-0.5);
+    let apex = {
+        let f = T::from_f64;
+        Point3::new(f(0.0), f(0.0), f(0.75_f64.sqrt()))
+    };
     for (what, prev, entry) in [
         ("arriving", (0.0, 0.0), (1.0, 0.5)),
         ("leaving", (0.0, 0.5), (1.0, 0.0)),
     ] {
-        let got = joint(&flat, prev, entry, origin::<T>());
+        let got = joint(&flat, prev, entry, apex);
         assert!(
             matches!(got, Err(PinMiss::Singular(SingularMiss::CuspUnsided))),
             "{lane} {what} at v = 0: {:?}",
@@ -161,7 +166,7 @@ fn an_end_with_no_side<T: Decide>(lane: &str) {
         ("arriving", (0.0, near), (1.0, 0.5)),
         ("leaving", (0.0, 0.5), (1.0, near)),
     ] {
-        let got = joint(&flat, prev, entry, origin::<T>());
+        let got = joint(&flat, prev, entry, apex);
         assert!(
             matches!(got, Err(PinMiss::Escalated(_))),
             "{lane} {what} at v = 3ε: {:?}",

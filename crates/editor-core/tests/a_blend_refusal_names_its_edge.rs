@@ -1,6 +1,7 @@
 //! **A blend's refusal names its edge by the name the document holds
 //! for it**, not by the kernel's arena key: the reader of the refusal
-//! is told which edge of the operand to look at.
+//! is told which edge of the operand to look at, in the refusal's site
+//! ([`editor_core::NodeErrorKind::site`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -8,7 +9,7 @@ use crate::fixture::{ang, len};
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EntityKey, EntityRef, EvalOptions, Evaluation,
     LoopProgram, Node, NodeErrorKind, NodeResult, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, apply, evaluate,
+    ProgramTarget, RecipeNodeId, SiteEntry, SiteName, SiteOn, SiteOperand, apply, evaluate,
 };
 use geom_core::Tol;
 
@@ -88,7 +89,7 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
         let on_cylinder = |he| {
             body.get_half_edge(he)
                 .and_then(|h| body.get_loop(h.parent_loop))
-                .and_then(|l| body.face_surface(l.face))
+                .and_then(|l| body.face_surface(l.face).ok())
                 .is_some_and(|s| matches!(s, geom::Surface::Cylinder { .. }))
         };
         let kisses: Vec<_> = body
@@ -122,18 +123,34 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
                 refusal: sweep::blend::KnifeRefusal::NoRoom { .. },
                 ..
             },
-        edge: Some(name),
+        site,
         ..
     } = &failure.kind
     else {
-        panic!("expected a knife edge named in the operand's table, got {failure:?}");
+        panic!("expected a knife edge, got {failure:?}");
     };
+    let [
+        SiteEntry {
+            on: SiteOn::Operand(SiteOperand { read, member }),
+            cited: SiteName::Named(name),
+            point: None,
+        },
+    ] = site.entries.as_slice()
+    else {
+        panic!("expected the knife edge named in the operand's table, got {site:?}");
+    };
+    assert_eq!(
+        (Some(*read), *member),
+        (doc.output(extrude, 0), Some(0)),
+        "the edge lies in the fillet's one operand, the extrude's read"
+    );
+    assert_eq!(failure.kind.site().len(), 1, "the node's site is the arm's");
     assert!(
         every.contains(name),
         "the refusal names an edge of the selection: {name}"
     );
     assert_eq!(
-        **name, kiss,
+        *name, kiss,
         "the refusal names the kiss, the knife edge itself"
     );
     let text = failure.kind.to_string();

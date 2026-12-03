@@ -132,9 +132,7 @@ from pncad import (
     rad,
     enforce_checks,
     band,
-    band_pi,
     band_rim,
-    band_rim_pi,
     carried,
     evaluate,
     meridian_vertex,
@@ -209,7 +207,7 @@ assert plate_space is not None
 hole: NodeId = doc.place(hole_body, plate_space, Placed.unmated([MateValue(Coord.slide("z"), -1 * mm)]))
 lightened = doc.insert(Node.subtract(plate, hole))
 volume: float = (
-    evaluate(doc).value(lightened).body().mass_properties(Settle.resolution(1.024e-6 * m)).enclosure.volume
+    evaluate(doc).value(lightened).body().mass_properties(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure.volume
 )
 
 # A profile is 2-D: its points are length pairs on its own xy, and a
@@ -273,7 +271,7 @@ station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
 # A deciding predicate's answer: why it stopped, and what it decided.
-_skinned: MassMeasurement = evaluate(doc).value(skinned).body().mass_properties(Settle.sign())
+_skinned: MassMeasurement = evaluate(doc).value(skinned).body().mass_properties(Settle.sign().within(65536.0))
 skinned_stop: Literal["settled", "met", "floor", "wall", "band"] = _skinned.stop
 skinned_verdict: Literal["outer", "void"] | bool | None = _skinned.verdict
 skinned_volume: float = _skinned.enclosure.volume
@@ -1021,7 +1019,7 @@ _report: ImportReport = import_step(
 imported_body: Body = _report.body
 # The gate's own certificate, measured — continuing its rounds rather
 # than running the quadrature a second time.
-enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m)).enclosure
+enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure
 imported_volume: float = enclosure.volume
 imported_area: float = enclosure.surface_area
 imported_volume_pad: float = enclosure.volume_pad
@@ -1085,9 +1083,7 @@ _carrier: AuthoredStep = circle((2 * m, 1 * m), 0.5 * m).step
 _first: Piece = _names_doc.piece(_names_profile, 0, _carrier.piece(0))
 _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(1))
 minted_band: str = band(_revolved, _first)
-minted_half: str = band_pi(_revolved, _pieces[0][0])
 minted_rim: str = band_rim(_revolved, _second)
-minted_rim_half: str = band_rim_pi(_revolved, _second)
 minted_vertex: str = meridian_vertex(MeridianEnd.Seam, _revolved, _second)
 _revolved_read = _names_doc.output(_revolved, 0)
 assert _revolved_read is not None
@@ -1096,7 +1092,7 @@ _blended: NodeId = _names_doc.insert(
     Node.fillet(_revolved, Formula.length_in(0.1, m), [minted_rim])
 )
 _hollowed: NodeId = _names_doc.insert(
-    Node.shell(_revolved, Formula.length_in(0.1, m), [minted_band, minted_half])
+    Node.shell(_revolved, Formula.length_in(0.1, m), [minted_band])
 )
 
 # INTENT-LITERALS Q9: a slot takes a variable, a formula, or a value of

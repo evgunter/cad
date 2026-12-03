@@ -106,7 +106,7 @@ use geom_core::{
 };
 
 use crate::ExtentBall;
-use crate::intersect::{PairRoute, SectionError, SectionRadius, route};
+use crate::intersect::{PairRoute, SectionError, route};
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
 pub mod cone_torus;
@@ -196,8 +196,8 @@ impl CsDecision {
     }
 }
 
-/// **Why a cylinder × sphere pose is not decided**: an operand's radius
-/// not definitely positive, or a pose question in the band.
+/// **Why a cylinder × sphere pose is not decided**: a pose question in
+/// the band.
 ///
 /// Two doors read it, each in its own refusal vocabulary: the section
 /// value as a [`SectionError`] (`From`), and the march as an
@@ -205,14 +205,6 @@ impl CsDecision {
 /// SSI door's endings (D4 ¶1) that a `SectionError` does not.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PoseRefusal {
-    /// The radius guard: `Ok` is a decided `Zero` or `Negative` radius,
-    /// `Err` an undecided one.
-    Radius {
-        /// Whose radius.
-        radius: SectionRadius,
-        /// The guard's reading.
-        verdict: Result<Sign, Indeterminate>,
-    },
     /// A pose question in the band or poisoned.
     Undecided {
         /// Which question.
@@ -225,16 +217,6 @@ pub enum PoseRefusal {
 impl From<PoseRefusal> for SectionError {
     fn from(refusal: PoseRefusal) -> Self {
         match refusal {
-            PoseRefusal::Radius {
-                radius,
-                verdict: Err(diag),
-            } => Self::RadiusEscalated { radius, diag },
-            PoseRefusal::Radius { radius, .. } => Self::DegenerateOperand {
-                what: match radius {
-                    SectionRadius::Cylinder => "the cylinder's radius is not definitely positive",
-                    SectionRadius::Sphere => "the sphere's radius is not definitely positive",
-                },
-            },
             PoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
         }
     }
@@ -285,7 +267,6 @@ pub struct CylinderSpherePose<T: Real> {
     sphere: Surface<T>,
     cylinder_first: bool,
     axis: Vec3<T>,
-    u_ref: Vec3<T>,
     foot: Point3<T>,
     center: Point3<T>,
     r: T,
@@ -299,16 +280,11 @@ impl<T: Decide> CylinderSpherePose<T> {
     /// either order (the order is kept for the readers that march in
     /// it). In order, one margin per question:
     ///
-    /// 1. `cs_cylinder_radius` and `cs_sphere_radius`, `r` and `R`: each
-    ///    definitely positive. The full convention, not a relation
-    ///    between the two: a stored radius that is not definitely
-    ///    positive is refused on every reading of the pair, as the
-    ///    section table refuses it.
-    /// 2. `cs_coaxial`, `d`: `Zero` is the coaxial pose, a coincidence
+    /// 1. `cs_coaxial`, `d`: `Zero` is the coaxial pose, a coincidence
     ///    (D10); definite is off the axis; in band escalates.
-    /// 3. Coaxial: `cs_wall_reach`, `R − r`. The exactly degenerate
+    /// 2. Coaxial: `cs_wall_reach`, `R − r`. The exactly degenerate
     ///    formula is the one read under a `Zero` offset.
-    /// 4. Off the axis: `cs_near_reach`, `R − |d − r|`, then where it is
+    /// 3. Off the axis: `cs_near_reach`, `R − |d − r|`, then where it is
     ///    positive `cs_far_reach`, `R − (d + r)`.
     ///
     /// # Errors
@@ -335,28 +311,28 @@ impl<T: Decide> CylinderSpherePose<T> {
         else {
             return None;
         };
-        let (origin, axis, u_ref) = (
-            cylinder_frame.origin(),
-            cylinder_frame.axis_unit(),
-            cylinder_frame.u_ref(),
-        );
+        let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
         let center = sphere_frame.origin();
         Some(
-            Self::decide_stance(geom::Line { origin, dir: axis }, center, r, big_r, band).map(
-                |(foot, offset, stance)| Self {
-                    cylinder: cylinder.clone(),
-                    sphere: sphere.clone(),
-                    cylinder_first,
-                    axis: axis.get(),
-                    u_ref,
-                    foot,
-                    center,
-                    r,
-                    big_r,
-                    offset,
-                    stance,
-                },
-            ),
+            Self::decide_stance(
+                geom::Line { origin, dir: axis },
+                center,
+                r.get(),
+                big_r.get(),
+                band,
+            )
+            .map(|(foot, offset, stance)| Self {
+                cylinder: cylinder.clone(),
+                sphere: sphere.clone(),
+                cylinder_first,
+                axis: axis.get(),
+                foot,
+                center,
+                r: r.get(),
+                big_r: big_r.get(),
+                offset,
+                stance,
+            }),
         )
     }
 
@@ -372,25 +348,6 @@ impl<T: Decide> CylinderSpherePose<T> {
         let read_as = |name: &'static str, value: T| {
             geom_core::k_stats::decide_reported(name, Margin::of(value), band)
         };
-        const CYLINDER_RADIUS: &str = "cs_cylinder_radius";
-        const SPHERE_RADIUS: &str = "cs_sphere_radius";
-        for (name, value, radius) in [
-            (CYLINDER_RADIUS, r, SectionRadius::Cylinder),
-            (SPHERE_RADIUS, big_r, SectionRadius::Sphere),
-        ] {
-            match read_as(name, value) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                verdict => {
-                    return Err(PoseRefusal::Radius {
-                        radius,
-                        verdict: verdict.map(|d| d.sign),
-                    });
-                }
-            }
-        }
         let pose = |decision: CsDecision, value: T| {
             read_as(decision.name(), value)
                 .map_err(|diag| PoseRefusal::Undecided { decision, diag })
@@ -984,6 +941,23 @@ pub enum ClassCarrier<T: Real> {
     /// None mints: the component is classification data, for the reason
     /// given.
     Unminted(NoCarrier),
+    /// The surfaces are tangent along this whole curve, which the pose
+    /// reading that decided the tangency certifies ([`coaxial_tangent`]):
+    /// classification data as [`NoCarrier::Tangent`] is, with its locus.
+    Tangent(Curve3<T>),
+}
+
+impl<T: Real> ClassCarrier<T> {
+    /// Why the component mints no carrier, where it mints none: a
+    /// [`Self::Tangent`] component is a tangency, which no section mints.
+    #[must_use]
+    pub fn unminted(&self) -> Option<NoCarrier> {
+        match self {
+            Self::Unminted(why) => Some(*why),
+            Self::Tangent(_) => Some(NoCarrier::Tangent),
+            Self::Closed(_) | Self::Span { .. } | Self::General | Self::Fitted(_) => None,
+        }
+    }
 }
 
 /// **Why a classified component has no carrier** ([`ClassCarrier::Unminted`],
@@ -993,8 +967,8 @@ pub enum ClassCarrier<T: Real> {
 pub enum NoCarrier {
     /// The surfaces are tangent along the component or at it, a C7
     /// construction the section does not mint: its locus is
-    /// [`crate::tangent_locus`]'s or, for a coaxial pair,
-    /// [`coaxial_tangent_circle`]'s.
+    /// [`crate::tangent_locus`]'s, or the curve a coaxial pair's
+    /// component carries ([`ClassCarrier::Tangent`]).
     Tangent,
     /// The thinner cylinder touches the fatter one from inside, at a node
     /// the two lobes end at; no march that starts at a node is built.
@@ -1284,6 +1258,21 @@ impl<T: Real> PairPose<T> {
 }
 
 impl<T: Decide> PairPose<T> {
+    /// **The one parallel the pose decided the two surfaces tangent
+    /// along**, where it decided them coaxial: a cylinder and a sphere of
+    /// one radius, or a sphere or a cylinder against a ring torus whose
+    /// coaxial tube or wall row reads `Zero`. The same circle
+    /// [`coaxial_tangent_circle`] builds from the surfaces, read off the
+    /// pose a held section already decided. `None` for every other pose.
+    pub fn tangent_parallel(&self) -> Option<Curve3<T>> {
+        match self {
+            Self::CylinderSphere(p) => p.tangent_circle(),
+            Self::SphereTorus(p) => p.tangent_parallel(),
+            Self::CylinderTorus(p) => p.tangent_parallel(),
+            _ => None,
+        }
+    }
+
     /// The two surfaces in the order the pose was asked of.
     pub fn operands(&self) -> (&Surface<T>, &Surface<T>) {
         match self {
@@ -1488,11 +1477,8 @@ impl<T: Decide> HeldRead<T> {
 ///
 /// # Errors
 ///
-/// The arm's [`SectionError`]: an operand's radius not definitely
-/// positive ([`SectionError::DegenerateOperand`], or
-/// [`SectionError::RadiusEscalated`] in band), and a pose question in
-/// the band ([`SectionError::Escalated`]); a torus outside its ring
-/// convention ([`SectionError::DegenerateTorus`]), two tori decided one
+/// The arm's [`SectionError`]: a pose question in
+/// the band ([`SectionError::Escalated`]); two tori decided one
 /// ([`SectionError::CoincidentSurfaces`]), a closed-form count refused
 /// ([`SectionError::Pinched`], [`SectionError::Unordered`]); a pair with
 /// no bounded side asked with no `region` ([`SectionError::NoRegion`]);
@@ -1756,65 +1742,187 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 
 /// **The tangent circle of a coaxial pair**, where the pair's own pose
 /// reading decides the two surfaces coaxial and tangent along one
-/// parallel: a cylinder and a sphere of one radius (the sphere's equator,
-/// `circle(0)`), a sphere and a torus or a cylinder and a torus whose
-/// coaxial tube or wall row reads `Zero` (the contact parallel in the
-/// meridian half-plane), and a plane normal to a torus's axis touching
-/// its tube ([`crate::plane_torus_section`]'s tangent circle, read at
-/// `extent`, its axis rows structural here: an in-band tilt escalates). The section value lists the same tangency as classification
-/// data ([`NoCarrier::Tangent`]) for its crossing readers; this is the
-/// construction of its locus, for a `TangentIntersection` edge, whose own
-/// certification decides the contact.
+/// parallel: a cylinder and a sphere of one radius (the sphere's equator),
+/// a sphere and a torus or a cylinder and a torus whose coaxial tube or
+/// wall row reads `Zero` (the contact parallel in the meridian
+/// half-plane), and a plane normal to a torus's axis touching its tube
+/// ([`crate::plane_torus_section`]'s tangent circle, read at `extent`,
+/// its axis rows structural here: an in-band tilt escalates). It is the
+/// curve the section lists the tangency's component with
+/// ([`ClassCarrier::Tangent`]), with the margins that decided it, and the
+/// locus of the pair's tangency: the two surfaces meet there and nowhere
+/// else, each in one closed side of the other (coaxial surfaces of
+/// revolution meet where their meridian profiles do, and two circles, or
+/// a circle and a line, tangent in the meridian half-plane meet once).
 ///
 /// `Ok(None)` for any other pose or kind pair.
 ///
 /// # Errors
 ///
 /// The pose readings' refusals ([`SectionError`]).
+pub fn coaxial_tangent<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<Option<CoaxialTangent<T>>, SectionError> {
+    let of = |circle: Option<Curve3<T>>, margin: Option<MarginDiag>| {
+        circle.zip(margin).map(|(circle, margin)| CoaxialTangent {
+            parting: parting(a, b),
+            circle,
+            margin,
+        })
+    };
+    match coaxial_arm(a.kind(), b.kind()) {
+        Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
+            Some(pose) => {
+                let p = pose?;
+                Ok(of(p.tangent_circle(), p.tangent_margin()))
+            }
+            None => Ok(None),
+        },
+        Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
+            Some(pose) => {
+                let p = pose?;
+                Ok(of(p.tangent_parallel(), p.tangent_margin()))
+            }
+            None => Ok(None),
+        },
+        Some(CoaxialArm::CylinderTorus) => match CylinderTorusPose::decide(a, b, band) {
+            Some(pose) => {
+                let p = pose?;
+                Ok(of(p.tangent_parallel(), p.tangent_margin()))
+            }
+            None => Ok(None),
+        },
+        Some(CoaxialArm::PlaneTorus) => {
+            let (plane, torus) = if a.kind() == SurfaceKind::Plane {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            crate::intersect::plane_torus_tangent_circle(plane, torus, extent, band).map(|t| {
+                t.map(|(circle, margin)| CoaxialTangent {
+                    parting: parting(a, b),
+                    circle,
+                    margin,
+                })
+            })
+        }
+        None => Ok(None),
+    }
+}
+
+/// **The radius two coaxial carriers part at across their tangent
+/// circle**, read from above: the relative curvature radius in the
+/// meridian half-plane, where each carrier's profile is a circle (a
+/// sphere's, a torus's tube) or a line (a plane, a cylinder's ruling). With one
+/// curved profile it is that profile's radius; with two (a sphere and a
+/// torus) it is `r₁r₂ / |r₁ − r₂|`, the internal kiss's, which is never
+/// less than the external kiss's `r₁r₂ / (r₁ + r₂)`, so the bound holds
+/// without reading which. Two carriers part from the circle by
+/// `s² / (2ρ)` at a distance `s` across it, so an edge within the strip
+/// `√(2ρ·m)` of the circle stands within `m` of the other carrier.
+/// `None` where neither profile is curved, so they do not part.
+fn parting<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Option<T> {
+    let meridian = |s: &Surface<T>| match s {
+        Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
+        _ => None,
+    };
+    match (meridian(a), meridian(b)) {
+        (Some(r), None) | (None, Some(r)) => Some(r.abs()),
+        (Some(r1), Some(r2)) => Some((r1 * r2).abs() / (r1.abs() - r2.abs()).abs()),
+        (None, None) => None,
+    }
+}
+
+/// The pose arm [`coaxial_tangent`] reads a pair of kinds by.
+enum CoaxialArm {
+    CylinderSphere,
+    SphereTorus,
+    CylinderTorus,
+    PlaneTorus,
+}
+
+/// The arm [`coaxial_tangent`] reads carriers of kinds `a` and `b` by,
+/// either order; `None` for a pair it gives no circle.
+fn coaxial_arm(a: SurfaceKind, b: SurfaceKind) -> Option<CoaxialArm> {
+    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
+    match (a, b) {
+        (Cylinder, Sphere) | (Sphere, Cylinder) => Some(CoaxialArm::CylinderSphere),
+        (Sphere, Torus) | (Torus, Sphere) => Some(CoaxialArm::SphereTorus),
+        (Cylinder, Torus) | (Torus, Cylinder) => Some(CoaxialArm::CylinderTorus),
+        (Plane, Torus) | (Torus, Plane) => Some(CoaxialArm::PlaneTorus),
+        _ => None,
+    }
+}
+
+/// Whether carriers of kinds `a` and `b` are a pair [`coaxial_tangent`]
+/// can read a tangent circle of: every other pair is `Ok(None)` before
+/// any pose is read, so a caller can leave it unasked.
+#[must_use]
+pub fn coaxial_tangent_kinds(a: SurfaceKind, b: SurfaceKind) -> bool {
+    coaxial_arm(a, b).is_some()
+}
+
+/// **A coaxial pair's tangency** ([`coaxial_tangent`]).
+#[derive(Clone, Debug)]
+pub struct CoaxialTangent<T: Real> {
+    /// The tangent circle, centred on the shared axis.
+    pub circle: Curve3<T>,
+    /// The margins that decided the pair coaxial and tangent, jointly.
+    pub margin: MarginDiag,
+    /// The radius the two carriers part at across the circle, read from
+    /// above ([`parting`]): an edge within `√(2ρ·m)` of the circle stands
+    /// within `m` of the other carrier; `None` where the profiles do
+    /// not part, which bounds nothing.
+    pub parting: Option<T>,
+}
+
+/// [`coaxial_tangent`]'s circle alone.
+///
+/// # Errors
+///
+/// As [`coaxial_tangent`].
 pub fn coaxial_tangent_circle<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Option<Curve3<T>>, SectionError> {
-    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
-    match (a.kind(), b.kind()) {
-        (Cylinder, Sphere) | (Sphere, Cylinder) => match CylinderSpherePose::decide(a, b, band) {
-            Some(pose) => Ok(pose?.tangent_circle()),
-            None => Ok(None),
-        },
-        (Sphere, Torus) | (Torus, Sphere) => match SphereTorusPose::decide(a, b, band) {
-            Some(pose) => Ok(pose?.tangent_parallel()),
-            None => Ok(None),
-        },
-        (Cylinder, Torus) | (Torus, Cylinder) => match CylinderTorusPose::decide(a, b, band) {
-            Some(pose) => Ok(pose?.tangent_parallel()),
-            None => Ok(None),
-        },
-        (Plane, Torus) | (Torus, Plane) => {
-            let (plane, torus) = if a.kind() == Plane { (a, b) } else { (b, a) };
-            match crate::intersect::plane_torus_tangency(plane, torus, extent, band)? {
-                crate::PlaneTorusSection::TangentCircle(c) => Ok(Some(c)),
-                _ => Ok(None),
-            }
-        }
-        _ => Ok(None),
-    }
+    coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
+    /// **A circle about the shared axis at `center`**: on the cylinder's
+    /// own frame, whose axis and seam the pose holds, moved there, so
+    /// nothing is decided or re-squared.
+    fn circle_at(&self, center: Point3<T>, radius: T) -> Curve3<T> {
+        let Surface::Cylinder { frame, .. } = self.cylinder else {
+            unreachable!("a cylinder × sphere pose holds its cylinder")
+        };
+        Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius))
+    }
+
+    /// The margins that decided [`Self::tangent_circle`]: the
+    /// coaxiality's and the wall reach's Zero, jointly.
+    fn tangent_margin(&self) -> Option<MarginDiag> {
+        match self.stance {
+            CsStance::Coaxial { coaxial, wall } if wall.sign == Sign::Zero => {
+                Some(coaxial.jointly(wall.margin))
+            }
+            _ => None,
+        }
+    }
+
     /// The coaxial pose's tangent circle, the sphere's equator, where the
     /// wall reach decided `Zero`; `None` for every other pose.
     fn tangent_circle(&self) -> Option<Curve3<T>> {
         match self.stance {
-            CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => Some(Curve3::circle(
-                self.center,
-                self.axis,
-                self.r,
-                geom::Frame::new(self.center, self.axis, self.u_ref)
-                    .square()
-                    .u_ref,
-            )),
+            CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => {
+                Some(self.circle_at(self.center, self.r))
+            }
             _ => None,
         }
     }
@@ -1834,16 +1942,7 @@ fn cylinder_sphere<T: Decide>(
         }
     };
     let mut decided = Vec::new();
-    let circle = |station: T| {
-        Curve3::circle(
-            pose.center + pose.axis * station,
-            pose.axis,
-            pose.r,
-            geom::Frame::new(pose.center, pose.axis, pose.u_ref)
-                .square()
-                .u_ref,
-        )
-    };
+    let circle = |station: T| pose.circle_at(pose.center + pose.axis * station, pose.r);
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };
@@ -1864,7 +1963,7 @@ fn cylinder_sphere<T: Decide>(
                         ring(ClassCarrier::Closed(circle(T::zero() - station))),
                     ]
                 }
-                Sign::Zero => vec![ring(ClassCarrier::Unminted(NoCarrier::Tangent))],
+                Sign::Zero => vec![ring(ClassCarrier::Tangent(circle(T::zero())))],
                 Sign::Negative => Vec::new(),
             }
         }
@@ -2145,7 +2244,7 @@ impl<T: Decide> PairSection<T> {
             }
             Components::Counted(listed) => {
                 for c in listed {
-                    if let ClassCarrier::Unminted(why) = c.carrier {
+                    if let Some(why) = c.carrier.unminted() {
                         return Err(CarryError::Refused(CarryRefusal::Unminted(why)));
                     }
                 }
@@ -2333,6 +2432,9 @@ impl<T: Decide> PairSection<T> {
                 (ClassCarrier::Unminted(why), _) => {
                     Err(CarryError::Refused(CarryRefusal::Unminted(*why)))
                 }
+                (ClassCarrier::Tangent(_), _) => Err(CarryError::Refused(CarryRefusal::Unminted(
+                    NoCarrier::Tangent,
+                ))),
             })
             .collect()
     }
@@ -2863,7 +2965,7 @@ impl Tube {
                 samples: PAD_SAMPLES,
             })
             .collect();
-        let TubeRead { pad, reach, .. } = pad_and_reach(net, &pieces, certificate.hull_sup, at)?;
+        let TubeRead { pad, reach } = pad_and_reach(net, &pieces, certificate.hull_sup, at)?;
         let runs = chain
             .iter()
             .map(|&(b, _, span)| TubeRun::of(b, span))
@@ -2883,10 +2985,10 @@ impl Tube {
 /// **A piece of a component's tube**: boxes covering a region limb 3
 /// puts a piece of the component in, the carrier's span over that piece,
 /// and how many carrier points over the span its boxes are read against.
-pub(super) struct TubePiece {
-    pub(super) boxes: Vec<crate::ssi::enclose::Box3>,
-    pub(super) span: (f64, f64),
-    pub(super) samples: usize,
+struct TubePiece {
+    boxes: Vec<crate::ssi::enclose::Box3>,
+    span: (f64, f64),
+    samples: usize,
 }
 
 /// **A tube's pad and its witness's reach** ([`CarriedComponent::pad`],
@@ -2911,7 +3013,7 @@ pub(super) struct TubePiece {
 /// [`CarryRefusal::TubeUnread`] for no piece, or a box or carrier point
 /// that is refused ([`LoopTubeRefusal`]); [`CarryRefusal::PadShort`];
 /// and a desync where no piece's span holds `at`.
-pub(super) fn pad_and_reach(
+fn pad_and_reach(
     carrier: &geom::NurbsCurve3<f64>,
     pieces: &[TubePiece],
     hull_sup: f64,
@@ -2954,11 +3056,30 @@ pub(super) fn pad_and_reach(
             hull_sup,
         }));
     }
-    let witness = lifted.eval(lift(at));
-    let holding: Vec<&TubePiece> = pieces
+    let holding: Vec<&[crate::ssi::enclose::Box3]> = pieces
         .iter()
         .filter(|piece| piece.span.0 <= at && at <= piece.span.1)
+        .map(|piece| piece.boxes.as_slice())
         .collect();
+    let reach = witness_reach(lifted.eval(lift(at)), &holding)?;
+    Ok(TubeRead { pad, reach })
+}
+
+/// **How far a witness may stand from its component**
+/// ([`CarriedComponent::reach`]): `holding` is the boxes of each piece of
+/// the tube whose span holds the witness's parameter. Each such piece
+/// holds a piece of the component, so the farthest its boxes reach from
+/// the witness bounds the distance; the least over the pieces.
+///
+/// # Errors
+///
+/// A desync where no piece holds the witness, though the pieces tile
+/// the span; [`CarryRefusal::TubeUnread`] where every piece holding it
+/// reads some box unread.
+fn witness_reach(
+    witness: Point3<geom_core::Interval>,
+    holding: &[&[crate::ssi::enclose::Box3]],
+) -> Result<f64, CarryError> {
     let Some(first) = holding.first() else {
         return Err(CarryError::Desync(
             "no piece of a tube holds its witness, though the pieces tile its span",
@@ -2966,9 +3087,8 @@ pub(super) fn pad_and_reach(
     };
     let reach = holding
         .iter()
-        .map(|piece| {
-            piece
-                .boxes
+        .map(|boxes| {
+            boxes
                 .iter()
                 .map(|&b| farthest(b, witness))
                 .fold(
@@ -2978,33 +3098,26 @@ pub(super) fn pad_and_reach(
         })
         .filter(|r| r.is_finite())
         .fold(f64::INFINITY, f64::min);
-    if !reach.is_finite() {
-        // Every piece holding `at` read some box unread: the first's.
-        let Some(b) = first
-            .boxes
-            .iter()
-            .copied()
-            .find(|&b| !farthest(b, witness).is_finite())
-        else {
-            return Err(CarryError::Desync(
-                "a tube's reach read unread with every box read",
-            ));
-        };
-        return Err(unread(LoopTubeRefusal::of(
-            b,
-            core::slice::from_ref(&witness),
-        )));
+    if reach.is_finite() {
+        return Ok(reach);
     }
-    Ok(TubeRead { pad, reach, each })
+    // Every piece holding the witness read some box unread: the first's,
+    // or the first has no box at all.
+    let unread = first
+        .iter()
+        .copied()
+        .find(|&b| !farthest(b, witness).is_finite())
+        .map_or(LoopTubeRefusal::Empty, |b| {
+            LoopTubeRefusal::of(b, core::slice::from_ref(&witness))
+        });
+    Err(CarryError::Refused(CarryRefusal::TubeUnread(unread)))
 }
 
-/// What [`pad_and_reach`] reads of a tube: the pad, the witness's reach,
-/// and each piece's own pad, the farthest its boxes stand from the
-/// carrier, in the pieces' order.
-pub(super) struct TubeRead {
-    pub(super) pad: f64,
-    pub(super) reach: f64,
-    pub(super) each: Vec<f64>,
+/// What [`pad_and_reach`] reads of a tube: the pad and the witness's
+/// reach.
+struct TubeRead {
+    pad: f64,
+    reach: f64,
 }
 
 /// How many times [`pad_and_reach`] halves each tube box for the pad:
@@ -3080,15 +3193,19 @@ pub enum CarryRefusal {
     },
     /// A fitted loop's uniqueness tube could not be read ([`Tube::of`]).
     TubeUnread(LoopTubeRefusal),
-    /// Two arcs of a spline × implicit section stand no farther apart
-    /// than the pads their points are read within, so a point near both
-    /// would read on both ([`CarriedSection::site`]).
+    /// Two arcs of a spline × implicit section whose cells
+    /// ([`CarriedComponent::boxes`]) still stand within the band of each
+    /// other where their refinement stopped, so a point near both would
+    /// read on both ([`CarriedSection::site`]).
     PadsMeet {
-        /// The two arcs' pads, in metres.
+        /// The pads of the two arcs' nearest cells, in metres.
         pads: [f64; 2],
-        /// The least their carriers' hulls stand apart, in metres;
-        /// `NaN` where a hull did not read.
+        /// The least the two arcs' cells stand apart along the axis
+        /// they stand farthest apart on, in metres; `NaN` where a cell
+        /// did not read.
         gap: f64,
+        /// Which stop ended their refinement.
+        stop: PadsStop,
     },
     /// A spline component's piece walk could not run
     /// ([`SiteRefusal::Unwalked`]), standing as the walk's refusal does
@@ -3142,10 +3259,16 @@ impl CarryRefusal {
                 why.sentence(),
                 why.recourse()
             ),
-            Self::PadsMeet { pads: [a, b], gap } => write!(
+            Self::PadsMeet {
+                pads: [a, b],
+                gap,
+                stop,
+            } => write!(
                 f,
-                "two arcs of the section stand {gap:e} m apart, within the {a:e} m and {b:e} m \
-                 their points are read within, so a point near both could not be read on one. {}",
+                "two arcs of the section are read in regions {gap:e} m apart, each within \
+                 {a:e} m and {b:e} m of its arc, {}, so a point near both could not be read \
+                 on one. {}",
+                stop.sentence(),
                 geom_core::move_recourse!("so the section's arcs stand farther apart")
             ),
             Self::Unwalked(why) => write!(
@@ -3210,6 +3333,31 @@ impl CarryError {
 }
 
 crate::ended_by_write!(CarryError);
+
+/// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
+/// `spline_implicit::cells::apart`): the two a refining loop stops on
+/// short of its target (`crate::descent`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "test-support"), derive(strum::VariantArray))]
+pub enum PadsStop {
+    /// Halving stopped narrowing the regions the arcs meet in: over two
+    /// cycles of halvings running no half was cleared and none parted,
+    /// or no cell still meeting can be halved.
+    Stall,
+    /// The next round would pass the bound on the cells halved.
+    Work,
+}
+
+impl PadsStop {
+    /// **The clause this stop is rendered by.**
+    #[must_use]
+    pub const fn sentence(self) -> &'static str {
+        match self {
+            Self::Stall => "which halving no longer narrows",
+            Self::Work => "at the bound on the work spent narrowing them",
+        }
+    }
+}
 
 /// **Why a marched loop's uniqueness tube could not be read**
 /// ([`CarryRefusal::TubeUnread`]).
@@ -3303,46 +3451,62 @@ pub struct CarriedComponent<T: Real> {
     /// **How far from its carrier a point of this component is read**,
     /// in metres; zero for a closed form. Every reading of a point
     /// against the component pads its band by it ([`Self::witness`]), and
-    /// the certificate's W3 rests on it. It is [`pad_and_reach`]'s over
-    /// the component's tube: a marched loop's chain boxes ([`Tube::of`]),
-    /// or a fitted spline × implicit arc's chart windows imaged on the
-    /// wall (`spline_implicit::pad_of`). Two facts make it the pad, each
-    /// a limb of the C2 certificate.
+    /// the certificate's W3 rests on it. A marched loop's is
+    /// [`pad_and_reach`]'s over its chain boxes ([`Tube::of`]). A fitted
+    /// spline × implicit arc's is the widest of its cells'
+    /// ([`Self::boxes`]): the farthest from its carrier that the cells of
+    /// its chart tube's windows stand, cut to the knot rectangle, less
+    /// those the partner's form clears of the band, imaged on the wall,
+    /// each read against the whole carrier (`spline_implicit::cells`).
+    /// Two facts make it the pad, each a limb of the C2 certificate.
     ///
     /// - **Closeness**: every point of the component lies within `pad`
     ///   of the carrier. The exhaustiveness receipt accounts each cell of
     ///   the domain to a branch's uniqueness tube (limb 3 says it holds
     ///   exactly one arc, the branch's own), and the pad bounds every
-    ///   point of the tube's distance from the carrier. And limbs 1 and 2
-    ///   put the carrier within `hull_sup` of each surface, which the pad
-    ///   is checked to hold ([`CarryRefusal::PadShort`]), so a point of the
-    ///   carrier lies within the pad of each surface too.
+    ///   point of the tube's distance from the carrier, or every point of
+    ///   it the partner's form does not clear, which the section's points
+    ///   are among. And limbs 1 and 2 put the carrier within `hull_sup`
+    ///   of each surface, which the pad holds, so a point of the carrier
+    ///   lies within the pad of each surface too. A marched loop's pad
+    ///   is read once off its whole tube and is at least the tube's
+    ///   radius, so a limb-2 bound past it is a certificate outrunning
+    ///   its own tube, and refuses ([`CarryRefusal::PadShort`]). A
+    ///   cell's is read off what the partner's form leaves of the tube
+    ///   and narrows as the cell is halved, so it can fall under a
+    ///   limb-2 bound that is sound and merely loose (the bound is on
+    ///   the carrier's distance from the surfaces, not on the section's
+    ///   from the carrier): a cell reads the larger of the two.
     /// - **Uniqueness**: limb 3's tube holds this component's arc alone,
-    ///   but the pad is a ball about the carrier wider than the tube. Two
-    ///   fitted spline × implicit arcs are held apart by more than both
-    ///   pads, or carry neither ([`CarryRefusal::PadsMeet`]); a point read
-    ///   on two components (each within its pad) is not chosen between:
-    ///   it desyncs.
+    ///   but a point is read on an arc by its cells, not by its tube. Two
+    ///   fitted spline × implicit arcs' cells are refined until they
+    ///   stand apart by more than the band they are read within, or the
+    ///   arcs carry neither ([`CarryRefusal::PadsMeet`]); a point read
+    ///   on two components is not chosen between: it desyncs.
     pub pad: f64,
     /// **How far the witness may stand from the component**, in metres;
     /// zero for a closed form. It is the farthest a piece of the tube
     /// whose span holds the witness's parameter reaches from the witness
     /// ([`pad_and_reach`]): limb 3 puts a piece of the component in every
-    /// piece of the tube, a marched loop's chain box or a fitted arc's
-    /// chart window, so for an arc whose pcurve is one span it is about
-    /// half the arc. The certificate's W3 reads the witness within it.
+    /// piece of the tube, a marched loop's chain box or the cells of a
+    /// fitted arc's chart window, so for an arc whose pcurve is one span
+    /// it is about half the arc. The certificate's W3 reads the witness
+    /// within it.
     pub reach: f64,
     /// A point of the carrier, `carrier(mid)`: the witness the component
     /// is read by.
     pub witness: Point3<T>,
-    /// **The pad read box by box** (C2's node end), empty where it is
-    /// read whole: an arc carried to a node reads its pad per box of its
-    /// tube, each the farthest that window's image stands from the
-    /// carrier, narrowing toward the node, so a site reads the pad of the
-    /// boxes it lies in, and a site in none is not on the component
-    /// ([`Self::witness`]). A node's own box is marked with the node
-    /// ([`PadBox::node`]): a site in it and not at the node escalates
-    /// ([`CarriedSection::site`]). [`Self::pad`] is the widest of them.
+    /// **The cells a site is read in** (C5's carry), empty for a marched
+    /// loop and a closed form, which are read whole: a fitted spline ×
+    /// implicit arc's surviving cells (`spline_implicit::cells`), each an
+    /// enclosure of the cell's image on the wall with the farthest it
+    /// stands from the carrier. Every point of the component lies in one,
+    /// so a site reads the pad of the boxes it lies in, and a site in
+    /// none is not on the component ([`Self::witness`]); they are the
+    /// regions the carry holds the section's arcs apart by. A node's own
+    /// box is marked with the node ([`PadBox::node`]): a site in it and
+    /// not at the node escalates ([`CarriedSection::site`]).
+    /// [`Self::pad`] is the widest of them.
     pub boxes: Vec<PadBox>,
     /// **The tube's pieces with the carrier's run over each** (C2 limb
     /// 3), in the tube's order; empty for a closed form, whose foot is
@@ -3354,8 +3518,8 @@ pub struct CarriedComponent<T: Real> {
     pub runs: Vec<TubeRun>,
 }
 
-/// **One box of a component's tube and the pad a site in it reads**
-/// ([`CarriedComponent::boxes`]): an enclosure of the window's image on
+/// **One cell of a component and the pad a site in it reads**
+/// ([`CarriedComponent::boxes`]): an enclosure of the cell's image on
 /// the wall, in metres, the farthest a point of it stands from the
 /// carrier, and the node it holds, where it is a node's box.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3384,6 +3548,25 @@ impl PadBox {
     }
 }
 
+/// The least and greatest corners of the enclosure `b`, `None` where a
+/// side of it is not a certified interval.
+fn box_corners(b: crate::ssi::enclose::Box3) -> Option<([f64; 3], [f64; 3])> {
+    use geom_core::Bounds;
+    let side = |i: geom_core::Interval| i.is_certified().then(|| (i.lo(), i.hi()));
+    let [x, y, z] = [side(b.x)?, side(b.y)?, side(b.z)?];
+    Some(([x.0, y.0, z.0], [x.1, y.1, z.1]))
+}
+
+impl PadBox {
+    /// The box of an enclosure `b` whose points stand within `pad` of
+    /// the carrier, `None` where a side of `b` is not a certified
+    /// interval.
+    fn of(b: crate::ssi::enclose::Box3, pad: f64, node: Option<usize>) -> Option<Self> {
+        let (lo, hi) = box_corners(b)?;
+        Some(Self { lo, hi, pad, node })
+    }
+}
+
 /// Whether `p` lies in the box `(lo, hi)` widened by `by` along each
 /// axis ([`PadBox::holds`], [`TubeRun::holds`]).
 fn box_holds<T: Decide>(
@@ -3403,7 +3586,8 @@ fn box_holds<T: Decide>(
 
 /// **One piece of a component's tube and the carrier's run over it**
 /// ([`CarriedComponent::runs`]): an enclosure of the piece in metres (a
-/// marched loop's chain box, a fitted arc's chart window's image), and
+/// marched loop's chain box, the hull of a fitted arc's cells in one
+/// chart window), and
 /// the carrier's parameter run over that piece (C2 limb 3: the piece holds
 /// a piece of the component, the carrier's over the run). It is where on
 /// the carrier a site in the box lies: [`CarriedComponent::witness`] reads
@@ -3422,14 +3606,8 @@ impl TubeRun {
     /// The run of a piece whose enclosure is `b`, `None` where a side of
     /// it is not a certified interval.
     fn of(b: crate::ssi::enclose::Box3, run: (f64, f64)) -> Option<Self> {
-        use geom_core::Bounds;
-        let side = |i: geom_core::Interval| i.is_certified().then(|| (i.lo(), i.hi()));
-        let ([x, y, z], run) = ([side(b.x)?, side(b.y)?, side(b.z)?], run);
-        Some(Self {
-            lo: [x.0, y.0, z.0],
-            hi: [x.1, y.1, z.1],
-            run,
-        })
+        let (lo, hi) = box_corners(b)?;
+        Some(Self { lo, hi, run })
     }
 
     /// Whether `p` lies in the piece widened by `by` along each axis.
@@ -3465,10 +3643,11 @@ impl<T: Decide> CarriedComponent<T> {
     /// component, or the span's end of an open one it stands past;
     /// otherwise the reading escalates. A point in no piece is not on the component: every point
     /// of it lies in its tube's pieces. A component with no runs (a closed
-    /// form) reads its foot on the whole carrier. Where the pad is read box by box
-    /// ([`Self::boxes`]) it is the widest of the boxes `p` lies in,
-    /// each widened by the band's escalation, and `None` where it lies in
-    /// none: every point of the component lies in its tube's windows. Which
+    /// form) reads its foot on the whole carrier. Where the component is
+    /// read by its cells ([`Self::boxes`]) the pad is the widest of the
+    /// boxes `p` lies in, each widened by the band's escalation, and
+    /// `None` where it lies in none: every point of the component lies in
+    /// one. Which
     /// component a point lies on is [`Self::witness`]'s reading alone, the
     /// carry's and [`CarriedSection::site`]'s; this is the site's place on
     /// it.
@@ -4882,7 +5061,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Sphere {
                 frame: geom::Frame::new(
@@ -4890,7 +5069,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         )
     }
@@ -4910,12 +5089,11 @@ mod wiring {
         (
             geom::Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
-                major_radius: 0.6,
-                minor_radius: 0.2,
+                ring: geom::RingTorus::fixture(0.6, 0.2, geom_core::Tol::witness()),
             },
         )
     }
@@ -5050,7 +5228,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let wall = |origin: Point3<f64>, axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let a = wall(Point3::origin(), Vec3::unit_z());
         let b = wall(
@@ -5204,11 +5382,11 @@ mod wiring {
                 turned,
                 turned.orthonormal_basis().0,
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         };
         let ball = |c: (f64, f64, f64), radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (wall, _) = wall_and_ball((0.0, 0.0, 0.0), 1.0);
         let (mut deepest, mut most) = (0, 0);

@@ -187,7 +187,7 @@ fn tube() -> (Body<f64>, FaceKey) {
         .faces()
         .map(|(k, _)| k)
         .find(|&f| {
-            matches!(surface_of(&body, f), Surface::Cylinder { radius, .. } if (radius - 2.0).abs() < 1e-9)
+            matches!(surface_of(&body, f), Surface::Cylinder { radius, .. } if (radius.get() - 2.0).abs() < 1e-9)
         })
         .unwrap();
     (body, wall)
@@ -331,15 +331,12 @@ fn meridian(
             let center = frame.origin();
             arc_about(center)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let d = p0 - center;
             let h = (d - axis * d.dot(axis)).normalize();
-            arc_about(center + h * *major_radius)
+            arc_about(center + h * major_radius)
         }
         other => panic!("no meridian on {other:?}"),
     }

@@ -69,7 +69,7 @@ fn x_axis() -> Vec3<f64> {
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -163,8 +163,7 @@ fn sphere_slit_on_two_coincident_edges() -> Body<f64> {
 fn torus_on_one_meridian_circle() -> Body<f64> {
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let minor = Curve3::circle(
         Point3::new(2.0, 0.0, 0.0),
@@ -186,7 +185,7 @@ fn one_seam_cylinder() -> Body<f64> {
     let tol = Tol::witness();
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
@@ -215,7 +214,7 @@ fn one_seam_cone() -> Body<f64> {
     let tol = Tol::witness();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
@@ -525,17 +524,18 @@ fn a_hemisphere_pair_is_refused_at_the_branch_door_not_by_the_walk() {
     );
 }
 
-/// **The positive controls: two openings on two edges mesh.** The ball's
-/// two pole-to-pole bands and the rimless lune are rim-free loops whose
-/// two meridians are two edges meeting at the poles, and they mesh
-/// watertight. Their u-extents are the two columns' spread — π and the
-/// wedge angle — so nothing about the guard reads a width: these pass it
-/// on the same incidence question the refusals fail.
+/// **The positive controls: rim-free loops that mesh.** The ball's one
+/// face, its loop walking one wrap meridian pole to pole and back, and
+/// the rimless lune, whose two meridians are two edges meeting at the
+/// poles, are rim-free loops, and they mesh watertight. Their u-extents
+/// are the whole turn and the wedge angle, so nothing about the guard
+/// reads a width: these pass it on the same incidence question the
+/// refusals fail.
 #[test]
 fn a_rim_free_loop_whose_openings_are_two_edges_still_meshes() {
     let tol = Tol::witness();
     for (name, body) in [
-        ("ball, two pole-to-pole bands", ball()),
+        ("ball, one wrap meridian", ball()),
         ("rimless lune over theta = 2", sphere_wedge(2.0)),
     ] {
         assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{name}");

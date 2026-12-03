@@ -24,6 +24,7 @@ pub mod exact;
 pub mod interval;
 pub mod k_stats;
 pub mod ladder;
+pub mod lift;
 pub mod linalg;
 pub mod line2;
 pub mod one_line;
@@ -34,6 +35,7 @@ pub mod readable;
 pub mod real;
 pub mod rows;
 pub mod running;
+pub mod size;
 pub mod solved;
 pub mod spline;
 pub mod structure;
@@ -61,7 +63,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 /// it.
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
-pub use arc::{Arc2, Circles, Circles2, CirclesAt};
+pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
 pub use dual::{Dual, Dual64, DualInterval};
 pub use interval::Interval;
 #[cfg(feature = "probe")]
@@ -95,6 +97,7 @@ pub use real::{
     radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
+pub use size::{Size, SizeRefusal, SizeRole};
 pub use spline::{KnotVector, SpanLocate, SpanSet, SplineError};
 pub use structure::{structure_ascends, structure_nonzero};
 pub use sym::{ParamSymbol, Sym, SymBudget, SymCounts, SymId, SymRetry, SymRules};

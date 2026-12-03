@@ -18,8 +18,10 @@
 //! the four poses that bend away from the pipe union at the closed form,
 //! sound at tier 3 and 3′. The four that
 //! bend back into the pipe are no junction (their walls leave the rim on
-//! one side) and refuse their rims at the glue door
-//! (`work/tang/an-elbow-bent-back-into-its-pipe-meets-it-along-a-rim-and-a-crossing.md`).
+//! one side, a nested touch) and their bend changes sign round the rim,
+//! so the walls cross beside it: the glue door refuses the overlap as an
+//! arm not built
+//! (`work/tang/a-nested-rim-whose-bend-changes-sign-has-no-overlap-arm.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -246,7 +248,7 @@ fn refusal<'j>(j: &'j Joined, what: &str) -> &'j topo::BooleanError {
         j.ev.node_error(j.union)
             .unwrap_or_else(|| panic!("{what}: the union refuses"));
     match &refusal.kind {
-        editor_core::NodeErrorKind::Boolean(e) => e,
+        editor_core::NodeErrorKind::Boolean { error: e, .. } => e,
         other => panic!("{what}: a Boolean refusal: {other:?}"),
     }
 }
@@ -303,39 +305,55 @@ fn an_elbow_bent_away_from_its_pipe_glues_a_junction_on_both_rims() {
     }
 }
 
-/// **The four elbows bent back into the pipe refuse at the glue door,
-/// as before the junction**: the two walls leave each rim on one side, so
-/// no junction glues, and the door reads the rim as it always has, the
-/// tangency table along its turn, where the bend's relative curvature
-/// passes through zero and lands in the band. What these poses owe is
-/// TANG's (`work/tang/an-elbow-bent-back-into-its-pipe-meets-it-along-a-rim-and-a-crossing.md`).
+/// **The four elbows bent back into the pipe refuse their rims as an
+/// overlap the Boolean does not build**, the pipe's and the rod's: each
+/// wall pair leaves its rim on one side, and the bend's relative
+/// curvature reads both signs round the rim, so the walls cross beside
+/// it. That is a decided pose, not an in-band one, and the refusal names
+/// the arm and its recourse, which the poses bent away follow
+/// ([`an_elbow_bent_away_from_its_pipe_glues_a_junction_on_both_rims`]).
 #[test]
-fn an_elbow_bent_back_into_its_pipe_refuses_its_rims_at_the_glue_door() {
-    for (end, off) in the_eight_poses()
-        .into_iter()
-        .filter(|&(_, off)| !bends_away(off))
-    {
-        let what = format!("pipe, {end:?} cap, {off:?}");
-        let j = join(true, end, off);
-        let (walls, _) = door(&j);
-        assert!(
-            walls.iter().all(|d| matches!(
-                d,
-                topo::boolean::RimDoor::Refused(topo::BooleanErrorKind::Escalated)
-            )),
-            "{what}: each wall pair refuses in band at the table: {walls:?}"
-        );
-        let refusal =
-            j.ev.node_error(j.union)
-                .unwrap_or_else(|| panic!("{what}: the union refuses"));
-        assert!(
-            matches!(
-                &refusal.kind,
-                editor_core::NodeErrorKind::Boolean(topo::BooleanError::Escalated { .. })
-            ),
-            "{what}: the door's in-band refusal: {:?}",
-            refusal.kind
-        );
+fn an_elbow_bent_back_into_its_pipe_refuses_its_rims_as_an_unbuilt_overlap() {
+    use topo::boolean::RimDoor;
+    for hollow in [true, false] {
+        for (end, off) in the_eight_poses()
+            .into_iter()
+            .filter(|&(_, off)| !bends_away(off))
+        {
+            let what = format!("hollow {hollow}, {end:?} cap, {off:?}");
+            let j = join(hollow, end, off);
+            let (walls, rest) = door(&j);
+            assert!(
+                !walls.is_empty()
+                    && walls.iter().all(|d| matches!(
+                        d,
+                        RimDoor::Refused(topo::BooleanErrorKind::RimOverlapArmUnbuilt)
+                    )),
+                "{what}: each wall pair refuses as the overlap arm: {walls:?}"
+            );
+            assert!(
+                rest.iter().all(|d| *d == RimDoor::NotTangent),
+                "{what}: every other pair meets at a corner: {rest:?}"
+            );
+            assert!(
+                matches!(
+                    refusal(&j, &what),
+                    topo::BooleanError::RimOverlapArmUnbuilt {
+                        faces: [
+                            (_, geom::SurfaceKind::Cylinder),
+                            (_, geom::SurfaceKind::Torus)
+                        ]
+                    }
+                ),
+                "{what}: the union refuses as the overlap arm, the pipe's wall first: {:?}",
+                refusal(&j, &what)
+            );
+            let text = j.ev.node_error(j.union).unwrap().kind.to_string();
+            assert!(
+                text.contains("Recourse: bend one part the other way"),
+                "{what}: the refusal ends on its recourse: {text}"
+            );
+        }
     }
 }
 
@@ -507,8 +525,9 @@ fn built(j: &Joined) -> Built {
     let body = crate::corpus::body_of(&j.ev, j.union);
     let none = ContactRecords::default();
     let value = j.ev.value(j.union).expect("a value");
+    let held = value.contacts();
     let contacts = match &value.payload {
-        ValuePayload::Boolean(BooleanValue::Body { .. }) => &*value.carry.contacts,
+        ValuePayload::Boolean(BooleanValue::Body { .. }) => &held,
         _ => &none,
     };
     let finished = topo::test_support::finished("the union", body.clone(), Tol::witness());
@@ -542,11 +561,12 @@ fn neutral_off_the_seam(delta: f64) -> OffCap {
 ///   builds at the closed form;
 /// - `ε` off it, the quadratic term reads in band: the end's order
 ///   escalates (`JunctionEndOrder`);
-/// - `√ε/3` off it (`1e-5` at `ε = 1e-9`), the quadratic term decides but
-///   no window holds its spread: the end is unread (`JunctionEndUnread`,
-///   `Window`), the belt
-///   `work/heldrecords/the-junction-end-window-refuses-in-a-belt-around-a-neutral-point.md`
-///   files.
+/// - `30ε`, `√ε/3` (`1e-5` at `ε = 1e-9`) and `3√ε` off it, the quadratic
+///   term decides, the ruling meets the bend's carrier again `√(12δ)`
+///   below the rim and stands at most `δ²/2` off it before that, so no
+///   window short of that root clears the band: the window pivots on the
+///   quartic, its spread holds the near root, which lies on the pipe's
+///   side of the rim, and the union builds at the closed form.
 #[test]
 fn an_edge_ending_near_a_neutral_point_stops_where_its_distance_says() {
     let on = join(true, CapEnd::End, neutral_off_the_seam(0.0));
@@ -568,18 +588,115 @@ fn an_edge_ending_near_a_neutral_point_stops_where_its_distance_says() {
         ),
         "ε off it, the order in band: {e:?}"
     );
-    let belt = join(true, CapEnd::End, neutral_off_the_seam(eps.sqrt() / 3.0));
-    let e = refusal(&belt, "√ε/3 off it");
-    assert!(
-        matches!(
-            e,
-            topo::BooleanError::JunctionEndUnread {
-                gap: topo::JunctionEndGap::Window,
-                ..
-            }
-        ),
-        "√ε/3 off it, no window: {e:?}"
+    for (delta, what) in [
+        (30.0 * eps, "30ε off it"),
+        (eps.sqrt() / 3.0, "√ε/3 off it"),
+        (3.0 * eps.sqrt(), "3√ε off it"),
+    ] {
+        let belt = join(true, CapEnd::End, neutral_off_the_seam(delta));
+        builds_at(&belt, closed_form(true, neutral_off_the_seam(delta)), what);
+    }
+}
+
+/// [`neutral_off_the_seam`], swept through `angle` rather than a quarter
+/// turn.
+fn short_off_the_seam(delta: f64, angle: f64) -> OffCap {
+    match neutral_off_the_seam(delta) {
+        OffCap::Elbow {
+            axis_x,
+            axis_y,
+            heading,
+            ..
+        } => OffCap::Elbow {
+            axis_x,
+            axis_y,
+            heading,
+            angle: -angle,
+        },
+        other => other,
+    }
+}
+
+/// **A short elbow near a neutral point refuses near its far rim.** At
+/// `3√ε` off the neutral point the window past the pipe's seam ruling's end
+/// is read past the order's own term, its spread `σ ≈ 8.8·ε^¼` holding
+/// roots on the bend's carrier, and those are read off the bend only where
+/// nothing but the rim bounds the bend within `σ` of the end. An elbow
+/// swept so short that its far cap's rim lies `0.4σ` or `0.8σ` along the
+/// bend from the end refuses `NearBoundary` (so do 5° and 2° at
+/// `ε = 1e-6`, measured); swept `3σ`, it builds at the closed form.
+#[test]
+fn a_short_elbow_near_a_neutral_point_refuses_near_its_far_rim() {
+    let eps = Tol::witness().eps();
+    let delta = 3.0 * eps.sqrt();
+    let spread = 8.8 * eps.powf(0.25);
+    for share in [0.4, 0.8] {
+        let what = format!("swept {share}σ");
+        let j = join(
+            true,
+            CapEnd::End,
+            short_off_the_seam(delta, share * spread / BEND),
+        );
+        let e = refusal(&j, &what);
+        assert!(
+            matches!(
+                e,
+                topo::BooleanError::JunctionEndUnread {
+                    gap: topo::JunctionEndGap::NearBoundary,
+                    ..
+                }
+            ),
+            "{what}: the far rim within the spread: {e:?}"
+        );
+    }
+    let off = short_off_the_seam(delta, 3.0 * spread / BEND);
+    builds_at(
+        &join(true, CapEnd::End, off),
+        closed_form(true, off),
+        "swept 3σ",
     );
+}
+
+/// **A short elbow off its neutral point refuses near its far rim, at the
+/// order's own term.** `0.2` round the rim from the neutral point the
+/// window past the pipe's seam ruling's end is read at its order, two,
+/// its spread measured `σ ≤ 3.6·√(ε/δ)`, and the side reading places the
+/// roots in it off the bend only where nothing but the rim bounds the bend
+/// within `σ` of the end. Swept so short that its far cap's rim lies
+/// `0.4σ` or `0.8σ` along the bend from the end, the elbow refuses
+/// `NearBoundary`; swept `3σ`, or the quarter turn, it builds at the
+/// closed form.
+#[test]
+fn a_short_elbow_off_its_neutral_point_refuses_near_its_far_rim() {
+    let eps = Tol::witness().eps();
+    let delta = 0.2;
+    let spread = 3.6 * (eps / delta).sqrt();
+    for share in [0.4, 0.8] {
+        let what = format!("swept {share}σ");
+        let j = join(
+            true,
+            CapEnd::End,
+            short_off_the_seam(delta, share * spread / BEND),
+        );
+        let e = refusal(&j, &what);
+        assert!(
+            matches!(
+                e,
+                topo::BooleanError::JunctionEndUnread {
+                    gap: topo::JunctionEndGap::NearBoundary,
+                    ..
+                }
+            ),
+            "{what}: the far rim within the spread: {e:?}"
+        );
+    }
+    for (angle, what) in [
+        (3.0 * spread / BEND, "swept 3σ"),
+        (FRAC_PI_2, "a quarter turn"),
+    ] {
+        let off = short_off_the_seam(delta, angle);
+        builds_at(&join(true, CapEnd::End, off), closed_form(true, off), what);
+    }
 }
 
 /// **A root of the rest of the span is found, not covered.** A pipe 4
@@ -607,7 +724,8 @@ fn a_long_pipe_whose_ruling_meets_the_bends_carrier_again_passes_the_crossing_la
 /// (`neutral_off_the_seam`), the
 /// neutral point sits at a rim vertex the routing reads: the junction
 /// glues, and the union reaches the crossing layer, where the edge ending
-/// there stops on its end's order or window
+/// there stops on its end's order in band at `10ε` and is read past at
+/// `30ε` and `100ε`
 /// (`an_edge_ending_near_a_neutral_point_stops_where_its_distance_says`).
 /// The axis turned `20ε` puts the neutral point in band of a seam edge's
 /// station: the junction glues, and the seam's description, which its
@@ -622,20 +740,21 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
         let what = format!("δ {delta:e} off the seam");
         let j = join(true, CapEnd::End, off);
         glues_its_walls_a_junction(&j, 8, &what);
-        let e = refusal(&j, &what);
-        assert!(
-            matches!(
-                e,
-                topo::BooleanError::CurvedPierceEscalated {
-                    decision: topo::BooleanDecision::JunctionEndOrder,
-                    ..
-                } | topo::BooleanError::JunctionEndUnread {
-                    gap: topo::JunctionEndGap::Window,
-                    ..
-                }
-            ),
-            "{what}: past the glue door, at the crossing layer's end read: {e:?}"
-        );
+        if delta < 20.0 * eps {
+            let e = refusal(&j, &what);
+            assert!(
+                matches!(
+                    e,
+                    topo::BooleanError::CurvedPierceEscalated {
+                        decision: topo::BooleanDecision::JunctionEndOrder,
+                        ..
+                    }
+                ),
+                "{what}: past the glue door, the end's order in band: {e:?}"
+            );
+        } else {
+            builds_at(&j, closed_form(true, off), &what);
+        }
     }
     let (off, _) = turned(true, 20.0 * Tol::witness().eps());
     let j = join(true, CapEnd::End, off);

@@ -78,10 +78,13 @@ use sweep::blend::{
     BlendDecision, BlendError, BlendRefusal, BlendSite, FILLET3_CONTACT_RECOURSE, Filleted,
     fillet_edges,
 };
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::lantern_rims::{LIP, NECK, SHOULDER};
+use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
+use sweep::test_support::waisted_rims::{BASE, TOP, WAIST};
 use sweep::test_support::{
-    ROD_FILLET, ball_poled_z, bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube,
-    disc_of_arcs, dome, lantern, one_edge_rim_at, pocket_of_arcs, realized, rim_arcs_at,
-    rod_creases, rod_upper_crease, rod_with_flat, rod_with_flat_at, sphere_zone, waisted,
+    Cap, ROD_FILLET, ball_poled_z, boss_rims, cube, keyed, realized, rod_creases, rod_upper_crease,
+    rod_with_flat, rod_with_flat_at,
 };
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
@@ -272,43 +275,44 @@ fn corpus() -> Vec<(String, Body<f64>)> {
     all.extend(plane_sphere_rim(&pipped));
     rows.push(carve("pip rims r=0.05", &pipped, &all, 0.05));
     let r = 0.05;
-    let body = dome(1.0, tol);
+    let dome = keyed::dome(1.0, tol);
     rows.push(carve(
         "dome equator",
-        &body,
-        &[one_edge_rim_at(&body, 1.0, 0.0)],
+        &dome.body,
+        &[dome.one_edge_rim(0, EQUATOR)],
         r,
     ));
-    let body = sphere_zone(0.5, Revolution::Full, tol);
-    let mut pair = rim_arcs_at(&body, 3.75f64.sqrt(), -0.5);
-    pair.extend(rim_arcs_at(&body, 3f64.sqrt(), 1.0));
-    rows.push(carve("sphere zone rim pair", &body, &pair, r));
-    let body = lantern(tol);
-    for (name, rim_r, rim_y) in [
-        ("lantern neck", 1.0, 0.0),
-        ("lantern shoulder", 0.8, 0.6),
-        ("lantern lip", 0.2, 1.2),
+    let zone = keyed::sphere_zone(0.5, Revolution::Full, tol);
+    let mut pair = zone.rim(0, SPHERE_LO);
+    pair.extend(zone.rim(0, SPHERE_HI));
+    rows.push(carve("sphere zone rim pair", &zone.body, &pair, r));
+    let lantern = keyed::lantern(tol);
+    for (name, v) in [
+        ("lantern neck", NECK),
+        ("lantern shoulder", SHOULDER),
+        ("lantern lip", LIP),
     ] {
-        rows.push(carve(name, &body, &rim_arcs_at(&body, rim_r, rim_y), r));
+        rows.push(carve(name, &lantern.body, &lantern.rim(0, v), r));
     }
-    let body = waisted(tol);
-    for (name, rim_y) in [("waist base", 0.0), ("waist top", 1.0)] {
-        rows.push(carve(name, &body, &rim_arcs_at(&body, 1.0, rim_y), r));
+    let waisted = keyed::waisted(tol);
+    for (name, v) in [("waist base", BASE), ("waist top", TOP)] {
+        rows.push(carve(name, &waisted.body, &waisted.rim(0, v), r));
     }
-    let mut body = sweep::test_support::boss(true, tol);
-    body.merge_coplanar_faces(tol)
+    let mut boss = keyed::boss(true, tol);
+    boss.body
+        .merge_coplanar_faces(tol)
         .expect("the pole-split caps repair");
+    // The boss's base rim: its profile vertex `(1, 0)`.
     rows.push(carve(
         "boss base rim",
-        &body,
-        &rim_arcs_at(&body, 1.0, 0.0),
+        &boss.body,
+        &boss.rim(0, boss_rims::BASE),
         r,
     ));
-    let body = waisted(tol);
     rows.push(carve(
         "waist annulus (concave)",
-        &body,
-        &rim_arcs_at(&body, 0.5, 0.5),
+        &waisted.body,
+        &waisted.rim(0, WAIST),
         r,
     ));
     let ball = ball_poled_z(0.3, Vec3::new(0.5, 0.5, 1.0 - (0.3 - 0.1)), tol);
@@ -319,26 +323,17 @@ fn corpus() -> Vec<(String, Body<f64>)> {
         &plane_sphere_rim(&boss),
         0.02,
     ));
-    for (name, body, z) in [
-        ("two-arc disc", disc_of_arcs(2, 0.5, 1.0, tol), 1.0),
-        (
-            "two-arc bore",
-            bored_block_of_arcs(2, 2.0, 1.0, 0.5, tol),
-            1.0,
-        ),
-        (
-            "two-arc boss",
-            boss_of_arcs(2, 2.0, 0.5, 1.0, 2.0, tol),
-            2.0,
-        ),
-        ("two-arc pocket", pocket_of_arcs(2, 2.0, 0.5, 1.5, tol), 1.5),
+    let disc = keyed::disc_of_arcs(2, 0.5, 1.0, tol);
+    let bore = keyed::bored_block_of_arcs(2, 2.0, 1.0, 0.5, tol);
+    let boss = keyed::boss_of_arcs(2, 2.0, 0.5, 1.0, 2.0, tol);
+    let pocket = keyed::pocket_of_arcs(2, 2.0, 0.5, 1.5, tol);
+    for (name, body, rim) in [
+        ("two-arc disc", &disc.body, disc.cap_rim(0, Cap::Top)),
+        ("two-arc bore", &bore.body, bore.cap_rim(1, Cap::Top)),
+        ("two-arc boss", &*boss, boss.foot()),
+        ("two-arc pocket", &*pocket, pocket.floor()),
     ] {
-        rows.push(carve(
-            &format!("{name} r=0.1"),
-            &body,
-            &circle_arcs_at_z(&body, z),
-            0.1,
-        ));
+        rows.push(carve(&format!("{name} r=0.1"), body, &rim, 0.1));
     }
     rows
 }
@@ -363,8 +358,10 @@ fn plane_sphere_rim(body: &Body<f64>) -> Vec<EdgeKey> {
 /// silently stops carving cannot empty the census. A blend ends with
 /// the join (`docs/DESIGN.md`, maximal edges), so two contact edges on
 /// one carrier meeting at a foot nothing else reaches are one (158
-/// before the join).
-const CORPUS_CONTACT_EDGES: usize = 147;
+/// before the join), and a full revolve's wall is one face, so a blend
+/// on its rim carries one contact edge per support where it carried one
+/// per half-band (147 before).
+const CORPUS_CONTACT_EDGES: usize = 136;
 
 // ---------------------------------------------------------------
 // The near-osculating family: a rod with a flat, at any radius.
@@ -802,9 +799,9 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
             let [a, b] = pair.keys().map(|k| {
                 body.get_surface(k)
                     .expect("a described edge's surface")
-                    .map_scalar(Interval::from_f64)
+                    .map_scalar(geom_core::lift::Embed)
             });
-            let carrier = c.carrier().map_scalar(Interval::from_f64);
+            let carrier = c.carrier().map_scalar(geom_core::lift::Embed);
             let (t0, t1) = c.params();
             let extent = geom_core::test_support::fixture_lever(Interval::from_f64(
                 edge_extent_inf(c.carrier(), t0, t1).length(),
@@ -841,7 +838,7 @@ pub(crate) fn finish_spend(
     tol: geom_core::Tol,
 ) -> usize {
     geom_core::k_stats::start_recording();
-    let finished = topo::finish(body.clone(), tol);
+    let finished = topo::finish(topo::Built::of(body.clone()), tol);
     let spent = geom_core::k_stats::take_samples()
         .iter()
         .filter(|s| s.predicate == predicate)
