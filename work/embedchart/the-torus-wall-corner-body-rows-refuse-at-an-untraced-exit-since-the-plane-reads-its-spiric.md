@@ -5,7 +5,7 @@ title: The torus-wall-corner body rows still refuse Departure on a plane cap aga
 status: open
 opened: 2026-12-03
 priority: P2
-cost: S
+cost: M
 ---
 
 
