@@ -1031,8 +1031,10 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
         "the crossing's own point, on the edge, reads on it"
     );
     // The window is the stretch that holds every candidate, `zero / H`
-    // either side in `x = 2t`, and no point.
+    // either side in `x = 2t`, and no point: the walk's, which ends where
+    // the arc reads past the band, an escalation over `H` either side.
     let reach = 0.5 * band().zero() / H;
+    let widest = 2.0 * band().escalate() / H;
     assert!(
         matches!(
             over,
@@ -1044,7 +1046,7 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
                     ),
                     ..
                 },
-            })) if lo < 0.25 - 0.9 * reach && 0.25 + 0.9 * reach < hi && hi - lo < 1e-3
+            })) if lo < 0.25 - 0.9 * reach && 0.25 + 0.9 * reach < hi && hi - lo < widest
         ),
         "on the trim edge no boundary answer is every candidate's: a window over them"
     );

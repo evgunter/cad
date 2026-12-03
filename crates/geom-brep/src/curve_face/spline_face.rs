@@ -1135,6 +1135,10 @@ fn held(found: &[Found], ends: &[Cell], x: Cell) -> bool {
 /// A meeting's box that does not hold its own middle: the walk's fault.
 const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";
 
+/// What [`admit_in_box`] admits: the parameter with the check's reach,
+/// and the carrier's point there.
+type InBox<T> = (Admitted<T, Reach>, Point3<T>);
+
 /// **The check a meeting's stored parameter is admitted by**
 /// ([`settle`]): `candidate` lies in `within`, the parameters of the box
 /// the walk proved the meeting the one solution of, and the carrier's
@@ -1153,7 +1157,7 @@ fn admit_in_box<T: geom_core::Certifies>(
     speed: f64,
     candidate: f64,
     band: Band,
-) -> Option<Result<(Admitted<T, Reach>, Point3<T>), Unadmitted>> {
+) -> Option<Result<InBox<T>, Unadmitted>> {
     if !(within.0 <= candidate && candidate <= within.1) {
         return None;
     }

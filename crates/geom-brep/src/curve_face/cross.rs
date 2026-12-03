@@ -1632,12 +1632,14 @@ fn clear_of_ends<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let point = span.carrier().eval(t);
-    for (_, end) in span.ends() {
-        if along.decide_every(END_REACH, point - end, band)? != Reads::Apart {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let read = |end: Option<(T, Point3<T>)>| match end {
+        Some((_, p)) => along.decide_every(END_REACH, point - p, band),
+        // An endless span has no end to stand at.
+        None => Ok(Reads::Apart),
+    };
+    let mut ends = span.ends();
+    let (start, stop) = (read(ends.next())?, read(ends.next())?);
+    Ok(start == Reads::Apart && stop == Reads::Apart)
 }
 
 /// **The end rule's answer `at` for a searched root at `t`, where it is

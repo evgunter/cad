@@ -218,20 +218,16 @@ mod states_seal {
     impl Sealed for super::Unstated {}
 }
 
-/// **What a check may state of its reach** ([`Checked::reach`]): metres
-/// along, or [`Unstated`]. Sealed to those two.
-pub trait States: states_seal::Sealed {
-    /// What the admitted value leaves beside.
-    type Bound;
-
+/// **What a check may state of its reach** ([`Checked::reach`]), and the
+/// bound `B` its value then leaves beside: metres along give a [`Reach`],
+/// and [`Unstated`] gives itself. Sealed to those two.
+pub trait States<B>: states_seal::Sealed {
     /// The bound, with the band's zero `across`; `None` where a stated
     /// number bounds nothing (not finite, or negative).
-    fn bound(self, across: f64) -> Option<Self::Bound>;
+    fn bound(self, across: f64) -> Option<B>;
 }
 
-impl States for f64 {
-    type Bound = Reach;
-
+impl States<Reach> for f64 {
     fn bound(self, across: f64) -> Option<Reach> {
         (self.is_finite() && self >= 0.0).then_some(Reach {
             across,
@@ -240,9 +236,7 @@ impl States for f64 {
     }
 }
 
-impl States for Unstated {
-    type Bound = Self;
-
+impl States<Self> for Unstated {
     fn bound(self, _across: f64) -> Option<Self> {
         Some(self)
     }
@@ -289,12 +283,12 @@ pub enum Unadmitted {
 /// band, [`Unadmitted::Undecided`] where it is in its escalation,
 /// [`Unadmitted::Unbounded`] where the check stated a reach that bounds
 /// nothing.
-pub fn decide_admit<T: Certifies, W, R: States>(
+pub fn decide_admit<T: Certifies, W, R: States<B>, B>(
     row: &'static str,
     candidate: f64,
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W, R>,
-) -> Result<(Admitted<T, R::Bound>, W), Unadmitted> {
+) -> Result<(Admitted<T, B>, W), Unadmitted> {
     let value = T::from_computed(candidate);
     let Checked {
         residual,

@@ -41,7 +41,7 @@ fn reaching<T: crate::SpanLocate>(
 #[test]
 fn a_candidate_on_its_root_is_admitted_with_what_its_residual_read() {
     let (admitted, witness) =
-        decide_admit::<f64, f64, f64>("solved_row", 0.25, band(), reaching(0.25, 0.0, 3e-7))
+        decide_admit::<f64, f64, f64, _>("solved_row", 0.25, band(), reaching(0.25, 0.0, 3e-7))
             .expect("a candidate on its root");
     let (value, bound) = admitted.into_parts();
     assert_eq!(
@@ -62,8 +62,12 @@ fn a_candidate_on_its_root_is_admitted_with_what_its_residual_read() {
 #[test]
 fn a_candidate_whose_check_bounds_no_reach_is_refused_unbounded() {
     for reach in [f64::NAN, f64::INFINITY, -1.0] {
-        let refused =
-            decide_admit::<f64, f64, f64>("solved_row", 0.25, band(), reaching(0.25, 0.0, reach));
+        let refused = decide_admit::<f64, f64, f64, _>(
+            "solved_row",
+            0.25,
+            band(),
+            reaching(0.25, 0.0, reach),
+        );
         assert!(
             matches!(
                 refused,
@@ -106,7 +110,7 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
 fn the_reach_moves_the_bands_thresholds_apart() {
     let (zero, escalate) = (band().zero(), band().escalate());
     let reach = |along: f64| {
-        decide_admit::<f64, f64, f64>("solved_row", 0.25, band(), reaching(0.25, 0.0, along))
+        decide_admit::<f64, f64, f64, _>("solved_row", 0.25, band(), reaching(0.25, 0.0, along))
             .expect("a candidate on its root")
             .0
             .into_parts()
@@ -130,7 +134,7 @@ fn the_reach_moves_the_bands_thresholds_apart() {
 #[test]
 fn a_candidate_off_its_root_is_refused_off_by_its_row() {
     let refused =
-        decide_admit::<f64, f64, f64>("solved_row", 0.25, band(), residual_about(0.5, 0.0));
+        decide_admit::<f64, f64, f64, _>("solved_row", 0.25, band(), residual_about(0.5, 0.0));
     assert_eq!(
         refused,
         Err(Unadmitted::Off {
@@ -144,7 +148,7 @@ fn a_candidate_off_its_root_is_refused_off_by_its_row() {
 #[test]
 fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
     let zero = band().zero();
-    let narrow = decide_admit::<Interval, Interval, f64>(
+    let narrow = decide_admit::<Interval, Interval, f64, _>(
         "solved_row",
         0.25,
         band(),
@@ -154,7 +158,7 @@ fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
         matches!(narrow.map(|(a, _)| a.into_parts().0), Ok(t) if t.lo() == 0.25 && t.hi() == 0.25),
         "a family whose members all read on at the candidate admits the candidate as one point: {narrow:?}"
     );
-    let wide = decide_admit::<Interval, Interval, f64>(
+    let wide = decide_admit::<Interval, Interval, f64, _>(
         "solved_row",
         0.25,
         band(),
@@ -177,7 +181,7 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         3.0 * zero < band().escalate(),
         "the spread sits inside the escalation"
     );
-    let spread = decide_admit::<Interval, Interval, f64>(
+    let spread = decide_admit::<Interval, Interval, f64, _>(
         "solved_row",
         0.25,
         band(),

@@ -203,8 +203,9 @@ fn an_arc_crossing_a_plane_face_once_is_split_where_it_crosses() {
 /// **An arc crossing a face on the face's trim edge refuses: two aligned
 /// bodies.** The arc and brick of
 /// [`an_arc_crossing_a_plane_face_once_is_split_where_it_crosses`], the
-/// brick now resting on the sheet's own plane (`z ∈ [0, 1]`), so the arc
-/// crosses the face `x = 1.5` on that face's bottom edge. The crossing is
+/// brick's side now starting where the arc crosses (`y` from the
+/// crossing's own), so the arc crosses the face `x = 1.5` on that face's
+/// upright edge. The crossing is
 /// the ring composite's, a searched root, and its reach along the arc is
 /// the band's zero over the crossing's sine: never under the zero. On a
 /// boundary cell an answer is every candidate's only where the reach is
@@ -218,7 +219,9 @@ fn an_arc_crossing_a_plane_face_once_is_split_where_it_crosses() {
 #[test]
 fn an_arc_crossing_a_face_on_its_trim_edge_refuses_within_its_reach() {
     let (mx, h) = (0.4, 1.0);
-    let b: Body<f64> = brick((1.5, 4.5), (-1.0, 3.0), (0.0, 1.0), Tol::witness());
+    let (x, y) = bezier(mx, h, 5.0 / 6.0);
+    assert!((x - 1.5).abs() < 1e-12, "the arc crosses x = 1.5: {x}");
+    let b: Body<f64> = brick((1.5, 4.5), (y, 3.0), (-1.0, 1.0), Tol::witness());
     let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
     let got = sweep_a(&a, &b).map(|_| ());
     assert!(

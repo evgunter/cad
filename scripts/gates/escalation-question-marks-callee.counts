@@ -99,10 +99,8 @@ crates/topo/src/boolean/recl.rs 3
 # the fragment's own event, which every later step of the pair needs: NOT
 # A SEARCH. (first_unsupported_pair's two box reads left with main's
 # operand gate, e4516384d5; wall_crossing's went to face_reading with its
-# meetings. One of spline_interior's is not counted here: its boundary
-# pass's `?` stands after `contain::placed_within_reach`, which takes the
-# band in a closure.)
-crates/topo/src/boolean/reduce.rs 4
+# meetings.)
+crates/topo/src/boolean/reduce.rs 5
 # rim_wedge: departures's two cover reads: WHICH, the first piece whose
 # covers settle the kind (EdgeKindUnread, Mixed, NoEdge) answers, and
 # pieces can answer different kinds (QML T4; the site says so); reach's

@@ -4179,6 +4179,10 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// The boundary cell a spline face's meeting stands on, with its margin,
+/// or that it is clear of the boundary ([`meeting_on_rim`]).
+type OnRim = Option<(FaceContainment, MarginDiag)>;
+
 /// **A spline face's meeting against the face's boundary, for every
 /// parameter of the box it was found in** ([`spline_interior`]): on a
 /// boundary cell, or clear of the boundary, at each
@@ -4193,10 +4197,7 @@ fn meeting_on_rim<T: Decide>(
     face: FaceKey,
     m: &geom_brep::curve_face::spline_face::ChartMeeting<T>,
     band: Band,
-) -> Result<
-    Result<Option<(FaceContainment, MarginDiag)>, crate::contain::BeyondReach>,
-    crate::contain::ContainError,
-> {
+) -> Result<Result<OnRim, crate::contain::BeyondReach>, crate::contain::ContainError> {
     crate::contain::placed_within_reach(
         geom_brep::curve_face::Candidates::Within(m.reach),
         band,
@@ -9797,7 +9798,7 @@ mod spline_face_rows {
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
             let (admitted, ()) =
-                decide_admit::<f64, (), f64>("spline_face_root_on", 0.5, band(), |_| Checked {
+                decide_admit::<f64, (), f64, _>("spline_face_root_on", 0.5, band(), |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     reach: along,
                     witness: (),

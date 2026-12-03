@@ -800,37 +800,38 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
 
 /// **A crossing whose reach does not clear a crease refuses, and one it
 /// clears is read.** A polyline with a crease at `t = ½` under the plane
-/// rises through it at 30°. A point reads ON for the band's zero over the
-/// sine either side of the crossing, so the reach is two zeros, a fifth
-/// of an escalation.
+/// rises through it at 80°, steep enough that the crease's own point is
+/// past the band from the plane. A point reads ON for the band's zero
+/// over the sine either side of the crossing, so the reach is a little
+/// over one zero, a tenth of an escalation.
 ///
-/// - The crossing's point `1.1` escalations from the crease's is apart
-///   from it read for itself. Less the reach it is `0.9` of an
+/// - The crossing's point `1.05` escalations from the crease's is apart
+///   from it read for itself. Less the reach it is `0.95` of an
 ///   escalation: in the band's gap at some candidate, and the reading
 ///   refuses under the crease's row.
-/// - At `2.4` escalations every candidate is `2.2` clear, and the
+/// - At `1.5` escalations every candidate is `1.4` clear, and the
 ///   crossing is read: the reach is decided as stated, and no further
-///   out.
+///   out (decided at `chord / (1 + lever)`, this one read `0.74` of an
+///   escalation and refused).
 #[test]
 fn a_crossing_whose_reach_does_not_clear_a_crease_refuses() {
-    let (sin, rise) = (
-        core::f64::consts::FRAC_PI_6.sin(),
-        core::f64::consts::FRAC_PI_6.tan(),
-    );
+    let angle = 80.0f64.to_radians();
+    let (sin, rise) = (angle.sin(), angle.tan());
     let creased = |escalations: f64| {
         let dip = -escalations * 10.0 * ZERO * sin;
+        assert!(-dip > 10.0 * ZERO, "the crease is past the band: {dip}");
         spline(
             1,
             &[0.0, 0.0, 0.5, 1.0, 1.0],
             &[(0.0, -1.0), (0.5, dip), (1.0, dip + 0.5 * rise)],
         )
     };
-    let near = read(&creased(1.1), &ground());
+    let near = read(&creased(1.05), &ground());
     assert!(
         matches!(near, Err(MeetFault::Touch(d)) if d.predicate == Some("spline_composite_root_at_crease")),
         "a candidate in the band's gap of the crease: {near:?}"
     );
-    let clear = read(&creased(2.4), &ground());
+    let clear = read(&creased(1.5), &ground());
     assert!(
         matches!(clear.as_deref(), Ok(&[t]) if t > 0.5),
         "every candidate clear of the crease: {clear:?}"
