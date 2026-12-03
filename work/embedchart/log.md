@@ -439,3 +439,17 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   `embedchart/nodes-union-repin`; EMBEDCONE's beside-the-wrap row gets the
   evidence appended, its status left to EMBEDCONE.
 - vertex-curves (8138): reviewer A done, B running.
+
+## 2026-12-03 21:31Z
+
+- vertex-curves (8138): both Opus reviews APPROVE-WITH-FIXES, no false
+  certificate. Fix pass briefed: rows for `alone_run`'s `under_a_turn` and
+  conic-carrier guards (both mutants green), restore the thin-cylinder
+  metric row's teeth under the lean ladder, a verified-lean row, a row or a
+  restriction for non-cylinder charts, one home for the half-disc rule and
+  "within a turn", doc and body corrections, census re-measured at head.
+- 8129 × 8138 conflict in `present_curved`'s `past` and `stuck`'s `near`:
+  the second to land must keep `!th.corner.both`; both lanes told.
+- nodes-union re-pin: PR 8152 (no src). Single Opus review dispatched at
+  `015f224e5`. The PR closed EMBEDCONE's beside-the-wrap row; lane told to
+  revert to evidence-only and leave the status to EMBEDCONE.
