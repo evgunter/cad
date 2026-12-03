@@ -1385,4 +1385,37 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
         "outside, at the edge, inside"
     );
     assert!(!run.off_face(), "the span crosses into the face");
+    // How far the meeting's `within` runs: a parameter just inside each of
+    // its ends is the meeting's, and one between `within` and `reach` on
+    // either side is the run's there, past the band of the edge.
+    let boundary = crate::face_boundary::face_boundary(&body, face)
+        .unwrap()
+        .unwrap();
+    let located = geom_brep::curve_face::located_stretched(
+        &span,
+        &boundary.spans(),
+        &boundary.lone_points(),
+        band(),
+    );
+    let [m] = located.meetings() else {
+        panic!("one meeting, the edge's: {:?}", located.meetings())
+    };
+    let s = m
+        .stretch
+        .expect("the stretched pass reads every meeting's stretch");
+    let ((w0, w1), (r0, r1)) = (s.within, s.reach);
+    let inset = 0.05 * (w1 - w0);
+    let ends = [
+        (w0 + inset, At::On(Side::Meeting)),
+        (w1 - inset, At::On(Side::Meeting)),
+        (0.5 * (r0 + w0), At::On(Side::Out)),
+        (0.5 * (w1 + r1), At::On(Side::In)),
+    ];
+    for (t, want) in ends {
+        assert!(
+            r0 < w0 && w1 < r1,
+            "the meeting's stretch has a patch either side: {s:?}"
+        );
+        assert_eq!(run.at(t), want, "at {t:e}, the stretch {s:?}");
+    }
 }
