@@ -160,7 +160,7 @@ pub(crate) fn read_tie<T: Decide>(
     {
         return Err(TieRefused::Unread);
     }
-    let size = square.norm();
+    let (across, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match crate::validate::decide_agreed(
         ("tied_vertex_parting", "tied_vertex_parting_straddle"),
@@ -177,7 +177,7 @@ pub(crate) fn read_tie<T: Decide>(
         return Ok(TiedVertex {
             sides: [x.he, y.he],
             ray: x.dir,
-            across: square / size,
+            across,
             kappa_rel: size,
             arm,
             horn: None,
