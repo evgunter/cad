@@ -26984,6 +26984,148 @@ mod presentation_rows {
         }
         assert!(bad.is_empty(), "false certificates: {bad:#?}");
     }
+
+    // ---- review B probes (node-corner) ----
+
+    /// The periodic fixture of `a_curved_next_edge_on_a_periodic_chart_is_not_read`,
+    /// its next edge replaced: `next` from vertex 3 (at `t0`) to vertex 1 (`t = 0`).
+    fn rb_periodic(next: Harmonic, t0: f64) -> Boundary {
+        let a = phase();
+        let mut curve = harmonic_rim(
+            10,
+            [2, 1],
+            harmonic([0.0, -0.4], 1.0, (a.sin(), a.cos(), 0.0)),
+            (-1.5, 0.0),
+        );
+        curve.uses[0].plus = false;
+        let far = ChartCurve::Harmonic(next).at(at(t0));
+        let next = harmonic_rim(11, [3, 1], next, (t0, 0.0));
+        Boundary {
+            sense: true,
+            edges: vec![curve, next],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(0.0, 0.5)),
+                (vertex(2), on_cyl(-1.5, -0.4 + (a - 1.5).sin())),
+                (vertex(3), on_cyl(mid(far[0]), mid(far[1]))),
+            ]),
+            extent: Some([(-1.6, 7.0), (-1.5, 0.7)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    fn rb_reads(b: &Boundary) -> Vec<String> {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let mut out = Vec::new();
+        for (u, v) in [
+            ((-0.02, 0.02), (0.48, 0.52)),
+            ((-0.005, 0.005), (0.495, 0.505)),
+            ((0.0, 0.02), (0.49, 0.52)),
+            ((-0.01, 0.03), (0.47, 0.53)),
+        ] {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let got = present_chart(&piece, &[0], &[vertex(1)], band());
+            if matches!(&got, Ok(Presentation::Of(_))) {
+                out.push(format!("{u:?} x {v:?}: {:?}", read(got)));
+            }
+        }
+        out
+    }
+
+    /// Control: the PR's own fixture reads alone in the small cells.
+    #[test]
+    fn rb_control_reads_alone() {
+        let b = rb_periodic(harmonic([0.0, 0.4], -1.0, (0.1, 0.0, 0.0)), -2.5);
+        assert!(!rb_reads(&b).is_empty(), "control presents");
+    }
+
+    /// The next edge runs on a whole turn and more, its copy one turn back
+    /// passing through the cell above the shared curve continued (the side
+    /// the face is not on). Nothing may read the corner alone.
+    #[test]
+    fn rb_a_copy_by_a_turn_reentering_r_is_not_read_alone() {
+        let tau = core::f64::consts::TAU;
+        let b = rb_periodic(harmonic([0.0, 0.4], -1.0, (0.1, 0.0, -0.002)), -(tau + 0.3));
+        // The copy one turn back at u = 0 sits at v ≈ 0.5126: in the cell.
+        let got = rb_reads(&b);
+        assert!(got.is_empty(), "read with a copy across R: {got:#?}");
+    }
+
+    /// The next edge tangent to the shared curve continued at the vertex,
+    /// falling under it to second order. Its height's rate is zero at the
+    /// vertex: no reading alone.
+    #[test]
+    fn rb_a_tangent_next_curve_is_not_read_alone() {
+        let a = phase();
+        let k = 0.05;
+        let b = rb_periodic(
+            Harmonic {
+                p0: [iv0(0.0), iv0(-0.4 - k)],
+                pa: [iv0(0.0), iv0(a.sin() + k)],
+                pb: [iv0(0.0), iv0(-a.cos())],
+                pl: [iv0(-1.0), iv0(0.0)],
+            },
+            -2.0,
+        );
+        let got = rb_reads(&b);
+        assert!(got.is_empty(), "tangent next read alone: {got:#?}");
+    }
+
+    /// The next edge leaves onto the face's side (under the curve
+    /// continued) and crosses back above it at u ≈ 0.09, inside a cell
+    /// reaching u = 0.2.
+    #[test]
+    fn rb_a_next_curve_whose_height_changes_sign_in_r_is_not_read() {
+        let k = 2.0;
+        let b = rb_periodic(
+            Harmonic {
+                p0: [iv0(0.0), iv0(0.5 + k)],
+                pa: [iv0(0.0), iv0(-k)],
+                pb: [iv0(0.0), iv0(-0.3)],
+                pl: [iv0(-1.0), iv0(0.0)],
+            },
+            -0.5,
+        );
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let mut bad = Vec::new();
+        for (u, v) in [((-0.02, 0.2), (0.45, 0.6)), ((-0.01, 0.12), (0.48, 0.56))] {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let got = present_chart(&piece, &[0], &[vertex(1)], band());
+            if matches!(&got, Ok(Presentation::Of(_))) {
+                bad.push(format!("{u:?} x {v:?}: {:?}", read(got)));
+            }
+        }
+        assert!(bad.is_empty(), "read across a crossing: {bad:#?}");
+        // And a cell before the crossing reads it alone (the probe is live).
+        assert!(!rb_reads(&b).is_empty(), "small cells read alone");
+    }
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
