@@ -2740,3 +2740,14 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Retired: `conic_size_read` and its readers' finiteness halves, `ellipse_decided`, check 1's curve half, and two `ValidationError` variants. CPAIR's and TRACE's rows are closed with notes.
   - Mutants A–G are red except deviation 6. The lane's tests: fast set green apart from main's two 1e-12 reds. Hosted reds are all main's.
   - **Dual review dispatched:** two Opus reviewers concurrently, no draw (outage). The brief asks the reviewers to check whether `TryLift`'s relaxed doc contract was ratified text.
+- 2026-12-03 — **S5 R1 (Opus): APPROVE-WITH-FIXES.** No MAJOR; rubric 4/3/3. Mutants A–G are red.
+  - **MINORs:**
+    - m1: `carried_alike` folds over-range into "no image", undisclosed and unrowed (T1 survives);
+    - m2: the CPAIR close note cites rows that don't exist; only one of five doors is rowed;
+    - m3: the dome is still pinned on `Escalated`, not Limit (Q6);
+    - m4: a NaN latitude is told as "past the range".
+  - **NOTEs:**
+    - TryLift's relaxation is not ratified text, so it needs no Ev;
+    - TRACE mints before its pose;
+    - deviation 6 has an undisclosed twin (S2).
+  - Awaiting R2.
