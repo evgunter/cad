@@ -3522,4 +3522,23 @@ pub(in crate::boolean) mod tests {
             assert_eq!(offered_below(&text), offer_at(offer), "{rung:?}: {text}");
         }
     }
+
+    /// The storing door's decisions (`geom_brep::certify`'s admit side and
+    /// `geom_brep::curve_face::store`'s lift) have words of their own: a
+    /// refusal or a flip under either never reads as a bare name.
+    #[test]
+    fn the_storing_doors_decisions_have_their_words() {
+        for name in [
+            "conic_stored_root_on",
+            "spline_face_stored_root_on",
+            "curve_face_lift_slope",
+            super::super::face_reading::RUN_BOX_APART,
+        ] {
+            let words = super::super::decision_words(name);
+            assert!(
+                words.is_some_and(|w| w.starts_with("whether ") && !w.contains(':')),
+                "{name}: {words:?}"
+            );
+        }
+    }
 }

@@ -70,10 +70,16 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 /// What `cross` reads of the span of [`dipping`] from `from` zero bands
 /// along: its meetings' places, or `None` where it refuses a window on
 /// the span's end chord.
-fn read(along: f64, sin: f64, from: f64) -> Option<Vec<OnSpan<f64>>> {
+fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
     let c = dipping(along, sin);
     match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
-        Ok(found) => Some(found.meetings.iter().map(|m| m.on_span).collect()),
+        Ok(found) => Some(
+            found
+                .meetings
+                .iter()
+                .map(|m| (m.on_span, m.place.value()))
+                .collect(),
+        ),
         Err(refusal) => {
             assert!(
                 refusal.windows.iter().all(|w| w
@@ -104,13 +110,17 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
         (5.0 * k(), 10.0 * k()),
     ] {
         let got = read(along, 0.5 / along, from);
+        // The run's one root is the meeting's place.
         let Some(
             &[
-                OnSpan::Joined {
-                    end,
-                    run: (lo, hi),
-                    root: Some(root),
-                },
+                (
+                    OnSpan::Joined {
+                        end,
+                        run: (lo, hi),
+                        several: false,
+                    },
+                    root,
+                ),
             ],
         ) = got.as_deref()
         else {
@@ -148,7 +158,7 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
     }
     let got = read(0.9, 1.0, 0.0);
     assert!(
-        matches!(got.as_deref(), Some([OnSpan::End(SpanEnd::Start)])),
+        matches!(got.as_deref(), Some([(OnSpan::End(SpanEnd::Start), _)])),
         "a root 0.9ε along is the start's by its chord, not by a run: {got:?}"
     );
 }
@@ -215,7 +225,7 @@ fn the_roots_at_one_end_are_one_meeting_by_the_run() {
         assert!(
             matches!(
                 placed.meetings[..],
-                [(t, OnSpan::Joined { end: SpanEnd::Start, run: (lo, hi), root: None })]
+                [(t, OnSpan::Joined { end: SpanEnd::Start, run: (lo, hi), several: true })]
                     if t == 0.0 && lo == 0.0 && hi == far
             ),
             "roots {roots:?}: {:?}",
@@ -243,7 +253,7 @@ fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
     let root = 10.0 * k() * eps();
     let placed = place(&span, &[root], &on, band());
     assert!(
-        matches!(placed.meetings[..], [(t, OnSpan::Inside { .. })] if t == root),
+        matches!(placed.meetings[..], [(t, OnSpan::Inside)] if t == root),
         "{:?}",
         placed.meetings
     );

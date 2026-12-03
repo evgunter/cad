@@ -2097,6 +2097,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         BooleanErrorKind::Band
         | BooleanErrorKind::CurvedBooleanUnsupported
         | BooleanErrorKind::CurvedPierceUnsupported
+        | BooleanErrorKind::CrossingNotStored
         | BooleanErrorKind::JunctionEndUnread
         | BooleanErrorKind::CrossingAtConeApex
         | BooleanErrorKind::NormalAtConeApex
@@ -2859,6 +2860,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::SplitPointOnCircle",
         1,
     ),
+    (
+        "reduce.rs",
+        "sweep_direction",
+        "BooleanDecision::Crossing",
+        1,
+    ),
     ("reduce.rs", "sweep_direction", "Coincide::EdgeOnPlane", 1),
     (
         "reduce.rs",
@@ -2896,7 +2903,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("reduce.rs", "span_verdict", "BooleanDecision::ConeRoots", 1),
     (
         "reduce.rs",
-        "spline_plane_crossings",
+        "crossing_unstored",
         "BooleanDecision::Crossing",
         1,
     ),

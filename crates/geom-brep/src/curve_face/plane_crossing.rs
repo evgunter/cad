@@ -165,7 +165,8 @@ pub(crate) mod tests {
         let inside = |ms: Vec<crate::curve_face::Meeting<T>>| {
             ms.into_iter()
                 .filter_map(|m| match m.on_span {
-                    OnSpan::Inside { t } => Some(t),
+                    // The plane crossing is a closed form: a root is solved.
+                    OnSpan::Inside => m.place.solved().map(|(t, _)| t),
                     OnSpan::End(_) | OnSpan::Joined { .. } => None,
                 })
                 .collect()
@@ -416,7 +417,7 @@ pub(crate) mod tests {
             .meetings
             .iter()
             .filter_map(|m| match m.on_span {
-                OnSpan::Inside { t } => Some(t),
+                OnSpan::Inside => Some(m.place.value()),
                 OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect();
@@ -457,7 +458,7 @@ pub(crate) mod tests {
         let inside = at(0.3).meetings;
         assert!(
             inside.len() == 1
-                && matches!(inside[0].on_span, OnSpan::Inside { t } if (t - 0.3).abs() < 1e-15),
+                && matches!(inside[0].inside().map(crate::curve_face::Place::value), Some(t) if (t - 0.3).abs() < 1e-15),
             "inside: {inside:?}"
         );
         let end = at(1.0).meetings;

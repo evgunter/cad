@@ -148,11 +148,9 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     let window = refusal.leading();
     match window.why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
-        CrossWhy::Pose(PoseRefusal::Unbuilt(_) | PoseRefusal::Enclosed) => {
-            TraceFault::Unsupported {
-                carrier: surface.kind(),
-            }
-        }
+        CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
+            carrier: surface.kind(),
+        },
         CrossWhy::Pose(PoseRefusal::Meter { row, .. }) => {
             TraceFault::Unsettled(Unsettled::Meter { row })
         }
@@ -191,7 +189,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
 /// (`curve_face::OnChart`), which a trace may read the sense off once it
 /// reads a spline section at all; until then the trace refuses a spline
 /// as it did before the arm.
-fn meetings<T: geom_brep::ScalarLanes>(
+fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     span: &Span<'_, T>,
     surface: &Surface<T>,
     skip: &[SpanEnd],
@@ -223,22 +221,70 @@ fn meetings<T: geom_brep::ScalarLanes>(
         Pose::Tangent(_) | Pose::Apart | Pose::Isolated(_) => {}
     }
     let (t0, t1) = span.params();
-    Ok(found
+    // A piece is cut at the crossing it takes, so each crossing inside the
+    // span is read as it is stored: a solved root as it is, a searched one
+    // through the storing door. One at an end is at the end's own
+    // parameter, with the root's point where it is solved and the end's
+    // where it is proposed.
+    let at_end = |t: T, place: &geom_brep::curve_face::Place<T>| {
+        (
+            t,
+            place
+                .solved()
+                .map_or_else(|| span.carrier().eval(t), |(_, point)| point),
+        )
+    };
+    found
         .meetings
         .into_iter()
         .filter_map(|m| match m.on_span {
-            OnSpan::Inside { t } => Some((t, m.point)),
-            // An end's meeting, by its chord or by a run on the carrier
-            // (which is no face): the piece's end stands on the carrier,
-            // whether the root the run joins to it lies inside the piece
-            // or past that end.
-            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+            OnSpan::Inside => Some(
+                m.place
+                    .stored(span, surface, band)
+                    .map_err(|why| unstored(surface, why)),
+            ),
+            OnSpan::End(end) if skip.contains(&end) => None,
+            OnSpan::End(SpanEnd::Stop) => Some(Ok(at_end(t1, &m.place))),
+            OnSpan::End(SpanEnd::Start) => Some(Ok(at_end(t0, &m.place))),
+            // An end's meeting by a run on the carrier (which is no face):
+            // the piece's end stands on the carrier, whether the root the
+            // run joins to it lies inside the piece or past that end. It is
+            // at the end's own point.
+            OnSpan::Joined { end, .. } => match end {
                 end if skip.contains(&end) => None,
-                SpanEnd::Stop => Some((t1, m.point)),
-                SpanEnd::Start => Some((t0, m.point)),
+                SpanEnd::Stop => Some(Ok((t1, span.carrier().eval(t1)))),
+                SpanEnd::Start => Some(Ok((t0, span.carrier().eval(t0)))),
             },
         })
-        .collect())
+        .collect()
+}
+
+/// **The storing door's refusal, as the trace's**: a candidate read in
+/// the band escalates, one read off its carrier is the door's own limit,
+/// and a side of the door that is not built is a carrier the trace does
+/// not read at this scalar.
+///
+/// # Panics
+///
+/// On a kernel fault: a proposal handed to the door with a span or a
+/// surface its searched door does not read.
+fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefusal) -> TraceFault {
+    use geom_brep::curve_face::StoreRefusal;
+    use geom_core::solved::Unadmitted;
+    match why {
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => TraceFault::Escalated(diag),
+        StoreRefusal::FlatSlope(None) => TraceFault::Unsettled(Unsettled::Tangency),
+        StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
+            TraceFault::Unsettled(Unsettled::Meter { row })
+        }
+        StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. } => TraceFault::Unsupported {
+            carrier: surface.kind(),
+        },
+        StoreRefusal::Desync => {
+            unreachable!("a crossing's proposal was stored against another span or surface")
+        }
+    }
 }
 
 fn sign_as(
@@ -258,7 +304,7 @@ fn sign_as(
 /// # Errors
 ///
 /// [`TraceFault`].
-pub fn ray_crossings<T: geom_brep::ScalarLanes>(
+pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
     ray: &geom::Ray<T>,
@@ -360,7 +406,7 @@ fn taken_over<T: Decide>(
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
-pub fn ray_crossings_to<T: geom_brep::ScalarLanes>(
+pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
     ray: &geom::Ray<T>,
@@ -426,7 +472,7 @@ fn circle_frame<T: Decide>(
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
-pub fn circle_crossings_to<T: geom_brep::ScalarLanes>(
+pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
     (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, geom_core::Size<T>, Vec3<T>),

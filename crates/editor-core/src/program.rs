@@ -1972,7 +1972,9 @@ impl LoopProgram {
     /// # Errors
     ///
     /// [`ProgramResolveFault`].
-    pub fn resolve<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
+    pub fn resolve<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
@@ -2013,7 +2015,9 @@ impl LoopProgram {
     ///
     /// [`ProgramResolveFault`]: the failing slot plus the evaluator's refusal,
     /// unaltered, or a trace step's refusal.
-    pub fn resolve_with<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
+    pub fn resolve_with<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
@@ -2084,7 +2088,9 @@ impl LoopProgram {
 /// # Errors
 ///
 /// [`LoopProgram::resolve`]'s.
-pub fn resolve_loops<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
+pub fn resolve_loops<
+    T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+>(
     loops: &[LoopProgram],
     env: &VarEnv<T>,
 ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
@@ -2161,7 +2167,9 @@ impl ProfileProgram {
     /// # Errors
     ///
     /// [`LoopProgram::resolve`]'s.
-    pub fn resolve<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
+    pub fn resolve<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
     ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
@@ -2174,7 +2182,9 @@ impl ProfileProgram {
     /// # Errors
     ///
     /// [`LoopProgram::resolve_with`]'s.
-    pub fn resolve_with<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
+    pub fn resolve_with<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
         traces: Option<&crate::trace::Traces<'_, T>>,

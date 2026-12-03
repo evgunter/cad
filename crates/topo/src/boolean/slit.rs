@@ -1847,7 +1847,7 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
         }
         // The within-band reader's kernel limit: nothing decided whether
         // the carrier lies on the surface.
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
+        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
         Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),

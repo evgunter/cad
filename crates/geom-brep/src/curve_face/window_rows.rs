@@ -352,11 +352,11 @@ fn a_circle_crossing_a_plane_near_its_belly_is_placed_within_the_band() {
         assert_eq!(got.meetings.len(), 2, "{label}: {got:?}");
         let want = Dd::of(h).mul(Dd::of(6.0 - h)).sqrt().to_f64();
         for m in &got.meetings {
-            let off = (m.point.x.abs() - want).abs();
+            let off = (m.place.point().x.abs() - want).abs();
             assert!(
                 off <= eps,
                 "{label}: the meeting at x = {:e} against {want:e}, off {off:e}",
-                m.point.x
+                m.place.point().x
             );
         }
     }
@@ -627,7 +627,7 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 );
             }
             let at = |m: &super::Meeting<f64>| match m.on_span {
-                super::OnSpan::Inside { t } => t,
+                super::OnSpan::Inside => m.place.value(),
                 super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
                 | super::OnSpan::Joined {
                     end: crate::curve_pair::SpanEnd::Start,
@@ -651,7 +651,7 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                     touch || off <= 10.0 * eps,
                     "{label}: a found meeting at {t} is {off:e} m of arc from every crossing"
                 );
-                if let super::OnSpan::Inside { t } = meeting.on_span {
+                if let Some(t) = meeting.inside().map(super::Place::value) {
                     assert!(
                         !windows.iter().any(|w| w.window.0 < t && t < w.window.1),
                         "{label}: a found meeting at {t} lies inside a window"
@@ -828,8 +828,11 @@ fn a_meeting_inside_a_window_is_taken_into_it() {
     let meeting = |t: f64| {
         (
             super::Meeting {
-                point: c.eval(t),
-                on_span: super::OnSpan::Inside { t },
+                place: super::Place::Solved {
+                    t,
+                    point: c.eval(t),
+                },
+                on_span: super::OnSpan::Inside,
                 kind: super::MeetingKind::Cross,
                 chart: None,
             },
@@ -858,7 +861,7 @@ fn a_meeting_inside_a_window_is_taken_into_it() {
     };
     assert_eq!(r.found.len(), 1, "{r:?}");
     assert!(
-        matches!(r.found[0].on_span, super::OnSpan::Inside { t } if t == 0.9),
+        matches!(r.found[0].inside().map(super::Place::value), Some(t) if t == 0.9),
         "{r:?}"
     );
     assert_eq!(r.windows.len(), 1, "{r:?}");
@@ -1031,7 +1034,7 @@ fn every_crossing_answered(
         Err(r) => (r.found, r.windows),
     };
     let at = |m: &super::Meeting<f64>| match m.on_span {
-        super::OnSpan::Inside { t } => t,
+        super::OnSpan::Inside => m.place.value(),
         super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
         | super::OnSpan::Joined {
             end: crate::curve_pair::SpanEnd::Start,
@@ -1189,7 +1192,7 @@ fn a_touch_near_the_start_of_an_arc_short_of_the_turn_is_never_a_miss() {
             Ok(got) => assert!(
                 got.meetings
                     .iter()
-                    .any(|m| (m.point - Point3::new(1.25, 0.0, 0.0)).norm() < 1e-3),
+                    .any(|m| (m.place.point() - Point3::new(1.25, 0.0, 0.0)).norm() < 1e-3),
                 "{label}: cross answered without the touch, {got:?}"
             ),
             Err(r) => assert!(
@@ -1277,7 +1280,7 @@ fn every_unread_stretch_is_in_a_window(
     let met = |(lo, hi): (f64, f64)| {
         found.iter().any(|m| {
             let t = match m.on_span {
-                super::OnSpan::Inside { t } => t,
+                super::OnSpan::Inside => m.place.value(),
                 super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
                 | super::OnSpan::Joined {
                     end: crate::curve_pair::SpanEnd::Start,
@@ -1665,7 +1668,7 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                     Err(r) => (r.found, r.windows),
                 };
                 let at = |m: &super::Meeting<f64>| match m.on_span {
-                    super::OnSpan::Inside { t } => t,
+                    super::OnSpan::Inside => m.place.value(),
                     super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
                     | super::OnSpan::Joined {
                         end: crate::curve_pair::SpanEnd::Start,

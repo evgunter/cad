@@ -2049,7 +2049,12 @@ pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
     };
     let mut crossings = 0;
     for m in meetings {
-        let advance = Margin::of((m.point - q).dot(d));
+        // The table reads every edge across the ray's plane by a closed
+        // form: a root is solved.
+        let Some((_, point)) = m.place.solved() else {
+            unreachable!("an edge's crossing of the walk's ray's plane is a closed form")
+        };
+        let advance = Margin::of((point - q).dot(d));
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
@@ -2058,7 +2063,7 @@ pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
             Sign::Zero => return Ok(None),
         }
         match m.on_span {
-            OnSpan::Inside { .. } => crossings += 1,
+            OnSpan::Inside => crossings += 1,
             // An endpoint's neighbourhood. The endpoint is a vertex of
             // the loop, and a ray through a vertex has already grazed on
             // its side row, so this arm answers only where that row and

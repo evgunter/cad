@@ -380,11 +380,21 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                 }
                 Vec::new()
             }
+            // A line's and a conic's plane crossings are closed forms: each
+            // root is solved.
             Ok(Crossings { pose, meetings }) => {
+                let solved = |place: &geom_brep::curve_face::Place<T>| {
+                    place
+                        .solved()
+                        .map(|(t, _)| t)
+                        .ok_or(BooleanError::ClassificationInvariant {
+                            what: "the factored reading was handed a searched plane crossing",
+                        })
+                };
                 let mut inside = Vec::with_capacity(meetings.len());
                 for m in meetings {
                     match m.on_span {
-                        OnSpan::Inside { t } => inside.push(t),
+                        OnSpan::Inside => inside.push(solved(&m.place)?),
                         // At an end by its chord: the endpoint posture
                         // reads it.
                         OnSpan::End(_) => {}
@@ -394,13 +404,13 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                         // the run's one root at its own place on the
                         // span, as with no run
                         // (`geom_brep::curve_face::own_place`).
-                        OnSpan::Joined { root, .. } => {
+                        OnSpan::Joined { several, .. } => {
                             use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
                             use geom_brep::curve_pair::MeetFault;
                             let kind = JoinedKind::of(m.kind, Some(&pose));
-                            let fault = match own_place(&span, root, kind, band) {
-                                OwnPlace::Inside { t } => {
-                                    inside.push(t);
+                            let fault = match own_place(&span, &m.place, several, kind, band) {
+                                OwnPlace::Inside(place) => {
+                                    inside.push(solved(&place)?);
                                     continue;
                                 }
                                 OwnPlace::Past => continue,

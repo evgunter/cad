@@ -4501,6 +4501,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coplanar_neighbours",
             "crossing_at_cone_apex",
             "crossing_insertion",
+            "crossing_not_stored",
             "crossings_along_a_contact_line",
             "curved_boolean_unsupported",
             "curved_face_closes_across_slit",
