@@ -485,29 +485,33 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's one and face_reading.rs's five are the crossing
-  # layer's touch reading (the ball rule and the window's localization
-  # are the face reading's; the edge prune stays in carrier_touch, which
-  # names the splitting engine's distance floor at its base pin,
-  # `engine-leaves.counts`): the face reading's `localize`, the
-  # subdivision driver (a piece's half-length bracket stops the bisection
-  # at the tangency floor); `edge_clear_of_ball`, which prunes a boundary
+  # carrier_touch.rs's three and face_reading.rs's seven are the crossing
+  # layer's touch reading (SPLICE 8039: the off-face reading's one walk
+  # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
+  # window reader; the edge prune stays in carrier_touch, which names the
+  # splitting engine's distance floor at its base pin,
+  # `engine-leaves.counts`): `off_face` and `Walk`, the subdivision
+  # driver (a piece's half-length bracket stops the bisection at the
+  # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
   # distance bound (a box miss is a terminal clear, the disjointness
-  # direction #571 allows); and `ball_off_face`, which calls it,
-  # `joined_on_face` (which calls `window_off_face`), `window_off_face` and
-  # `face_crossings`, which carry the bound to call it and order a
+  # direction #571 allows); and `ball_off_face` and its boundary half
+  # `ball_clear_of_boundary`, which call it, `cluster_off_face`,
+  # `window_off_face`, `joined_on_face` and its walk `walk_joined` (which
+  # call `Walk::read_run`) and `face_crossings`, which carry the bound to
+  # call them and order a
   # `Through` apex among the found meetings by their parameters'
   # brackets' upper ends (an order of points `cross` already placed
   # apart, read for position only). The bound is not a certifying one: the public
   # boolean builds at a dual (`crates/topo/tests/inside_out_operand.rs`),
   # where these reads prune and stop a bisection on the base scalar's
   # brackets (`real.rs`'s entry).
-  'crates/topo/src/boolean/carrier_touch.rs 1 2026-07-29 (M5 PR 8), the driver amendment'
-  # The ball's boundary half, `ball_clear_of_boundary`, and the joined
-  # end's `run_clear_of_boundary` read no bracket: the run is on the value
-  # channel, and its ball reads each edge by its arc's distance floor.
-  'crates/topo/src/boolean/face_reading.rs 5 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
+  # The joined end's `run_clear_of_boundary` and its generic ball
+  # `ball_clear_at` read no bracket: the run is on the value channel, and
+  # its ball reads each edge's box by `Margin::less` and then its arc's
+  # distance floor.
+  'crates/topo/src/boolean/face_reading.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
   # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).
@@ -577,8 +581,11 @@ BOUNDS_ALLOWLIST=(
   # take), `settle_deferred`, and the spline span's `spline_verdict` and
   # its curved lane `spline_wall_event`, to
   # `face_reading::face_crossings`; none reads a bracket of its own
-  # (without `Bounds` those calls do not compile). 5 + 6 = 11.
-  'crates/topo/src/boolean/reduce.rs 11 2026-07-29 (M5 PR 8), the driver amendment'
+  # (without `Bounds` those calls do not compile). 5 + 6 = 11, and one
+  # test row's generic reader (`end_rule_rows::…_reads_at_a_dual_as_its_base_build`),
+  # which builds the same fixture at `f64` and `Dual64` and calls
+  # `spline_verdict`: 12.
+  'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
   # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
   # and `run_members`, its body: it reads each member's box through
   # `Separation::of` and runs every judgement and fold step through the
