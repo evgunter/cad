@@ -781,8 +781,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 0.2,
-            minor_radius: 0.3,
+            sheet: geom::SpindleSheet::fixture(0.2, 0.3, geom_core::Tol::witness()),
         };
         assert!(ImplicitForm::of(&sheet).is_err(), "a spindle sheet refuses");
         let ring = ImplicitForm::of(&torus(1.0, 0.9)).expect("a ring torus");

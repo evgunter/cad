@@ -217,8 +217,10 @@ use crate::merge_faces::MergeCoplanarError;
 #[cfg(feature = "sweep-testing")]
 use crate::sweep_trace::SweepPairs;
 use crate::validate::ValidationError;
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+use geom_brep::CoincidenceMeasure;
 use geom_brep::ladder::{Answering, Evidence, Rung, climb_evidence};
-use geom_brep::{CarrierDesc, CarrierRelation, CoincidenceMeasure, ConsumedExtent, PlaneRung};
+use geom_brep::{CarrierDesc, CarrierRelation, ConsumedExtent, PlaneRung};
 
 pub use crate::contain::{
     ArcEndGaps, CONTAINMENT_RAISED, ContainDecision, ContainError, FaceContainment, contfp,
@@ -1917,8 +1919,7 @@ impl<T: crate::props::AtRestPolicy> Default for GluedPairs<T> {
 pub(crate) fn unreadable_extent(face: geom_brep::PairSide) -> BooleanError {
     BooleanError::InvalidInput {
         operand: face.of(Operand::BOTH),
-        what: "a glued face's consumed extent cannot be read (its box has no claim to make, \
-               or its boundary cannot be walked)",
+        what: crate::merge_faces::extent_unread!("a glued face's"),
     }
 }
 
@@ -1980,6 +1981,7 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
 /// [`BooleanError::PoisonedCarrierDatum`] where a datum it compares is
 /// not finite. Every door of the Boolean that reads a
 /// [`CoincidenceMeasure`] takes poison through here.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 pub(crate) fn readable_coincidence(
     coincidence: CoincidenceMeasure,
     pair: [(Operand, FaceKey); 2],
@@ -5106,6 +5108,7 @@ impl BooleanError {
     /// An escalation of a plane-identity `rung` between neighbours of one
     /// operand, routed to the decision the rung asks there
     /// ([`BooleanDecision::of_plane_rung`]).
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn plane_identity(rung: PlaneRung, diag: Indeterminate) -> Self {
         Self::Escalated {
             decision: BooleanDecision::of_plane_rung(rung),
@@ -6695,8 +6698,8 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
 
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
@@ -6762,8 +6765,8 @@ pub fn sweep_split(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
     let mut acc = reduce::ContactAcc::default();
@@ -6812,8 +6815,8 @@ pub fn sweep_records(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
     let mut acc = reduce::ContactAcc::default();
@@ -6890,12 +6893,12 @@ pub(crate) fn through_the_join(
 /// The gate's refusal; [`BooleanError::Band`] where `tol` yields no
 /// band.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn maximal_faces_gate<T: Decide>(
+pub(crate) fn maximal_faces_gate<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     tol: Tol,
 ) -> Result<(), BooleanError> {
-    reduce::gate_maximal_faces(body, operand, Band::linear(tol)?)
+    reduce::gate_maximal_faces(body, operand, Band::linear(tol)?, tol)
 }
 
 /// **The join's own refusal** of `op`, its pairs glued as the
@@ -7036,8 +7039,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
     let mut coincident: Vec<SettledPair> = declared.settled().collect();
     coincident.sort_by_key(|p| (p.a, p.b));
     coincident.dedup();

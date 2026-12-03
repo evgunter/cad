@@ -224,7 +224,7 @@ impl<T: geom_core::Real> ConeOffset<T> {
 
 /// Typed refusal of the offset door (D4 ¶3). Scalar payloads echo the
 /// classified margin's ingredients — data, not a decision (the
-/// [`Margin::value`] diagnostics blessing; the `PathError` payload
+/// [`geom_core::Margin::value`] diagnostics blessing; the `PathError` payload
 /// precedent).
 #[derive(Clone, Debug)]
 pub enum OffsetError<T: geom_core::Real> {

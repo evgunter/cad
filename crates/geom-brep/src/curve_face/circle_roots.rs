@@ -81,10 +81,7 @@ use geom_core::Indeterminate;
 use geom_core::k_stats::decide;
 
 /// **Why a conic root door refused**, in the door's own words: the
-/// caller names the decision an escalation is. `X` is what a torus door
-/// refuses its torus with ([`Self::Torus`]): a door that reads no torus
-/// leaves it [`core::convert::Infallible`], so the arm cannot be built, and
-/// a reader of that door's refusal need not, and cannot, end a torus.
+/// caller names the decision an escalation is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DoorRefusal {
     /// A classifying sign the door needed, or a touch it read, fell in

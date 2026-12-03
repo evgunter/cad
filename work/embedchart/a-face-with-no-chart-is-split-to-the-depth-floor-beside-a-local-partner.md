@@ -64,3 +64,44 @@ the image's rows and asserts it holds some
 (`mirrored_across` in
 `crates/sweep/tests/self_intersection_proves_injectivity.rs`).
 
+
+## 2026-12-01: the exact rule is now expressible, and was not taken (`embed/stuck-typing`)
+
+`Unpresented::Structural` now carries where the part is stuck
+(`Stuck`: vertices, an edge, the whole face), and `departure` refuses a
+pair without a split only where both parts are stuck at a common point
+(`stuck_together`). A rowless chart face answers `Stuck::Face`, so
+against a partner that is also stuck it refuses at once; against a
+`Local` partner it still splits, as this row describes. This row is not
+answered.
+
+The locus makes the exact extension statable: a part stuck at a point
+`p` the partner's cell holds, where the stuck part's own carrier arm is
+unavailable to the pair, can be certified by no arm at any depth, so
+the pair could be refused there whatever the partner presents. It was
+not taken, for two reasons measured in the code:
+
+- `creased`, which opens the carrier arm, is read over the PARENT
+  pair's near edges, not over the edges at `p`: a sub-pair near fewer
+  edges may be creased where its parent is not;
+- a rowless face on an analytic carrier still has that carrier
+  (`implicit_of`), and it may sign a presented partner. A rowless
+  cylinder against a presented plane is such a pair.
+
+So "refuse when one part is stuck whole" would newly refuse pairs the
+carrier arm certifies today; the rule needs the arm's availability
+decided at `p`, which is its own piece of work.
+
+**Six census solids that reach this walk since PR 7974** (the cone
+census of `embed/stuck-typing`, `f64`, default ε): four of
+`reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt`
+(the cut plane stuck at a vertex where two circle arcs meet, the cone
+`Local` at every depth; 929 to 5,939 splits to `Uncertified
+{ Departure }`) and two of
+`reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
+(the plane a curve read past the shared cell, the cone `Local`). On the
+base each was refused after one split, the cone being typed stuck too,
+at a vertex a split parts it from. At ε = 1e-12 the same walk is what
+the base cut's `Interval` twin makes in six legs (the wall stuck along
+the shared section edge against the cut cap presented; 13,536 to 34,096
+splits).

@@ -103,10 +103,14 @@ fn rows() -> Vec<Row> {
             census: (3, 4, 3),
             volume: rim_cap / 2.0,
         },
+        // The file's two halves on one sphere are glued by the import's
+        // closing merge (one `MergedFaces` record, the equator killed)
+        // and its join, so the ball imports as `occ/side_cut.step` states
+        // it in one face: (2, 4, 4), where the halves stood at (3, 7, 6).
         Row {
             path: "seam-region/side_cut_equator_split.step",
             found: &[Interior, Interior],
-            census: (3, 7, 6),
+            census: (2, 4, 4),
             volume: side_cut,
         },
         Row {
