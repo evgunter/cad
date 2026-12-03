@@ -1036,10 +1036,11 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
         "the crossing's own point, on the edge, reads on it"
     );
     // The window is the stretch that holds every candidate, `zero / H`
-    // either side in `x = 2t`, and no point: the walk's, which ends where
-    // the arc reads past the band, an escalation over `H` either side.
+    // either side in `x = 2t`, and no point: the walk's, a halving that
+    // ends once the arc reads past the band (within a few escalations
+    // over `H` either side), and the escalation about it.
     let reach = 0.5 * band().zero() / H;
-    let widest = 2.0 * band().escalate() / H;
+    let widest = 8.0 * band().escalate() / H;
     assert!(
         matches!(
             over,
