@@ -3,6 +3,7 @@ id: circle-crossings-take-a-callers-radius-undecided
 kind: issue
 title: trace::circle_crossings and circle_crossings_to hand a caller's radius straight to Circle::new
 status: closed
+pr: 8072
 opened: 2026-11-23
 closed: 2026-12-03
 priority: P2
