@@ -68,3 +68,11 @@ that is no harmonic one is read in an affine frame through
 axes' boxes and rates, so the wall's chart curve can now be read in the
 leaned coordinates by enclosure. Whether that reads this corner is not
 checked here; the claim above is unchanged.
+
+## A sphere's circle off the chart's lines (2026-12-03)
+
+`embedchart/sphere-corner` reads a sphere's off-axis circle by its
+stored projected row as the curve leaving a parallel or a meridian
+(`reading`'s line arm). A sphere's corner at a vertex the pair shares
+alone wants the same two-rate reading this row names for the torus:
+`vertex_corner` reads a plane's and a cylinder's only.
