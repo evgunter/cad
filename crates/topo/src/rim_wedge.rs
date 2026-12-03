@@ -72,6 +72,8 @@ pub(crate) struct Rim<T: Real> {
     /// The frame the fields above are read from, held as the circle
     /// stores it ([`Rim::on_frame`]).
     frame: geom::Frame<T>,
+    /// The radius, the size the circle holds.
+    size: geom_core::Size<T>,
 }
 
 impl<T: Real> Rim<T> {
@@ -80,7 +82,12 @@ impl<T: Real> Rim<T> {
     /// frame the axis held and the seam squared about it, stated inputs
     /// read as the frame door reads them
     /// ([`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
-    pub(crate) fn about(center: Point3<T>, axis: UnitVec3<T>, radius: T, u_ref: Vec3<T>) -> Self {
+    pub(crate) fn about(
+        center: Point3<T>,
+        axis: UnitVec3<T>,
+        radius: geom_core::Size<T>,
+        u_ref: Vec3<T>,
+    ) -> Self {
         Self::on_frame(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, axis, u_ref,
@@ -94,21 +101,22 @@ impl<T: Real> Rim<T> {
     /// circle, the same up to the rounding of its centre
     /// (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
     pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
-        let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius());
-        let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius;
+        let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius_size());
+        let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius.get();
         Self::about(center, axis, radius, u_ref)
     }
 
     /// **The rim a circle's frame and radius name**: its centre, axis and
     /// seam read off the frame, which is held, so the rim's frame is the
     /// circle's own and nothing re-mints it.
-    pub(crate) fn on_frame(frame: geom::Frame<T>, radius: T) -> Self {
+    pub(crate) fn on_frame(frame: geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
         Self {
             center: frame.origin(),
             axis: frame.axis_unit(),
-            radius,
+            radius: radius.get(),
             u_ref: frame.u_ref(),
             frame,
+            size: radius,
         }
     }
 }
@@ -124,10 +132,7 @@ impl<T: Decide> Rim<T> {
     /// its stated centre, axis and seam. Nothing is squared again here,
     /// so a rim's every reading of its circle is of one frame.
     pub(crate) fn circle(&self) -> geom::Curve3<T> {
-        geom::Curve3::Circle(geom::Circle::new(
-            self.frame(),
-            geom_core::Size::fixture(self.radius),
-        ))
+        geom::Curve3::Circle(geom::Circle::new(self.frame(), self.size))
     }
 
     /// **The farthest the whole circle stands from `pivot`**: its cover's
@@ -1258,10 +1263,12 @@ pub(crate) fn rides<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     match (locus, curve.carrier()) {
-        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => {
-            same_circle(Rim::on_frame(circle.frame(), circle.radius()), rim, band)
-                .map(|one| one.is_some())
-        }
+        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => same_circle(
+            Rim::on_frame(circle.frame(), circle.radius_size()),
+            rim,
+            band,
+        )
+        .map(|one| one.is_some()),
         // Both ends on the line, an identity: either end decided off it
         // answers "not riding", whatever the other read
         // ([`read_identity`]).
@@ -1324,9 +1331,9 @@ fn face_boundary_circles<T: geom_core::SpanLocate>(body: &Body<T>, face: FaceKey
 fn rim_of<T: geom_core::SpanLocate>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
     match *carrier {
         geom::Curve3::Circle(circle) => {
-            let (radius, u_ref) = (circle.radius(), circle.u_ref());
+            let (radius, u_ref) = (circle.radius_size(), circle.u_ref());
             Some(Rim::about(
-                carrier.eval(T::zero()) - u_ref * radius,
+                carrier.eval(T::zero()) - u_ref * radius.get(),
                 circle.axis_unit(),
                 radius,
                 u_ref,

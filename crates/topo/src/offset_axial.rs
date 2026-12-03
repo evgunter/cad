@@ -2249,7 +2249,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            return latitude_circle(frame, p_start, seam.frame(), band);
+            return latitude_circle((edge, ca.distance), frame, p_start, seam.frame());
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2609,7 +2609,7 @@ fn mint_carrier<T: Decide>(
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            latitude_circle(frame, p_start, circle, band)
+            latitude_circle((edge, ca.distance), frame, p_start, circle)
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -2846,23 +2846,32 @@ fn latitude_posture<T: Decide>(
 /// and radius. The posture is [`latitude_posture`]'s to decide; this
 /// is only the mint.
 ///
-/// The radius is a norm, so only its being a finite length is open: a
-/// corner with no finite station is poison, and escalates as one.
+/// The radius is a norm, minted ([`geom_core::Size::new`]): a corner on
+/// the axis is a circle collapsed to a point
+/// ([`ReplaceFaceError::MovedCircleCollapses`]), and a corner with no
+/// finite station is past the range
+/// ([`ReplaceFaceError::MovedCircleBeyondRange`]), each at the move
+/// `distance`.
 fn latitude_circle<T: Decide>(
+    (edge, distance): (EdgeKey, T),
     frame: &Frame<T>,
     p_start: Point3<T>,
     seam: geom::Frame<T>,
-    band: Band,
 ) -> Result<Curve3<T>, ReplaceFaceError<T>> {
-    let radius = frame.radial(p_start).norm();
-    let read = geom::conic_size_read(radius);
-    if read.is_poison() {
-        decide("offset_axial_latitude_radius", Margin::of(read), band)
-            .map_err(|source| ReplaceFaceError::Escalated { source })?;
-    }
+    let radius =
+        geom_core::Size::new(frame.radial(p_start).norm()).map_err(|refusal| match refusal {
+            geom_core::SizeRefusal::Zero { .. } => {
+                ReplaceFaceError::MovedCircleCollapses { edge, distance }
+            }
+            refusal => ReplaceFaceError::MovedCircleBeyondRange {
+                edge,
+                distance,
+                refusal,
+            },
+        })?;
     Ok(Curve3::Circle(geom::Circle::new(
         seam.with_origin(frame.axis.foot(p_start)),
-        geom_core::Size::fixture(radius),
+        radius,
     )))
 }
 
@@ -2875,10 +2884,7 @@ fn moved_seam<T: Decide>(
     band: Band,
 ) -> Result<Curve3<T>, Unmoved> {
     let radius = crate::replace_face::moved_radius(radius, band)?;
-    Ok(Curve3::Circle(geom::Circle::new(
-        *frame,
-        geom_core::Size::fixture(radius),
-    )))
+    Ok(Curve3::Circle(geom::Circle::new(*frame, radius)))
 }
 
 /// The parameter `t` of an end of `carrier`, metered against the

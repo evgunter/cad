@@ -5617,13 +5617,19 @@ pub fn embedded<
 /// **A conic carrier as the body stores it**, each scalar its bracket's
 /// lower end: the stored conic itself where the body's scalar is a
 /// point scalar. `None` for any other kind, which no stated reading
-/// compares ([`crate::injective`]'s `one_stated_conic`).
+/// compares ([`crate::injective`]'s `one_stated_conic`), and where a
+/// size's bracket straddles zero ([`geom_core::lift::LowerEnd`]).
 fn stated_conic<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
     use geom::Curve3;
     let lo = |x: T| Bounds::lo(x);
+    let sizes = geom_core::lift::LowerEnd;
     match carrier {
-        Curve3::Circle(c) => Some(Curve3::Circle(c.map_scalar(|at| at.map_scalar(lo), lo))),
-        Curve3::Ellipse(e) => Some(Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lo), lo))),
+        Curve3::Circle(c) => Some(Curve3::Circle(
+            c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+        )),
+        Curve3::Ellipse(e) => Some(Curve3::Ellipse(
+            e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+        )),
         _ => None,
     }
 }

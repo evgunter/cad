@@ -153,7 +153,7 @@
     reason = "the conic's own module: the centre is derived here and nowhere else"
 )]
 
-use geom_core::lift::Lift;
+use geom_core::lift::{Lift, TryLift};
 use geom_core::{Decide, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
@@ -259,6 +259,9 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// twice. Both are [`Size`]s; an enclosure may reach below zero, and
     /// the speed readers below read it soundly.
     fn semi_axes(&self) -> (T, T);
+
+    /// [`Conic::semi_axes`] as the sizes they are stored as.
+    fn semi_sizes(&self) -> (Size<T>, Size<T>);
 
     /// The point at `theta`.
     fn point_at(&self, theta: T) -> Point3<T>;
@@ -493,6 +496,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn semi_axes(&self) -> (T, T) {
         (**self).semi_axes()
+    }
+    fn semi_sizes(&self) -> (Size<T>, Size<T>) {
+        (**self).semi_sizes()
     }
     fn point_at(&self, theta: T) -> Point3<T> {
         (**self).point_at(theta)
@@ -839,6 +845,19 @@ impl<T: Real> Circle<T> {
         }
     }
 
+    /// **This circle at another scalar, where the sealed `lift` has an
+    /// image for its radius** ([`TryLift`]): `None` where it has none.
+    pub fn try_map_scalar<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl TryLift<T, U>,
+    ) -> Option<Circle<U>> {
+        Some(Circle {
+            radius: self.radius.try_lifted(lift)?,
+            at: frame(&self.at),
+        })
+    }
+
     /// **This circle moved so that its centre stands at `center`.**
     #[must_use]
     pub fn centred_at(&self, center: Point3<T>) -> Self {
@@ -964,6 +983,10 @@ impl<T: Real> Conic<T> for Circle<T> {
 
     fn semi_axes(&self) -> (T, T) {
         (self.radius.get(), self.radius.get())
+    }
+
+    fn semi_sizes(&self) -> (Size<T>, Size<T>) {
+        (self.radius, self.radius)
     }
 
     fn point_at(&self, theta: T) -> Point3<T> {
@@ -1456,6 +1479,28 @@ impl<T: Real> Ellipse<T> {
         self.at.v_ref()
     }
 
+    /// **This ellipse at another scalar, where the sealed `lift` has an
+    /// image for its semi-axes and an anchor's phase** ([`TryLift`]):
+    /// `None` where it has none.
+    pub fn try_map_scalar<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl TryLift<T, U>,
+    ) -> Option<Ellipse<U>> {
+        let held = match self.held {
+            Held::Centre => Held::Centre,
+            Held::Arc { phase: (c0, s0) } => Held::Arc {
+                phase: (lift.try_of(c0)?, lift.try_of(s0)?),
+            },
+        };
+        Some(Ellipse {
+            held,
+            semi_u: self.semi_u.try_lifted(lift)?,
+            semi_v: self.semi_v.try_lifted(lift)?,
+            at: frame(&self.at),
+        })
+    }
+
     /// `(semi_u, semi_v)` in stored order.
     #[must_use]
     pub fn semi_axes(&self) -> (T, T) {
@@ -1640,6 +1685,10 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn semi_axes(&self) -> (T, T) {
         Ellipse::semi_axes(self)
+    }
+
+    fn semi_sizes(&self) -> (Size<T>, Size<T>) {
+        Ellipse::semi_sizes(self)
     }
 
     fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {

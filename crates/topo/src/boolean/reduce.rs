@@ -10956,7 +10956,7 @@ mod junction_end_rows {
         crate::rim_wedge::Rim::about(
             center,
             geom_core::UnitVec3::exact_z(),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }

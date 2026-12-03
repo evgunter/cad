@@ -429,14 +429,14 @@ fn circle_frame<T: Decide>(
 pub fn circle_crossings_to<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     sense: bool,
-    (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, T, Vec3<T>),
+    (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, geom_core::Size<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
     let frame = circle_frame((center, axis, u_ref), band)?;
     let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
     let tau = geom::conic_period::<T>().length();
-    let carrier = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)));
+    let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
     let read = |run: T, _whole: bool| {
         let span = Span::new(&carrier, (T::zero(), run));
         meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?

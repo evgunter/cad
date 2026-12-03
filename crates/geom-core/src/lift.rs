@@ -112,8 +112,8 @@ impl<T: CertifiedBounds> Lift<T, Interval> for CertifiedNoting<'_> {
 }
 
 /// **A lift that has an image only for some values**, sealed as
-/// [`Lift`] is: where it answers, the image is the same real number, so
-/// a size and a decided sign cross with it.
+/// [`Lift`] is: where it answers, a size and a decided sign cross with
+/// it. Each implementation says what its image is.
 pub trait TryLift<T, U>: sealed::Sealed {
     /// `x` at `U`, where it has an image there.
     fn try_of(&self, x: T) -> Option<U>;
@@ -126,6 +126,23 @@ pub trait TryLift<T, U>: sealed::Sealed {
 pub struct CertifiedPoint;
 
 impl sealed::Sealed for CertifiedPoint {}
+
+/// **A bracket's lower end, where it holds the bracket's side of
+/// zero**: the stored `f64` of a point, and the lower end of a bracket
+/// that does not straddle zero. A bracket across zero has none, so a
+/// size, positive at its upper end, crosses only as a size, and a sign
+/// decided on the bracket is the image's sign.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LowerEnd;
+
+impl sealed::Sealed for LowerEnd {}
+
+impl<T: Bounds> TryLift<T, f64> for LowerEnd {
+    fn try_of(&self, x: T) -> Option<f64> {
+        let (lo, hi) = (x.lo(), x.hi());
+        (!lo.is_nan() && !(lo <= 0.0 && hi > 0.0)).then_some(lo)
+    }
+}
 
 impl<T: CertifiedEnclosure> TryLift<T, f64> for CertifiedPoint {
     fn try_of(&self, x: T) -> Option<f64> {

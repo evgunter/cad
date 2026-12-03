@@ -9935,8 +9935,8 @@ enum MeetSegment<T: Real> {
         /// The circle's frame, as its carrier holds it: its centre, its
         /// axis and its seam.
         frame: geom::Frame<T>,
-        /// Its radius.
-        radius: T,
+        /// Its radius, the size the circle holds.
+        radius: geom_core::Size<T>,
         /// The window's start.
         t0: T,
         /// The window's end.
@@ -9960,7 +9960,7 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
             MeetSegment::Line { a, b }
         }
         geom::Curve3::Circle(circle) => {
-            let radius = circle.radius();
+            let radius = circle.radius_size();
             let (t0, t1) = geom.params();
             MeetSegment::Arc {
                 frame: circle.frame(),
@@ -10017,6 +10017,7 @@ fn segments_meet<T: Decide>(
             // either side of it.
             let foot = geom::Line { origin: a, dir: e }.foot(center);
             let h = (center - foot).norm();
+            let radius = radius.get();
             let half_chord = ((radius - h) * (radius + h)).max(T::zero()).sqrt();
             let (existence, candidates) =
                 match decide("ring_outer_meet_reach", Margin::of(radius - h), band) {
@@ -10068,7 +10069,7 @@ fn segments_meet<T: Decide>(
             },
         ) => {
             let (c1, c2) = (f1.origin(), f2.origin());
-            let circles = circles_of(c1, r1, c2, r2);
+            let circles = circles_of(c1, r1.get(), c2, r2.get());
             let (existence, tangent) = match circle_pair(circles, band) {
                 Ok(CirclePair::Apart | CirclePair::Nested) => return EdgePair::Apart,
                 Ok(CirclePair::Crossing) => (None, false),
@@ -10299,8 +10300,7 @@ fn window<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Ban
             t0,
             t1,
         } => {
-            let carrier =
-                geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)));
+            let carrier = geom::Curve3::Circle(geom::Circle::new(frame, radius));
             let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
             match span.place(p, geom::mid_param(t0, t1), band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {

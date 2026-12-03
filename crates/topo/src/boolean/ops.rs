@@ -6810,8 +6810,8 @@ struct SphereCutIn<T: Real> {
     face: FaceKey,
     /// The sphere's center.
     center: Point3<T>,
-    /// Its radius.
-    radius: T,
+    /// Its radius, the sphere's witness's size.
+    radius: geom_core::Size<T>,
     /// The section the cut is across.
     section: CutSection<T>,
     /// The normal of the meridian plane the cut runs in, where the
@@ -7084,7 +7084,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         (holder, SectionRefusal::Loop) => {
                                             cut_ins.push(plane_circle_cut_in(
                                                 (x_is, holder),
-                                                (center, radius.get()),
+                                                (center, radius.size()),
                                                 (foot, rho),
                                                 (normal, u_ref),
                                             ));
@@ -7291,7 +7291,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`sphere_plane_circle`]), on the plane's `normal` and `u_ref`.
 fn plane_circle_cut_in<T: Real>(
     (operand, holder): (Operand, FaceKey),
-    (center, radius): (Point3<T>, T),
+    (center, radius): (Point3<T>, geom_core::Size<T>),
     (foot, rho): (Point3<T>, T),
     (normal, u_ref): (Vec3<T>, Vec3<T>),
 ) -> SphereCutIn<T> {
@@ -7324,16 +7324,16 @@ fn plane_circle_cut_in<T: Real>(
 fn plane_cut_of_sphere<T: Decide>(
     (operand, holder): (Operand, FaceKey),
     center: Point3<T>,
-    radius: T,
+    radius: geom_core::Size<T>,
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let normal = plane.axis();
-    match ball_against_plane(center, radius, plane.origin(), normal, band) {
+    match ball_against_plane(center, radius.get(), plane.origin(), normal, band) {
         Ok((NonzeroSign::Positive, s)) => Ok(Some(plane_circle_cut_in(
             (operand, holder),
             (center, radius),
-            sphere_plane_circle(center, radius, normal, s),
+            sphere_plane_circle(center, radius.get(), normal, s),
             (normal, plane.u_ref()),
         ))),
         Ok((NonzeroSign::Negative, _)) => Ok(None),
@@ -7380,7 +7380,7 @@ fn sphere_pair_cut<T: Decide>(
                 operand,
                 face: holder,
                 center,
-                radius: radius.get(),
+                radius: radius.size(),
                 section: CutSection::Circle {
                     foot,
                     rho,
@@ -7587,7 +7587,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
             diag,
         };
-        let r = cut.radius;
+        let r = cut.radius.get();
         let sign_as = |name, m: Margin<T>| decide(name, m, band).map_err(esc);
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
@@ -7656,6 +7656,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
+            // The meridian's radius is the sphere's witness, a size.
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Size { .. }) => {
+                return Err(corrupt("cut-in: the sphere's meridian radius is no size"));
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
                 unreachable!("a sphere has meridians: {refused:?}")
@@ -8202,7 +8206,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     ),
                 },
             )?,
-            geom_core::Size::fixture(r),
+            cut.radius,
         ));
         let plane = body.add_surface(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),

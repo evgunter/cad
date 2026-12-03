@@ -481,6 +481,21 @@ pub enum ReplaceFaceError<T: Real> {
         /// The distance the face was moved by, in meters.
         distance: T,
     },
+    /// **A circle beside the face grows past the representation under
+    /// the move**: the edge's moved radius is decided positive and is no
+    /// size ([`geom_core::Size`]'s mint), the sum past what the
+    /// representation carries.
+    ///
+    /// Standing ([`Self::refusal`]): a limit, row 1(b), ending on its
+    /// own lever, the distance.
+    MovedCircleBeyondRange {
+        /// The edge whose circle is past the range.
+        edge: EdgeKey,
+        /// The distance the face was moved by, in meters.
+        distance: T,
+        /// The mint's refusal.
+        refusal: geom_core::SizeRefusal,
+    },
     /// The fitted chart's boundary-row extraction refused: an interior
     /// iso parameter, an escalated coincidence, or a row the spline
     /// layer would not build.
@@ -879,6 +894,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::FittedBoundaryUnsupported { .. }
             | Self::CarrierLaneUnsupported { .. }
             | Self::MovedCircleCollapses { .. }
+            | Self::MovedCircleBeyondRange { .. }
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. } => Ok(geom_brep::ladder::Refusal::Limit),
             Self::Band { .. }
@@ -1050,6 +1066,14 @@ impl<T: Real> ReplaceFaceError<T> {
                 "a circular edge beside the face shrinks to a point or past it when the face \
                  moves {distance:?} m, so the moved edge has no circle to be. Recourse: use a \
                  smaller offset"
+            ),
+            Self::MovedCircleBeyondRange {
+                distance, refusal, ..
+            } => write!(
+                f,
+                "a circular edge beside the face grows past what a length can hold when the \
+                 face moves {distance:?} m ({refusal}), so the moved edge has no circle to be. \
+                 Recourse: use a smaller offset"
             ),
             Self::CarrierLaneUnsupported { what, .. } => write!(
                 f,
@@ -1232,33 +1256,36 @@ pub(crate) fn error_count(n: usize) -> String {
 /// ruling/nappe on the kinds whose chart normal varies with position.
 type Transported<T> = Option<(Curve3<T>, Option<Vec3<T>>)>;
 
-/// **A moved circle's radius, decided before it is stored**
-/// (`offset_moved_radius`, the size itself in metres): the size where it
-/// is a definitely positive length the constructors store,
-/// [`Unmoved::Collapses`] where it is decided not positive, and the
-/// escalation in band or on poison. A size the constructors would not
-/// store bounded is poison here ([`geom::conic_size_read`]): it can
-/// decide positive and is no length.
+/// **A moved circle's radius, decided before it is minted**
+/// (`offset_moved_radius`, the size itself in metres): the pose question
+/// first, [`Unmoved::Collapses`] where the sum is decided not positive
+/// and the escalation in band or on poison; then the size's own mint
+/// ([`geom_core::Size::new`]), whose one refusal past a positive verdict
+/// is a sum past what the representation carries ([`Unmoved::Beyond`]).
 ///
 /// The surface's floor (`offset_radius_floor`) decides the moved
 /// surface's radius. A circle's is the stored circle's own radius
 /// moved, a different sum, so it is decided as the sum it is.
-pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<T, Unmoved> {
-    match decide(MOVED_RADIUS, Margin::of(geom::conic_size_read(size)), band)? {
-        Sign::Positive => Ok(size),
+pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<geom_core::Size<T>, Unmoved> {
+    match decide(MOVED_RADIUS, Margin::of(size), band)? {
+        Sign::Positive => geom_core::Size::new(size).map_err(Unmoved::Beyond),
         Sign::Zero | Sign::Negative => Err(Unmoved::Collapses),
     }
 }
 
 /// **Why a curve on the moved face has no image here**, where the lane
 /// that carries it exists: its moved circle collapses (decided not
-/// positive at this distance), or a row it reads escalated.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// positive at this distance) or runs past the representation, or a row
+/// it reads escalated.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Unmoved {
     /// A row escalated, in band or on poison.
     Escalated(Indeterminate),
     /// The moved circle's radius is decided not positive.
     Collapses,
+    /// The moved circle's radius, decided positive, is no size: past what
+    /// the representation carries.
+    Beyond(geom_core::SizeRefusal),
 }
 
 impl From<Indeterminate> for Unmoved {
@@ -1273,6 +1300,11 @@ impl Unmoved {
         match self {
             Self::Escalated(source) => ReplaceFaceError::Escalated { source },
             Self::Collapses => ReplaceFaceError::MovedCircleCollapses { edge, distance },
+            Self::Beyond(refusal) => ReplaceFaceError::MovedCircleBeyondRange {
+                edge,
+                distance,
+                refusal,
+            },
         }
     }
 }
@@ -1313,10 +1345,7 @@ fn transport_curve<T: Decide>(
                     let carrier_frame_40 = &conic_k.frame();
                     let radius = moved_radius(conic_k.radius() + d, band)?;
                     Some((
-                        Curve3::Circle(geom::Circle::new(
-                            *carrier_frame_40,
-                            geom_core::Size::fixture(radius),
-                        )),
+                        Curve3::Circle(geom::Circle::new(*carrier_frame_40, radius)),
                         None,
                     ))
                 }
@@ -1366,7 +1395,7 @@ fn transport_curve<T: Decide>(
                     Some((
                         Curve3::Circle(geom::Circle::new(
                             frame.with_origin(action.apex() + axis.get() * (v_new * cos_a)),
-                            geom_core::Size::fixture(radius),
+                            radius,
                         )),
                         None,
                     ))
@@ -1430,7 +1459,7 @@ fn transport_curve<T: Decide>(
                         Some((
                             Curve3::Circle(geom::Circle::new(
                                 carrier_frame_39.with_origin(center + axis * (h + d * sin_v)),
-                                geom_core::Size::fixture(moved),
+                                moved,
                             )),
                             None,
                         ))
@@ -1439,10 +1468,7 @@ fn transport_curve<T: Decide>(
                         // fixed and the radius moves with the minor.
                         let moved = moved_radius(minor_radius + d, band)?;
                         Some((
-                            Curve3::Circle(geom::Circle::new(
-                                *carrier_frame_39,
-                                geom_core::Size::fixture(moved),
-                            )),
+                            Curve3::Circle(geom::Circle::new(*carrier_frame_39, moved)),
                             None,
                         ))
                     }
@@ -1516,7 +1542,7 @@ fn homothety<T: Real>(
     curve: &Curve3<T>,
     c: Point3<T>,
     k: T,
-    moved: Option<T>,
+    moved: Option<geom_core::Size<T>>,
 ) -> Option<Curve3<T>> {
     let map = |p: Point3<T>| c + (p - c) * k;
     Some(match curve {
@@ -1524,7 +1550,7 @@ fn homothety<T: Real>(
             let carrier_frame_38 = &conic_k.frame();
             Curve3::Circle(geom::Circle::new(
                 carrier_frame_38.with_origin(map(carrier_frame_38.origin())),
-                geom_core::Size::fixture(moved?),
+                moved?,
             ))
         }
         // A homothety is affine: the net's image, knots and weights as
@@ -3066,6 +3092,7 @@ fn plan_edge<'s, T: Decide>(
                 | geom_brep::SectionError::CoincidentSurfaces
                 | geom_brep::SectionError::RoutesToGeneralRung { .. }
                 | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
                 | geom_brep::SectionError::Pinched { .. }
                 | geom_brep::SectionError::Unordered { .. }
                 | geom_brep::SectionError::NoMarch { .. }
@@ -3447,11 +3474,11 @@ fn carried_alike<T: Decide>(
     }
     let mid = old.mid_point(t0, t1);
     let transport = |c: &MovedChart<'_, T>| {
-        // A side whose circle collapses has no image, as a side with
-        // no lane has none.
+        // A side whose circle collapses, or grows past the range, has no
+        // image, as a side with no lane has none.
         match transport_curve(&c.old_surface, c.nappe, c.d, old, mid, band) {
             Ok(image) => Ok(image),
-            Err(Unmoved::Collapses) => Ok(None),
+            Err(Unmoved::Collapses | Unmoved::Beyond(_)) => Ok(None),
             Err(Unmoved::Escalated(source)) => Err(ReplaceFaceError::Escalated { source }),
         }
     };
@@ -3563,6 +3590,7 @@ fn derive_edge<'w, 's, T: Decide>(
         | geom_brep::SectionError::CoincidentSurfaces
         | geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
         | geom_brep::SectionError::Pinched { .. }
                 | geom_brep::SectionError::Unordered { .. }
                 | geom_brep::SectionError::NoMarch { .. }
