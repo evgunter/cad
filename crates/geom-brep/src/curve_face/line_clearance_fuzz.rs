@@ -194,12 +194,7 @@ fn a_segment_outside_at_both_ends_is_read_against_the_closed_form() {
                 let crossings = found
                     .meetings
                     .iter()
-                    .filter(|m| {
-                        matches!(
-                            (m.on_span, m.kind),
-                            (OnSpan::Inside { .. }, MeetingKind::Cross)
-                        )
-                    })
+                    .filter(|m| matches!((m.on_span, m.kind), (OnSpan::Inside, MeetingKind::Cross)))
                     .count();
                 assert_eq!(
                     crossings,

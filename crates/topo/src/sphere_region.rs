@@ -555,6 +555,16 @@ impl<T: Decide> Legs<T> for SphereFaceRegion<T> {
         let w = y - self.center;
         geom_brep::OutwardNormal::from_chart(w.normalize(), self.sense).vec()
     }
+
+    fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value> {
+        let c = self.center;
+        let centre = Point3::new(
+            c.x.without_tangent(),
+            c.y.without_tangent(),
+            c.z.without_tangent(),
+        );
+        geom_brep::OutwardNormal::from_chart((y - centre).normalize(), self.sense).vec()
+    }
 }
 
 #[cfg(test)]
@@ -1518,7 +1528,7 @@ mod tests {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
-            hi: fn(T) -> f64,
+            hi: fn(T::Value) -> f64,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1542,7 +1552,8 @@ mod tests {
                 assert_eq!(landings.len(), 1, "azimuth {az} at {scalar}");
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
-                let miss = (y - Point3::new(lift(want.x), lift(want.y), lift(want.z))).norm();
+                let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
+                let miss = (y - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
