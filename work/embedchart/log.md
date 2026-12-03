@@ -358,3 +358,10 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 - 2026-12-03 11:48Z: merged 8049 (sphere-corner, ddbcbfed0d); CI red only on main's ruled_region 30/29 and off_axis_sphere 243/129. Row closed. Node-corner fix pass told to merge main and fold curves_corner into corner_read. Sphere-corner lane archived.
 
 - 2026-12-03 12:00Z check-in. 8052 node-corner merging main after 8049 (folding curves_corner into corner_read), running rows. 8073 fold-back pushed 8a18e3ecce, mutant sweep done, drafting PR body. 8108 reviewer at ~16/23 of before-arm sphere gate.
+
+- 2026-12-03 12:35Z check-in.
+  - Merged 8052 (node-corner, 95cfbd19eb): contains 8049, `curves_corner` folded into `corner_read`; CI red only on main's ruled_region 30/29 and off_axis_sphere split ceiling. Row `a-cylinder-node-reads-no-corner-of-its-two-ellipses` closed. Lane archived.
+  - 8108 review (APPROVE-WITH-FIXES, no unsound read; 2,450 asks over 105 sphere tests unmoved): stale docs at injective.rs:2297/4219/4256 and the test doc's 247 (now 243); M5/M6 survive; M4 half-cell mutants redden no crossing row (row or issue on present_posed's coverage); PR-body corrections (by_enclosure misses non-shared Row sides; departure's refine does read the presentation; six more stored-beats-pose tests for the P2 row). Sent to the implementer; reviewer archived.
+  - Fold-back (8073) told to merge main again for 8052, keeping `th.stops` and one home for O's advance.
+  - Lens pencil arm sequenced after EMBEDCORNER's 8097 (tied vertex kept as a fact); `blocked_on: [8097]`.
+  - Dispatched `embedchart-remeasure-main-D` (session_01BJC3B47yHoLKm3MQG3bmba) to re-measure the departure row's four shapes on main after 8044/8049/8050/8052/8053.
