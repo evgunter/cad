@@ -244,3 +244,31 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - Kernel red is only the cone-legs row.
   - Dual Opus review dispatched on the frozen head: A `session_013QoYWW549Wcn8x8RDcsLAF`, B `session_013QoYWYBVfWWtv9wxR8r1Bu`, brief `briefs/review-short-other-edge.md` (`7690b49b7a`).
 - **04:07Z, which-end landed (PR 8056).** On `6492611c78`, run 47030946451 passed 4346 of 4347 kernel tests. The one failure is the cone-legs row (`work/green/`). App, lint and corrupt input are green.
+
+## 2026-12-03 05:42Z: short-other-edge reviewed; fix pass out (EMBEDCORNER orchestrator)
+
+- **PR 8062, dual review on `b667d58cbb`.**
+  - Review A (`8c2577f51c`) says approve with fixes; review B (`c2d5c5ed8d`) says approve. Neither finds a false certificate. Both reproduce the PR's mutants and the tour walk byte for byte. B's run with `F` never admitted (M0) gives the "before" walk byte for byte, so all four split drops come from admitting `F`.
+  - **The one disagreement: why M6, M7 and M9 survive.** A holds that `line_onward`'s `passes` and the re-clear's `None` each cover for the other, and its seam probe reads `Of` with both removed. B holds the far-end filters are dead, because every vertex has an even use count. Both agree that M6 with `passes` removed reds an existing row. Both agree the PR's account ("the wall at F refuses", "only at an analytic seam") and the "not load-bearing" comment on `passes` are wrong. The lane settles which reading holds, checking A's probe for an odd use count at `F`. It then deletes the filters with the invariant stated at the site, or keeps them under a row in the shape of the copies-scan row.
+  - **Taken into the fix pass:**
+    - M10 has no row (A MINOR-2).
+    - The plane row's `W` far vertex is misplaced (A MINOR-3), and the same `quarter` fixture class needs a sweep.
+    - Row (d) gains `F` out of the cell but in reach (B MINOR-2).
+    - Each rule gets one spelling: `above` against `wall_within`, the plane corner's reach preamble against `reach_holds_only`, and `beside_of` against `alone`.
+    - Rotted "admits only" prose is fixed, and the shadowed `far` parameter renamed.
+    - Main is merged in, now that `End` has landed.
+  - Sent to the lane (`session_013QoYWV8K5oQm8554oLbHvu`). A single delta review follows.
+- **Past-corner:** PR 8075 is open at `c2024f4bfc`. The lane is still on its census re-run; a single FULL review follows its report.
+
+## 2026-12-03 06:50Z: PR 8059 decided; the build is cut (EMBEDCORNER orchestrator)
+
+- **Ev's decision on PR 8059** came after two more questions (comments 7369849025, 7369866077). The first asked whether the check promises only no definite interference: it does, by `[topology.tiers]`'s band clauses and `[topology.census]`. The second asked why tier 3 and the embedding question are separate stages; I gave my reading, since the doc states no rationale in one place. Ev: "sounds good!" (7369926262), on the recommendation that tier 3 decide a tied vertex.
+- The diff gains that clause in `[topology.tiers]` (`85b01727b1`): tier 3's legality list adds "a **tied vertex** … kept as a fact of its edge or vertex", and the question's list of verdict reads adds "a tied vertex". The exact text is posted on the PR (7369956069). The fork-log row now carries the decision columns.
+- Not made: the "embedded up to the band" rewording I offered. Left for Ev to ask for.
+- **The build:**
+  1. `tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact` (P0, H). It lands in `validate.rs`, RESTFRONT's ground, and closes the third bullet of RESTFRONT's `the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties`.
+  2. `a-cell-holding-a-tied-vertex-refuses-second-order-at-once` (P0, M), the interim, parked on (1).
+  3. `the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify` (P0, M), the spike both designers asked for.
+  4. The arm itself is the tangent-contact row, design flag off, parked on (1) and (3). It is to be built as one arm with EMBEDSMOOTH's edge-half row.
+  5. `a-germs-second-order-sign-is-spelled-twice` (P2, M) sits beside them. The link's doc gives a reason for its second spelling, so the row asks whether there is one rule before giving it one home.
+- The rider row is parked on the tangent-contact row, design flag off. (1) and (3) are dispatchable once PR 8059 lands.
