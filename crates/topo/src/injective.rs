@@ -8614,7 +8614,7 @@ fn graph_read(
     let mut others = reaches;
     others.swap_remove(chosen);
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
-    let stop = through.filter(|th| th.stops).map(|th| th.start);
+    let stop = through.filter(|th| th.stops).map(|th| th.end == End::Start);
     let (run, rising) = monotone_run(p, run, (a0, a1), lever, band, stop)?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
     // Step 2: `R`, and nothing in it on the curve's far side.
@@ -8718,7 +8718,7 @@ fn graph_read(
                         Axis::U => (clipped, y),
                         Axis::V => (x, clipped),
                     };
-                    let t = if th.start { (th.t, tb) } else { (ta, th.t) };
+                    let t = th.end.pick(((th.t, tb), (ta, th.t)));
                     return (t.0 < t.1).then_some(Ok(Graph {
                         x,
                         y,
