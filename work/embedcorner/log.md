@@ -546,3 +546,10 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Review tier: single FULL.** It is a fail-closed typed refusal that reads the kept fact. The claims to falsify are that it fires exactly on the cells holding a decided tie, and never on coincident lines.
   - The row's status moves to dispatched with 8097's merge, which unparks it.
   - The arm itself (`a-tangent-contact-…`, P0, H) follows the interim.
+- **17:36Z: the second-order arm dispatched, stacked.** The arm goes out as one unit covering both halves, on branch `embedcorner/second-order-arm`, stacked on `embedcorner/tied-vertex`.
+  - **Vertex half:** `a-tangent-contact-…` (P0, H).
+  - **Edge half:** EMBEDSMOOTH's `the-second-order-arm-certifies-a-declared-wedge-0-edge`, built here by the agreement logged on 8059.
+  - Lane: `session_013QoYWUgS6RobmCmHfx32jo`. Brief: `briefs/second-order-arm.md` (`ecf5c5d62b`).
+  - **Review tier: dual Opus.** It is a new E7 local certificate; a wrong one certifies a self-intersection.
+  - **Why now:** dispatched alongside the interim rather than after it, for latency. The design is settled (8059 plus the spike's five pitfalls), and the interim's refusal shape is kept identical so their merge is mechanical.
+  - **Known gap carried into the brief:** `kappa_rel` holds only its in-plane part. The arm refuses where the out-of-plane part is unread.
