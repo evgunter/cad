@@ -2,8 +2,11 @@
 id: the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it
 kind: issue
 title: walls.rs's umbrella check never compiles (the tour lib has test = false), and main has drifted from it: klein walls 3 and 4 name a closed row
-status: dispatched
+status: closed
 opened: 2026-12-03
+closed: 2026-12-03
+pr: 8081
+branch: splice/umbrella-check-runs
 priority: P1
 cost: E
 ---
@@ -49,3 +52,15 @@ one flat list per wall, while a wall's stop can differ by ε. Teapot wall 3
 waits on the tesslane sphere row at ε 1e-6 and 1e-9, and on the sectarms
 imaging row at 1e-12. The flat list holds the union, which is what the
 umbrella's `blocked_on` needs, but it cannot say which row stops which ε.
+
+## Closed (2026-12-03, PR 8081)
+
+The two tests are the tour suite's `walls` module
+(`demos/tour/tests/walls.rs`, mounted in `tests/all.rs`), and the dead
+`cfg(test)` module is gone. Bottle walls 3 and 4 stop at
+`sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`
+(`klein::wall3_pinned`), and the umbrella's `blocked_on` carries it.
+`JoinStop.rows` stays one flat list, documented as the union over the
+ε rows: its one reader, the umbrella's `blocked_on`, needs the union,
+and the probes and the umbrella's table already say which row stops
+which ε.

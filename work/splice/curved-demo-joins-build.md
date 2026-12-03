@@ -22,7 +22,8 @@ when one closes. That warning is the cue to re-measure the join and
 update the row. The same set is in code: each join's probe is
 `walls::join_wall`, which names its stop rows in
 `walls::CURVED_JOIN_STOPS` (`demos/tour/src/walls.rs`), and
-`walls::tests::the_umbrella_waits_on_every_join_stop` fails unless this
+the tour suite's `walls::the_umbrella_waits_on_every_join_stop`
+(`demos/tour/tests/walls.rs`) fails unless this
 row's `blocked_on` is exactly the union of those rows. A probe re-pinned
 onto a new stop therefore moves this row too, and lint's band rule then
 holds the new stop to this row's P0.
