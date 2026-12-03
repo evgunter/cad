@@ -170,6 +170,8 @@ pub(crate) fn read_tie<T: Decide>(
     ) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero) => return Err(TieRefused::HigherOrder),
+        // A size is no less than zero, so a definite Negative is a
+        // poisoned reading, which reads nothing.
         Ok(Sign::Negative) => return Err(TieRefused::Unread),
         Err(diag) => return Err(TieRefused::InBand(diag)),
     }
@@ -179,26 +181,13 @@ pub(crate) fn read_tie<T: Decide>(
             ray: x.dir,
             across,
             kappa_rel: size,
+            parting: square,
             arm,
             horn: None,
         });
     };
     let left = normal.cross(x.dir);
-    let sign = match geom_brep::tied_germ_turn(
-        normal,
-        x.dir,
-        [x.bend.dot(left), y.bend.dot(left)],
-        arm,
-        band,
-    ) {
-        Ok(Sign::Zero) | Err(geom_brep::TiedGermsError::Singular) => {
-            return Err(TieRefused::Unread);
-        }
-        Ok(sign) => sign,
-        Err(geom_brep::TiedGermsError::Lever(escalation)) => {
-            return Err(TieRefused::InBand(escalation.diag()));
-        }
-    };
+    let sign = turn_about(normal, x.dir, square.dot(left), arm, band)?;
     let (across, end) = match sign {
         Sign::Negative => (-left.normalize(), geom_brep::WedgeEnd::Slit),
         _ => (left.normalize(), geom_brep::WedgeEnd::Cusp),
@@ -207,10 +196,37 @@ pub(crate) fn read_tie<T: Decide>(
         sides: [x.he, y.he],
         ray: x.dir,
         across,
-        kappa_rel: (y.bend - x.bend).dot(across),
+        kappa_rel: square.dot(across),
+        parting: square,
         arm,
         horn: Some((face, end)),
     })
+}
+
+/// **A parting's turn about `normal`**: Positive where a side leaving
+/// along `ray` that parts from another by `bend` toward `normal × ray`
+/// stands counterclockwise of it, read at `arm`
+/// ([`geom_brep::tied_germ_turn`]). The one reading of a tie's side,
+/// for tier 3's horn and for a reader of a kept tie.
+///
+/// # Errors
+///
+/// The reading's escalation; [`TieRefused::Unread`] where it reads Zero
+/// (the parting stands square to that plane) or does not read.
+fn turn_about<T: Decide>(
+    normal: Vec3<T>,
+    ray: Vec3<T>,
+    bend: T,
+    arm: Lever<T>,
+    band: Band,
+) -> Result<Sign, TieRefused> {
+    match geom_brep::tied_germ_turn(normal, ray, [T::zero(), bend], arm, band) {
+        Ok(Sign::Zero) | Err(geom_brep::TiedGermsError::Singular) => Err(TieRefused::Unread),
+        Ok(sign) => Ok(sign),
+        Err(geom_brep::TiedGermsError::Lever(escalation)) => {
+            Err(TieRefused::InBand(escalation.diag()))
+        }
+    }
 }
 
 /// **A tie read at a face's corner**, `x` its leaving side: about the
@@ -237,33 +253,25 @@ pub(crate) fn read_at_corner<T: Decide>(
 
 /// **`tie`'s turn about `normal`**: Positive where its second side
 /// stands counterclockwise of its first about `normal`, read one order
-/// down from the kept parting ([`geom_brep::tied_germ_turn`] at the
+/// down from the kept parting, the whole of it ([`turn_about`] at the
 /// tie's arm). For a reader of a kept tie in its own plane (check 9's
 /// corner arm).
 ///
 /// # Errors
 ///
-/// The reading's escalation; [`TieRefused::Unread`] where the parting
-/// stands square to that plane.
+/// As [`turn_about`].
 pub(crate) fn turn_of<T: Decide>(
     tie: &TiedVertex<T>,
     normal: Vec3<T>,
     band: Band,
 ) -> Result<Sign, TieRefused> {
-    let left = normal.cross(tie.ray);
-    match geom_brep::tied_germ_turn(
+    turn_about(
         normal,
         tie.ray,
-        [T::zero(), tie.across.dot(left) * tie.kappa_rel],
+        tie.parting.dot(normal.cross(tie.ray)),
         tie.arm,
         band,
-    ) {
-        Ok(Sign::Zero) | Err(geom_brep::TiedGermsError::Singular) => Err(TieRefused::Unread),
-        Ok(sign) => Ok(sign),
-        Err(geom_brep::TiedGermsError::Lever(escalation)) => {
-            Err(TieRefused::InBand(escalation.diag()))
-        }
-    }
+    )
 }
 
 /// What tier 3 does with a tie it read ([`settle`]).
@@ -271,9 +279,11 @@ pub(crate) fn turn_of<T: Decide>(
 pub(crate) enum Settled<T: geom_core::Real> {
     /// Decided: kept as a fact of the vertex.
     Kept(TiedVertex<T>),
-    /// Two straight sides whose parting reads Zero: the two lines
-    /// coincide along the shorter, the census's collinear overlap.
-    Coincident,
+    /// Two straight sides whose parting reads Zero, which no order down
+    /// tells apart: two lines that coincide along the shorter (the
+    /// census's collinear overlap), or, on an arm shorter than the band,
+    /// two whose sense it does not decide.
+    StraightPair,
     /// Refused, typed.
     Refused(TieRefused),
 }
@@ -283,7 +293,10 @@ pub(crate) enum Settled<T: geom_core::Real> {
 /// parting reads Zero. Those coincide along the shorter, and the census
 /// reads two line edges that overlap, a shared bound included, against
 /// the body's records at tier 3′ (`census::ee_collinear_lane`; its row
-/// `census::tests::an_overlap_with_one_shared_bound_is_owed_its_edge_edge_record`).
+/// `census::records_by_carrier::an_overlap_with_one_shared_bound_is_owed_its_edge_edge_record`);
+/// or their shorter is below the band, so their sense is not decided
+/// either way (two opposed lines there pass too): two straight sides
+/// leave nothing for a tie to read beyond their direction.
 /// The census has no lane for two arcs that overlap, so two curved sides
 /// that curve alike refuse [`TieRefused::HigherOrder`].
 pub(crate) fn settle<T: geom_core::Real>(
@@ -293,7 +306,7 @@ pub(crate) fn settle<T: geom_core::Real>(
 ) -> Settled<T> {
     match decided {
         Ok(tie) => Settled::Kept(tie),
-        Err(TieRefused::HigherOrder) if x.straight && y.straight => Settled::Coincident,
+        Err(TieRefused::HigherOrder) if x.straight && y.straight => Settled::StraightPair,
         Err(cause) => Settled::Refused(cause),
     }
 }
@@ -365,7 +378,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 };
                 match settle(x, y, decided) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::Coincident => {}
+                    Settled::StraightPair => {}
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -386,7 +399,7 @@ mod rows {
     use crate::entity::FaceKey;
     use geom_brep::WedgeEnd;
     use geom_core::interval::Interval;
-    use geom_core::{Band, Decide, Margin, Sign, Tol, Vec3};
+    use geom_core::{Band, Decide, Margin, Tol, Vec3};
     use slotmap::KeyData;
 
     fn band() -> Band {
@@ -611,7 +624,8 @@ mod rows {
     /// **Two that curve alike refuse as higher order**: two lines along
     /// one ray, and an ellipse at the end of its major axis against its
     /// osculating circle (`a = 2, b = 1` against `r = 1/2`, both of
-    /// curvature 2), whose parting reads Zero at both bounds of the arm.
+    /// curvature 2: four-point contact, parting at fourth order), whose
+    /// parting reads Zero at both bounds of the arm.
     /// Red if a Zero parting is read as a side, or passed.
     #[test]
     fn two_that_curve_alike_refuse_as_higher_order() {
@@ -630,6 +644,31 @@ mod rows {
                 Some(TieRefused::HigherOrder)
             );
         }
+    }
+
+    /// **The both-bounds guard at the band's edge.** A line and an arc
+    /// whose shorter side's extent is 1 from below and 2 from above, their
+    /// curvatures apart by one ulp less than the escalation's over a
+    /// metre: the sagitta over the lower bound is an ulp short of
+    /// deciding, over the upper bound four times past it, so the two
+    /// disagree and the tie refuses in band. Red if the lower bound alone
+    /// is moved by an ulp, or one bound is read without the other.
+    #[test]
+    fn the_lower_bound_at_the_edge_with_a_wider_upper_refuses_in_band() {
+        let escalate = band().escalate();
+        let mut kappa = 2.0 * escalate;
+        while Margin::sagitta(kappa, lever::<f64>(1.0)).value() < escalate {
+            kappa = kappa.next_up();
+        }
+        while Margin::sagitta(kappa.next_down(), lever::<f64>(1.0)).value() >= escalate {
+            kappa = kappa.next_down();
+        }
+        let k = kappa.next_down();
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let line = side_between::<f64>(1, x, Vec3::zero(), 1.0, 2.0);
+        let arc = side_between::<f64>(2, x, Vec3::new(0.0, k, 0.0), 1.0, 2.0);
+        let got = read_tie(&line, &arc, None, band()).map(|_| ());
+        assert!(matches!(got, Err(TieRefused::InBand(_))), "{got:?}");
     }
 
     /// **A Zero is acted on only where the arm's two bounds agree.** A
@@ -709,7 +748,7 @@ mod rows {
         );
         assert!(matches!(
             settle(&a, &b, read_tie(&a, &b, None, band())),
-            Settled::Coincident
+            Settled::StraightPair
         ));
         let (c, d) = (
             side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
@@ -740,6 +779,5 @@ mod rows {
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();
         assert_eq!(alone.horn, None);
-        let _ = Sign::Zero;
     }
 }
