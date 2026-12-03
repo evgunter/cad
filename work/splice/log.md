@@ -1969,3 +1969,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-03 05:15Z — **My slip, found by that lane:** 8039's state sync took the closed seam row off `curved-demo-joins-build`'s blocked_on without adding klein's new stop. `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm` is added here. The code side (`CURVED_JOIN_STOPS` naming the closed row) is in the lane's filing.
   - **Class:** a state sync that moves a witness past a stop must re-point the umbrella's blocked_on at the new stop, not only remove the old one.
 - 2026-12-03 05:15Z — **PR 8068's single STYLE review** is drawn after this commit, on frozen head `c88ffcd3`.
+- 2026-12-03 05:20Z — **PR 8068 STYLE review dispatched.** Reviewer draw: byte 243, Fable, on the analysis branch. Session `session_01VyvYnLNmQ9Cz29faQKLbrQ`, frozen `c88ffcd3`.
