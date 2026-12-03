@@ -4381,6 +4381,11 @@ fn beside_line<'a>(
             line.is_some()
         );
     }
+    let strict = if std::env::var_os("TMP_RELAXED").is_some() {
+        within
+    } else {
+        strict
+    };
     strict.then(|| rebind(read, piece.surface))
 }
 
@@ -8425,6 +8430,23 @@ fn present_line_corner<'a>(
                 std::thread::current().name().unwrap_or("?")
             );
         }
+        let strict = if std::env::var_os("TMP_RELAXED").is_some() {
+            let (h0, h1) = held.of(whole);
+            let face = if sigma > 0.0 {
+                (line.hi(), h1)
+            } else {
+                (h0, line.lo())
+            };
+            let r = match held {
+                Axis::U => (face, whole.1),
+                Axis::V => (whole.0, face),
+            };
+            walls_read(piece, &beside, band, |h: &ChartCurve, span| {
+                wall_within(h, span, periodic, whole, r)
+            })
+        } else {
+            strict
+        };
         if !strict {
             return Err(Unpresented::Local);
         }
