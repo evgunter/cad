@@ -196,6 +196,13 @@ pub(crate) const SELF_INTERSECTION_CORNER: &str = "self_intersection_corner";
 /// The funnel site of a cone face's nappe: a vertex's signed height
 /// along the axis from the apex, metres. Its sign is the nappe.
 pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
+/// The funnel site of a lens's pencil ([`pencil`]), metres: the
+/// residual of one carrier's quadric against the other's and the
+/// product of the two arcs' planes, over the first carrier's distance
+/// from its axis plus its radius, where `Zero` is "one pencil to within
+/// the band"; and the sagitta of the relative curvature the product
+/// reads, at the pair's extent, where `Positive` parts the pair.
+pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// The funnel site of a wedge-0/2π shared edge: the length of the sum of
 /// the two faces' unit outward normals at the shared side's middle,
 /// times the ball's reach, metres. `Zero` is opposed normals.
@@ -11414,16 +11421,36 @@ fn departure(
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
-        let (shared, arm) = lens(x, y, near, band)
-            .map_or((shared, CertificateArm::Departure), |v| {
-                (SharedCell::Vertex(v), CertificateArm::SecondOrder)
+        let Some(v) = lens(x, y, near, band) else {
+            return Outcome::Refuse(EngineRefusal::Uncertified {
+                a: x.face,
+                b: y.face,
+                shared,
+                arm: CertificateArm::Departure,
             });
-        return Outcome::Refuse(EngineRefusal::Uncertified {
-            a: x.face,
-            b: y.face,
-            shared,
-            arm,
-        });
+        };
+        // A lens's node: the pencil, a carrier arm, under separator 1's
+        // own guard.
+        let read = if two && creased {
+            pencil(x, y, near, v, band, (&sx, &sy))
+        } else {
+            Pencil::Unread
+        };
+        let shared = SharedCell::Vertex(v);
+        return match read {
+            Pencil::Parted { corner } => Outcome::Certified { corner },
+            Pencil::Smaller => Outcome::Split {
+                arm: CertificateArm::SecondOrder,
+                shared,
+                refine: None,
+            },
+            Pencil::Unread => Outcome::Refuse(EngineRefusal::Uncertified {
+                a: x.face,
+                b: y.face,
+                shared,
+                arm: CertificateArm::SecondOrder,
+            }),
+        };
     }
     let refine = match (needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)) {
         (true, false) => Some(Which::First),
@@ -11814,6 +11841,373 @@ fn lens(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<VertexK
     })
 }
 
+// ---------------------------------------------------- the lens's pencil
+
+/// **A quadratic polynomial in space about a fixed centre** `c`:
+/// `k + g·w + wᵀ·m·w`, `w = p − c`, every coefficient an enclosure. Its
+/// value over a box is read in that form, so a polynomial whose
+/// coefficients are small reads small over a box of any width about `c`
+/// ([`Quadratic::over`]), where reading each quadric apart would leave
+/// their difference as wide as either.
+#[derive(Clone, Copy, Debug)]
+struct Quadratic {
+    c: Point3<f64>,
+    k: Interval,
+    g: Vec3<Interval>,
+    m: [[Interval; 3]; 3],
+}
+
+impl Quadratic {
+    /// A cylinder's quadric, `|p − o|² − (a·(p − o))²/|a|² − r²`, whose
+    /// sign is its distance's from the axis less the radius: with
+    /// `s = (c − o)` less its part along `a` ([`square_to`]),
+    /// `k = |s|² − r²`, `g = 2s`, `m = I − a·aᵀ/|a|²`.
+    fn cylinder(c: Point3<f64>, o: Point3<Interval>, axis: Vec3<Interval>, r: Interval) -> Self {
+        let s = square_to(axis, lift_point(c) - o);
+        let a = [axis.x, axis.y, axis.z];
+        let n2 = axis.norm_squared();
+        let m = core::array::from_fn(|i| {
+            core::array::from_fn(|j| at(if i == j { 1.0 } else { 0.0 }) - a[i] * a[j] / n2)
+        });
+        Self {
+            c,
+            k: s.norm_squared() - r.powi(2),
+            g: s * at(2.0),
+            m,
+        }
+    }
+
+    /// The product of two affine functions `nᵢ·(p − qᵢ)`.
+    fn product(
+        c: Point3<f64>,
+        [(q1, n1), (q2, n2)]: [(Point3<Interval>, Vec3<Interval>); 2],
+    ) -> Self {
+        let (k1, k2) = (n1.dot(lift_point(c) - q1), n2.dot(lift_point(c) - q2));
+        let (a, b) = ([n1.x, n1.y, n1.z], [n2.x, n2.y, n2.z]);
+        Self {
+            c,
+            k: k1 * k2,
+            g: n2 * k1 + n1 * k2,
+            m: core::array::from_fn(|i| {
+                core::array::from_fn(|j| (a[i] * b[j] + a[j] * b[i]) * at(0.5))
+            }),
+        }
+    }
+
+    /// `self − f·other`, both about the same centre.
+    fn less(self, f: f64, other: &Self) -> Self {
+        let f = at(f);
+        Self {
+            c: self.c,
+            k: self.k - other.k * f,
+            g: self.g - other.g * f,
+            m: core::array::from_fn(|i| core::array::from_fn(|j| self.m[i][j] - other.m[i][j] * f)),
+        }
+    }
+
+    /// Its value over the box `p`.
+    fn over(&self, p: Point3<Interval>) -> Interval {
+        let w = p - lift_point(self.c);
+        let w = [w.x, w.y, w.z];
+        let mut sum = self.k + self.g.x * w[0] + self.g.y * w[1] + self.g.z * w[2];
+        for (i, row) in self.m.iter().enumerate() {
+            for (j, mij) in row.iter().enumerate() {
+                sum = sum + *mij * w[i] * w[j];
+            }
+        }
+        sum
+    }
+
+    /// The middle of `m`, a choice and no claim.
+    fn second(&self) -> [f64; 9] {
+        core::array::from_fn(|n| mid(self.m[n / 3][n % 3]))
+    }
+}
+
+/// The point `p` as a point enclosure.
+fn lift_point(p: Point3<f64>) -> Point3<Interval> {
+    Point3::new(at(p.x), at(p.y), at(p.z))
+}
+
+/// **The pencil's two weights**, `λ` and `μ`, chosen so that
+/// `s − λ·o − μ·p` has the least second part (least squares over the
+/// middles of the three second parts). A choice, and no claim: the
+/// residual is enclosed for whatever weights are chosen, so a poor
+/// choice reads a wide residual and refuses. `None` where the normal
+/// equations are singular at `f64`.
+fn pencil_weights(s: &Quadratic, o: &Quadratic, p: &Quadratic) -> Option<(f64, f64)> {
+    let (s, o, p) = (s.second(), o.second(), p.second());
+    let dot = |a: &[f64; 9], b: &[f64; 9]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let (oo, op, pp, so, sp) = (
+        dot(&o, &o),
+        dot(&o, &p),
+        dot(&p, &p),
+        dot(&s, &o),
+        dot(&s, &p),
+    );
+    let det = oo * pp - op * op;
+    if !(det.is_finite() && det.abs() > f64::EPSILON * oo * pp) {
+        return None;
+    }
+    let (lambda, mu) = ((so * pp - sp * op) / det, (sp * oo - so * op) / det);
+    (lambda.is_finite() && mu.is_finite() && mu != 0.0).then_some((lambda, mu))
+}
+
+/// What the pencil read of a lens cell ([`pencil`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pencil {
+    /// One face's carrier signs the other's part, parted past the band;
+    /// whether a presentation read a corner ([`present_corner`]).
+    Parted { corner: bool },
+    /// Unread here, and a smaller cell, holding the node's corner alone,
+    /// may be read.
+    Smaller,
+    /// Unread, and no smaller cell holding the node changes it.
+    Unread,
+}
+
+/// **One plane's side over a face presented against its one arc**: the
+/// plane `(q, n)` of a conic shared edge `e`, the face presented with
+/// that arc alone as its zero, a curve through the node ([`present`]
+/// against `e` alone). `None` where the zero is not a curve on `e`
+/// (no run on along the next edge), or the sine does not read.
+///
+/// **Why the face's part is on this side, off `e`.** The plane holds
+/// `e`'s whole conic ([`On`] `whole`), so it vanishes on the zero curve
+/// by membership, as [`planes_through`]'s conic plane does, and its
+/// sign over the rectangle off the curve is the sign of its derivative
+/// across it ([`sign_on`]'s curve arm). The presentation puts every
+/// point of the face in `R` off `D`, the points across the curve, and
+/// its points on the curve on `e` itself ([`present_corner`], steps 1
+/// to 3): the curve continued past the node lies in `D`'s closure,
+/// outside the face. So the plane is strictly of this sign at every
+/// point of the face's part but those on `e`. This is read for the face
+/// alone, never as a separator between two presented faces, so a curve
+/// run on past the node is read here without [`past_read`]'s partner,
+/// which guards a coincidence of two presented faces off the shared
+/// cell, not one face's own sign.
+fn plane_side(
+    q: &Presented<'_>,
+    e: &Rim,
+    plane: (Point3<Interval>, Vec3<Interval>),
+) -> Option<(Sign, Interval)> {
+    let Zero::Curve(s, c) = &q.zero else {
+        return None;
+    };
+    let on = On {
+        edges: vec![e.key],
+        vertices: e.ends.to_vec(),
+        whole: true,
+        run: None,
+    };
+    if c.run.is_some() || c.along.edges != [e.key] || !on.holds(&c.along, true) {
+        return None;
+    }
+    let psi = Psi::Linear {
+        n: plane.1,
+        q: plane.0,
+    };
+    let f = q.leaving(*s);
+    match departing(psi.rate(q.whole(), f) / (psi.gradient_norm() * f.norm()))? {
+        Departs::At(side, sine) => Some((side, sine)),
+        Departs::Clear(_) => None,
+    }
+}
+
+/// **The pencil at a lens's node `v`** ([`lens`]): two faces sharing two
+/// conic arcs `e`, `f` that cross at `v`, both carriers quadrics,
+/// tangent there. On one face (`other`), the other's carrier (`sep`)
+/// is read as `Q_sep = λ·Q_other + μ·P_e·P_f + R`: `Q` the carriers'
+/// quadrics, `P_e`, `P_f` the arcs' own planes, `R` the residual. On
+/// `other` `Q_other` vanishes, so `Q_sep`, whose sign is `sep`'s
+/// carrier's, is `μ·P_e·P_f + R` there.
+///
+/// - **Each plane's sign** is read at first order, over `other`
+///   presented against that one arc ([`plane_side`]): each plane cuts
+///   across the face at `v`.
+/// - **`R`** is a quadratic polynomial ([`Quadratic`]) whose
+///   coefficients are enclosed from the stored carriers and planes, read
+///   over each presentation's image, and over `sep`'s distance from its
+///   axis plus its radius (`Q_sep` over that is `sep`'s carrier in
+///   metres) is decided within the band at `SELF_INTERSECTION_PENCIL`.
+///   Where it is not, the carriers are not one pencil to within the
+///   band: the node has opened or crosses, and the pencil reads nothing.
+/// - **The parting** is the sagitta of the relative curvature the product
+///   reads, `2·|μ|·sinₑ·sin_f / (ρ + r)` (each sine the face's off its
+///   arc's plane), at the pair's extent ([`extent_of`]), decided past the
+///   band at the same site: the curvatures decided apart, levered as
+///   `[topology.tiers]` reads a contact leaving along one tangent ray.
+/// - **The turn** each crease arc's carrier sign reads is tier 3's
+///   ([`turn_read`]), for each arc.
+///
+/// So `other`'s part is strictly on the side `sign μ · sₑ · s_f` of
+/// `sep`'s carrier wherever `|μ·P_e·P_f| > |R|`, and `sep`'s face lies
+/// on its carrier: a coincidence is on `e` or `f`, the shared cell, or
+/// where `|μ·P_e·P_f| ≤ |R|`. That last is the concession: `R` is within
+/// the band in metres of `sep`'s carrier, so it is the set where moving
+/// `sep`'s carrier by no more than the band would put the point on it,
+/// a sliver along each arc and the ball of radius about `√(band/κ)`
+/// about `v` (the carrier moved by ε, [`parts`]).
+///
+/// Cylinders only: a cone's carrier is a quadric on one nappe, and no
+/// witness asks it. Unparted, it answers `Smaller` where either cell
+/// reaches boundary of its face other than `v` and the edges at it, or
+/// a one-arc presentation is [`Unpresented::Local`]: a smaller cell, on
+/// `v`'s corner alone, may be read. Otherwise `Unread`: the contact is
+/// read by this reading and refuses at once, never cut down to the
+/// walk's floor (`[topology.tiers]`).
+fn pencil<'p>(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    v: VertexKey,
+    band: Band,
+    poses: (&Poses<'p>, &Poses<'p>),
+) -> Pencil {
+    let at_v = |p: &Piece<'_>, second: bool| -> Option<[usize; 2]> {
+        let found: Vec<usize> = near
+            .side(second)
+            .into_iter()
+            .filter(|&i| p.boundary.edges.get(i).is_some_and(|r| r.ends.contains(&v)))
+            .collect();
+        found.try_into().ok()
+    };
+    // Whether a cell reaches boundary of its face other than `v` and the
+    // edges at it.
+    let crowded = |p: &Piece<'_>| {
+        p.local.vertices.iter().any(|&w| w != v)
+            || p.local
+                .edges
+                .iter()
+                .any(|&i| p.boundary.edges.get(i).is_none_or(|r| !r.ends.contains(&v)))
+    };
+    let mut smaller = if crowded(x) || crowded(y) {
+        Pencil::Smaller
+    } else {
+        Pencil::Unread
+    };
+    let (Some(ex), Some(ey)) = (at_v(x, false), at_v(y, true)) else {
+        return smaller;
+    };
+    let (Some(pe), Some(pf)) = (
+        x.boundary.edges.get(ex[0]).and_then(conic_plane),
+        x.boundary.edges.get(ex[1]).and_then(conic_plane),
+    ) else {
+        return smaller;
+    };
+    let Some(c) = x.boundary.vertices.get(&v).map(|p| pmid(*p)) else {
+        return smaller;
+    };
+    let extent = extent_of(x, y, near);
+    for (sep, other, edges, poses) in [(y, x, ex, poses.0), (x, y, ey, poses.1)] {
+        let (
+            Some(Implicit::Cylinder { o, axis, r }),
+            Some(Implicit::Cylinder {
+                o: oo,
+                axis: oa,
+                r: or,
+            }),
+        ) = (implicit_of(sep, band), implicit_of(other, band))
+        else {
+            continue;
+        };
+        let presented = edges.map(|i| {
+            let ends: Vec<VertexKey> = other.boundary.edges[i]
+                .ends
+                .into_iter()
+                .filter(|w| near.vertices.contains(w))
+                .collect();
+            present(other, &[i], &ends, band, poses)
+        });
+        if presented
+            .iter()
+            .any(|p| matches!(p, Err(Unpresented::Local)))
+        {
+            smaller = Pencil::Smaller;
+        }
+        let [Ok(Presentation::Of(qe)), Ok(Presentation::Of(qf))] = &presented else {
+            continue;
+        };
+        let (re, rf) = (
+            &other.boundary.edges[edges[0]],
+            &other.boundary.edges[edges[1]],
+        );
+        // The planes as `x`'s lift holds them, matched to `other`'s arcs
+        // by key.
+        let plane_of = |rim: &Rim| {
+            if rim.key == x.boundary.edges[ex[0]].key {
+                pe
+            } else {
+                pf
+            }
+        };
+        let (Some((side_e, sine_e)), Some((side_f, sine_f))) = (
+            plane_side(qe, re, plane_of(re)),
+            plane_side(qf, rf, plane_of(rf)),
+        ) else {
+            continue;
+        };
+        let qs = Quadratic::cylinder(c, o, axis.get(), r);
+        let qo = Quadratic::cylinder(c, oo, oa.get(), or);
+        let qp = Quadratic::product(c, [plane_of(re), plane_of(rf)]);
+        let Some((lambda, mu)) = pencil_weights(&qs, &qo, &qp) else {
+            continue;
+        };
+        let residual = qs.less(lambda, &qo).less(mu, &qp);
+        let axis_line = geom::Line {
+            origin: o,
+            dir: axis,
+        };
+        // `Q_sep` over `ρ + r`, `ρ` the distance from `sep`'s axis, is
+        // `sep`'s carrier in metres; both read over each image.
+        let within = [qe, qf].iter().all(|q| {
+            let image = q.whole();
+            let metres = axis_line.distance(image) + r;
+            matches!(
+                decide(
+                    SELF_INTERSECTION_PENCIL,
+                    Margin::of(residual.over(image) / metres),
+                    band
+                ),
+                Ok(Sign::Zero)
+            )
+        });
+        if !within {
+            continue;
+        }
+        let Some(extent) = extent else {
+            continue;
+        };
+        let metres = axis_line.distance(qe.whole()) + r;
+        let kappa = at(2.0 * mu.abs()) * sine_e * sine_f / metres;
+        if definite_as(
+            SELF_INTERSECTION_PENCIL,
+            Margin::sagitta(kappa, extent),
+            band,
+        ) != Some(Sign::Positive)
+        {
+            continue;
+        }
+        let side = match (mu > 0.0, side_e == side_f) {
+            (true, true) | (false, false) => Sign::Positive,
+            _ => Sign::Negative,
+        };
+        let psi = Psi::Carrier(Implicit::Cylinder { o, axis, r });
+        let turns = [re.key, rf.key]
+            .iter()
+            .all(|&edge| match class_of(other, edge) {
+                Some(crate::EdgeClass::Crease(turn)) => turn_read(&psi, sep, side) == Some(turn),
+                _ => false,
+            });
+        if turns {
+            return Pencil::Parted {
+                corner: qe.corner || qf.corner,
+            };
+        }
+    }
+    smaller
+}
+
 /// **Whether two stuck parts are stuck at a common point both cells
 /// hold**, which is when the pair is refused without a split: a vertex
 /// in both cells that each part is stuck at (its own, an end of the edge
@@ -11977,10 +12371,6 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// wedges only choose a direction; any direction is exact. A shared
 /// vertex off the lines a plane was built through is not listed. Where
 /// these are tried among the other separators is [`departure`]'s list.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn planes_through(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -12002,13 +12392,6 @@ fn planes_through(
         vertices: rims.iter().flat_map(|r| r.ends).collect(),
         whole: true,
         run: None,
-    };
-    let conic = |r: &Rim| match r.arc.as_ref()? {
-        (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
-            let frame = conic.frame()?;
-            Some((frame.origin(), frame.axis()))
-        }
-        _ => None,
     };
     // The one edge a side through the shared vertex names
     // ([`Zero::Through`]), in its own face's boundary.
@@ -12032,7 +12415,10 @@ fn planes_through(
         None => rims,
     };
     if !rims.is_empty()
-        && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
+        && let Some(frames) = rims
+            .iter()
+            .map(|r| conic_plane(r))
+            .collect::<Option<Vec<_>>>()
     {
         let mut held: Vec<(Psi, On)> = frames
             .iter()
@@ -12144,6 +12530,21 @@ fn planes_through(
         }
     };
     plane().into_iter().collect()
+}
+
+/// **A planar conic edge's own plane**: its stored centre and axis.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn conic_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
+    match r.arc.as_ref()? {
+        (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
+            let frame = conic.frame()?;
+            Some((frame.origin(), frame.axis()))
+        }
+        _ => None,
+    }
 }
 
 /// **Where on a circle's axis to centre a sphere through the circle
